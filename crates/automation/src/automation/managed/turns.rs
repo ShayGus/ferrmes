@@ -2,13 +2,13 @@
 
 use serde_json::{Value, json};
 
-use super::{KEPT, chat_of, found_in, kept, launch::policy_of, open_chat, value_at};
+use super::{KEPT, chat_of, found_in, launch::policy_of, open_chat, value_at};
 use crate::{
     access::{
         ask::{Done, except, is_a, must},
         dictionary::Dictionary,
     },
-    automation::tools::{REFUSAL, off_loop, refusal, tracked_write},
+    automation::tools::{REFUSAL, kept, off_loop, refusal, tracked_write},
     busy::{made, partial, values},
     python::str_of,
     rules::{
@@ -235,7 +235,7 @@ impl<'a> Turn<'a> {
 
     /// Marks that the program of this turn is not there yet. A stop waits for it then.
     async fn mark(&self) -> Done<Live<'a>> {
-        let all = kept(&self.owner, SPAWNING).await?;
+        let all = kept(&self.owner, SPAWNING, json!({})).await?;
         let generation: Value = self.row.call("get", ["generation"]).await?;
         all.put("", &self.sid, generation).await?;
         Ok(all)
@@ -289,7 +289,7 @@ impl<'a> Turn<'a> {
         if let Some(log) = log {
             worker.make("drain_stderr", [log]).await?;
         }
-        kept(owner, WORKERS)
+        kept(owner, WORKERS, json!({}))
             .await?
             .put("", &self.sid, &worker)
             .await?;

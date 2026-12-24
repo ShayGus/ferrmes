@@ -40,7 +40,7 @@ GUARDS = ROOT + "tests/_fixtures/"
 
 mode = ""  # the first line of the log: "", "all code" to count all code of Hermes, or "mixed"
 timer = Timer(0, None)
-ported = []  # for each function that Rust has: the function, its Python code, and the code that calls Rust
+ported = {}  # for each function that Rust has: its Python code, and the code that calls Rust
 
 
 def install():
@@ -68,14 +68,14 @@ def turn_on(log):
         if BRIDGE.rules.table[name]["alone"]:
             hkit_replaced.parts(function)  # now, because the test can change them
     BRIDGE.log = log
-    for function, _, rust in ported:
+    for function, (_, rust) in [*ported.items()]:
         function.__code__ = rust
 
 
 def turn_off():
     timer.cancel()
     BRIDGE.log = None
-    for function, python, _ in ported:
+    for function, (python, _) in [*ported.items()]:
         function.__code__ = python
 
 
@@ -98,14 +98,33 @@ def on_start(code, _):
 
 def on_import(code, _offset, _value):
     """Finds the functions of the new module that Rust has. While the layer is on, they only call Rust."""
-    new = BRIDGE.rules.install(module_of(code), sys._getframe(1).f_globals)
-    ported.extend(new)
+    content = sys._getframe(1).f_globals
+    if module_of(code) == "tui_gateway.method_ctx":
+        follow_copies(content)
+    new = BRIDGE.rules.install(module_of(code), content)
+    ported.update((function, (python, rust)) for function, python, rust in new)
     hkit_replaced.originals.update((function, python) for function, python, _ in new)
     if module := sys.modules.get(module_of(code)):
         hkit_replaced.remember(module)
     if not BRIDGE.log:
         for function, python, _ in new:
             function.__code__ = python
+
+
+def follow_copies(content):
+    """The older terminal server uses copies of the functions of its other files, and makes them while the layer is off.
+    Without this function, a copy would keep its Python code in each test."""
+    rebind = content["rebind"]
+
+    @functools.wraps(rebind)
+    def and_remember(function, *args, **named):
+        copy = rebind(function, *args, **named)
+        if codes := ported.get(function):
+            ported[copy] = codes
+            hkit_replaced.originals[copy] = codes[0]
+        return copy
+
+    content["rebind"] = and_remember
 
 
 class TestRules(Rules):

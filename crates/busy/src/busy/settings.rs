@@ -293,7 +293,7 @@ async fn text_with_files(
     let pictures: Vec<_> = of("image/")
         .iter()
         .map(|path| {
-            // from Hermes (MIT, see test-kit/HERMES-LICENSE)
+            // from Hermes (MIT, see HERMES-LICENSE)
             format!(
                 "[The user attached an image with this message. It is saved at: {path}. Its content is not \
                  inlined here: look at it yourself with vision_analyze using image_url: {path} instead of asking \

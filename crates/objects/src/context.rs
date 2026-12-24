@@ -1,7 +1,7 @@
 //! `contextvars`: values that belong to one task.
 
 use std::sync::{
-    Arc, LazyLock, Mutex,
+    Arc, LazyLock, Mutex, Weak,
     atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
@@ -50,6 +50,18 @@ impl Context {
     /// The same for work on a thread of its own.
     pub fn sync_scope<T>(self: Arc<Self>, work: impl FnOnce() -> T) -> T {
         CURRENT.sync_scope(self, work)
+    }
+
+    /// The names and the values of all variables that have a value here.
+    pub fn all(&self) -> Vec<(String, Val)> {
+        let values = Arc::clone(&lock(&self.values));
+        let named = |(variable, value): &(Val, Val)| {
+            Some((
+                variable.as_object::<Variable>()?.name.clone(),
+                value.clone(),
+            ))
+        };
+        values.values().filter_map(named).collect()
     }
 
     fn value(&self, variable: u64) -> Option<Val> {
@@ -168,14 +180,27 @@ pub struct Variable {
     default: Option<Val>,
 }
 
+/// All variables, for [`Variable::find`]. A module makes them, so they stay as long as the program runs.
+static ALL: Mutex<Vec<Weak<Variable>>> = Mutex::new(Vec::new());
+
 impl Variable {
     pub fn named(name: &str, default: Option<Val>) -> Val {
         static NEXT: AtomicU64 = AtomicU64::new(1);
-        Val::object(Self {
+        let variable = Arc::new(Self {
             number: NEXT.fetch_add(1, Ordering::Relaxed),
             name: name.to_owned(),
             default,
-        })
+        });
+        lock(&ALL).push(Arc::downgrade(&variable));
+        Val::Object(variable)
+    }
+
+    /// The variable with this name, for values that come from the Python program.
+    pub fn find(name: &str) -> Option<Arc<Self>> {
+        let all = lock(&ALL);
+        all.iter()
+            .filter_map(Weak::upgrade)
+            .find(|variable| variable.name == name)
     }
 
     /// The value in the context of the work that runs here.

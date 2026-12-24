@@ -5,14 +5,16 @@ use serde_json::{Value, json};
 use super::KEPT;
 use crate::{
     access::{ask::Done, dictionary::Dictionary},
+    automation::tools::kept,
     busy::made,
+    python::str_of,
     rules::{
         HermesError, Rule,
         live::Live,
         macros::flow,
-        values::{Object, is_true},
+        values::{Object, Tuple, is_true},
     },
-    turn::tools::{inside, is_dict},
+    turn::tools::{fields, given, inside, is_dict},
 };
 
 const FALLBACK: &str = "gateway.session_worker_construct:_fallback_chain";
@@ -20,6 +22,16 @@ const PROMPT: &str = "gateway.session_worker_construct:_ephemeral_prompt";
 const EXAMPLES: &str = "gateway.session_worker_construct:session_prefill";
 const HELD: &str = "gateway.session_worker_construct:_held_prefill";
 const READ: &str = "gateway.session_worker_construct:_read_prefill";
+
+macro_rules! publication {
+    ($name:literal) => {
+        concat!(
+            "gateway.session_worker_construct:_PrefillPublication.",
+            $name
+        )
+    };
+}
+
 const KEYS: [&str; 3] = [
     "fallback_model",
     "ephemeral_system_prompt",
@@ -119,7 +131,7 @@ pub(in crate::automation) const RULES: &[Rule] = &[
         let held = owner.other(HELD).part_of("", [&owner]).await?;
         if !held.says("__contains__", [&session_id]).await? {
             let read = owner.made_by(READ, (&owner, &policy)).await?;
-            let read = crate::rules::values::Tuple { items: [read] };
+            let read = Tuple { items: [read] };
             held.make("setdefault", (&session_id, read)).await?;
         }
         // The examples of the start stay the same as long as the chat lives.
@@ -192,7 +204,94 @@ pub(in crate::automation) const RULES: &[Rule] = &[
             Ok(routing(&config, &tier, &more))
         }
     ),
+    Rule::plain(publication!("__init__"), &[], |_| {
+        fields(&[
+            ("authority", given("authority")),
+            ("policy", given("policy")),
+            ("session_id", given("session_id")),
+            ("box", Value::Null),
+        ])
+    }),
+    flow!(publication!("read"), |call| async {
+        let this = Live::argument(call, "self");
+        let args = (inside(&this, "authority"), inside(&this, "policy"));
+        // One box for each try: two tries are not the same, also when they read the same examples.
+        let items = (this.made_by(READ, args).await?,);
+        this.set("box", Tuple { items }).await
+    }),
+    flow!(publication!("hold"), |call| async {
+        let this = Live::argument(call, "self");
+        let row = (inside(&this, "session_id"), inside(&this, "box"));
+        held(&this).await?.make("setdefault", row).await.map(drop)
+    }),
+    flow!(publication!("publish"), |call| async {
+        let this = Live::argument(call, "self");
+        let [chat, box_] = ["session_id", "box"].map(|name| inside(&this, name));
+        held(&this).await?.put("", chat, box_).await
+    }),
+    flow!(publication!("withdraw"), |call| async {
+        let this = Live::argument(call, "self");
+        let held = held(&this).await?;
+        let chat = inside(&this, "session_id");
+        let is_own = match (held.make("get", [&chat]).await?, this.child("box").await?) {
+            (Some(now), Some(own)) => now.same(&own).await?,
+            (now, own) => now.is_none() && own.is_none(),
+        };
+        if is_own {
+            held.make("pop", (chat, Value::Null)).await?;
+        }
+        Ok(())
+    }),
+    flow!(
+        "gateway.session_worker_construct:stage_session_prefill",
+        |call| async {
+            let policy = Live::argument(call, "policy");
+            let receipt = given("receipt");
+            let staged = policy.other("gateway.session_worker_construct:StagedReceipt");
+            let staged = staged.part_of("", [&receipt]).await?;
+            if !policy.is_on("ignore_user_config").await? {
+                let chat = made("operator:getitem", &(receipt, "session_id"));
+                let args = (Object::argument("authority"), &policy, chat);
+                let new = "gateway.session_worker_construct:_PrefillPublication";
+                staged
+                    .set("on_create", policy.other(new).part_of("", args).await?)
+                    .await?;
+            }
+            Ok(staged)
+        }
+    )
+    .keeps(KEPT),
+    flow!(
+        "gateway.session_worker_construct:release_session_prefill",
+        |call| async {
+            let owner = Live::argument(call, "authority");
+            if let Some(held) = owner.child("_local_prefill").await? {
+                let chats = owner.function::<Vec<Value>>("builtins:list", [given("session_ids")]);
+                for chat in chats.await? {
+                    held.make("pop", (str_of(&chat), Value::Null)).await?;
+                }
+            }
+            Ok(())
+        }
+    )
+    .keeps(&["authority", "session_ids"]),
+    flow!(HELD, |call| async {
+        kept(
+            &Live::argument(call, "authority"),
+            "_local_prefill",
+            json!({}),
+        )
+        .await
+    })
+    .keeps(KEPT),
 ];
+
+/// The examples that the authority has for its chats.
+async fn held<'a>(this: &Live<'a>) -> Done<Live<'a>> {
+    this.other(HELD)
+        .part_of("", [inside(this, "authority")])
+        .await
+}
 
 /// Whether it is a list of dictionaries, or nothing.
 fn is_list(value: &Value) -> bool {

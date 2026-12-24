@@ -28,7 +28,7 @@ use url::{Host, Position, Url};
 use super::{
     activity::{Activity, Watched, of_hyper},
     body::{Body, Form, Frames},
-    connect::{Dial, KeepAlive, Lookup, Target, late},
+    connect::{Dial, KeepAlive, Lookup, Refusal, Target, late},
     error::{ErrorKind, Library, WebError},
     pool::{Connection, Key, Lease, Pool},
     proxy::{Proxies, Proxy},
@@ -81,8 +81,20 @@ impl Timeouts {
     }
 }
 
-/// Looks at the next address of a redirect. An error stops the request.
-pub type OnRedirect = Arc<dyn Fn(Url) -> BoxFuture<'static, Result<(), String>> + Send + Sync>;
+/// An answer that sends the client to another address.
+#[derive(Clone, Debug)]
+pub struct Redirect {
+    pub status: StatusCode,
+    pub reason: String,
+    pub headers: HeaderMap,
+    pub url: Url,
+    pub next: Url,
+}
+
+/// Looks at a redirect before the client follows it. An error stops the request, and it is the source of the error that
+/// the caller gets.
+pub type OnRedirect =
+    Arc<dyn Fn(Redirect) -> BoxFuture<'static, Result<(), Refusal>> + Send + Sync>;
 
 /// How a client works. Begin with [`Options::new`], which has the defaults of the Python library.
 #[derive(Clone)]
@@ -209,10 +221,23 @@ impl Client {
             method,
             headers: HeaderMap::new(),
             body: Body::None,
+            kind: None,
             timeouts: self.0.options.timeouts,
             redirects: self.0.options.redirects,
             proxies: None,
         }
+    }
+
+    fn too_many(&self, redirects: usize, next: &Url) -> WebError {
+        let text = match self.library() {
+            Library::Aiohttp => {
+                let origin = next.origin().ascii_serialization();
+                format!("0, message='', url='{origin}'")
+            }
+            Library::Httpx => "Exceeded maximum allowed redirects.".to_owned(),
+            Library::Websockets => format!("more than {redirects} redirects"),
+        };
+        self.error(ErrorKind::TooManyRedirects, text)
     }
 
     /// Closes the connections that no request uses.
@@ -471,12 +496,42 @@ pub struct Request {
     url: Result<Url, WebError>,
     headers: HeaderMap,
     body: Body,
+    /// `Content-Type` of the body, for a caller that gave no header for it.
+    kind: Option<HeaderValue>,
     timeouts: Timeouts,
     redirects: usize,
     proxies: Option<Proxies>,
 }
 
 impl Request {
+    /// The same request for one more time. `None` for a request that has an error.
+    pub fn copy(&self) -> Option<Self> {
+        Some(Self {
+            client: self.client.clone(),
+            method: self.method.clone(),
+            url: Ok(self.url.as_ref().ok()?.clone()),
+            headers: self.headers.clone(),
+            body: self.body.clone(),
+            kind: self.kind.clone(),
+            timeouts: self.timeouts,
+            redirects: self.redirects,
+            proxies: self.proxies.clone(),
+        })
+    }
+
+    pub fn content(&self) -> &Body {
+        &self.body
+    }
+
+    /// The headers of the caller, with the type of the body.
+    pub fn all_headers(&self) -> HeaderMap {
+        let mut headers = self.headers.clone();
+        if let Some(kind) = &self.kind {
+            headers.entry(header::CONTENT_TYPE).or_insert(kind.clone());
+        }
+        headers
+    }
+
     fn fails(mut self, error: WebError) -> Self {
         if self.url.is_ok() {
             self.url = Err(error);
@@ -510,8 +565,7 @@ impl Request {
 
     /// `Authorization: Basic`
     pub fn login(self, user: &str, password: &str) -> Self {
-        let value = format!("Basic {}", STANDARD.encode(format!("{user}:{password}")));
-        self.header("Authorization", &value)
+        self.header("Authorization", &basic_login(user, password))
     }
 
     /// The values after the `?`. `httpx` puts them in the place of those in the address, `aiohttp` adds them.
@@ -528,6 +582,16 @@ impl Request {
                 None => more,
             };
             url.set_query((!query.is_empty()).then_some(query.as_str()));
+        }
+        self
+    }
+
+    /// The same for a text such as `a=1&b=2`, whose values are safe for an address already.
+    pub fn query_text(mut self, text: &str) -> Self {
+        if let Ok(url) = &mut self.url {
+            let old = url.query().filter(|old| !old.is_empty());
+            let query = old.map_or_else(|| text.to_owned(), |old| format!("{old}&{text}"));
+            url.set_query(Some(&query));
         }
         self
     }
@@ -569,11 +633,9 @@ impl Request {
     }
 
     /// The body, and its type if no header names one.
-    fn typed(mut self, kind: &str, body: Body) -> Self {
+    pub fn typed(mut self, kind: &str, body: Body) -> Self {
         self.body = body;
-        if let Ok(kind) = self.client.value(kind) {
-            self.headers.entry(header::CONTENT_TYPE).or_insert(kind);
-        }
+        self.kind = self.client.value(kind).ok();
         self
     }
 
@@ -635,6 +697,7 @@ impl Request {
             url,
             mut headers,
             mut body,
+            mut kind,
             timeouts,
             redirects,
             proxies,
@@ -654,6 +717,10 @@ impl Request {
         }
         let mut history = Vec::new();
         loop {
+            let own = headers.clone();
+            if let Some(kind) = &kind {
+                headers.entry(header::CONTENT_TYPE).or_insert(kind.clone());
+            }
             with_defaults(library, &method, &body, &mut headers);
             let ask = Ask {
                 method: &method,
@@ -667,9 +734,18 @@ impl Request {
             client.save_cookies(&url, answer.headers());
             let next = next_address(library, &url, &answer)?;
             if let (Some(next), Some(look)) = (&next, &options.on_redirect) {
-                look(next.clone())
-                    .await
-                    .map_err(|why| client.error(ErrorKind::Blocked, why))?;
+                let redirect = Redirect {
+                    status: answer.status(),
+                    reason: reason(&answer),
+                    headers: answer.headers().clone(),
+                    url: url.clone(),
+                    next: next.clone(),
+                };
+                look(redirect).await.map_err(|why| {
+                    client
+                        .error(ErrorKind::Blocked, why.to_string())
+                        .because(why)
+                })?;
             }
             let status = answer.status();
             let last = Last {
@@ -684,15 +760,7 @@ impl Request {
             };
             history.push((status, url.clone()));
             if history.len() >= redirects + usize::from(library == Library::Httpx) {
-                let text = match library {
-                    Library::Aiohttp => format!(
-                        "0, message='', url='{}'",
-                        next.origin().ascii_serialization()
-                    ),
-                    Library::Httpx => "Exceeded maximum allowed redirects.".to_owned(),
-                    Library::Websockets => format!("more than {redirects} redirects"),
-                };
-                return Err(client.error(ErrorKind::TooManyRedirects, text));
+                return Err(client.too_many(redirects, &next));
             }
             // The rest of the redirect is not interesting, but the connection is.
             Reply::new(library, last, &timeouts, deadline).skip().await;
@@ -702,16 +770,14 @@ impl Request {
                 StatusCode::FOUND | StatusCode::MOVED_PERMANENTLY => method == Method::POST,
                 _ => false,
             };
+            headers = own;
             if is_get && method != Method::GET {
                 method = Method::GET;
                 body = Body::None;
-                for name in [
-                    header::CONTENT_LENGTH,
-                    header::CONTENT_TYPE,
-                    header::TRANSFER_ENCODING,
-                ] {
-                    headers.remove(name);
-                }
+                headers.remove(header::CONTENT_LENGTH);
+                headers.remove(header::TRANSFER_ENCODING);
+                // `httpx` leaves the type of the old body in the request.
+                kind = kind.filter(|_| library == Library::Httpx);
             }
             if !keeps_login(library, &url, &next) {
                 headers.remove(header::AUTHORIZATION);
@@ -733,6 +799,16 @@ pub(super) struct Last {
     pub(super) answer: hyper::Response<Incoming>,
     pub(super) lease: Lease,
     pub(super) history: Vec<(StatusCode, Url)>,
+}
+
+/// `urllib.parse.unquote`
+pub fn unquote(text: &str) -> String {
+    percent_decode_str(text).decode_utf8_lossy().into_owned()
+}
+
+/// The value of `Authorization` for a name and a password.
+pub fn basic_login(user: &str, password: &str) -> String {
+    format!("Basic {}", STANDARD.encode(format!("{user}:{password}")))
 }
 
 /// The headers that the library adds on its own.

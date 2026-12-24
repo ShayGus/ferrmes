@@ -183,14 +183,14 @@ async fn is_there(event: &Live<'_>) -> Step<bool> {
 }
 
 /// The owner in the raw command of Slack. It is the same object each time, because it counts the answers.
-async fn owner_in<'a>(raw: Option<&Live<'a>>) -> Step<Option<Live<'a>>> {
+pub(super) async fn owner_in<'a>(raw: Option<&Live<'a>>) -> Step<Option<Live<'a>>> {
     match raw {
         Some(raw) if raw.is_one_of(&["builtins:dict"]).await? => raw.make("get", [OWNER]).await,
         _ => Ok(None),
     }
 }
 
-async fn owner_of<'a>(event: &Live<'a>, field: &str) -> Step<Option<Live<'a>>> {
+pub(super) async fn owner_of<'a>(event: &Live<'a>, field: &str) -> Step<Option<Live<'a>>> {
     owner_in(event.child(field).await?.as_ref()).await
 }
 
