@@ -4,21 +4,37 @@
 mod asks;
 mod capable;
 mod fanout;
+mod lanes;
+mod older;
 mod replay;
 mod segments;
+mod serve;
+mod server;
+mod socket;
 mod wire;
+
+use serde::Serialize;
+use serde_json::json;
 
 use super::{
     commands::step::Step,
-    rules::{Rule, live::Live},
+    rules::{HermesError, Rule, live::Live},
 };
 
 pub(super) const RULES: &[&[Rule]] = &[
     asks::RULES,
     capable::RULES,
     fanout::RULES,
+    lanes::RULES,
+    older::RULES,
     replay::RULES,
     segments::RULES,
+    serve::RULES,
+    server::RULES[0],
+    server::RULES[1],
+    server::RULES[2],
+    server::RULES[3],
+    socket::RULES,
     wire::RULES,
 ];
 
@@ -32,4 +48,25 @@ async fn module<'a>(any: &Live<'a>, name: &str) -> Step<Live<'a>> {
 /// `hasattr(object, name)`.
 async fn has(of: &Live<'_>, name: &str) -> Step<bool> {
     of.function("builtins:hasattr", (of, name)).await
+}
+
+/// A name of the module of the web sockets. A test of Hermes can replace it.
+fn own<'a>(any: &Live<'a>, name: &str) -> Live<'a> {
+    any.other(&format!("tui_gateway.ws:{name}"))
+}
+
+/// A line for the log. A connection lives long, so the line does not wait for the end of the function.
+async fn log(any: &Live<'_>, level: &str, line: impl Serialize) -> Step<()> {
+    own(any, "_log").call(level, line).await
+}
+
+/// The same with the place of an error.
+async fn log_error(
+    any: &Live<'_>,
+    level: &str,
+    line: impl Serialize,
+    error: &HermesError,
+) -> Step<()> {
+    let named = json!({"exc_info": error});
+    own(any, "_log").call_named(level, line, named).await
 }

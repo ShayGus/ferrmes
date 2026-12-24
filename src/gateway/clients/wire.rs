@@ -1,5 +1,6 @@
 //! The connection to one client, and the lines of JSON on it.
 
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::gateway::{
@@ -15,6 +16,11 @@ use crate::gateway::{
     turn::tools::set_all,
 };
 
+/// The function that makes a line, and the log for its errors.
+pub(super) const LINE: [&str; 2] = [
+    "tui_gateway.transport:serialize_frame",
+    "tui_gateway.transport:logger",
+];
 const CURRENT: &str = "tui_gateway.transport:_current_transport";
 
 pub(super) const RULES: &[Rule] = &[
@@ -50,7 +56,8 @@ pub(super) const RULES: &[Rule] = &[
             let frame = Live::argument(call, "obj");
             line_of(&frame, call.get("obj"), &peer).await
         }
-    ),
+    )
+    .alone(),
     flow!("tui_gateway.transport:accepts_encoded", |call| async {
         let write = Live::argument(call, "write");
         write.set("accepts_encoded", true).await?;
@@ -85,7 +92,7 @@ pub(super) const RULES: &[Rule] = &[
         &[":_DISABLE_FLUSH"],
         |call| async {
             let client = Live::argument(call, "self");
-            let line = line_for(&client, "stdio").await?;
+            let line = line_for(&client, "stdio", LINE).await?;
             let line = made("operator:add", &(line, "\n"));
             let write = write(&client, line, call.need(":_DISABLE_FLUSH") != Some(true));
             client.hold("_lock", write).await
@@ -183,18 +190,20 @@ async fn line_of(frame: &Live<'_>, content: Option<Plain>, peer: &Value) -> Step
     write.call_named("", [answer], named).await
 }
 
-/// `encoded or serialize_frame(obj, peer, logger)`.
-pub(super) async fn line_for(client: &Live<'_>, peer: &str) -> Step<Value> {
+/// `encoded or serialize_frame(obj, peer, logger)`. `names` has the function and the logger, because a test can replace
+/// them in the module of the caller.
+pub(super) async fn line_for(
+    client: &Live<'_>,
+    peer: impl Serialize,
+    [serialize, log]: [&str; 2],
+) -> Step<Value> {
     if let Some(line) = client.given_or_none("encoded")
         && line.is_true().await?
     {
         return Ok(json!(line));
     }
-    let log = client.other("tui_gateway.transport:logger");
-    let known = (client.given("obj"), peer, log);
-    client
-        .function("tui_gateway.transport:serialize_frame", known)
-        .await
+    let known = (client.given("obj"), peer, client.other(log));
+    client.function(serialize, known).await
 }
 
 /// Writes a line to the other program. The result is `false` only if that program is gone.

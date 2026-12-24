@@ -172,8 +172,7 @@ pub(super) const RULES: &[Rule] = &[
                     return Ok(None);
                 }
             }
-            let known = (&method, &sid);
-            let ask = new(&sid, known, json!({"qids": qids})).await?;
+            let ask = new(&sid, &method, json!({"qids": qids})).await?;
             ask.set("transport", client).await?;
             own(&ask, "_register").call::<()>("", [&ask]).await?;
             wait(&ask).await
@@ -190,7 +189,7 @@ pub(super) const RULES: &[Rule] = &[
                 return sid.callback(NOTHING, json!({}), &["reason"]).await;
             }
             let named = json!({"on_result": then});
-            let ask = new(&sid, (&method, &sid), named).await?;
+            let ask = new(&sid, &method, named).await?;
             own(&ask, "_register").call::<()>("", [&ask]).await?;
             ask.callback(SETTLE, json!({"ask": ask}), &["reason"]).await
         }
@@ -345,9 +344,8 @@ async fn note(client: &Live<'_>, answers: bool) -> Step<()> {
 }
 
 /// `known` is the method and the chat.
-async fn new<'a>(sid: &Live<'a>, known: (&Value, &Live<'a>), named: Value) -> Step<Live<'a>> {
-    let (method, chat) = known;
-    let known = (method, chat, sid.given("params"));
+async fn new<'a>(sid: &Live<'a>, method: &Value, named: Value) -> Step<Live<'a>> {
+    let known = (sid, method, sid.given("params"));
     own(sid, "ServerRequest")
         .part_of_named("", known, named)
         .await

@@ -116,7 +116,9 @@ pub(in crate::gateway::busy) const RULES: &[Rule] = &[
         if !is_word(&place.field::<Value>("platform").await?, "local") {
             return Ok(None);
         }
-        let adapter = gateway.part_of("_adapter_for_source", [&place]).await?;
+        let Some(adapter) = gateway.make("_adapter_for_source", [&place]).await? else {
+            return Ok(None);
+        };
         let class = gateway.other("gateway.session_local:LocalSessionAdapter");
         if !gateway
             .function::<bool>("builtins:isinstance", (&adapter, class))
@@ -333,10 +335,10 @@ async fn is_on_this_computer(scope: &Live<'_>) -> Step<bool> {
     if !app.is_some_and(|app| is_word(&app, "local")) {
         return Ok(false);
     }
-    let adapter = scope
-        .given("runner")
-        .part_of("_adapter_for_source", [&place])
-        .await?;
+    let gateway = scope.given("runner");
+    let Some(adapter) = gateway.make("_adapter_for_source", [&place]).await? else {
+        return Ok(false);
+    };
     let Some(policies) = adapter.child("policies").await? else {
         return Ok(false);
     };

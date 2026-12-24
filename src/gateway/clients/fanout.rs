@@ -4,7 +4,7 @@
 
 use serde_json::{Value, json};
 
-use super::wire::line_for;
+use super::wire::{LINE, line_for};
 use crate::gateway::{
     busy::{NONE, fields, made},
     commands::step::{Step, except},
@@ -159,7 +159,7 @@ pub(super) const RULES: &[Rule] = &[
         |call| async {
             let all = Live::argument(call, "self");
             // The line is ready here, so a later change of the event does not change it.
-            let line = line_for(&all, "fanout").await?;
+            let line = line_for(&all, "fanout", LINE).await?;
             let size = size_of(&all, &line).await?;
             let work = give(&all, &line, size);
             let (is_there, lost) = all.hold("_lock", work).await?;

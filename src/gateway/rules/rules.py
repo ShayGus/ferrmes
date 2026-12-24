@@ -61,8 +61,9 @@ RULES = None  # the `Rules` of this process
 class Values(Codec):
     """The values of one call."""
 
-    def __init__(self, args):
-        self.args, self.objects, self.found = args, {}, {}
+    def __init__(self, args, home):
+        """`home` has the names that the function sees."""
+        self.args, self.home, self.objects, self.found = args, home, {}, {}
         self.scopes = {}  # the open ones, by the number of the call that entered them
         self.entering = None
         self.is_answer = False
@@ -95,6 +96,13 @@ class Values(Codec):
 
     def _load(self):
         self._name(object)  # the name of a class has its module here, so there is nothing to look up
+
+    def cls(self, name):
+        module, _, path = name.partition(":")
+        if module == self.home.get("__name__") and path.partition(".")[0] in self.home:
+            # A test can load a module again, and then its functions are there two times.
+            return follow(self.home, path)
+        return super().cls(name)
 
     def enc(self, value):
         if type(value) is str:
@@ -193,9 +201,7 @@ class Rules:
             function = function.func if isinstance(function, functools.cached_property) else function
             function = inspect.unwrap(getattr(function, "__func__", function))
             old, new = function.__code__, new_code(function, name, self.table[name]["in_step"])
-            copy = types.FunctionType(old, function.__globals__, function.__name__, function.__defaults__, function.__closure__)
-            copy.__kwdefaults__ = function.__kwdefaults__
-            self.python[name] = copy, inspect.signature(function), function.__globals__
+            self.python[name] = with_names(function, function.__globals__), inspect.signature(function), function.__globals__
             function.__code__ = new
             changed.append((function, old, new))
         return changed
@@ -210,10 +216,12 @@ class Rules:
         def args(given, named):
             return {**known, **dict(zip(parameters, given)), **named}
 
-        async def wait(*given, **named):
-            return await self.ask_in_step(name, args(given, named))
+        home = self.python[name][2]
 
-        function = wait if self.table[name]["in_step"] else lambda *given, **named: self.ask(name, args(given, named))
+        async def wait(*given, **named):
+            return await self.ask_in_step(name, args(given, named), home)
+
+        function = wait if self.table[name]["in_step"] else lambda *given, **named: self.ask(name, args(given, named), home)
         # Hermes looks at the names of the arguments before it calls some functions.
         kind = inspect.Parameter.POSITIONAL_OR_KEYWORD
         function.__signature__ = inspect.Signature([inspect.Parameter(name, kind) for name in parameters])
@@ -237,9 +245,9 @@ class Rules:
         except IndexError:
             return Shared(self)
 
-    def ask(self, name, args):
-        """The call of a plain function."""
-        values = Values(args)
+    def ask(self, name, args, home):
+        """The call of a plain function. `home` has the names that it sees."""
+        values = Values(args, home)
         with self.way() as way:
             number = self._start(name, args, values, way)
             while "call" in (message := way.get()):
@@ -252,10 +260,10 @@ class Rules:
                 self._leave(values, {**message, "leave": scope})
         return self._end(name, args, values, message)
 
-    async def ask_in_step(self, name, args):
+    async def ask_in_step(self, name, args, home):
         """The call of an `async` function that works in step with the event loop: other code runs only while Rust waits
         for something of Python that waits too."""
-        values = Values(args)
+        values = Values(args, home)
         with self.way() as way:
             number = self._start(name, args, values, way)
             while "call" in (message := way.get()):
@@ -274,9 +282,9 @@ class Rules:
         value = self._end(name, args, values, message)
         return await value if "python" in message else value
 
-    async def ask_async(self, name, args):
+    async def ask_async(self, name, args, home):
         """The call of an `async` function. Rust can have more than one Python function at work at the same time."""
-        box, loop, tasks, values = asyncio.Queue(), asyncio.get_running_loop(), {}, Values(args)
+        box, loop, tasks, values = asyncio.Queue(), asyncio.get_running_loop(), {}, Values(args, home)
         message, is_late = {"error": {"$": "asyncio:CancelledError", "args": []}}, False
         way = Shared(self, lambda message: loop.call_soon_threadsafe(box.put_nowait, message))
         number = self._start(name, args, values, way)
@@ -352,7 +360,7 @@ class Rules:
         needs = {}
         for need in self.table[name]["needs"]:
             try:
-                values.found[need] = self._look_up(name, values.args, need)
+                values.found[need] = self._look_up(values, need)
                 needs[need] = values.enc(values.found[need])
             except (AttributeError, KeyError):
                 pass  # an object of a test does not always have all fields
@@ -364,14 +372,15 @@ class Rules:
             answer["needs"] = {need: value for need, value in values.needs.items() if need not in old or old[need] != value}
         way.send({"id": number, "result": message["call"], **answer})
 
-    def _look_up(self, name, args, need):
+    @staticmethod
+    def _look_up(values, need):
         module, colon, path = need.removesuffix("()").rpartition(":")
         if module == "$env":
             return os.environ[path]
         if not colon:
-            value = follow(args, path[1:] if path.startswith(".") else f"self.{path}")
+            value = follow(values.args, path[1:] if path.startswith(".") else f"self.{path}")
         else:
-            value = follow(vars(module_of(module)) if module else self.python[name][2], path)
+            value = follow(vars(module_of(module)) if module else values.home, path)
         return value() if need.endswith("()") else value
 
     def _do(self, name, values, message, enter):
@@ -395,7 +404,7 @@ class Rules:
     def _end(self, name, args, values, message):
         try:
             if "python" in message:
-                return self.not_in_rust(name, args)
+                return self.not_in_rust(name, args, values.home)
             self._change(name, values, message)
             if "error" in message:
                 raise values.dec_error(message["error"])
@@ -415,15 +424,14 @@ class Rules:
                 owner.clear()
                 owner.update(value)
         for level, text in message.get("log", ()):
-            module = self.python[name][2]
-            logger = module.get("logger") or logging.getLogger(module["__name__"])
+            logger = values.home.get("logger") or logging.getLogger(values.home["__name__"])
             getattr(logger, level)("%s", text)
 
-    def not_in_rust(self, name, args):
+    def not_in_rust(self, name, args, home):
         """Runs the function with its own Python code."""
         function, signature, _ = self.python[name]
         bound = inspect.BoundArguments(signature, args)
-        return function(*bound.args, **bound.kwargs)
+        return with_names(function, home)(*bound.args, **bound.kwargs)
 
 
 class Callback:
@@ -482,6 +490,14 @@ def handler(content, method):
     return inner(dict(content["_registry"]._pending)[method])
 
 
+def with_names(function, names):
+    """A copy of the function that sees these names. The older terminal server has such copies of the functions of other
+    modules, so that they see its own names. A test can also load a module two times."""
+    copy = types.FunctionType(function.__code__, names, function.__name__, function.__defaults__, function.__closure__)
+    copy.__kwdefaults__ = function.__kwdefaults__
+    return copy
+
+
 def new_code(function, name, in_step):
     """The code of a function with the same parameters that only asks Rust."""
     signature = inspect.signature(function)
@@ -494,7 +510,7 @@ def new_code(function, name, in_step):
 {wait}def body{signature.replace(parameters=plain, return_annotation=signature.empty)}:
     ferrmes_args = locals()
     import ferrmes_rules
-    return {"await " if wait else ""}ferrmes_rules.RULES.{ask}({name!r}, ferrmes_args)
+    return {"await " if wait else ""}ferrmes_rules.RULES.{ask}({name!r}, ferrmes_args, globals())
 """
     names = {}
     exec(compile(source, "<ferrmes>", "exec"), names)
