@@ -3,6 +3,7 @@
 use serde_json::{Value, json};
 
 use super::super::tools::{bound, has_only, off_loop, refusal, storage, text_of, tracked_write};
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     access::{
         ask::{Done, is_a, must},
@@ -481,7 +482,7 @@ impl<'a> Operation<'a, '_> {
         {
             let store = storage(owner).await?;
             let commit = json!({
-                "$new": "functools:partial",
+                (NEW.as_str()): "functools:partial",
                 "args": [Object::name("gateway.session_local:commit_local_session"), store],
                 "named": {"epoch": inside(owner, "epoch"), "receipt": place},
             });
@@ -646,7 +647,7 @@ async fn create(owner: &Live<'_>, actor: &Live<'_>, params: Dictionary) -> Done<
     let content = json_dumps(&content)
         .map_err(|error| HermesError::new("builtins:TypeError", error.to_string()))?;
     let policy = json!({
-        "$new": "dataclasses:replace",
+        (NEW.as_str()): "dataclasses:replace",
         "args": [policy],
         "named": {
             "source": "cron",

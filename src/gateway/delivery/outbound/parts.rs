@@ -62,9 +62,7 @@ pub(super) const RULES: &[Rule] = &[
             let clean = "gateway.outbound.senders:redact_sensitive_text";
             let any = Live::argument(call, "text");
             let text: String = any.function(clean, [text]).await?;
-            let start = |found: &_| group(found, 1).unwrap_or_default().to_owned();
-            let text = IN_LINK.replace(&text, |found| start(found) + "***");
-            Ok(NAMED.replace(&text, |found| start(found) + "=***"))
+            Ok(without_passwords(&text))
         }
     ),
     flow!(
@@ -109,8 +107,19 @@ pub(super) const RULES: &[Rule] = &[
     ),
 ];
 
+/// The text of an error without the passwords in links and after names such as `api_key`.
+pub(in crate::gateway) fn without_passwords(text: &str) -> String {
+    let start = |found: &_| group(found, 1).unwrap_or_default().to_owned();
+    let text = IN_LINK.replace(text, |found| start(found) + "***");
+    NAMED.replace(&text, |found| start(found) + "=***")
+}
+
 /// The text that goes with the file as its caption. Else the text goes as a message of its own.
-pub(super) fn caption(text: Option<&str>, files: &[Value], most: usize) -> Option<String> {
+pub(in crate::gateway) fn caption(
+    text: Option<&str>,
+    files: &[Value],
+    most: usize,
+) -> Option<String> {
     let text = strip(text.unwrap_or_default());
     let [file] = files else {
         return None;

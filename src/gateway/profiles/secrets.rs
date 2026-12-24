@@ -6,7 +6,7 @@ use sha2::Sha256;
 use subtle::ConstantTimeEq;
 
 /// Whether the secret from outside is the expected one. An expected secret that is not set never matches.
-pub(super) fn secrets_match(given: &[u8], expected: &[u8]) -> bool {
+pub(in crate::gateway) fn secrets_match(given: &[u8], expected: &[u8]) -> bool {
     !expected.is_empty() && is_same(given, expected)
 }
 

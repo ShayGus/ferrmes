@@ -4,12 +4,14 @@
 use serde_json::{Value, json};
 
 use super::super::{
-    discard::storage,
     loose::to_text,
     step::{Step, is_a, reason},
 };
 use super::restore::{RESTORE, Receipt, binding, is_wrong};
-use crate::gateway::rules::{HermesError, Rule, live::Live, values::is_true};
+use crate::gateway::{
+    busy::storage,
+    rules::{HermesError, Rule, live::Live, values::is_true},
+};
 
 pub(super) const RULES: &[Rule] = &[
     function!("gateway.session_local_adoption:on_owner_loop", |call| {

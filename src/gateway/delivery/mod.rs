@@ -32,13 +32,13 @@ macro_rules! inner {
 }
 
 mod adapter;
-mod address;
+pub(super) mod address;
 mod approval;
 mod approval_notice;
 mod attachments;
 mod background_task;
 mod bubbles;
-pub(super) mod chunks;
+pub(in crate::gateway) mod chunks;
 mod claims;
 mod clarify;
 mod dashboard_restart;
@@ -89,7 +89,9 @@ use super::{
     rules::{Answer, HermesError, Rule},
 };
 
-pub(super) use media::Address;
+pub(super) use adapter::with_caption;
+pub(super) use media::{Address, PICTURES, VIDEOS, ending, file_address};
+pub(super) use outbound::{caption as caption_of, without_passwords};
 #[cfg(test)]
 pub(super) use secrets::prepare;
 
@@ -207,7 +209,7 @@ fn answer(result: Result<impl Serialize>) -> Option<Answer> {
 }
 
 /// `except Exception`: the inner result has the error, but a cancel goes on.
-pub(super) fn caught<T>(result: Result<T>) -> Result<Result<T>> {
+pub(in crate::gateway) fn caught<T>(result: Result<T>) -> Result<Result<T>> {
     match result {
         Err(error) if error.is_cancel() => Err(error),
         result => Ok(result),

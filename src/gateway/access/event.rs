@@ -305,7 +305,7 @@ fn command_text(written: &str) -> &str {
 }
 
 /// Whether the text of a message is a command.
-pub(super) fn is_command(text: &str) -> bool {
+pub(in crate::gateway) fn is_command(text: &str) -> bool {
     command(command_text(text)).is_some()
 }
 

@@ -434,7 +434,7 @@ impl Window {
 }
 
 /// How full it is, in percent.
-#[allow(clippy::cast_precision_loss, reason = "a count of tokens is small")]
+#[expect(clippy::cast_precision_loss, reason = "a count of tokens is small")]
 pub(super) fn share(used: i64, total: i64) -> f64 {
     if total == 0 {
         return 0.0;

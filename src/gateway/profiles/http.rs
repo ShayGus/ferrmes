@@ -1,12 +1,12 @@
 //! The answers to HTTP requests, and the calls of Python that this folder needs.
 
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, Serializer, de::DeserializeOwned, ser::SerializeMap};
 use serde_json::{Value, json};
 
 use crate::gateway::rules::{
     Answer, Call, HermesError,
     live::Live,
-    values::{Member, Object, PlainRef, Tuple},
+    values::{Member, NEW, Object, PlainRef, Tuple},
 };
 
 /// An answer with a JSON body.
@@ -129,12 +129,20 @@ impl Word {
 }
 
 /// The result of a function that Python calls when it gets this value.
-#[derive(Serialize)]
 pub(super) struct Made<A, N> {
-    #[serde(rename = "$new")]
     function: &'static str,
     args: A,
     named: N,
+}
+
+impl<A: Serialize, N: Serialize> Serialize for Made<A, N> {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        let mut call = to.serialize_map(Some(3))?;
+        call.serialize_entry(NEW.as_str(), self.function)?;
+        call.serialize_entry("args", &self.args)?;
+        call.serialize_entry("named", &self.named)?;
+        call.end()
+    }
 }
 
 impl<A, N> Made<A, N> {

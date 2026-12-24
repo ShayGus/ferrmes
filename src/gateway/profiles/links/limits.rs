@@ -110,7 +110,7 @@ pub(in crate::gateway::profiles) const RULES: &[Rule] = &[
 ];
 
 /// The time limit in the environment, at least 0. The outer `None` is for a number that only Python can read.
-#[allow(clippy::option_option, reason = "both have their own meaning")]
+#[expect(clippy::option_option, reason = "both have their own meaning")]
 fn limit(call: &Call, name: &str) -> Option<Option<Seconds>> {
     let text: Option<String> = call.need(&format!("$env:{name}"));
     let text = text.unwrap_or_default();

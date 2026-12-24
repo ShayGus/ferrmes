@@ -32,12 +32,15 @@ to Rust     {"id": 1, "result": 7, "ok": value, "needs": {...}}   or   "error": 
 The values have the format of `wire.py`, but a text with half of a surrogate pair is plain JSON in the arguments, so Rust
 cannot read them and Python does the work. An object that is no plain value is `{"$ref": number}`, and also such a text in
 the answer to a call. Rust can write `{"$arg": "event.source"}` for a field of an argument,
-`{"$class": "agent.i18n:t"}` for a name of a module, and
+`{"$name": "agent.i18n:t"}` for a name of a module, and
 `{"$new": "aiohttp.web:Response", "args": [...], "named": {...}}` for the result of a call. `needs` has the other
-things that the function reads, see `Rule` in `mod.rs`. Rust can write `{"$need": name}` for the object itself.
+things that the function reads, see `Rule` in `mod.rs`. Rust can write `{"$need": name}` for the object itself. The three
+names `$arg`, `$name`, `$need` and `$new` end with a secret of the process, see `Rules.trust`.
 """
 import asyncio
+import contextlib
 import functools
+import gc
 import importlib
 import inspect
 import itertools
@@ -61,12 +64,14 @@ RULES = None  # the `Rules` of this process
 
 class Values(Codec):
     """The values of one call."""
+    arg, name_of, need, new = "$arg", "$name", "$need", "$new"
 
     def __init__(self, args, home):
         """`home` has the names that the function sees."""
         self.args, self.home, self.objects, self.found = args, home, {}, {}
         self.scopes = {}  # the open ones, by the number of the call that entered them
         self.entering = None
+        self.errors = set()  # those that this call changes into JSON now
         self.is_answer = False
         super().__init__(self.keep, lambda value: self.objects[value["$ref"]])
 
@@ -77,7 +82,15 @@ class Values(Codec):
     def enc_error(self, error):
         """Rust can raise the same error again, not only an equal one. Rust reads all other parts of an error at once,
         so a text with half of a surrogate pair has U+FFFD there."""
-        parts = json.dumps(super().enc_error(error), ensure_ascii=False)
+        if id(error) in self.errors:  # the answer of a server can hold the error that holds this answer
+            return self.keep(error)
+        self.errors.add(id(error))
+        parts = super().enc_error(error)
+        self.errors.remove(id(error))
+        if type(error).__str__ is not BaseException.__str__:
+            with contextlib.suppress(Exception):
+                parts["text"] = str(error)
+        parts = json.dumps(parts, ensure_ascii=False)
         return {**json.loads(HALF.sub("\ufffd", parts)), "object": self.keep(error)}
 
     def dec_error(self, value):
@@ -117,13 +130,15 @@ class Values(Codec):
 
     def dec(self, value):
         if type(value) is dict:
-            if "$arg" in value:
-                return follow(self.args, value["$arg"])
-            if "$need" in value:
-                return self.found[value["$need"]]
-            if "$new" in value:
+            if self.arg in value:
+                return follow(self.args, value[self.arg])
+            if self.name_of in value:
+                return self.cls(value[self.name_of])
+            if self.need in value:
+                return self.found[value[self.need]]
+            if self.new in value:
                 named = {key: self.dec(item) for key, item in value["named"].items()}
-                return self.cls(value["$new"])(*map(self.dec, value["args"]), **named)
+                return self.cls(value[self.new])(*map(self.dec, value["args"]), **named)
         return super().dec(value)
 
 
@@ -215,9 +230,16 @@ class Rules:
         self.table, self.send, self.free = table, send, []
         self.free += [Channel(self.free, number) for number in channels]
         self.calls, self.numbers = {}, itertools.count(1)
-        self.receiver = None  # the thread that calls `receive`
         self.python = {}  # the functions with their own code
+        self.receiver = None  # the thread that is in `receive_all`
         self.copies = {}  # the same, for each copy of a module
+
+    @staticmethod
+    def trust(secret):
+        """Rust ends each name of a value that makes Python do something with this text. It is new in each process, so
+        nobody can write such a value into a JSON text that goes through Rust, such as a message of a chat app."""
+        for part, tag in ("arg", "$arg"), ("name_of", "$name"), ("need", "$need"), ("new", "$new"):
+            setattr(Values, part, tag + secret)
 
     # The functions get a new body.
 
@@ -274,6 +296,28 @@ class Rules:
         if put := self.calls.get(message["id"]):
             put(message)
 
+    def receive_all(self, connection):
+        """Takes all messages of this connection until it ends. One thread does this for all calls, so it must never wait
+        for a call. Python collects garbage in the thread that makes the next object, and a `weakref.finalize` of
+        Hermes can then call Rust or wait for a lock. So garbage has to wait while this thread makes objects, and a
+        function that still runs here, because this thread dropped the last use of an object, does not ask Rust."""
+        receive, is_on, off, on, parts = connection.recv, gc.isenabled, gc.disable, gc.enable, []
+        self.receiver = get_ident()
+        while data := receive(1 << 16):  # this line makes no object that the garbage collection counts
+            was_on = is_on()
+            off()
+            try:
+                end, line_end, rest = data.rpartition(b"\n")
+                if line_end:
+                    for line in b"".join([*parts, end]).split(b"\n"):
+                        self.receive(json.loads(line.decode()))
+                    parts.clear()
+                parts.append(rest)
+            finally:
+                if was_on:
+                    on()
+        self.receiver = None
+
     def way(self):
         """The way for a call that waits with its whole thread."""
         try:
@@ -284,9 +328,7 @@ class Rules:
     def ask(self, name, args, home):
         """The call of a plain function. `home` has the names that it sees."""
         if get_ident() == self.receiver:
-            # Python collects garbage in any thread, and `weakref.finalize` can then call a function of Rust. This
-            # thread cannot wait for the answer, because it is the one that takes the answers.
-            return Rules.not_in_rust(self, name, args, home)
+            return self.not_in_rust(name, args, home)
         values = Values(args, home)
         with self.way() as way:
             number = self._start(name, args, values, way)
@@ -362,6 +404,7 @@ class Rules:
                     self.send({"id": number, "cancel": True})  # the second one ends the work at once
                     raise
                 if "cancelled" in message:
+                    message["error"] = {"$": "asyncio:CancelledError", "args": []}  # for the open scopes
                     # As in Python, the end of a function comes after the end of the ones that it waited for.
                     for task in tasks.values():
                         if not task.cancelling():
@@ -402,8 +445,10 @@ class Rules:
             try:
                 values.found[need] = self._look_up(values, need)
                 needs[need] = values.enc(values.found[need])
-            except (AttributeError, KeyError):
-                pass  # an object of a test does not always have all fields
+            except RecursionError:  # a value with too many levels goes as an object
+                needs[need] = values.keep(values.found[need])
+            except (AttributeError, KeyError, RuntimeError):
+                pass  # an object of a test does not always have all fields, and a test not always an event loop
         return needs
 
     def _answer(self, way, number, name, values, message, answer):
@@ -414,6 +459,12 @@ class Rules:
 
     @staticmethod
     def _look_up(values, need):
+        need, _, fields = need.partition("[")
+        if fields:
+            return [fields_of(item, fields[:-1].split(",")) for item in Rules._look_up(values, need) or ()]
+        need, _, method = need.partition("().")
+        if method:  # such as `asyncio:get_running_loop().time()`
+            return getattr(Rules._look_up(values, f"{need}()"), method.removesuffix("()"))()
         module, colon, path = need.removesuffix("()").rpartition(":")
         if module == "$env":
             return os.environ[path]
@@ -450,7 +501,9 @@ class Rules:
                 raise values.dec_error(message["error"])
             return values.dec(message["ok"])
         finally:
-            values.objects.clear()  # an error leads to the frame of this call, and that one leads to `values`
+            # An error leads to the frame of this call, and that one leads to `values`. So it must not hold anything large.
+            values.objects.clear()
+            values.args = values.found = {}
 
     def _change(self, name, values, message):
         for what, value in message.get("set", {}).items():
@@ -464,7 +517,8 @@ class Rules:
                 owner.clear()
                 owner.update(value)
         for level, text in message.get("log", ()):
-            logger = values.home.get("logger") or logging.getLogger(values.home["__name__"])
+            names = values.home
+            logger = names.get("logger") or names.get("_log") or logging.getLogger(names["__name__"])
             getattr(logger, level)("%s", text)
 
     def not_in_rust(self, name, args, home):
@@ -515,6 +569,15 @@ def follow(content, path):
     """The object at the end of `path`. The first name is a key of `content`, and the others are fields."""
     first, *rest = path.split(".")
     return functools.reduce(getattr, rest, content[first])
+
+
+def fields_of(thing, names):
+    """The value of each field that the object has. A name can have dots."""
+    fields = {}
+    for name in names:
+        with contextlib.suppress(AttributeError):
+            fields[name] = functools.reduce(getattr, name.split("."), thing)
+    return fields
 
 
 def handler(content, method):

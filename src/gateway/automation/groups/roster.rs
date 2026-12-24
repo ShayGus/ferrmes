@@ -9,6 +9,7 @@ use super::{
     disk::{folders, has_avatar, meta, revisions},
     store_of,
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     access::{
         ask::{Done, except},
@@ -287,7 +288,7 @@ async fn own_row(owner: &Live<'_>, home: &HermesPath) -> Done<Dictionary> {
     let meta: Value = if path.is_file() {
         let path = HermesPath { path };
         let text = json!({
-            "$new": "pathlib:Path.read_text", "args": [path], "named": {"encoding": "utf-8-sig"},
+            (NEW.as_str()): "pathlib:Path.read_text", "args": [path], "named": {"encoding": "utf-8-sig"},
         });
         owner.function("hermes_yaml:safe_load", [text]).await?
     } else {

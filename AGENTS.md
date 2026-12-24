@@ -3,7 +3,7 @@
 ## The Hermes port
 
 - ferrmes is a port of Hermes Agent v1.0.8. The behavior of Python Hermes is the contract: command output, exit codes, wire formats, `state.db` tables and files.
-- Judge a ported part with `test-kit/`. Read `test-kit/README.md` first. Use `quick.sh` while you work and `full.sh` only for milestones. Never change a list, a result or a recorded session just to make the port pass.
+- Judge a ported part with `test-kit/`. Read `test-kit/README.md` first. While you work, use `rules.py` for the Hermes tests of one module, and `oracle/oracle.py check` for the running gateway. When a part is finished, run `parity.sh`: it runs the Hermes tests of the gateway and the storage with Rust only and compares the saved marks, which takes some hours on 4 cores. Use `full.sh` only for milestones. Never change a list, a result or a recorded session just to make the port pass.
 - [PORTING.md](PORTING.md) says what is Rust and what is still Python, and how a function moves to Rust. Update it with each push: `python3 test-kit/pieces.py --write`.
 - Hermes stores text that can contain half of a surrogate pair. A Rust `String` cannot hold it, so keep such text as raw data. Frames for a client and messages of a chat are different: Hermes puts U+FFFD in place of each half (`_sanitize_ws_text`, `_encode_content`), and so does the port.
 - When you copy text or code from Hermes, keep its MIT notice.

@@ -4,6 +4,7 @@
 use serde_json::{Value, json};
 
 use super::{Route, SERVICE, Service, VERSION, seat};
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     access::{
         ask::{Done, is_a, variable},
@@ -156,7 +157,7 @@ impl Service<'_> {
             });
             let route = Route(Dictionary::or_empty(Some(&route)));
             let client = json!({
-                "$new": format!("{SERVICE}:PeerRunsHTTPClient"), "args": [],
+                (NEW.as_str()): format!("{SERVICE}:PeerRunsHTTPClient"), "args": [],
                 "named": {
                     "base_url": link.value("target_url"), "api_key": "",
                     "receipt_store": inside(&self.0, "store"),

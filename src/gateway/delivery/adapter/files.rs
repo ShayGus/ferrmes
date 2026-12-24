@@ -4,6 +4,7 @@
 use serde_json::{Value, json};
 
 use super::{Result, caught, is_true, not_supported, refused, shown, tag};
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     delivery::{
         address::platform_name,
@@ -432,7 +433,7 @@ async fn send_images(this: &Live<'_>, delay: f64) -> Result<Value> {
     }
     let error = (!is_sent).then_some("all images failed to send");
     Ok(json!({
-        "$new": "gateway.platforms.base:SendResult", "args": [],
+        (NEW.as_str()): "gateway.platforms.base:SendResult", "args": [],
         "named": {"success": is_sent, "error": error, "link_fallback": is_shown && !is_sent},
     }))
 }

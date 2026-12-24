@@ -35,7 +35,7 @@ use tokio_util::sync::CancellationToken;
 use super::{
     access, apps, automation, busy, clients, commands, delivery, life, profiles,
     python::{repr, str_of},
-    turn, web,
+    relay, turn, web,
 };
 use often::OFTEN;
 use values::Object;
@@ -44,7 +44,25 @@ use values::Object;
 /// compiler makes the code of all closures again in each place that names a `const`.
 pub(super) static PIECES: &[&[&[Rule]]] = &[
     access::RULES,
-    apps::RULES,
+    apps::bluebubbles::RULES,
+    apps::discord::RULES,
+    apps::email::RULES,
+    apps::google_chat::RULES,
+    &[apps::irc::RULES],
+    apps::line::RULES,
+    apps::matrix::RULES,
+    apps::mattermost::RULES,
+    &[apps::ntfy::RULES],
+    apps::photon::RULES,
+    &[apps::raft::RULES],
+    apps::signal::RULES,
+    apps::simplex::RULES,
+    apps::slack::RULES,
+    &[apps::sms::RULES],
+    apps::teams::RULES,
+    apps::telegram::RULES,
+    apps::whatsapp::RULES,
+    apps::whatsapp_cloud::RULES,
     automation::RULES,
     busy::RULES,
     clients::RULES,
@@ -52,6 +70,8 @@ pub(super) static PIECES: &[&[&[Rule]]] = &[
     delivery::RULES,
     life::RULES,
     profiles::RULES,
+    relay::RULES,
+    relay::OF_ADAPTER,
     turn::RULES,
     web::RULES,
 ];
@@ -68,8 +88,9 @@ pub(super) struct Rule {
     pub(super) name: &'static str,
     /// What the function reads besides its parameters: `config.extra` is `self.config.extra`, `.event.internal` is a
     /// field of the parameter `event`, `:LIMIT` is a name of its module, `time:time` is a name of another module, and
-    /// `time:time()` is the value of that call. `$env:PORT` is a variable of the environment. So a test of Hermes can
-    /// still replace these things.
+    /// `time:time()` is the value of that call. `$env:PORT` is a variable of the environment.
+    /// `.message.entities[type,user.id]` is a list with these fields of each entity. So a test of Hermes can still
+    /// replace these things.
     needs: &'static [&'static str],
     work: Work,
     /// Whether the function does something more when Python cancels it, see [`Rule::with_end`].
@@ -125,7 +146,6 @@ impl Rule {
 
     /// The function goes on when Python cancels it, for example to send a last edit. It must wait for
     /// [`Call::cancelled`] at the same time as for its work. A second cancel ends it at once.
-    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) const fn with_end(mut self) -> Self {
         self.has_end = true;
         self
@@ -177,7 +197,6 @@ impl Answer {
 
     /// Gives an object of Python a new value. `self.count` is a field, and `event` is the content of the
     /// dictionary or of the list with this name.
-    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) fn changes(mut self, what: &str, value: impl Into<Value>) -> Self {
         self.changes.insert(what.to_owned(), value.into());
         self
@@ -231,6 +250,9 @@ struct ErrorParts {
     attrs: Map<String, Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     cause: Option<Value>,
+    /// `str(error)`, when the class has its own way to make it.
+    #[serde(default, skip_serializing)]
+    text: Option<String>,
     /// The error object of Python. An error that Rust makes has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     object: Option<Value>,
@@ -243,6 +265,7 @@ impl HermesError {
             args: vec![text.into()],
             attrs: Map::new(),
             cause: None,
+            text: None,
             object: None,
         }))
     }
@@ -283,14 +306,12 @@ impl HermesError {
     }
 
     /// The name of the class without its module.
-    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) fn class_name(&self) -> &str {
         let (_, name) = self.0.class.rsplit_once([':', '.']).unwrap_or_default();
         name
     }
 
     /// A field of the error object.
-    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) fn field(&self, name: &str) -> &Value {
         self.0.attrs.get(name).unwrap_or(&Value::Null)
     }
@@ -306,8 +327,19 @@ impl HermesError {
     }
 
     /// `str(error)` of Python.
-    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) fn text(&self) -> String {
+        if let Some(text) = &self.0.text {
+            return text.clone();
+        }
+        let (number, text) = (self.field("errno"), self.field("strerror"));
+        if self.0.class.starts_with("builtins:") && !number.is_null() && !text.is_null() {
+            let file = self.0.attrs.get("filename").map(|file| match file {
+                Value::Object(path) => repr(&path.get("$path").cloned().unwrap_or_default()),
+                file => repr(file),
+            });
+            let file = file.map_or_default(|file| format!(": {file}"));
+            return format!("[Errno {}] {}{file}", str_of(number), str_of(text));
+        }
         match self.0.args.as_slice() {
             [] => String::new(),
             [value] => str_of(value),
@@ -319,7 +351,6 @@ impl HermesError {
     }
 
     /// The error of Python for a file or a connection, with its number.
-    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) fn os(error: &io::Error) -> Self {
         let class = match error.kind() {
             io::ErrorKind::NotFound => "builtins:FileNotFoundError",
@@ -372,6 +403,11 @@ impl Call {
         read
     }
 
+    /// The number of the call. A call that starts later has a larger number.
+    pub(super) const fn number(&self) -> u64 {
+        self.id
+    }
+
     /// Does the work of a [`Rule::plain`]. It changes nothing in Python, so Python can still do all of it.
     fn answer(&self, work: fn(&Self) -> Option<Answer>) -> Option<Answer> {
         work(self).filter(|_| !self.is_for_python.load(Ordering::Relaxed))
@@ -404,7 +440,6 @@ impl Call {
 
     /// The same for something that Python does not always have. Then it is `None`, as in `getattr(object, name, None)`.
     /// An error means that it has another type.
-    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) fn maybe<T: DeserializeOwned>(&self, name: &str) -> serde_json::Result<Option<T>> {
         self.check(name);
         let value = self.needs.get(name);
@@ -414,7 +449,6 @@ impl Call {
     }
 
     /// A field of an object, or a field of a field such as `config.extra`. `None` means that there is no such field.
-    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) async fn field<T: DeserializeOwned>(
         &self,
         of: &Object,
@@ -450,7 +484,6 @@ impl Call {
 
     /// The same as [`Self::python`]. Before the call, Python gets the new values of `set`, as with
     /// [`Answer::changes`]. After it, Rust gets each thing of the needs that changed.
-    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) async fn python_with<T: DeserializeOwned>(
         &self,
         set: Map<String, Value>,
@@ -503,7 +536,6 @@ impl Call {
     }
 
     /// Waits until Python cancels the call. Only a [`Rule::with_end`] can use it.
-    #[allow(dead_code, reason = "a new part of the port takes it when it needs it")]
     pub(super) async fn cancelled(&self) {
         self.cancelled.cancelled().await;
     }

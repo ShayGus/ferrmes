@@ -7,6 +7,7 @@ use super::{
     batch::REFUSED,
     input::{Input, field_is, place_of, read},
 };
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     busy::{Step, admission, fields, live_chat, partial, session_of, storage, tracked_write},
     commands::step::{is_a, refusal},
@@ -23,7 +24,7 @@ pub(in crate::gateway::busy) const RULES: &[Rule] = &[
     plain!("gateway.session_queued_controls:handlers", &[], || {
         let handler = |function: &str| {
             let (function, connection) = (Object::name(function), Object::argument("connection"));
-            json!({"$new": "functools:partial", "args": [function, connection], "named": {}})
+            json!({(NEW.as_str()): "functools:partial", "args": [function, connection], "named": {}})
         };
         json!({
             "prompt.steer_queued": handler("gateway.session_queued_controls:steer_queued"),

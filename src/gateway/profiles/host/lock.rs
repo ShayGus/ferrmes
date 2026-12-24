@@ -14,7 +14,7 @@ use crate::gateway::{
         HermesError, Rule,
         live::Live,
         macros::{flow, plain},
-        values::{Bytes, Object, Tuple},
+        values::{Bytes, NEW, Object, Tuple},
     },
     turn::tools::tell,
 };
@@ -299,6 +299,6 @@ async fn probe(record: &Live<'_>, timeout: Value) -> Done<Option<Value>> {
 /// The request with the secret of the web app of this user.
 fn made_named(address: &str, headers: &Value) -> Value {
     json!({
-        "$new": "urllib.request:Request", "args": [address], "named": {"headers": headers},
+        (NEW.as_str()): "urllib.request:Request", "args": [address], "named": {"headers": headers},
     })
 }

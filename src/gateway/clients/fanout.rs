@@ -5,6 +5,7 @@
 use serde_json::{Value, json};
 
 use super::wire::{LINE, line_for};
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     busy::{NONE, fields, made},
     commands::step::{Step, except},
@@ -255,7 +256,7 @@ async fn size_of(any: &Live<'_>, line: &Value) -> Step<usize> {
     }
     let named = json!({"errors": "surrogatepass"});
     let encode = json!({
-        "$new": "operator:methodcaller", "args": ["encode", "utf-8"], "named": named,
+        (NEW.as_str()): "operator:methodcaller", "args": ["encode", "utf-8"], "named": named,
     });
     let bytes = made("operator:call", &(encode, line));
     any.function("builtins:len", [bytes]).await

@@ -16,7 +16,8 @@ use super::python::write_pretty_json;
 
 const ONLY_OWNER: u32 = 0o600;
 
-/// The JSON object in a file. `None` if there is no file, or if it holds something else.
+/// The JSON object in a file. `None` if there is no file, or if it holds something else. One place of it is
+/// `gateway.lifecycle_ledger:_read_json` of Hermes.
 pub(super) fn read_object(path: &Path) -> Option<Map<String, Value>> {
     let text = fs::read_to_string(path).ok()?;
     serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()

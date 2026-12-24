@@ -74,6 +74,40 @@ def macros(path):
     return {macro: "".join(re.findall(r"[\w.:]+", parts)) for macro, parts in re.findall(first, path.read_text())} if path.exists() else {}
 
 
+def writers(path):
+    """The macros that write a whole entry of a list, with the first part of the names that they write."""
+    parts = re.findall(r"macro_rules! (\w+) \{(.*?)^\}", path.read_text(), re.DOTALL | re.MULTILINE) if path.exists() else []
+    firsts = {macro: re.search(r"concat!\(\"([\w.]+:[\w.]*)\", \$name\)", body) for macro, body in parts}
+    return {macro: first[1] for macro, first in firsts.items() if first}
+
+
+def in_rust():
+    """The functions that Rust has, as `module:Class.function`."""
+    names = set()
+    for path in (KIT.parent / "src" / "gateway").rglob("*.rs"):
+        code = path.read_text()
+        names |= set(re.findall(r"(?:Rule::\w+|\w+!)\(\s*\"([\w.]+:[\w.]+)\"", code))
+        names |= set(re.findall(r"`([\w.]+:[\w.]+)` of Hermes", code))
+        constants = dict(re.findall(r"^const (\w+): &str = \"([\w.]+:[\w.]+)\";", code, re.MULTILINE))
+        names |= {constants.get(name, "") for name in re.findall(r"(?:Rule::\w+|\w+!)\(\s*([A-Z_]+),", code)}
+        # A macro of the file or of its folder can write the first part of all names, and then the list has only their ends.
+        first = re.search(r"concat!\(\"([\w.]+:[\w.]*)\", \$name\)", code)
+        of_file = writers(path.parent / "mod.rs") | writers(path)
+        for macro, name in re.findall(r"^    (\w+)!\(\s*\"([\w.]+)\"", code, re.MULTILINE):
+            if macro in of_file or first:
+                names.add(of_file.get(macro, first[1] if first else "") + name)
+        # A macro of the file or of its folder can also write the first part of one name.
+        firsts = macros(path.parent / "mod.rs") | macros(path)
+        firsts["concat"] = ""
+        for macro, parts in re.findall(r"(?:Rule::\w+|\w+!)\(\s*(\w+)!\(([\s\w.:\",]+)\)", code):
+            names.add(firsts.get(macro, "") + "".join(re.findall(r"[\w.:]+", parts)))
+        # A name that the file needs more than once is a constant.
+        for name, macro, text in re.findall(r"const (\w+): &str =\s*(?:(\w+)!\()?\s*\"([\w.:]+)\"", code):
+            if re.search(rf"(?:Rule::\w+|\w+!)\(\s*{name}\b", code):
+                names.add(firsts.get(macro, "") + text)
+    return names - {""}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--write", action="store_true")
@@ -95,28 +129,10 @@ def main():
         for name, size, functions_of_it in pieces[options.files]:
             print(f"{size:6} lines {len(functions_of_it):4} functions  {name}")
         return
-    names = set()
-    for path in (KIT.parent / "src" / "gateway").rglob("*.rs"):
-        code = path.read_text()
-        names |= set(re.findall(r"(?:Rule::\w+|\w+!)\(\s*\"([\w.]+:[\w.]+)\"", code))
-        names |= set(re.findall(r"`([\w.]+:[\w.]+)` of Hermes", code))
-        constants = dict(re.findall(r"^const (\w+): &str = \"([\w.]+:[\w.]+)\";", code, re.MULTILINE))
-        names |= {constants.get(name, "") for name in re.findall(r"(?:Rule::\w+|\w+!)\(\s*([A-Z_]+),", code)}
-        # A macro of the file can write the name of the module, and then the list has only the names of the functions.
-        if first := re.search(r"concat!\(\"([\w.]+:[\w.]*)\", \$name\)", code):
-            names |= {first[1] + name for name in re.findall(r"^    \w+!\(\s*\"([\w.]+)\"", code, re.MULTILINE)}
-        # A macro of the file or of its folder can also write the first part of one name.
-        firsts = macros(path.parent / "mod.rs") | macros(path)
-        firsts["concat"] = ""
-        for macro, parts in re.findall(r"(?:Rule::\w+|\w+!)\(\s*(\w+)!\(([\s\w.:\",]+)\)", code):
-            names.add(firsts.get(macro, "") + "".join(re.findall(r"[\w.:]+", parts)))
-        # A name that the file needs more than once is a constant.
-        for name, macro, text in re.findall(r"const (\w+): &str =\s*(?:(\w+)!\()?\s*\"([\w.:]+)\"", code):
-            if re.search(rf"(?:Rule::\w+|\w+!)\(\s*{name}\b", code):
-                names.add(firsts.get(macro, "") + text)
+    names = in_rust()
     whole = set((KIT / "lists" / "whole_modules.txt").read_text().split())
     rust = collections.defaultdict(set)
-    for name in names - {""}:
+    for name in names:
         module, _, function = name.partition(":")
         rust[module.replace(".", "/")].add(function)
     reasons = [line.split("\t") for line in (KIT / "lists" / "not_reached.tsv").read_text().splitlines()[1:]]

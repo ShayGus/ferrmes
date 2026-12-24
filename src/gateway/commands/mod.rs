@@ -22,6 +22,8 @@ macro_rules! function {
     };
 }
 
+pub(super) use function;
+
 mod agents;
 mod app_model;
 mod approval;
@@ -53,7 +55,7 @@ mod persona;
 mod picker;
 mod picks;
 mod prompts;
-mod quoting;
+pub(super) mod quoting;
 mod reload;
 mod report;
 mod restart;

@@ -25,7 +25,8 @@ use crate::gateway::rules::{
 const NUMBER_ROOM: i64 = 12;
 const FENCE_END: &str = "\n```";
 
-const COUNTS: &[&str] = &["builtins:len", "gateway.platforms.base:utf16_len"];
+pub(in crate::gateway) const COUNTS: &[&str] =
+    &["builtins:len", "gateway.platforms.base:utf16_len"];
 
 pub(super) const RULES: &[Rule] = &[
     Rule::plain(
@@ -289,7 +290,7 @@ impl Measure {
 }
 
 /// The messages for a text. With more than one, each has its number at the end, such as ` (1/3)`.
-pub(super) fn messages(text: &str, most: i64, measure: Measure) -> Vec<String> {
+pub(in crate::gateway) fn messages(text: &str, most: i64, measure: Measure) -> Vec<String> {
     let size = |text: &str| measure.size(text);
     if size(text) <= most {
         return vec![text.to_owned()];

@@ -84,7 +84,7 @@ impl Moment {
     }
 }
 
-/// `datetime.now(UTC).isoformat()`.
+/// `datetime.now(UTC).isoformat()`. One place of it is `gateway.lifecycle_ledger:_now_iso` of Hermes.
 pub(super) fn now() -> String {
     iso(Utc::now())
 }

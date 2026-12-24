@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use super::KEPT;
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     access::{
         ask::{Done, must},
@@ -297,7 +298,7 @@ async fn pick(
     let mark = base16ct::lower::encode_string(&Sha256::digest(text));
     let key = format!("a2a:{mark}");
     let subject: Value = actor.field("subject").await?;
-    let new = |class: &str, named: Value| json!({"$new": format!("persistence.authority.runtime:{class}"), "args": [], "named": named});
+    let new = |class: &str, named: Value| json!({(NEW.as_str()): format!("persistence.authority.runtime:{class}"), "args": [], "named": named});
     let chain = json!({
         "profile_id": inside(owner, "profile_id"),
         "principal_id": subject,

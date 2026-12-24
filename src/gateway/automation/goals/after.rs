@@ -3,6 +3,7 @@
 use serde_json::{Value, json};
 
 use super::{super::wakes::rows::active, KEPT};
+use crate::gateway::rules::values::NEW;
 use crate::gateway::{
     access::{
         ask::{Done, except},
@@ -185,7 +186,7 @@ async fn ended_entry(event: &Live<'_>, is_internal: bool) -> Done<Option<Value>>
     }
     // Nothing else would end the round of this repeated prompt.
     Ok(Some(json!({
-        "$new": "types:SimpleNamespace", "args": [], "named": {"session_id": chat},
+        (NEW.as_str()): "types:SimpleNamespace", "args": [], "named": {"session_id": chat},
     })))
 }
 
