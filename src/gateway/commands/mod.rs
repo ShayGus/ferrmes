@@ -78,6 +78,7 @@ mod tui;
 mod typed;
 mod usage;
 mod voice;
+mod watch;
 mod write;
 
 use super::rules::Rule;
@@ -210,5 +211,14 @@ pub(super) const RULES: &[&[Rule]] = &[
     typed::RULES,
     usage::RULES,
     voice::RULES,
+    watch::OF_ALIVE,
+    watch::OF_FILES,
+    watch::OF_IDLE,
+    watch::OF_NOTICES,
+    watch::OF_PET,
+    watch::OF_ROOMS,
+    watch::OF_SESSIONS,
+    watch::OF_SKINS,
+    watch::OF_TICK,
     write::RULES,
 ];
