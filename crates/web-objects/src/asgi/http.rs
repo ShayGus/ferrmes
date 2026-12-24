@@ -7,6 +7,7 @@ use std::{
 
 use ferrmes_net::server::axum::{
     body::{Body, Bytes},
+    http::HeaderMap,
     response::Response,
 };
 use ferrmes_objects::{Result, Val};
@@ -17,14 +18,16 @@ use tokio::sync::{Mutex as Turn, mpsc, oneshot};
 use tokio_util::sync::{CancellationToken, DropGuard};
 use tracing::error;
 
-use super::{Exchange, LOG, broken, kind_of, message, own_headers, part, start_of, unexpected};
+use super::{Exchange, LOG, broken, kind_of, message, part, start_of, unexpected};
 use crate::common::lock;
 
 /// A request with its answer.
-pub(super) struct Http {
+pub(crate) struct Http {
     /// `None` after its end.
     body: Turn<Option<Body>>,
     answer: Mutex<Answer>,
+    /// The headers of the server itself.
+    own: HeaderMap,
     /// The answer is out, or the client is gone.
     over: CancellationToken,
 }
@@ -37,29 +40,35 @@ enum Answer {
     Done,
 }
 
-/// The request, and its answer.
-pub(super) fn open(body: Body) -> (Arc<Http>, impl Future<Output = Response> + Send) {
-    let (way, answer) = oneshot::channel();
-    let over = CancellationToken::new();
-    // The server drops the answer when the client is gone, and the guard with it.
-    let guard = over.clone().drop_guard();
-    let request = Http {
-        body: Turn::new(Some(body)),
-        answer: Mutex::new(Answer::New(way)),
-        over,
-    };
-    let answer = async move {
-        let Ok((start, pieces)) = answer.await else {
-            let mut answer = broken();
-            answer.headers_mut().extend(own_headers());
-            return answer;
+impl Http {
+    /// The request, and its answer. The answer has these headers of the server.
+    pub(crate) fn open(
+        body: Body,
+        own: HeaderMap,
+    ) -> (Arc<Self>, impl Future<Output = Response> + Send) {
+        let (way, answer) = oneshot::channel();
+        let over = CancellationToken::new();
+        // The server drops the answer when the client is gone, and the guard with it.
+        let guard = over.clone().drop_guard();
+        let request = Self {
+            body: Turn::new(Some(body)),
+            answer: Mutex::new(Answer::New(way)),
+            own: own.clone(),
+            over,
         };
-        let next = async |(mut pieces, guard): (Pieces, DropGuard)| {
-            Some((pieces.recv().await?, (pieces, guard)))
+        let answer = async move {
+            let Ok((start, pieces)) = answer.await else {
+                let mut answer = broken();
+                answer.headers_mut().extend(own);
+                return answer;
+            };
+            let next = async |(mut pieces, guard): (Pieces, DropGuard)| {
+                Some((pieces.recv().await?, (pieces, guard)))
+            };
+            start.map(|()| Body::from_stream(stream::unfold((pieces, guard), next)))
         };
-        start.map(|()| Body::from_stream(stream::unfold((pieces, guard), next)))
-    };
-    (Arc::new(request), answer)
+        (Arc::new(request), answer)
+    }
 }
 
 impl Exchange for Http {
@@ -101,7 +110,7 @@ impl Exchange for Http {
                         format!("Expected ASGI message 'http.response.start', but got '{kind}'.");
                     return Err(unexpected(text));
                 }
-                let (status, headers) = start_of(&message, own_headers())?;
+                let (status, headers) = start_of(&message, self.own.clone())?;
                 let (pieces, written) = mpsc::channel(1);
                 let mut start = Response::new(());
                 (*start.status_mut(), *start.headers_mut()) = (status, headers);
@@ -143,8 +152,13 @@ impl Exchange for Http {
 }
 
 impl Http {
+    /// The client is gone, or it has its answer.
+    pub(crate) fn is_over(&self) -> bool {
+        self.over.is_cancelled()
+    }
+
     /// The application ended.
-    pub(super) async fn end(&self, is_failed: bool) {
+    pub(crate) async fn end(&self, is_failed: bool) {
         let answer = std::mem::replace(&mut *lock(&self.answer), Answer::Done);
         match answer {
             // The client gets the usual answer for an error.

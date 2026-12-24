@@ -2,6 +2,7 @@
 //! Python gets each request as a dictionary (`scope`) and two functions (`receive` and `send`), and no crate has this
 //! side of the agreement (ASGI).
 
+mod dashboard;
 mod http;
 mod proxies;
 mod server;
@@ -9,6 +10,8 @@ mod settings;
 mod socket;
 #[cfg(test)]
 mod tests;
+
+pub(crate) use http::Http;
 
 use std::sync::{Arc, LazyLock};
 
@@ -33,6 +36,15 @@ pub(crate) const NAMES: Names = &[
     (
         "hermes_cli.web_server_lifecycle:build_listener_server",
         Native::Function(|args, world| Box::pin(settings::build(args, world))),
+    ),
+    (
+        "fastapi.applications:FastAPI.__call__",
+        Native::Function(|args, world| {
+            Box::pin(async move {
+                let own = world.clone();
+                Ok(world.later(async move { dashboard::call(&args, &own).await }))
+            })
+        }),
     ),
     (
         "uvicorn.protocols.utils:ClientDisconnected",

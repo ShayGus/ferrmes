@@ -265,7 +265,7 @@ impl Exchange for Line {
 }
 
 /// The code and the reason of a goodbye.
-fn end_of(message: &Val) -> (u16, String) {
+pub(super) fn end_of(message: &Val) -> (u16, String) {
     let code = part(message, "code").and_then(|code| code.int());
     let code = code.and_then(|code| u16::try_from(code).ok());
     let reason = part(message, "reason").map_or_default(|reason| reason.to_text());
