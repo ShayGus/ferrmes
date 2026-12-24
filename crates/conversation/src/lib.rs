@@ -5,6 +5,8 @@
 
 mod activity;
 mod commands;
+mod desktop;
+mod display;
 mod goals;
 mod heartbeat;
 mod held;
@@ -15,6 +17,7 @@ mod people;
 mod questions;
 mod results;
 mod skills;
+mod skins;
 mod trace;
 mod turns;
 
@@ -47,4 +50,12 @@ pub static RULES: &[&[Rule]] = &[
     goals::command::RULES,
     heartbeat::RULES,
     loops::RULES,
+    skins::RULES,
+    display::RULES,
+    desktop::lease::RULES,
+    desktop::memory::RULES,
+    desktop::place::RULES,
+    desktop::processes::RULES,
+    desktop::sandbox::RULES,
+    desktop::screen::RULES,
 ];
