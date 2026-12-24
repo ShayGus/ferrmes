@@ -662,7 +662,7 @@ async fn give(request: &Request<'_>, operation: &Live<'_>, answer: &Live<'_>) ->
 }
 
 async fn respond(mut request: Request<'_>) -> Step<Value> {
-    let answer = Plain(request.params.shift_remove("result").unwrap_or_default());
+    let answer = Plain(request.params["result"].take());
     let class = "connectors_operation:ConnectionOperationParams";
     let Some(checked) = checked(&request, class).await? else {
         return Ok(no(&request.id, BAD_REQUEST));

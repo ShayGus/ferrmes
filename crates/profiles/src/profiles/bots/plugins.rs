@@ -1,7 +1,5 @@
-//! What the running bots do when a plugin comes or changes: they take the new handlers of the plugin.
-//!
-//! The handlers themselves are objects of the Python library of each app, so the functions that put them in and take
-//! them out stay in Python as long as the app does.
+//! What the running bots do when a plugin comes or changes: they take the new handlers of the plugin. `native.rs` has
+//! the functions that put the handlers in and take them out.
 
 use serde_json::{Value, json};
 

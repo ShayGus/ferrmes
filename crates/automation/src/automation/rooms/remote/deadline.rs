@@ -32,13 +32,29 @@ macro_rules! http {
 const CLOCK: &str = here!("time.monotonic");
 const PLAIN: &str = here!("_DeadlineHandler.http_open.<locals>.connection");
 const FETCH: &str = here!("open_peer_url.<locals>.fetch");
-const CALL: &str =
-    "tui_gateway.hosted_room_peer_transport:FailoverHostedRoomPeerClient._delegate.<locals>.call";
 const REFUSED: &str = "urllib.error:HTTPError";
 /// These arguments stay in Python.
 const KEPT: &[&str] = &[
     "args", "budget", "kwargs", "request", "response", "result", "sock", "target",
 ];
+
+/// A question that the next connection answers when the first one cannot. Hermes makes these methods in a loop.
+macro_rules! ask {
+    ($method:literal) => {
+        flow!(
+            concat!(
+                "tui_gateway.hosted_room_peer_transport:FailoverHostedRoomPeerClient.",
+                $method
+            ),
+            |call| async {
+                let named = all_of(call, "kwargs").await?.into();
+                let this = Live::argument(call, "self");
+                this.make_named("_call", [$method], named).await
+            }
+        )
+        .keeps(KEPT)
+    };
+}
 
 pub(in crate::automation) const RULES: &[Rule] = &[
     flow!(here!("_Budget.__init__"), |call, timeout: f64| async {
@@ -230,24 +246,11 @@ pub(in crate::automation) const RULES: &[Rule] = &[
             set_all(&this, &rows).await
         }
     ),
-    flow!(
-        "tui_gateway.hosted_room_peer_transport:FailoverHostedRoomPeerClient._delegate",
-        |call, method: String| async {
-            let near = Live::name(call, CALL);
-            let known = json!({"method": method});
-            let ask = near.callback(CALL, known, &["self", "**kwargs"]).await?;
-            let ask = must(ask)?;
-            ask.set("__name__", method).await?;
-            Ok(ask)
-        }
-    ),
-    inner!(CALL, |call, method: String| async {
-        let named = all_of(call, "kwargs").await?.into();
-        Live::argument(call, "self")
-            .make_named("_call", [method], named)
-            .await
-    })
-    .keeps(KEPT),
+    ask!("prepare"),
+    ask!("dispatch"),
+    ask!("history"),
+    ask!("status"),
+    ask!("stop"),
 ];
 
 fn late() -> HermesError {

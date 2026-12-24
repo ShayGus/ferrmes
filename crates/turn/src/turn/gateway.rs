@@ -7,7 +7,7 @@ use crate::{
     busy::{NONE, made},
     commands::step::log_error,
     rules::{
-        HermesError, Rule,
+        Answer, HermesError, Rule,
         live::Live,
         macros::flow,
         values::{Object, Truth, Tuple},
@@ -43,6 +43,10 @@ const OWNED: &str = "_session_db_owned";
 const INIT_ERROR: &str = "_session_db_init_error";
 
 pub(super) const RULES: &[Rule] = &[
+    // The name of the gateway of this process. It finds nothing before there is one.
+    Rule::plain(run!("_gateway_runner_ref"), &[], |_| {
+        Answer::of(&Value::Null)
+    }),
     flow!(runner!("__init__"), |call| async {
         make(&Live::argument(call, "self")).await
     }),

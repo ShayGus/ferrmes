@@ -16,7 +16,7 @@ mod small;
 mod trees;
 
 use serde::Serialize;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use super::step::Step;
 use crate::{
@@ -46,17 +46,21 @@ pub(super) const OF_TREES: &[Rule] = trees::RULES;
 pub struct Request<'a> {
     pub any: Live<'a>,
     pub id: Value,
-    params: Map<String, Value>,
+    params: Value,
 }
 
 impl<'a> Request<'a> {
     pub fn of(call: &'a Call) -> Option<Self> {
-        let Plain(Value::Object(params)) = call.get("params")? else {
-            return None;
-        };
+        let Plain(params) = call.get("params")?;
+        params.as_object()?;
         let id = call.get("rid")?;
         let any = Live::argument(call, "params");
         Some(Self { any, id, params })
+    }
+
+    /// All values of the request.
+    pub fn all(&self) -> &Value {
+        &self.params
     }
 
     pub fn get(&self, name: &str) -> &Value {

@@ -43,7 +43,37 @@ macro_rules! finite {
     };
 }
 
+const ITEM: &str = "operator:getitem";
+
 pub(super) const RULES: &[Rule] = &[
+    // How the clients show the text of this turn, such as a text that no client shows.
+    flow!(
+        "gateway.session_display:display_turn_scope",
+        |call, committed: Value| async {
+            let pair = json!(Tuple {
+                items: (given("admission_id"), given("committed")),
+            });
+            let value = if is_true(&committed) { pair } else { Value::Null };
+            give_with(call, &[("gateway.session_display:_display_turn", value)]).await
+        }
+    ),
+    // The id that the client gave to the text. A client that lost its connection finds the text by it.
+    flow!(
+        "gateway.session_display:submission_turn_scope",
+        |call, submission_id: Value, submission_ids: Value| async {
+            let about = if is_true(&submission_ids) {
+                let first = made(ITEM, &(given("submission_ids"), 0));
+                json!({"submission_id": first, "submission_ids": given("submission_ids")})
+            } else {
+                json!({"submission_id": submission_id})
+            };
+            let pair = json!(Tuple {
+                items: (given("admission_id"), about),
+            });
+            let value = if is_true(&submission_id) { pair } else { Value::Null };
+            give_with(call, &[("gateway.session_display:_submission_turn", value)]).await
+        }
+    ),
     flow!("gateway.run:_profile_runtime_scope", |call| {
         profile_scope(call)
     }),
@@ -122,14 +152,9 @@ pub(super) const RULES: &[Rule] = &[
     ),
     inner!(
         "gateway.session_authority:SessionAuthority._route_turn.<locals>.fence",
-        |call| async {
-            fence(
-                &Live::argument(call, "self"),
-                given("key"),
-                given("arrived"),
-                given("relay_arrival"),
-            )
-            .await
+        |call, arrived: Value, relay_arrival: Value| async {
+            let owner = Live::argument(call, "self");
+            fence(&owner, given("key"), arrived, relay_arrival).await
         }
     ),
     inner!(

@@ -8,14 +8,14 @@ use crate::{
         ask::{Done, except},
         dictionary::Dictionary,
     },
-    busy::made,
+    busy::{NONE, made},
     rules::{
         Rule,
         live::Live,
         macros::flow,
-        values::{Object, Tuple, is_true},
+        values::{Object, Tuple, is_true, is_word},
     },
-    turn::tools::{or_nothing, some, tell},
+    turn::tools::{given, is_dict, or_nothing, run_in, some, tell},
 };
 
 /// The question that the program has open for a chat.
@@ -65,7 +65,81 @@ pub(in crate::automation) const RULES: &[Rule] = &[
         |call| async { answer(&Live::argument(call, "frame")).await }
     )
     .keeps(&["frame"]),
+    flow!(
+        "tui_gateway.compute_host_bridge:_history_lock",
+        |call| async {
+            let chat = Live::argument(call, "session");
+            let new = made("threading:Lock", &NONE);
+            chat.make("get", ("history_lock", new)).await
+        }
+    )
+    .keeps(&["session"]),
+    flow!(
+        "tui_gateway.compute_host_bridge:_session_uses_compute_host",
+        |call| async { is_away(&Live::argument(call, "session"), given("cfg")).await }
+    )
+    .keeps(&["session"]),
+    flow!(
+        "tui_gateway.compute_host_bridge:_scrub_preview_vault_reply",
+        |call, method: Value| async {
+            let frame = Live::argument(call, "frame");
+            if !["preview.read", "preview.act"].iter().any(|name| is_word(&method, name)) {
+                return Ok(frame);
+            }
+            let hidden = hide(&Live::argument(call, "session"), &frame).await?;
+            Ok(hidden.unwrap_or(frame))
+        }
+    )
+    .keeps(&["session", "frame"]),
 ];
+
+/// Whether the program of its own does the turns of the chat. A chat that has its agent in this process stays here, and
+/// so does a chat that uses the computer of the person: the connection to that computer is here.
+async fn is_away(chat: &Live<'_>, settings: Value) -> Done<bool> {
+    let is_on = "tui_gateway.server:_turn_isolation_enabled";
+    let is_on: Value = chat.function(is_on, [settings]).await?;
+    if !is_true(&is_on) {
+        return Ok(false);
+    }
+    let get = |name: &str| run_in(chat, "get", vec![name.into()]);
+    if chat.function("builtins:bool", [get("_compute_host_active")]).await? {
+        return Ok(true);
+    }
+    if chat.make("get", ["agent"]).await?.is_some()
+        || chat.make("get", ["agent_ready"]).await?.is_none()
+    {
+        return Ok(false);
+    }
+    let has_computer = "tui_gateway.server:user_device_sidecar.declares_device";
+    let has_computer: Value = chat.function(has_computer, [get("transport")]).await?;
+    Ok(!is_true(&has_computer))
+}
+
+/// The answer without the passwords of the profile of the chat. `None` when it has none. The text stays in Python.
+async fn hide<'a>(chat: &Live<'a>, frame: &Live<'_>) -> Done<Option<Live<'a>>> {
+    let Some(result) = frame.make("get", ["result"]).await? else {
+        return Ok(None);
+    };
+    if !is_dict(&result).await? {
+        return Ok(None);
+    }
+    let Some(text) = result.make("get", ["value"]).await? else {
+        return Ok(None);
+    };
+    if !text.is_one_of(&["builtins:str"]).await? {
+        return Ok(None);
+    }
+    let redact = chat.other("tools.browser_vault_preview:redact_preview_result");
+    let redact = redact.part_of("", [&text]);
+    let scope = chat.other("tui_gateway.server:_session_profile_runtime_scope");
+    let hidden = scope.within("", [chat], redact).await?;
+    if chat.function("operator:eq", (&hidden, &text)).await? {
+        return Ok(None);
+    }
+    let result = made("operator:or_", &(&result, json!({"value": hidden})));
+    let new = (frame, json!({"result": result}));
+    chat.other("operator:or_").part_of("", new).await.map(Some)
+}
 
 /// The object for the program. The first one who needs it makes it, and that starts the program.
 async fn supervisor<'a>(near: &Live<'a>, settings: &Dictionary) -> Done<Live<'a>> {

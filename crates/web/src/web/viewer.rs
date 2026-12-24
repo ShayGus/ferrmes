@@ -1,8 +1,5 @@
 //! What the terminal on the same computer shows of a turn: the tools, the thoughts, the agents that help, the changes in
 //! files.
-//!
-//! `wire` stays in Python. It gives the agent functions that see each piece of an answer, and a way to Rust for each
-//! piece takes long.
 
 use serde_json::{Value, json};
 
@@ -17,10 +14,10 @@ use crate::{
     rules::{
         Rule,
         live::Live,
-        macros::flow,
+        macros::{flow, inner},
         values::{Object, is_true, is_word},
     },
-    turn::tools::{inside, is_dict, or_nothing, tell},
+    turn::tools::{given, inside, is_dict, or_nothing, run_in, set_all, tell},
 };
 
 macro_rules! viewer {
@@ -38,6 +35,9 @@ const FILES: &str = "_local_edit_snapshots";
 const NOW: &str = "time:monotonic";
 /// The programs that take the setting of the profile, because they never set it for a chat.
 const WITH_THE_SETTING: [&str; 2] = ["tui", "gui"];
+
+const SAY: &str = viewer!("wire.<locals>.say");
+const PRINT: &str = viewer!("wire.<locals>.print_fn");
 
 pub(super) const RULES: &[Rule] = &[
     flow!(SHOWS, |call| async {
@@ -209,7 +209,79 @@ pub(super) const RULES: &[Rule] = &[
         Ok(Some(limit).filter(|limit| *limit > 0))
     })
     .keeps(KEPT),
+    flow!(viewer!("wire"), |call| wire(&Live::argument(call, "turn"))).keeps(KEPT),
+    inner!(SAY, |call, text: Value, event: Value, key: String| async {
+        // The person can switch the thoughts on and off in the middle of a turn.
+        if event == "reasoning.delta" && !Live::name(call, SHOWS).call("", [given("turn")]).await? {
+            return Ok(None);
+        }
+        let mut content = json!({});
+        content[key] = or_nothing(&text).into();
+        Live::argument(call, "publish").make("", (event, content)).await
+    })
+    .keeps(&["publish", "turn"]),
+    inner!(PRINT, |call| async {
+        let named = Live::argument(call, "kwargs");
+        let text = Object::name("builtins:str");
+        let between = made("builtins:str", &[run_in(&named, "get", vec!["sep".into(), " ".into()])]);
+        let parts = made("builtins:map", &(text, given("args")));
+        let content = json!({"text": made("builtins:str.join", &(between, parts))});
+        let publish = Live::argument(call, "publish");
+        publish.make("", ("agent.print", content)).await.map(drop)
+    })
+    .keeps(&["publish", "args", "kwargs"]),
 ];
+
+/// Gives the agent of a turn the functions that show its work to the windows on this computer. The result has the
+/// functions from before, for `restore`.
+async fn wire<'a>(turn: &Live<'a>) -> Done<Live<'a>> {
+    let agent = turn.given("agent");
+    let names = Object::name(viewer!("_TURN_ATTRS"));
+    let again = |value: Value| made("itertools:repeat", &[value]);
+    let read = (
+        Object::name("builtins:getattr"),
+        again(json!(agent)),
+        &names,
+        again(Value::Null),
+    );
+    let rows = made("builtins:zip", &(&names, made("builtins:map", &read)));
+    let previous = turn.other("builtins:dict").part_of("", [rows]).await?;
+    let publish = turn.part("_publish_execution").await?;
+    let say = async |event: &str, key: &str| {
+        let known = json!({"publish": publish, "turn": turn, "event": event, "key": key});
+        turn.callback(SAY, known, &["text"]).await
+    };
+    let print = turn.callback(PRINT, json!({"publish": publish}), &["*args", "**kwargs"]);
+    let rows = [
+        (
+            "tool_gen_callback",
+            json!(say("tool.generating", "name").await?),
+        ),
+        ("_print_fn", json!(print.await?)),
+        // A line with a small face while the model thinks, and hearts. The model never sees them.
+        (
+            "thinking_callback",
+            json!(say("thinking.delta", "text").await?),
+        ),
+        ("reaction_callback", json!(say("reaction", "kind").await?)),
+    ];
+    set_all(&agent, &rows).await?;
+    if let Some(owner) = turn.child("_approval_owner").await? {
+        let owner = Owner(&owner);
+        let count = "gateway.session_usage:seed_compression_count";
+        turn.made_by(count, (owner.chat().await?, &agent)).await?;
+    }
+    let shows: Value = turn.function(SHOWS, [turn]).await?;
+    if is_true(&shows) || turn.function(viewer!("_config_default_launch"), ()).await? {
+        // With this function, the agent asks the model for its thoughts.
+        let think = say("reasoning.delta", "text").await?;
+        agent.set("reasoning_callback", think).await?;
+    }
+    let window = turn.made_by("gateway.local_desktop_ui:wire", (turn, &agent));
+    let window = window.await?;
+    previous.put("", Object::name(WINDOW), window).await?;
+    Ok(previous)
+}
 
 /// `(authority, chat, number of the work)`: who runs the turn.
 struct Owner<'b, 'a>(&'b Live<'a>);

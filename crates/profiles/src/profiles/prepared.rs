@@ -2,7 +2,7 @@
 //! slow service for the keys does not stop all other chats.
 //!
 //! A check of a person never says no because the settings are not there yet: it waits for them. The keys do not leave
-//! Python. The scopes (`authorization_scope` and others) stay there too, because they are generators.
+//! Python. `scopes.rs` has the scopes, such as `authorization_scope`.
 
 use serde_json::{Value, json};
 

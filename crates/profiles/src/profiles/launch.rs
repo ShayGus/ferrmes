@@ -2,8 +2,7 @@
 //!
 //! When the gateway serves only this profile, they are the variables of its environment. With a second profile they are
 //! a copy of these variables from the last moment before, and nobody may read the environment for a key any more. The
-//! keys do not leave Python: Rust sees only the names. The scopes, which are generators, stay in Python too, and so do
-//! the functions that change the copy when a service gives a new key.
+//! keys do not leave Python: Rust sees only the names. `launch_scopes.rs` has the scopes and the changes of the copy.
 
 use serde_json::{Value, json};
 
@@ -144,7 +143,7 @@ pub(super) const RULES: &[Rule] = &[
 ];
 
 /// The rows of a dictionary with these names, as another dictionary of Python.
-async fn some_of<'a>(all: &Live<'a>, names: &[String]) -> Done<Live<'a>> {
+pub(super) async fn some_of<'a>(all: &Live<'a>, names: &[String]) -> Done<Live<'a>> {
     let values = made("builtins:map", &(inside(all, "__getitem__"), names));
     let rows = made("builtins:zip", &(names, values));
     all.other("builtins:dict").part_of("", [rows]).await
