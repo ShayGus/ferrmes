@@ -69,12 +69,14 @@ fn is_here(part: &str) -> bool {
 }
 
 /// The modules beside the gateway that the store always has.
-const WITH_THE_GATEWAY: [&str; 5] = [
+const WITH_THE_GATEWAY: [&str; 7] = [
     "agent.secret_scope",
     "hermes_cli.config_backend_selection",
     "hermes_cli.config_model_section",
     "hermes_cli.config_read_errors",
     "hermes_cli.profile_env",
+    "logging",
+    "logging.handlers",
 ];
 
 /// Whether the Python program has this module of Hermes with its functions and values.
