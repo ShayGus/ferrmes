@@ -54,9 +54,12 @@ OWN_WORDS = {"world", "locals", "args", "text", "call", "item", "slice", "list",
 OPERATORS = {ast.Add: "Add", ast.Sub: "Sub", ast.Mult: "Mul", ast.Div: "Div", ast.FloorDiv: "Floor", ast.Mod: "Mod",
              ast.Pow: "Pow", ast.BitOr: "Or", ast.BitAnd: "And", ast.BitXor: "Xor", ast.LShift: "Left", ast.RShift: "Right"}
 ORDERS = {ast.Lt: "is_lt", ast.LtE: "is_le", ast.Gt: "is_gt", ast.GtE: "is_ge"}
-ALLOWED = ["unused_assignments", "unused_parens", "unused_variables"]
-# They use names of `ctypes` that only Windows has, and the store runs on Linux.
-ONLY_WINDOWS = {"persistence.sqlite._state.holders:_rm_ctypes"}
+ALLOWED = ["unused_assignments", "unused_mut", "unused_parens", "unused_variables"]
+# Functions that no gateway on Linux can call: names of `ctypes` that only Windows has, and a package that Hermes does not
+# install.
+NOT_HERE = {"persistence.sqlite._state.holders:_rm_ctypes", "ruamel.yaml.util:configobj_walker", "ruamel.yaml.util:_walk_section"}
+# Classes of `ruamel.yaml.main` for its parser in C. The store does not have it, as `ruamel.yaml` on Windows ARM64.
+ONLY_IN_C = {"XLoader", "XDumper"}
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
 
@@ -161,7 +164,8 @@ class Names(ast.NodeVisitor):
             self.visit(value)
 
     def visit_ClassDef(self, node):
-        raise CannotWrite(f"line {node.lineno}: a class in a function")
+        if node.name not in ONLY_IN_C:
+            raise CannotWrite(f"line {node.lineno}: a class in a function")
 
     def visit_alias(self, node):
         self.bind((node.asname or node.name).split(".")[0])
@@ -276,7 +280,7 @@ class Module:
                 decorators = {ast.unparse(part).rpartition(".")[2] for part in node.decorator_list}
                 end = next((f".{part}" for part in decorators if part in ("setter", "deleter")), "")
                 name = f"{self.name}:{owner}{node.name}{end}"
-                if "overload" not in decorators and not self.is_done(name) and name not in ONLY_WINDOWS:
+                if "overload" not in decorators and not self.is_done(name) and name not in NOT_HERE:
                     self.function(node, name, klass, None)
                 self.lambdas([*node.decorator_list, node.args], owner, klass)
             elif isinstance(node, ast.ClassDef):
@@ -792,6 +796,10 @@ class Function:
             return [f"return Err(raised_from(world, {self.ref(node.exc)}, {self.ref(node.cause)}).await);"]
         return [f"return Err(raised(world, {self.ref(node.exc)}).await);"]
 
+    def do_ClassDef(self, node):
+        """Only for a class of `ONLY_IN_C`."""
+        return self.do_Raise(ast.parse("raise ImportError('No module named _ruamel_yaml')").body[0]), True
+
     def do_Assert(self, node):
         text = f"&{self.value(node.msg)}" if node.msg else None
         args = f"Args::new([{self.value(node.msg)}])" if text else "Args::default()"
@@ -1269,6 +1277,9 @@ class Function:
         code = f"Args::new([{', '.join(eager[:first])}])" if first else "Args::default()"
         for arg, value in zip(node.args[first:], eager[first:]):
             code += f".all({self.ref(arg.value)}, world).await?" if isinstance(arg, ast.Starred) else f".and({value})"
+        if isinstance(node.func, ast.Attribute) and node.func.attr == "handleError" and self.errors:
+            # `logging.Handler.handleError` asks `sys.exception()` for the error of the block that calls it.
+            code = f"{{ ferrmes_stdlib::sys::handles(&{self.errors[-1]}); {code} }}"
         is_log = isinstance(node.func, ast.Attribute) and self.errors
         for keyword in node.keywords:
             if keyword.arg is None:

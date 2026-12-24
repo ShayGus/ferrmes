@@ -310,7 +310,7 @@ def stable(target, pieces):
 CHECK = """
 import json, os, pathlib, sys, time
 kit, target = sys.argv[1:]
-environment = {"HOME": "/home/somebody", "LANG": "C.UTF-8", "PATH": "/usr/bin:/bin", "TZ": "UTC"}
+environment = {"HOME": "/tmp/somebody", "LANG": "C.UTF-8", "PATH": "/usr/bin:/bin", "TZ": "UTC"}
 if dict(os.environ) != environment:
     os.execve(sys.executable, [sys.executable, "-c", open("/proc/self/cmdline").read().split("\\0")[2], kit, target], environment)
 sys.path.insert(0, kit)

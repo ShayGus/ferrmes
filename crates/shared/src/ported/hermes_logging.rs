@@ -2556,7 +2556,10 @@ fn profile_routing_file_handler_emit(mut locals: Locals) -> BoxFuture<'static, R
             if takes(world, &error_6, &world.name("builtins:Exception")?).await? {
                 done_1 = block(async {
                     world
-                        .call(&this, "handleError", Args::new([record.clone()]))
+                        .call(&this, "handleError", {
+                            ferrmes_stdlib::sys::handles(&error_6);
+                            Args::new([record.clone()])
+                        })
                         .await?;
                     Ok(Flow::Next)
                 })

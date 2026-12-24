@@ -1,6 +1,6 @@
-//! `fnmatch`: names with `*`, `?` and `[a-z]`.
+//! `fnmatch` and `glob`: names with `*`, `?` and `[a-z]`.
 
-use glob::Pattern;
+use glob::{MatchOptions, Pattern};
 
 use crate::prelude::*;
 
@@ -42,7 +42,31 @@ fn fits(args: &Args) -> Result<bool> {
     Ok(Glob::new(args.text(1, "pat")?).fits(args.text(0, "name")?))
 }
 
+/// `glob.glob(pathname, recursive=False)`. The names that begin with a point need a pattern that does too.
+fn files(args: &Args) -> Result<Val> {
+    let pattern = args.path(0, "pathname")?.to_string_lossy().into_owned();
+    let pattern = if args.flag(usize::MAX, "recursive", false) {
+        pattern
+    } else {
+        pattern.replace("**", "*")
+    };
+    let options = MatchOptions {
+        case_sensitive: true,
+        require_literal_separator: true,
+        require_literal_leading_dot: true,
+    };
+    // A pattern that `glob` refuses is no name of a file.
+    let found = glob::glob_with(&pattern, options).into_iter().flatten();
+    let found = found.filter_map(|file| Some(Val::from(file.ok()?.to_string_lossy().into_owned())));
+    Ok(found.collect())
+}
+
 pub(crate) static NAMES: Names = &[
+    ("glob:glob", slow!(files)),
+    (
+        "glob:escape",
+        quick!(|args: &Args| Ok(Pattern::escape(args.text(0, "pathname")?))),
+    ),
     ("fnmatch:fnmatch", quick!(fits)),
     ("fnmatch:fnmatchcase", quick!(fits)),
     (

@@ -38,4 +38,9 @@ impl Object for Member {
     fn is_true(&self) -> bool {
         self.value != 0
     }
+
+    /// A rule only wants the number.
+    fn plain(&self) -> Option<Val> {
+        Some(self.value.into())
+    }
 }

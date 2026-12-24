@@ -66,8 +66,12 @@ FOLDERS = ("gateway", "tui_gateway", "plugins/platforms")
 HELPERS = (KIT / "lists/helpers.txt").read_text().split()  # the modules that the gateway shares with the agent, see `helpers`
 # The same for modules of which Rust has only the functions that the gateway uses, written with `port.py --asked`.
 ASKED = frozenset((KIT / "lists/asked_helpers.txt").read_text().split())
-# Modules of the Python library that `port.py` writes in Rust too, because classes of Hermes come from their classes.
-LIBRARY = ("logging", "logging.handlers", "queue")
+# Modules of libraries that `port.py` writes in Rust too, because classes of Hermes come from their classes. No Rust library
+# writes a changed settings file with the same spaces, quotes and comments as `ruamel.yaml`.
+YAML = ("anchor comments compat composer constructor docinfo dumper emitter error events loader main mergevalue nodes parser "
+        "reader representer resolver scalarbool scalarfloat scalarint scalarstring scanner serializer tag timestamp tokens util")
+LIBRARY = ("logging", "logging.handlers", "queue", "ruamel.yaml", *(f"ruamel.yaml.{name}" for name in YAML.split()))
+sys.modules["_ruamel_yaml"] = None  # the store has no parser in C
 KINDS = {inspect.Parameter.POSITIONAL_ONLY: "/", inspect.Parameter.POSITIONAL_OR_KEYWORD: "", inspect.Parameter.VAR_POSITIONAL: "*",
          inspect.Parameter.KEYWORD_ONLY: "=", inspect.Parameter.VAR_KEYWORD: "**"}
 PLAIN = (type(None), bool, int, float, str)
@@ -77,7 +81,7 @@ PLAIN = (type(None), bool, int, float, str)
 def helpers():
     """The modules of `HELPERS` that Rust has with all their functions. Until then a module stays in the Python program with
     its values, because the store would not find its other functions."""
-    done = pieces.in_rust() | port.ONLY_WINDOWS
+    done = pieces.in_rust() | port.NOT_HERE
 
     def is_done(module):
         path = Path(importlib.util.find_spec(module).origin)

@@ -60,7 +60,10 @@ fn base_rotating_handler_emit(mut locals: Locals) -> BoxFuture<'static, Result> 
             if takes(world, &error_2, &world.name("builtins:Exception")?).await? {
                 done_1 = block(async {
                     world
-                        .call(&this, "handleError", Args::new([record.clone()]))
+                        .call(&this, "handleError", {
+                            ferrmes_stdlib::sys::handles(&error_2);
+                            Args::new([record.clone()])
+                        })
                         .await?;
                     Ok(Flow::Next)
                 })
@@ -1706,7 +1709,10 @@ fn socket_handler_emit(mut locals: Locals) -> BoxFuture<'static, Result> {
             if takes(world, &error_2, &world.name("builtins:Exception")?).await? {
                 done_1 = block(async {
                     world
-                        .call(&this, "handleError", Args::new([record.clone()]))
+                        .call(&this, "handleError", {
+                            ferrmes_stdlib::sys::handles(&error_2);
+                            Args::new([record.clone()])
+                        })
                         .await?;
                     Ok(Flow::Next)
                 })
@@ -2236,7 +2242,10 @@ fn sys_log_handler_emit(mut locals: Locals) -> BoxFuture<'static, Result> {
             if takes(world, &error_4, &world.name("builtins:Exception")?).await? {
                 done_1 = block(async {
                     world
-                        .call(&this, "handleError", Args::new([record.clone()]))
+                        .call(&this, "handleError", {
+                            ferrmes_stdlib::sys::handles(&error_4);
+                            Args::new([record.clone()])
+                        })
                         .await?;
                     Ok(Flow::Next)
                 })
@@ -2471,7 +2480,10 @@ fn smtphandler_emit(mut locals: Locals) -> BoxFuture<'static, Result> {
             if takes(world, &error_6, &world.name("builtins:Exception")?).await? {
                 done_1 = block(async {
                     world
-                        .call(&this, "handleError", Args::new([record.clone()]))
+                        .call(&this, "handleError", {
+                            ferrmes_stdlib::sys::handles(&error_6);
+                            Args::new([record.clone()])
+                        })
                         .await?;
                     Ok(Flow::Next)
                 })
@@ -2679,7 +2691,10 @@ fn ntevent_log_handler_emit(mut locals: Locals) -> BoxFuture<'static, Result> {
                 if takes(world, &error_2, &world.name("builtins:Exception")?).await? {
                     done_1 = block(async {
                         world
-                            .call(&this, "handleError", Args::new([record.clone()]))
+                            .call(&this, "handleError", {
+                                ferrmes_stdlib::sys::handles(&error_2);
+                                Args::new([record.clone()])
+                            })
                             .await?;
                         Ok(Flow::Next)
                     })
@@ -2955,7 +2970,10 @@ fn httphandler_emit(mut locals: Locals) -> BoxFuture<'static, Result> {
             if takes(world, &error_2, &world.name("builtins:Exception")?).await? {
                 done_1 = block(async {
                     world
-                        .call(&this, "handleError", Args::new([record.clone()]))
+                        .call(&this, "handleError", {
+                            ferrmes_stdlib::sys::handles(&error_2);
+                            Args::new([record.clone()])
+                        })
                         .await?;
                     Ok(Flow::Next)
                 })
@@ -3286,7 +3304,10 @@ fn queue_handler_emit(mut locals: Locals) -> BoxFuture<'static, Result> {
             if takes(world, &error_2, &world.name("builtins:Exception")?).await? {
                 done_1 = block(async {
                     world
-                        .call(&this, "handleError", Args::new([record.clone()]))
+                        .call(&this, "handleError", {
+                            ferrmes_stdlib::sys::handles(&error_2);
+                            Args::new([record.clone()])
+                        })
                         .await?;
                     Ok(Flow::Next)
                 })

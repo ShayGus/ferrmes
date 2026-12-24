@@ -2,14 +2,17 @@
 
 use std::{
     fs, io,
-    os::unix::ffi::OsStrExt,
+    os::unix::{ffi::OsStrExt, process::CommandExt},
     path::{Path as FilePath, PathBuf},
     process, thread,
 };
 
 use futures_util::future::BoxFuture;
 use rustix::{
-    fs::{Access, AtFlags, Mode, OFlags, SeekFrom, Stat, Timespec, Timestamps},
+    fs::{
+        Access, AtFlags, CWD, FileType, Gid, Mode, OFlags, SeekFrom, Stat, Timespec, Timestamps,
+        Uid,
+    },
     io::{Errno, FdFlags},
     process::{Pid, Signal},
 };
@@ -22,6 +25,7 @@ use crate::{
     iterate::{Source, iterator, over},
     os_path,
     prelude::*,
+    record::items_of,
 };
 
 /// `os.stat_result`.
@@ -474,6 +478,86 @@ fn chmod(args: &Args) -> Result<()> {
     rustix::fs::chmod(&path, mode).at(&path)
 }
 
+/// The two numbers of the new owner. -1 leaves a number as it is.
+fn owner(args: &Args) -> Result<(Option<Uid>, Option<Gid>)> {
+    let number = |place, name| Ok::<_, Error>(u32::try_from(args.need_whole(place, name)?).ok());
+    let (user, group) = (number(1, "uid")?, number(2, "gid")?);
+    Ok((user.map(Uid::from_raw), group.map(Gid::from_raw)))
+}
+
+fn chown(args: &Args) -> Result<()> {
+    let (user, group) = owner(args)?;
+    let path = args.path(0, "path")?;
+    let flags = if args.flag(usize::MAX, "follow_symlinks", true) {
+        AtFlags::empty()
+    } else {
+        AtFlags::SYMLINK_NOFOLLOW
+    };
+    rustix::fs::chownat(CWD, &path, user, group, flags).at(&path)
+}
+
+fn fchown(args: &Args) -> Result<()> {
+    let (user, group) = owner(args)?;
+    rustix::fs::fchown(given_file(args)?, user, group).here()
+}
+
+/// `os.getgrouplist(user, group)`.
+fn getgrouplist(args: &Args) -> Result<Val> {
+    let user = args.text(0, "user")?;
+    let group = u32::try_from(args.need_whole(1, "group")?).unwrap_or(u32::MAX);
+    let groups = uzers::get_user_groups(user, group).unwrap_or_default();
+    Ok(groups.iter().map(|group| Val::from(group.gid())).collect())
+}
+
+/// `os.listxattr(path)`.
+fn listxattr(args: &Args) -> Result<Val> {
+    let path = args.path(0, "path")?;
+    let follows = args.flag(usize::MAX, "follow_symlinks", true);
+    let list = |names: &mut [u8]| {
+        if follows {
+            rustix::fs::listxattr(&path, names)
+        } else {
+            rustix::fs::llistxattr(&path, names)
+        }
+    };
+    let mut names = vec![0; list(&mut []).at(&path)?];
+    let length = list(&mut names).at(&path)?;
+    let names = names[..length].split(|letter| *letter == 0);
+    let names = names.filter(|name| !name.is_empty());
+    Ok(names
+        .map(|name| Val::from(String::from_utf8_lossy(name).into_owned()))
+        .collect())
+}
+
+fn mkfifo(args: &Args) -> Result<()> {
+    let path = args.path(0, "path")?;
+    let mode = mode(args, 1, 0o666)?;
+    rustix::fs::mknodat(CWD, &path, FileType::Fifo, mode, 0).at(&path)
+}
+
+/// `os.execv`, `os.execvp` and `os.execve`: another program takes the place of this one.
+fn exec(args: &Args, environment: Option<&Val>) -> Result<()> {
+    let path = args.path(0, "path")?;
+    let words = items_of(args.need(1, "args")?).unwrap_or_default();
+    let words = words.iter().map(path_of).collect::<Result<Vec<_>>>()?;
+    let mut program = process::Command::new(&path);
+    if let Some((first, rest)) = words.split_first() {
+        program.arg0(first).args(rest);
+    }
+    program.env_clear();
+    match environment {
+        Some(Val::Dict(variables)) => {
+            for (name, value) in variables.items().iter() {
+                program.env(path_of(&name.0)?, path_of(value)?);
+            }
+        }
+        _ => {
+            program.envs(crate::environ::all());
+        }
+    }
+    Err(io_error(&program.exec(), &[&path]))
+}
+
 fn utime(args: &Args) -> Result<()> {
     let path = args.path(0, "path")?;
     let exact = |value: i128| Timespec {
@@ -806,6 +890,7 @@ pub(crate) static NAMES: Names = &[
     ("os:sep", value!("/")),
     ("os:altsep", value!(())),
     ("os:pathsep", value!(":")),
+    ("os:defpath", value!("/bin:/usr/bin")),
     ("os:linesep", value!("\n")),
     ("os:devnull", value!("/dev/null")),
     ("os:curdir", value!(".")),
@@ -1011,6 +1096,17 @@ pub(crate) static NAMES: Names = &[
     ("os:walk", slow!(walk)),
     ("os:access", quick!(access)),
     ("os:chmod", quick!(chmod)),
+    ("os:chown", quick!(chown)),
+    ("os:fchown", quick!(fchown)),
+    ("os:getgrouplist", quick!(getgrouplist)),
+    ("os:listxattr", quick!(listxattr)),
+    ("os:mkfifo", quick!(mkfifo)),
+    ("os:execv", quick!(|args: &Args| exec(args, None))),
+    ("os:execvp", quick!(|args: &Args| exec(args, None))),
+    (
+        "os:execve",
+        quick!(|args: &Args| exec(args, args.given(2, "env"))),
+    ),
     ("os:fchmod", quick!(chmod)),
     ("os:utime", quick!(utime)),
     (

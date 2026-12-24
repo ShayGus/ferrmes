@@ -187,6 +187,7 @@ socket2 = { version = "0.6.7", features = ["all"] }
 subtle = "2.6.1"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
+toml = "1.2.3"
 tokio = { version = "1.55.0", features = ["io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time", "fs"] }
 tokio-io-timeout = "1.2.1"
 tokio-rustls = "0.26.6"

@@ -1,6 +1,8 @@
 //! `sys`: the values of the program that Hermes looks at. `sys.modules` belongs to the store.
 
-use std::{path::PathBuf, sync::LazyLock};
+use std::{collections::HashMap, path::PathBuf, sync::LazyLock};
+
+use tokio::task;
 
 use crate::{io::File, prelude::*, record::Record, types::Fields};
 
@@ -34,6 +36,11 @@ static PROGRAM: Changing = Changing::new(|| {
 });
 static PLACES: Changing = Changing::new(|| Mutex::new(Val::from_iter::<[Val; 0]>([])));
 
+/// The folders of `sys.path`.
+pub(crate) fn places() -> Vec<Val> {
+    crate::record::items_of(&PLACES.get()).unwrap_or_default()
+}
+
 pub(crate) fn output() -> Val {
     OUTPUT.get()
 }
@@ -57,6 +64,14 @@ pub fn set(name: &str, value: Val) -> bool {
     true
 }
 
+/// The error that the `except` block of a task handles.
+static HANDLED: LazyLock<Mutex<HashMap<Option<task::Id>, Error>>> = LazyLock::new(Mutex::default);
+
+/// The next `sys.exception()` of this task gives the error.
+pub fn handles(error: &Error) {
+    lock(&HANDLED).insert(task::try_id(), error.clone());
+}
+
 fn exit(args: &Args) -> Result<()> {
     let code = args.given(0, "status").cloned();
     let args = code.clone().map_or_else(Vec::new, |code| vec![code]);
@@ -67,7 +82,7 @@ fn exit(args: &Args) -> Result<()> {
 /// `sys.path`.
 fn find_spec(args: &Args) -> Result<Val> {
     let name = args.text(0, "name")?;
-    let places = crate::record::items_of(&PLACES.get()).unwrap_or_default();
+    let places = places();
     let places = places.iter().filter_map(text_of).map(PathBuf::from);
     let found = places
         .map(|place| place.join(name.replace('.', "/")))
@@ -148,6 +163,16 @@ pub(crate) static NAMES: Names = &[
     ("sys:executable", Native::Changing(|| PROGRAM.get())),
     ("sys:path", Native::Changing(|| PLACES.get())),
     ("sys:exit", quick!(exit)),
+    (
+        "sys:exception",
+        quick!(|_: &Args| Ok(lock(&HANDLED).remove(&task::try_id()).map(Val::from))),
+    ),
+    // The gateway is no program of a virtual environment, and it has no compiled files of Python.
+    ("sys:prefix", value!("/usr")),
+    ("sys:base_prefix", value!("/usr")),
+    ("sys:pycache_prefix", value!(())),
+    ("sys:dont_write_bytecode", value!(true)),
+    ("sys:orig_argv", Native::Changing(|| ARGUMENTS.get())),
     (
         "sys:_getframe",
         calls!(async |args: Args, world: &World| {

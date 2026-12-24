@@ -50,6 +50,8 @@ fn filemode(args: &Args) -> Result<String> {
 }
 
 pub(crate) static NAMES: Names = &[
+    ("stat:S_IEXEC", value!(0o100)),
+    ("stat:S_IWRITE", value!(0o200)),
     (
         "stat:S_ISREG",
         quick!(|args: &Args| Ok(kind(mode(args)?) == FILE)),

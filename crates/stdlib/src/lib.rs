@@ -40,6 +40,7 @@ mod member;
 mod operator;
 mod os;
 mod os_path;
+mod packages;
 mod pathlib;
 mod prelude;
 mod psutil;
@@ -93,6 +94,7 @@ pub static NAMES: &[Names] = &[
     operator::NAMES,
     os::NAMES,
     os_path::NAMES,
+    packages::NAMES,
     pathlib::NAMES,
     psutil::NAMES,
     psutil::WORDS,

@@ -17,6 +17,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import signal
 import sys
 import tempfile
@@ -27,6 +28,7 @@ import fixed
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LONGEST = 1_000_000  # letters of a result
 SECONDS = 20  # for one piece
+HOME = "/tmp/somebody"  # a new one for each piece
 PLACES = ["crates/background/tests/python", "crates/shared/tests/python", "crates/stdlib/tests/python", "src/gateway/live"]
 sys.path.insert(1, str(pathlib.Path(__file__).resolve().parent / "hermes"))
 
@@ -87,6 +89,7 @@ def results_of(file):
     stays = file.parent.parent == ROOT / PLACES[-1]
     first, *pieces = re.split(r"\n\s*\n(?=\S)", file.read_text().strip())
     for piece in pieces:
+        shutil.rmtree(HOME, ignore_errors=True)
         with tempfile.TemporaryDirectory(prefix="stdlib-") as folder:
             os.chdir("/" if stays else folder)
             result = run(first, piece, os.path.realpath(folder))
@@ -101,7 +104,7 @@ def results_of(file):
 
 
 def main():
-    environment = {"HOME": "/home/somebody", "LANG": "C.UTF-8", "PATH": "/usr/bin:/bin", "TZ": "UTC"}
+    environment = {"HOME": HOME, "LANG": "C.UTF-8", "PATH": "/usr/bin:/bin", "TZ": "UTC"}
     if dict(os.environ) != environment:
         # Python reads some of them only when it starts.
         os.execve(sys.executable, [sys.executable, *sys.argv], environment)

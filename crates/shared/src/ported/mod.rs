@@ -1,9 +1,10 @@
 //! Functions of Hermes that `test-kit/port.py` wrote. Change the script and not these files.
 //!
-//! From: agent.async_utils agent.deadline agent.file_safety agent.i18n agent.interrupt_compat agent.monitoring.cron_health agent.monitoring.gateway_health agent.monitoring.gateway_health_export agent.monitoring.memory_health agent.proxy_bypass agent.redact agent.redact_control_split agent.redact_db_url agent.redact_headers agent.redact_spaced_cfg agent.retry_utils agent.runtime_cwd agent.runtime_scope hermes_cli._early_recovery hermes_cli._startup_fast hermes_cli._subprocess_compat hermes_cli.active_sessions hermes_cli.approval_mode hermes_cli.auth hermes_cli.auth_external_process hermes_cli.auth_store_paths hermes_cli.cli_config_load hermes_cli.colors hermes_cli.config hermes_cli.config_backend hermes_cli.config_backups hermes_cli.config_credential_values hermes_cli.config_effective hermes_cli.config_env_refs hermes_cli.config_env_routing hermes_cli.config_home hermes_cli.config_issues hermes_cli.config_key_notices hermes_cli.config_language hermes_cli.config_migrations hermes_cli.config_provider_env hermes_cli.config_providers hermes_cli.config_route_guard hermes_cli.config_runtime_keys hermes_cli.config_schema hermes_cli.config_secret_display hermes_cli.config_secret_refs hermes_cli.config_section_guard hermes_cli.config_set_scalars hermes_cli.config_show hermes_cli.config_store hermes_cli.config_strict_read hermes_cli.config_version_stamp hermes_cli.config_worker_save hermes_cli.default_soul hermes_cli.dotenv_parser hermes_cli.env_loader hermes_cli.gateway hermes_cli.gateway_client hermes_cli.gateway_command_errors hermes_cli.gateway_launchd_runtime hermes_cli.gateway_lifecycle_guards hermes_cli.gateway_lock_repair hermes_cli.gateway_migrate hermes_cli.gateway_migrate_guards hermes_cli.gateway_multiplex_mode hermes_cli.gateway_multiplex_s6 hermes_cli.gateway_multiplex_served hermes_cli.gateway_runtime hermes_cli.gateway_runtime_attach hermes_cli.gateway_runtime_discovery hermes_cli.gateway_runtime_multiplex hermes_cli.gateway_runtime_progress hermes_cli.gateway_runtime_replace hermes_cli.gateway_runtime_service hermes_cli.gateway_runtime_start hermes_cli.gateway_service_owner hermes_cli.gateway_service_writes hermes_cli.gateway_systemd_unit_text hermes_cli.gateway_windows hermes_cli.home_data_layout hermes_cli.home_layout hermes_cli.install_identity hermes_cli.isolated_scope hermes_cli.lifecycle hermes_cli.local_runtime.processes hermes_cli.main_container hermes_cli.managed_scope hermes_cli.moa_config hermes_cli.observability.shared_metrics_disabled hermes_cli.plugins_discovery hermes_cli.process_identity hermes_cli.profile_channels hermes_cli.profiles hermes_cli.profiles_cache hermes_cli.profiles_remove hermes_cli.profiles_run_elsewhere hermes_cli.reasoning_persistent hermes_cli.resource_limits hermes_cli.runtime_readiness hermes_cli.runtime_state hermes_cli.secret_snapshot hermes_cli.security_advisories hermes_cli.security_audit_startup hermes_cli.service_manager hermes_cli.status_report hermes_cli.terminal_env hermes_cli.terminal_notify hermes_cli.timefmt hermes_cli.update_channel hermes_cli.update_lock hermes_cli.update_proxy_env hermes_cli.version_info hermes_constants hermes_constants_scratch hermes_constants_scratch_detach hermes_dir_acl hermes_logging hermes_platform.declaration hermes_platform.host.facts hermes_platform.host.runtime hermes_platform.resolver.app hermes_platform.resolver.core hermes_platform.resolver.git hermes_startup_watchdog hermes_state_loop_guard hermes_yaml pm.environments_adopt pm.extras pm.filesystem pm.paths process_identity session_keys storage_errors storage_limits storage_space storage_user_copy terminal_backends.config terminal_backends.credential_files terminal_backends.env_passthrough terminal_backends.hosted_scope terminal_backends.local terminal_backends.local_env_policy terminal_backends.local_pythonpath terminal_backends.path_utils terminal_backends.plugin_secret_env terminal_backends.terminal_scope utils.booleans utils.env utils.files utils.text utils.urls
+//! From: agent.async_utils agent.deadline agent.file_safety agent.i18n agent.interrupt_compat agent.monitoring.cron_health agent.monitoring.gateway_health agent.monitoring.gateway_health_export agent.monitoring.memory_health agent.proxy_bypass agent.redact agent.redact_control_split agent.redact_db_url agent.redact_headers agent.redact_spaced_cfg agent.retry_utils agent.runtime_cwd agent.runtime_scope hermes_cli._early_recovery hermes_cli._startup_fast hermes_cli._subprocess_compat hermes_cli.active_sessions hermes_cli.approval_mode hermes_cli.auth hermes_cli.auth_external_process hermes_cli.auth_store_paths hermes_cli.cli_config_load hermes_cli.colors hermes_cli.config hermes_cli.config_backend hermes_cli.config_backups hermes_cli.config_credential_values hermes_cli.config_effective hermes_cli.config_env_refs hermes_cli.config_env_routing hermes_cli.config_home hermes_cli.config_issues hermes_cli.config_key_notices hermes_cli.config_language hermes_cli.config_migrations hermes_cli.config_provider_env hermes_cli.config_providers hermes_cli.config_route_guard hermes_cli.config_runtime_keys hermes_cli.config_schema hermes_cli.config_secret_display hermes_cli.config_secret_refs hermes_cli.config_section_guard hermes_cli.config_set_scalars hermes_cli.config_show hermes_cli.config_store hermes_cli.config_strict_read hermes_cli.config_version_stamp hermes_cli.config_worker_save hermes_cli.default_soul hermes_cli.dotenv_parser hermes_cli.env_loader hermes_cli.gateway hermes_cli.gateway_client hermes_cli.gateway_command_errors hermes_cli.gateway_launchd_runtime hermes_cli.gateway_lifecycle_guards hermes_cli.gateway_lock_repair hermes_cli.gateway_migrate hermes_cli.gateway_migrate_guards hermes_cli.gateway_multiplex_mode hermes_cli.gateway_multiplex_s6 hermes_cli.gateway_multiplex_served hermes_cli.gateway_runtime hermes_cli.gateway_runtime_attach hermes_cli.gateway_runtime_discovery hermes_cli.gateway_runtime_multiplex hermes_cli.gateway_runtime_progress hermes_cli.gateway_runtime_replace hermes_cli.gateway_runtime_service hermes_cli.gateway_runtime_start hermes_cli.gateway_service_owner hermes_cli.gateway_service_writes hermes_cli.gateway_systemd_unit_text hermes_cli.gateway_windows hermes_cli.home_data_layout hermes_cli.home_layout hermes_cli.install_identity hermes_cli.isolated_scope hermes_cli.lifecycle hermes_cli.local_runtime.processes hermes_cli.main_container hermes_cli.managed_scope hermes_cli.moa_config hermes_cli.observability.shared_metrics_disabled hermes_cli.plugins_discovery hermes_cli.process_identity hermes_cli.profile_channels hermes_cli.profiles hermes_cli.profiles_cache hermes_cli.profiles_remove hermes_cli.profiles_run_elsewhere hermes_cli.reasoning_persistent hermes_cli.resource_limits hermes_cli.runtime_readiness hermes_cli.runtime_state hermes_cli.secret_snapshot hermes_cli.security_advisories hermes_cli.security_audit_startup hermes_cli.service_manager hermes_cli.status_report hermes_cli.terminal_env hermes_cli.terminal_notify hermes_cli.timefmt hermes_cli.update_channel hermes_cli.update_lock hermes_cli.update_proxy_env hermes_cli.version_info hermes_constants hermes_constants_scratch hermes_constants_scratch_detach hermes_dir_acl hermes_logging hermes_platform.declaration hermes_platform.host.facts hermes_platform.host.runtime hermes_platform.resolver.app hermes_platform.resolver.core hermes_platform.resolver.git hermes_startup_watchdog hermes_state_loop_guard hermes_yaml pm.environments_adopt pm.extras pm.filesystem pm.paths process_identity session_keys storage_errors storage_limits storage_space storage_user_copy terminal_backends.config terminal_backends.credential_files terminal_backends.env_passthrough terminal_backends.hosted_scope terminal_backends.local terminal_backends.local_env_policy terminal_backends.local_pythonpath terminal_backends.path_utils terminal_backends.plugin_secret_env terminal_backends.terminal_scope utils.booleans utils.env utils.files utils.text utils.urls ruamel.yaml.main ruamel.yaml.scanner ruamel.yaml.reader ruamel.yaml.parser ruamel.yaml.composer ruamel.yaml.constructor ruamel.yaml.representer ruamel.yaml.serializer ruamel.yaml.emitter ruamel.yaml.resolver ruamel.yaml.comments ruamel.yaml.scalarstring ruamel.yaml.scalarint ruamel.yaml.scalarfloat ruamel.yaml.scalarbool ruamel.yaml.nodes ruamel.yaml.tokens ruamel.yaml.events ruamel.yaml.error ruamel.yaml.compat ruamel.yaml.tag ruamel.yaml.anchor ruamel.yaml.mergevalue ruamel.yaml.timestamp ruamel.yaml.util ruamel.yaml.docinfo ruamel.yaml.loader ruamel.yaml.dumper
 
 #![allow(
     unused_assignments,
+    unused_mut,
     unused_parens,
     unused_variables,
     reason = "a script writes these files, line by line from Python"
@@ -160,6 +161,34 @@ mod update_lock;
 mod update_proxy_env;
 mod urls;
 mod version_info;
+mod yaml_anchor;
+mod yaml_comments;
+mod yaml_compat;
+mod yaml_composer;
+mod yaml_constructor;
+mod yaml_docinfo;
+mod yaml_dumper;
+mod yaml_emitter;
+mod yaml_error;
+mod yaml_events;
+mod yaml_loader;
+mod yaml_main;
+mod yaml_mergevalue;
+mod yaml_nodes;
+mod yaml_parser;
+mod yaml_reader;
+mod yaml_representer;
+mod yaml_resolver;
+mod yaml_scalarbool;
+mod yaml_scalarfloat;
+mod yaml_scalarint;
+mod yaml_scalarstring;
+mod yaml_scanner;
+mod yaml_serializer;
+mod yaml_tag;
+mod yaml_timestamp;
+mod yaml_tokens;
+mod yaml_util;
 
 use ferrmes_objects::Names;
 
@@ -316,4 +345,32 @@ pub static NAMES: &[Names] = &[
     update_proxy_env::NAMES,
     urls::NAMES,
     version_info::NAMES,
+    yaml_anchor::NAMES,
+    yaml_comments::NAMES,
+    yaml_compat::NAMES,
+    yaml_composer::NAMES,
+    yaml_constructor::NAMES,
+    yaml_docinfo::NAMES,
+    yaml_dumper::NAMES,
+    yaml_emitter::NAMES,
+    yaml_error::NAMES,
+    yaml_events::NAMES,
+    yaml_loader::NAMES,
+    yaml_main::NAMES,
+    yaml_mergevalue::NAMES,
+    yaml_nodes::NAMES,
+    yaml_parser::NAMES,
+    yaml_reader::NAMES,
+    yaml_representer::NAMES,
+    yaml_resolver::NAMES,
+    yaml_scalarbool::NAMES,
+    yaml_scalarfloat::NAMES,
+    yaml_scalarint::NAMES,
+    yaml_scalarstring::NAMES,
+    yaml_scanner::NAMES,
+    yaml_serializer::NAMES,
+    yaml_tag::NAMES,
+    yaml_timestamp::NAMES,
+    yaml_tokens::NAMES,
+    yaml_util::NAMES,
 ];

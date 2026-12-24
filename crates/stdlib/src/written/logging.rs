@@ -2328,7 +2328,10 @@ fn stream_handler_emit(mut locals: Locals) -> BoxFuture<'static, Result> {
             } else if takes(world, &error_2, &world.name("builtins:Exception")?).await? {
                 done_1 = block(async {
                     world
-                        .call(&this, "handleError", Args::new([record.clone()]))
+                        .call(&this, "handleError", {
+                            ferrmes_stdlib::sys::handles(&error_2);
+                            Args::new([record.clone()])
+                        })
                         .await?;
                     Ok(Flow::Next)
                 })

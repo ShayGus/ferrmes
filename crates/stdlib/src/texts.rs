@@ -5,7 +5,7 @@ use std::{collections::HashMap, ops::Range};
 use ferrmes_base::{mimes, quoting};
 use futures_util::future::BoxFuture;
 
-use crate::{arguments::class_name, prelude::*};
+use crate::{arguments::class_name, prelude::*, record::items_of};
 
 /// `difflib.SequenceMatcher(isjunk, a, b)` for two texts. The crate `difflib` keeps the wrong letters of
 /// a text with 200 or more: 0.95 instead of 0.05 for the ratio of two long texts.
@@ -56,6 +56,16 @@ impl Matcher {
         same
     }
 
+    #[expect(clippy::cast_precision_loss, reason = "Python does it in the same way")]
+    fn ratio(&self) -> f64 {
+        let all = self.a.len() + self.b.len();
+        if all == 0 {
+            1.0
+        } else {
+            2.0 * self.same() as f64 / all as f64
+        }
+    }
+
     /// The first of the longest parts that both texts have in these places.
     fn longest(
         &self,
@@ -91,6 +101,33 @@ impl Matcher {
     }
 }
 
+/// `difflib.get_close_matches(word, possibilities, n=3, cutoff=0.6)`.
+fn close_matches(args: &Args) -> Result<Val> {
+    let letters = |value: &Val| text_of(value).unwrap_or_default().chars().collect();
+    let word: Vec<char> = letters(args.need(0, "word")?);
+    let least = args.float(3, "cutoff")?.unwrap_or(0.6);
+    let count = usize::try_from(args.whole(2, "n")?.unwrap_or(3)).unwrap_or_default();
+    let possible = items_of(args.need(1, "possibilities")?).unwrap_or_default();
+    let mut found: Vec<_> = possible
+        .into_iter()
+        .map(|value| {
+            let (a, b) = (letters(&value), word.clone());
+            (Matcher { a, b }.ratio(), value)
+        })
+        .filter(|(ratio, _)| *ratio >= least)
+        .collect();
+    // Of two texts that are as close, Python takes the later one of the alphabet first.
+    found.sort_by(|a, b| {
+        b.0.total_cmp(&a.0)
+            .then_with(|| text_of(&b.1).cmp(&text_of(&a.1)))
+    });
+    Ok(found
+        .into_iter()
+        .take(count)
+        .map(|(_, value)| value)
+        .collect())
+}
+
 impl Object for Matcher {
     fn class(&self) -> &'static str {
         "difflib:SequenceMatcher"
@@ -105,15 +142,7 @@ impl Object for Matcher {
             if name != "ratio" {
                 return Err(Error::no_field(self.class(), name));
             }
-            let same = self.same();
-            let all = self.a.len() + self.b.len();
-            #[expect(clippy::cast_precision_loss, reason = "Python does it in the same way")]
-            Ok(if all == 0 {
-                1.0
-            } else {
-                2.0 * same as f64 / all as f64
-            }
-            .into())
+            Ok(self.ratio().into())
         })
     }
 }
@@ -206,6 +235,7 @@ fn real(args: &Args, work: fn(f64) -> f64) -> Result<f64> {
 
 pub(crate) static NAMES: Names = &[
     ("difflib:SequenceMatcher", class!(&[], quickly!(matcher))),
+    ("difflib:get_close_matches", quick!(close_matches)),
     ("html:escape", quick!(escape)),
     ("mimetypes:guess_type", quick!(guess_type)),
     (

@@ -9,6 +9,7 @@ use std::{
     time::Duration,
 };
 
+use ferrmes_objects::Context;
 use serde::Deserialize;
 use serde_json::Value;
 use tokio::time::timeout;
@@ -22,6 +23,8 @@ struct Piece {
     tree: Vec<Value>,
 }
 
+/// `test-kit/stdlib.py` has the same folder. It is new for each piece.
+const HOME: &str = "/tmp/somebody";
 const LONGEST: Duration = Duration::from_secs(20);
 
 /// Runs all pieces of the folder, or the ones of the file in `STDLIB_CASES`. `STDLIB_FOLDER` has other pieces, such as the ones of
@@ -46,10 +49,10 @@ pub(crate) async fn differences(own: &Path, stays: bool) -> String {
         ferrmes_stdlib::environ::set(&name, None);
     }
     for (name, value) in [
-        ("HOME", "/home/somebody"),
+        ("HOME", HOME),
+        ("LANG", "C.UTF-8"),
         ("PATH", "/usr/bin:/bin"),
         ("TZ", "UTC"),
-        ("LANG", "C.UTF-8"),
     ] {
         ferrmes_stdlib::environ::set(name, Some(value));
     }
@@ -73,8 +76,11 @@ pub(crate) async fn differences(own: &Path, stays: bool) -> String {
         if !stays {
             std::env::set_current_dir(&place).unwrap();
         }
+        fs::remove_dir_all(HOME).ok();
         fixed::end();
-        let result = timeout(LONGEST, super::run::run(&piece.tree, &place)).await;
+        // As in Python, the next piece does not see the context variables of this one.
+        let work = Context::copy().scope(super::run::run(&piece.tree, &place));
+        let result = timeout(LONGEST, work).await;
         let result = result.unwrap_or_else(|_| Some("it did not end".to_owned()));
         let result = result.map(|text| text.replace(&place, "$T"));
         std::env::set_current_dir("/").unwrap();
