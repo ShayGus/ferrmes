@@ -1201,11 +1201,13 @@ dependencies = [
  "ferrmes-base",
  "ferrmes-commands",
  "indexmap 2.15.0",
+ "procfs",
  "regex",
  "rustix",
  "serde",
  "serde_json",
  "sha2",
+ "tokio",
  "uuid",
 ]
 
