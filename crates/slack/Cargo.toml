@@ -1,0 +1,29 @@
+[package]
+name = "ferrmes-slack"
+description = "A part of ferrmes. The connection to Slack: the web client and the live connection (socket mode)."
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrmes-base.workspace = true
+ferrmes-net.workspace = true
+ferrmes-objects.workspace = true
+fastrand.workspace = true
+futures-util.workspace = true
+hyper.workspace = true
+regex.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tokio-tungstenite.workspace = true
+

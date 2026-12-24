@@ -1089,6 +1089,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrmes-slack"
+version = "0.1.0"
+dependencies = [
+ "fastrand",
+ "ferrmes-base",
+ "ferrmes-net",
+ "ferrmes-objects",
+ "futures-util",
+ "hyper",
+ "regex",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-tungstenite",
+ "tokio-util",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "ferrmes-teams"
 version = "0.1.0"
 dependencies = [

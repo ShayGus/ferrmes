@@ -69,6 +69,15 @@ python3 oracle/oracle.py record venv/bin/hermes                     # run new ca
 `record` runs each case two times and saves it only if both results are the same. It never changes a saved result. To record a case again, first remove it from the file.
 `check` makes a second Hermes with the packages of `venv`, and runs `ferrmes swap on` for it. So it tests what a person gets, and it needs the setup from above. `telegram.py`, `false_slack.py` and `false_discord.py` are false servers for the cases with chat apps, and `false_hosts/` lets the libraries of Slack and Discord find them. `cargo test --locked --test oracle -- --ignored` runs all cases too. A plain `cargo test` shows this test as ignored, because it needs the setup and about 10 minutes.
 
+## The library of Slack
+
+`crates/slack` does the work of `slack_sdk` and `slack_bolt`. `slack/client.py` and `slack/live.py` run these Python libraries against a small server and save what the server, the bot and the caller saw in `slack/client.json` and `slack/live.json`. `cargo test -p ferrmes-slack` does the same steps with Rust and compares.
+
+```
+venv/bin/python slack/client.py    # record the calls and the files again
+venv/bin/python slack/live.py      # record the live connection again
+```
+
 ## Memory and speed
 
 `python3 measure.py venv/bin/hermes ../target/release/ferrmes` runs both gateways in turns, and prints the middle values: the time of the start, the memory, and the time and the work for one answer. The model answers at once, so the numbers show only the gateway and the agent. `python3 measure.py --calls ../target/debug/ferrmes` prints which functions cost the most messages between Python and Rust.
