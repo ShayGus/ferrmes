@@ -832,7 +832,7 @@ async fn rename(request: &Live<'_>, id: &Value) -> Step<Value> {
         client(request)
             .part_of("", ())
             .await?
-            .call("rename_account", names)
+            .call("rename_account", names.items)
             .await
     };
     let row = match except(work.await)? {

@@ -335,13 +335,12 @@ pub async fn arguments(
     command: clap::Command,
     given: Option<Vec<String>>,
 ) -> Done<clap::ArgMatches> {
-    let given = match given {
-        Some(given) => given,
-        None => {
-            let rest = made("builtins:slice", &(1, Value::Null));
-            let all = Object::name("sys:argv");
-            near.function("operator:getitem", (all, rest)).await?
-        }
+    let given = if let Some(given) = given {
+        given
+    } else {
+        let rest = made("builtins:slice", &(1, Value::Null));
+        let all = Object::name("sys:argv");
+        near.function("operator:getitem", (all, rest)).await?
     };
     let command = command.no_binary_name(true).infer_long_args(true);
     command.try_get_matches_from(given).map_err(|wrong| {

@@ -663,7 +663,7 @@ impl Object for Condition {
     }
 }
 
-/// `threading.local`.
+/// `threading.local`: each thread has its own `__dict__`.
 #[derive(Default)]
 struct Local(Mutex<HashMap<u64, Arc<Dict>>>);
 
