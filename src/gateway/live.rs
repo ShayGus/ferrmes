@@ -7,7 +7,7 @@ use std::{
 };
 
 use ferrmes_agent::{Agent, launch};
-use ferrmes_objects::{CONTEXT_NAMES, Val, World};
+use ferrmes_objects::{CONTEXT_NAMES, Names, Val, World};
 use ferrmes_stdlib::environ;
 use tokio::runtime::Runtime;
 
@@ -15,11 +15,14 @@ use super::{GatewayProblem, pieces};
 
 /// The store with all functions of Rust.
 pub(super) fn world() -> World {
-    let names = [CONTEXT_NAMES].into_iter();
-    let names = names
+    World::with_rules(names(), pieces::all(), environ::get)
+}
+
+fn names() -> impl Iterator<Item = Names> {
+    [CONTEXT_NAMES, ferrmes_agent::NAMES]
+        .into_iter()
         .chain(ferrmes_stdlib::NAMES.iter().copied())
-        .chain(ferrmes_web_objects::names());
-    World::with_rules(names, pieces::all(), environ::get)
+        .chain(ferrmes_web_objects::names())
 }
 
 /// Runs `hermes` with these arguments. Its Python code starts, and it asks for the gateway when it is ready for it.
@@ -42,6 +45,11 @@ pub(super) fn run(
     let end = Arc::into_inner(end).and_then(OnceLock::into_inner);
     Ok(end.transpose()?.unwrap_or_default())
 }
+
+#[cfg(test)]
+mod plugin;
+#[cfg(test)]
+mod turn;
 
 #[cfg(test)]
 mod tests {

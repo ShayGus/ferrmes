@@ -32,9 +32,9 @@ use crate::{
 static THREADS: LazyLock<Mutex<HashMap<u64, Arc<Thread>>>> = LazyLock::new(Mutex::default);
 
 /// The number of a thread, free again at its end. A new thread takes the lowest one.
-#[derive(Debug)]
 pub struct Place {
     number: u64,
+    world: World,
 }
 
 impl Place {
@@ -43,26 +43,31 @@ impl Place {
     }
 
     /// The place of a thread that the Python program started.
-    pub(crate) fn outside() -> Self {
-        Self::take(|number| {
+    pub(crate) fn outside(world: &World) -> Self {
+        Self::take(world, |number| {
             let thread = Thread::new(Some(format!("Python-{number}")), None, true);
             *lock(&thread.number) = Some(number);
             Arc::new(thread)
         })
     }
 
-    fn take(thread: impl FnOnce(u64) -> Arc<Thread>) -> Self {
+    fn take(world: &World, thread: impl FnOnce(u64) -> Arc<Thread>) -> Self {
         let mut threads = lock(&THREADS);
         let number = (2..u64::MAX)
             .find(|number| !threads.contains_key(number))
             .unwrap_or_default();
         threads.insert(number, thread(number));
-        Self { number }
+        Self {
+            number,
+            world: world.clone(),
+        }
     }
 }
 
 impl Drop for Place {
     fn drop(&mut self) {
+        // The next thread with this number must come later.
+        self.world.end_thread(self.number);
         lock(&THREADS).remove(&self.number);
     }
 }
@@ -133,7 +138,7 @@ pub(crate) fn start(
         thread.unwrap_or_else(|| Arc::new(Thread::new(Some("asyncio_0".to_owned()), None, true)));
     let task = done.unwrap_or_else(Task::of_thread);
     *lock(&thread.done) = Some(Arc::clone(&task));
-    let place = Place::take(|number| {
+    let place = Place::take(world, |number| {
         *lock(&thread.number) = Some(number);
         Arc::clone(&thread)
     });

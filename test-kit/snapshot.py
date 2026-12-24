@@ -31,6 +31,7 @@ the computer. A path in the home begins with `$HERMES_HOME` or `$HOME`, and for 
 import argparse
 import asyncio
 import collections
+import contextlib
 import contextvars
 import dataclasses
 import enum
@@ -124,7 +125,12 @@ class Snapshot:
         if isinstance(value, (types.FunctionType, functools._lru_cache_wrapper)):
             return self.function(value)
         if isinstance(value, (types.BuiltinFunctionType, types.MethodDescriptorType, types.WrapperDescriptorType)):
-            return {"$fn": f"{getattr(value, '__module__', None) or 'builtins'}:{value.__qualname__}"}
+            owner = getattr(value, "__self__", None)
+            if owner is None or isinstance(owner, types.ModuleType):
+                return {"$fn": f"{getattr(value, '__module__', None) or 'builtins'}:{value.__qualname__}"}
+            if isinstance(owner, type):
+                return {"$fn": f"{owner.__module__}:{value.__qualname__}"}
+            return {"$method": value.__name__, "of": self.value(owner)}
         if kind is types.MethodType:
             return {"$method": value.__func__.__name__, "of": self.value(value.__self__)}
         if getattr(value, "__module__", None) == "typing" or kind.__module__ == "typing" or isinstance(value, (types.GenericAlias, types.UnionType)):
@@ -159,9 +165,9 @@ class Snapshot:
         if isinstance(value, logging.Logger):
             return {"make": "logging:getLogger", "args": [value.name]}
         if kind is contextvars.ContextVar:
-            empty = object()
-            default = contextvars.Context().run(value.get, empty)
-            named = {} if default is empty else {"default": self.value(default)}
+            named = {}
+            with contextlib.suppress(LookupError):  # `get(other)` would not give the default of the variable
+                named["default"] = self.value(contextvars.Context().run(value.get))
             return {"make": "contextvars:ContextVar", "args": [value.name], "named": named}
         if kind is object:
             return {"make": "builtins:object", "args": []}
@@ -323,7 +329,7 @@ class Snapshot:
                        "__abstractmethods__", "_abc_impl", "__dataclass_fields__", "__dataclass_params__", "__match_args__",
                        "__classdictcell__", "__conditional_annotations__"):
                 continue
-            if isinstance(value, enum.Enum) and issubclass(cls, enum.Enum) or issubclass(cls, enum.Enum) and key.startswith(("_", "__")) and not isinstance(value, types.FunctionType):
+            if isinstance(value, enum.Enum) and issubclass(cls, enum.Enum) or issubclass(cls, enum.Enum) and key.startswith("_") and not isinstance(value, (types.FunctionType, classmethod, staticmethod, property)):
                 continue
             if isinstance(value, (types.MemberDescriptorType, types.GetSetDescriptorType)) or type(value).__name__ == "_tuplegetter":
                 continue

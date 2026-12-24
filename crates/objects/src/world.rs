@@ -107,6 +107,9 @@ pub trait Outside: Send + Sync {
 
     /// Writes a line into the log of Hermes.
     fn log(&self, logger: &str, level: &str, text: &str);
+
+    /// A thread of the store has ended. A new one can have the same number.
+    fn end_thread(&self, number: u64);
 }
 
 /// The kinds of plain data with fields.
@@ -553,7 +556,8 @@ impl World {
         self.0.natives.contains_key(name)
     }
 
-    fn function(&self, name: &str) -> Val {
+    /// The function with this name. The store does not look whether there is one.
+    pub fn function(&self, name: &str) -> Val {
         if self.0.natives.contains_key(name)
             || !hermes::has_module(name.split(':').next().unwrap_or_default())
         {
@@ -710,7 +714,11 @@ impl World {
                 .flatten()
         };
         let made = if let Some(name) = text.get("make").and_then(Value::as_str) {
-            let mut args = Args::new(list("args").map(|item| self.read(item)));
+            // The name of a context variable can have the place of its owner in the memory.
+            let mut args = Args::new(list("args").map(|item| match item.get("$changes") {
+                Some(_) => format!("{name} {number}").into(),
+                None => self.read(item),
+            }));
             for (name, value) in text
                 .get("named")
                 .and_then(Value::as_object)
@@ -1014,7 +1022,14 @@ impl World {
 
     /// The place of a thread that only the Python program has. Its number is free again when the place goes away.
     pub fn new_thread(&self) -> Place {
-        Place::outside()
+        Place::outside(self)
+    }
+
+    /// Tells the Python program that a thread has ended.
+    pub(crate) fn end_thread(&self, number: u64) {
+        if let Some(outside) = self.0.outside.get() {
+            outside.end_thread(number);
+        }
     }
 
     /// The number of the thread that the code runs on. The one of the event loop is 1.

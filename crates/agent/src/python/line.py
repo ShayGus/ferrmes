@@ -19,7 +19,7 @@ Any message can also have:
     "drop": [[number, count], ...]     the other side does not have these objects any more
     "leave", "drop_snap", "ended"      the same for the contexts and the snapshots of Rust and the threads of Python
     "env": {name: value or null}       changes of the environment of the process. The first message of Python has all of
-                                       it as "environ"
+                                       it as "environ", and the folder of Hermes as "root"
     "classes": {name: {...}}           what the other side must know about a class, before its first object
     "vars": {name: value}              context variables that have another value now
     "out": {place: value}              a list or a dictionary among the arguments that the call changed
@@ -511,9 +511,10 @@ class ContextOfRust:
 
 class Line:
     """This side of the line. `connection` is a socket. `variables` has the module and the name of each context variable
-    that both sides have, and `marks` has the names of the objects that Hermes compares with `is`."""
+    that both sides have, and `marks` has the names of the objects that Hermes compares with `is`. A thread calls
+    `clean` before it works for another thread of Rust."""
 
-    def __init__(self, connection, variables, marks):
+    def __init__(self, connection, variables, marks, clean):
         self.connection, self.lock = connection, threading.RLock()
         self.loop, self.on_loop = None, Thread(1)
         self.is_loop_ready = False
@@ -528,7 +529,7 @@ class Line:
         self.variables, self.found = variables, {}  # the found ones are the objects, when their module is loaded
         self.marks, self.names = marks, {}  # `_UNSET` is one of the marks
         self.environ = None  # as Rust knows it
-        self.logs = SimpleQueue()
+        self.logs, self.clean = SimpleQueue(), clean
 
     # Sending and receiving.
 
@@ -543,6 +544,7 @@ class Line:
             if self.environ is None:
                 self.environ = os.environ._data.copy()
                 message["environ"] = {name: value for name, value in os.environ.items() if is_whole(name + value)}
+                message["root"] = os.path.dirname(sys.modules["hermes_bootstrap"].__file__)
             elif os.environ._data != self.environ:
                 old, self.environ = self.environ, os.environ._data.copy()
                 changed = [name for name in {**old, **self.environ} if old.get(name) != self.environ.get(name)]
@@ -658,6 +660,11 @@ class Line:
         self.local.thread = worker
         while (message := worker.box.get()) is not None:
             if "end" in message:
+                try:
+                    self.clean()
+                except Exception:
+                    logging.getLogger(__name__).warning("a thread is not clean, so it ends", exc_info=True)
+                    return
                 self.idle.append(worker)
                 continue
             worker.number = message["thread"]
@@ -772,11 +779,14 @@ class Line:
             return self.start(value, message, values, thread, context, place, is_own, args, more)
         return {"ok": self.shaped(value, message, values), **self.changed(message, args, more, values)}
 
-    @staticmethod
-    def shaped(value, message, values):
+    @classmethod
+    def shaped(cls, value, message, values):
         """The result in the form that Rust wants."""
-        is_plain = type(value) in (str, int, bool, float, type(None)) or values.line.from_rust.number(value) is not None
-        return values.keep(value) if message.get("as") == "ref" and not is_plain else values.enc(value)
+        if message.get("as") != "ref":
+            return values.enc(value)
+        if type(value) is tuple:
+            return {"$tuple": [cls.shaped(item, message, values) for item in value]}
+        return values.keep(value) if type(value) in (list, dict, set, *MAPPINGS) else values.enc(value)
 
     @staticmethod
     def changed(message, args, more, values):
