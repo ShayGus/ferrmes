@@ -71,6 +71,7 @@ ferrmes-turn = { path = "crates/turn" }
 ferrmes-profiles = { path = "crates/profiles" }
 ferrmes-web = { path = "crates/web" }
 ferrmes-life = { path = "crates/life" }
+ferrmes-helpers = { path = "crates/helpers" }
 ferrmes-clients = { path = "crates/clients" }
 ferrmes-automation = { path = "crates/automation" }
 ferrmes-telegram = { path = "crates/telegram" }
@@ -101,7 +102,9 @@ hyper-util = { version = "0.1.22", features = ["client-legacy", "client-proxy", 
 indexmap = "2.15.0"
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 k256 = { version = "0.14.0", default-features = false, features = ["schnorr"] }
+libyaml-safer = "0.3.0"
 md-5 = "0.11.0"
+nix = { version = "0.32.0", default-features = false, features = ["user"] }
 percent-encoding = "2.3.2"
 procfs = { version = "0.18.0", default-features = false }
 regex = "1.13.2"
@@ -145,6 +148,7 @@ ferrmes-turn.workspace = true
 ferrmes-profiles.workspace = true
 ferrmes-web.workspace = true
 ferrmes-life.workspace = true
+ferrmes-helpers.workspace = true
 ferrmes-clients.workspace = true
 ferrmes-automation.workspace = true
 ferrmes-apps.workspace = true

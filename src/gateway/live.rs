@@ -9,7 +9,9 @@ pub(super) fn world() -> World {
     let names = [CONTEXT_NAMES]
         .into_iter()
         .chain(ferrmes_web_objects::names());
-    World::with_rules(names, pieces::all(), |name| std::env::var(name).ok())
+    World::with_rules(names, pieces::with_helpers(), |name| {
+        std::env::var(name).ok()
+    })
 }
 
 #[cfg(test)]

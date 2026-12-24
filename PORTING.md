@@ -88,6 +88,8 @@ Python has these parts itself, and Rust takes them from a library. These came wi
 | `fancy-regex`, `regex` | The search patterns of Hermes. `fancy-regex` also knows those that look ahead or back |
 | `hmac`, `subtle` | To check the signature of a webhook, and to compare secrets without a hint about their letters |
 | `k256` | The login of Buzz. The server wants a Schnorr signature (BIP 340) from the key of the bot. Hermes has its own code for that. This library is the usual one in Rust, from the makers of `sha2` |
+| `libyaml-safer` | Reads the settings files (YAML). It is libyaml, which Hermes uses too, in Rust |
+| `nix` | The rights and the owner of files |
 | `procfs` | What Linux says about a program: its start, its parent, its memory |
 | `rusqlite` | The databases of Hermes. SQLite is inside, so the computer does not need it |
 | `signal-hook` | The signals that stop or restart the gateway |
@@ -97,6 +99,8 @@ These parts are our own code, although a library has something like it:
 
 | Own code | Why |
 | --- | --- |
+| `helpers/yaml`: what a text such as `yes`, `010` or `1:30` means in YAML | The crates for YAML follow version 1.2 of YAML, and Hermes version 1.1, where these texts have another meaning |
+| `helpers/paths.rs`: `$NAME` and `~` in a path | `shellexpand` also takes `${NAME:-other}`, which Hermes leaves as it is |
 | `delivery/voice/alike.rs`: how alike two texts are | `similar` counts in another way, and `difflib` keeps the frequent letters of long texts where Python drops them. The bot must hear its own voice at the same number as Hermes |
 | `delivery/media/kinds.rs`: file endings for kinds of files | Hermes has a short list of its own, and the result is the name of a file that people see |
 
