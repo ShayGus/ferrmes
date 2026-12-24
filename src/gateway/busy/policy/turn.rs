@@ -236,7 +236,7 @@ pub(in crate::gateway::busy) const RULES: &[Rule] = &[
                     .call("", [task_id])
                     .await;
             }
-            let folder: String = policy.field("cwd").await?;
+            let _folder: String = policy.field("cwd").await?;
             let terminals = |name: &str| policy.other(&format!("{TERMINALS}{name}"));
             let known: Config = terminals("resolve_task_overrides")
                 .call("", [&task_id])
