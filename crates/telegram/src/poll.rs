@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    client::{Client, OwnLimits},
+    client::{Client, Own, OwnLimits},
     error::{Kind, TelegramError},
     form::{Field, Form},
     wire::Wire,
@@ -125,7 +125,7 @@ impl Place {
             "timeout": wait.as_secs(), "offset": self.next(), "allowed_updates": begin.allowed_updates,
         }))?;
         let own = OwnLimits {
-            read: Some(Some(client.read_limit().unwrap_or_default() + wait)),
+            read: Own::Is(Some(client.read_limit().unwrap_or_default() + wait)),
             ..OwnLimits::default()
         };
         match client.call("getUpdates", &form, own).await? {
@@ -137,18 +137,18 @@ impl Place {
         }
     }
 
-    /// Asks for updates until `stop`, and gives each one to `take`. Then tells Telegram which ones arrived.
+    /// Asks for updates until `stop`, and gives each one to `take`.
     ///
     /// # Errors
     ///
     /// Only a wrong token ends it before `stop`.
-    pub async fn poll<W: Wire, T: Future<Output = ()>>(
+    pub async fn poll<W: Wire, E: Future<Output = ()>>(
         &self,
         client: &Client<W>,
         begin: &Begin,
         stop: &CancellationToken,
-        mut on_error: impl FnMut(&TelegramError),
-        take: impl Fn(Value) -> T,
+        on_error: impl Fn(TelegramError) -> E,
+        take: impl Fn(Value),
     ) -> Result<(), TelegramError> {
         let mut pause = Duration::ZERO;
         loop {
@@ -162,7 +162,7 @@ impl Place {
                     pause = Duration::ZERO;
                     let last = updates.last().and_then(|last| last["update_id"].as_i64());
                     for update in updates {
-                        take(update).await;
+                        take(update);
                     }
                     if let Some(last) = last {
                         self.0.store(last + 1, Ordering::SeqCst);
@@ -176,7 +176,7 @@ impl Place {
                     }
                     pause = pause_after(&error, pause)?;
                     if !matches!(error.kind, Kind::RetryAfter(_) | Kind::TimedOut) {
-                        on_error(&error);
+                        on_error(error).await;
                     }
                 }
             }
@@ -187,6 +187,11 @@ impl Place {
                 }
             }
         }
+        Ok(())
+    }
+
+    /// Tells Telegram which updates arrived. Otherwise it sends the last ones again.
+    pub async fn mark<W: Wire>(&self, client: &Client<W>, begin: &Begin) {
         if let Err(error) = self.ask(client, begin, Duration::ZERO).await {
             tracing::error!(
                 "Error while calling `get_updates` one more time to mark all fetched updates. Suppressing error to ensure \
@@ -194,7 +199,6 @@ impl Place {
                  timeouts via `ApplicationBuilder` or the parameter `get_updates_request` of `Bot`. {error}"
             );
         }
-        Ok(())
     }
 }
 

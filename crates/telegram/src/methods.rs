@@ -5,7 +5,8 @@ use std::{collections::HashMap, sync::LazyLock, time::Duration};
 use serde_json::{Value, json};
 
 use super::{
-    client::OwnLimits,
+    bot::quoted_path,
+    client::{Own, OwnLimits},
     form::{Field, Form, Upload},
 };
 use ferrmes_base::python::{is_true, number};
@@ -111,12 +112,13 @@ impl Given {
 
     fn limits(&mut self) -> OwnLimits {
         let mut limit = |name: &str| {
-            let place = self.0.iter().position(|(own, _)| own == name)?;
-            match self.0.remove(place).1 {
-                Field::Plain(value) => {
-                    Some(number(&value).and_then(|value| Duration::try_from_secs_f64(value).ok()))
+            let place = self.0.iter().position(|(own, _)| own == name);
+            match place.map(|place| self.0.remove(place).1) {
+                Some(Field::Plain(value)) => {
+                    let value = number(&value);
+                    Own::Is(value.and_then(|value| Duration::try_from_secs_f64(value).ok()))
                 }
-                _ => None,
+                _ => Own::Usual,
             }
         };
         OwnLimits {
@@ -237,8 +239,9 @@ fn each(field: Field, change: impl Fn(Value) -> Value) -> Field {
     }
 }
 
-/// Reads the file at a path. An address, or the number of a file that Telegram has, stays as it is.
-pub async fn file(field: Field, name: Option<&str>) -> Result<Field, Wrong> {
+/// Reads the file at a path. An address, or the number of a file that Telegram has, stays as it is. An own server on
+/// this computer reads the file itself.
+pub async fn file(field: Field, name: Option<&str>, is_local: bool) -> Result<Field, Wrong> {
     let text = match field {
         Field::File(file) => {
             return Ok(Field::File(match name {
@@ -249,7 +252,7 @@ pub async fn file(field: Field, name: Option<&str>) -> Result<Field, Wrong> {
         Field::Plain(Value::String(text)) => text,
         field => return Ok(field),
     };
-    if text.starts_with("file://") {
+    if text.starts_with("file://") && !is_local {
         return Err(wrong_value(
             "Specified file input is a file URI, but local mode is not enabled.",
         ));
@@ -259,6 +262,11 @@ pub async fn file(field: Field, name: Option<&str>) -> Result<Field, Wrong> {
         .is_ok_and(|it| it.is_file())
     {
         return Ok(Field::Plain(text.into()));
+    }
+    if is_local {
+        let whole = std::path::absolute(&text).unwrap_or_else(|_| text.into());
+        let path = quoted_path(&whole.to_string_lossy());
+        return Ok(Field::Plain(format!("file://{path}").into()));
     }
     let content = tokio::fs::read(&text)
         .await
@@ -276,9 +284,10 @@ pub async fn question(
     name: &str,
     args: Vec<Field>,
     named: Vec<(String, Field)>,
+    is_local: bool,
 ) -> Option<Result<Question, Wrong>> {
     let method = METHODS.get(name)?;
-    Some(make(name, method, args, named).await)
+    Some(make(name, method, args, named, is_local).await)
 }
 
 async fn make(
@@ -286,6 +295,7 @@ async fn make(
     method: &Method,
     args: Vec<Field>,
     named: Vec<(String, Field)>,
+    is_local: bool,
 ) -> Result<Question, Wrong> {
     const LIMITS: [&str; 5] = [
         "read_timeout",
@@ -349,7 +359,7 @@ async fn make(
         if can_be_file {
             // A small picture has no name of its own, and it needs another field that points to it.
             let is_part = matches!(own.as_str(), "thumbnail" | "cover");
-            field = file(field, file_name.filter(|_| !is_part)).await?;
+            field = file(field, file_name.filter(|_| !is_part), is_local).await?;
             if is_part && matches!(field, Field::File(_)) {
                 field = Field::Plain(form.as_json(field));
             }
@@ -409,7 +419,7 @@ mod tests {
         args: Vec<Field>,
         fields: Vec<(String, Field)>,
     ) -> Result<Value, Wrong> {
-        let question = question(name, args, fields).await.unwrap()?;
+        let question = question(name, args, fields, false).await.unwrap()?;
         Ok(json!([question.endpoint, question.form.as_value()]))
     }
 
@@ -448,7 +458,7 @@ mod tests {
             Err(Wrong::Type(text.to_owned()))
         );
         assert!(
-            question("no_method", Vec::new(), Vec::new())
+            question("no_method", Vec::new(), Vec::new(), false)
                 .await
                 .is_none()
         );
@@ -462,23 +472,23 @@ mod tests {
         let path = json!(path);
         let picture = Upload::new(Some("a.png"), Bytes::from_static(b"PNG"));
         assert_eq!(
-            file(path.clone().into(), None).await,
+            file(path.clone().into(), None, false).await,
             Ok(Field::File(picture.clone()))
         );
-        let other = file(path.clone().into(), Some("b.jpg")).await;
+        let other = file(path.clone().into(), Some("b.jpg"), false).await;
         assert_eq!(other, Ok(Field::File(picture.named("b.jpg"))));
         for text in ["https://example.org/a.png", "AgACAgIAAx"] {
             let field = Field::Plain(text.into());
-            assert_eq!(file(field.clone(), None).await, Ok(field));
+            assert_eq!(file(field.clone(), None, false).await, Ok(field));
         }
         assert!(
-            file(json!("file:///etc/passwd").into(), None)
+            file(json!("file:///etc/passwd").into(), None, false)
                 .await
                 .is_err()
         );
         // The small picture points to its file.
         let fields = named([("video", path.clone().into()), ("thumbnail", path.into())]);
-        let question = question("send_video", Vec::new(), fields)
+        let question = question("send_video", Vec::new(), fields, false)
             .await
             .unwrap()
             .unwrap();

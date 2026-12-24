@@ -73,7 +73,7 @@ impl<W: Wire> Bot<W> {
         args: Vec<Field>,
         named: Vec<(String, Field)>,
     ) -> Option<Result<Part, Failure>> {
-        let question = methods::question(name, args, named).await?;
+        let question = methods::question(name, args, named, self.client.settings.is_local).await?;
         Some(match question {
             Ok(question) => self.ask(question).await.map_err(Failure::from),
             Err(wrong) => Err(wrong.into()),
@@ -151,6 +151,11 @@ async fn is_file(path: &str) -> bool {
     tokio::fs::metadata(path).await.is_ok_and(|it| it.is_file())
 }
 
+/// A path without special letters, as in an address.
+pub(crate) fn quoted_path(path: &str) -> String {
+    utf8_percent_encode(path, IN_PATH).to_string()
+}
+
 /// The address with a path that has no special letters.
 fn quoted(address: &str) -> String {
     let start = address.find("://").map_or(0, |scheme| scheme + 3);
@@ -160,7 +165,7 @@ fn quoted(address: &str) -> String {
     let end = address[path..]
         .find(['?', '#'])
         .map_or(address.len(), |end| path + end);
-    let middle = utf8_percent_encode(&address[path..end], IN_PATH);
+    let middle = quoted_path(&address[path..end]);
     format!("{}{middle}{}", &address[..path], &address[end..])
 }
 

@@ -115,7 +115,7 @@ impl Part {
 
 /// The updates with a message, in the order in which the library looks for it. A press of a button has its message in
 /// another place, so it stands between them.
-const MESSAGES: [&str; 7] = [
+pub(crate) const MESSAGES: [&str; 7] = [
     "message",
     "edited_message",
     "channel_post",
