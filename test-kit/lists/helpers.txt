@@ -8,7 +8,6 @@ agent.billing_view
 agent.compaction_display
 agent.completion_notices.awaiting
 agent.completion_notices.rendering
-agent.conversation_loop
 agent.deadline
 agent.display
 agent.estop

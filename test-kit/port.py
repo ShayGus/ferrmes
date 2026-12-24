@@ -225,7 +225,7 @@ class Module:
 
     def write(self):
         """The Rust code of all functions, and their names."""
-        lines = [f"//! `{self.name}` of Hermes, written by `test-kit/port.py`.", "", "use ferrmes_stdlib::{code, code::*};", ""]
+        lines = [f"//! `{self.name}` of Hermes, written by `test-kit/port.py`.", "", f"use ferrmes_stdlib::{'{code, code::*}' if self.functions else 'code::*'};", ""]
         for _, _, code in self.functions:
             lines += [code, ""]
         lines.append("pub(super) static NAMES: Names = &[")

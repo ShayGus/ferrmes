@@ -2,49 +2,103 @@
 //! names.
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
+    fs,
+    path::Path,
     sync::{Arc, LazyLock, Mutex},
 };
 
-use ferrmes_base::rules::Rule;
-use ferrmes_objects::{Args, CONTEXT_NAMES, Error, Names, Native, Object, Result, Val, World};
+use ferrmes_objects::{Args, Error, Native, Object, Result, Val, World};
 use futures_util::future::BoxFuture;
+use serde::Deserialize;
 use serde_json::Value;
+
+#[derive(Deserialize)]
+struct Piece {
+    file: String,
+    #[serde(rename = "piece")]
+    text: String,
+    result: Option<String>,
+    tree: Vec<Value>,
+}
+
+/// Runs the pieces of this folder, or only the ones with the name in `STDLIB_CASES`. `STDLIB_FOLDER` has other pieces, such
+/// as the ones of `test-kit/record_store.py`.
+pub(crate) async fn compare(folder: &Path) {
+    let other = std::env::var_os("STDLIB_FOLDER").map(PathBuf::from);
+    let results = other.as_deref().unwrap_or(folder).join("results.json");
+    let pieces: Vec<Piece> = serde_json::from_slice(&fs::read(results).unwrap()).unwrap();
+    let only = std::env::var("STDLIB_CASES")
+        .ok()
+        .filter(|only| !only.is_empty());
+    let (mut count, mut bad) = (0, Vec::new());
+    for (name, _) in ferrmes_stdlib::environ::all() {
+        ferrmes_stdlib::environ::set(&name, None);
+    }
+    for (name, value) in [
+        ("HOME", "/home/somebody"),
+        ("PATH", "/usr/bin:/bin"),
+        ("TZ", "UTC"),
+        ("LANG", "C.UTF-8"),
+    ] {
+        ferrmes_stdlib::environ::set(name, Some(value));
+    }
+    let before = ferrmes_stdlib::environ::all();
+    for piece in pieces {
+        if only.as_ref().is_some_and(|only| *only != piece.file) {
+            continue;
+        }
+        count += 1;
+        if only.is_some() {
+            eprintln!("{}", piece.text);
+        }
+        let folder = tempfile::Builder::new()
+            .prefix("stdlib-")
+            .tempdir()
+            .unwrap();
+        let place = fs::canonicalize(folder.path())
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        std::env::set_current_dir(&place).unwrap();
+        fixed::end();
+        let result = run(&piece.tree, &place)
+            .await
+            .map(|text| text.replace(&place, "$T"));
+        std::env::set_current_dir("/").unwrap();
+        for (name, _) in ferrmes_stdlib::environ::all() {
+            ferrmes_stdlib::environ::set(&name, None);
+        }
+        for (name, value) in &before {
+            ferrmes_stdlib::environ::set(name, Some(value));
+        }
+        if result != piece.result {
+            let (file, text, right) = (&piece.file, &piece.text, piece.result.as_deref());
+            bad.push(format!(
+                "--- {file}\n{text}\nPython: {right:?}\nRust:   {:?}\n",
+                result.as_deref()
+            ));
+        }
+    }
+    assert!(count > 0, "no pieces");
+    assert!(
+        bad.is_empty(),
+        "{} of {count} results differ:\n{}",
+        bad.len(),
+        bad.join("\n")
+    );
+}
+
+#[path = "fixed.rs"]
+pub(crate) mod fixed;
 
 type Later<'a, T = Val> = BoxFuture<'a, Result<T>>;
 
-static WORLD: LazyLock<World> = LazyLock::new(|| {
-    let rules = RULES.iter().copied().flat_map(|part| part.iter());
-    let world = World::with_rules(
-        names(),
-        rules.copied().flatten(),
-        ferrmes_stdlib::environ::get,
-    );
-    world.set_root(HERMES);
-    world
-});
-
-const HERMES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../test-kit/hermes");
-
-/// The helpers of Hermes that the storage calls.
-static RULES: &[&&[&[Rule]]] = &[
-    &ferrmes_conversation::RULES,
-    &ferrmes_helpers::helpers::RULES,
-    &ferrmes_helpers::secrets::RULES,
-    &ferrmes_helpers::settings::RULES,
-];
-
-fn names() -> impl Iterator<Item = Names> {
-    let own = [CONTEXT_NAMES].into_iter();
-    let library = ferrmes_stdlib::NAMES.iter().copied();
-    own.chain(library)
-        .chain(ferrmes_storage::names())
-        .chain([crate::fixed::NAMES])
-}
+static WORLD: LazyLock<World> = LazyLock::new(super::world);
 
 /// The classes that a class comes from.
 static BASES: LazyLock<HashMap<&str, &[&str]>> = LazyLock::new(|| {
-    names()
+    super::names()
         .flatten()
         .filter_map(|(name, native)| match native {
             Native::Class { bases, .. } | Native::Error(bases) => Some((*name, *bases)),
@@ -129,17 +183,20 @@ fn named(name: String, is_module: bool) -> Val {
     Val::object(Named { name, is_module })
 }
 
+/// The modules that a piece imported.
+static IMPORTED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
 fn is_module(name: &str) -> bool {
-    let mut all = names()
+    let is_one = |module: &str| {
+        let rest = module.strip_prefix(name);
+        rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+    };
+    let mut all = super::names()
         .flatten()
         .map(|(name, _)| name.split_once(':').unwrap_or_default().0);
     name == "builtins"
-        || all.any(|module| {
-            module == name
-                || module
-                    .strip_prefix(name)
-                    .is_some_and(|rest| rest.starts_with('.'))
-        })
+        || IMPORTED.lock().unwrap().iter().any(|module| is_one(module))
+        || all.any(is_one)
 }
 
 /// `value.name`: a field, a part of a module, or a method.
@@ -151,13 +208,13 @@ pub(crate) async fn field(value: &Val, name: &str) -> Result {
                 return Ok(named(module, true));
             }
             let name = format!("{}:{name}", own.name);
-            return module_value(&name);
+            return module_value(&name).await;
         }
         let mut classes = vec![own.name.clone()];
         while let Some(class) = classes.pop() {
             let whole = format!("{class}.{name}");
             if WORLD.name(&whole).is_ok() {
-                return module_value(&whole);
+                return module_value(&whole).await;
             }
             classes.extend(
                 BASES
@@ -193,8 +250,8 @@ pub(crate) async fn field(value: &Val, name: &str) -> Result {
     }))
 }
 
-fn module_value(name: &str) -> Result {
-    WORLD.name(name)
+async fn module_value(name: &str) -> Result {
+    WORLD.look_up(name).await
 }
 
 /// `object.name` for a method.
@@ -337,7 +394,7 @@ enum Flow {
     Continue,
 }
 
-pub(crate) async fn run(tree: &[Value], folder: &str) -> Option<String> {
+async fn run(tree: &[Value], folder: &str) -> Option<String> {
     let scope = Scope::new(None);
     scope.put("T", folder.into());
     scope.put("at", named("fixed:at".to_owned(), false));
@@ -379,6 +436,7 @@ fn statement<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a, Flow> {
                 for name in lines(&tree["names"]) {
                     let module = name["name"].as_str().unwrap();
                     let first = module.split('.').next().unwrap();
+                    IMPORTED.lock().unwrap().insert(module.to_owned());
                     let (own, module) = name["asname"]
                         .as_str()
                         .map_or((first, first), |own| (own, module));
@@ -676,7 +734,7 @@ fn eval<'a>(tree: &'a Value, scope: &'a Arc<Scope>) -> Later<'a> {
                 let name = tree["id"].as_str().unwrap();
                 match scope.get(name) {
                     Some(value) => value,
-                    None => module_value(&format!("builtins:{name}"))?,
+                    None => module_value(&format!("builtins:{name}")).await?,
                 }
             }
             "Attribute" => {
