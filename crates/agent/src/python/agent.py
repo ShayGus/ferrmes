@@ -228,6 +228,11 @@ def end_program(code):
     os._exit(code)
 
 
+def loaded_module(name):
+    """`sys.modules.get(name)`, for the gateway."""
+    return sys.modules.get(name)
+
+
 async def serve_dashboard(path):
     """Serves the app of `hermes_cli.web_server` on this Unix socket until the end of the program, for ferrmes, which has
     the listener that others reach. The folder of the socket must be private. ferrmes says in the header
