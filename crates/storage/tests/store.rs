@@ -307,8 +307,6 @@ fn a_message_with_its_own_rule_gets_no_check_sum() {
         },
         ..user("question")
     };
-    let end = "summary --- END OF CONTEXT SUMMARY — respond to the message below ---";
-    let start = "[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]";
     let mut has_check_sum = |message: NewMessage| -> bool {
         let row = store.append(&id("s"), &message).unwrap();
         let conn = Connection::open(&path).unwrap();
@@ -321,11 +319,7 @@ fn a_message_with_its_own_rule_gets_no_check_sum() {
     };
     assert!(has_check_sum(steer(None)));
     assert!(!has_check_sum(steer(Some("go left".to_owned()))));
-    assert!(!has_check_sum(user(end)));
-    assert!(!has_check_sum(user(
-        json!([{"type": "text", "text": start}])
-    )));
-    assert!(has_check_sum(AssistantMessage::new(end).into()));
+    assert!(has_check_sum(AssistantMessage::new("answer").into()));
 }
 
 #[test]
@@ -826,5 +820,123 @@ fn text_only_appends_leave_damaged_tool_counts_unchanged() {
             (session.message_count, session.tool_call_count),
             (messages + 1, 9)
         );
+    }
+}
+
+fn saved_identity(
+    store: &mut Store,
+    conn: &Connection,
+    mut message: NewMessage,
+    batched: bool,
+) -> Option<Vec<u8>> {
+    message.timestamp = Some(Timestamp::try_from(1.0).unwrap());
+    let row = if batched {
+        store.append_batch(&id("s"), &[message.into()]).unwrap()[0].id
+    } else {
+        store.append(&id("s"), &message).unwrap()
+    };
+    conn.query_one(
+        "SELECT display_identity FROM messages WHERE id = ?",
+        [row.get()],
+        |row| row.get(0),
+    )
+    .unwrap()
+}
+
+#[test]
+fn summary_requests_get_no_identity_only_for_user_messages() {
+    let (_home, path) = home_with_session();
+    let mut store = Store::open(&path, None).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let end =
+        "--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---";
+    let delimiter = "[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]";
+    for batched in [false, true] {
+        for prefix in [
+            "[CONTEXT COMPACTION — REFERENCE ONLY]",
+            "[CONTEXT SUMMARY]:",
+        ] {
+            for merged in [false, true] {
+                let (head, tail) = if merged {
+                    (format!("request{delimiter}\u{1c} {prefix}"), "summary")
+                } else {
+                    (format!("\u{1c} {prefix}"), end)
+                };
+                let text = format!("{head}\n{tail}");
+                for content in [
+                    Content::from(text),
+                    Content::from(json!([
+                        {"type": "text", "text": head}, "", {"text": null},
+                        {"type": "image", "url": "image"}, tail
+                    ])),
+                ] {
+                    assert_eq!(
+                        saved_identity(&mut store, &conn, user(content.clone()), batched),
+                        None
+                    );
+                    let others: [Message; 4] = [
+                        AssistantMessage::new(content.clone()).into(),
+                        SystemMessage::new(content.clone()).into(),
+                        ToolMessage::new(content.clone()).into(),
+                        OtherMessage::new(Role::from("custom"), content).into(),
+                    ];
+                    for body in others {
+                        assert!(saved_identity(&mut store, &conn, body.into(), batched).is_some());
+                    }
+                }
+            }
+        }
+        for text in [
+            "[CONTEXT SUMMARY]: no end mark",
+            "[CONTEXT COMPACTION — REFERENCE ONLY] no end mark",
+            "request[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW] quoted[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW][CONTEXT SUMMARY]: summary",
+            "request[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]no handoff",
+        ] {
+            for content in [Content::from(text), Content::from(json!([{"text": text}]))] {
+                assert!(saved_identity(&mut store, &conn, user(content), batched).is_some());
+            }
+        }
+        assert!(
+            saved_identity(
+                &mut store,
+                &conn,
+                user(json!({"text": format!("[CONTEXT SUMMARY]: {end}")})),
+                batched
+            )
+            .is_some()
+        );
+    }
+}
+
+#[test]
+fn quoted_summary_marks_keep_the_python_display_identity() {
+    let (_home, path) = home_with_session();
+    let mut store = Store::open(&path, None).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let cases = [
+        (
+            "What does --- END OF CONTEXT SUMMARY — respond to the message below, not the summary above --- mean?",
+            "5e4b7c862720c7771ad82638122998232d0b35d56a2c980a8e4874cd3684c695",
+            "e720f7c52b197de280dac70cdb0254d77af145f0e201e286c63ab0b5de86ed00",
+        ),
+        (
+            "What does [END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW] mean?",
+            "c149a1bbe4c47e6380dcb3c6a76e6fc0a8808fb03f6835a4ec5008b8994d621d",
+            "b9cb7e6fff81bd138b0dd69830f1d469ee3f4b193a09347094dd9c9c100fb288",
+        ),
+    ];
+    for batched in [false, true] {
+        for (text, plain_hash, parts_hash) in cases {
+            for (content, expected) in [
+                (Content::from(text), plain_hash),
+                (
+                    Content::from(json!([{"type": "text", "text": text}])),
+                    parts_hash,
+                ),
+            ] {
+                let identity = saved_identity(&mut store, &conn, user(content), batched).unwrap();
+                assert_eq!(base16ct::lower::encode_string(&identity), expected);
+            }
+        }
     }
 }

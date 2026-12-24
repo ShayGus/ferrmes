@@ -58,7 +58,7 @@ The other functions of the Hermes storage are not ported: titles and lists of ch
 
 - A new file always gets a write-ahead log, a second file for the newest changes. Hermes does not use one on a network disk, or on a Windows disk in WSL, because it can damage the file there. ferrmes does not check the disk yet, and does not read the `database` settings of `config.yaml`.
 - A file of an older Hermes is refused with a clear message. Hermes itself changes such a file to the new form at its next start.
-- Two kinds of user messages are stored without `display_identity`, the check sum that finds copies of a message: the summary of a chat that Hermes made shorter, and a message into a running turn that has its own text for the model. Hermes adds a missing check sum itself.
+- Two kinds of user messages are stored without `display_identity`, the check sum that finds copies of a message: a user message that starts like a summary of Hermes and has its full end mark, or has such a start after the delimiter; and a message into a running turn that has its own text for the model. Hermes adds a missing check sum itself.
 - Half of a surrogate pair (a broken Unicode character) in stored JSON is read as U+FFFD. An integer above 64 bits is read as a floating point number. JSON with `NaN`, or with more than 127 levels, counts as damaged.
 - After the last valid second in 2103, further messages of a group get the same time.
 - A cell with a value that makes no sense, such as a text in place of a time or a negative number of tokens, is read as empty. Python gives the wrong value back.

@@ -3,7 +3,9 @@
 //! When Hermes makes a chat shorter, it copies messages. A list for a person shows each message one time, so Hermes
 //! stores a check sum of the values that a copy keeps.
 
-use ferrmes_types::{MessageDetails, Role, Timestamp, ToolCallId};
+use std::borrow::Cow;
+
+use ferrmes_types::{Content, MessageDetails, Role, Timestamp, ToolCallId};
 use rusqlite::types::Value as Cell;
 use sha2::{Digest, Sha256};
 
@@ -11,13 +13,18 @@ use super::{Fields, links::call_id};
 use crate::hermes_format::{
     content_repr,
     repr::{float_repr, str_or_none_repr, str_repr, tuple_repr},
+    strip,
 };
 
 /// The kind of a message that a person sent into a running turn.
 const STEER: &str = "steer";
-/// Hermes puts these texts around the summary of a chat that it made shorter. Both are only the ASCII end of the
-/// line, because JSON writes the other characters in another way.
-const SUMMARY_MARKS: [&str; 2] = ["--- END OF CONTEXT SUMMARY", "COMPACTION SUMMARY BELOW]"];
+const SUMMARY_PREFIXES: [&str; 2] = [
+    "[CONTEXT COMPACTION — REFERENCE ONLY]",
+    "[CONTEXT SUMMARY]:",
+];
+const SUMMARY_END: &str =
+    "--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---";
+const SUMMARY_DELIMITER: &str = "[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]";
 
 /// The check sum of a message, or nothing if this package does not know the rule for it.
 ///
@@ -31,7 +38,7 @@ pub(super) fn display_identity(
     tool_calls: Option<&str>,
     timestamp: Timestamp,
 ) -> Option<[u8; 32]> {
-    if *fields.role == Role::User && has_own_rule(details, content) {
+    if *fields.role == Role::User && has_own_rule(details, fields.content) {
         return None;
     }
     let (content, tool_calls) = match call_ids(fields) {
@@ -52,11 +59,33 @@ pub(super) fn display_identity(
     Some(Sha256::digest(identity).into())
 }
 
-fn has_own_rule(details: &MessageDetails, content: &Cell) -> bool {
+fn has_own_rule(details: &MessageDetails, content: &Content) -> bool {
     let is_steer = details.display_kind.as_deref() == Some(STEER) && details.api_content.is_some();
-    let has_summary = matches!(content, Cell::Text(text)
-        if SUMMARY_MARKS.iter().any(|mark| text.contains(mark)));
-    is_steer || has_summary
+    is_steer || has_summary_request(content)
+}
+
+fn has_summary_request(content: &Content) -> bool {
+    let text = match content {
+        Content::Text(text) => Cow::Borrowed(text.as_str()),
+        Content::Parts(parts) => Cow::Owned(
+            parts
+                .iter()
+                .filter_map(|part| part.as_str().or_else(|| part.get("text")?.as_str()))
+                .filter(|text| !text.is_empty())
+                .collect::<Vec<_>>()
+                .join("\n"),
+        ),
+        _ => return false,
+    };
+    let starts_handoff = |text: &str| {
+        SUMMARY_PREFIXES
+            .iter()
+            .any(|prefix| strip(text).starts_with(prefix))
+    };
+    (starts_handoff(&text) && text.contains(SUMMARY_END))
+        || text
+            .split_once(SUMMARY_DELIMITER)
+            .is_some_and(|(_, after)| starts_handoff(after))
 }
 
 /// The ids of the calls in an answer, if each call has one. They count in place of the calls and the content, because
