@@ -18,8 +18,8 @@ use crate::{
     socket::{PING_INTERVAL, Socket},
 };
 
-const APP: &str = "slack_bolt.async_app:AsyncApp";
-const HANDLER: &str = "slack_bolt.adapter.socket_mode.async_handler:AsyncSocketModeHandler";
+pub(super) const APP: &str = "slack_bolt.app.async_app:AsyncApp";
+pub(super) const HANDLER: &str = "slack_bolt.adapter.socket_mode.aiohttp:AsyncSocketModeHandler";
 const CONNECTION: &str = "slack_sdk.socket_mode.aiohttp:SocketModeClient";
 
 fn no_field(class: &str, name: &str) -> Error {
