@@ -191,15 +191,14 @@ async fn known_command(any: &Live<'_>, name: &str) -> Step<Option<String>> {
         }
         Step::Ok(None)
     };
-    match except(is_skill.await)? {
-        Ok(found) => Ok(found),
-        Err(_) => {
-            tracing::debug!(
-                "Matrix: get_skill_commands failed for {}",
-                repr(&name.as_str().into())
-            );
-            Ok(None)
-        }
+    if let Ok(found) = except(is_skill.await)? {
+        Ok(found)
+    } else {
+        tracing::debug!(
+            "Matrix: get_skill_commands failed for {}",
+            repr(&name.as_str().into())
+        );
+        Ok(None)
     }
 }
 
@@ -293,11 +292,11 @@ pub(super) fn split_quote(body: &str) -> (&str, &str) {
 /// The text when it can be the name of a file.
 fn name_of(text: &Value, has_no_space: bool) -> Option<&str> {
     let name = strip(text.as_str()?);
-    let is_name = !name.is_empty()
-        && !name.contains(['\n', '/'])
-        && !(has_no_space && name.contains(is_space))
-        && !ending(name).is_empty();
-    is_name.then_some(name)
+    let is_wrong = name.is_empty()
+        || name.contains(['\n', '/'])
+        || (has_no_space && name.contains(is_space))
+        || ending(name).is_empty();
+    (!is_wrong).then_some(name)
 }
 
 /// Whether the text of a message with a file is only the name of the file, so that the person wrote nothing.

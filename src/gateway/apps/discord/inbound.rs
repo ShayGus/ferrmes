@@ -104,6 +104,10 @@ async fn answered(any: &Live<'_>, reference: Option<&Live<'_>>) -> Step<Value> {
 }
 
 /// A message on its way to the agent.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each one is a fact about the message, and all of them can be true together"
+)]
 struct Turn<'a, 'b> {
     me: &'b Live<'a>,
     message: Live<'a>,
@@ -168,7 +172,8 @@ impl<'a, 'b> Turn<'a, 'b> {
             {
                 let own = str_of(&user.field("id").await?);
                 for sign in [format!("<@{own}>"), format!("<@!{own}>")] {
-                    text = strip(&text.replace(&sign, "")).to_owned();
+                    let other = text.replace(&sign, "");
+                    strip(&other).clone_into(&mut text);
                 }
             }
             message.set("content", &text).await?;
@@ -469,17 +474,7 @@ impl<'a, 'b> Turn<'a, 'b> {
         if strip(&text).is_empty() && before.is_none() {
             // A name of the bot without words asks for nothing.
             if self.has_name && paths.is_empty() && !has_documents {
-                let name: String = me.field("name").await?;
-                let person: Option<Value> = message.known_field("author.id").await?;
-                let place: Option<Value> = channel.known_field("id").await?;
-                let shown = |value: Option<Value>| {
-                    value.map_or_else(|| "unknown".to_owned(), |value| str_of(&value))
-                };
-                tracing::info!(
-                    "[{name}] Ignoring mention-only message from {} in {}",
-                    shown(person),
-                    shown(place)
-                );
+                self.tell_that_it_asks_nothing().await?;
                 return Ok(false);
             }
             "(The user sent a message with no text content)".clone_into(&mut text);
@@ -491,20 +486,7 @@ impl<'a, 'b> Turn<'a, 'b> {
         );
         let skills: Value = me.call("_resolve_channel_skills", &of_the_channel).await?;
         let prompt: Value = me.call("_resolve_channel_prompt", &of_the_channel).await?;
-        let (mut answers, mut answered_text) = (None, None);
-        if let Some(reference) = &reference
-            && reference.is_true().await?
-        {
-            answers = Some(str_of(&reference.field("message_id").await?));
-            if let Some(answered) = &answered
-                && answered.is_true().await?
-            {
-                answered_text = answered
-                    .known_field::<Value>("content")
-                    .await?
-                    .filter(is_true);
-            }
-        }
+        let (answers, answered_text) = answer_to(reference.as_ref(), answered.as_ref()).await?;
         let named = json!({
             "text": text,
             "message_type": kind,
@@ -526,9 +508,33 @@ impl<'a, 'b> Turn<'a, 'b> {
             .other(&format!("{HERE}MessageEvent"))
             .part_of_named("", (), named)
             .await?;
+        // A message that the bot missed is already whole.
+        self.hand_over(&event, is_text && !is_recovered).await?;
+        Ok(true)
+    }
+
+    async fn tell_that_it_asks_nothing(&self) -> Step<()> {
+        let name: String = self.me.field("name").await?;
+        let person: Option<Value> = self.message.known_field("author.id").await?;
+        let place: Option<Value> = self.channel.known_field("id").await?;
+        let shown = |value: Option<Value>| {
+            value.map_or_else(|| "unknown".to_owned(), |value| str_of(&value))
+        };
+        tracing::info!(
+            "[{name}] Ignoring mention-only message from {} in {}",
+            shown(person),
+            shown(place)
+        );
+        Ok(())
+    }
+
+    /// Gives the event to the gateway. Discord cuts a long text into several messages, so a text can wait a moment for
+    /// the rest.
+    async fn hand_over(&self, event: &Live<'_>, can_wait: bool) -> Step<()> {
+        let me = self.me;
         if self.is_from_a_program().await?
             && me
-                .call("_is_bot_tag_debounce_continuation", [message])
+                .call("_is_bot_tag_debounce_continuation", [&self.message])
                 .await?
         {
             event.set("_bot_tag_debounce", true).await?;
@@ -536,21 +542,32 @@ impl<'a, 'b> Turn<'a, 'b> {
         if let Some(thread) = &self.thread {
             me.call::<Value>("_threads.mark_async", [thread]).await?;
         }
-        // Discord cuts a long text into several messages, so the bot waits a moment for the rest. A message that the
-        // bot missed is already whole.
-        if is_text
-            && !is_recovered
-            && me
-                .function(
-                    "operator:gt",
-                    (me.given("self._text_batch_delay_seconds"), 0),
-                )
-                .await?
-        {
-            me.call::<Value>("_enqueue_text_event", [event]).await?;
+        let time = me.given("self._text_batch_delay_seconds");
+        let method = if can_wait && me.function("operator:gt", (time, 0)).await? {
+            "_enqueue_text_event"
         } else {
-            me.call::<Value>("handle_message", [event]).await?;
-        }
-        Ok(true)
+            "handle_message"
+        };
+        me.call::<Value>(method, [event]).await.map(|_| ())
     }
+}
+
+/// The number and the text of the message that a message answers.
+async fn answer_to(
+    reference: Option<&Live<'_>>,
+    answered: Option<&Live<'_>>,
+) -> Step<(Option<String>, Option<Value>)> {
+    let (mut number, mut text) = (None, None);
+    if let Some(reference) = reference
+        && reference.is_true().await?
+    {
+        number = Some(str_of(&reference.field("message_id").await?));
+        if let Some(answered) = answered
+            && answered.is_true().await?
+        {
+            let known = answered.known_field::<Value>("content").await?;
+            text = known.filter(is_true);
+        }
+    }
+    Ok((number, text))
 }

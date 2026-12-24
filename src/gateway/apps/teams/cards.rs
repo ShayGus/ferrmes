@@ -289,13 +289,13 @@ async fn ask(me: &Live<'_>, prompt: &Live<'_>) -> Step<Value> {
             "deny" => "deny".into(),
             choice => format!("approve_{choice}").into(),
         };
-        let mut named = json!({"title": label, "verb": "hermes_approve", "data": data});
+        let mut action = json!({"title": label, "verb": "hermes_approve", "data": data});
         match style.as_str() {
-            Some("primary") => named["style"] = "positive".into(),
-            Some("danger") => named["style"] = "destructive".into(),
+            Some("primary") => action["style"] = "positive".into(),
+            Some("danger") => action["style"] = "destructive".into(),
             _ => {}
         }
-        actions.push(new(&format!("{HERE}ExecuteAction"), (), named));
+        actions.push(new(&format!("{HERE}ExecuteAction"), (), action));
     }
     let mut body = body(me, &command, &reason, true).await?;
     if command != whole.as_str() {

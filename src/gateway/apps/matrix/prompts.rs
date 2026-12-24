@@ -306,11 +306,14 @@ struct Models {
     provider: Value,
 }
 
+/// A model in the list, the key and the name of its provider, and the last provider with this key.
+type Row<'a> = (String, String, String, Option<&'a Map<String, Value>>);
+
 async fn models(me: &Live<'_>, chat: Value, metadata: Value, about: &Models) -> Step<Value> {
     if !super::send::is_connected(me).await? {
         return Ok(failed("Not connected"));
     }
-    let mut rows: Vec<(String, String, String, Option<&Map<String, Value>>)> = Vec::new();
+    let mut rows: Vec<Row<'_>> = Vec::new();
     for provider in &about.providers {
         let slug = text_of(provider.get("slug"));
         let name = text_of(

@@ -44,12 +44,14 @@ use values::Object;
 /// compiler makes the code of all closures again in each place that names a `const`.
 pub(super) static PIECES: &[&[&[Rule]]] = &[
     access::RULES,
+    apps::bluebubbles::RULES,
     apps::discord::RULES,
     apps::google_chat::RULES,
     &[apps::irc::RULES],
     apps::line::RULES,
     apps::matrix::RULES,
     &[apps::ntfy::RULES],
+    apps::simplex::RULES,
     apps::slack::RULES,
     &[apps::sms::RULES],
     apps::teams::RULES,
@@ -377,6 +379,11 @@ impl Call {
             self.is_for_python.store(true, Ordering::Relaxed);
         }
         read
+    }
+
+    /// The number of the call. A call that starts later has a larger number.
+    pub(super) const fn number(&self) -> u64 {
+        self.id
     }
 
     /// Does the work of a [`Rule::plain`]. It changes nothing in Python, so Python can still do all of it.

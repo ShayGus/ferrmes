@@ -190,6 +190,10 @@ pub(super) const RULES: &[Rule] = &[
 
 /// The field with the name that the bot gave a thread. The bot changes the name later only when no person did.
 const FIRST_NAME: &str = "_hermes_auto_thread_initial_name";
+/// The number of Discord for the kind of a channel that has only threads.
+const FORUM: i64 = 15;
+/// The most letters in the title of a thread.
+const MOST_IN_A_TITLE: usize = 80;
 
 /// The number of the channel that a thread is in.
 async fn above(channel: &Live<'_>) -> Step<Option<String>> {
@@ -221,7 +225,6 @@ async fn is_a_forum(channel: Option<&Live<'_>>) -> Step<bool> {
     {
         return Ok(true);
     }
-    const FORUM: i64 = 15;
     let kind: Option<Value> = match channel.known_field("type.value").await? {
         Some(kind) => Some(kind),
         None => channel.known_field("type").await?,
@@ -456,12 +459,11 @@ async fn rename(
     if title.is_empty() {
         return Ok(false);
     }
-    const MOST: usize = 80;
-    if title.encode_utf16().count() > MOST {
+    if title.encode_utf16().count() > MOST_IN_A_TITLE {
         let cut: String = me
             .function(
                 "gateway.platforms.base:_prefix_within_utf16_limit",
-                (&title, MOST - 3),
+                (&title, MOST_IN_A_TITLE - 3),
             )
             .await?;
         title = format!("{}...", super::super::text::strip_end(&cut));
@@ -506,19 +508,16 @@ async fn rename(
         }
         None => change.await,
     };
-    Ok(match except(done)? {
-        Ok(()) => {
-            tracing::info!(
-                "[{name}] Renamed Discord thread {shown} from {} to {}",
-                repr(&now),
-                repr(&title.into())
-            );
-            true
-        }
-        Err(_) => {
-            tracing::debug!("[{name}] Failed to rename Discord thread {shown}");
-            false
-        }
+    Ok(if let Ok(()) = except(done)? {
+        tracing::info!(
+            "[{name}] Renamed Discord thread {shown} from {} to {}",
+            repr(&now),
+            repr(&title.into())
+        );
+        true
+    } else {
+        tracing::debug!("[{name}] Failed to rename Discord thread {shown}");
+        false
     })
 }
 

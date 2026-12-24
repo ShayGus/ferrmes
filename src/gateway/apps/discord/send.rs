@@ -192,7 +192,7 @@ async fn is_a_lost_connection(error: &Live<'_>) -> Step<bool> {
             }
         }
     }
-    const SIGNS: [&str; 6] = [
+    let signs = [
         "websocket closed",
         "connection reset",
         "connection closed",
@@ -202,7 +202,7 @@ async fn is_a_lost_connection(error: &Live<'_>) -> Step<bool> {
     ];
     let text: String = error.function("builtins:str", [error]).await?;
     let text = text.to_lowercase();
-    Ok(SIGNS.iter().any(|sign| text.contains(sign)))
+    Ok(signs.iter().any(|sign| text.contains(sign)))
 }
 
 /// The message that an answer belongs to. Discord sends the answer also when that message is gone.
@@ -276,15 +276,15 @@ async fn send(me: &Live<'_>, text: &str) -> Step<Value> {
         Err(error) => {
             let problem = error.text();
             tracing::error!("[{name}] Failed to send Discord message: {problem}");
-            let is_lost = me
+            let has_no_link = me
                 .function(&format!("{HERE}_is_discord_transport_error"), [&error])
                 .await?;
-            let failed = if is_lost {
+            let answer = if has_no_link {
                 lost
             } else {
                 json!({"success": false, "error": problem})
             };
-            keep(me, result(failed), text, is_last).await
+            keep(me, result(answer), text, is_last).await
         }
     }
 }
@@ -476,19 +476,18 @@ async fn new_post_with_files(me: &Live<'_>, title: Option<String>, text: &str) -
         (None, _) => None,
     };
     let filename = id(first.as_ref());
-    let title = match title.filter(|title| !title.is_empty()) {
-        Some(title) => title,
-        None => {
-            let hint = if strip(text).is_empty() {
-                &filename
-            } else {
-                text
-            };
-            if strip(hint).is_empty() {
-                say(me, "platform.discord.forum.default_title", json!({})).await?
-            } else {
-                title_of_a_post(me, hint).await?
-            }
+    let title = if let Some(title) = title.filter(|title| !title.is_empty()) {
+        title
+    } else {
+        let hint = if strip(text).is_empty() {
+            &filename
+        } else {
+            text
+        };
+        if strip(hint).is_empty() {
+            say(me, "platform.discord.forum.default_title", json!({})).await?
+        } else {
+            title_of_a_post(me, hint).await?
         }
     };
     let mut named = json!({"name": title});

@@ -1,11 +1,12 @@
 //! Objects of a chat library, and what all chat apps give back to the gateway.
 
 use serde::{Serialize, de::IgnoredAny};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::gateway::{
     commands::step::{Step, new},
-    rules::{live::Live, values::Object},
+    python::class_name,
+    rules::{HermesError, live::Live, values::Object},
 };
 
 /// `getattr(thing, name, default)` for each of the names, in one step.
@@ -82,4 +83,12 @@ pub(super) async fn start(
     task.call::<IgnoredAny>("add_done_callback", [forget])
         .await
         .map(|_| ())
+}
+
+/// The dictionary in a value from outside. Another value has no `get`, as in Python.
+pub(super) fn table(value: &Value) -> Step<&Map<String, Value>> {
+    value.as_object().ok_or_else(|| {
+        let problem = format!("'{}' object has no attribute 'get'", class_name(value));
+        HermesError::new("builtins:AttributeError", problem)
+    })
 }

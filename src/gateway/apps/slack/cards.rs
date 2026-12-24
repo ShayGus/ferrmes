@@ -1134,7 +1134,7 @@ async fn card_of(
 /// Asks a person a question of the agent, with a button for each answer.
 async fn question_for(me: &Live<'_>, question: &str, choices: &[Value]) -> Step<Value> {
     if choices.is_empty() {
-        let names = [
+        let keys = [
             "chat_id",
             "question",
             "choices",
@@ -1142,7 +1142,7 @@ async fn question_for(me: &Live<'_>, question: &str, choices: &[Value]) -> Step<
             "session_key",
             "metadata",
         ];
-        let named: Map<_, _> = names
+        let named: Map<_, _> = keys
             .iter()
             .map(|name| ((*name).to_owned(), json!(me.given(name))))
             .collect();

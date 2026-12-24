@@ -133,9 +133,10 @@ pub(super) const RULES: &[Rule] = &[
             let (title, text): (String, Value) = (call.get("title")?, call.get("message")?);
             let me = Live::argument(&call, "self");
             let build = async |_: Option<Live<'_>>| {
-                let title = match title.is_empty() {
-                    true => say(&me, "platform.discord.approval.confirm_title", json!({})).await?,
-                    false => title.clone(),
+                let title = if title.is_empty() {
+                    say(&me, "platform.discord.approval.confirm_title", json!({})).await?
+                } else {
+                    title.clone()
                 };
                 let text =
                     content(&me, &format!("**{title}**"), &id(Some(&text)), false, "").await?;
@@ -155,7 +156,7 @@ pub(super) const RULES: &[Rule] = &[
         |call| {
             let (question, choices): (Value, Option<Items<Value>>) =
                 (call.get("question")?, call.get("choices")?);
-            let choices = choices.map(Items::into_vec).unwrap_or_default();
+            let choices = choices.map_or_default(Items::into_vec);
             let me = Live::argument(&call, "self");
             let build = async |_: Option<Live<'_>>| {
                 clarify(&me, strip(&id(Some(&question))), &choices).await

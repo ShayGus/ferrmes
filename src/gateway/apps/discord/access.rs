@@ -347,14 +347,12 @@ pub(super) const RULES: &[Rule] = &[
                 }
                 me.call::<()>("_record_bot_tag_debounce", [&message])
                     .await?;
-                Step::Ok(
-                    me.call_named::<bool>(
-                        "_handle_message",
-                        [&message],
-                        json!({"role_authorized": has_role}),
-                    )
-                    .await?,
+                me.call_named::<bool>(
+                    "_handle_message",
+                    [&message],
+                    json!({"role_authorized": has_role}),
                 )
+                .await
             }
             .await
         }
@@ -419,7 +417,7 @@ async fn has_a_role(
 
 /// Whether one of these roles is in the list.
 async fn has_one(own: &Live<'_>, allowed: &Value) -> Step<bool> {
-    let allowed = members(allowed).map(Vec::as_slice).unwrap_or_default();
+    let allowed = members(allowed).map_or_default(Vec::as_slice);
     Ok(field_of_each(own, "id")
         .await?
         .iter()
@@ -587,12 +585,12 @@ async fn refusal_of_a_command(me: &Live<'_>, press: &Live<'_>) -> Step<Option<&'
             "missing interaction.user"
         }));
     };
-    let named = json!({
+    let who = json!({
         "author": press.part("user").await?, "guild": press.child("guild").await?, "is_dm": is_private,
-        "channel_ids": Some(names).filter(|_| !is_private),
+        "channel_ids": (!is_private).then_some(names),
     });
     let is_in: bool = me
-        .call_named("_is_allowed_user", [str_of(&person)], named)
+        .call_named("_is_allowed_user", [str_of(&person)], who)
         .await?;
     Ok((!is_in).then_some("user not in DISCORD_ALLOWED_USERS / DISCORD_ALLOWED_ROLES"))
 }
@@ -708,8 +706,7 @@ async fn may_press(
     let known = read("GATEWAY_ALLOWED_USERS").await?;
     let mut known: Vec<&str> = known.split(',').collect();
     let own: Vec<String> = people
-        .map(|people| people.items)
-        .unwrap_or_default()
+        .map_or_default(|people| people.items)
         .iter()
         .map(str_of)
         .collect();
@@ -728,7 +725,7 @@ async fn may_press(
             return Ok(true);
         }
     }
-    let roles = roles.map(|roles| roles.items).unwrap_or_default();
+    let roles = roles.map_or_default(|roles| roles.items);
     if !roles.is_empty() {
         let Some(own) = press.child("user.roles").await? else {
             return Ok(false);

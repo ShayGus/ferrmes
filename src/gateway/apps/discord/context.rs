@@ -96,10 +96,10 @@ async fn recent(me: &Live<'_>, target: Option<&Live<'_>>) -> Step<String> {
 
 /// `str(getattr(thing, "id", ""))`.
 async fn number_of(thing: &Live<'_>) -> Step<String> {
-    Ok(thing
+    thing
         .function::<Value>("builtins:getattr", (thing, "id", ""))
         .await
-        .map(|number| str_of(&number))?)
+        .map(|number| str_of(&number))
 }
 
 /// The last message of the bot in this channel, when the bot knows it and it is older than the new message.
@@ -202,11 +202,11 @@ impl<'a> History<'a, '_> {
             text = "(attachment)";
         }
         // A person chooses the name, so it must not close the bracket and look like another tag.
-        let names = fields(&past.author, &["display_name", "name", "id"]).await?;
+        let about = fields(&past.author, &["display_name", "name", "id"]).await?;
         let safe =
             |name: &Value| Some(safe_name(&super::id(Some(name)))).filter(|name| !name.is_empty());
-        let number = super::id(names.get(2));
-        let name = names.iter().take(2).find_map(safe).unwrap_or_else(|| {
+        let number = super::id(about.get(2));
+        let name = about.iter().take(2).find_map(safe).unwrap_or_else(|| {
             if number.is_empty() {
                 "unknown".to_owned()
             } else {

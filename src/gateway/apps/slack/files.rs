@@ -191,7 +191,7 @@ async fn known_file(
                     "[Slack] files.info error for {}: {}",
                     str_of(id),
                     error.text()
-                )
+                );
             }
             return Ok((None, why));
         }

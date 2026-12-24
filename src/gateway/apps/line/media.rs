@@ -160,12 +160,14 @@ async fn base(me: &Live<'_>) -> Step<Option<String>> {
     Ok(shared.filter(is_true).map(|shared| str_of(&shared)))
 }
 
+/// The secret name of a file, with its path and the time when the name ends.
+type Kept = Tuple<(String, Tuple<(Value, Float)>)>;
+
 /// Keeps a file under a new secret name, and forgets the old names.
 async fn register(me: &Live<'_>, path: &Value, is_ours: bool) -> Step<String> {
     let now: Float = me.function(&format!("{HERE}time.time"), ()).await?;
     let known = me.part_of("_media_tokens.items", ()).await?;
-    let known: Vec<Tuple<(String, Tuple<(Value, Float)>)>> =
-        known.function("builtins:list", [&known]).await?;
+    let known: Vec<Kept> = known.function("builtins:list", [&known]).await?;
     for Tuple {
         items: (token, kept),
     } in known
@@ -192,19 +194,18 @@ async fn register(me: &Live<'_>, path: &Value, is_ours: bool) -> Step<String> {
 }
 
 async fn address(me: &Live<'_>, token: &str, name: &Value) -> Step<String> {
-    let base = match base(me).await? {
-        Some(base) => base,
-        None => {
-            // Nobody can reach this computer by this address. It is only a well-formed one.
-            let host = if me.call("_missing_public_url", ()).await? {
-                "127.0.0.1".to_owned()
-            } else {
-                str_of(&me.field("webhook_host").await?)
-            };
-            match me.field::<Value>("webhook_port").await? {
-                port if port == 443 => format!("https://{host}"),
-                port => format!("https://{host}:{}", str_of(&port)),
-            }
+    let base = if let Some(base) = base(me).await? {
+        base
+    } else {
+        // Nobody can reach this computer by this address. It is only a well-formed one.
+        let host = if me.call("_missing_public_url", ()).await? {
+            "127.0.0.1".to_owned()
+        } else {
+            str_of(&me.field("webhook_host").await?)
+        };
+        match me.field::<Value>("webhook_port").await? {
+            port if port == 443 => format!("https://{host}"),
+            port => format!("https://{host}:{}", str_of(&port)),
         }
     };
     let name: String = me
@@ -321,12 +322,11 @@ async fn show(me: &Live<'_>) -> Step<Value> {
         let home: Value = me.function("hermes_constants:get_hermes_home", ()).await?;
         real(home).await
     };
-    let home = match except(home.await)? {
-        Ok(home) => home,
-        Err(_) => {
-            let usual = me.function("os.path:expanduser", ["~/.hermes"]).await?;
-            real(usual).await?
-        }
+    let home = if let Ok(home) = except(home.await)? {
+        home
+    } else {
+        let usual = me.function("os.path:expanduser", ["~/.hermes"]).await?;
+        real(usual).await?
     };
     let short: Value = me
         .function(&format!("{HERE}tempfile.gettempdir"), ())

@@ -8,6 +8,7 @@ mod html;
 mod inbound;
 mod markdown;
 mod mentions;
+mod order;
 mod prompts;
 mod reactions;
 mod rooms;

@@ -7,7 +7,7 @@ use crate::gateway::{
     apps::text::text_of,
     commands::{
         function,
-        step::{Step, except},
+        step::{Step, except, read},
     },
     python::{NoValue, is_true, json_dumps, parse, str_of, strip},
     rules::{
@@ -160,6 +160,7 @@ pub(super) const RULES: &[Rule] = &[
 /// Loads a file with the service of the app. It waits with a whole thread.
 const FETCH_MEDIA: &str = "plugins.platforms.google_chat.adapter:GoogleChatAdapter._download_attachment.<locals>._fetch_media";
 /// Loads a file from its address, in the same way.
+const FILE: &str = "gateway.parked_route_refusal:";
 const FETCH_ADDRESS: &str = "plugins.platforms.google_chat.adapter:GoogleChatAdapter._download_attachment.<locals>._fetch_uri";
 
 /// `value.get(name) or None`.
@@ -392,7 +393,6 @@ async fn from_the_web(me: &Live<'_>) -> Step<Value> {
     let Some(taken) = taken else {
         return Ok(json!({}));
     };
-    const FILE: &str = "gateway.parked_route_refusal:";
     let scope = me
         .other(&format!("{FILE}retryable_ingress"))
         .open("", (), json!({}))
@@ -430,14 +430,14 @@ async fn dispatch(me: &Live<'_>) -> Step<()> {
     if text.starts_with("/setup-files")
         && let Some(source) = event.child("source").await?
     {
-        let names = [
+        let parts = [
             "user_id",
             "chat_type",
             "chat_id",
             "thread_id",
             "user_id_alt",
         ];
-        let place = crate::gateway::commands::step::read::<Tuple<Vec<Value>>>(&source, &names);
+        let place = read::<Tuple<Vec<Value>>>(&source, &parts);
         let place = place.await?.items;
         let may: Value = me.call("_is_sender_authorized", &place[..3]).await?;
         if may == true {
@@ -484,6 +484,20 @@ async fn thread_of(
     Ok(thread.map(ToOwned::to_owned))
 }
 
+/// The words of a message, without the name of the bot. A command has only a number, so it gets a name with it.
+fn text_in(message: &Value, command: Option<&Value>) -> String {
+    let text = match text_of(message.get("argumentText")) {
+        text if text.is_empty() => text_of(message.get("text")),
+        text => text,
+    };
+    let text = strip(&text);
+    let id = text_of(command.and_then(|command| command.get("commandId")));
+    if id.is_empty() || text.starts_with('/') {
+        return text.to_owned();
+    }
+    strip(&format!("/cmd_{id} {text}")).to_owned()
+}
+
 /// A message as the gateway knows it.
 async fn event(me: &Live<'_>, message: &Value, envelope: &Value) -> Step<Value> {
     let none = json!({});
@@ -504,18 +518,8 @@ async fn event(me: &Live<'_>, message: &Value, envelope: &Value) -> Step<Value> 
         let key = key_of_sender(message);
         me.put("_last_sender_by_chat", &space_name, key).await?;
     }
-    let text = match text_of(message.get("argumentText")) {
-        text if text.is_empty() => text_of(message.get("text")),
-        text => text,
-    };
-    let mut text = strip(&text).to_owned();
     let command = part(message, "slashCommand");
-    if let Some(command) = command {
-        let id = text_of(command.get("commandId"));
-        if !id.is_empty() && !text.starts_with('/') {
-            text = strip(&format!("/cmd_{id} {text}")).to_owned();
-        }
-    }
+    let text = text_in(message, command);
     let thread = thread_of(me, &space_name, thread, kind).await?;
     let person = if address.is_empty() { &name } else { &address };
     let files = part(message, "attachment").and_then(Value::as_array);

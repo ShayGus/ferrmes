@@ -396,12 +396,11 @@ async fn load(me: &Live<'_>, address: String) -> Step<Value> {
                 }
                 answer.call::<IgnoredAny>("raise_for_status", ()).await?;
                 let kind: Option<Value> = answer.known_field("content_type").await?;
-                let kind = match kind.filter(is_true) {
-                    Some(kind) => kind,
-                    None => {
-                        let usual = ("content-type", "application/octet-stream");
-                        head.call("get", usual).await?
-                    }
+                let kind = if let Some(kind) = kind.filter(is_true) {
+                    kind
+                } else {
+                    let usual = ("content-type", "application/octet-stream");
+                    head.call("get", usual).await?
                 };
                 let chunks = answer.part_of("content.iter_chunked", [65_536]).await?;
                 let content = me

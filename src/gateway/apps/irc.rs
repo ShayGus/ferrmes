@@ -144,7 +144,7 @@ impl Line {
             None => ("", raw),
         };
         let (rest, last) = rest.split_once(" :").unwrap_or((rest, ""));
-        let mut params: Vec<_> = words(rest).into_iter().map(ToOwned::to_owned).collect();
+        let mut params: Vec<_> = words(rest).map(ToOwned::to_owned).collect();
         let command = if params.is_empty() {
             String::new()
         } else {

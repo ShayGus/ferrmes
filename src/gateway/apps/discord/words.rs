@@ -1,7 +1,6 @@
 //! Texts for Discord and their limits.
 
-use std::fmt::Write as _;
-
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::{Value, json};
 
 use super::{HERE, id, say};
@@ -11,6 +10,30 @@ use crate::gateway::{
     python::{first_letters, is_true, str_of, strip},
     rules::{Rule, live::Live, values::Tuple},
 };
+
+/// The signs that an address in a link keeps.
+const IN_ADDRESS: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'-')
+    .remove(b'~')
+    .remove(b':')
+    .remove(b'/')
+    .remove(b'?')
+    .remove(b'#')
+    .remove(b'[')
+    .remove(b']')
+    .remove(b'@')
+    .remove(b'!')
+    .remove(b'$')
+    .remove(b'&')
+    .remove(b'\'')
+    .remove(b'*')
+    .remove(b'+')
+    .remove(b',')
+    .remove(b';')
+    .remove(b'=')
+    .remove(b'%');
 
 pub(super) const RULES: &[Rule] = &[
     Rule::plain(
@@ -259,15 +282,7 @@ fn link(label: &str, address: &str) -> String {
         }
         shown.push(letter);
     }
-    let mut target = String::new();
-    for byte in address.bytes() {
-        if byte.is_ascii_alphanumeric() || b"_.-~:/?#[]@!$&'*+,;=%".contains(&byte) {
-            target.push(char::from(byte));
-        } else {
-            // To write to a text cannot fail.
-            let _ = write!(target, "%{byte:02X}");
-        }
-    }
+    let target = utf8_percent_encode(address, IN_ADDRESS);
     format!("[{shown}](<{target}>)")
 }
 
@@ -360,6 +375,9 @@ async fn is_kind(error: &Live<'_>, class: &str) -> Step<bool> {
     Ok(crate::gateway::commands::step::except(test.await)?.unwrap_or_default())
 }
 
+/// The values that a person can choose for a parameter, each with its label.
+type Choices = Tuple<Vec<Tuple<(String, Value)>>>;
+
 /// The commands of the bot with their texts in the language of the owner. Discord refuses all commands when one text is
 /// too long.
 async fn commands(any: &Live<'_>) -> Step<Value> {
@@ -384,11 +402,11 @@ async fn commands(any: &Live<'_>) -> Step<Value> {
                     continue;
                 };
                 let about = text(&row.value::<String>(3).await?).await?;
-                let choices: Option<Tuple<Vec<Tuple<(String, Value)>>>> = row.value(4).await?;
+                let choices: Option<Choices> = row.value(4).await?;
                 let mut shown = Vec::new();
                 for Tuple {
                     items: (label, value),
-                } in choices.map(|choices| choices.items).unwrap_or_default()
+                } in choices.map_or_default(|choices| choices.items)
                 {
                     // A label without a point is a name of the program, such as `high`.
                     let label = if label.contains('.') {

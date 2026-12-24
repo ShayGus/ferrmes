@@ -3,7 +3,7 @@
 use serde::de::IgnoredAny;
 use serde_json::{Value, json};
 
-use super::{HERE, mentions, settings::variable, words::time_of};
+use super::{HERE, mentions, order::Coming, settings::variable, words::time_of};
 use crate::gateway::{
     apps::things::fields,
     commands::{
@@ -21,11 +21,12 @@ pub(super) const RULES: &[Rule] = &[
     function!(
         "plugins.platforms.matrix.adapter:MatrixAdapter._on_room_message",
         |call| {
-            received(
-                &Live::argument(&call, "self"),
-                &Live::argument(&call, "event"),
-            )
-            .await
+            let coming = Coming::new(call.number());
+            let (me, event) = (
+                Live::argument(&call, "self"),
+                Live::argument(&call, "event"),
+            );
+            received(&me, &event, &coming).await
         }
     ),
     function!(
@@ -178,7 +179,7 @@ async fn is_ignored(me: &Live<'_>, sender: &str) -> Step<bool> {
     Ok(false)
 }
 
-async fn received(me: &Live<'_>, event: &Live<'_>) -> Step<()> {
+async fn received(me: &Live<'_>, event: &Live<'_>, coming: &Coming) -> Step<()> {
     let about = fields(event, &["room_id", "sender", "event_id"]).await?;
     let read = |value: &Value| {
         if value.is_null() {
@@ -188,6 +189,7 @@ async fn received(me: &Live<'_>, event: &Live<'_>) -> Step<()> {
         }
     };
     let (room, sender, id) = (read(&about[0]), read(&about[1]), read(&about[2]));
+    coming.is(&id);
     tracing::debug!("Matrix: callback fired — event {id} from {sender} in {room}");
     if mentions::own_id(me).await?.is(&sender) {
         return Ok(());

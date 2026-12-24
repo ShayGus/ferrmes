@@ -29,13 +29,9 @@ pub(super) const RULES: &[Rule] = &[
             );
             async {
                 let named = json!({"ephemeral": true});
-                let error = match except(
-                    press
-                        .call_named::<IgnoredAny>("response.defer", (), named)
-                        .await,
-                )? {
-                    Ok(_) => return Ok(true),
-                    Err(error) => error,
+                let done = press.call_named::<IgnoredAny>("response.defer", (), named);
+                let Err(error) = except(done.await)? else {
+                    return Ok(true);
                 };
                 if !me
                     .call::<bool>("_is_discord_unknown_interaction", [&error])

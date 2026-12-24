@@ -163,7 +163,8 @@ async fn receive(me: &Live<'_>, ctx: &Live<'_>) -> Step<()> {
         }
     }
     if text.contains("<at>") {
-        text = strip(&NAME.remove(&text)).to_owned();
+        let other = NAME.remove(&text);
+        strip(&other).clone_into(&mut text);
     }
     let user = if is_true(&person[1]) {
         &person[1]

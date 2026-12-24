@@ -58,7 +58,7 @@ pub(super) const RULES: &[Rule] = &[
                 }
                 let named = json!({"trust_env": any.call::<bool>("", ()).await?});
                 let read = any.other(&format!("{FILE}env_proxy_for_redaction"));
-                Step::Ok(read.call_named::<Value>("", [server], named).await?)
+                read.call_named::<Value>("", [server], named).await
             }
             .await
         }

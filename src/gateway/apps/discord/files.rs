@@ -335,6 +335,8 @@ struct Found {
 
 /// A text file up to this size goes into the message for the agent.
 const MOST_IN_A_MESSAGE: usize = 100 * 1024;
+/// A letter that the bot does not show in the name of a file.
+static OTHER: Pattern = Pattern::new(r"[^\w.\- ]", "");
 
 impl Found {
     fn put(&mut self, path: Value, content_type: impl Into<Value>) {
@@ -476,7 +478,6 @@ impl Found {
             }
             Err(error) => return Err(error),
         };
-        static OTHER: Pattern = Pattern::new(r"[^\w.\- ]", "");
         let shown = OTHER.replace(&name_for(".txt"), |_| "_".to_owned());
         let part = format!("[Content of {shown}]:\n{text}");
         self.text = Some(match self.text.take() {

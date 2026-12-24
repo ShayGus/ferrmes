@@ -4,7 +4,7 @@ use serde::{Serialize, de::IgnoredAny};
 use serde_json::{Map, Value, json};
 
 use super::{
-    HERE, mentions,
+    HERE, mentions, order,
     words::{as_command, is_only_a_name, quoted, split_quote, thread_of, without_quote},
 };
 use crate::gateway::{
@@ -310,14 +310,10 @@ async fn context<'a>(
             return Ok(None);
         }
     }
-    let body = if !is_named || !needs_name {
-        body
-    } else if relation.get("m.in_reply_to").is_some_and(is_true) {
-        // The quote names the author of the first message, and that can be the bot.
-        let (quote, answer) = split_quote(&body);
-        format!("{quote}{}", own.without_name(answer))
+    let body = if is_named && needs_name {
+        without_name(&own, &body, relation)
     } else {
-        own.without_name(&body)
+        body
     };
     if thread.is_none() && starts_thread(me, is_chat, is_named).await? {
         thread = Some(id.as_str().into());
@@ -361,6 +357,17 @@ async fn context<'a>(
         name,
         source,
     }))
+}
+
+/// The text without the name of the bot.
+fn without_name(own: &mentions::Own, body: &str, relation: &Value) -> String {
+    if relation.get("m.in_reply_to").is_some_and(is_true) {
+        // The quote names the author of the first message, and that can be the bot.
+        let (quote, answer) = split_quote(body);
+        format!("{quote}{}", own.without_name(answer))
+    } else {
+        own.without_name(body)
+    }
 }
 
 /// Whether the answer to a message starts a new thread.
@@ -464,6 +471,7 @@ async fn text(me: &Live<'_>, message: &Message) -> Step<()> {
     if body.is_empty() || wakes_a_voice(me, message, &body).await? {
         return Ok(());
     }
+    order::is_clear(&message.id);
     let body = as_command(me, body).await?;
     let Some(place) = context(me, message, body, false, None).await? else {
         return Ok(());
@@ -481,18 +489,27 @@ async fn text(me: &Live<'_>, message: &Message) -> Step<()> {
 /// Whether a message is only the name of the bot for a voice message that waits. Then the voice message goes on.
 async fn wakes_a_voice(me: &Live<'_>, message: &Message, body: &str) -> Step<bool> {
     let (room, sender) = (&message.room, &message.sender);
-    if !me
-        .call::<bool>("_parked_voices.pending", (room, sender))
-        .await?
-    {
+    let has_voice = async || {
+        me.call::<bool>("_parked_voices.pending", (room, sender))
+            .await
+    };
+    let is_late = order::has_earlier(&message.id);
+    if !is_late && !has_voice().await? {
         return Ok(false);
     }
     let own = mentions::own_id(me).await?;
     if !strip(&own.without_name(body)).is_empty() || !own.is_named_in(body, &message.content) {
         return Ok(false);
     }
+    if is_late {
+        order::earlier_ones(&message.id).await;
+        if !has_voice().await? {
+            return Ok(false);
+        }
+    }
     // A voice message that comes after this one is not meant.
     let limit: Value = me.call("_parked_voices.mark", ()).await?;
+    order::is_clear(&message.id);
     me.call::<IgnoredAny>("_parked_voices.settle", (room, sender))
         .await?;
     let named = json!({"before": limit});
@@ -587,10 +604,12 @@ async fn file(me: &Live<'_>, message: &Message, kind: &str, is_claimed: bool) ->
     let keys = keys.filter(|keys| keys.get("url").is_some_and(is_true));
     let sort = Sort::of(kind, &info["mimetype"], content);
     let gate = if !is_claimed && can_wait(me, room, &body, content, relation).await? {
+        order::earlier_ones(id).await;
         Some(me.part_of("_parked_voices.begin", (room, sender)).await?)
     } else {
         None
     };
+    order::is_clear(id);
     let place = context(me, message, body.clone(), is_claimed, gate.as_ref()).await;
     if let Some(gate) = &gate {
         me.call::<IgnoredAny>("_parked_voices.release", (room, sender, gate))

@@ -68,7 +68,7 @@ pub(super) const RULES: &[Rule] = &[
         &[],
         |call| {
             let values: Option<Items<Value>> = call.get("values")?;
-            let values = values.map(Items::into_vec).unwrap_or_default();
+            let values = values.map_or_default(Items::into_vec);
             Some(json!(bullets(&values)).into())
         },
     ),
@@ -392,19 +392,19 @@ async fn as_html(payload: &Live<'_>) -> Step<String> {
         escape_html(&summary)
     );
     for (heading, values) in lists {
-        text.push_str(&format!("<h3>{}</h3>", escape_html(&heading)));
-        let entries: String = values
-            .iter()
-            .map(str_of)
-            .filter(|value| !strip(value).is_empty())
-            .map(|value| format!("<li>{}</li>", escape_html(&value)))
-            .collect();
+        text.extend(["<h3>", &escape_html(&heading), "</h3>"]);
+        let mut entries: Vec<_> = values.iter().map(str_of).collect();
+        entries.retain(|value| !strip(value).is_empty());
         if entries.is_empty() {
             let none = say(payload, "platform.teams.summary.none_item", json!({})).await?;
-            text.push_str(&format!("<p>{}</p>", escape_html(&none)));
-        } else {
-            text.push_str(&format!("<ul>{entries}</ul>"));
+            text.extend(["<p>", &escape_html(&none), "</p>"]);
+            continue;
         }
+        text += "<ul>";
+        for entry in &entries {
+            text.extend(["<li>", &escape_html(entry), "</li>"]);
+        }
+        text += "</ul>";
     }
     Ok(text)
 }

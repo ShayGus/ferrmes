@@ -480,10 +480,10 @@ async fn end_card(me: &Live<'_>, key: &Value, stream: &Live<'_>) -> Step<()> {
         }
         stream.set("stopped", true).await?;
         let stop = async {
-            let names = ["channel", "team_id", "stream_ts"];
+            let keys = ["channel", "team_id", "stream_ts"];
             let Tuple {
                 items: (chat, team, time),
-            } = read::<Tuple<(Value, Value, Value)>>(stream, &names).await?;
+            } = read::<Tuple<(Value, Value, Value)>>(stream, &keys).await?;
             if is_true(&time) && is_connected(me).await? {
                 let slack = me
                     .part_of_named("_get_client", [&chat], json!({"team_id": team}))

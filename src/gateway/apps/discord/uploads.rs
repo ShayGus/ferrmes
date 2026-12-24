@@ -51,12 +51,10 @@ pub(super) const RULES: &[Rule] = &[
                 if text.chars().count() <= most {
                     return Ok(1);
                 }
-                Step::Ok(
-                    me.part_of("truncate_message", (text, most))
-                        .await?
-                        .length()
-                        .await?,
-                )
+                me.part_of("truncate_message", (text, most))
+                    .await?
+                    .length()
+                    .await
             }
             .await
         }

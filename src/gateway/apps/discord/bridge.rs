@@ -131,20 +131,22 @@ impl Found {
             found.variable("DISCORD_HISTORY_BACKFILL_LIMIT", str_of(most));
         }
         if let Some(mentions) = own.get("allow_mentions").and_then(dict) {
-            found
-                .settings
-                .insert("allow_mentions".to_owned(), json!(mentions));
-            for key in ["everyone", "roles", "users", "replied_user"] {
-                if let Some(value) = mentions.get(key) {
-                    found.variable(
-                        &format!("DISCORD_ALLOW_MENTION_{}", key.to_uppercase()),
-                        small(value),
-                    );
-                }
-            }
+            found.mentions(mentions);
         }
         found.of_the_connection(own);
         found
+    }
+
+    /// Whom a message of the bot may call.
+    fn mentions(&mut self, mentions: &Map<String, Value>) {
+        self.settings
+            .insert("allow_mentions".to_owned(), json!(mentions));
+        for key in ["everyone", "roles", "users", "replied_user"] {
+            if let Some(value) = mentions.get(key) {
+                let variable = format!("DISCORD_ALLOW_MENTION_{}", key.to_uppercase());
+                self.variable(&variable, small(value));
+            }
+        }
     }
 
     fn of_the_connection(&mut self, own: &Map<String, Value>) {

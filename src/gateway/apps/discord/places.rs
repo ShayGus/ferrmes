@@ -257,7 +257,7 @@ async fn about(me: &Live<'_>, chat: &str) -> Step<Value> {
 async fn find_people(me: &Live<'_>) -> Step<()> {
     let known: Option<Map<String, Value>> = me.known_field("_username_to_id").await?;
     let entries: Option<Set<String>> = me.field("_allowed_user_ids").await?;
-    let entries = entries.map(|set| set.items).unwrap_or_default();
+    let entries = entries.map_or_default(|set| set.items);
     // After a new start of the connection the list has numbers already. The bot keeps the names that they stand for.
     let mut names: BTreeMap<String, String> = known
         .unwrap_or_default()
@@ -265,24 +265,7 @@ async fn find_people(me: &Live<'_>) -> Step<()> {
         .map(|(name, number)| (name, str_of(&number)))
         .filter(|(_, number)| entries.contains(number))
         .collect();
-    let keep = async |names: &BTreeMap<String, String>| {
-        me.set("_username_to_id", names).await?;
-        let numbers: Vec<String> = names
-            .values()
-            .cloned()
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect();
-        me.set(
-            "_username_resolved_ids",
-            Set {
-                items: numbers,
-                is_frozen: false,
-            },
-        )
-        .await
-    };
-    keep(&names).await?;
+    keep_people(me, &names).await?;
     let client = me.child("_client").await?;
     let (mut numbers, mut open) = (BTreeSet::new(), BTreeSet::new());
     for entry in &entries {
@@ -317,54 +300,21 @@ async fn find_people(me: &Live<'_>) -> Step<()> {
         let Some(server) = servers.item(index).await? else {
             continue;
         };
-        let people = match except(people_of(&server).await)? {
-            Ok(people) => people,
-            Err(error) => {
-                let server: Value = server.field("name").await?;
-                tracing::warn!(
-                    "Failed to fetch members for guild {}: {}",
-                    str_of(&server),
-                    error.text()
-                );
-                continue;
-            }
-        };
-        for index in 0..people.length().await? {
-            let Some(person) = people.item(index).await? else {
-                continue;
-            };
-            let about = fields(
-                &person,
-                &["name", "id", "discriminator", "display_name", "global_name"],
-            )
+        for person in search(&server, &mut open, &mut only_shown).await? {
+            let Person { lower, number, .. } = &person;
+            print(format!(
+                "[{name}] Resolved '{lower}' -> {number} ({}#{})",
+                person.account, person.mark
+            ))
             .await?;
-            let [account, number, mark, shown, global] =
-                <[Value; 5]>::try_from(about).unwrap_or_default();
-            let account = str_of(&account);
-            let lower = account.to_lowercase();
-            if open.remove(&lower) {
-                let number = str_of(&number);
-                print(format!(
-                    "[{name}] Resolved '{lower}' -> {number} ({account}#{})",
-                    str_of(&mark)
-                ))
-                .await?;
-                numbers.insert(number.clone());
-                names.insert(lower, number);
-                continue;
-            }
-            only_shown.extend(
-                [shown, global]
-                    .iter()
-                    .map(|shown| id(Some(shown)).to_lowercase())
-                    .filter(|shown| open.contains(shown)),
-            );
+            numbers.insert(person.number.clone());
+            names.insert(person.lower, person.number);
         }
         if open.is_empty() {
             break;
         }
     }
-    keep(&names).await?;
+    keep_people(me, &names).await?;
     if !open.is_empty() {
         print(format!(
             "[{name}] Could not resolve usernames: {}",
@@ -379,30 +329,7 @@ async fn find_people(me: &Live<'_>) -> Step<()> {
             .await?;
         }
     }
-    let numbers: Vec<String> = numbers.into_iter().collect();
-    let line = numbers.join(",");
-    me.set(
-        "_allowed_user_ids",
-        Set {
-            items: numbers,
-            is_frozen: false,
-        },
-    )
-    .await?;
-    if let Some(variables) = me.child("_gate_env_snapshot").await? {
-        variables.put("", "DISCORD_ALLOWED_USERS", &line).await?;
-    }
-    // With several profiles the variables of the program belong to all of them.
-    if !me
-        .function::<bool>(&format!("{HERE}_multiplex_active"), ())
-        .await?
-    {
-        me.function::<IgnoredAny>(
-            &format!("{HERE}_replace_bridged_env"),
-            ("DISCORD_ALLOWED_USERS", line),
-        )
-        .await?;
-    }
+    allow_people(me, numbers).await?;
     let count = names.values().collect::<BTreeSet<_>>().len();
     if count > 0 {
         print(format!(
@@ -411,6 +338,90 @@ async fn find_people(me: &Live<'_>) -> Step<()> {
         .await?;
     }
     Ok(())
+}
+
+/// Keeps the names in the list of the owner with their numbers.
+async fn keep_people(me: &Live<'_>, names: &BTreeMap<String, String>) -> Step<()> {
+    me.set("_username_to_id", names).await?;
+    let numbers: BTreeSet<_> = names.values().cloned().collect();
+    let numbers = Set {
+        items: numbers.into_iter().collect(),
+        is_frozen: false,
+    };
+    me.set("_username_resolved_ids", numbers).await
+}
+
+/// Only the people with these numbers may use the bot.
+async fn allow_people(me: &Live<'_>, numbers: BTreeSet<String>) -> Step<()> {
+    let items: Vec<String> = numbers.into_iter().collect();
+    let line = items.join(",");
+    let is_frozen = false;
+    me.set("_allowed_user_ids", Set { items, is_frozen })
+        .await?;
+    if let Some(variables) = me.child("_gate_env_snapshot").await? {
+        variables.put("", "DISCORD_ALLOWED_USERS", &line).await?;
+    }
+    // With several profiles the variables of the program belong to all of them.
+    let multiplex = format!("{HERE}_multiplex_active");
+    if !me.function::<bool>(&multiplex, ()).await? {
+        let replace = format!("{HERE}_replace_bridged_env");
+        me.function::<IgnoredAny>(&replace, ("DISCORD_ALLOWED_USERS", line))
+            .await?;
+    }
+    Ok(())
+}
+
+/// A person whose name is in the list of the owner.
+struct Person {
+    account: String,
+    lower: String,
+    mark: String,
+    number: String,
+}
+
+/// Looks for the open names in a server. A name that it finds is not open any more. `only_shown` gets the names that
+/// people only show, because these do not count.
+async fn search(
+    server: &Live<'_>,
+    open: &mut BTreeSet<String>,
+    only_shown: &mut BTreeSet<String>,
+) -> Step<Vec<Person>> {
+    let mut found = Vec::new();
+    let people = match except(people_of(server).await)? {
+        Ok(people) => people,
+        Err(error) => {
+            let server: Value = server.field("name").await?;
+            tracing::warn!(
+                "Failed to fetch members for guild {}: {}",
+                str_of(&server),
+                error.text()
+            );
+            return Ok(found);
+        }
+    };
+    for index in 0..people.length().await? {
+        let Some(person) = people.item(index).await? else {
+            continue;
+        };
+        let names = ["name", "id", "discriminator", "display_name", "global_name"];
+        let about = fields(&person, &names).await?;
+        let [account, number, mark, shown, global] =
+            <[Value; 5]>::try_from(about).unwrap_or_default();
+        let account = str_of(&account);
+        let lower = account.to_lowercase();
+        if open.remove(&lower) {
+            found.push(Person {
+                account,
+                lower,
+                mark: str_of(&mark),
+                number: str_of(&number),
+            });
+            continue;
+        }
+        let shown = [shown, global].map(|shown| id(Some(&shown)).to_lowercase());
+        only_shown.extend(shown.into_iter().filter(|shown| open.contains(shown)));
+    }
+    Ok(found)
 }
 
 /// All people of a server. `discord.py` can know only some of them.

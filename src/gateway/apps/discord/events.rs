@@ -86,9 +86,8 @@ pub(super) const RULES: &[Rule] = &[
                     return Ok(Value::Null);
                 };
                 let args = (&message, message.child("author").await?);
-                event
-                    .with(me.given("extra_payload").call("", args).await?)
-                    .parts()
+                let more = me.given("extra_payload").call("", args).await?;
+                Ok(event.with(more).parts())
             }
             .await
         }
@@ -102,9 +101,8 @@ pub(super) const RULES: &[Rule] = &[
                     return Ok(Value::Null);
                 };
                 let args = (&thread, thread.child("owner_id").await?);
-                event
-                    .with(thread.given("extra_payload").call("", args).await?)
-                    .parts()
+                let more = thread.given("extra_payload").call("", args).await?;
+                Ok(event.with(more).parts())
             }
             .await
         }
@@ -385,12 +383,12 @@ impl Event {
     }
 
     /// The event and its source, as the functions of Hermes give them to each other.
-    fn parts(self) -> Step<Value> {
+    fn parts(self) -> Value {
         let mut named = self.source.named();
         if self.is_message {
             named["message_id"] = json!(self.source.message);
         }
-        Ok(json!({"$tuple": [self.about, named]}))
+        json!({"$tuple": [self.about, named]})
     }
 
     async fn ready<'a>(self, me: &Live<'a>) -> Step<(Value, Live<'a>)> {

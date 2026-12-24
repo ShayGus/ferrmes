@@ -654,11 +654,12 @@ async fn send_parts<'a>(near: &Live<'a>, send: &Live<'a>, parts: &[Value]) -> Do
             continue;
         }
         if sent > 0 {
-            let raw = result.part("raw_response").await?;
-            let raw = if raw.is_one_of(&["builtins:dict"]).await? {
-                near.made_by("builtins:dict", (raw,)).await?
-            } else {
-                near.made_by("builtins:dict", ()).await?
+            let known = result.child("raw_response").await?;
+            let raw = match known {
+                Some(known) if known.is_one_of(&["builtins:dict"]).await? => {
+                    near.made_by("builtins:dict", (known,)).await?
+                }
+                _ => near.made_by("builtins:dict", ()).await?,
             };
             let raw = must(raw)?;
             let named = json!({

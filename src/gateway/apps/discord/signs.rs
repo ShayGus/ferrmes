@@ -264,16 +264,15 @@ async fn target(me: &Live<'_>, event: &Live<'_>) -> Step<Value> {
         let number: Value = me.function("builtins:int", [&number]).await?;
         channel.part_of("get_partial_message", [number]).await
     };
-    match except(find.await)? {
-        Ok(message) => Ok(json!(message)),
-        Err(_) => {
-            let name: String = me.field("name").await?;
-            tracing::debug!(
-                "[{name}] No reaction target for message {}",
-                str_of(&number)
-            );
-            Ok(Value::Null)
-        }
+    if let Ok(message) = except(find.await)? {
+        Ok(json!(message))
+    } else {
+        let name: String = me.field("name").await?;
+        tracing::debug!(
+            "[{name}] No reaction target for message {}",
+            str_of(&number)
+        );
+        Ok(Value::Null)
     }
 }
 

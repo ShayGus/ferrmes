@@ -47,7 +47,8 @@ pub(in crate::gateway) const RULES: &[Rule] = &[
             Step::Ok(failed(&error))
         }
         .await
-    }),
+    })
+    .in_step(),
     Rule::plain(
         "plugins.platforms.sms.adapter:SmsAdapter.get_chat_info",
         &[],

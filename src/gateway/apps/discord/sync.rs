@@ -506,7 +506,7 @@ async fn known(me: &Live<'_>) -> Step<Map<String, Value>> {
             .call_named("read_text", (), json!({"encoding": "utf-8-sig"}))
             .await?;
         let problem = |_| HermesError::new("builtins:ValueError", "the file has no JSON");
-        Step::Ok(crate::gateway::python::parse(&text).map_err(problem)?)
+        crate::gateway::python::parse(&text).map_err(problem)
     };
     Ok(except(read.await)?
         .ok()
