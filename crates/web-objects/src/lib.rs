@@ -13,6 +13,7 @@ mod record;
 pub mod ssl;
 #[cfg(test)]
 mod tests;
+mod urllib;
 mod web;
 mod websockets;
 
@@ -24,6 +25,7 @@ pub fn names() -> impl Iterator<Item = Names> {
         aiohttp::NAMES,
         httpx::NAMES,
         ssl::NAMES,
+        urllib::NAMES,
         web::NAMES,
         websockets::NAMES,
     ]

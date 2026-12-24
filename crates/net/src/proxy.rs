@@ -23,6 +23,13 @@ pub enum Proxies {
 }
 
 impl Proxies {
+    /// What another library would take for this address from the environment. `urllib` finds the same proxy as
+    /// `aiohttp`.
+    pub fn as_in(library: Library, url: &Url) -> Result<Self, WebError> {
+        let proxy = Self::Environment.find(library, url)?;
+        Ok(proxy.map_or(Self::None, Self::Of))
+    }
+
     /// The name and the password for the proxy that the caller chose.
     pub fn with_login(self, user: &str, password: &str) -> Self {
         match self {

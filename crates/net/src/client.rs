@@ -867,7 +867,10 @@ fn next_address(
     url: &Url,
     answer: &hyper::Response<Incoming>,
 ) -> Result<Option<Url>, WebError> {
-    if !matches!(answer.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
+    let is_socket = matches!(url.scheme(), "ws" | "wss");
+    // `urllib` has the errors of Python too, and the caller follows its redirects.
+    let is_urllib = library == Library::Websockets && !is_socket;
+    if is_urllib || !matches!(answer.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
         return Ok(None);
     }
     let place = answer.headers().get(header::LOCATION);
@@ -886,7 +889,6 @@ fn next_address(
             &format!("Invalid URL in location header: {error}."),
         )
     })?;
-    let is_socket = matches!(url.scheme(), "ws" | "wss");
     if !(matches!(next.scheme(), "http" | "https")
         || is_socket && matches!(next.scheme(), "ws" | "wss"))
     {
