@@ -34,6 +34,7 @@ pub(super) const RULES: &[&[Rule]] = &[
     server::RULES[1],
     server::RULES[2],
     server::RULES[3],
+    server::RULES[4],
     socket::RULES,
     wire::RULES,
 ];
