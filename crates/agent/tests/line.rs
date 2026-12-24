@@ -280,7 +280,7 @@ fn a_thread_forgets_a_turn() {
         kept.push(world.on_thread(number, keep("three")).await?);
         drop(first);
         // The next thread gets the same thread of Python.
-        let threads: Vec<_> = kept.iter().map(|answer| answer.to_json()).collect();
+        let threads: Vec<_> = kept.iter().map(ferrmes_objects::Val::to_json).collect();
         let next = world.new_thread();
         kept.push(world.on_thread(next.number(), keep("four")).await?);
         assert_eq!(

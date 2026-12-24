@@ -224,7 +224,7 @@ async fn tell_failure(this: &Live<'_>) -> Result<()> {
     let done = this.function::<Value>("asyncio:shield", [&task]).await;
     if let Err(error) = &done
         && error.is_cancel()
-        && !task.call::<bool>("done", ()).await?
+        && !task.says("done", ()).await?
     {
         let read = this.other("gateway.platforms.base:_consume_detached_handler_exception");
         task.run("add_done_callback", [read]).await?;

@@ -1,5 +1,7 @@
 //! `faulthandler`. There are no stacks of Python here, so its lists have the tasks and what they wait for.
 
+use std::fmt::Write;
+
 use ferrmes_objects::{Args, Error, Names, Result, Val, World};
 use tokio::signal::unix::{SignalKind, signal};
 
@@ -17,7 +19,8 @@ async fn write(file: &Val, world: &World) -> Result<()> {
         .items(&world.run(&all, Args::default()).await?)
         .await?
     {
-        text += &format!("  {}\n", world.text(&task).await?);
+        let shown = world.text(&task).await?;
+        writeln!(text, "  {shown}").ok();
     }
     world.call(file, "write", Args::new([text.into()])).await?;
     world.call(file, "flush", Args::default()).await.map(drop)

@@ -174,7 +174,7 @@ async fn build<'a>(near: &Live<'a>, skin: &Map<String, Value>) -> Step<Live<'a>>
         Ok::<_, HermesError>(all)
     };
     let or = |key: &str, other: Value| skin.get(key).cloned().unwrap_or(other);
-    let css = skin.get("customCSS").map(to_text).unwrap_or_default();
+    let css = skin.get("customCSS").map_or_default(to_text);
     let prefix = match &usual["tool_prefix"] {
         Value::Null => "┊".into(),
         prefix => prefix.clone(),
@@ -210,19 +210,18 @@ async fn load<'a>(near: &Live<'a>, name: &str) -> Step<Live<'a>> {
     } else {
         None
     };
-    let data = match own {
-        Some(own) => Some(own),
-        None => {
-            let known = builtin(near, name).await?;
-            if known.is_none() {
-                near.other("hermes_cli.skin_engine:logger")
-                    .call::<Value>("warning", ("Skin '%s' not found, using default", name))
-                    .await?;
-            }
-            match known.filter(is_true) {
-                Some(known) => Some(known),
-                None => builtin(near, "default").await?,
-            }
+    let data = if let Some(own) = own {
+        Some(own)
+    } else {
+        let known = builtin(near, name).await?;
+        if known.is_none() {
+            near.other("hermes_cli.skin_engine:logger")
+                .call::<Value>("warning", ("Skin '%s' not found, using default", name))
+                .await?;
+        }
+        match known.filter(is_true) {
+            Some(known) => Some(known),
+            None => builtin(near, "default").await?,
         }
     };
     near.other("hermes_cli.skin_engine:_build_skin_config")
@@ -238,19 +237,18 @@ async fn of_home<'a>(near: &Live<'a>, home: &str) -> Step<Option<Live<'a>>> {
 async fn active<'a>(near: &Live<'a>) -> Step<Live<'a>> {
     let nothing = || HermesError::new("builtins:KeyError", "skin");
     if let Some(home) = routed(near).await? {
-        let found = match of_home(near, &home).await? {
-            Some(found) => found,
-            None => {
-                // Nobody read the settings of this profile before.
-                let config = near
-                    .other("hermes_cli.skin_engine:_profile_config")
-                    .part_of("", ())
-                    .await?;
-                near.other("hermes_cli.skin_engine:init_skin_from_config")
-                    .call::<Value>("", [config])
-                    .await?;
-                of_home(near, &home).await?.ok_or_else(nothing)?
-            }
+        let found = if let Some(found) = of_home(near, &home).await? {
+            found
+        } else {
+            // Nobody read the settings of this profile before.
+            let config = near
+                .other("hermes_cli.skin_engine:_profile_config")
+                .part_of("", ())
+                .await?;
+            near.other("hermes_cli.skin_engine:init_skin_from_config")
+                .call::<Value>("", [config])
+                .await?;
+            of_home(near, &home).await?.ok_or_else(nothing)?
         };
         return found.item(1).await?.ok_or_else(nothing);
     }

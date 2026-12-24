@@ -85,14 +85,14 @@ async fn schedule(args: Args, world: &World) -> Result {
         Val::to_text,
     );
     let level = args.named("log_level").cloned().unwrap_or(10.into());
-    let logger = match args.named("logger").filter(|logger| !logger.is_none()) {
-        Some(logger) => logger.clone(),
-        None => {
-            let name = Args::new(["agent.async_utils".into()]);
-            world
-                .call(&world.name("logging:getLogger")?, "__call__", name)
-                .await?
-        }
+    let logger = args.named("logger").filter(|logger| !logger.is_none());
+    let logger = if let Some(logger) = logger {
+        logger.clone()
+    } else {
+        let name = Args::new(["agent.async_utils".into()]);
+        world
+            .call(&world.name("logging:getLogger")?, "__call__", name)
+            .await?
     };
     let line = [level, "%s: %s".into(), text.into(), "loop is None".into()];
     world.call(&logger, "log", Args::new(line)).await?;

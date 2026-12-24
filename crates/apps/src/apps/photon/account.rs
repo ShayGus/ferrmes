@@ -86,9 +86,9 @@ pub(super) const RULES: &[Rule] = &[
         let or = |found: Value, names: &[&str]| {
             let known = names.iter().map(|name| entry.get(name).cloned());
             let known = known.map(Option::unwrap_or_default);
-            let mut all = [found].into_iter().chain(known).peekable();
+            let all = [found].into_iter().chain(known).peekable();
             let mut last = Value::Null;
-            while let Some(one) = all.next() {
+            for one in all {
                 if is_true(&one) {
                     return one;
                 }

@@ -170,7 +170,7 @@ async fn admit(call: &Call) -> Step<Value> {
 /// Tells a future that it is done, when it still waits.
 async fn settle(future: Option<&Live<'_>>) -> Step<()> {
     if let Some(future) = future
-        && !future.call::<bool>("done", ()).await?
+        && !future.says("done", ()).await?
     {
         future.call::<()>("set_result", [Value::Null]).await?;
     }

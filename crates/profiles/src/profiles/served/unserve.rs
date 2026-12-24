@@ -98,7 +98,7 @@ impl Leaving<'_> {
         for place in 0..waiting.length().await? {
             if let Some(task) = waiting.item(place).await?
                 && task.is_one_of(&["asyncio:Task"]).await?
-                && !task.call::<bool>("done", ()).await?
+                && !task.says("done", ()).await?
             {
                 tasks.push(task);
             }

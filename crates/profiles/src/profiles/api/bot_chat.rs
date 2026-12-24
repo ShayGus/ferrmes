@@ -526,7 +526,7 @@ async fn published(
     let Some(work) = watcher.later("__getitem__", [1]).await? else {
         return Ok(());
     };
-    if work.call("done", ()).await? {
+    if work.says("done", ()).await? {
         return Ok(());
     }
     let rest = match end {

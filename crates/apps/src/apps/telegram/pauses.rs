@@ -177,7 +177,7 @@ impl<'a> Adapter<'a> {
         };
         self.it.set(IS_NEW, true).await?;
         if let Some(writer) = self.it.later("__dict__.get", [WRITER]).await?
-            && !writer.call::<Truth>("done", ()).await?.0
+            && !writer.says("done", ()).await?
         {
             return Ok(());
         }
@@ -320,7 +320,7 @@ impl<'a> Adapter<'a> {
             let Some(writer) = self.it.later("__dict__.get", [writer]).await? else {
                 continue;
             };
-            if writer.call::<Truth>("done", ()).await?.0 {
+            if writer.says("done", ()).await? {
                 continue;
             }
             // The write goes on if the stop of the adapter ends first.

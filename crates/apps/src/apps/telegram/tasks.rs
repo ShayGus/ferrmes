@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 
 use super::{ADAPTER, Done};
-use crate::rules::{HermesError, live::Live, macros::for_python, values::Truth};
+use crate::rules::{HermesError, live::Live, macros::for_python};
 
 /// `asyncio.get_running_loop()`.
 pub(super) async fn event_loop<'a>(near: &Live<'a>) -> Done<Live<'a>> {
@@ -38,7 +38,7 @@ pub(super) async fn keep(adapter: &Live<'_>, task: &Live<'_>) -> Done<()> {
 
 pub(super) async fn is_running(task: Option<&Live<'_>>) -> Done<bool> {
     match task {
-        Some(task) => Ok(!task.call::<Truth>("done", ()).await?.0),
+        Some(task) => Ok(!task.says("done", ()).await?),
         None => Ok(false),
     }
 }

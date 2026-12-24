@@ -182,7 +182,7 @@ fn with_use(item: Arc<Item>, world: &World) -> Arc<Item> {
     item.on_use(Arc::new(move |interaction| {
         let (item, world) = (weak.upgrade(), world.clone());
         Box::pin(async move {
-            let function = item.map(|item| item.callback()).unwrap_or_default();
+            let function = item.map_or_default(|item| item.callback());
             if function.is_none() {
                 return Ok(());
             }

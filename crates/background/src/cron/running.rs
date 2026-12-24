@@ -533,7 +533,7 @@ async fn sweep(near: &Live<'_>, jobs: &[Job]) -> Done<Vec<String>> {
             let future = match entry(near, "_running_futures", &key).await? {
                 None => "missing",
                 Some(future) if future.same(&pending).await? => "pending",
-                Some(future) if future.call::<bool>("done", ()).await? => "finished",
+                Some(future) if future.says("done", ()).await? => "finished",
                 Some(_) => continue,
             };
             let run = latest.get(id.as_str());
@@ -603,7 +603,7 @@ async fn latest_runs(near: &Live<'_>) -> Done<Value> {
     for (id, future) in claims {
         let is_free = match future {
             None => true,
-            Some(future) => future.same(&pending).await? || future.call("done", ()).await?,
+            Some(future) => future.same(&pending).await? || future.says("done", ()).await?,
         };
         if is_free {
             free.push(id);

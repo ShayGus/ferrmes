@@ -168,11 +168,11 @@ async fn read_number(call: &Call) -> Done<Value> {
 /// `functools.partial`.
 async fn step(call: &Call, function: &str, names: &[&str]) -> Done<Value> {
     let near = Live::argument(call, "platform");
-    let named = names.iter().map(|name| (*name, near.given(name)));
-    let named: BTreeMap<_, _> = named.collect();
+    let given = names.iter().map(|name| (*name, near.given(name)));
+    let given: BTreeMap<_, _> = given.collect();
     let function = near.other(&format!("gateway.platform_env:{function}"));
     let partial = near.other("functools:partial");
-    let step = partial.part_of_named("", [function], json!(named)).await;
+    let step = partial.part_of_named("", [function], json!(given)).await;
     step.map(|step| json!(step))
 }
 

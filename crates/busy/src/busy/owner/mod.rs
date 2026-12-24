@@ -82,7 +82,7 @@ async fn setting(any: &Live<'_>, name: &str) -> Step<f64> {
 /// Gives the caller that waits for this message an error, when it still waits.
 async fn release(owner: &Live<'_>, id: &Value, reason: &str) -> Step<()> {
     if let Some(waiter) = owner.later("waiters.pop", (id, Value::Null)).await?
-        && !waiter.call::<bool>("done", ()).await?
+        && !waiter.says("done", ()).await?
     {
         let error = made(REFUSED[0], &[reason]);
         waiter.call::<()>("set_exception", [error]).await?;

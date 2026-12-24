@@ -647,7 +647,7 @@ async fn running<'a>(refreshes: &Live<'a>, id: &Value) -> Step<Option<Live<'a>>>
     let Some(task) = refreshes.later("get", [id]).await? else {
         return Ok(None);
     };
-    Ok((!task.call::<bool>("done", ()).await?).then_some(task))
+    Ok((!task.says("done", ()).await?).then_some(task))
 }
 
 /// Waits until no refresh of this chat runs. The end of a sandbox can take 15 seconds.

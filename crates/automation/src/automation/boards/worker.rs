@@ -660,7 +660,7 @@ async fn card_turn<'a>(
 }
 
 /// The first round of a task, the rounds after a fault, and the rounds of a goal.
-async fn task_turns<'a>(call: &'a Call, task: Dictionary) -> Done<Live<'a>> {
+async fn task_turns(call: &Call, task: Dictionary) -> Done<Live<'_>> {
     let agent = Live::argument(call, "agent");
     let skills = agent.other("agent.skill_commands:build_preloaded_skills_prompt");
     let id = json!({"task_id": inside(&agent, "session_id")});

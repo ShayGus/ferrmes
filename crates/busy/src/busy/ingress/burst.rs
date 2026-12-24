@@ -167,10 +167,10 @@ pub(in crate::busy) const RULES: &[Rule] = &[
     flow!("gateway.session_ingress_burst:_settle", |call| async {
         let done = Live::argument(call, "burst").part("done").await?;
         let task = Live::argument(call, "task");
-        if done.call("done", ()).await? {
+        if done.says("done", ()).await? {
             return Ok(());
         }
-        if task.call("cancelled", ()).await? {
+        if task.says("cancelled", ()).await? {
             return done.call::<Value>("cancel", ()).await.map(drop);
         }
         match task.make("exception", ()).await? {
@@ -250,7 +250,7 @@ pub(in crate::busy) const RULES: &[Rule] = &[
             own(&app, "settle_busy_arrival")
                 .call_named::<Value>("", [head], named)
                 .await?;
-            if !burst.call::<bool>("done.done", ()).await? {
+            if !burst.says("done.done", ()).await? {
                 burst.call::<()>("done.set_result", [Value::Null]).await?;
             }
             Ok(())
@@ -334,7 +334,7 @@ async fn waiting<'a>(app: &Live<'a>) -> Step<Vec<Live<'a>>> {
     }
     let mut waiting = Vec::new();
     for future in all {
-        if !future.call::<bool>("done", ()).await? {
+        if !future.says("done", ()).await? {
             waiting.push(future);
         }
     }
@@ -401,7 +401,7 @@ async fn dispatch<'a>(call: &'a Call, route: &Value) -> Step<Option<Live<'a>>> {
     if let Some(before) = &before {
         if own_kind.is_none() {
             wait_for(&app, before).await?;
-        } else if !before.call::<bool>("done", ()).await? && is_serial(&app).await? {
+        } else if !before.says("done", ()).await? && is_serial(&app).await? {
             wait_for(&app, before).await?;
             return own(&app, "dispatch_busy_burst")
                 .make("", (&app, event, route))

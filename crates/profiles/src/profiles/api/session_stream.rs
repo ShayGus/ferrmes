@@ -457,14 +457,14 @@ async fn end_without_client(call: &Call, is_kept: bool) -> Result<(), HermesErro
         .await?;
     // A task is its own end for the one who waits for it.
     let wait = async |how: &str| {
-        let is_over: bool = task.call("done", ()).await?;
+        let is_over: bool = task.says("done", ()).await?;
         if !is_over {
             unless_cancelled(ask(call, how, json!([task])).await)?;
         }
         Ok(())
     };
     let Some(agent) = agent else {
-        let is_over: bool = task.call("done", ()).await?;
+        let is_over: bool = task.says("done", ()).await?;
         if is_over {
             return Ok(());
         }

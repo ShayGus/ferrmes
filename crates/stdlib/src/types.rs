@@ -133,6 +133,7 @@ pub(crate) static NAMES: Names = &[
         Native::Same("types:MappingProxyType"),
     ),
     ("builtins:NoneType", Native::Same("types:NoneType")),
+    ("builtins:traceback", Native::Same("types:TracebackType")),
     ("types:NoneType", class!(&[], quickly!(|_: &Args| Ok(())))),
     ("types:FunctionType", only_compared!()),
     ("types:LambdaType", only_compared!()),

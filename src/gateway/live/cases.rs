@@ -26,7 +26,7 @@ mod compare;
 )]
 mod run;
 
-use std::{path::Path, sync::Arc};
+use std::path::Path;
 
 use ferrmes_agent::{Agent, launch};
 use ferrmes_objects::{Names, World};

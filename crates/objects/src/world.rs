@@ -48,6 +48,8 @@ struct Inner {
     code: HashMap<&'static str, Body>,
     /// Reads a variable of the environment.
     variable: fn(&str) -> Option<String>,
+    /// The modules of Hermes that stay in the Python program with their functions and values.
+    is_left_out: fn(&str) -> bool,
     /// The values and functions that the store made already, by their name.
     values: Mutex<HashMap<String, Val>>,
     classes: Mutex<HashMap<String, Option<Arc<Class>>>>,
@@ -198,6 +200,16 @@ impl World {
         rules: impl IntoIterator<Item = &'static Rule>,
         variable: fn(&str) -> Option<String>,
     ) -> Self {
+        Self::without(|_| false, names, rules, variable)
+    }
+
+    /// The same, but the modules that are left out stay in the Python program with their functions and values.
+    pub fn without(
+        is_left_out: fn(&str) -> bool,
+        names: impl IntoIterator<Item = Names>,
+        rules: impl IntoIterator<Item = &'static Rule>,
+        variable: fn(&str) -> Option<String>,
+    ) -> Self {
         let all = builtins::NAMES.iter().copied().flatten();
         let (mut natives, mut code) = (HashMap::new(), HashMap::new());
         for (name, native) in all.chain(names.into_iter().flatten()) {
@@ -212,6 +224,7 @@ impl World {
             rules: rules.into_iter().map(|rule| (rule.name, rule)).collect(),
             code,
             variable,
+            is_left_out,
             values: Mutex::default(),
             classes: Mutex::default(),
             modules: Mutex::default(),
@@ -511,7 +524,7 @@ impl World {
         let mut functions = lock(&self.0.functions);
         functions
             .entry(name.to_owned())
-            .or_insert_with(|| hermes::function(name).map(Arc::new))
+            .or_insert_with(|| self.text_of(name, hermes::function).map(Arc::new))
             .clone()
     }
 
@@ -603,7 +616,7 @@ impl World {
     }
 
     fn module(&self, name: &str) -> Option<Arc<Module>> {
-        if !hermes::has_module(name) {
+        if !self.has_module(name) {
             return None;
         }
         let mut modules = lock(&self.0.modules);
@@ -623,7 +636,7 @@ impl World {
     pub(crate) fn class(&self, name: &str) -> Option<Arc<Class>> {
         lock(&self.0.classes)
             .entry(name.to_owned())
-            .or_insert_with(|| Class::read(name))
+            .or_insert_with(|| Some(Class::read(name, self.text_of(name, hermes::class)?)))
             .clone()
     }
 
@@ -651,10 +664,20 @@ impl World {
         self.0.natives.contains_key(name)
     }
 
+    /// Whether the store has this module of Hermes.
+    pub(crate) fn has_module(&self, name: &str) -> bool {
+        hermes::has_module(name) && !(self.0.is_left_out)(name)
+    }
+
+    /// What the list of Hermes says about the name, when the store has its module.
+    fn text_of<T>(&self, name: &str, read: fn(&str) -> Option<T>) -> Option<T> {
+        read(name).filter(|_| !(self.0.is_left_out)(module_of(name)))
+    }
+
     /// The Python program, for a function that the gateway shares with the agent.
     pub(crate) fn outside_of_helper(&self, name: &str) -> Option<&Arc<dyn Outside>> {
         let module = module_of(name);
-        let is_helper = hermes::has_module(module) && !hermes::is_gateway(module);
+        let is_helper = self.has_module(module) && !hermes::is_gateway(module);
         self.0.outside.get().filter(|_| is_helper)
     }
 
@@ -678,7 +701,7 @@ impl World {
     /// The function with this name. The store does not look whether there is one.
     pub fn function(&self, name: &str) -> Val {
         if self.0.natives.contains_key(name)
-            || !hermes::has_module(name.split(':').next().unwrap_or_default())
+            || !self.has_module(name.split(':').next().unwrap_or_default())
         {
             return self
                 .name(name)

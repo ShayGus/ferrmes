@@ -217,7 +217,7 @@ async fn joined<'a>(authority: &Live<'a>, starts: bool, is_first: bool) -> Step<
         && is_first
     {
         // Nobody else knows this task, and it uses the database. So its end comes first.
-        while !task.call::<bool>("done", ()).await? {
+        while !task.says("done", ()).await? {
             if let Err(error) = shield.make("", [&task]).await
                 && !error.is_cancel()
             {
@@ -228,7 +228,7 @@ async fn joined<'a>(authority: &Live<'a>, starts: bool, is_first: bool) -> Step<
                 break;
             }
         }
-        if !task.call::<bool>("cancelled", ()).await? {
+        if !task.says("cancelled", ()).await? {
             // Python complains about an error of a task that nobody reads.
             task.later("exception", ()).await?;
         }
