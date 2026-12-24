@@ -14,7 +14,7 @@ use crate::gateway::{
     },
     pattern::Pattern,
     python::{is_true, str_of, strip},
-    rules::{Rule, live::Live},
+    rules::{HermesError, Rule, live::Live},
 };
 
 pub(super) const RULES: &[Rule] = &[
@@ -367,8 +367,8 @@ async fn post_to<'a>(
             .await?;
         let channel = me.make("_resolve_channel", [place]).await?;
         let send = match &channel {
-            Some(channel) => channel.part("send").await?,
-            None => me.other("builtins:None.send"),
+            Some(channel) => Some(channel.part("send").await?),
+            None => None,
         };
         let Card { named, view } = build(channel).await?;
         if let Some(view) = &view {
@@ -383,6 +383,10 @@ async fn post_to<'a>(
             view.set("current_gates", me.part("_current_gate_sets").await?)
                 .await?;
         }
+        let Some(send) = send else {
+            let text = "'NoneType' object has no attribute 'send'";
+            return Err(HermesError::new("builtins:AttributeError", text));
+        };
         let message = send.part_of_named("", (), named).await?;
         if let Some(view) = &view {
             view.set("_message", &message).await?;
