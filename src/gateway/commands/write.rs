@@ -19,6 +19,18 @@ pub(super) const RULES: &[Rule] = &[
             has_both_stores(&authority).await
         }
     ),
+    function!("gateway.session_onboarding:ending_run_on_delete", |call| {
+        let (store, commit) = (Live::argument(&call, "db"), Live::argument(&call, "commit"));
+        let handle = Live::optional(&call, "persistence");
+        delete_and_end(&store, &call.get::<String>("session_id")?, &commit, handle).await
+    }),
+    function!(DELETE, |call| {
+        let (receipt, commit) = (
+            Live::argument(&call, "receipt"),
+            Live::argument(&call, "commit"),
+        );
+        is_gone(&receipt, &call.get::<String>("session_id")?, &commit).await
+    }),
     function!("gateway.session_mutations:write_mutation", |call| {
         let work = Write::of(&call, call.get("params")?);
         let servers = Live::optional(&call, "editor_servers");
@@ -64,6 +76,33 @@ pub(super) const RULES: &[Rule] = &[
         done.map(|()| Value::Null)
     }),
 ];
+
+const DELETE: &str = "gateway.session_onboarding:ending_run_on_delete.<locals>.delete";
+
+/// Deletes the chat, and ends the setup of Hermes if the person did it in this chat.
+async fn delete_and_end(
+    store: &Live<'_>,
+    chat: &str,
+    commit: &Live<'_>,
+    handle: Option<Live<'_>>,
+) -> Step<Value> {
+    let receipt = store.other("builtins:list").part_of("", ()).await?;
+    let known = json!({"receipt": receipt, "session_id": chat, "commit": commit});
+    let delete = store.callback(DELETE, known, &[]).await?;
+    store
+        .other("agent.onboarding_record:delete_chat")
+        .call_named::<Value>("", (store, chat, delete), json!({"persistence": handle}))
+        .await?;
+    Ok(json!(receipt.part_of("__getitem__", [0]).await?))
+}
+
+async fn is_gone(receipt: &Live<'_>, chat: &str, commit: &Live<'_>) -> Step<bool> {
+    let outcome = commit.part_of("", ()).await?;
+    receipt.call::<Value>("append", [&outcome]).await?;
+    let result: Value = outcome.field("result").await?;
+    let gone = result["deleted_ids"].as_array();
+    Ok(gone.is_some_and(|gone| gone.iter().any(|id| id == chat)))
+}
 
 /// These make the model read the whole chat again.
 const FORGETS_CACHE: [&str; 3] = ["model", "reset", "compress"];

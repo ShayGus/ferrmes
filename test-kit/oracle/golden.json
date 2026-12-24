@@ -1492,6 +1492,414 @@
    }
   }
  },
+ "a_client_answers_a_question": {
+  "Paint it": {
+   "question": {
+    "authority_epoch": 1,
+    "execution_generation": 1,
+    "admission_id": "<hex>",
+    "type": "clarify.request",
+    "session_id": "local-<hex>",
+    "payload": {
+     "kind": "clarify",
+     "prompt_id": "<new>",
+     "execution_generation": 1,
+     "question": "Which color?",
+     "choices": [
+      "Red (Recommended)",
+      "Blue"
+     ],
+     "multi_select": false,
+     "timeout_s": 90,
+     "created_at": "<float>",
+     "deadline_at": "<new>"
+    },
+    "replay_epoch": "<hex>"
+   },
+   "the other client": {
+    "authority_epoch": 1,
+    "execution_generation": 1,
+    "admission_id": "<hex>",
+    "type": "clarify.request",
+    "session_id": "local-<hex>",
+    "payload": {
+     "kind": "clarify",
+     "prompt_id": "<new>",
+     "execution_generation": 1,
+     "question": "Which color?",
+     "choices": [
+      "Red (Recommended)",
+      "Blue"
+     ],
+     "multi_select": false,
+     "timeout_s": 90,
+     "created_at": "<float>",
+     "deadline_at": "<new>"
+    },
+    "replay_epoch": "<hex>"
+   },
+   "wrong number": {
+    "status": "already_resolved",
+    "prompt_id": "<new>"
+   },
+   "answer": {
+    "status": "resolved",
+    "prompt_id": "<new>"
+   },
+   "again": {
+    "status": "already_resolved",
+    "prompt_id": "<new>"
+   },
+   "settled": {
+    "authority_epoch": 1,
+    "execution_generation": 1,
+    "admission_id": "<hex>",
+    "type": "clarify.settled",
+    "session_id": "local-<hex>",
+    "payload": {
+     "prompt_id": "<new>",
+     "execution_generation": 1
+    },
+    "replay_epoch": "<hex>"
+   },
+   "end": {
+    "authority_epoch": 1,
+    "execution_generation": 1,
+    "admission_id": "<hex>",
+    "type": "message.complete",
+    "session_id": "local-<hex>",
+    "payload": {
+     "text": "I use this color.",
+     "content": "I use this color.",
+     "admission_id": "<hex>",
+     "outcome": "completed",
+     "status": "complete",
+     "persisted_turn": {
+      "row_ids": [
+       1,
+       2,
+       3,
+       4
+      ],
+      "complete": true,
+      "user_row_id": 1,
+      "user_row_ids": [
+       1
+      ],
+      "final_assistant_row_id": 4,
+      "submission_id": "i-Paint it"
+     }
+    },
+    "replay_epoch": "<hex>"
+   },
+   "tool": "{\"responses\": [{\"question\": \"Which color?\", \"choices_offered\": [\"Red\", \"Blue\"], \"status\": \"answered\", \"user_response\": \"Blue\"}], \"outcome\": \"submitted\"}"
+  },
+  "Name it": {
+   "question": {
+    "authority_epoch": 1,
+    "execution_generation": 2,
+    "admission_id": "<hex>",
+    "type": "clarify.request",
+    "session_id": "local-<hex>",
+    "payload": {
+     "kind": "clarify",
+     "prompt_id": "<new>",
+     "execution_generation": 2,
+     "question": "Which name?",
+     "choices": [],
+     "multi_select": false,
+     "timeout_s": 90,
+     "created_at": "<float>",
+     "deadline_at": "<new>"
+    },
+    "replay_epoch": "<hex>"
+   },
+   "the other client": {
+    "authority_epoch": 1,
+    "execution_generation": 2,
+    "admission_id": "<hex>",
+    "type": "clarify.request",
+    "session_id": "local-<hex>",
+    "payload": {
+     "kind": "clarify",
+     "prompt_id": "<new>",
+     "execution_generation": 2,
+     "question": "Which name?",
+     "choices": [],
+     "multi_select": false,
+     "timeout_s": 90,
+     "created_at": "<float>",
+     "deadline_at": "<new>"
+    },
+    "replay_epoch": "<hex>"
+   },
+   "wrong number": {
+    "status": "already_resolved",
+    "prompt_id": "<new>"
+   },
+   "answer": {
+    "status": "resolved",
+    "prompt_id": "<new>"
+   },
+   "again": {
+    "status": "already_resolved",
+    "prompt_id": "<new>"
+   },
+   "settled": {
+    "authority_epoch": 1,
+    "execution_generation": 2,
+    "admission_id": "<hex>",
+    "type": "clarify.settled",
+    "session_id": "local-<hex>",
+    "payload": {
+     "prompt_id": "<new>",
+     "execution_generation": 2
+    },
+    "replay_epoch": "<hex>"
+   },
+   "end": {
+    "authority_epoch": 1,
+    "execution_generation": 2,
+    "admission_id": "<hex>",
+    "type": "message.complete",
+    "session_id": "local-<hex>",
+    "payload": {
+     "text": "I use this name.",
+     "content": "I use this name.",
+     "admission_id": "<hex>",
+     "outcome": "completed",
+     "status": "complete",
+     "persisted_turn": {
+      "row_ids": [
+       5,
+       6,
+       7,
+       8
+      ],
+      "complete": true,
+      "user_row_id": 5,
+      "user_row_ids": [
+       5
+      ],
+      "final_assistant_row_id": 8,
+      "submission_id": "i-Name it"
+     }
+    },
+    "replay_epoch": "<hex>"
+   },
+   "tool": "{\"responses\": [{\"question\": \"Which name?\", \"choices_offered\": null, \"status\": \"answered\", \"user_response\": \"Something else\"}], \"outcome\": \"submitted\"}"
+  },
+  "Delete it": {
+   "question": {
+    "authority_epoch": 1,
+    "execution_generation": 3,
+    "admission_id": "<hex>",
+    "type": "approval.request",
+    "session_id": "local-<hex>",
+    "payload": {
+     "kind": "approval",
+     "prompt_id": "<new>",
+     "execution_generation": 3,
+     "command": "rm -rf /tmp/hko-nothing && echo it-works-$((40+2))",
+     "description": "delete in root path",
+     "choices": [
+      "once",
+      "deny",
+      "session",
+      "always"
+     ],
+     "timeout_s": 300,
+     "created_at": "<float>",
+     "deadline_at": "<new>"
+    },
+    "replay_epoch": "<hex>"
+   },
+   "the other client": {
+    "authority_epoch": 1,
+    "execution_generation": 3,
+    "admission_id": "<hex>",
+    "type": "approval.request",
+    "session_id": "local-<hex>",
+    "payload": {
+     "kind": "approval",
+     "prompt_id": "<new>",
+     "execution_generation": 3,
+     "command": "rm -rf /tmp/hko-nothing && echo it-works-$((40+2))",
+     "description": "delete in root path",
+     "choices": [
+      "once",
+      "deny",
+      "session",
+      "always"
+     ],
+     "timeout_s": 300,
+     "created_at": "<float>",
+     "deadline_at": "<new>"
+    },
+    "replay_epoch": "<hex>"
+   },
+   "wrong number": {
+    "status": "already_resolved",
+    "prompt_id": "<new>"
+   },
+   "answer": {
+    "status": "resolved",
+    "prompt_id": "<new>"
+   },
+   "again": {
+    "status": "already_resolved",
+    "prompt_id": "<new>"
+   },
+   "settled": {
+    "authority_epoch": 1,
+    "execution_generation": 3,
+    "admission_id": "<hex>",
+    "type": "approval.settled",
+    "session_id": "local-<hex>",
+    "payload": {
+     "prompt_id": "<new>",
+     "execution_generation": 3
+    },
+    "replay_epoch": "<hex>"
+   },
+   "end": {
+    "authority_epoch": 1,
+    "execution_generation": 3,
+    "admission_id": "<hex>",
+    "type": "message.complete",
+    "session_id": "local-<hex>",
+    "payload": {
+     "text": "I looked at it.",
+     "content": "I looked at it.",
+     "admission_id": "<hex>",
+     "outcome": "completed",
+     "status": "complete",
+     "persisted_turn": {
+      "row_ids": [
+       9,
+       10,
+       11,
+       12
+      ],
+      "complete": true,
+      "user_row_id": 9,
+      "user_row_ids": [
+       9
+      ],
+      "final_assistant_row_id": 12,
+      "submission_id": "i-Delete it"
+     }
+    },
+    "replay_epoch": "<hex>"
+   },
+   "tool": "{\"output\": \"it-works-42\", \"exit_code\": 0, \"error\": null, \"approval\": \"Command required approval (delete in root path) and was approved by the user.\"}"
+  },
+  "Delete more": {
+   "question": {
+    "authority_epoch": 1,
+    "execution_generation": 4,
+    "admission_id": "<hex>",
+    "type": "approval.request",
+    "session_id": "local-<hex>",
+    "payload": {
+     "kind": "approval",
+     "prompt_id": "<new>",
+     "execution_generation": 4,
+     "command": "rm -rf /tmp/hko-other && echo it-works-$((40+3))",
+     "description": "delete in root path",
+     "choices": [
+      "once",
+      "deny",
+      "session",
+      "always"
+     ],
+     "timeout_s": 300,
+     "created_at": "<float>",
+     "deadline_at": "<new>"
+    },
+    "replay_epoch": "<hex>"
+   },
+   "the other client": {
+    "authority_epoch": 1,
+    "execution_generation": 4,
+    "admission_id": "<hex>",
+    "type": "approval.request",
+    "session_id": "local-<hex>",
+    "payload": {
+     "kind": "approval",
+     "prompt_id": "<new>",
+     "execution_generation": 4,
+     "command": "rm -rf /tmp/hko-other && echo it-works-$((40+3))",
+     "description": "delete in root path",
+     "choices": [
+      "once",
+      "deny",
+      "session",
+      "always"
+     ],
+     "timeout_s": 300,
+     "created_at": "<float>",
+     "deadline_at": "<new>"
+    },
+    "replay_epoch": "<hex>"
+   },
+   "wrong number": {
+    "status": "already_resolved",
+    "prompt_id": "<new>"
+   },
+   "answer": {
+    "status": "resolved",
+    "prompt_id": "<new>"
+   },
+   "again": {
+    "status": "already_resolved",
+    "prompt_id": "<new>"
+   },
+   "settled": {
+    "authority_epoch": 1,
+    "execution_generation": 4,
+    "admission_id": "<hex>",
+    "type": "approval.settled",
+    "session_id": "local-<hex>",
+    "payload": {
+     "prompt_id": "<new>",
+     "execution_generation": 4
+    },
+    "replay_epoch": "<hex>"
+   },
+   "end": {
+    "authority_epoch": 1,
+    "execution_generation": 4,
+    "admission_id": "<hex>",
+    "type": "message.complete",
+    "session_id": "local-<hex>",
+    "payload": {
+     "text": "I looked again.",
+     "content": "I looked again.",
+     "admission_id": "<hex>",
+     "outcome": "completed",
+     "status": "complete",
+     "persisted_turn": {
+      "row_ids": [
+       13,
+       14,
+       15,
+       16
+      ],
+      "complete": true,
+      "user_row_id": 13,
+      "user_row_ids": [
+       13
+      ],
+      "final_assistant_row_id": 16,
+      "submission_id": "i-Delete more"
+     }
+    },
+    "replay_epoch": "<hex>"
+   },
+   "tool": "{\"output\": \"\", \"exit_code\": -1, \"error\": \"BLOCKED: Command denied by user. The user has NOT consented to this action. Do NOT retry this command, do NOT rephrase it, and do NOT attempt the same outcome via a different command. Stop the current workflow and wait for the user to respond before taking any further destructive or irreversible action.\", \"status\": \"blocked\", \"user_summary\": \"You denied this command — it did not run.\"}"
+  }
+ },
  "a_crash_in_a_turn": {
   "found": {
    "session_id": "local-<hex>",
@@ -2006,6 +2414,61 @@
     "telegram",
     "7"
    ]
+  ]
+ },
+ "a_person_answers_a_question_in_telegram": {
+  "sent": [
+   {
+    "do": "sendmessage",
+    "number": 2,
+    "chat_id": "7",
+    "text": "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+    "disable_notification": "true",
+    "parse_mode": "MarkdownV2"
+   },
+   {
+    "do": "sendmessage",
+    "number": 3,
+    "chat_id": "7",
+    "text": "❓ Which color?\nReply &quot;skip&quot; to skip this question.\n\n1. Red (Recommended)\n2. Blue",
+    "parse_mode": "HTML",
+    "reply_markup": "{\"inline_keyboard\": [[{\"callback_data\": \"cl:<id>:0\", \"text\": \"1\"}], [{\"callback_data\": \"cl:<id>:1\", \"text\": \"2\"}], [{\"callback_data\": \"cl:<id>:other\", \"text\": \"\\u270f\\ufe0f Other (type answer)\"}]]}"
+   },
+   {
+    "do": "editmessagetext",
+    "number": 3,
+    "text": "❓ ❓ Which color?\nReply &amp;quot;skip&amp;quot; to skip this question.\n\n1. Red (Recommended)\n2. Blue\n\n<b>Ann:</b> Blue",
+    "chat_id": "7",
+    "message_id": "3",
+    "parse_mode": "HTML"
+   },
+   {
+    "do": "sendmessage",
+    "number": 5,
+    "chat_id": "7",
+    "text": "I use this color\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 1}"
+   },
+   {
+    "do": "sendmessage",
+    "number": 7,
+    "chat_id": "7",
+    "text": "❓ Which name?\nReply &quot;skip&quot; to skip this question.",
+    "parse_mode": "HTML"
+   },
+   {
+    "do": "sendmessage",
+    "number": 9,
+    "chat_id": "7",
+    "text": "I use this name\\.",
+    "parse_mode": "MarkdownV2",
+    "reply_parameters": "{\"message_id\": 6}"
+   }
+  ],
+  "tools": [
+   "{\"responses\": [{\"question\": \"Which color?\", \"choices_offered\": [\"Red\", \"Blue\"], \"status\": \"answered\", \"user_response\": \"Blue\"}], \"outcome\": \"submitted\"}",
+   "{\"responses\": [{\"question\": \"Which name?\", \"choices_offered\": null, \"status\": \"answered\", \"user_response\": \"Something else\"}], \"outcome\": \"submitted\"}"
   ]
  },
  "a_person_started_the_gateway": true,
@@ -3166,6 +3629,60 @@
    "exit_reason": null,
    "restart_requested": false,
    "active_agents": 0
+  }
+ },
+ "a_stop_ends_a_question": {
+  "stop": {
+   "ref": {
+    "profile_id": "<home>",
+    "session_id": "local-<hex>"
+   },
+   "instance_id": "<str>",
+   "authority_epoch": 1,
+   "revision": 0,
+   "execution_generation": 1,
+   "execution_state": "running"
+  },
+  "settled": {
+   "authority_epoch": 1,
+   "execution_generation": 1,
+   "admission_id": "<hex>",
+   "type": "clarify.settled",
+   "session_id": "local-<hex>",
+   "payload": {
+    "prompt_id": "<new>",
+    "execution_generation": 1
+   },
+   "replay_epoch": "<hex>"
+  },
+  "end": {
+   "authority_epoch": 1,
+   "execution_generation": 1,
+   "admission_id": "<hex>",
+   "type": "message.complete",
+   "session_id": "local-<hex>",
+   "payload": {
+    "text": "",
+    "content": "",
+    "admission_id": "<hex>",
+    "outcome": "cancelled",
+    "status": "interrupted",
+    "persisted_turn": {
+     "row_ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "complete": false,
+     "user_row_id": 1,
+     "user_row_ids": [
+      1
+     ],
+     "submission_id": "i-Paint it"
+    }
+   },
+   "replay_epoch": "<hex>"
   }
  },
  "a_stop_for_an_older_process_with_this_number": {

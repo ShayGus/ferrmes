@@ -19,7 +19,7 @@ use super::{
     turn::turn_start,
 };
 use crate::gateway::{
-    profiles::http::{Halt, ask, finish, is_a, or_python, part_of, text_of},
+    profiles::http::{Halt, ask, finish, is_a, log_error, or_python, part_of, text_of},
     python::{is_true, json_dumps, str_of},
     rules::{
         Answer, Call, HermesError, Rule,
@@ -670,8 +670,9 @@ impl<'a> Stream<'a> {
         let (result, usage) = match end_of(call, &task).await? {
             Ok(end) => end,
             Err(error) => {
+                let form = "Error running agent for streaming responses: %s";
+                log_error(call, (form, &error), &error).await?;
                 let text = text_of(call, &error).await;
-                tracing::error!("Error running agent for streaming responses: {text}");
                 let text = text.into();
                 self.error = Some(without_secrets(call, &text, None).await?);
                 return Ok(());

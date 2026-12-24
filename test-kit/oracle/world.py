@@ -146,11 +146,13 @@ class Client:
         for place, event in enumerate(self.events):
             if event["type"] == kind:
                 return self.events.pop(place)
-        while True:
+        end = time.monotonic() + PATIENCE
+        while time.monotonic() < end:  # a gateway sends a ping now and then, so a wait of the socket has no end
             event = self._frame()["params"]
             if event["type"] == kind:
                 return event
             self.events.append(event)
+        raise TimeoutError(f"no {kind}")
 
     def rest(self):
         """Reads until the gateway closes the connection. Returns the code."""

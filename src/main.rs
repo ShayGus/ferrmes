@@ -31,7 +31,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let end = runtime.block_on(cli.run());
+    let end = cli.run(&runtime);
     // A disk that hangs in the last write must not hold the end of the program.
     runtime.shutdown_background();
     match end {

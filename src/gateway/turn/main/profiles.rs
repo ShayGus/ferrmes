@@ -293,7 +293,7 @@ async fn may_tick(near: &Live<'_>, name: &Value, home: &Value) -> Done<bool> {
     if !state.is_on("running").await? || pid.is_null() {
         return Ok(true);
     }
-    let own: Value = near.function("os:getpid", ()).await?;
+    let own: Value = near.function("gateway.run:os.getpid", ()).await?;
     if pid == own {
         return Ok(true);
     }

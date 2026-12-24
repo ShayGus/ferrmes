@@ -156,7 +156,8 @@ async fn map(function: &Live<'_>, values: &[Value]) -> Step<Vec<Value>> {
     function.function("builtins:list", [all]).await
 }
 
-/// Sums of money: each with all its digits, or null, and as a person reads it.
+/// Sums of money: each with all its digits, or null, and as a person reads it. The first is
+/// `tui_gateway.billing_view:_wire_str` of Hermes.
 async fn sums(any: &Live<'_>, values: &[Value]) -> Step<Vec<(Value, Value)>> {
     let exact = map(&any.other("builtins:str"), values).await?;
     let shown = map(&any.other("agent.billing_view:format_money"), values).await?;
