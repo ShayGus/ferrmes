@@ -80,7 +80,11 @@ def named(name):
     if not path:
         return module
     names, first = vars(module), path.partition(".")[0]
-    if first not in names and "__getattr__" in names:  # a module that imports its parts at their first use
+    if first == "__dict__":  # Rust reads and changes the dictionary itself, and not a copy of it
+        content = collections.UserDict()
+        content.data = names
+        names = {first: content}
+    elif first not in names and "__getattr__" in names:  # a module that imports its parts at their first use
         names = {first: names["__getattr__"](first)}
     if first not in names:
         raise AttributeError(f"module {module.__name__!r} has no attribute {first!r}")
@@ -251,9 +255,21 @@ def function_of_rust(line, number, value):
         function.__module__, _, function.__qualname__ = name.rpartition(":")
         function.__name__ = name.rpartition(".")[2].rpartition(":")[2]
     if (parameters := value.get("parameters")) is not None:
-        kind = inspect.Parameter.POSITIONAL_OR_KEYWORD
-        function.__signature__ = inspect.Signature([inspect.Parameter(name, kind) for name in parameters])
+        function.__signature__ = signature(parameters)
     return function
+
+
+def signature(names):
+    """A signature from names such as `event`, `*args`, `**named`. Names after `*args` or a single `*` need their name."""
+    usual, parameters = inspect.Parameter.POSITIONAL_OR_KEYWORD, []
+    for name in names:
+        stars = len(name) - len(name.lstrip("*"))
+        kind = (usual, inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD)[stars]
+        if stars == 1:
+            usual = inspect.Parameter.KEYWORD_ONLY
+        if name != "*":
+            parameters.append(inspect.Parameter(name[stars:], kind))
+    return inspect.Signature(parameters)
 
 
 async def coroutine_of_rust(line, number):

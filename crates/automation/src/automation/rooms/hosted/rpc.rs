@@ -678,7 +678,7 @@ impl<'a> Rpc<'a> {
     }
 
     async fn completed(&self, id: &Value, done: &Live<'_>) -> Done<()> {
-        if done.call::<bool>("cancelled", ()).await?
+        if done.says("cancelled", ()).await?
             || !self.0.call("callbacks.__contains__", [id]).await?
             // The queue waits for a person now. A later look finds the end of the turn.
             || done.make("exception", ()).await?.is_some()

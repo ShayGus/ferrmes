@@ -4441,6 +4441,10 @@ pub(super) static NAMES: Names = &[
         optional
     ),
     code!(
+        "persistence.sqlite.gateway.hosted_room_driver:_optional.<locals>.<lambda>:245",
+        optional_lambda
+    ),
+    code!(
         "persistence.sqlite.gateway.hosted_room_driver:_task_from_row",
         task_from_row
     ),

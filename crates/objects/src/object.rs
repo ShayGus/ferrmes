@@ -76,6 +76,12 @@ pub trait Object: Any + Send + Sync {
         false
     }
 
+    /// The plain value of an object of the Python program, for a rule that only reads it, such as a dictionary of a class
+    /// of its own.
+    fn plain(&self) -> Option<Val> {
+        None
+    }
+
     /// How the Python program makes the same object, for a plugin: a function, such as `telegram:Update.de_json`, and its
     /// arguments.
     fn in_python(&self) -> Option<(String, Args)> {

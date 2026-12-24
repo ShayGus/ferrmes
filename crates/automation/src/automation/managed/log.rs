@@ -75,7 +75,7 @@ pub(in crate::automation) const RULES: &[Rule] = &[
             let locks = guard.other("gateway.session_managed_worker_log:_locks");
             let path = made("builtins:str", &[given("path")]);
             let find = locks.part_of("setdefault", (path, made("threading:Lock", &NONE)));
-            guard.hold("", async { find.await }).await
+            guard.hold("", find).await
         }
     ),
     flow!(

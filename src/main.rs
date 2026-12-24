@@ -7,6 +7,9 @@ use clap::Parser;
 use ferrmes::{Cli, with_causes};
 use signal_hook::low_level::emulate_default_handler;
 
+/// The parts of Hermes that a script translated call each other in many steps, and each step needs a place on the stack.
+const STACK: usize = 64 * 1024 * 1024;
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     if let Some(answer) = cli.swap() {
@@ -24,7 +27,8 @@ fn main() -> ExitCode {
     if let Err(error) = cli.take_the_name_of_a_gateway() {
         eprintln!("ferrmes: Hermes does not see this gateway in the list of processes: {error}");
     }
-    let runtime = match tokio::runtime::Runtime::new() {
+    let mut runtime = tokio::runtime::Builder::new_multi_thread();
+    let runtime = match runtime.enable_all().thread_stack_size(STACK).build() {
         Ok(runtime) => runtime,
         Err(error) => {
             eprintln!("ferrmes: cannot start: {error}");

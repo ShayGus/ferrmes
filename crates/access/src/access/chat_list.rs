@@ -58,6 +58,19 @@ pub(super) const RULES: &[Rule] = &[
     list!("SessionStore.get_or_create_session", |store, call| {
         Box::pin(store.find_or_make(&Wish::of(&call)?)).await
     }),
+    list!("SessionStore._get_or_create_session_impl", |store, call| {
+        let source = store.this.given("source");
+        Box::pin(store.go_on_or_make(&source, &Wish::of(&call)?)).await
+    }),
+    list!("SessionStore._replace_route_locked", |store, call| {
+        let [key, id, fields]: [Value; 3] = [
+            call.get("session_key")?,
+            call.get("session_id")?,
+            call.get("fields")?,
+        ];
+        let [old, now] = ["old_entry", "now"].map(|name| store.this.given(name));
+        store.replace(&key, &old, &id, &now, fields).await
+    }),
     list!("SessionStore.adopt_compression_child", |store, call| {
         let [key, parent, child]: [Value; 3] = [
             call.get("session_key")?,

@@ -171,7 +171,7 @@ pub(super) const RULES: &[Rule] = &[
             // Its place behind the earlier input is fixed now.
             if let Some(ingress) = Live::optional(call, "ingress")
                 && ingress.is_one_of(&["asyncio:Future"]).await?
-                && !ingress.call::<bool>("done", ()).await?
+                && !ingress.says("done", ()).await?
             {
                 tell(&ingress, "set_result", [Value::Null]).await?;
             }
@@ -507,7 +507,7 @@ async fn end_setup(call: &Call, why: &str) -> Done<bool> {
         return Ok(false);
     };
     let is_over = !is_true(&now.value("active")) || !now.value(REASON).is_null();
-    if is_over || task.call("done", ()).await? {
+    if is_over || task.says("done", ()).await? {
         return Ok(false);
     }
     state.put("", REASON, why).await?;

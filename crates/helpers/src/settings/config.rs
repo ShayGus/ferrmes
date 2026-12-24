@@ -313,14 +313,13 @@ pub(crate) async fn load<'a>(near: &Live<'a>, is_readonly: bool) -> Step<Setting
 }
 
 async fn before_write<'a>(near: &Live<'a>, path: Option<PathBuf>) -> Step<Settings<'a>> {
-    let path = match path {
-        Some(path) => path,
-        None => {
-            if let Some(settings) = worker(near).await? {
-                return Ok(Settings::Kept(settings));
-            }
-            path_of_config(near).await?
+    let path = if let Some(path) = path {
+        path
+    } else {
+        if let Some(settings) = worker(near).await? {
+            return Ok(Settings::Kept(settings));
         }
+        path_of_config(near).await?
     };
     strict(near, &path).await.map(Settings::New)
 }

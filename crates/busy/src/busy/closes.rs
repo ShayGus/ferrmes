@@ -328,7 +328,7 @@ pub(super) const RULES: &[Rule] = &[
             let is_free = "operator:is_";
             let worker = made("builtins:getattr", &(&owner, "close_worker"));
             if owner.function(is_free, (worker, Value::Null)).await?
-                || owner.call("close_worker.done", ()).await?
+                || owner.says("close_worker.done", ()).await?
             {
                 let work = made(
                     "gateway.session_viewer_close:_work_queued_closes",

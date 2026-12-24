@@ -373,18 +373,16 @@ async fn say_that_it_works(me: &Live<'_>, server: &Value, phrase: Option<Value>)
     let Some(mixer) = me.make("_voice_mixers.get", [server]).await? else {
         return Ok(false);
     };
-    let phrase = match phrase {
-        Some(phrase) => phrase,
-        None => {
-            let phrases = match effects.get("ack_phrases").filter(|own| is_true(own)) {
-                Some(own) => own.clone(),
-                None => {
-                    let usual = me.other(&format!("{HERE}_default_voice_ack_phrases"));
-                    usual.call("", ()).await?
-                }
-            };
-            me.function("random:choice", [phrases]).await?
-        }
+    let phrase = if let Some(phrase) = phrase {
+        phrase
+    } else {
+        let phrases = if let Some(own) = effects.get("ack_phrases").filter(|own| is_true(own)) {
+            own.clone()
+        } else {
+            let usual = me.other(&format!("{HERE}_default_voice_ack_phrases"));
+            usual.call("", ()).await?
+        };
+        me.function("random:choice", [phrases]).await?
     };
     let folder: String = me
         .function(&format!("{HERE}tempfile.gettempdir"), ())

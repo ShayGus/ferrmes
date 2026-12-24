@@ -1,6 +1,12 @@
 //! `persistence.sqlite._state.keys` of Hermes, written by `test-kit/port.py`.
 
-use ferrmes_stdlib::{code, code::*};
+use ferrmes_stdlib::{
+    code,
+    code::{
+        Args, BoxFuture, Locals, Names, NewDict, Op, Result, Val, call, equal, item, list, op,
+        ordered, shown, slice, text, unpack,
+    },
+};
 
 /// `persistence.sqlite._state.keys:cron_request_id`
 fn cron_request_id(mut locals: Locals) -> BoxFuture<'static, Result> {
@@ -20,7 +26,7 @@ fn cron_request_id(mut locals: Locals) -> BoxFuture<'static, Result> {
             )
             .await?;
             shown_1 += &shown(world, &job_id, ' ', "").await?;
-            shown_1.push_str(":");
+            shown_1.push(':');
             shown_1 += &shown(world, &execution_id, ' ', "").await?;
             Val::from(shown_1)
         })

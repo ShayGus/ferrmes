@@ -3011,6 +3011,10 @@ pub(super) static NAMES: Names = &[
         is_openrouter_host
     ),
     code!("hermes_cli.models_validate:_for", for_),
+    code!(
+        "hermes_cli.models_validate:_for.<locals>.<lambda>:761",
+        for_lambda
+    ),
     code!("hermes_cli.models_validate:<lambda>:771", lambda),
     code!("hermes_cli.models_validate:<lambda>:774", lambda_2),
     code!("hermes_cli.models_validate:<lambda>:780", lambda_3),

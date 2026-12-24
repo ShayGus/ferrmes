@@ -52,7 +52,7 @@ mod signal;
 pub mod socket;
 mod sqlite3;
 mod stat;
-mod streams;
+pub mod streams;
 mod structs;
 mod subprocess;
 pub mod sys;

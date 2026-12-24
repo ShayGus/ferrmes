@@ -16,6 +16,7 @@ mod record;
 mod short;
 pub mod ssl;
 mod starlette;
+mod streams;
 #[cfg(test)]
 mod tests;
 mod url_safety;
@@ -39,6 +40,7 @@ pub fn names() -> impl Iterator<Item = Names> {
         short::NAMES,
         ssl::NAMES,
         starlette::NAMES,
+        streams::NAMES,
         url_safety::NAMES,
         urllib::NAMES,
         web::NAMES,

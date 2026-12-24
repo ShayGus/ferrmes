@@ -117,7 +117,6 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
             })
         },
     ),
-    // `gateway.platforms.api_server:APIServerAdapter._set_run_status` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_runs:_set_run_status",
         &[ENDS_AT],
@@ -171,7 +170,6 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
             })
         },
     ),
-    // `gateway.platforms.api_server:APIServerAdapter._release_run_owner_if_forgotten` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_runs:_release_run_owner_if_forgotten",
         &[],
@@ -183,7 +181,6 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
             })
         },
     ),
-    // `gateway.platforms.api_server:APIServerAdapter._sweep_orphaned_runs` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_runs:_sweep_orphaned_runs",
         &[],
@@ -195,7 +192,6 @@ pub(in crate::profiles) const RULES: &[Rule] = &[
         },
     )
     .in_step(),
-    // `gateway.platforms.api_server:APIServerAdapter._sweep_orphaned_runs_once` of Hermes is only a call of this one.
     Rule::flow(
         "gateway.platforms.api_server_runs:_sweep_orphaned_runs_once",
         &[LONGEST_EVENTS, LONGEST_STATE],
@@ -562,7 +558,7 @@ async fn clean(call: &Call) -> Result<(), Halt> {
         let task = own_part.later("_active_run_tasks.get", [&id]).await?;
         forget(call, &id, &EVENTS).await?;
         let is_over = match task {
-            Some(task) => task.call("done", ()).await?,
+            Some(task) => task.says("done", ()).await?,
             None => true,
         };
         if is_over {

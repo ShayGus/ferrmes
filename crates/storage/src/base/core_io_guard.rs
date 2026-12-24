@@ -1,6 +1,13 @@
 //! `persistence.core.io_guard` of Hermes, written by `test-kit/port.py`.
 
-use ferrmes_stdlib::{code, code::*};
+use ferrmes_stdlib::{
+    code,
+    code::{
+        Args, BoxFuture, Each, Flow, Locals, Names, Op, Result, Val, block, call, contains, enter,
+        equal, item, leave, list, op, put_global, raised, remove_item, shown, slice, takes, text,
+        unpack,
+    },
+};
 
 /// `persistence.core.io_guard:set_mode`
 fn set_mode(mut locals: Locals) -> BoxFuture<'static, Result> {
@@ -100,10 +107,10 @@ fn memory_lock_init(mut locals: Locals) -> BoxFuture<'static, Result> {
             .set(
                 &this,
                 "_inner",
-                if !inner.is_none() {
-                    inner.clone()
-                } else {
+                if inner.is_none() {
                     call(world, "threading:Lock", Args::default()).await?
+                } else {
+                    inner.clone()
                 },
             )
             .await?;
@@ -280,9 +287,9 @@ fn memory_lock_repr(mut locals: Locals) -> BoxFuture<'static, Result> {
             let mut shown_1 = String::new();
             shown_1.push_str("<MemoryLock ");
             shown_1 += &shown(world, &world.get(&this, "name").await?, ' ', "").await?;
-            shown_1.push_str(" ");
+            shown_1.push(' ');
             shown_1 += &shown(world, &world.get(&this, "_inner").await?, 'r', "").await?;
-            shown_1.push_str(">");
+            shown_1.push('>');
             Val::from(shown_1)
         })
     })
@@ -342,9 +349,9 @@ fn section(mut locals: Locals) -> BoxFuture<'static, Result> {
                 return Ok({
                     let mut shown_3 = String::new();
                     shown_3 += &shown(world, &name, ' ', "").await?;
-                    shown_3.push_str(" ");
+                    shown_3.push(' ');
                     shown_3 += &shown(world, &rel, ' ', "").await?;
-                    shown_3.push_str(":");
+                    shown_3.push(':');
                     shown_3 +=
                         &shown(world, &world.get(&code_, "co_qualname").await?, ' ', "").await?;
                     Val::from(shown_3)
@@ -354,7 +361,7 @@ fn section(mut locals: Locals) -> BoxFuture<'static, Result> {
         Ok({
             let mut shown_4 = String::new();
             shown_4 += &shown(world, &name, ' ', "").await?;
-            shown_4.push_str(" ");
+            shown_4.push(' ');
             shown_4 += &shown(
                 world,
                 &call(world, "posixpath:basename", Args::new([filename.clone()])).await?,
@@ -362,7 +369,7 @@ fn section(mut locals: Locals) -> BoxFuture<'static, Result> {
                 "",
             )
             .await?;
-            shown_4.push_str(":");
+            shown_4.push(':');
             shown_4 += &shown(world, &world.get(&code_, "co_qualname").await?, ' ', "").await?;
             Val::from(shown_4)
         })

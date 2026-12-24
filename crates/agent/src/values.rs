@@ -188,7 +188,7 @@ impl<'a> Writer<'a> {
                 return json!({"$name": name});
             }
         }
-        if let Some(name) = self.objects.mark(value, self.world) {
+        if let Some(name) = Objects::mark(value, self.world) {
             return json!({"$name": name});
         }
         self.keep(object, value)

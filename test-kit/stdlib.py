@@ -42,7 +42,6 @@ def tree(node):
 
 
 def run(first, piece, folder):
-    os.chdir(folder)
     before = dict(os.environ)
     names = {"T": folder, "__name__": "__main__", "at": fixed.at}
     fixed.end()
@@ -73,16 +72,19 @@ def run(first, piece, folder):
 
 
 def results_of(file):
+    # The Python program behind the gateway does not see that the gateway goes to another folder.
+    stays = file.parent.parent == ROOT / PLACES[1]
     first, *pieces = re.split(r"\n\s*\n(?=\S)", file.read_text().strip())
     for piece in pieces:
         with tempfile.TemporaryDirectory(prefix="stdlib-") as folder:
+            os.chdir("/" if stays else folder)
             result = run(first, piece, os.path.realpath(folder))
             os.chdir("/")
         yield {"file": file.stem, "piece": piece, "result": result, "tree": tree(ast.parse(first + "\n" + piece).body)}
 
 
 def main():
-    environment = {"HOME": "/home/somebody", "PATH": "/usr/bin:/bin", "TZ": "UTC", "LANG": "C.UTF-8"}
+    environment = {"HOME": "/home/somebody", "LANG": "C.UTF-8", "PATH": "/usr/bin:/bin", "TZ": "UTC"}
     if dict(os.environ) != environment:
         # Python reads some of them only when it starts.
         os.execve(sys.executable, [sys.executable, *sys.argv], environment)

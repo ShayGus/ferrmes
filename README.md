@@ -52,6 +52,8 @@ The [gateway and storage test tool](test-kit/README.md#parity-of-the-gateway-and
 | 75 | It stopped for a restart. A service manager starts it again |
 | 2 | The arguments are wrong, or the command is not ported |
 
+The variable `FERRMES_LOG` chooses what ferrmes writes to stderr, in the form of `RUST_LOG`: `FERRMES_LOG=debug`. With `FERRMES_LIVE=1`, ferrmes runs without the Python gateway, see [`PORTING.md`](PORTING.md#the-gateway-without-the-python-gateway). This mode is not finished.
+
 ## Try it
 
 Use a new home, not your real one. You need Hermes v1.0.8 and a model server.

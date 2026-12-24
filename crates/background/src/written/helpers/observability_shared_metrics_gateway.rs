@@ -517,6 +517,192 @@ fn connect_error_class(mut locals: Locals) -> BoxFuture<'static, Result> {
     })
 }
 
+/// `hermes_cli.observability.shared_metrics_gateway:delivery_failure_class`
+fn delivery_failure_class(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let result = locals.take("result");
+        let exc = locals.take("exc");
+        let mut status = Val::None;
+        if !exc.is_none() {
+            status = world
+                .call(
+                    &world
+                        .look_up("hermes_cli.observability.shared_metrics_gateway:_STATUS_CLASSES")
+                        .await?,
+                    "get",
+                    Args::new([{
+                        let first_1 = call(
+                            world,
+                            "hermes_cli.observability.shared_metrics_gateway:_status_code",
+                            Args::new([exc.clone()]),
+                        )
+                        .await?;
+                        if world.is_true(&first_1).await? {
+                            first_1
+                        } else {
+                            Val::Int(0)
+                        }
+                    }]),
+                )
+                .await?;
+            if !status.is_none() {
+                return Ok(status.clone());
+            }
+            let cls = call(
+                world,
+                "hermes_cli.observability.shared_metrics_gateway:_exception_class",
+                Args::new([exc.clone()]),
+            )
+            .await?;
+            return Ok(
+                if contains(
+                    world,
+                    &set(
+                        world,
+                        vec![text("auth"), text("network"), text("rate_limited")],
+                    )
+                    .await?,
+                    &cls,
+                )
+                .await?
+                {
+                    cls.clone()
+                } else {
+                    text("other")
+                },
+            );
+        }
+        let raw = call(
+            world,
+            "builtins:getattr",
+            Args::new([result.clone(), text("raw_response"), Val::None]),
+        )
+        .await?;
+        status = if world
+            .is_instance(&raw, &world.name("builtins:dict")?)
+            .await?
+        {
+            world
+                .call(
+                    &raw,
+                    "get",
+                    Args::new([
+                        text("status_code"),
+                        world.call(&raw, "get", Args::new([text("status")])).await?,
+                    ]),
+                )
+                .await?
+        } else {
+            Val::None
+        };
+        if world
+            .is_instance(&status, &world.name("builtins:int")?)
+            .await?
+            && (contains(
+                world,
+                &world
+                    .look_up("hermes_cli.observability.shared_metrics_gateway:_STATUS_CLASSES")
+                    .await?,
+                &status,
+            )
+            .await?)
+        {
+            return item(
+                world,
+                &world
+                    .look_up("hermes_cli.observability.shared_metrics_gateway:_STATUS_CLASSES")
+                    .await?,
+                &status,
+            )
+            .await;
+        }
+        if !call(
+            world,
+            "builtins:getattr",
+            Args::new([result.clone(), text("retry_after"), Val::None]),
+        )
+        .await?
+        .is_none()
+        {
+            return Ok(text("rate_limited"));
+        }
+        let mut kind = call(
+            world,
+            "builtins:getattr",
+            Args::new([result.clone(), text("error_kind"), Val::None]),
+        )
+        .await?;
+        if kind.is_none() {
+            let classify_send_error = world
+                .look_up("gateway.platforms.base:classify_send_error")
+                .await?;
+            kind = world
+                .call(
+                    &classify_send_error,
+                    "__call__",
+                    Args::new([
+                        Val::None,
+                        call(
+                            world,
+                            "builtins:str",
+                            Args::new([{
+                                let first_2 = call(
+                                    world,
+                                    "builtins:getattr",
+                                    Args::new([result.clone(), text("error"), text("")]),
+                                )
+                                .await?;
+                                if world.is_true(&first_2).await? {
+                                    first_2
+                                } else {
+                                    text("")
+                                }
+                            }]),
+                        )
+                        .await?,
+                    ]),
+                )
+                .await?;
+        }
+        if contains(
+            world,
+            &world
+                .look_up("hermes_cli.observability.shared_metrics_gateway:_SEND_KIND_CLASSES")
+                .await?,
+            &kind,
+        )
+        .await?
+        {
+            return item(
+                world,
+                &world
+                    .look_up("hermes_cli.observability.shared_metrics_gateway:_SEND_KIND_CLASSES")
+                    .await?,
+                &kind,
+            )
+            .await;
+        }
+        Ok(
+            if world
+                .is_true(
+                    &call(
+                        world,
+                        "builtins:getattr",
+                        Args::new([result.clone(), text("retryable"), Val::Bool(false)]),
+                    )
+                    .await?,
+                )
+                .await?
+            {
+                text("network")
+            } else {
+                text("other")
+            },
+        )
+    })
+}
+
 /// `hermes_cli.observability.shared_metrics_gateway:platform_health_fields`
 fn platform_health_fields(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -919,6 +1105,97 @@ fn record_platform_disconnect(mut locals: Locals) -> BoxFuture<'static, Result> 
     })
 }
 
+/// `hermes_cli.observability.shared_metrics_gateway:delivery_fields`
+fn delivery_fields(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let platform = locals.take("platform");
+        let failure_class = locals.take("failure_class");
+        let contract = world
+            .look_up("hermes_cli.observability.shared_metrics_contract")
+            .await?;
+        Ok({
+            let new_1 = NewDict::default();
+            new_1.put(
+                text("failure_class"),
+                if contains(
+                    world,
+                    &world.get(&contract, "DELIVERY_FAILURE_CLASSES").await?,
+                    &failure_class,
+                )
+                .await?
+                {
+                    failure_class.clone()
+                } else {
+                    text("other")
+                },
+            );
+            new_1.put(
+                text("outcome"),
+                if equal(world, &failure_class, &text("none")).await? {
+                    text("sent")
+                } else {
+                    text("failed")
+                },
+            );
+            new_1.put(
+                text("platform"),
+                call(
+                    world,
+                    "hermes_cli.observability.shared_metrics_gateway:_platform",
+                    Args::new([platform.clone()]),
+                )
+                .await?,
+            );
+            new_1.done()
+        })
+    })
+}
+
+/// `hermes_cli.observability.shared_metrics_gateway:_record_delivery`
+fn record_delivery(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let adapter = locals.take("adapter");
+        let result = locals.take("result");
+        let exc = locals.take("exc");
+        let chat_id = locals.take("chat_id");
+        let failure_class =
+            if exc.is_none() && world.is_true(&world.get(&result, "success").await?).await? {
+                text("none")
+            } else {
+                call(
+                    world,
+                    "hermes_cli.observability.shared_metrics_gateway:delivery_failure_class",
+                    Args::new([result.clone(), exc.clone()]),
+                )
+                .await?
+            };
+        call(
+            world,
+            "hermes_cli.observability.shared_metrics_gateway:_emit",
+            Args::new([
+                text("PLATFORM_DELIVERY_MARK"),
+                world
+                    .look_up("hermes_cli.observability.shared_metrics_gateway:delivery_fields")
+                    .await?,
+            ])
+            .with(
+                "platform",
+                call(
+                    world,
+                    "hermes_cli.observability.shared_metrics_gateway:_source_platform",
+                    Args::new([adapter.clone(), chat_id.clone()]),
+                )
+                .await?,
+            )
+            .with("failure_class", failure_class.clone()),
+        )
+        .await?;
+        Ok(Val::None)
+    })
+}
+
 /// `hermes_cli.observability.shared_metrics_gateway:_source_platform`
 fn source_platform(mut locals: Locals) -> BoxFuture<'static, Result> {
     Box::pin(async move {
@@ -1195,6 +1472,60 @@ fn start_reply_clock(mut locals: Locals) -> BoxFuture<'static, Result> {
         })
         .await;
         leave(world, &scope_1, done_2).await?;
+        Ok(Val::None)
+    })
+}
+
+/// `hermes_cli.observability.shared_metrics_gateway:_chat_home`
+fn chat_home(mut locals: Locals) -> BoxFuture<'static, Result> {
+    Box::pin(async move {
+        let world = &locals.world();
+        let adapter = locals.take("adapter");
+        let chat_id = locals.take("chat_id");
+        let key = call(
+            world,
+            "hermes_cli.observability.shared_metrics_gateway:_clock_key",
+            Args::new([
+                call(
+                    world,
+                    "builtins:getattr",
+                    Args::new([adapter.clone(), text("platform"), Val::None]),
+                )
+                .await?,
+                chat_id.clone(),
+            ]),
+        )
+        .await?;
+        if key.is_none() {
+            return Ok(Val::None);
+        }
+        let scope_1 = world
+            .look_up("hermes_cli.observability.shared_metrics_gateway:_reply_lock")
+            .await?;
+        enter(world, &scope_1).await?;
+        let done_2 = block(async {
+if contains(world, &world.look_up("hermes_cli.observability.shared_metrics_gateway:_chat_homes").await?, &key).await? {
+return Ok(Flow::Return(item(world, &world.look_up("hermes_cli.observability.shared_metrics_gateway:_chat_homes").await?, &key).await?));
+}
+if contains(world, &world.look_up("hermes_cli.observability.shared_metrics_gateway:_FRONTING_PLATFORMS").await?, &item(world, &key, &Val::Int(0)).await?).await? {
+let fronted = list({ let mut all_3 = Vec::new();
+let mut each_4 = Each::of(world, &world.call(&world.look_up("hermes_cli.observability.shared_metrics_gateway:_chat_homes").await?, "items", Args::default()).await?).await?;
+while let Some(thing_5) = each_4.next(world).await? {
+let [part_6, part_7] = unpack(world, &thing_5).await?;
+let k = part_6;
+let home = part_7;
+if !(equal(world, &item(world, &k, &Val::Int(1)).await?, &item(world, &key, &Val::Int(1)).await?).await?) { continue; }
+all_3.push(home.clone());
+}
+all_3 });
+return Ok(Flow::Return(if equal(world, &call(world, "builtins:len", Args::new([fronted.clone()])).await?, &Val::Int(1)).await? { item(world, &fronted, &Val::Int(0)).await? } else { Val::None }));
+}
+Ok(Flow::Next)
+}).await;
+        match leave(world, &scope_1, done_2).await? {
+            Flow::Return(value) => return Ok(value),
+            Flow::Next | Flow::Break | Flow::Continue => {}
+        }
         Ok(Val::None)
     })
 }
@@ -2029,6 +2360,10 @@ pub(super) static NAMES: Names = &[
         connect_error_class
     ),
     code!(
+        "hermes_cli.observability.shared_metrics_gateway:delivery_failure_class",
+        delivery_failure_class
+    ),
+    code!(
         "hermes_cli.observability.shared_metrics_gateway:platform_health_fields",
         platform_health_fields
     ),
@@ -2053,6 +2388,14 @@ pub(super) static NAMES: Names = &[
         record_platform_disconnect
     ),
     code!(
+        "hermes_cli.observability.shared_metrics_gateway:delivery_fields",
+        delivery_fields
+    ),
+    code!(
+        "hermes_cli.observability.shared_metrics_gateway:_record_delivery",
+        record_delivery
+    ),
+    code!(
         "hermes_cli.observability.shared_metrics_gateway:_source_platform",
         source_platform
     ),
@@ -2063,6 +2406,10 @@ pub(super) static NAMES: Names = &[
     code!(
         "hermes_cli.observability.shared_metrics_gateway:start_reply_clock",
         start_reply_clock
+    ),
+    code!(
+        "hermes_cli.observability.shared_metrics_gateway:_chat_home",
+        chat_home
     ),
     code!(
         "hermes_cli.observability.shared_metrics_gateway:stop_reply_clock",

@@ -514,7 +514,7 @@ async fn settle(runner: &Live<'_>, profile: &Live<'_>, adapter: &Live<'_>) -> St
     let wait = runner.other("gateway.restart_when_idle:asyncio.wait");
     let waited = wait.make_named("", [[&work, &force]], first).await;
     force.call::<Value>("cancel", ()).await?;
-    if !work.call::<bool>("done", ()).await? {
+    if !work.says("done", ()).await? {
         work.call::<Value>("cancel", ()).await?;
         let gather = runner.other("gateway.restart_when_idle:asyncio.gather");
         gather
@@ -522,7 +522,7 @@ async fn settle(runner: &Live<'_>, profile: &Live<'_>, adapter: &Live<'_>) -> St
             .await?;
     }
     waited?;
-    let is_cancelled: bool = work.call("cancelled", ()).await?;
+    let is_cancelled: bool = work.says("cancelled", ()).await?;
     Ok(!is_cancelled && is_true(&work.call("result", ()).await?))
 }
 
@@ -930,7 +930,7 @@ async fn cancel(runner: &Live<'_>) -> Step<(bool, bool)> {
         return Ok((false, true));
     }
     if let Some(task) = runner.child("_restart_task").await?
-        && !task.call::<bool>("done", ()).await?
+        && !task.says("done", ()).await?
     {
         task.call::<Value>("cancel", ()).await?;
     }

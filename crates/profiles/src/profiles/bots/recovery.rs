@@ -75,7 +75,7 @@ async fn install(call: &Call) -> Result<Value, HermesError> {
 
 async fn settle(call: &Call) -> Result<Value, HermesError> {
     let future = Live::argument(call, "future");
-    let Truth(is_done) = future.call("done", ()).await?;
+    let is_done = future.says("done", ()).await?;
     if is_done {
         return Ok(Value::Null);
     }
@@ -128,7 +128,7 @@ async fn follow(call: &Call) -> Result<Value, HermesError> {
 
 async fn end(call: &Call) -> Result<Value, HermesError> {
     let work = Live::argument(call, "future");
-    let Truth(is_cancelled) = work.call("cancelled", ()).await?;
+    let is_cancelled = work.says("cancelled", ()).await?;
     if is_cancelled {
         return Ok(Value::Null);
     }

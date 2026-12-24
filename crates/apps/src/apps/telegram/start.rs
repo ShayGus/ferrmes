@@ -863,18 +863,4 @@ pub(super) const RULES: &[Rule] = &[
         "plugins.platforms.telegram.adapter:TelegramAdapter._fail_update_preparation",
         |call| async { Adapter::of(call).mark_update("failed").await }
     ),
-    flow!(
-        "plugins.platforms.telegram.adapter:TelegramAdapter.handle_message",
-        |call| async {
-            const BASE: &str = "gateway.platforms.base:BasePlatformAdapter.handle_message";
-            let (near, event) = (Live::argument(call, "self"), Live::argument(call, "event"));
-            near.call::<()>("_accept_update", ()).await?;
-            near.function::<()>(
-                &adapter_name("apply_root_dm_topic_transfer"),
-                (&near, &event),
-            )
-            .await?;
-            near.function::<()>(BASE, (&near, &event)).await
-        }
-    ),
 ];

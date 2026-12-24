@@ -10,7 +10,6 @@ use std::{
     time::Duration,
 };
 
-use ferrmes_base::python::json_dumps;
 use ferrmes_net::{
     client::{OnRedirect, Options, Redirect},
     error::Library,
@@ -683,7 +682,7 @@ impl AiohttpSocket {
         ))
     }
 
-    async fn work(self: Arc<Self>, name: &str, args: Args) -> Result {
+    async fn work(self: Arc<Self>, name: &str, args: Args, world: &World) -> Result {
         match name {
             "receive" => Ok(Val::Object(
                 self.receive(args.get(0, "timeout").and_then(seconds))
@@ -704,8 +703,7 @@ impl AiohttpSocket {
                     .or_else(|| given(&args, "data"))
                     .cloned()
                     .unwrap_or_default();
-                let text = json_dumps(&to_json(&data)?)
-                    .map_err(|error| raise("builtins:TypeError", &error.to_string()))?;
+                let text = to_json(&data, false, world).await?;
                 self.send(Frame::Text(text)).await
             }
             "ping" => self.send(Frame::Ping(payload(&args, "message"))).await,
@@ -781,7 +779,8 @@ impl Object for AiohttpSocket {
                 "exception" => Ok(lock(&self.problem).clone()),
                 name if self.has(name) => {
                     let name = name.to_owned();
-                    Ok(world.later(async move { self.work(&name, args).await }))
+                    let own = world.clone();
+                    Ok(world.later(async move { self.work(&name, args, &own).await }))
                 }
                 name => Err(no_field("aiohttp.client_ws:ClientWebSocketResponse", name)),
             }

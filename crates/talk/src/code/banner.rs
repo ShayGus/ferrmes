@@ -2021,7 +2021,7 @@ fn compute_toolset_availability(mut locals: Locals) -> BoxFuture<'static, Result
                 let mut all_7 = Vec::new();
                 let mut each_8 = Each::of(world, &unavailable_toolsets).await?;
                 while let Some(thing_9) = each_8.next(world).await? {
-                    let item_2 = thing_9;
+                    let item_2_2 = thing_9;
                     if !(contains(
                         world,
                         &enabled_ts,
@@ -2030,13 +2030,13 @@ fn compute_toolset_availability(mut locals: Locals) -> BoxFuture<'static, Result
                             "builtins:str",
                             Args::new([world
                                 .call(
-                                    &item_2,
+                                    &item_2_2,
                                     "get",
                                     Args::new([
                                         text("id"),
                                         world
                                             .call(
-                                                &item_2,
+                                                &item_2_2,
                                                 "get",
                                                 Args::new([text("name"), text("")]),
                                             )
@@ -2051,7 +2051,7 @@ fn compute_toolset_availability(mut locals: Locals) -> BoxFuture<'static, Result
                     {
                         continue;
                     }
-                    all_7.push(item_2.clone());
+                    all_7.push(item_2_2.clone());
                 }
                 all_7
             });

@@ -550,7 +550,7 @@ mod tests {
         let short = sound(&[30000, -30000]);
         let long = sound(&[1, 2, 10000, -10000]);
         assert_eq!(mix(&[short, long]), sound(&[1, 2, 32767, -32768]));
-        assert!(mix(&[]).is_empty());
+        assert_eq!(mix(&[]), [] as [u8; 0]);
     }
 
     #[test]
@@ -566,6 +566,6 @@ mod tests {
             from_speech(&sound(&[10, 21, -5])),
             sound(&[10, 10, 15, 15, 21, 21, 8, 8, -5, -5, -5, -5])
         );
-        assert!(from_speech(&[1]).is_empty());
+        assert_eq!(from_speech(&[1]), [] as [u8; 0]);
     }
 }

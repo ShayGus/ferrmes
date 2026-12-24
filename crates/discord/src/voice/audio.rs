@@ -52,7 +52,7 @@ pub fn ambient(seconds: f64) -> Vec<u8> {
         .map(|at| {
             let time = at as f64 / f64::from(SAMPLE_RATE);
             let tones = 0.55 * (TAU * low * time).sin() + 0.45 * (TAU * high * time).sin();
-            let loudness = 0.6 + 0.4 * (0.5 * (1.0 + (TAU * slow * time).sin()));
+            let loudness = 0.6 + 0.4 * f64::midpoint(1.0, (TAU * slow * time).sin());
             let near = &noise[at.saturating_sub(32)..count.min(at + 32)];
             tones * loudness + 0.08 * (near.iter().sum::<f64>() / 64.0)
         })

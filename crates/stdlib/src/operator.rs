@@ -328,12 +328,18 @@ fn zero() -> Error {
 fn known(operator: Operator, a: &Val, b: &Val) -> Result<Option<Val>> {
     let sign = operator.2;
     // The keys of a dictionary are a list here, and Python can take them for a set.
-    if matches!((a, b), (Val::List(_), Val::Set(_) | Val::List(_)) | (Val::Set(_), Val::List(_)))
-        && matches!(sign, "&" | "|" | "-" | "^")
+    if matches!(
+        (a, b),
+        (Val::List(_), Val::Set(_) | Val::List(_)) | (Val::Set(_), Val::List(_))
+    ) && matches!(sign, "&" | "|" | "-" | "^")
     {
         let as_set = |value: &Val| match value {
             Val::List(list) => {
-                let keys = list.items().iter().map(|key| (Key(key.clone()), Val::None)).collect();
+                let keys = list
+                    .items()
+                    .iter()
+                    .map(|key| (Key(key.clone()), Val::None))
+                    .collect();
                 Val::Set(Arc::new(ferrmes_objects::Set::new(keys, false)))
             }
             other => other.clone(),

@@ -12,7 +12,7 @@ use crate::{
     Args, Dict, Error, Object, Result, Table, Val, World,
     enumeration::{Members, not_valid},
     function::{Bound, Function},
-    hermes::{self, ClassText, FieldText, Kind, NameText, RecordText},
+    hermes::{ClassText, FieldText, Kind, NameText, RecordText},
     mixins,
     steps::Items,
     table::of_name,
@@ -34,15 +34,15 @@ pub(crate) struct Class {
 }
 
 impl Class {
-    pub(crate) fn read(name: &str) -> Option<Arc<Self>> {
-        Some(Arc::new(Self {
+    pub(crate) fn read(name: &str, text: ClassText) -> Arc<Self> {
+        Arc::new(Self {
             name: name.to_owned(),
-            text: hermes::class(name)?,
+            text,
             line: OnceLock::new(),
             values: Mutex::default(),
             members: OnceLock::new(),
             is_outside: false,
-        }))
+        })
     }
 
     /// A class of the Python program with the agent. Rust knows only its fields.
@@ -51,8 +51,12 @@ impl Class {
         kind: RecordKind,
         is_frozen: bool,
         fields: Vec<String>,
+        bases: Vec<String>,
     ) -> Self {
-        let mut text = ClassText::default();
+        let mut text = ClassText {
+            bases,
+            ..ClassText::default()
+        };
         match kind {
             RecordKind::Data => {
                 text.record = Some(RecordText {
@@ -591,12 +595,28 @@ impl Object for ClassObject {
                         class.text.tuple.iter().map(|name| name.as_str().into()),
                     )),
                     "__base__" => class.bases().first().map(|base| world.class_value(base)),
-                    "__new__" => world.name("builtins:object.__new__").ok(),
+                    "__mro__" => {
+                        let object = "builtins:object";
+                        let mut all = world.all_bases(&class.name);
+                        all.retain(|base| base != object);
+                        let own = Val::object(Self(Arc::clone(class)));
+                        let bases = all.iter().map(String::as_str).chain([object]);
+                        let bases = bases.map(|base| world.class_value(base));
+                        Some(Val::tuple([own].into_iter().chain(bases)))
+                    }
                     // The methods of a class of a library or of `object`.
-                    _ => class
-                        .bases()
-                        .iter()
-                        .find_map(|base| world.name(&format!("{base}.{name}")).ok()),
+                    _ => {
+                        let names = class.bases().iter().map(|base| format!("{base}.{name}"));
+                        // Each class has the names of `object`, also when it has no other base.
+                        let common = Some(format!("builtins:object.{name}"));
+                        let common = common.filter(|name| world.is_native(name));
+                        let names: Vec<_> = names.chain(common).collect();
+                        let field = names.iter().find_map(|name| world.field_of_class(name));
+                        match field {
+                            Some(read) => Some(read(&Val::object(Self(Arc::clone(class))), world)?),
+                            None => names.iter().find_map(|name| world.name(name).ok()),
+                        }
+                    }
                 },
             })
         })

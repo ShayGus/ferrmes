@@ -421,8 +421,7 @@ async fn for_new(near: &Live<'_>) -> Step<Option<PathBuf>> {
     let entry = match setting(near, "create_dir").await? {
         Value::String(entry) => entry,
         path => serde_json::from_value::<HermesPath>(path)
-            .map(|path| path.path.to_string_lossy().into_owned())
-            .unwrap_or_default(),
+            .map_or_default(|path| path.path.to_string_lossy().into_owned()),
     };
     if strip(&entry).is_empty() {
         return Ok(None);

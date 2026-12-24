@@ -648,7 +648,8 @@ async fn write(value: &Val, args: &Args, world: &World) -> Result<String> {
     Ok(done)
 }
 
-async fn dumps(args: Args, world: &World) -> Result<String> {
+/// `json.dumps`.
+pub async fn dumps(args: Args, world: &World) -> Result<String> {
     let value = args.given(0, "obj").cloned().unwrap_or_default();
     write(&value, &args, world).await
 }

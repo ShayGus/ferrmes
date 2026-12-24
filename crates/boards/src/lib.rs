@@ -8,5 +8,7 @@ mod setup;
 
 use ferrmes_objects::Names;
 
-/// The functions of all folders, for `World::new`.
-pub static NAMES: [&[Names]; 4] = [boards::NAMES, old_core::NAMES, python::NAMES, setup::NAMES];
+/// The functions of the boards and of the move of the settings.
+pub static NAMES: [&[Names]; 3] = [boards::NAMES, old_core::NAMES, python::NAMES];
+/// The functions of chat apps for their setup in the terminal.
+pub static SETUP: &[Names] = setup::NAMES;

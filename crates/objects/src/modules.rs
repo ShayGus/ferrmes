@@ -6,8 +6,8 @@ use futures_util::future::BoxFuture;
 use serde_json::{Map, Value};
 
 use crate::{
-    Args, Error, Key, Names, Native, Object, Result, Table, Val, World, hermes, value::lock,
-    types, world::Form,
+    Args, Error, Key, Names, Native, Object, Result, Table, Val, World, types, value::lock,
+    world::Form,
 };
 
 /// A module of Hermes. The store makes a name of it when somebody needs it.
@@ -146,7 +146,7 @@ impl Library {
             let rest = known.strip_prefix(part.as_str());
             rest.is_some_and(|rest| rest.starts_with(['.', ':']))
         };
-        if hermes::has_module(&part) || world.natives().any(|known| is_of_part(&known)) {
+        if world.has_module(&part) || world.natives().any(|known| is_of_part(&known)) {
             return world.name(&part).map(Some);
         }
         match world.python() {
@@ -218,7 +218,7 @@ impl Object for Modules {
         Box::pin(async move {
             let module = async {
                 let module = args.text(0, "key")?;
-                if hermes::has_module(module) {
+                if world.has_module(module) {
                     return world.name(module);
                 }
                 let Some(outside) = world.python() else {

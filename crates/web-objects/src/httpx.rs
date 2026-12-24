@@ -129,7 +129,7 @@ pub(crate) const NAMES: Names = &[
         "httpx:Response",
         Native::Class {
             bases: &[],
-            make: |args, _| Box::pin(async move { Response::make(&args) }),
+            make: |args, world| Box::pin(async move { Response::make(&args, world).await }),
         },
     ),
     ("httpx:get", once!(GET)),
@@ -358,7 +358,8 @@ impl Client {
             request = request.query(as_pairs(&all));
         }
         if let Some(value) = args.named("json") {
-            request = request.json(&to_json(value)?);
+            let text = to_json(value, true, world).await?;
+            request = request.typed("application/json", Body::Bytes(text.into()));
         } else if let Some(files) = args.named("files") {
             request = request.multipart(form_of(args.named("data"), files, world).await?);
         } else if let Some(data) = args.named("content").or_else(|| args.named("data")) {
@@ -886,7 +887,7 @@ impl Response {
     }
 
     /// `httpx.Response(200, json={...})`
-    fn make(args: &Args) -> Result {
+    async fn make(args: &Args, world: &World) -> Result {
         let status = args
             .need(0, "status_code")?
             .int()
@@ -904,7 +905,7 @@ impl Response {
         };
         let body = if let Some(value) = args.named("json") {
             typed("application/json");
-            to_json(value)?.to_string().into_bytes()
+            to_json(value, true, world).await?.into_bytes()
         } else if let Some(text) = args.named("text") {
             typed("text/plain; charset=utf-8");
             text_of(text).into_bytes()

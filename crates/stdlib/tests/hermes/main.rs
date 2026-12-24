@@ -58,6 +58,7 @@ fn names() -> impl Iterator<Item = Names> {
     ferrmes_shared::names()
         .chain(ferrmes_background::NAMES.iter().copied().flatten().copied())
         .chain(ferrmes_boards::NAMES.iter().copied().flatten().copied())
+        .chain(ferrmes_boards::SETUP.iter().copied())
         .chain(ferrmes_agent::NAMES.iter().copied())
         .chain(ferrmes_storage::names())
         .chain(ferrmes_talk::NAMES.iter().copied())

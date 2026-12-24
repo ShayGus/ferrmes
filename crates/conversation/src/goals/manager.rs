@@ -402,8 +402,8 @@ fn refused(text: &str) -> HermesError {
 }
 
 /// The whole goal as a dictionary, to see later whether someone else changed it.
-pub fn judged_dict<'b>(goal: &'b Live<'_>) -> impl Future<Output = Step<Value>> + 'b {
-    async { fields(goal).await.map(as_dict) }
+pub async fn judged_dict<'b>(goal: &'b Live<'_>) -> Step<Value> {
+    fields(goal).await.map(as_dict)
 }
 
 async fn refresh(me: &Live<'_>) -> Step<()> {
