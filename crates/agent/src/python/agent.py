@@ -13,8 +13,10 @@ ferrmes is the process that others know, and it has the exit code. When it dies,
 import asyncio
 import contextlib
 import functools
+import importlib.machinery
 import inspect
 import os
+import pathlib
 import sys
 import threading
 import types
@@ -61,6 +63,27 @@ class GatewayOs(types.ModuleType):
         return getattr(os, name)
 
 
+class AdapterOfRust(types.ModuleType):
+    """The module of a chat app of Hermes. The app is in Rust, so everything in this module asks there, and the libraries
+    of the app stay out of this process. It is also the loader of the module."""
+
+    def __init__(self, line, name, real):
+        super().__init__(name)
+        self._ferrmes = line, real
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        line, real = self._ferrmes
+        return line.object(f"{real}:{name}")
+
+    def create_module(self, _):
+        return self
+
+    def exec_module(self, _):
+        pass
+
+
 class Changes:
     """Changes the modules of Hermes at their import. It is a finder of `sys.meta_path`."""
 
@@ -82,12 +105,20 @@ class Changes:
 
     def find_spec(self, name, path=None, target=None):
         if name not in self.modules:
-            return None
+            return self.adapter(name, path) if name.endswith((".adapter", ".register")) and path else None
         finders = (finder for finder in sys.meta_path if finder is not self)
         spec = next(filter(None, (finder.find_spec(name, path, target) for finder in finders)), None)
         if spec is not None:
             spec.loader.exec_module = partial(self._run, spec.loader.exec_module)
         return spec
+
+    def adapter(self, name, path):
+        """The adapter of a chat app, when the app comes with Hermes. The name of its package can be another one."""
+        app = pathlib.Path(next(iter(path)))
+        if app.parent != pathlib.Path(sys.modules["gateway"].__file__).parents[1] / "plugins/platforms":
+            return None
+        real = f"plugins.platforms.{app.name}.{name.rpartition('.')[2]}"
+        return importlib.machinery.ModuleSpec(name, AdapterOfRust(self.line, name, real))
 
     def _run(self, exec_module, module):
         exec_module(module)
