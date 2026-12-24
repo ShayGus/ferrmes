@@ -63,9 +63,9 @@ if "FALSE_SLACK" in os.environ:
 if "FALSE_DISCORD" in os.environ:
     CHANGES |= {"discord.http": discord_requests, "discord.gateway": discord_events}
 if "FALSE_LINE" in os.environ:
-    CHANGES["hermes_plugins.platforms__line.adapter"] = line
+    CHANGES |= dict.fromkeys(("hermes_plugins.platforms__line.adapter", "plugins.platforms.line.adapter"), line)
 if "FALSE_TWILIO" in os.environ:
-    CHANGES["hermes_plugins.platforms__sms.adapter"] = twilio
+    CHANGES |= dict.fromkeys(("hermes_plugins.platforms__sms.adapter", "plugins.platforms.sms.adapter"), twilio)
 
 
 class Finder:
