@@ -11,6 +11,7 @@ two things in each module of Hermes right after its import:
 The two processes are one gateway. When ferrmes dies, this program dies too. When this program ends, ferrmes ends with
 the same exit code.
 """
+import contextlib
 import hashlib
 import json
 import logging
@@ -150,8 +151,9 @@ def main(pipe, lines, *, pid, parent, table, sums, start, channels):
             pipe.sendall(line)
 
     def receive():
-        for line in lines:
-            rules.receive(json.loads(line))
+        with contextlib.suppress(ConnectionError):  # the end of a program that did not read everything
+            for line in lines:
+                rules.receive(json.loads(line))
         os._exit(1)  # ferrmes is dead, and a gateway that dies has no time for more
 
     rules = ferrmes_rules.RULES = ferrmes_rules.Rules(table, send, channels)
