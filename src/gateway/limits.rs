@@ -33,7 +33,7 @@ pub(super) struct Limit {
 }
 
 impl Limit {
-    /// Reads an error. `words` is all that the server says, see [`words_of`].
+    /// Reads an error. `words` is all that the server says, see [`Words`].
     pub(super) fn read(status: StatusCode, head: &HeaderMap, body: &Value, words: &str) -> Self {
         const FIELDS: [&str; 4] = ["retry_after", "reset_at", "resets_at", "resets_in_seconds"];
         let is_limit = status == StatusCode::TOO_MANY_REQUESTS;
@@ -91,7 +91,11 @@ fn end(
     if let Some(end) = end {
         return end;
     }
-    let message = [&error["message"], &error["error_description"]];
+    let message = [
+        &error["message"],
+        &error["error_description"],
+        &error["error"],
+    ];
     let message = message.into_iter().filter_map(Value::as_str);
     let message = message.map(str::trim).find(|text| !text.is_empty());
     let start = words.char_indices().nth(LONGEST_ERROR);
@@ -118,16 +122,27 @@ pub(super) fn details(error: &Value) -> &Value {
     inner.unwrap_or(error)
 }
 
-/// All that a server says in the body of an error, as Hermes sees it: the body in the form of Python, and the message.
-/// `body` is `text` as JSON, or null.
-pub(super) fn words_of(body: &Value, text: &str) -> String {
-    if body.is_null() {
-        return text.to_owned();
+/// What a server says in an error, as Hermes sees it.
+pub(super) struct Words {
+    /// The text of the error.
+    pub(super) error: String,
+    /// The same with the message, which can be missing there or have other letters.
+    pub(super) all: String,
+}
+
+impl Words {
+    pub(super) fn new(error: String, message: Option<&str>) -> Self {
+        let all = message.map_or_else(|| error.clone(), |message| format!("{error} {message}"));
+        Self { error, all }
     }
-    let message = &details(body.get("error").unwrap_or(body))["message"];
-    match message.as_str() {
-        Some(message) => format!("{} {message}", as_python(body)),
-        None => as_python(body),
+
+    /// Reads the body of an error, which is `text`, and as JSON `body` or null.
+    pub(super) fn of_body(body: &Value, text: &str) -> Self {
+        if body.is_null() {
+            return Self::new(text.to_owned(), None);
+        }
+        let error = body.get("error").unwrap_or(body);
+        Self::new(as_python(body), details(error)["message"].as_str())
     }
 }
 
@@ -502,7 +517,8 @@ mod tests {
             (name, HeaderValue::from_str(value).unwrap())
         });
         let json = read_json(body);
-        Limit::read(status, &head.collect(), &json, &words_of(&json, body))
+        let words = Words::of_body(&json, body);
+        Limit::read(status, &head.collect(), &json, &words.all)
     }
 
     fn pause(head: &[(&str, &str)], body: &Value) -> Option<Duration> {
@@ -556,9 +572,9 @@ mod tests {
                 (Some(hermes), Some(ours)) => f64::abs(hermes - ours) < most,
                 _ => false,
             });
-            let words = words_of(&read_json(&body), &body);
-            let reason = Reason::new(status, "", &words).name();
-            let largest = largest_request(&words);
+            let words = Words::of_body(&read_json(&body), &body);
+            let reason = Reason::new(status, "", &words.all).name();
+            let largest = largest_request(&words.error);
             let is_same_kind =
                 hermes["reason"] == reason && hermes["largest_request"] == json!(largest);
             if is_same.collect::<Vec<_>>() != [true; 3] || !is_same_kind {

@@ -870,5 +870,117 @@
     "pause": null,
     "ends_in": null,
     "usage_ends_in": null
+  },
+  {
+    "name": "a range as seconds",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "an exponent as seconds",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "a pause and the limit for requests",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": 30.0,
+    "ends_in": 30.0,
+    "usage_ends_in": 30.0
+  },
+  {
+    "name": "a blocked account and a pause",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": 30.0,
+    "ends_in": 30.0,
+    "usage_ends_in": 30.0
+  },
+  {
+    "name": "a clock that was an hour ago",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 82791.7,
+    "usage_ends_in": 82791.7
+  },
+  {
+    "name": "an error that is a text in an error",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": 30.0
+  },
+  {
+    "name": "the size: request too large, with the size of the answer",
+    "reason": "payload_too_large",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: Request body too large (25MB > 20MB). Reduce images or tokens.",
+    "reason": "payload_too_large",
+    "largest_request": 20971520,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: Request too large (TPM): Limit 6000, Requested 7934",
+    "reason": "context_overflow",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: Request body too large. Max size: 8k tokens.",
+    "reason": "context_overflow",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: Request too large. Max body size is 20MB (about 1,000,000 tokens).",
+    "reason": "payload_too_large",
+    "largest_request": 20971520,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: 413 Request Entity Too Large. Tip: large images use ~1600 tokens; reduce image size.",
+    "reason": "payload_too_large",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: 413 Request Entity Too Large. Please reduce the size and try again in a few minutes.",
+    "reason": "payload_too_large",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: Payload size exceeds the token limit of 8192",
+    "reason": "context_overflow",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
   }
 ]

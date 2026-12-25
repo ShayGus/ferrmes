@@ -530,6 +530,10 @@ impl Turn {
                     provider, model, ..
                 } = route;
                 match error.reason() {
+                    Reason::PayloadTooLarge if self.is_over_limit(&error) => tracing::error!(
+                        target: "agent.conversation_loop",
+                        "413 payload too large: current user turn exceeds declared limit ({error})."
+                    ),
                     Reason::PayloadTooLarge => tracing::error!(
                         target: "agent.conversation_loop",
                         "413 payload too large. Cannot compress further."
@@ -852,12 +856,23 @@ impl Turn {
         if problem.reason() != Reason::PayloadTooLarge {
             return false;
         }
+        let (question, chat) = self.sizes();
+        2 * question >= chat || self.is_over_limit(problem)
+    }
+
+    /// Whether the last question alone is larger than the server says that a request can be.
+    fn is_over_limit(&self, problem: &LlmError) -> bool {
+        let largest = problem.largest_request();
+        largest.is_some_and(|largest| self.sizes().0 >= largest)
+    }
+
+    /// The bytes of the last question and of the whole chat.
+    fn sizes(&self) -> (usize, usize) {
         let size = |messages: &[Message]| serde_json::to_vec(messages).map_or(0, |json| json.len());
         let chat = self.messages();
         let question = chat.iter().rfind(|message| message.role == Role::User);
         let question = question.map_or(0, |question| size(slice::from_ref(question)));
-        let largest = problem.largest_request();
-        2 * question >= size(&chat) || largest.is_some_and(|largest| question >= largest)
+        (question, size(&chat))
     }
 }
 

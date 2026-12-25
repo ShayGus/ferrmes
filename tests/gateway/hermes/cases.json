@@ -452,7 +452,8 @@
     {"name": "the stream has an error that is only a text", "agent": {"auto_recovery_cycles": 0, "api_max_retries": 1}, "replies": [{"body": "data: {\"error\": \"It does not work.\"}\n\n"}]},
     {"name": "an error that is a text, and another text beside it", "agent": {"auto_recovery_cycles": 0, "api_max_retries": 1}, "replies": [{"status": 500, "type": "application/json", "body": "{\"error\": \"Server error\", \"message\": \"It does not work.\"}"}]},
     {"name": "an error in an error", "agent": {"auto_recovery_cycles": 0, "api_max_retries": 1}, "replies": [{"status": 500, "type": "application/json", "body": "{\"error\": {\"error\": {\"message\": \"It does not work.\"}}}"}]},
-    {"name": "an error in an error, and a text beside it", "agent": {"auto_recovery_cycles": 0, "api_max_retries": 1}, "replies": [{"status": 500, "type": "application/json", "body": "{\"error\": {\"error\": {\"type\": \"server_error\"}, \"message\": \"It does not work.\"}}"}]}
+    {"name": "an error in an error, and a text beside it", "agent": {"auto_recovery_cycles": 0, "api_max_retries": 1}, "replies": [{"status": 500, "type": "application/json", "body": "{\"error\": {\"error\": {\"type\": \"server_error\"}, \"message\": \"It does not work.\"}}"}]},
+    {"name": "only the inner error names the largest request", "agent": {"auto_recovery_cycles": 1}, "questions": [[{"text": "a long message ", "times": 13000}], [{"text": "a long message ", "times": 4700}], ["Again?"]], "replies": [{"body": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Four.\"}}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}]}\n\ndata: [DONE]\n\n"}, {"body": "data: {\"error\": {\"message\": \"Request too large\", \"error\": {\"code\": 413, \"message\": \"Limit 65536 bytes\"}}}\n\n"}, {"body": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Six.\"}}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}]}\n\ndata: [DONE]\n\n"}]}
   ],
   "records": [
     "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
@@ -657,6 +658,20 @@
     {"name": "seconds beside an error in an error", "body": "{\"error\": {\"error\": {\"message\": \"Too many requests\"}, \"resets_in_seconds\": 300}}"},
     {"name": "a pause of 35 years", "headers": {"Retry-After": "1100000000"}, "body": "{\"error\": {\"message\": \"Too many requests\"}}"},
     {"name": "the size: maximum context length, with a letter as a number", "status": 413, "body": "{\"error\": {\"message\": \"maximum\\u0020context length\"}}"},
-    {"name": "the size: Limit 65536 bytes, with a letter as a number", "status": 413, "body": "{\"error\": {\"message\": \"Limit 65536\\u0020bytes\"}}"}
+    {"name": "the size: Limit 65536 bytes, with a letter as a number", "status": 413, "body": "{\"error\": {\"message\": \"Limit 65536\\u0020bytes\"}}"},
+    {"name": "a range as seconds", "body": "{\"error\": {\"message\": \"Too many requests\", \"resets_in_seconds\": \"19-20\"}}"},
+    {"name": "an exponent as seconds", "body": "{\"error\": {\"message\": \"Too many requests\", \"resets_in_seconds\": \"1e999\"}}"},
+    {"name": "a pause and the limit for requests", "headers": {"Retry-After": "30", "x-ratelimit-reset-requests": "6m0s"}, "body": "{\"error\": {\"message\": \"Too many requests\"}}"},
+    {"name": "a blocked account and a pause", "headers": {"Retry-After": "30", "anthropic-ratelimit-unified-status": "blocked", "anthropic-ratelimit-unified-5h-reset": "ISO+600"}, "body": "{\"error\": {\"message\": \"Too many requests\"}}"},
+    {"name": "a clock that was an hour ago", "body": "{\"error\": {\"message\": \"Too many requests, the limit resets at CLOCK-3600 UTC\"}}"},
+    {"name": "an error that is a text in an error", "body": "{\"error\": {\"error\": \"Too many requests, try again in 5 minutes\", \"details\": \"Retry after 30 seconds\"}}"},
+    {"name": "the size: request too large, with the size of the answer", "status": 413, "body": "{\"error\": \"request too large\", \"max_tokens\": 4096}"},
+    {"name": "the size: Request body too large (25MB > 20MB). Reduce images or tokens.", "status": 413, "body": "{\"error\": {\"message\": \"Request body too large (25MB > 20MB). Reduce images or tokens.\"}}"},
+    {"name": "the size: Request too large (TPM): Limit 6000, Requested 7934", "status": 413, "body": "{\"error\": {\"message\": \"Request too large (TPM): Limit 6000, Requested 7934\"}}"},
+    {"name": "the size: Request body too large. Max size: 8k tokens.", "status": 413, "body": "{\"error\": {\"message\": \"Request body too large. Max size: 8k tokens.\"}}"},
+    {"name": "the size: Request too large. Max body size is 20MB (about 1,000,000 tokens).", "status": 413, "body": "{\"error\": {\"message\": \"Request too large. Max body size is 20MB (about 1,000,000 tokens).\"}}"},
+    {"name": "the size: 413 Request Entity Too Large. Tip: large images use ~1600 tokens; reduce image size.", "status": 413, "body": "{\"error\": {\"message\": \"413 Request Entity Too Large. Tip: large images use ~1600 tokens; reduce image size.\"}}"},
+    {"name": "the size: 413 Request Entity Too Large. Please reduce the size and try again in a few minutes.", "status": 413, "body": "{\"error\": {\"message\": \"413 Request Entity Too Large. Please reduce the size and try again in a few minutes.\"}}"},
+    {"name": "the size: Payload size exceeds the token limit of 8192", "status": 413, "body": "{\"error\": {\"message\": \"Payload size exceeds the token limit of 8192\"}}"}
   ]
 }

@@ -324,19 +324,30 @@ async fn a_problem_that_can_pass_is_tried_again() {
 /// `outages.json` has the texts of Hermes about the end of a limit.
 #[tokio::test]
 async fn a_client_gets_the_end_of_a_limit_in_seconds_since_1970() {
-    let error = r#"{"error": {"message": "Too many requests", "resets_at": 4102444800}}"#;
-    let limited = || Reply::Raw(StatusCode::TOO_MANY_REQUESTS, error.to_owned(), End::Closed);
-    let refused = Reply::Raw(StatusCode::UNAUTHORIZED, error.to_owned(), End::Closed);
-    let model = Model::start([limited(), limited(), limited(), refused]).await;
-    let gateway = Gateway::start(&model).await;
-    let mut client = gateway.connect().await;
-    let chat = client.new_chat().await;
-    let receipt = client.ask(&chat, "Hello?").await;
-    assert_eq!(receipt["result"]["failure_reason"], "rate_limit");
-    assert_eq!(receipt["result"]["failure_resets_at"], 4_102_444_800.0);
-    let receipt = client.ask(&chat, "Again?").await;
-    assert_eq!(receipt["result"]["failure_reason"], "auth");
-    assert_eq!(receipt["result"]["failure_resets_at"], Value::Null);
+    const END: f64 = 4_102_444_800.0;
+    // Hermes looks at what stands beside the error only up to 64 KiB.
+    let long = "x".repeat(64 * 1024);
+    let limited = StatusCode::TOO_MANY_REQUESTS;
+    let inside = json!({"error": {"message": "No", "more": long, "resets_at": END}});
+    let beside = json!({"error": {"message": "No", "more": long}, "resets_at": END});
+    let short = json!({"error": {"message": "No"}, "resets_at": END});
+    let turns = [
+        (limited, inside, "rate_limit", json!(END)),
+        (limited, beside, "rate_limit", Value::Null),
+        (limited, short.clone(), "rate_limit", json!(END)),
+        (StatusCode::UNAUTHORIZED, short, "auth", Value::Null),
+    ];
+    let turns = turns.map(async |(status, error, reason, end)| {
+        let reply = || Reply::Raw(status, error.to_string(), End::Closed);
+        let model = Model::start([reply(), reply(), reply()]).await;
+        let gateway = Gateway::start(&model).await;
+        let mut client = gateway.connect().await;
+        let chat = client.new_chat().await;
+        let result = client.ask(&chat, "Hello?").await["result"].take();
+        assert_eq!(result["failure_reason"], reason);
+        assert_eq!(result["failure_resets_at"], end);
+    });
+    futures_util::future::join_all(turns).await;
 }
 
 /// Hermes `test_streaming_capture_folds_uppercase_finish_reason` and

@@ -10217,5 +10217,157 @@
         "status.update: ❌ API failed after 1 retries — HTTP 500: It does not work."
       ]
     ]
+  },
+  {
+    "name": "only the inner error names the largest request",
+    "turns": [
+      {
+        "outcome": "completed",
+        "final_response": "Four.",
+        "error": null,
+        "failure_reason": null,
+        "failure_retryable": null,
+        "partial": false,
+        "api_calls": 1,
+        "turn_exit_reason": "text_response(finish_reason=stop)",
+        "limit_ends_in": null,
+        "shown": "Four.",
+        "messages": [
+          [
+            "assistant",
+            "Four."
+          ]
+        ]
+      },
+      {
+        "outcome": "failed",
+        "final_response": "This conversation (including attachments) has grown too large to send to small, and Hermes couldn't shrink it enough automatically. Start a new session with /new (your history is kept), or try /compress once more.",
+        "error": "This conversation (including attachments) has grown too large to send to small, and Hermes couldn't shrink it enough automatically. Start a new session with /new (your history is kept), or try /compress once more.",
+        "failure_reason": "context_overflow",
+        "failure_retryable": false,
+        "partial": true,
+        "api_calls": 1,
+        "turn_exit_reason": null,
+        "limit_ends_in": null,
+        "shown": "This conversation (including attachments) has grown too large to send to small, and Hermes couldn't shrink it enough automatically. Start a new session with /new (your history is kept), or try /compress once more.\n\n🔄 Session auto-reset — the conversation exceeded the maximum context size and could not be compressed further. Your next message will start a fresh session.",
+        "messages": []
+      },
+      {
+        "outcome": "completed",
+        "final_response": "Six.",
+        "error": null,
+        "failure_reason": null,
+        "failure_retryable": null,
+        "partial": false,
+        "api_calls": 1,
+        "turn_exit_reason": "text_response(finish_reason=stop)",
+        "limit_ends_in": null,
+        "shown": "Six.",
+        "messages": [
+          [
+            "assistant",
+            "Six."
+          ]
+        ]
+      }
+    ],
+    "trace": [
+      [
+        0.0,
+        "thinking.delta: FACE"
+      ],
+      [
+        0.0,
+        "request"
+      ],
+      [
+        0.0,
+        "thinking.delta: "
+      ],
+      [
+        0.0,
+        "message.delta: Four."
+      ],
+      [
+        0.0,
+        "thinking.delta: "
+      ],
+      [
+        0.2,
+        "question"
+      ],
+      [
+        0.2,
+        "thinking.delta: FACE"
+      ],
+      [
+        0.0,
+        "request"
+      ],
+      [
+        0.0,
+        "thinking.delta: "
+      ],
+      [
+        0.0,
+        "status.update: 🗜️ Compacting context — summarizing earlier conversation so I can continue..."
+      ],
+      [
+        0.0,
+        "status.update: ⚠️  Request payload too large — compression attempt 1/3..."
+      ],
+      [
+        0.1,
+        "question"
+      ],
+      [
+        0.2,
+        "thinking.delta: FACE"
+      ],
+      [
+        0.0,
+        "request"
+      ],
+      [
+        0.0,
+        "thinking.delta: "
+      ],
+      [
+        0.0,
+        "message.delta: Six."
+      ],
+      [
+        0.0,
+        "thinking.delta: "
+      ]
+    ],
+    "chats": [
+      [
+        [
+          "user",
+          "a long message a lon and so on, 194999 characters"
+        ]
+      ],
+      [
+        [
+          "user",
+          "a long message a lon and so on, 194999 characters"
+        ],
+        [
+          "assistant",
+          "Four."
+        ],
+        [
+          "user",
+          "a long message a lon and so on, 70499 characters"
+        ]
+      ],
+      [
+        [
+          "user",
+          "Again?"
+        ]
+      ]
+    ]
   }
 ]

@@ -14,7 +14,7 @@ use tokio::time::{Instant, timeout_at};
 
 use super::{
     config::Route,
-    limits::{self, Limit},
+    limits::{self, Limit, Words},
     network::Network,
     repetition::Watch,
     text::{self, read_json},
@@ -28,7 +28,8 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 const SILENCE: Duration = Duration::from_mins(3);
 /// A model on this computer can need more time to read a long chat, as in Hermes.
 const SILENCE_ON_THIS_COMPUTER: Duration = Duration::from_mins(15);
-const LONGEST_ERROR_BODY: usize = 64 * 1024;
+/// In a longer error, Hermes does not look at what stands beside the error.
+const LONGEST_BODY_OF_A_LIMIT: usize = 64 * 1024;
 const LONGEST_ERROR_TEXT: usize = 300;
 /// The library of Hermes says this about an error in a stream that has no text.
 const UNKNOWN_PROBLEM: &str = "An error occurred during streaming";
@@ -740,13 +741,11 @@ async fn refusal(route: &Route, response: Response) -> LlmError {
     // The status is the important part. A body that breaks off gives a shorter message.
     while let Some(Ok(part)) = parts.next().await {
         body.extend_from_slice(&part);
-        if body.len() >= LONGEST_ERROR_BODY {
-            break;
-        }
     }
+    let is_long = body.len() > LONGEST_BODY_OF_A_LIMIT;
     let body = String::from_utf8_lossy(&body);
     // The person sees a body that is not JSON as it is.
-    let json = read_json(&body);
+    let mut json = read_json(&body);
     let code = status.as_u16();
     let summary = if let Some(title) = title_of_page(&route.key.redact(&body)) {
         format!("HTTP {code} — {title}")
@@ -760,14 +759,17 @@ async fn refusal(route: &Route, response: Response) -> LlmError {
         });
         format!("HTTP {code}: {}", shorten(&route.key.redact(&message)))
     };
-    let words = limits::words_of(&json, &body);
+    let words = Words::of_body(&json, &body);
+    if is_long && let Some(error) = json.get("error") {
+        json = json!({"error": error});
+    }
     LlmError::Refused {
         status,
-        reason: Reason::new(status, &summary, &words),
+        reason: Reason::new(status, &summary, &words.all),
         summary,
-        limit: Limit::read(status, &head, &json, &words),
-        largest_request: limits::largest_request(&words),
-        rejects_usage: matches!(code, 400 | 422) && rejects_usage(&words),
+        limit: Limit::read(status, &head, &json, &words.all),
+        largest_request: limits::largest_request(&words.error),
+        rejects_usage: matches!(code, 400 | 422) && rejects_usage(&words.all),
     }
 }
 
@@ -806,18 +808,18 @@ fn reported(route: &Route, problem: &Value) -> LlmError {
     let Some(status) = status else {
         return LlmError::Reported(summary);
     };
-    let words = format!("{outer} {message}");
+    let words = Words::new(outer, Some(&message));
     LlmError::Refused {
         status,
-        reason: Reason::new(status, &summary, &words),
+        reason: Reason::new(status, &summary, &words.all),
         summary,
         limit: Limit::read(
             status,
             &HeaderMap::new(),
             &json!({"error": problem}),
-            &words,
+            &words.all,
         ),
-        largest_request: limits::largest_request(&words),
+        largest_request: limits::largest_request(&words.error),
         rejects_usage: false,
     }
 }
