@@ -4,6 +4,7 @@ mod charset;
 mod faults;
 mod json;
 mod names;
+mod packing;
 
 use std::{
     sync::{Arc, LazyLock, Mutex, PoisonError},
@@ -14,7 +15,10 @@ use fancy_regex::Regex;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use reqwest::{
     Client, ClientBuilder, Url,
-    header::{ACCEPT, ACCEPT_ENCODING, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue},
+    header::{
+        ACCEPT, ACCEPT_ENCODING, AUTHORIZATION, CONTENT_ENCODING, CONTENT_TYPE, HeaderMap,
+        HeaderValue,
+    },
     redirect::Policy,
 };
 use serde_json::Value;
@@ -146,11 +150,12 @@ impl WebClient {
         {
             body.extend(part);
         }
+        let encoding = response.headers().get(CONTENT_ENCODING);
         Ok(Answer {
             status: response.status().as_u16(),
             url: response.url().clone(),
             content_type,
-            body,
+            body: packing::unpack(body, encoding, response.url()).await?,
         })
     }
 }
