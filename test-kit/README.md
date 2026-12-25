@@ -246,6 +246,27 @@ The script also generates [the notices](../crates/channels/src/notices.json) tha
 
 After changing cases, review the differences before replacing the corresponding answers with the generated files.
 
+## Answers for the search for keys in Rust
+
+`redact_oracle.py` gives the same texts to the search for keys of Hermes that a test of `crates/redact` gives to Rust. The cases are in `crates/redact/tests/hermes/cases.json`, and the answers of Hermes in `answers.json` beside it. The Rust test needs no Python. Most texts come from the tests of Hermes, and all keys in them are made up. Each long word in the files has a `¦` after eight letters, so that no scanner takes one for a real key. The test and the script take it out again.
+
+Run it from the root of the repository after a change of the cases, with the environment from the [first section](#make-the-test-environment-one-time):
+
+```sh
+export HERMES_HOME=$(mktemp -d)
+FOLDER=crates/redact/tests/hermes
+test-kit/venv/bin/python test-kit/redact_oracle.py test-kit/hermes answers "$FOLDER"/cases.json > "$FOLDER"/answers.json.tmp &&
+  mv "$FOLDER"/answers.json.tmp "$FOLDER"/answers.json
+```
+
+An ignored test makes random texts with Proptest from the parts of keys, names and signs, and from changed texts of `cases.json`. It asks Hermes about each one. Run it after a change of the patterns:
+
+```sh
+PROPTEST_CASES=12000 cargo test --release --locked -p ferrmes-redact --test hermes -- --ignored
+```
+
+This takes about 20 seconds after the build. As for the [random steps](#random-steps), `PROPTEST_RNG_SEED` repeats a run, and Proptest prints the smallest text with a difference. Fix the Rust code, and add the text to `cases.json` with the answer of Hermes.
+
 ## All 72,747 original test functions
 
 `classify.py` sorted them from the source code. `results/tests.json.gz` has the answer for each test.

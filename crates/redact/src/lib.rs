@@ -1,0 +1,200 @@
+//! Hides keys and passwords in the log and in texts for people.
+//!
+//! The rules are the ones of Hermes Agent v1.0.8 (`agent/redact.py` and the files next to it). Their patterns and
+//! some texts are from there (MIT, see test-kit/HERMES-LICENSE).
+
+mod address;
+mod command_line;
+mod connection;
+mod fields;
+mod growing;
+mod headers;
+mod keys;
+mod mask;
+mod pattern;
+mod prefix;
+mod private_key;
+mod python;
+mod settings;
+mod shown;
+mod tokens;
+
+use std::sync::{Arc, LazyLock, Mutex, PoisonError, RwLock};
+
+pub use growing::Growing;
+pub use shown::Shown;
+
+use pattern::{Flags, Pattern, Result, anywhere};
+use prefix::Prefixes;
+
+/// In place of a text that the search cannot read. Hermes writes the same.
+const UNAVAILABLE: &str = "[redaction-unavailable]";
+/// The web server of Hermes. Its lines have an address without the host, but with its query.
+const WEB_SERVER: &str = "aiohttp.access";
+
+/// Finds keys in a text and hides them.
+#[derive(Debug)]
+pub struct Redactor {
+    /// The setting `security.redact_secrets`.
+    is_on: bool,
+    prefixes: RwLock<Arc<Prefixes>>,
+    /// Two plugins can add patterns at the same time.
+    adding: Mutex<()>,
+}
+
+/// How to search. The default is for a text that stays on this computer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Options {
+    /// Hides the keys also if the person turned the search off, and looks for more kinds of them.
+    pub always: bool,
+    /// Hides also the keys in the query of a web address. Such an address does not work any more.
+    pub in_addresses: bool,
+    /// The setting `security.redact_phone_numbers: false`.
+    pub keeps_phone_numbers: bool,
+}
+
+/// Hides the keys in a text that leaves this computer, for example in a message to a chat.
+#[derive(Clone, Copy, Debug)]
+pub struct Outgoing<'r> {
+    redactor: &'r Redactor,
+    keeps_phone_numbers: bool,
+}
+
+impl Redactor {
+    #[must_use]
+    pub fn new(is_on: bool) -> Self {
+        Self {
+            is_on,
+            prefixes: RwLock::new(Prefixes::known()),
+            adding: Mutex::default(),
+        }
+    }
+
+    /// Adds the patterns of a plugin, and gives the number of the new ones. `source` names the plugin in the log.
+    pub fn add_patterns(&self, source: &str, patterns: &[&str]) -> usize {
+        let _one_plugin = self.adding.lock();
+        // This writes to the log, and the log uses the patterns. So they cannot be locked meanwhile.
+        let mut prefixes = self.prefixes();
+        let count = prefix::add(&mut prefixes, source, patterns);
+        let mut current = self
+            .prefixes
+            .write()
+            .unwrap_or_else(PoisonError::into_inner);
+        *current = prefixes;
+        count
+    }
+
+    fn prefixes(&self) -> Arc<Prefixes> {
+        let prefixes = self.prefixes.read();
+        Arc::clone(&prefixes.unwrap_or_else(PoisonError::into_inner))
+    }
+
+    #[must_use]
+    pub fn redact(&self, text: &str, options: Options) -> String {
+        if text.is_empty() || !(self.is_on || options.always) {
+            return text.to_owned();
+        }
+        self.search(text.to_owned(), options)
+            .unwrap_or_else(|_| UNAVAILABLE.to_owned())
+    }
+
+    /// A line of the log without keys: `head`, and the message after it. `logger` is its name in Hermes.
+    #[must_use]
+    pub fn log_line(&self, logger: &str, head: &str, message: &str) -> String {
+        // A text from outside cannot make a line that looks like another event.
+        let ends_line = |sign: char| {
+            matches!(
+                sign,
+                '\0'..='\x1f' | '\x7f' | '\u{85}' | '\u{2028}' | '\u{2029}'
+            )
+        };
+        let message = self.redact(message, Options::default());
+        let line = [head, &message.replace(ends_line, " ")].concat();
+        // The name of a key can be in the head.
+        let line = self.redact(&line, Options::default());
+        if logger == WEB_SERVER || self.is_on && line.contains("://") {
+            address::redact_strictly(line).unwrap_or_else(|_| UNAVAILABLE.to_owned())
+        } else {
+            line
+        }
+    }
+
+    /// The form of a command or a question for the person who has to answer: without keys, and with a name for each
+    /// sign that has no picture. `always` is the one of [`Options`].
+    #[must_use]
+    pub fn redact_shown(&self, text: &str, shown: Shown, always: bool) -> String {
+        let options = Options {
+            always,
+            ..Options::default()
+        };
+        shown::show(&self.redact(text, options), shown).unwrap_or_else(|_| UNAVAILABLE.to_owned())
+    }
+
+    /// For a text that leaves this computer. The phone numbers are the setting `security.redact_phone_numbers`.
+    #[must_use]
+    pub fn outgoing(&self, keeps_phone_numbers: bool) -> Outgoing<'_> {
+        Outgoing {
+            redactor: self,
+            keeps_phone_numbers,
+        }
+    }
+
+    /// Each rule sees the text that the one before it wrote, so the order is a part of the result.
+    fn search(&self, mut text: String, options: Options) -> Result<String> {
+        text = private_key::redact(text)?;
+        text = self.prefixes().redact(text)?;
+        text = tokens::redact_dotted(text)?;
+        text = settings::redact_equals(text)?;
+        text = fields::redact(text)?;
+        text = settings::redact_yaml(text)?;
+        text = command_line::redact(text)?;
+        text = settings::redact_labelled(text)?;
+        if options.always {
+            text = address::redact_user_setting(text)?;
+        }
+        text = headers::redact_authorization(text)?;
+        text = headers::redact(text)?;
+        text = tokens::redact_telegram(text)?;
+        text = address::redact(text)?;
+        if options.always {
+            text = address::redact_network_path(text)?;
+        }
+        text = connection::redact(text)?;
+        text = tokens::redact_jwt(text)?;
+        text = tokens::redact_sign_in_link(text)?;
+        if options.in_addresses {
+            text = address::redact_strictly(text)?;
+        }
+        text = address::redact_form(text)?;
+        if !options.keeps_phone_numbers {
+            text = tokens::redact_phone_numbers(text)?;
+        }
+        Ok(text)
+    }
+}
+
+impl Outgoing<'_> {
+    /// Hides the keys, also if the person turned the search off.
+    #[must_use]
+    pub fn redact(&self, text: &str) -> String {
+        /// `Bearer …`, whatever comes after it. An English text about a bearer has no such long word.
+        static BEARER: LazyLock<Pattern> = LazyLock::new(|| {
+            anywhere(
+                r"(?<![A-Za-z0-9_])Bearer\s+(?:\[[^\]]+\]|[A-Za-z0-9._~+/-]{20,}=*)",
+                Flags::IGNORE_CASE,
+            )
+        });
+        let options = Options {
+            always: true,
+            keeps_phone_numbers: self.keeps_phone_numbers,
+            ..Options::default()
+        };
+        let text = self.redactor.redact(text, options);
+        if !text.to_lowercase().contains("earer") {
+            return text;
+        }
+        BEARER
+            .replace(text, |_| Ok(Some("Bearer [redacted]".to_owned())))
+            .unwrap_or_else(|_| UNAVAILABLE.to_owned())
+    }
+}

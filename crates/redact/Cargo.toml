@@ -1,0 +1,28 @@
+[package]
+name = "ferrmes-redact"
+version.workspace = true
+edition.workspace = true
+description = "Hides keys and passwords in the log of ferrmes and in texts for people, as Hermes Agent v1.0.8 does."
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64 = "0.23.1"
+# The patterns of Hermes look around and take back nothing, and `regex` can do neither.
+fancy-regex = "0.22.0"
+ferrmes-types.workspace = true
+percent-encoding = "2.3.2"
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+unicode-general-category = "1.1.0"
+
+[dev-dependencies]
+pretty_assertions = "1.4.1"
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+serde.workspace = true
+tempfile.workspace = true
+tracing-subscriber.workspace = true

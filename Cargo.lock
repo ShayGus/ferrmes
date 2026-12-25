@@ -667,6 +667,7 @@ dependencies = [
  "clap",
  "dotenvy",
  "fastrand",
+ "ferrmes-redact",
  "futures-util",
  "hyper-util",
  "indexmap",
@@ -726,6 +727,25 @@ dependencies = [
  "unicode-general-category",
  "uuid",
  "uv-netrc",
+]
+
+[[package]]
+name = "ferrmes-redact"
+version = "0.1.0"
+dependencies = [
+ "base64 0.23.1",
+ "fancy-regex",
+ "ferrmes-types",
+ "percent-encoding",
+ "pretty_assertions",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tracing",
+ "tracing-subscriber",
+ "unicode-general-category",
 ]
 
 [[package]]

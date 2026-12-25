@@ -1,0 +1,184 @@
+//! The same texts on Hermes and on this package must give the same texts.
+//!
+//! The default test compares Rust with the saved answers of Hermes, without Python. The random test runs Hermes, so it
+//! starts only by hand. `test-kit/README.md` says how. The texts are from the tests of Hermes (MIT, see
+//! test-kit/HERMES-LICENSE) and from here, and all keys in them are made up.
+
+#![expect(clippy::unwrap_used, reason = "a test stops at the first fault")]
+
+mod random;
+
+use std::{
+    io,
+    sync::{Arc, Mutex},
+};
+
+use ferrmes_redact::{Options, Redactor, Shown};
+use pretty_assertions::assert_eq;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tracing_subscriber::fmt;
+
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each one is a setting that a case can have"
+)]
+#[derive(Debug, Deserialize)]
+struct Case {
+    #[serde(flatten)]
+    call: Call,
+    #[serde(default)]
+    off: bool,
+    #[serde(default)]
+    always: bool,
+    #[serde(default)]
+    in_addresses: bool,
+    #[serde(default)]
+    keeps_phone_numbers: bool,
+}
+
+/// The function that gets the text.
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+enum Call {
+    Redact {
+        redact: String,
+    },
+    Outgoing {
+        outgoing: String,
+    },
+    UntilStable {
+        until_stable: String,
+    },
+    Command {
+        command: String,
+    },
+    Question {
+        question: String,
+    },
+    Log {
+        log: String,
+        head: String,
+        logger: String,
+    },
+    Growing {
+        growing: String,
+        step: usize,
+        /// How many words come before the text.
+        #[serde(default)]
+        before: usize,
+    },
+    Patterns {
+        patterns: Vec<String>,
+        source: String,
+        texts: Vec<String>,
+    },
+}
+
+fn answer(case: &Value) -> Value {
+    let case = Case::deserialize(case).unwrap();
+    let redactor = Arc::new(Redactor::new(!case.off));
+    let options = Options {
+        always: case.always,
+        in_addresses: case.in_addresses,
+        keeps_phone_numbers: case.keeps_phone_numbers,
+    };
+    let outgoing = redactor.outgoing(case.keeps_phone_numbers);
+    match case.call {
+        Call::Redact { redact } => redactor.redact(&redact, options).into(),
+        Call::Outgoing { outgoing: text } => outgoing.redact(&text).into(),
+        Call::UntilStable { until_stable } => outgoing.redact_until_stable(&until_stable).into(),
+        Call::Command { command } => redactor
+            .redact_shown(&command, Shown::Command, case.always)
+            .into(),
+        Call::Question { question } => redactor
+            .redact_shown(&question, Shown::Question, case.always)
+            .into(),
+        Call::Log { log, head, logger } => redactor.log_line(&logger, &head, &log).into(),
+        Call::Growing {
+            growing,
+            step,
+            before,
+        } => {
+            let words = "x ".repeat(before);
+            let letters: Vec<char> = [&words, &*growing].concat().chars().collect();
+            let (mut text, mut shown) = (String::new(), String::new());
+            let mut clear = Vec::new();
+            for letters in letters.chunks(step) {
+                text.extend(letters);
+                let growing = outgoing.redact_growing(&text, &shown, false);
+                text = growing.text;
+                text[..growing.clear].clone_into(&mut shown);
+                clear.push(shown.chars().count());
+            }
+            let whole = outgoing.redact_growing(&text, &shown, true);
+            assert_eq!(whole.clear, whole.text.len());
+            let shown = shown.strip_prefix(&words).unwrap_or_default();
+            let text = whole.text.strip_prefix(&words).unwrap();
+            json!({"clear": clear, "shown": shown, "text": text})
+        }
+        Call::Patterns {
+            patterns,
+            source,
+            texts,
+        } => {
+            let patterns: Vec<&str> = patterns.iter().map(String::as_str).collect();
+            let (count, log) = with_log(&redactor, || redactor.add_patterns(&source, &patterns));
+            let texts = texts.iter().map(|text| redactor.redact(text, options));
+            json!({"count": count, "log": log, "texts": texts.collect::<Vec<_>>()})
+        }
+    }
+}
+
+/// The result of `work`, and what it writes to the log. The log uses the same redactor, as in the gateway.
+fn with_log<T>(redactor: &Arc<Redactor>, work: impl FnOnce() -> T) -> (T, Vec<String>) {
+    struct Line(Arc<Redactor>, Arc<Mutex<Vec<String>>>);
+    impl io::Write for Line {
+        fn write(&mut self, line: &[u8]) -> io::Result<usize> {
+            let text = self
+                .0
+                .redact(str::from_utf8(line).unwrap().trim(), Options::default());
+            self.1
+                .lock()
+                .unwrap()
+                .push(text.replacen("WARN", "WARNING", 1));
+            Ok(line.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let lines = Arc::<Mutex<Vec<String>>>::default();
+    let writer = (Arc::clone(redactor), Arc::clone(&lines));
+    let subscriber = fmt()
+        .with_max_level(tracing::Level::DEBUG)
+        .without_time()
+        .with_target(false)
+        .with_ansi(false)
+        .with_writer(move || Line(Arc::clone(&writer.0), Arc::clone(&writer.1)))
+        .finish();
+    let result = tracing::subscriber::with_default(subscriber, work);
+    let lines = lines.lock().unwrap().clone();
+    (result, lines)
+}
+
+/// The values of a file of this folder. Each long word there has a `¦` in it, so that no scanner takes one for a real
+/// key.
+fn read(file: &str) -> Vec<Value> {
+    let text = file.replace(r"\u00a6", "");
+    serde_json::from_str(&text).unwrap()
+}
+
+fn cases() -> Vec<Value> {
+    read(include_str!("cases.json"))
+}
+
+#[test]
+fn each_text_is_the_same_as_in_hermes() {
+    let cases = cases();
+    let answers = read(include_str!("answers.json"));
+    assert_eq!(cases.len(), answers.len());
+    for (case, of_hermes) in cases.iter().zip(answers) {
+        assert_eq!(answer(case), of_hermes, "{case}");
+    }
+}

@@ -4,7 +4,7 @@
 //! events are from Hermes (MIT, see test-kit/HERMES-LICENSE).
 
 use std::{
-    fmt,
+    fmt::{self, Write as _},
     fs::{self, File, Metadata, OpenOptions, Permissions},
     io::{self, Write},
     os::unix::fs::{MetadataExt, PermissionsExt, chown},
@@ -13,6 +13,7 @@ use std::{
 };
 
 use chrono::Local;
+use ferrmes_redact::Redactor;
 use tracing::{Event, Level, Subscriber, level_filters::LevelFilter};
 use tracing_appender::non_blocking::{NonBlocking, NonBlockingBuilder, WorkerGuard};
 use tracing_subscriber::{
@@ -173,9 +174,14 @@ fn subscribe(files: &Arc<Files>, agent: LevelFilter, stderr: LevelFilter) {
     // As in Hermes, a higher level of `agent.log` also keeps the usual lines out of `gateway.log`, if stderr does
     // not get them.
     let most = LevelFilter::WARN.max(agent).max(stderr);
+    let redactor = Arc::new(Redactor::new(true));
     let layer = |names_chat| {
+        let redactor = Arc::clone(&redactor);
         tracing_subscriber::fmt::layer()
-            .event_format(Line { names_chat })
+            .event_format(Line {
+                names_chat,
+                redactor,
+            })
             .fmt_fields(fields())
             .with_ansi(false)
             .log_internal_errors(false)
@@ -203,9 +209,10 @@ fn fields() -> impl for<'writer> FormatFields<'writer> + 'static {
     })
 }
 
-/// The form of a line: `2026-12-25 10:10:24,667 INFO [chat] gateway.run: text`.
+/// The form of a line: `2026-12-25 10:10:24,667 INFO [chat] gateway.run: text`. It has no keys.
 struct Line {
     names_chat: bool,
+    redactor: Arc<Redactor>,
 }
 
 impl<S, N> FormatEvent<S, N> for Line
@@ -225,30 +232,20 @@ where
             Level::INFO => "INFO",
             Level::DEBUG | Level::TRACE => "DEBUG",
         };
-        write!(
-            writer,
-            "{} {level}",
-            Local::now().format("%Y-%m-%d %H:%M:%S,%3f")
-        )?;
+        let logger = event.metadata().target();
+        let mut head = format!("{} {level} ", Local::now().format("%Y-%m-%d %H:%M:%S,%3f"));
         if self.names_chat
             && let Some(span) = context.parent_span()
             && let Some(chat) = span.extensions().get::<FormattedFields<N>>()
         {
-            write!(writer, " [{chat}]")?;
+            write!(head, "[{chat}] ")?;
         }
-        write!(writer, " {}: ", event.metadata().target())?;
+        write!(head, "{logger}: ")?;
         let mut text = String::new();
         context
             .field_format()
             .format_fields(Writer::new(&mut text), event)?;
-        // A text from outside cannot make a line that looks like another event.
-        let ends_a_line = |sign: char| {
-            matches!(
-                sign,
-                '\0'..='\x1f' | '\x7f' | '\u{85}' | '\u{2028}' | '\u{2029}'
-            )
-        };
-        writeln!(writer, "{}", text.replace(ends_a_line, " "))
+        writeln!(writer, "{}", self.redactor.log_line(logger, &head, &text))
     }
 }
 

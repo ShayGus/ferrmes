@@ -10,6 +10,7 @@ repository = "https://github.com/ShayGus/ferrmes"
 publish = false
 
 [workspace.dependencies]
+ferrmes-redact = { path = "crates/redact" }
 ferrmes-types = { path = "crates/types" }
 # The versions of the libraries that more than one package uses.
 base16ct = { version = "1.0.0", features = ["alloc"] }
@@ -74,6 +75,7 @@ chrono = { workspace = true, features = ["serde"] }
 clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
 dotenvy = "0.15.7"
 fastrand = "2.5.0"
+ferrmes-redact.workspace = true
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 hyper-util = { version = "0.1.22", default-features = false, features = ["client-proxy"] }
 indexmap = { version = "2.15.0", features = ["serde"] }
