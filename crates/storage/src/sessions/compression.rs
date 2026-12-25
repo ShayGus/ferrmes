@@ -70,3 +70,36 @@ pub(super) fn stamp_ancestors(tx: &Transaction<'_>, id: &SessionId) -> rusqlite:
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use rusqlite::Connection;
+
+    use super::*;
+
+    /// The query runs at each write of a chat. In a file with many chats, a read of all of them takes milliseconds.
+    #[test]
+    fn the_search_for_an_ancestor_without_a_source_reads_only_the_chain() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(include_str!("../schema/declared.sql"))
+            .unwrap();
+        let query = include_str!("unset_ancestor.sql");
+        let plan: Vec<String> = conn
+            .prepare(&format!("EXPLAIN QUERY PLAN {query}"))
+            .unwrap()
+            .query_map(("tip", "cli", CHAIN_CAP), |row| row.get("detail"))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert!(
+            plan.iter().any(|step| step.contains("sessions")),
+            "{plan:?}"
+        );
+        // `up` is the chain itself.
+        let mut scans = plan.iter().filter(|step| step.starts_with("SCAN"));
+        assert!(
+            scans.all(|step| step.split_whitespace().any(|word| word == "up")),
+            "{plan:?}"
+        );
+    }
+}

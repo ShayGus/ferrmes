@@ -1,17 +1,45 @@
-use std::{io, path::PathBuf};
+use std::{io, path::PathBuf, time::Duration};
 
 use ferrmes_types::{JsonError, SessionId};
-use rusqlite::ErrorCode;
+use rusqlite::{ErrorCode, ffi};
 
 /// Why the database did not do its work. After an error of a write, the file is as it was before.
+///
+/// The long texts about damage are from Hermes, and the log has the same ones.
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
-    #[error("cannot use {path}", path = .path.display())]
+    #[error("{}", crate::hermes_format::os_error(source, &[path]))]
     File { path: PathBuf, source: io::Error },
+    #[error(
+        "Named profile home does not exist: {}. Create the profile explicitly before using it.",
+        .0.display()
+    )]
+    NoProfileHome(PathBuf),
+    #[error("{0}")]
+    NotWritable(String),
+    #[error("{0}")]
+    NoDatabase(String),
+    #[error(
+        "could not verify journal mode before applying configured journal_mode=delete (database is locked — possible \
+         concurrent openers); refusing to downgrade a database this process does not exclusively own"
+    )]
+    JournalUnknown,
+    #[error("could not set configured journal_mode=delete (got {0})")]
+    JournalNotSet(String),
+    #[error("{REPLACED}")]
+    Replaced,
+    #[error("{LOG_LOST}")]
+    LogLost,
+    #[error("{DAMAGED} (cause: {0})")]
+    Damaged(String),
+    #[error("{0}")]
+    LogNotSaved(String),
     #[error(
         "state.db has the older form {0}. Start Hermes v1.0.8 one time with this home, and it changes the file"
     )]
     TooOld(i64),
+    #[error("invalid literal for int() with base 16: {}", crate::hermes_format::repr::str_repr(.0.as_str()))]
+    InvalidGeneration(String),
     #[error("there is no chat `{0}`")]
     NoSession(SessionId),
     #[error("the chat `{0}` was deleted, and a deleted chat does not come back")]
@@ -28,21 +56,148 @@ pub enum StoreError {
     InfiniteInteger,
     #[error("a message needs the name of a role")]
     NoRole,
-    #[error(
-        "another program writes to state.db, and it did not finish in time. The file is not damaged"
-    )]
+    #[error("database is locked")]
     Locked,
-    #[error("state.db does not work")]
+    #[error(
+        "database is locked (another Hermes process held the state.db write lock for over {}s — likely a long \
+         maintenance operation such as VACUUM, a large WAL checkpoint, or an older pre-update process; the database \
+         itself is healthy)",
+        .waited.as_secs()
+    )]
+    WriteLocked { waited: Duration },
+    #[error("{}", sqlite_message(.0))]
     Sqlite(#[source] rusqlite::Error),
     #[error("state.db has JSON that Hermes cannot read either")]
     Json(#[from] JsonError),
 }
 
+pub(crate) const REPLACED: &str = "FATAL: state.db was replaced underneath the gateway; refusing further writes to this \
+    file. Divert transcripts to sessions/<id>.jsonl (and the gateway pending_messages spool) and restore or reopen \
+    after operator intervention.";
+pub(crate) const LOG_LOST: &str = "FATAL: session storage stopped writing because another Hermes process still holds a \
+    deleted state.db-wal or state.db-shm inode (an old copy of the write-ahead log). Nothing is lost: quit every Hermes \
+    process on this profile (Desktop app, gateway, dashboard, cron), run `hermes doctor` (it names the processes still \
+    holding the log), then start Hermes again. Do not delete the WAL yourself and do not run `hermes doctor --fix` \
+    while they are running. Guide: \
+    https://hermes-agent.nousresearch.com/docs/user-guide/session-storage-recovery Detail: the path names a different \
+    (or missing) generation than the one this process holds open; opening or writing through it would mint a second \
+    WAL (split-brain). database.journal_mode: delete is operator containment, not a new default.";
+const DAMAGED: &str = "FATAL: state.db reported structural corruption (database disk image is malformed outside the FTS \
+    shadow tables) on a live handle; refusing further writes, automatic reopen, and the close-time WAL checkpoint on \
+    this file. Stop the gateway, then run `hermes sessions recover --source <state.db> --inspect-only` or restore a \
+    snapshot. Unwritten transcripts are diverted to sessions/<id>.jsonl (and the gateway pending_messages spool).";
+
 impl From<rusqlite::Error> for StoreError {
     fn from(error: rusqlite::Error) -> Self {
-        match error.sqlite_error_code() {
-            Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => Self::Locked,
-            _ => Self::Sqlite(error),
+        if is_lock(&error) {
+            Self::Locked
+        } else {
+            Self::Sqlite(error)
+        }
+    }
+}
+
+/// Another connection holds the file. This is no damage, also if `SQLite` has another text for it.
+pub(crate) fn is_lock(error: &rusqlite::Error) -> bool {
+    matches!(
+        error.sqlite_error_code(),
+        Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)
+    )
+}
+
+/// The text that `SQLite` has for the error, as Hermes shows it. `rusqlite` adds the statement or the path to some errors,
+/// and has a text of its own for an error of a [`Backup`](rusqlite::backup::Backup).
+pub(crate) fn sqlite_message(error: &rusqlite::Error) -> String {
+    let text = match error {
+        rusqlite::Error::MultipleStatement => "You can only execute one statement at a time.",
+        rusqlite::Error::SqlInputError { msg, .. } => return msg.clone(),
+        rusqlite::Error::SqliteFailure(error, _) if error.code == ErrorCode::CannotOpen => {
+            "unable to open database file"
+        }
+        rusqlite::Error::SqliteFailure(error, None) => match error.code {
+            ErrorCode::DatabaseCorrupt => "database disk image is malformed",
+            ErrorCode::NotADatabase => "file is not a database",
+            ErrorCode::DatabaseBusy => "database is locked",
+            ErrorCode::SystemIoFailure => "disk I/O error",
+            ErrorCode::DiskFull => "database or disk is full",
+            ErrorCode::ReadOnly => "attempt to write a readonly database",
+            _ => return error.to_string(),
+        },
+        error => return error.to_string(),
+    };
+    text.to_owned()
+}
+
+/// The errors for which Python has the type `OperationalError`: a problem of the moment or of the statement, and no damage.
+/// Hermes goes on after some of them.
+pub(crate) fn is_operational(error: &rusqlite::Error) -> bool {
+    matches!(
+        error.sqlite_error_code(),
+        Some(
+            ErrorCode::Unknown
+                | ErrorCode::PermissionDenied
+                | ErrorCode::OperationAborted
+                | ErrorCode::DatabaseBusy
+                | ErrorCode::DatabaseLocked
+                | ErrorCode::ReadOnly
+                | ErrorCode::OperationInterrupted
+                | ErrorCode::SystemIoFailure
+                | ErrorCode::DiskFull
+                | ErrorCode::CannotOpen
+                | ErrorCode::FileLockingProtocolFailed
+                | ErrorCode::SchemaChanged
+        )
+    )
+}
+
+/// Goes on without the value after an [operational](is_operational) error. Other errors stay.
+pub(crate) fn if_it_works<T>(result: rusqlite::Result<T>) -> rusqlite::Result<Option<T>> {
+    match result {
+        Err(error) if is_operational(&error) => Ok(None),
+        result => result.map(Some),
+    }
+}
+
+/// The damage is only in a search index. `SQLite` has an own number for it.
+pub(crate) fn is_index_damage(error: &rusqlite::Error) -> bool {
+    error
+        .sqlite_error()
+        .is_some_and(|error| error.extended_code.get() == ffi::SQLITE_CORRUPT_VTAB)
+}
+
+/// The file itself is damaged, or it is no database.
+pub(crate) fn is_file_damage(error: &rusqlite::Error) -> bool {
+    let code = error.sqlite_error_code();
+    matches!(
+        code,
+        Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase)
+    ) && !is_index_damage(error)
+}
+
+/// `SQLite` cannot read the list of the tables, so each statement fails.
+pub(crate) fn is_schema_damage(error: &rusqlite::Error) -> bool {
+    sqlite_message(error)
+        .to_lowercase()
+        .contains("malformed database schema")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_error_without_a_text_has_the_text_of_sqlite() {
+        for (code, text) in [
+            (ffi::SQLITE_CORRUPT, "database disk image is malformed"),
+            (ffi::SQLITE_NOTADB, "file is not a database"),
+            (ffi::SQLITE_BUSY, "database is locked"),
+            (ffi::SQLITE_IOERR, "disk I/O error"),
+            (ffi::SQLITE_FULL, "database or disk is full"),
+            (ffi::SQLITE_READONLY, "attempt to write a readonly database"),
+            (ffi::SQLITE_CANTOPEN, "unable to open database file"),
+        ] {
+            let error = rusqlite::Error::SqliteFailure(ffi::Error::new(code), None);
+            assert_eq!(sqlite_message(&error), text);
         }
     }
 }

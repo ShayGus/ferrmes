@@ -17,7 +17,7 @@ use std::{
 };
 
 use assert_json_diff::{CompareMode, Config, assert_json_matches_no_panic};
-use ferrmes_storage::{Store, StoreError};
+use ferrmes_storage::{Store, StoreError, StoreOptions};
 use ferrmes_types::{
     BatchMessage, CallUids, Content, Effect, Json, JsonError, JsonObject, Message, MessageDetails,
     MessageLinks, MessageUid, ModelConfig, NewMessage, NewSession, OtherMessage, PlatformMessageId,
@@ -309,7 +309,7 @@ fn answer(scenario: Scenario) -> Value {
         .finish();
     let _log = tracing::subscriber::set_default(log);
     let path = home.path().join("state.db");
-    let mut store = Store::open(&path, None).unwrap();
+    let mut store = Store::open(&path, StoreOptions::default()).unwrap();
     let start = Timestamp::now().as_secs_f64();
     let errors: Vec<_> = scenario
         .steps

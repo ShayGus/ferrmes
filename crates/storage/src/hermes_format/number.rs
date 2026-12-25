@@ -5,6 +5,48 @@ use unicode_general_category::{GeneralCategory, get_general_category};
 
 use crate::StoreError;
 
+use super::text::is_whitespace;
+
+/// `int(text.strip())`, as decimal digits. Python has no limit for the size of the number, only for its digits.
+pub(crate) fn parse_integer(text: &str) -> Option<String> {
+    let text = text.trim_matches(is_whitespace);
+    let number = number_text(ValueRef::Text(text.as_bytes()))?;
+    let digits = number.strip_prefix(['+', '-']).unwrap_or(&number);
+    if !is_integer(digits) {
+        return None;
+    }
+    let sign = if number.starts_with('-') { "-" } else { "" };
+    match digits.trim_start_matches('0') {
+        "" => Some("0".to_owned()),
+        digits => Some(format!("{sign}{digits}")),
+    }
+}
+
+pub(crate) fn parse_hex(text: &str) -> Option<u32> {
+    let text: String = text.trim().chars().map(to_ascii).collect();
+    let digits = text.strip_prefix(['+', '-']).unwrap_or(&text);
+    let digits = digits
+        .strip_prefix("0x")
+        .or_else(|| digits.strip_prefix("0X"))
+        .map_or(digits, |rest| rest.strip_prefix('_').unwrap_or(rest));
+    if digits
+        .split('_')
+        .any(|part| part.is_empty() || !part.bytes().all(|b| b.is_ascii_hexdigit()))
+    {
+        return None;
+    }
+    let value = u32::from_str_radix(&digits.replace('_', ""), 16).ok()?;
+    Some(if text.starts_with('-') {
+        value.wrapping_neg()
+    } else {
+        value
+    })
+}
+
+fn is_integer(digits: &str) -> bool {
+    (1..=4300).contains(&digits.len()) && digits.bytes().all(|byte| byte.is_ascii_digit())
+}
+
 /// Checks Python’s `int(value or 0)` and returns only the error.
 pub(crate) fn check_integer(cell: ValueRef<'_>) -> Result<(), StoreError> {
     match cell {
@@ -12,7 +54,7 @@ pub(crate) fn check_integer(cell: ValueRef<'_>) -> Result<(), StoreError> {
         ValueRef::Text(bytes) | ValueRef::Blob(bytes) if !bytes.is_empty() => {
             let text = number_text(cell).ok_or(StoreError::InvalidInteger)?;
             let digits = text.strip_prefix(['+', '-']).unwrap_or(&text);
-            if (1..=4300).contains(&digits.len()) && digits.bytes().all(|b| b.is_ascii_digit()) {
+            if is_integer(digits) {
                 Ok(())
             } else {
                 Err(StoreError::InvalidInteger)

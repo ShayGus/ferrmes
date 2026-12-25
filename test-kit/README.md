@@ -123,15 +123,26 @@ These things do not work yet. The first function that needs one of them must add
 
 `store_oracle.py` does the same steps on the storage of Hermes that a Rust test does on `crates/storage`. The steps are in `crates/storage/tests/hermes/steps.json`, and the answers of Hermes in `answers.json` beside it: the errors, the rows in the file, what a read gives, and the lines in the log. The Rust test needs no Python. It replaces times of the run and random names in the same way as the script.
 
-A fix of the Rust code never changes the steps or the answers.
+Two more lists are about the file itself. Their tests are in the source of the package, because they use its inner parts:
 
-Run it from the root of the repository after a change of the steps, with the environment from the [first section](#make-the-test-environment-one-time):
+- `file_cases.json` has cases such as a deleted log, a damaged table or a lock of another program. Each case runs in a program of its own, on both sides. `file_answers.json` has the results, the log, and the names and rights of the files. The Rust side is `crates/storage/src/store/file_cases.rs`.
+- `journal_cases.json` has a connection that gives prepared answers and errors, as a network disk or a bad disk does. `journal_answers.json` has the mode that Hermes chooses, its statements and its log. The Rust side is in `crates/storage/src/journal/mod.rs`.
+
+A fix of the Rust code never changes the steps, the cases or the answers.
+
+Run it from the root of the repository after a change of the steps or the cases, with the environment from the [first section](#make-the-test-environment-one-time):
 
 ```
 export HERMES_HOME=$(mktemp -d)
-test-kit/venv/bin/python test-kit/store_oracle.py test-kit/hermes answers crates/storage/tests/hermes/steps.json > crates/storage/tests/hermes/answers.json
-test-kit/venv/bin/python test-kit/store_oracle.py test-kit/hermes schema > crates/storage/src/schema/tables.sql
-test-kit/venv/bin/python test-kit/store_oracle.py test-kit/hermes read HOME ID    # what Hermes reads from a Rust-created HOME/state.db
+oracle() { test-kit/venv/bin/python test-kit/store_oracle.py test-kit/hermes "$@"; }
+FOLDER=crates/storage/tests/hermes
+oracle answers "$FOLDER"/steps.json > "$FOLDER"/answers.json
+oracle files "$FOLDER"/file_cases.json > "$FOLDER"/file_answers.json
+oracle journal "$FOLDER"/journal_cases.json > "$FOLDER"/journal_answers.json
+oracle schema > "$FOLDER"/tables.sql
+SCRIPTS=$(mktemp -d)
+oracle scripts "$SCRIPTS"  # compare with crates/storage/src/schema/ and crates/storage/src/search_index/
+oracle read HOME ID    # what Hermes reads from a Rust-created HOME/state.db
 ```
 
 ## Answers for JSON in Rust

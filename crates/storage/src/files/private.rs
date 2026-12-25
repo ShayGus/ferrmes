@@ -4,7 +4,7 @@ use std::{
     fs::{self, OpenOptions},
     io::{self, ErrorKind},
     os::unix::fs::{MetadataExt, OpenOptionsExt},
-    path::{Path, PathBuf},
+    path::Path,
 };
 
 #[cfg(target_os = "linux")]
@@ -20,30 +20,33 @@ use std::{
 use rustix::fs::{AtFlags, CWD, chmodat};
 #[cfg(target_os = "linux")]
 use rustix::fs::{FileType, OFlags, fstat, open};
-use rustix::{fs::Mode, process::geteuid};
+use rustix::{fs::Mode, io::Errno, process::geteuid};
 #[cfg(target_os = "linux")]
 use tracing::debug;
 
 use crate::StoreError;
 #[cfg(target_os = "linux")]
-use crate::hermes_format::LOG;
+use crate::hermes_format::LOG as HERMES_LOG;
+
+use super::{LOG, SHARED_MEMORY, beside};
 
 /// Only the owner can read and change the file.
 const OWNER_ONLY: u32 = 0o600;
-/// What `SQLite` adds to the name of the database for the two files beside it.
-const SIDE_FILES: [&str; 2] = ["-wal", "-shm"];
 
 /// Makes the file if it is missing, and takes the rights of other users away from it and from the files beside it.
 pub(crate) fn make_private(path: &Path) -> Result<(), StoreError> {
     create_if_missing(path).map_err(|source| file_error(path, source))?;
+    restrict_all(path)
+}
+
+/// Takes the rights of other users away from the file and from the files beside it.
+pub(crate) fn restrict_all(path: &Path) -> Result<(), StoreError> {
     // The owner can keep the database on another disk.
     if !is_link_of_owner(path) {
         restrict(path).map_err(|source| file_error(path, source))?;
     }
-    for suffix in SIDE_FILES {
-        let mut side_file = path.as_os_str().to_owned();
-        side_file.push(suffix);
-        let side_file = PathBuf::from(side_file);
+    for suffix in [LOG, SHARED_MEMORY] {
+        let side_file = beside(path, suffix);
         restrict(&side_file).map_err(|source| file_error(&side_file, source))?;
     }
     Ok(())
@@ -92,7 +95,7 @@ fn restrict(path: &Path) -> io::Result<()> {
         Mode::empty(),
     ) {
         Ok(fd) => fd,
-        Err(rustix::io::Errno::NOENT) => return Ok(()),
+        Err(Errno::NOENT) => return Ok(()),
         Err(error) => return Err(error.into()),
     };
     restrict_pinned(&fd, path)
@@ -100,16 +103,16 @@ fn restrict(path: &Path) -> io::Result<()> {
 
 /// Changes rights through the pinned file so a replaced path cannot redirect the change.
 #[cfg(target_os = "linux")]
-fn restrict_pinned(fd: &OwnedFd, path: &Path) -> io::Result<()> {
+pub(super) fn restrict_pinned(fd: &OwnedFd, path: &Path) -> io::Result<()> {
     match FileType::from_raw_mode(fstat(fd)?.st_mode) {
-        FileType::Symlink => Err(io::Error::other("it is a link that this user did not make")),
+        FileType::Symlink => Err(Errno::LOOP.into()),
         FileType::RegularFile => {
             match fs::set_permissions(
                 format!("/proc/self/fd/{}", fd.as_raw_fd()),
                 Permissions::from_mode(OWNER_ONLY),
             ) {
                 Err(error) if error.kind() == ErrorKind::NotFound => {
-                    debug!(target: LOG, "state db: /proc unavailable; not tightening {}", path.display());
+                    debug!(target: HERMES_LOG, "state db: /proc unavailable; not tightening {}", path.display());
                     Ok(())
                 }
                 result => result,
@@ -129,7 +132,7 @@ fn restrict(path: &Path) -> io::Result<()> {
         Err(error) => return Err(error),
     };
     if metadata.is_symlink() {
-        return Err(io::Error::other("it is a link that this user did not make"));
+        return Err(Errno::LOOP.into());
     }
     if metadata.is_file() {
         chmodat(
@@ -182,6 +185,21 @@ mod tests {
         );
         assert_eq!(fs::metadata(&target)?.permissions().mode() & 0o777, 0o666);
         assert!(restrict(&path).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn only_a_normal_file_gets_new_rights() -> io::Result<()> {
+        let home = tempfile::tempdir()?;
+        assert!(create_if_missing(&home.path().join("missing/state.db")).is_err());
+        restrict(&home.path().join("missing"))?;
+        fs::set_permissions(home.path(), Permissions::from_mode(0o750))?;
+        restrict(home.path())?;
+        assert_eq!(home.path().metadata()?.permissions().mode() & 0o777, 0o750);
+        assert!(restrict(&home.path().join("a".repeat(300))).is_err());
+        // Nobody can change the rights of this file.
+        #[cfg(target_os = "linux")]
+        assert!(restrict(Path::new("/proc/self/status")).is_err());
         Ok(())
     }
 }

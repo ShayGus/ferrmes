@@ -38,7 +38,7 @@ mod holders {
 #[cfg(target_os = "linux")]
 mod holders {
     use std::{
-        fs,
+        fs, io,
         os::unix::fs::MetadataExt,
         path::{Path, PathBuf},
     };
@@ -46,6 +46,8 @@ mod holders {
     use rustix::fs::makedev;
 
     use crate::hermes_format::is_whitespace;
+
+    use super::super::commands::command_line;
 
     const LOCKS: &str = "/proc/locks";
     /// The list changes while a program reads it, so one read can miss a lock.
@@ -73,26 +75,32 @@ mod holders {
     /// One text for each lock that stops a writer of the database.
     pub(super) fn of(path: &Path) -> Vec<String> {
         let files = files(path);
-        let mut locks = Vec::new();
-        for _ in 0..READS {
-            let Ok(list) = fs::read_to_string(LOCKS) else {
-                return Vec::new();
-            };
-            for lock in list.lines().filter_map(|line| write_lock(line, &files)) {
-                if !locks.contains(&lock) {
-                    locks.push(lock);
-                }
-            }
-        }
+        let lists: io::Result<Vec<_>> = (0..READS).map(|_| fs::read_to_string(LOCKS)).collect();
+        let Ok(lists) = lists else {
+            return Vec::new();
+        };
+        let locks = write_locks(&lists, &files);
         let texts = locks.iter().map(|lock| {
             let who = lock.pid.map_or_else(
                 || "OFD lock, owner pid not exported by the kernel".to_owned(),
-                |pid| format!("PID {pid} ({})", command_line(pid)),
+                |pid| format!("PID {pid} ({})", shown_program(pid)),
             );
             let file = lock.file.file_name().unwrap_or_default().display();
             format!("{who} holds {} lock on {file}", lock.name)
         });
         texts.collect()
+    }
+
+    /// The locks that are in one of the lists, each one time.
+    fn write_locks<'a>(lists: &[String], files: &'a [DatabaseFile]) -> Vec<WriteLock<'a>> {
+        let mut locks = Vec::new();
+        let lines = lists.iter().flat_map(|list| list.lines());
+        for lock in lines.filter_map(|line| write_lock(line, files)) {
+            if !locks.contains(&lock) {
+                locks.push(lock);
+            }
+        }
+        locks
     }
 
     fn files(path: &Path) -> Vec<DatabaseFile> {
@@ -157,20 +165,24 @@ mod holders {
     }
 
     /// The first 80 characters of the command line, without the folder of the program.
-    fn command_line(pid: u32) -> String {
-        let bytes = fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
-        if bytes.is_empty() {
-            return "command line unavailable".to_owned();
-        }
-        format_command_line(&String::from_utf8_lossy(&bytes))
+    fn shown_program(pid: u32) -> String {
+        command_line(pid).map_or_else(
+            || "command line unavailable".to_owned(),
+            |arguments| shown_command(&arguments),
+        )
     }
 
-    fn format_command_line(line: &str) -> String {
-        let (program, arguments) = line.split_once('\0').unwrap_or((line, ""));
-        let program = program.rsplit('/').next().unwrap_or(program);
-        let words: Vec<_> = program
-            .split(is_whitespace)
-            .chain(arguments.split(|ch: char| ch == '\0' || is_whitespace(ch)))
+    /// The name of the program without its folder, and the first of its arguments.
+    fn shown_command(arguments: &[String]) -> String {
+        let (program, arguments) = arguments
+            .split_first()
+            .map_or(("", [].as_slice()), |parts| {
+                (parts.0.rsplit('/').next().unwrap_or(parts.0), parts.1)
+            });
+        let words: Vec<_> = [program]
+            .into_iter()
+            .chain(arguments.iter().map(String::as_str))
+            .flat_map(|argument| argument.split(is_whitespace))
             .filter(|word| !word.is_empty())
             .collect();
         words.join(" ").chars().take(80).collect()
@@ -213,8 +225,11 @@ mod holders {
 
         #[test]
         fn command_line_matches_hermes_holder_description() {
-            let line = "/bin/one\x1ctwo\0a\x1db\x1ec\x1fd\0  \0\u{3000}e\0";
-            assert_eq!(format_command_line(line), "one two a b c d e");
+            let arguments = ["/bin/one\x1ctwo", "a\x1db\x1ec\x1fd", "  ", "\u{3000}e"];
+            let arguments = arguments.map(str::to_owned);
+            assert_eq!(shown_command(&arguments), "one two a b c d e");
+            let long = ["hermes".to_owned(), "x".repeat(100)];
+            assert_eq!(shown_command(&long), format!("hermes {}", "x".repeat(73)));
         }
 
         /// The names come from `parse_proc_locks` of Hermes.
@@ -279,6 +294,13 @@ mod holders {
                     "{line}"
                 );
                 assert!(lock.is_none_or(|lock| lock.pid == Some(5)));
+            }
+            let locked = "1: POSIX ADVISORY WRITE 5 103:2a:9 120 120\n".to_owned();
+            for lists in [
+                [String::new(), locked.clone(), String::new()],
+                [locked.clone(), locked.clone(), locked],
+            ] {
+                assert_eq!(write_locks(&lists, &files).len(), 1);
             }
             let nobody = write_lock("1: OFDLCK ADVISORY WRITE -1 103:2a:9 120 120", &files);
             assert_eq!(nobody.map(|lock| lock.pid), Some(None));
