@@ -36,32 +36,37 @@ pub(super) struct Limit {
 }
 
 impl Limit {
-    /// Reads an error. `words` is all that the server says, see [`Words`].
-    pub(super) fn read(status: StatusCode, head: &HeaderMap, body: &Value, words: &str) -> Self {
+    pub(super) fn read(status: StatusCode, head: &HeaderMap, body: &Value, words: &Words) -> Self {
         let is_limit = status == StatusCode::TOO_MANY_REQUESTS;
         let error = error_in(body, is_limit);
         let places = [details(&error), &error];
-        let pause = field(head, RETRY_AFTER.as_str())
-            .and_then(pause_of)
-            .or_else(|| {
-                let mut fields = places.iter().map(|place| &place["retry_after"]);
-                fields.find_map(|value| match value {
-                    Value::String(value) => pause_of(value),
-                    value => pause_of(&value.to_string()),
-                })
-            });
-        let in_fields = places.iter().find_map(|place| time_in(place));
-        let after_pause = pause.and_then(after);
+        let (in_fields, pause) = (time_in(places), pause_in(head, places));
         let end_of_use = || {
-            let end = in_fields.or(after_pause);
-            end.or_else(|| after(time_in_text(words).filter(|time| !time.is_zero())?))
+            // For this, Hermes reads the whole body when the error is no object and no text.
+            let places = match *error {
+                Value::Object(_) | Value::String(_) => places,
+                _ => [body; 2],
+            };
+            let end = time_in(places).or_else(|| after(pause_in(head, places)?));
+            end.or_else(|| after(time_in_text(&words.all).filter(|time| !time.is_zero())?))
         };
         Self {
             pause,
-            end: end(head, places, in_fields, after_pause, words),
+            end: end(head, places, in_fields, pause.and_then(after), &words.error),
             end_of_use: is_limit.then(end_of_use).flatten(),
         }
     }
+}
+
+fn pause_in(head: &HeaderMap, places: [&Value; 2]) -> Option<Duration> {
+    let pause = field(head, RETRY_AFTER.as_str()).and_then(pause_of);
+    pause.or_else(|| {
+        let mut fields = places.iter().map(|place| &place["retry_after"]);
+        fields.find_map(|value| match value {
+            Value::String(value) => pause_of(value),
+            value => pause_of(&value.to_string()),
+        })
+    })
 }
 
 /// Finds the end of a limit. The order is the one of `extract_api_error_context` in Hermes.
@@ -70,7 +75,7 @@ fn end(
     [error, _]: [&Value; 2],
     in_fields: Option<DateTime<Utc>>,
     after_pause: Option<DateTime<Utc>>,
-    words: &str,
+    text: &str,
 ) -> Option<DateTime<Utc>> {
     let first = in_fields
         .or_else(|| moment(copied_field(error)?))
@@ -95,8 +100,8 @@ fn end(
     ];
     let message = message.into_iter().filter_map(Value::as_str);
     let message = message.map(str::trim).find(|text| !text.is_empty());
-    let start = words.char_indices().nth(LONGEST_ERROR);
-    let start = start.map_or(words, |(end, _)| &words[..end]);
+    let start = text.char_indices().nth(LONGEST_ERROR);
+    let start = start.map_or(text, |(end, _)| &text[..end]);
     end_for_bucket(head)
         .or_else(|| end_for_account(head))
         .or_else(|| after(time_in_text(message.unwrap_or(start))?))
@@ -119,7 +124,8 @@ fn error_in(body: &Value, is_limit: bool) -> Cow<'_, Value> {
     let Some(error) = body.get("error") else {
         return Cow::Borrowed(body);
     };
-    let fields = FIELDS.iter().filter(|_| is_limit);
+    let takes_fields = is_limit && (error.is_object() || error.is_string());
+    let fields = FIELDS.iter().filter(|_| takes_fields);
     let fields = fields.filter_map(|name| Some(((*name).to_owned(), body.get(name)?.clone())));
     let mut fields: Map<_, _> = fields.collect();
     if fields.is_empty() {
@@ -251,7 +257,9 @@ fn iso_time(text: &str) -> Option<DateTime<Utc>> {
         const DATE: &str = r"\d{4}-\d\d-\d\d|\d{8}|\d{4}-W\d\d(?:-\d)?|\d{4}W\d\d\d?";
         const TIME: &str = r"\d\d(?::\d\d(?::\d\d(?:[.,]\d+)?)?)?|\d{4}(?:\d\d(?:[.,]\d+)?)?";
         const ZONE: &str = r"Z|[+-](?:\d\d(?::\d\d(?::\d\d)?)?|\d{4}(?:\d\d)?)";
-        pattern(&format!("(?-i)^({DATE})(?:.({TIME})(?:(.?)({ZONE}))?)?$"))
+        let form = format!("(?-i)^({DATE})(?:[^0-9]({TIME})(?:([^.,]?)({ZONE}))?)?$");
+        // Other scripts have digits too, but not here.
+        pattern(&form.replace(r"\d", "[0-9]"))
     });
     let found = FORM.captures(text)?;
     let part = |number| found.get(number).map_or("", |part| part.as_str());
@@ -297,7 +305,11 @@ fn time_of(value: &Value) -> Option<DateTime<Utc>> {
     moment(value).or_else(|| http_date(value.as_str()?.trim()))
 }
 
-fn time_in(place: &Value) -> Option<DateTime<Utc>> {
+fn time_in(places: [&Value; 2]) -> Option<DateTime<Utc>> {
+    places.into_iter().find_map(time_in_place)
+}
+
+fn time_in_place(place: &Value) -> Option<DateTime<Utc>> {
     let times = [&place["resets_at"], &place["reset_at"]];
     let mut times = times.into_iter().filter_map(time_of);
     times.find(|time| *time > Utc::now()).or_else(|| {
@@ -541,7 +553,7 @@ mod tests {
         });
         let json = read_json(body);
         let words = Words::of_body(&json, body);
-        Limit::read(status, &head.collect(), &json, &words.all)
+        Limit::read(status, &head.collect(), &json, &words)
     }
 
     fn pause(head: &[(&str, &str)], body: &Value) -> Option<Duration> {
@@ -757,6 +769,7 @@ mod tests {
             "2030-01-02T10:20.5",
             "2030-01-02T10:20:30.5 Z",
             "2030-01-02T10:20:30+0230:10",
+            "2030-01-02T10:20:30+\u{ff10}\u{ff12}:00",
             "2030-01-02T10:20:30.",
             "2030-01-02T10:20:30z",
             "2030-01-02T24:01",

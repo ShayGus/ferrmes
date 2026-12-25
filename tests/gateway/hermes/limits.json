@@ -1054,5 +1054,13 @@
     "pause": null,
     "ends_in": 123.0,
     "usage_ends_in": 123.0
+  },
+  {
+    "name": "a pause beside a list of errors",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": 300.0
   }
 ]

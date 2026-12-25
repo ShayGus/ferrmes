@@ -455,7 +455,8 @@
     {"name": "an error in an error, and a text beside it", "agent": {"auto_recovery_cycles": 0, "api_max_retries": 1}, "replies": [{"status": 500, "type": "application/json", "body": "{\"error\": {\"error\": {\"type\": \"server_error\"}, \"message\": \"It does not work.\"}}"}]},
     {"name": "only the inner error names the largest request", "agent": {"auto_recovery_cycles": 1}, "questions": [[{"text": "a long message ", "times": 13000}], [{"text": "a long message ", "times": 4700}], ["Again?"]], "replies": [{"body": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Four.\"}}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}]}\n\ndata: [DONE]\n\n"}, {"body": "data: {\"error\": {\"message\": \"Request too large\", \"error\": {\"code\": 413, \"message\": \"Limit 65536 bytes\"}}}\n\n"}, {"body": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Six.\"}}]}\n\ndata: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}]}\n\ndata: [DONE]\n\n"}]},
     {"name": "too many requests for 13 minutes", "agent": {"auto_recovery_cycles": 1}, "replies": [{"status": 429, "type": "application/json", "body": "{\"error\": {\"message\": \"Too many requests\", \"resets_in_seconds\": 756}}"}]},
-    {"name": "the server refuses the size because of the limit of another company", "agent": {"auto_recovery_cycles": 0, "api_max_retries": 1}, "replies": [{"body": "data: {\"error\": {\"error\": {\"code\": 413, \"message\": \"Request failed\", \"metadata\": {\"raw\": \"{\\\"error\\\": {\\\"message\\\": \\\"Rate limit exceeded\\\"}}\"}}}}\n\n"}]}
+    {"name": "the server refuses the size because of the limit of another company", "agent": {"auto_recovery_cycles": 0, "api_max_retries": 1}, "replies": [{"body": "data: {\"error\": {\"error\": {\"code\": 413, \"message\": \"Request failed\", \"metadata\": {\"raw\": \"{\\\"error\\\": {\\\"message\\\": \\\"Rate limit exceeded\\\"}}\"}}}}\n\n"}]},
+    {"name": "only another company says when the limit ends", "agent": {"auto_recovery_cycles": 0, "api_max_retries": 1}, "replies": [{"body": "data: {\"error\": {\"error\": {\"code\": 429, \"metadata\": {\"raw\": \"{\\\"error\\\": {\\\"message\\\": \\\"Try again in 13 minutes\\\"}}\"}}}}\n\n"}]}
   ],
   "records": [
     "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
@@ -683,6 +684,7 @@
     {"name": "milliseconds between quotes in the text", "body": "{\"error\": {\"message\": \"Too many requests, \\\"quotaResetDelay\\\": \\\"1500ms\\\"\"}}"},
     {"name": "the text: Try again in 1s 500ms", "body": "{\"error\": {\"message\": \"Try again in 1s 500ms\"}}"},
     {"name": "the text: Try again in 1s500ms", "body": "{\"error\": {\"message\": \"Try again in 1s500ms\"}}"},
-    {"name": "the text: Try again in 2 minutes, 3 seconds, 500 ms", "body": "{\"error\": {\"message\": \"Try again in 2 minutes, 3 seconds, 500 ms\"}}"}
+    {"name": "the text: Try again in 2 minutes, 3 seconds, 500 ms", "body": "{\"error\": {\"message\": \"Try again in 2 minutes, 3 seconds, 500 ms\"}}"},
+    {"name": "a pause beside a list of errors", "body": "{\"error\": [{\"message\": \"Too many requests\"}], \"retry_after\": 300}"}
   ]
 }

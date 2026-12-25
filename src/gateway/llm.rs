@@ -767,7 +767,7 @@ async fn refusal(route: &Route, response: Response) -> LlmError {
         status,
         reason: Reason::new(status, &summary, &words.all),
         summary,
-        limit: Limit::read(status, &head, &json, &words.all),
+        limit: Limit::read(status, &head, &json, &words),
         largest_request: limits::largest_request(&words.error),
         rejects_usage: matches!(code, 400 | 422) && rejects_usage(&words.all),
     }
@@ -817,7 +817,7 @@ fn reported(route: &Route, problem: &Value) -> LlmError {
             status,
             &HeaderMap::new(),
             &json!({"error": problem}),
-            &words.all,
+            &words,
         ),
         largest_request: limits::largest_request(&words.error),
         rejects_usage: false,

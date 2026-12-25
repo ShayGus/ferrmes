@@ -74,7 +74,7 @@ impl Filter {
         let mut rest = text.as_str();
         let mut visible = String::new();
         loop {
-            let marks = marks_in(rest);
+            let marks = marks_in_small_letters(rest);
             if self.is_in_thoughts {
                 let Some(end) = marks.iter().find(|mark| mark.is_closing) else {
                     break;
@@ -148,6 +148,21 @@ fn marks_in(text: &str) -> Vec<Mark<'_>> {
         })
     });
     found.collect()
+}
+
+/// Hermes looks for the marks in small letters, and uses their places in the text itself. The Turkish `İ` has two small
+/// letters, so each one before a mark moves the place by one letter.
+fn marks_in_small_letters(text: &str) -> Vec<Mark<'_>> {
+    let moved = |place: usize| {
+        let (before, after) = text.split_at(place);
+        let more = after.char_indices().nth(before.matches('İ').count());
+        more.map_or(text.len(), |(more, _)| place + more)
+    };
+    let mut marks = marks_in(text);
+    for mark in &mut marks {
+        (mark.start, mark.end) = (moved(mark.start), moved(mark.end));
+    }
+    marks
 }
 
 /// The place of the last letters that can be the start of a mark, or the end of the text.
@@ -248,6 +263,8 @@ mod tests {
                 &["<mm:th", "ink>secret plan", "</mm:think>", "Answer."],
                 "Answer.",
             ),
+            // Hermes loses a letter here.
+            (&["<think>İstanbul</think>Yes."], "es."),
             (
                 &["Hello ", "world ", "how ", "are ", "you?"],
                 "Hello world how are you?",
@@ -285,5 +302,21 @@ mod tests {
         assert_eq!(without_thoughts(text), "最终答案");
         let text = "a <mm:think>hidden</mm:think> b. Report.</mm:think>Fixed.\n<mm:think>open";
         assert_eq!(without_thoughts(text), "a  b. Report.Fixed.");
+        // `test_mixed_case_closed_pair_stripped` and
+        // `test_mismatched_generic_tool_tags_preserve_opener_and_payload`.
+        for (text, visible) in [
+            ("<THINK>upper</THINK>final", "final"),
+            ("<Thinking>mixed</Thinking>final", "final"),
+            (
+                "before <tool_call>{x}</function_call> after",
+                "before <tool_call>{x}after",
+            ),
+            (
+                "before <function_calls>{x}</tool_calls> after",
+                "before <function_calls>{x}after",
+            ),
+        ] {
+            assert_eq!(without_thoughts(text), visible);
+        }
     }
 }

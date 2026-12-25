@@ -10483,5 +10483,46 @@
         "status.update: ❌ Rate limited after 1 attempt — Request failed"
       ]
     ]
+  },
+  {
+    "name": "only another company says when the limit ends",
+    "turns": [
+      {
+        "outcome": "failed",
+        "final_response": "custom is rate-limiting requests right now — its usage limit resets in ~13 min. Send /retry after that, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: An error occurred during streaming",
+        "error": "An error occurred during streaming",
+        "failure_reason": "rate_limit",
+        "failure_retryable": true,
+        "partial": false,
+        "api_calls": 1,
+        "turn_exit_reason": null,
+        "limit_ends_in": null,
+        "shown": "custom is rate-limiting requests right now — its usage limit resets in ~13 min. Send /retry after that, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: An error occurred during streaming\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+        "messages": [
+          [
+            "assistant",
+            "Your request was not processed. Send it again if you still want me to carry it out."
+          ]
+        ]
+      }
+    ],
+    "trace": [
+      [
+        0.0,
+        "thinking.delta: FACE"
+      ],
+      [
+        0.0,
+        "request"
+      ],
+      [
+        0.0,
+        "thinking.delta: "
+      ],
+      [
+        0.0,
+        "status.update: ❌ Rate limited after 1 attempt — An error occurred during streaming"
+      ]
+    ]
   }
 ]
