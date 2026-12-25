@@ -768,6 +768,7 @@ impl Session {
         if kept == Kept::Nothing {
             state.messages.clear();
             state.usage = ChatUsage::default();
+            state.server_counts_no_tokens = false;
         }
         self.publish_queue(&mut state, Some(place));
     }

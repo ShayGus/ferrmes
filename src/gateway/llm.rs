@@ -17,7 +17,8 @@ use super::{
     limits::{self, Limit},
     network::Network,
     repetition::Watch,
-    text,
+    text::{self, read_json},
+    thoughts,
     usage::TokenUsage,
 };
 use crate::with_causes;
@@ -560,7 +561,7 @@ impl LlmClient {
             let chunk: Chunk = serde_json::from_str(&data)
                 .map_err(|_| LlmError::NotJson(shorten(&route.key.redact(&data))))?;
             if let Some(problem) = chunk.error {
-                return Err(reported(route, &problem));
+                return Err(reported(route, &read_json(problem.get())));
             }
             let choice = chunk.choices.into_iter().next();
             let new = choice.map(|choice| (choice.delta.read_part(), choice.finish_reason));
@@ -602,7 +603,8 @@ impl LlmClient {
             }
             usage = chunk.usage.or(usage);
         }
-        let has_thoughts = watches.saw_thoughts();
+        // Hermes takes a text between marks as thoughts here, but not in a whole answer.
+        let has_thoughts = watches.saw_thoughts() || thoughts::has_pair(&text);
         let is_broken = reason.is_empty();
         if is_broken && text.is_empty() && refusal.is_empty() && !has_thoughts {
             return Err(LlmError::Empty);
@@ -742,7 +744,7 @@ async fn refusal(route: &Route, response: Response) -> LlmError {
     }
     let body = String::from_utf8_lossy(&body);
     // The person sees a body that is not JSON as it is.
-    let json: Value = serde_json::from_str(&body).unwrap_or_default();
+    let json = read_json(&body);
     let code = status.as_u16();
     let summary = if let Some(title) = title_of_page(&route.key.redact(&body)) {
         format!("HTTP {code} — {title}")
@@ -787,10 +789,8 @@ fn title_of_page(body: &str) -> Option<String> {
 /// A problem that the server describes in the stream. It can have the status of an error.
 fn reported(route: &Route, problem: &Value) -> LlmError {
     let summary = shorten(&route.key.redact(&text_of(problem)));
-    let code = problem["code"]
+    let status = problem["code"]
         .as_u64()
-        .or_else(|| problem["code"].as_str()?.parse().ok());
-    let status = code
         .and_then(|code| StatusCode::from_u16(u16::try_from(code).ok()?).ok())
         .filter(|status| status.is_client_error() || status.is_server_error());
     match status {
@@ -842,7 +842,7 @@ struct Chunk {
     #[serde(default, deserialize_with = "null_as_default")]
     choices: Vec<Choice>,
     usage: Option<TokenUsage>,
-    error: Option<Value>,
+    error: Option<Box<RawValue>>,
     /// Some servers mark the last chunk with it, and send no reason for the end.
     #[serde(default, rename = "lastOne")]
     last_one: Value,

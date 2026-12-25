@@ -13,61 +13,86 @@ use tokio::io::{AsyncRead, AsyncReadExt as _};
 
 use crate::python;
 
-/// Unpacks `body`. A header with another packing, or with more than one, does not count.
+/// `aiohttp` takes no body with more parts.
+const MOST_PARTS: usize = 1024;
+
+/// A body without its packing.
+pub(super) struct Unpacked {
+    text: Vec<u8>,
+    /// `aiohttp` looks for the end of a part only in `deflate`.
+    misses_end: bool,
+}
+
+impl Unpacked {
+    /// Returns the text when nothing more comes from the server.
+    pub(super) fn at_end(self, url: &Url) -> Result<Vec<u8>, String> {
+        if self.misses_end {
+            let url = python::str_repr(url.as_str());
+            return Err(format!("400, message='deflate', url={url}"));
+        }
+        Ok(self.text)
+    }
+}
+
+/// Unpacks what came of a body. A header with another packing, or with more than one, does not count.
 pub(super) async fn unpack(
     body: Vec<u8>,
     encoding: Option<&HeaderValue>,
-    url: &Url,
-) -> Result<Vec<u8>, String> {
+) -> Result<Unpacked, String> {
     let encoding = encoding.and_then(|encoding| encoding.to_str().ok());
     let encoding = encoding.unwrap_or_default().to_ascii_lowercase();
-    let packed = body.as_slice();
-    let unpacked = match &*encoding {
-        "gzip" => {
-            let mut decoder = GzipDecoder::new(packed);
-            decoder.multiple_members(true);
-            read(decoder).await
+    let is_empty = body.is_empty();
+    // The first bytes of `deflate` can be missing.
+    let has_first_bytes = body.first().is_none_or(|first| first & 0xF == 8);
+    let mut text = Vec::new();
+    let mut rest = body.as_slice();
+    for _ in 0..MOST_PARTS {
+        let end = match &*encoding {
+            "gzip" => read(GzipDecoder::new(&mut rest), &mut text).await,
+            "deflate" if has_first_bytes => read(ZlibDecoder::new(&mut rest), &mut text).await,
+            "deflate" => read(DeflateDecoder::new(&mut rest), &mut text).await,
+            "br" => read(BrotliDecoder::new(&mut rest), &mut text).await,
+            "zstd" => read(ZstdDecoder::new(&mut rest), &mut text).await,
+            _ => {
+                return Ok(Unpacked {
+                    text: body,
+                    misses_end: false,
+                });
+            }
+        };
+        let is_early = match end {
+            End::Good => false,
+            End::Early => true,
+            End::Mistake => break,
+        };
+        if is_early || rest.is_empty() {
+            return Ok(Unpacked {
+                text,
+                misses_end: is_early && encoding == "deflate" && !is_empty,
+            });
         }
-        // The first bytes can be missing.
-        "deflate" if packed.first().is_some_and(|first| first & 0xF != 8) => {
-            read(DeflateDecoder::new(packed)).await
+        if encoding == "br" {
+            break;
         }
-        "deflate" => read(ZlibDecoder::new(packed)).await,
-        "br" => read(BrotliDecoder::new(packed)).await,
-        "zstd" => read(ZstdDecoder::new(packed)).await,
-        _ => return Ok(body),
-    };
-    match unpacked {
-        // `aiohttp` looks for the end only here.
-        Unpacked::Start(_) if encoding == "deflate" && !packed.is_empty() => Err(format!(
-            "400, message='deflate', url={}",
-            python::str_repr(url.as_str())
-        )),
-        Unpacked::All(text) | Unpacked::Start(text) => Ok(text),
-        Unpacked::Mistake => Err(format!(
-            "400, message:\n  Can not decode content-encoding: {encoding}"
-        )),
     }
+    Err(format!(
+        "400, message:\n  Can not decode content-encoding: {encoding}"
+    ))
 }
 
-enum Unpacked {
-    All(Vec<u8>),
-    /// The body ended too early.
-    Start(Vec<u8>),
+/// How a part of a body ends.
+enum End {
+    Good,
+    Early,
     Mistake,
 }
 
-async fn read(mut decoder: impl AsyncRead + Unpin) -> Unpacked {
-    let mut text = Vec::new();
-    let Err(error) = decoder.read_to_end(&mut text).await else {
-        return Unpacked::All(text);
+async fn read(mut decoder: impl AsyncRead + Unpin, text: &mut Vec<u8>) -> End {
+    let Err(error) = decoder.read_to_end(text).await else {
+        return End::Good;
     };
     // The library has no kind for the early end of `deflate`, only this text.
-    let is_early_end =
+    let is_early =
         error.kind() == ErrorKind::UnexpectedEof || error.to_string() == "unexpected BufError";
-    if is_early_end {
-        Unpacked::Start(text)
-    } else {
-        Unpacked::Mistake
-    }
+    if is_early { End::Early } else { End::Mistake }
 }

@@ -143,19 +143,22 @@ impl WebClient {
         });
         let length = response.content_length();
         let mut body = Vec::new();
-        while let Some(part) = response
-            .chunk()
-            .await
-            .map_err(|error| faults::describe_answer(&error, body.len(), length))?
-        {
-            body.extend(part);
-        }
+        let end = loop {
+            match response.chunk().await {
+                Ok(Some(part)) => body.extend(part),
+                Ok(None) => break Ok(()),
+                Err(error) => break Err(faults::describe_answer(&error, body.len(), length)),
+            }
+        };
         let encoding = response.headers().get(CONTENT_ENCODING);
+        // `aiohttp` unpacks each part when it comes, so it sees a mistake there before the connection ends.
+        let unpacked = packing::unpack(body, encoding).await?;
+        end?;
         Ok(Answer {
             status: response.status().as_u16(),
             url: response.url().clone(),
             content_type,
-            body: packing::unpack(body, encoding, response.url()).await?,
+            body: unpacked.at_end(response.url())?,
         })
     }
 }

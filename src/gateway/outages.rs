@@ -40,6 +40,11 @@ async fn serve(listener: TcpListener, case: Value) {
         replies.extend((0..times).map(|_| reply.clone()));
     }
     let mut replies = replies.into_iter().peekable();
+    let mut whole = match &case["whole"] {
+        Value::Null => vec![json!({"status": 500})],
+        Value::Array(replies) => replies.clone(),
+        reply => vec![reply.clone()],
+    };
     while let Ok((mut client, _)) = listener.accept().await {
         // A look at the network sends nothing.
         let Some(request) = read_request(&mut client).await else {
@@ -51,10 +56,10 @@ async fn serve(listener: TcpListener, case: Value) {
                 replies = vec![reply.clone()].into_iter().peekable();
             }
             reply
-        } else if case["whole"].is_null() {
-            json!({"status": 500})
+        } else if whole.len() > 1 {
+            whole.remove(0)
         } else {
-            case["whole"].clone()
+            whole[0].clone()
         };
         send_reply(client, &reply).await;
     }
@@ -400,9 +405,15 @@ fn as_answer(end: &TurnEnd, address: &str) -> Value {
         "partial": end.is_partial,
         "api_calls": end.calls,
         "turn_exit_reason": end.exit_reason,
+        "limit_ends_in": end.resets_at.map(minutes_until),
         "shown": without_chance(&end.closing_text(), address),
         "messages": messages,
     })
+}
+
+fn minutes_until(seconds_since_1970: f64) -> String {
+    let now = (Utc::now() - DateTime::UNIX_EPOCH).as_seconds_f64();
+    format!("{:.0} minutes", (seconds_since_1970 - now) / 60.0)
 }
 
 /// Replaces what is not the same in each run, as the script for Hermes does.

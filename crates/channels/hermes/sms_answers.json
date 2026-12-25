@@ -5854,6 +5854,513 @@
   ]
  },
  {
+  "name": "Twilio answers in more small parts, or the connection ends",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": true,
+    "message_id": " SM1"
+   },
+   {
+    "success": false,
+    "error": "400, message:\n  Can not decode content-encoding: deflate"
+   },
+   {
+    "success": false,
+    "error": "400, message:\n  Can not decode content-encoding: br"
+   },
+   {
+    "success": false,
+    "error": "400, message:\n  Can not decode content-encoding: br"
+   },
+   {
+    "success": true,
+    "message_id": " SM1"
+   },
+   {
+    "success": false,
+    "error": "400, message:\n  Can not decode content-encoding: zstd"
+   },
+   {
+    "success": true,
+    "message_id": " SM1"
+   },
+   {
+    "success": false,
+    "error": "400, message='deflate', url='http://127.0.0.1:$TWILIO/2010-04-01/Accounts/ACtest/Messages.json'"
+   },
+   {
+    "success": false,
+    "error": "400, message:\n  Can not decode content-encoding: gzip"
+   },
+   {
+    "success": false,
+    "error": "400, message='deflate', url='http://127.0.0.1:$TWILIO/2010-04-01/Accounts/ACtest/Messages.json'"
+   },
+   {
+    "success": false,
+    "error": "400, message:\n  Can not decode content-encoding: br"
+   },
+   {
+    "success": false,
+    "error": "400, message:\n  Can not decode content-encoding: zstd"
+   },
+   {
+    "success": false,
+    "error": "400, message='deflate', url='http://127.0.0.1:$TWILIO/2010-04-01/Accounts/ACtest/Messages.json'"
+   },
+   {
+    "success": true,
+    "message_id": " SM1"
+   },
+   {
+    "success": false,
+    "error": "400, message='deflate', url='http://127.0.0.1:$TWILIO/2010-04-01/Accounts/ACtest/Messages.json'"
+   },
+   {
+    "success": false,
+    "error": "Unterminated string starting at: line 1 column 42 (char 41)"
+   },
+   {
+    "success": false,
+    "error": "400, message='deflate', url='http://127.0.0.1:$TWILIO/2010-04-01/Accounts/ACtest/Messages.json'"
+   },
+   {
+    "success": true,
+    "message_id": " SM1"
+   },
+   {
+    "success": false,
+    "error": "400, message:\n  Can not decode content-encoding: gzip"
+   },
+   {
+    "success": false,
+    "error": "400, message:\n  Can not decode content-encoding: gzip"
+   },
+   {
+    "success": false,
+    "error": "Response payload is not completed: <ContentLengthError: 400, message='Not enough data to satisfy content length header (received 2 of 100 bytes).'>"
+   },
+   {
+    "success": false,
+    "error": "400, message:\n  Can not decode content-encoding: br"
+   },
+   {
+    "success": false,
+    "error": "400, message:\n  Can not decode content-encoding: zstd"
+   },
+   {
+    "success": false,
+    "error": "Response payload is not completed: <ContentLengthError: 400, message='Not enough data to satisfy content length header (received 62 of 1000 bytes).'>"
+   },
+   {
+    "success": false,
+    "error": "Response payload is not completed: <ContentLengthError: 400, message='Not enough data to satisfy content length header (received 50 of 1000 bytes).'>"
+   },
+   {
+    "success": false,
+    "error": "Response payload is not completed: <ContentLengthError: 400, message='Not enough data to satisfy content length header (received 61 of 1000 bytes).'>"
+   },
+   {
+    "success": false,
+    "error": "Response payload is not completed: <ContentLengthError: 400, message='Not enough data to satisfy content length header (received 58 of 1000 bytes).'>"
+   },
+   {
+    "success": false,
+    "error": "Response payload is not completed: <ContentLengthError: 400, message='Not enough data to satisfy content length header (received 54 of 1000 bytes).'>"
+   },
+   {
+    "success": false,
+    "error": "Response payload is not completed: <ContentLengthError: 400, message='Not enough data to satisfy content length header (received 42 of 1000 bytes).'>"
+   },
+   {
+    "success": false,
+    "error": "Response payload is not completed: <ContentLengthError: 400, message='Not enough data to satisfy content length header (received 53 of 1000 bytes).'>"
+   },
+   {
+    "success": false,
+    "error": "Response payload is not completed: <ContentLengthError: 400, message='Not enough data to satisfy content length header (received 50 of 1000 bytes).'>"
+   }
+  ],
+  "events": [],
+  "requests": [
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=two+parts+of+deflate"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=something+after+deflate"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=two+parts+of+br"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=something+after+br"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=two+parts+of+zstd"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=something+after+zstd"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=two+parts+of+deflate+without+its+first+bytes"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=something+after+deflate+without+its+first+bytes"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=a+mistake+in+the+second+part+of+gzip"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=a+mistake+in+the+second+part+of+deflate"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=a+mistake+in+the+second+part+of+br"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=a+mistake+in+the+second+part+of+zstd"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=a+mistake+in+the+second+part+of+deflate+without+its+first+bytes"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=the+second+part+of+gzip+ends+too+early"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=the+second+part+of+deflate+ends+too+early"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=the+second+part+of+zstd+ends+too+early"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=the+second+part+of+deflate+without+its+first+bytes+ends+too+early"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=1024+parts"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=1025+parts"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=gzip+that+is+none%2C+and+the+connection+ends+too+early"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=deflate+that+is+none%2C+and+the+connection+ends+too+early"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=br+that+is+none%2C+and+the+connection+ends+too+early"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=zstd+that+is+none%2C+and+the+connection+ends+too+early"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=gzip%2C+and+the+connection+ends+too+early"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=deflate%2C+and+the+connection+ends+too+early"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=br%2C+and+the+connection+ends+too+early"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=zstd%2C+and+the+connection+ends+too+early"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=gzip+that+ends+too+early+with+the+connection"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=deflate+that+ends+too+early+with+the+connection"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=br+that+ends+too+early+with+the+connection"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=zstd+that+ends+too+early+with+the+connection"
+   }
+  ],
+  "log": [
+   "WARNING hermes_plugins.platforms__sms.adapter: [sms] SMS_INSECURE_NO_SIGNATURE=true — Twilio signature validation is DISABLED. Any client that can reach port $PORT can inject messages. Do NOT use this in production.",
+   "INFO hermes_plugins.platforms__sms.adapter: [sms] Twilio webhook server listening on 127.0.0.1:$PORT, from: +155****1111",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 400, message:\n  Can not decode content-encoding: deflate",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 400, message:\n  Can not decode content-encoding: br",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 400, message:\n  Can not decode content-encoding: br",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 400, message:\n  Can not decode content-encoding: zstd",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 400, message='deflate', url='http://127.0.0.1:$TWILIO/2010-04-01/Accounts/ACtest/Messages.json'",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 400, message:\n  Can not decode content-encoding: gzip",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 400, message='deflate', url='http://127.0.0.1:$TWILIO/2010-04-01/Accounts/ACtest/Messages.json'",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 400, message:\n  Can not decode content-encoding: br",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 400, message:\n  Can not decode content-encoding: zstd",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 400, message='deflate', url='http://127.0.0.1:$TWILIO/2010-04-01/Accounts/ACtest/Messages.json'",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 400, message='deflate', url='http://127.0.0.1:$TWILIO/2010-04-01/Accounts/ACtest/Messages.json'",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Unterminated string starting at: line 1 column 42 (char 41)",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 400, message='deflate', url='http://127.0.0.1:$TWILIO/2010-04-01/Accounts/ACtest/Messages.json'",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 400, message:\n  Can not decode content-encoding: gzip",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 400, message:\n  Can not decode content-encoding: gzip",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Response payload is not completed: <ContentLengthError: 400, message='Not enough data to satisfy content length header (received 2 of 100 bytes).'>",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 400, message:\n  Can not decode content-encoding: br",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 400, message:\n  Can not decode content-encoding: zstd",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Response payload is not completed: <ContentLengthError: 400, message='Not enough data to satisfy content length header (received 62 of 1000 bytes).'>",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Response payload is not completed: <ContentLengthError: 400, message='Not enough data to satisfy content length header (received 50 of 1000 bytes).'>",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Response payload is not completed: <ContentLengthError: 400, message='Not enough data to satisfy content length header (received 61 of 1000 bytes).'>",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Response payload is not completed: <ContentLengthError: 400, message='Not enough data to satisfy content length header (received 58 of 1000 bytes).'>",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Response payload is not completed: <ContentLengthError: 400, message='Not enough data to satisfy content length header (received 54 of 1000 bytes).'>",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Response payload is not completed: <ContentLengthError: 400, message='Not enough data to satisfy content length header (received 42 of 1000 bytes).'>",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Response payload is not completed: <ContentLengthError: 400, message='Not enough data to satisfy content length header (received 53 of 1000 bytes).'>",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Response payload is not completed: <ContentLengthError: 400, message='Not enough data to satisfy content length header (received 50 of 1000 bytes).'>"
+  ]
+ },
+ {
   "name": "Twilio answers nothing",
   "steps": [
    {

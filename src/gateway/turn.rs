@@ -58,6 +58,8 @@ const STOPPED_REPEATS: &str = "[the reply degenerated into a repetition loop and
 /// Stands after a text that only the marks for thoughts make incomplete.
 const RECOVERED: &str = "⚠️ No reply: streaming stopped early and only a partial response was recovered. Send \
     `continue` to resume from where it stopped.";
+const TOO_LARGE_TO_GO_ON: &str = "The request no longer fits the model's context window, so the partial response \
+    was not continued. Run /compress to shrink this session, or /new to continue in a fresh one.";
 /// Ends the text of a turn after which the chat starts new.
 const NEW_CHAT: &str = "🔄 Session auto-reset — the conversation exceeded the maximum context size and could \
     not be compressed further. Your next message will start a fresh session.";
@@ -105,8 +107,8 @@ const SPACE_TO_GO_ON: u64 = 512;
 const SHORTEST_OVERLAP: usize = 32;
 /// The code of an answer that is not complete.
 const CUT: &str = "truncated";
-/// A limit that ends sooner than in these seconds is a short problem for the person.
-const LONG_LIMIT: u64 = 2 * 60;
+/// A limit that ends sooner than this is a short problem for the person.
+const LONG_LIMIT: Duration = Duration::from_mins(2);
 
 /// The turn that runs now.
 pub(super) struct Turn {
@@ -165,6 +167,8 @@ pub(super) enum Stop {
     Empty,
     /// The whole answer has no text without its thoughts, but the person saw this text of it.
     Recovered(String),
+    /// The chat became too large for the model during the answer. A request for the next part would be larger.
+    TooLargeToGoOn,
     Failed(LlmError),
     /// The settings name no model server that this port can use.
     NoRoute(String),
@@ -306,20 +310,19 @@ impl Turn {
 
     /// The chat for the model.
     fn messages(&self) -> Vec<Message> {
-        let mut chat = self.chat.clone();
+        let mut chat = Vec::new();
+        for message in &self.chat {
+            add_message(&mut chat, message.clone());
+        }
         if let Some(question) = chat.last_mut() {
             question.append(&self.after_question);
         }
         for message in self.added.iter().filter(|part| !part.has_only_thoughts) {
-            match chat.last_mut() {
-                Some(last) if last.role == Role::User && message.role == Role::User => {
-                    last.append(&format!("\n\n{}", message.content));
-                }
-                _ if message.content.is_empty() => {
-                    chat.push(Message::new(Role::Assistant, EMPTY_PART));
-                }
-                _ => chat.push(message.clone()),
+            let mut message = message.clone();
+            if message.content.is_empty() {
+                message.content = EMPTY_PART.into();
             }
+            add_message(&mut chat, message);
         }
         if self.reminds
             && let Some(last) = chat.last_mut().filter(|last| last.role == Role::User)
@@ -437,16 +440,25 @@ impl Turn {
             // The person already sees a part of the answer, so the question is not asked again.
             Err(error) if self.has_shown_text() => {
                 let text = self.shown.trim().to_owned();
+                let length = text.chars().count();
                 tracing::warn!(
                     target: "agent.chat_completion_helpers",
                     parent: None,
                     "Streaming failed after partial delivery, not retrying: {error}"
                 );
+                if error.reason() == Reason::ContextOverflow {
+                    tracing::warn!(
+                        target: "agent.chat_completion_helpers",
+                        "Partial stream ended on a context-overflow error after {length} chars; NOT seeding a \
+                         continuation stub (transcript is already over budget): {error}"
+                    );
+                    self.log_cut();
+                    return ControlFlow::Break(Stop::TooLargeToGoOn);
+                }
                 tracing::warn!(
                     target: "agent.chat_completion_helpers",
-                    "Partial stream delivered before error; returning length-truncated stub with {} chars of \
-                     recovered content so the loop can continue from where the stream died: {error}",
-                    text.chars().count()
+                    "Partial stream delivered before error; returning length-truncated stub with {length} chars of \
+                     recovered content so the loop can continue from where the stream died: {error}"
                 );
                 self.go_on(text, false, true, None)
             }
@@ -666,6 +678,16 @@ impl Turn {
         without_thoughts(&join(&self.parts)).trim().to_owned()
     }
 
+    fn log_cut(&self) {
+        tracing::info!(
+            target: "agent.conversation_loop",
+            "API call #{} truncated: finish_reason=length cap={}",
+            self.calls,
+            self.last_limit
+                .map_or_else(|| "None".to_owned(), |limit| limit.to_string())
+        );
+    }
+
     /// Keeps a part of an answer that was cut, and asks for the next part if that makes sense.
     fn go_on(
         &mut self,
@@ -674,13 +696,7 @@ impl Turn {
         is_from_broken_stream: bool,
         context: Option<(TokenUsage, u64)>,
     ) -> ControlFlow<Stop, Step> {
-        tracing::info!(
-            target: "agent.conversation_loop",
-            "API call #{} truncated: finish_reason=length cap={}",
-            self.calls,
-            self.last_limit
-                .map_or_else(|| "None".to_owned(), |limit| limit.to_string())
-        );
+        self.log_cut();
         let visible = without_thoughts(&text);
         let visible = visible.trim();
         if visible.is_empty() && thoughts::has_open_mark(&text) {
@@ -739,17 +755,13 @@ impl Turn {
         let text = self.text();
         let is_question_too_large =
             matches!(&stop, Stop::Failed(problem) if self.is_question_too_large(problem));
-        let mut messages = mem::take(&mut self.added);
-        let all_and = |last: Message| {
-            messages.push(last);
-            messages
-        };
+        let messages = mem::take(&mut self.added);
         let after_question = mem::take(&mut self.after_question);
         let end = TurnEnd::failed(&text, after_question, self.calls, self.usage);
         let end = match stop {
             Stop::Answered(last) => TurnEnd {
                 outcome: Outcome::Completed,
-                added: all_and(Message::new(Role::Assistant, &last)),
+                added: with(messages, Message::new(Role::Assistant, &last)),
                 exit_reason: Some("text_response(finish_reason=stop)"),
                 response: text,
                 ..end
@@ -760,7 +772,7 @@ impl Turn {
                     response,
                     added: match why {
                         Incomplete::OnlyThoughts | Incomplete::RepeatsItself(_) => {
-                            all_and(Message::new(Role::Assistant, NOT_PROCESSED))
+                            with(messages, Message::new(Role::Assistant, NOT_PROCESSED))
                         }
                         Incomplete::TooManyParts | Incomplete::ContextIsFull { .. } => end.added,
                     },
@@ -775,7 +787,7 @@ impl Turn {
             Stop::Empty => TurnEnd {
                 outcome: Outcome::Completed,
                 response: no_reply(route),
-                added: all_and(Message::new(Role::Assistant, EMPTY_ANSWER)),
+                added: with(messages, Message::new(Role::Assistant, EMPTY_ANSWER)),
                 failure_reason: Some("empty_response"),
                 can_retry: true,
                 exit_reason: Some("empty_response_exhausted"),
@@ -784,8 +796,15 @@ impl Turn {
             Stop::Recovered(text) => TurnEnd {
                 outcome: Outcome::Completed,
                 response: with_note(&text, RECOVERED),
-                added: all_and(Message::new(Role::Assistant, &text)),
+                added: with(messages, Message::new(Role::Assistant, &text)),
                 exit_reason: Some("partial_stream_recovery"),
+                ..end
+            },
+            Stop::TooLargeToGoOn => TurnEnd {
+                response: TOO_LARGE_TO_GO_ON.to_owned(),
+                added: messages,
+                failure_reason: Some(Reason::ContextOverflow.name()),
+                error: Some(TOO_LARGE_TO_GO_ON.to_owned()),
                 ..end
             },
             Stop::Failed(problem) => {
@@ -822,13 +841,18 @@ impl Turn {
                 TurnEnd {
                     outcome: Outcome::Interrupted,
                     response,
-                    added: all_and(last),
+                    added: with(messages, last),
                     exit_reason: waits_for.is_none().then_some("interrupted_during_api_call"),
                     ..end
                 }
             }
         };
-        (end, self.health)
+        // A new chat learns again what its model server can do.
+        let health = match end.kept {
+            Kept::Nothing => Health::default(),
+            Kept::All | Kept::AllButTheQuestion => self.health,
+        };
+        (end, health)
     }
 
     /// Whether the last question alone is too large for the model server, and not the chat.
@@ -843,6 +867,21 @@ impl Turn {
         let largest = problem.largest_request();
         2 * question >= size(&chat) || largest.is_some_and(|largest| question >= largest)
     }
+}
+
+/// Adds a message to the chat for the model. Some model servers refuse a chat with two messages of the person in a row.
+fn add_message(chat: &mut Vec<Message>, message: Message) {
+    match chat.last_mut() {
+        Some(last) if last.role == Role::User && message.role == Role::User => {
+            last.append(&format!("\n\n{}", message.content));
+        }
+        _ => chat.push(message),
+    }
+}
+
+fn with(mut messages: Vec<Message>, last: Message) -> Vec<Message> {
+    messages.push(last);
+    messages
 }
 
 /// Hermes `boosted_output_cap` in `agent/turn_truncation.py`.
@@ -983,7 +1022,12 @@ impl TurnEnd {
 
     /// The text of the last event of the turn. It says when the request was not carried out.
     pub(super) fn closing_text(&self) -> String {
-        let is_closed = [Some(CUT), Some(Reason::PayloadTooLarge.name())];
+        let is_closed = [
+            CUT,
+            Reason::PayloadTooLarge.name(),
+            Reason::ContextOverflow.name(),
+        ];
+        let is_closed = is_closed.map(Some);
         if self.kept == Kept::Nothing {
             with_note(&self.response, NEW_CHAT)
         } else if self.outcome == Outcome::Failed && !is_closed.contains(&self.failure_reason) {
@@ -1125,7 +1169,7 @@ fn seconds_since_1970(time: DateTime<Utc>) -> f64 {
 /// What a problem means for the person, and when a limit ends.
 fn explain(problem: &LlmError, route: Option<&Route>, tries: u32) -> String {
     let explanation = explain_problem(problem, route, tries);
-    let end = end_of_limit(problem).map(|end| (end, seconds_until(end)));
+    let end = end_of_limit(problem).map(|end| (end, time_until(end).as_secs()));
     // A limit that ends in less than a second is over when a person reads this.
     let Some((end, seconds)) = end.filter(|(_, seconds)| *seconds > 0) else {
         return explanation;
@@ -1142,10 +1186,9 @@ fn explain(problem: &LlmError, route: Option<&Route>, tries: u32) -> String {
     )
 }
 
-/// The full seconds until a time, or 0.
-fn seconds_until(time: DateTime<Utc>) -> u64 {
-    let rest = (time - Utc::now()).to_std();
-    rest.map_or(0, |rest| rest.as_secs())
+/// The time until a moment, or zero.
+fn time_until(moment: DateTime<Utc>) -> Duration {
+    (moment - Utc::now()).to_std().unwrap_or_default()
 }
 
 fn explain_problem(problem: &LlmError, route: Option<&Route>, tries: u32) -> String {
@@ -1206,14 +1249,14 @@ fn explain_problem(problem: &LlmError, route: Option<&Route>, tries: u32) -> Str
         Reason::Timeout => format!("didn't respond in time on any of {tries} attempts"),
         Reason::Unknown => format!("didn't answer after {tries} attempts"),
     };
-    let limit = problem.limit().end_of_use.map(seconds_until);
-    let limit = limit.filter(|limit| *limit >= LONG_LIMIT || tries == 1 && *limit > 0);
+    let limit = problem.limit().end_of_use.map(time_until);
+    let limit = limit.filter(|limit| *limit >= LONG_LIMIT || tries == 1 && !limit.is_zero());
     let now = limit.map_or_else(
         || format!("it looks temporarily unavailable. {NEXT}"),
         |limit| {
             format!(
                 "its usage limit resets in {}. Send /retry after that, or switch models with /model.",
-                rounded_up(limit)
+                rounded_up(limit.as_secs())
             )
         },
     );

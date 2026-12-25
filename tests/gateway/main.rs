@@ -321,6 +321,24 @@ async fn a_problem_that_can_pass_is_tried_again() {
     }
 }
 
+/// `outages.json` has the texts of Hermes about the end of a limit.
+#[tokio::test]
+async fn a_client_gets_the_end_of_a_limit_in_seconds_since_1970() {
+    let error = r#"{"error": {"message": "Too many requests", "resets_at": 4102444800}}"#;
+    let limited = || Reply::Raw(StatusCode::TOO_MANY_REQUESTS, error.to_owned(), End::Closed);
+    let refused = Reply::Raw(StatusCode::UNAUTHORIZED, error.to_owned(), End::Closed);
+    let model = Model::start([limited(), limited(), limited(), refused]).await;
+    let gateway = Gateway::start(&model).await;
+    let mut client = gateway.connect().await;
+    let chat = client.new_chat().await;
+    let receipt = client.ask(&chat, "Hello?").await;
+    assert_eq!(receipt["result"]["failure_reason"], "rate_limit");
+    assert_eq!(receipt["result"]["failure_resets_at"], 4_102_444_800.0);
+    let receipt = client.ask(&chat, "Again?").await;
+    assert_eq!(receipt["result"]["failure_reason"], "auth");
+    assert_eq!(receipt["result"]["failure_resets_at"], Value::Null);
+}
+
 /// Hermes `test_streaming_capture_folds_uppercase_finish_reason` and
 /// `test_normalize_finish_reason_folds_to_contract` in `test_finish_reason_normalization.py`.
 #[tokio::test]
@@ -838,8 +856,15 @@ async fn a_model_that_does_not_want_to_answer_does_not_get_the_question_again() 
 /// the clients, and counts from the start.
 #[tokio::test]
 async fn a_chat_that_is_too_large_for_the_server_starts_new() {
-    let refused = Reply::Refused(StatusCode::PAYLOAD_TOO_LARGE, "Request entity too large");
-    let model = Model::start([Reply::Text(&["Four."]), refused, Reply::Text(&["Six."])]).await;
+    let too_large = Reply::Refused(StatusCode::PAYLOAD_TOO_LARGE, "Request entity too large");
+    let no_count = Reply::Refused(StatusCode::BAD_REQUEST, "unknown field stream_options");
+    let model = Model::start([
+        no_count,
+        Reply::Text(&["Four."]),
+        too_large,
+        Reply::Text(&["Six."]),
+    ])
+    .await;
     let gateway = Gateway::start(&model).await;
     let mut client = gateway.connect().await;
     let chat = client.new_chat().await;
@@ -849,6 +874,11 @@ async fn a_chat_that_is_too_large_for_the_server_starts_new() {
     let answered = client.ask(&chat, "Again?").await;
     assert_eq!(answered["result"]["final_response"], "Six.");
     assert_eq!(model.last_chat(), [("user".into(), "Again?".into())]);
+    // The new chat does not know that the server refused to count the tokens.
+    let requests = model.requests();
+    let counts = |request: &Value| request["stream_options"]["include_usage"] == true;
+    let counts: Vec<_> = requests.iter().map(counts).collect();
+    assert_eq!(counts, [true, false, false, true]);
     let shown = client.resume(&chat).await["messages"].take();
     let shown = shown.as_array().unwrap().iter();
     let shown: Vec<_> = shown

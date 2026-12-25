@@ -55,6 +55,7 @@ NOTES = (".gateway-planned-stop.json", ".gateway-takeover.json")
 # The lines of the log of Hermes for the parts that ferrmes has: the name of the logger, and the first words.
 EVENTS = {
     ("agent.chat_completion_helpers", "Partial stream delivered before error; returning length-truncated stub with"),
+    ("agent.chat_completion_helpers", "Partial stream ended on a context-overflow error after"),
     ("agent.chat_completion_helpers", "Streaming failed after partial delivery, not retrying"),
     ("agent.chat_completion_helpers", "Streaming failed before delivery"),
     ("agent.conversation_loop", "API call"),
@@ -942,6 +943,8 @@ class Outage:
     def __init__(self, case):
         self.requests, self.chats, self.asked = [], [], threading.Event()
         replies = [reply for reply in case["replies"] for _ in range(reply.get("times", 1))]
+        whole = case.get("whole", {"status": 500})
+        whole = whole if isinstance(whole, list) else [whole]
         outage, last_chat = self, None
 
         class Handler(BaseHTTPRequestHandler):
@@ -965,7 +968,7 @@ class Outage:
                                          if message["role"] != "system"])
                 elif last_chat and request["messages"][0] == last_chat[0]:
                     outage.requests.append((now, "request for the whole answer"))
-                    reply = case.get("whole", {"status": 500})
+                    reply = whole.pop(0) if len(whole) > 1 else whole[0]
                 else:  # Hermes looks for a title of the chat
                     return self.send_error(404)
                 outage.asked.set()
@@ -1029,8 +1032,10 @@ async def ask_in_an_outage(run, case, outage):
         if stopping:
             await stopping
         end = await other.call("prompt.receipt", session_id=chat, admission_id=accepted["admission_id"], include_result=True)
+        limit_ends_at = end["result"].get("failure_resets_at")
         names = ("final_response", "error", "failure_reason", "failure_retryable", "partial", "api_calls", "turn_exit_reason")
-        return {"outcome": end["outcome"], **{name: end["result"].get(name) for name in names}, "shown": payload["text"],
+        return {"outcome": end["outcome"], **{name: end["result"].get(name) for name in names},
+                "limit_ends_in": limit_ends_at and f"{(limit_ends_at - time.time()) / 60:.0f} minutes", "shown": payload["text"],
                 "messages": [[message["role"], message["content"]] for message in end["result"]["messages"]]}
 
     questions = ["".join(all_parts(question)) for question in case.get("questions", [])]

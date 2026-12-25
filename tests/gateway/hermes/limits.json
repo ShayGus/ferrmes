@@ -656,5 +656,40 @@
     "pause": null,
     "ends_in": null,
     "usage_ends_in": null
+  },
+  {
+    "name": "a time that is too large for a number, and a pause",
+    "reason": "rate_limit",
+    "pause": 750.0,
+    "ends_in": 750.0,
+    "usage_ends_in": 750.0
+  },
+  {
+    "name": "a pause that is too large for a number, and one beside the error",
+    "reason": "rate_limit",
+    "pause": 750.0,
+    "ends_in": 750.0,
+    "usage_ends_in": 750.0
+  },
+  {
+    "name": "seconds that are too large for a number",
+    "reason": "rate_limit",
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "seconds that are too large for a number with an exponent, and a pause",
+    "reason": "rate_limit",
+    "pause": 750.0,
+    "ends_in": 750.0,
+    "usage_ends_in": 750.0
+  },
+  {
+    "name": "a number that is too large in a list",
+    "reason": "rate_limit",
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
   }
 ]

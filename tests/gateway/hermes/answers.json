@@ -2946,5 +2946,264 @@
         ]
       ]
     ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: a tool call with the name of a group",
+    "outcome": "completed",
+    "deltas": [
+      "Now.\n<atem:function_calls>\n<atem:invoke name=\"terminal\">\n<atem:parameter name=\"command\">ls</atem:parameter>\n</atem:invoke>\n</atem:function_calls>"
+    ],
+    "final_response": "Now.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: a tool call with the name of a group"
+      ],
+      [
+        "assistant",
+        "Now."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Now."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: a tool call with the name of a group"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: a tool call with the name of a group that does not end",
+    "outcome": "completed",
+    "deltas": [
+      "Now.\n<atem:function_calls>\n<atem:invoke name=\"terminal\">"
+    ],
+    "final_response": "Now.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: a tool call with the name of a group that does not end"
+      ],
+      [
+        "assistant",
+        "Now."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Now."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: a tool call with the name of a group that does not end"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the end of a tool call, and a text after it",
+    "outcome": "completed",
+    "deltas": [
+      "Now.\nwait</arg_value>\n<arg_key>session_id</arg_key>\n<arg_value>abc</arg_value>\n<arg_key>timeout</arg_key>\n<arg_value>59\nFour."
+    ],
+    "final_response": "Now.\nFour.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: the end of a tool call, and a text after it"
+      ],
+      [
+        "assistant",
+        "Now.\nFour."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Now.\nFour."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the end of a tool call, and a text after it"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes chat: the end of a tool call, and a text after it"
+        ],
+        [
+          "assistant",
+          "Now.\nFour."
+        ],
+        [
+          "user",
+          "And now?"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: only the end of a tool call",
+    "outcome": "completed",
+    "deltas": [
+      "wait</arg_value>\n<arg_key>session_id</arg_key>\n<arg_value>abc</arg_value>\n<arg_key>timeout</arg_key>\n<arg_value>59",
+      "Four."
+    ],
+    "final_response": "Four.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: only the end of a tool call"
+      ],
+      [
+        "assistant",
+        "Four."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Four."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: only the end of a tool call"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes chat: only the end of a tool call"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: a tool and its arguments in one line",
+    "outcome": "completed",
+    "deltas": [
+      "Now.\nterminal<arg_key>command</arg_key><arg_value>ls -la"
+    ],
+    "final_response": "Now.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: a tool and its arguments in one line"
+      ],
+      [
+        "assistant",
+        "Now."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Now."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: a tool and its arguments in one line"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the marks of arguments in sentences",
+    "outcome": "completed",
+    "deltas": [
+      "One.\nThe <arg_key> is a name.\nThe <arg_value> is a value.\nThe </arg_key> ends a name.\nThe </arg_value> ends a value.\nFour."
+    ],
+    "final_response": "One.\nThe <arg_key> is a name.\nThe <arg_value> is a value.\nThe </arg_key> ends a name.\nThe </arg_value> ends a value.\nFour.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: the marks of arguments in sentences"
+      ],
+      [
+        "assistant",
+        "One.\nThe <arg_key> is a name.\nThe <arg_value> is a value.\nThe </arg_key> ends a name.\nThe </arg_value> ends a value.\nFour."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "One.\nThe <arg_key> is a name.\nThe <arg_value> is a value.\nThe </arg_key> ends a name.\nThe </arg_value> ends a value.\nFour."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the marks of arguments in sentences"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the marks of a tool in a sentence, and a tool call",
+    "outcome": "completed",
+    "deltas": [
+      "Use <function> in JS. The arg_key field maps to arg_value.\n<tool_call>x<arg_key>a</arg_key><arg_value>1</arg_value></tool_call>\nFour."
+    ],
+    "final_response": "Use <function> in JS. The arg_key field maps to arg_value.\n\nFour.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: the marks of a tool in a sentence, and a tool call"
+      ],
+      [
+        "assistant",
+        "Use <function> in JS. The arg_key field maps to arg_value.\n\nFour."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Use <function> in JS. The arg_key field maps to arg_value.\n\nFour."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the marks of a tool in a sentence, and a tool call"
+        ]
+      ]
+    ]
   }
 ]

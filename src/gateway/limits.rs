@@ -5,7 +5,7 @@
 
 use std::{sync::LazyLock, time::Duration};
 
-use chrono::{DateTime, Local, NaiveDateTime, NaiveTime, TimeDelta, TimeZone, Utc};
+use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta, TimeZone, Utc};
 use regex::{Captures, Regex};
 use reqwest::{
     StatusCode,
@@ -171,18 +171,34 @@ fn moment(value: &Value) -> Option<DateTime<Utc>> {
     DateTime::UNIX_EPOCH.checked_add_signed(TimeDelta::from_std(seconds(number)?).ok()?)
 }
 
-/// A time without a zone is one of this computer.
+/// Reads a time in the ISO forms of `datetime.fromisoformat` in Python. A date alone is the start of the day, and a
+/// time without a zone is one of this computer.
 fn iso_time(text: &str) -> Option<DateTime<Utc>> {
-    let here = || {
-        let text = text.replace(' ', "T");
-        let forms = ["%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%dT%H:%M"];
-        let mut times = forms
-            .iter()
-            .map(|form| NaiveDateTime::parse_from_str(&text, form));
-        let time = times.find_map(Result::ok)?;
-        Some(Local.from_local_datetime(&time).earliest()?.to_utc())
-    };
-    text.parse().ok().or_else(here)
+    const DATES: [&str; 4] = ["%Y-%m-%d", "%Y%m%d", "%G-W%V-%u", "%GW%V%u"];
+    static FORM: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(
+            r"(?-i)^(\d{4}-\d\d-\d\d|\d{8}|\d{4}-W\d\d-\d|\d{4}W\d{3})(?:.(\d\d)(?::?(\d\d)(?::?(\d\d(?:[.,]\d+)?))?)? ?(Z|[+-]\d\d(?::?\d\d)?)?)?$",
+        )
+    });
+    let found = FORM.captures(text)?;
+    let part = |number, missing| found.get(number).map_or(missing, |part| part.as_str());
+    let date = part(1, "");
+    let mut dates = DATES
+        .iter()
+        .map(|form| NaiveDate::parse_from_str(date, form));
+    let date = dates.find_map(Result::ok)?;
+    let second = part(4, "00").replace(',', ".");
+    let time = format!("{}:{}:{second}", part(2, "00"), part(3, "00"));
+    let time = date.and_time(NaiveTime::parse_from_str(&time, "%H:%M:%S%.f").ok()?);
+    match part(5, "") {
+        "" => Some(Local.from_local_datetime(&time).earliest()?.to_utc()),
+        "Z" => Some(time.and_utc()),
+        zone => {
+            let text = format!("{time} {zone}");
+            let time = DateTime::parse_from_str(&text, "%Y-%m-%d %H:%M:%S%.f %#z");
+            Some(time.ok()?.to_utc())
+        }
+    }
 }
 
 /// The time in the field of an error.
@@ -397,7 +413,7 @@ pub(super) fn reason_for_size(text: &str) -> Reason {
 pub(super) fn largest_request(text: &str) -> Option<usize> {
     const KILOBYTE: f64 = 1024.0;
     static SIZE: LazyLock<Regex> =
-        LazyLock::new(|| pattern(r"\b(\d+(?:\.\d+)?)\s*(byte|kib|kb|mib|mb|gib|gb)s?\b"));
+        LazyLock::new(|| pattern(r"\b(\d+(?:\.\d+)?)\s*(bytes?|kib|kb|mib|mb|gib|gb)\b"));
     let sizes = SIZE.captures_iter(text).filter_map(|size| {
         let (_, [number, unit]) = size.extract();
         let unit = match unit.to_lowercase().as_bytes()[0] {
@@ -422,7 +438,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::gateway::outages::with_times;
+    use crate::gateway::{outages::with_times, text::read_json};
 
     /// Reads an error with this head and this body.
     fn read(status: StatusCode, head: &[(&str, &str)], body: &str) -> Limit {
@@ -430,8 +446,7 @@ mod tests {
             let name = HeaderName::from_bytes(name.as_bytes()).unwrap();
             (name, HeaderValue::from_str(value).unwrap())
         });
-        let json = serde_json::from_str(body).unwrap_or_default();
-        Limit::read(status, &head.collect(), &json, body)
+        Limit::read(status, &head.collect(), &read_json(body), body)
     }
 
     fn pause(head: &[(&str, &str)], body: &Value) -> Option<Duration> {
@@ -584,6 +599,47 @@ mod tests {
         }
     }
 
+    /// The times are those of `_parse_absolute_timestamp` in Hermes.
+    #[test]
+    fn a_time_has_the_iso_forms_of_python() {
+        for (text, time) in [
+            ("2030-01-02", "2030-01-02T00:00:00"),
+            ("2030-W01-3", "2030-01-02T00:00:00"),
+            ("2030W013", "2030-01-02T00:00:00"),
+            ("2030-01-02T10", "2030-01-02T10:00:00"),
+            ("2030-01-02 10:20", "2030-01-02T10:20:00"),
+            ("2030-01-02T1020", "2030-01-02T10:20:00"),
+            ("2030-01-02x10:20:30", "2030-01-02T10:20:30"),
+            ("20300102T102030", "2030-01-02T10:20:30"),
+            ("2030-01-02T10:20:30,5", "2030-01-02T10:20:30.5"),
+        ] {
+            let time: NaiveDateTime = time.parse().unwrap();
+            let time = Local.from_local_datetime(&time).unwrap().to_utc();
+            assert_eq!(moment(&text.into()), Some(time), "{text}");
+        }
+        for (text, time) in [
+            ("2030-01-02T10:20:30+02", "2030-01-02T08:20:30Z"),
+            ("2030-01-02T10:20:30.5+0230", "2030-01-02T07:50:30.5Z"),
+            ("2030-01-02 10:20:30 -02:30", "2030-01-02T12:50:30Z"),
+            ("2030-01-02T10:20Z", "2030-01-02T10:20:00Z"),
+        ] {
+            assert_eq!(moment(&text.into()), Some(time.parse().unwrap()), "{text}");
+        }
+        for text in [
+            "2030-1-2",
+            "2030-01-02T",
+            "2030-01-02Z",
+            "2030-01-02T1:20",
+            "2030-01-02T10:20:3",
+            "2030-01-02T10:20:30.",
+            "2030-01-02T10:20:30z",
+            "2030-02-30",
+            "2030-002",
+        ] {
+            assert_eq!(moment(&text.into()), None, "{text}");
+        }
+    }
+
     /// The date cases of `tests/agent/test_retry_utils.py` in Hermes.
     #[test]
     fn dates_in_headers_and_bodies_have_all_forms_of_http() {
@@ -640,6 +696,8 @@ mod tests {
             ("Prompt is 250000 tokens over 200000 token window", None),
             ("chunk size 1 KB invalid", None),
             ("limit 5000 GB invalid", None),
+            ("Limit 10 MBs", None),
+            ("Limit 100 KiBs or 200000 byte", Some(200_000)),
         ] {
             assert_eq!(largest_request(text), size, "{text}");
         }
