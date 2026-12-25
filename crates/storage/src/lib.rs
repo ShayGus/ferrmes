@@ -36,6 +36,7 @@ mod store;
 mod testing;
 
 pub use error::{SqliteProblem, StoreError};
+pub use hermes_format::repr::str_repr;
 pub use messages::{Appended, view::ShownMessage};
 pub use options::{DatabaseSettings, StoreOptions};
 pub use search_index::renewal::{FileSize, Renewal, Unfinished};

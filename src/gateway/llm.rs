@@ -52,6 +52,9 @@ pub(super) struct Message {
     /// What the message says about tools. This port has none, but a chat from Hermes can.
     #[serde(flatten)]
     pub(super) of_tools: Map<String, Value>,
+    /// The message is a summary of older messages.
+    #[serde(skip)]
+    pub(super) is_summary: bool,
 }
 
 impl Message {
@@ -60,6 +63,7 @@ impl Message {
             role,
             content: content.into(),
             of_tools: Map::new(),
+            is_summary: false,
         }
     }
 

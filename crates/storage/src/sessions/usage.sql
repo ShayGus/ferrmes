@@ -1,7 +1,13 @@
--- Adds what a turn used to its chat.
+-- Adds what a turn used to its chat. A chat of an older program that has no `created_source` gets one.
 --
 -- The text of the statement is from Hermes (MIT, see test-kit/HERMES-LICENSE).
 UPDATE sessions SET
+    created_source = CASE
+        WHEN COALESCE(created_source, '') NOT IN ('', 'unknown', 'local') THEN created_source
+        WHEN source IN ('tool', 'oneshot') THEN 'cli'
+        WHEN source = 'gui' THEN 'desktop'
+        ELSE COALESCE(NULLIF(source, 'local'), created_source)
+    END,
     input_tokens = input_tokens + :input,
     output_tokens = output_tokens + :output,
     cache_read_tokens = cache_read_tokens + :cache_read,

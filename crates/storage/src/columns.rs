@@ -4,7 +4,7 @@
 //! value of another type goes to the unusual values of the row.
 
 use ferrmes_types::{EmptyIdError, StoredValue, UnusualValues};
-use rusqlite::{Error, Row, types::ValueRef};
+use rusqlite::{Error, Row, ffi, types::ValueRef};
 
 use crate::{
     StoreError,
@@ -29,8 +29,18 @@ impl<'row> Cells<'row> {
 
     pub(crate) fn validate_text(row: &Row<'_>) -> rusqlite::Result<()> {
         for place in 0..row.as_ref().column_count() {
-            if let ValueRef::Text(text) = row.get_ref(place)? {
-                str::from_utf8(text).map_err(|error| Error::Utf8Error(place, error))?;
+            if let ValueRef::Text(text) = row.get_ref(place)?
+                && str::from_utf8(text).is_err()
+            {
+                let column = row.as_ref().column_name(place)?;
+                let text = String::from_utf8_lossy(text);
+                // The error of Python, which goes into the log.
+                return Err(Error::SqliteFailure(
+                    ffi::Error::new(ffi::SQLITE_ERROR),
+                    Some(format!(
+                        "Could not decode to UTF-8 column '{column}' with text '{text}'"
+                    )),
+                ));
             }
         }
         Ok(())

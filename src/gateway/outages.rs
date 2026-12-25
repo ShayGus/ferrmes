@@ -389,7 +389,7 @@ async fn play(case: &Value, chance: fn() -> f64) -> (Vec<Value>, Trace, Vec<Valu
         if end.kept == Kept::Nothing {
             chat.clear();
         }
-        chat.extend(end.added.into_iter().map(Added::in_next_turn));
+        chat.extend(end.added.iter().map(Added::in_next_turn));
         health = new_health;
     }
     let steps = run.trace.iter();

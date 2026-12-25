@@ -3,7 +3,7 @@
 use ferrmes_storage::{Appended, ShownMessage};
 use ferrmes_types::{
     BatchMessage, Content, Effect, Json, JsonObject, Message as Body, MessageDetails, MessageLinks,
-    NewMessage, OtherMessage, PlatformMessageId, ProviderJson, Role as StoredRole,
+    NewMessage, OtherMessage, PlatformMessageId, ProviderJson, Role as StoredRole, Timestamp,
 };
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
@@ -89,45 +89,59 @@ fn to_object(value: Value) -> JsonObject {
     Json::from(value).to_object().unwrap_or_default()
 }
 
+/// A message for the model, and its place in the chat.
+#[derive(Clone)]
+pub(super) struct Placed {
+    /// Its row. A message that the file did not take has the row before it, or zero.
+    pub(super) row: i64,
+    pub(super) message: Message,
+}
+
 /// The messages that the model gets of the chat with the next question.
-pub(super) fn for_model(messages: &[ShownMessage]) -> Vec<Message> {
+pub(super) fn for_model(messages: &[ShownMessage], unsaved: Vec<Placed>) -> Vec<Message> {
     let messages = messages.iter().filter(|shown| !shown.is_archived);
-    messages
-        .filter_map(|shown| {
-            let details = &shown.message.details;
-            let (role, content, fields) = match &shown.message.body {
-                Body::User(message) => (Role::User, &message.content, Map::new()),
-                Body::Assistant(message) => {
-                    let calls = message
-                        .tool_calls
-                        .iter()
-                        .map(|call| to_value(call.as_json()));
-                    let calls: Vec<_> = calls.collect();
-                    let fields = [("tool_calls", Value::from(calls))];
-                    let fields = fields.map(|(name, value)| (name.to_owned(), value));
-                    let has_calls = !message.tool_calls.is_empty();
-                    let fields = fields.into_iter().filter(|_| has_calls).collect();
-                    (Role::Assistant, &message.content, fields)
-                }
-                Body::Tool(message) => {
-                    let id = message.call_id.as_ref();
-                    let id = id.map(|id| to_value(&Json::from(id.as_wtf8())));
-                    let fields = Map::from_iter([("tool_call_id".to_owned(), id.into())]);
-                    (Role::Tool, &message.content, fields)
-                }
-                // Hermes keeps notes about the chat under a role of their own.
-                Body::System(_) | Body::Other(_) => return None,
-            };
-            let text = text_of(content);
-            let text = details.api_content.as_deref().unwrap_or(&text);
-            // Some model servers refuse an empty message.
-            let is_nothing = role == Role::User && text.is_empty();
-            (!is_nothing).then(|| Message {
+    let messages = messages.filter_map(|shown| {
+        let details = &shown.message.details;
+        let (role, content, fields) = match &shown.message.body {
+            Body::User(message) => (Role::User, &message.content, Map::new()),
+            Body::Assistant(message) => {
+                let calls = message
+                    .tool_calls
+                    .iter()
+                    .map(|call| to_value(call.as_json()));
+                let calls: Vec<_> = calls.collect();
+                let fields = [("tool_calls", Value::from(calls))];
+                let fields = fields.map(|(name, value)| (name.to_owned(), value));
+                let has_calls = !message.tool_calls.is_empty();
+                let fields = fields.into_iter().filter(|_| has_calls).collect();
+                (Role::Assistant, &message.content, fields)
+            }
+            Body::Tool(message) => {
+                let id = message.call_id.as_ref();
+                let id = id.map(|id| to_value(&Json::from(id.as_wtf8())));
+                let fields = Map::from_iter([("tool_call_id".to_owned(), id.into())]);
+                (Role::Tool, &message.content, fields)
+            }
+            // Hermes keeps notes about the chat under a role of their own.
+            Body::System(_) | Body::Other(_) => return None,
+        };
+        let text = text_of(content);
+        let text = details.api_content.as_deref().unwrap_or(&text);
+        // Some model servers refuse an empty message.
+        let is_nothing = role == Role::User && text.is_empty();
+        (!is_nothing).then(|| Placed {
+            row: shown.message.id.get(),
+            message: Message {
                 of_tools: fields,
+                is_summary: details.compressed_summary,
                 ..Message::new(role, text)
-            })
+            },
         })
-        .collect()
+    });
+    let mut messages: Vec<_> = messages.chain(unsaved).collect();
+    // The order of equal rows stays, so an unsaved message comes after its row.
+    messages.sort_by_key(|placed| placed.row);
+    messages.into_iter().map(|placed| placed.message).collect()
 }
 
 /// The text of a content. A list of parts comes as its JSON.
@@ -235,8 +249,8 @@ pub(super) fn shown(shown: &ShownMessage) -> Value {
     fields.0.into()
 }
 
-/// The messages of a turn in its result, with their `rows` if they are saved.
-pub(super) fn in_result(added: &[Added], rows: &[Appended]) -> Vec<Value> {
+/// The messages of a turn in its result, with their `rows` if they are saved, or with the time `now`.
+pub(super) fn in_result(added: &[Added], rows: &[Appended], now: Timestamp) -> Vec<Value> {
     let mut rows = rows.iter();
     let added = added.iter().map(|added| {
         let mut fields = Fields::default();
@@ -246,12 +260,21 @@ pub(super) fn in_result(added: &[Added], rows: &[Appended]) -> Vec<Value> {
         fields.set_text("api_content", added.for_model);
         fields.set_text("display_kind", added.display_kind);
         fields.set_some("display_metadata", added.display_metadata.clone());
-        if let Some(row) = rows.next() {
+        if added.is_of_a_cut {
+            let mark = match added.message.role {
+                Role::Assistant => "_length_continuation_fragment",
+                Role::User | Role::Tool => "_length_continuation_nudge",
+            };
+            fields.set(mark, true);
+        }
+        let row = rows.next();
+        if let Some(row) = row {
             fields.set("_db_persisted", true);
             fields.set("_row_id", row.id.get());
             fields.set("message_uid", to_value(&Json::from(row.uid.as_wtf8())));
-            fields.set("timestamp", row.timestamp.as_secs_f64());
         }
+        let time = row.map_or(now, |row| row.timestamp);
+        fields.set("timestamp", time.as_secs_f64());
         fields.0.into()
     });
     added.collect()

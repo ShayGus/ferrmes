@@ -11,6 +11,7 @@ use crate::{Reader, Store, StoreError};
 const CREATE: &str = include_str!("create_local.sql");
 const ADD_USAGE: &str = include_str!("usage.sql");
 const RESET: &str = include_str!("reset.sql");
+const SET_ROUTE: &str = include_str!("set_route.sql");
 /// How long the gateway waits for another program, as in Hermes. A client waits for the answer.
 pub(crate) const WAIT: Duration = Duration::from_secs(20);
 
@@ -67,6 +68,31 @@ impl Store {
         })
     }
 
+    /// Gives a chat of an older program the `route` of a chat of the gateway. A chat that has a route already stays as
+    /// it is.
+    ///
+    /// # Errors
+    ///
+    /// If the file does not work.
+    pub fn adopt_session(&mut self, chat: &SessionId, route: &Route) -> Result<(), StoreError> {
+        self.write_for(WAIT, |tx| {
+            tx.prepare_cached(
+                "UPDATE sessions SET session_key = :session_key, user_id = :user_id, chat_id = :chat_id,
+                     chat_type = :chat_type, origin_json = :origin
+                 WHERE id = :id AND CONCAT(session_key, chat_id, origin_json) = ''",
+            )?
+            .execute(named_params! {
+                ":id": chat.as_str(),
+                ":session_key": route.session_key,
+                ":user_id": route.user_id,
+                ":chat_id": route.chat_id,
+                ":chat_type": route.chat_type,
+                ":origin": sorted_and_dense(&route.origin),
+            })?;
+            Ok(())
+        })
+    }
+
     /// Checks that the file can take a message for this chat now.
     ///
     /// # Errors
@@ -74,7 +100,10 @@ impl Store {
     /// If the chat is missing, or if the file does not work.
     pub fn check_session(&mut self, session: &SessionId) -> Result<(), StoreError> {
         self.write_for(WAIT, |tx| {
-            let mut query = tx.prepare_cached("SELECT 1 FROM sessions WHERE id = ?")?;
+            // The subquery finds a file without its messages.
+            let mut query = tx.prepare_cached(
+                "SELECT EXISTS (SELECT 1 FROM messages WHERE session_id = sessions.id) FROM sessions WHERE id = ?",
+            )?;
             if query.exists([session.as_str()])? {
                 Ok(())
             } else {
@@ -111,12 +140,22 @@ impl Store {
         route: Option<&Route>,
         usage: Option<&TurnUsage>,
     ) -> Result<u64, StoreError> {
+        let profile = self.profile.clone();
         self.write_for(WAIT, |tx| {
             if let Some(usage) = usage {
                 add_usage(tx, part, usage)?;
             }
             if let Some(route) = route {
-                set_route(tx, part, route)?;
+                tx.prepare_cached(SET_ROUTE)?.execute(named_params! {
+                    ":chat": chat.as_str(),
+                    ":part": part.as_str(),
+                    ":session_key": route.session_key,
+                    ":user_id": route.user_id,
+                    ":chat_id": route.chat_id,
+                    ":chat_type": route.chat_type,
+                    ":origin": Json::from(&route.origin).as_str(),
+                    ":profile": profile,
+                })?;
             }
             count(tx, chat, "runtime_revision")
         })
@@ -191,24 +230,6 @@ fn count(tx: &Transaction<'_>, chat: &SessionId, counter: &str) -> Result<u64, S
         .query_row([chat.as_str()], |row| row.get(0))
         .optional()?;
     number.ok_or_else(|| StoreError::NoSession(chat.clone()))
-}
-
-/// After this, only `created_source` says which program made the chat.
-fn set_route(tx: &Transaction<'_>, session: &SessionId, route: &Route) -> rusqlite::Result<()> {
-    tx.prepare_cached(
-        "UPDATE sessions SET source = 'local', session_key = :session_key, user_id = :user_id, chat_id = :chat_id,
-             chat_type = :chat_type, thread_id = NULL, origin_json = :origin
-         WHERE id = :id",
-    )?
-    .execute(named_params! {
-        ":id": session.as_str(),
-        ":session_key": route.session_key,
-        ":user_id": route.user_id,
-        ":chat_id": route.chat_id,
-        ":chat_type": route.chat_type,
-        ":origin": Json::from(&route.origin).as_str(),
-    })?;
-    Ok(())
 }
 
 fn add_usage(tx: &Transaction<'_>, session: &SessionId, usage: &TurnUsage) -> rusqlite::Result<()> {

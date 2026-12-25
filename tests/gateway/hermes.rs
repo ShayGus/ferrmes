@@ -22,7 +22,7 @@ use crate::kit::{
     A_MOMENT, Client, End, Gateway, Model, Reply, command_with_umask, end_of, output_of, soon,
 };
 
-const CONFIG: &str = r#"
+pub const CONFIG: &str = r#"
 model: {provider: custom, base_url: "http://127.0.0.1:9/v1", default: small, api_key: secret-1, context_length: 131072}
 "#;
 const FILES: [&str; 3] = ["gateway.lock", "gateway.pid", "gateway_state.json"];
@@ -35,7 +35,7 @@ const STATE: [&str; 4] = [
 const NOTES: [&str; 2] = [".gateway-planned-stop.json", ".gateway-takeover.json"];
 
 /// The cases of one part, each with the answer of Hermes.
-fn cases(part: &str, answers: &str) -> Vec<(Value, Value)> {
+pub fn cases(part: &str, answers: &str) -> Vec<(Value, Value)> {
     let mut cases: Value = serde_json::from_str(include_str!("hermes/cases.json")).unwrap();
     let cases: Vec<Value> = serde_json::from_value(cases[part].take()).unwrap();
     let answers: Vec<Value> = serde_json::from_str(answers).unwrap();
@@ -102,15 +102,15 @@ fn is_container() -> bool {
 }
 
 /// One case, and the homes that its gateways use.
-struct Case<'a> {
+pub struct Case<'a> {
     facts: &'a Value,
-    home: PathBuf,
+    pub home: PathBuf,
     /// The path that the gateways get. It can be a link to the home.
     shown: PathBuf,
 }
 
 impl<'a> Case<'a> {
-    fn prepare(case: &'a Value, folder: &Path) -> Self {
+    pub fn prepare(case: &'a Value, folder: &Path) -> Self {
         let home = folder.join("home");
         let home = case
             .get("profile")
@@ -159,7 +159,7 @@ impl<'a> Case<'a> {
         }
     }
 
-    fn command(&self, options: Option<&Value>, env: Option<&Value>) -> Command {
+    pub fn command(&self, options: Option<&Value>, env: Option<&Value>) -> Command {
         let umask = self.facts.get("umask").map_or("022", as_str);
         let mut command =
             command_with_umask(&self.shown, umask, self.facts.get("profile").is_none());
@@ -482,7 +482,7 @@ async fn run(case: &Value) -> Value {
     })
 }
 
-fn as_str(value: &Value) -> &str {
+pub fn as_str(value: &Value) -> &str {
     value.as_str().unwrap()
 }
 
@@ -1054,7 +1054,8 @@ async fn the_log_has_the_lines_of_hermes() {
     join_all(compared).await;
 }
 
-async fn write_a_log(case: &Value) -> Value {
+/// The model server of a case.
+pub async fn model_of(case: &Value) -> Model {
     let mut replies = Vec::new();
     for reply in case["replies"].as_array().unwrap() {
         let status = u16::try_from(reply["status"].as_u64().unwrap_or(200)).unwrap();
@@ -1065,16 +1066,25 @@ async fn write_a_log(case: &Value) -> Value {
         } else {
             End::Closed
         };
-        replies.push((status, as_str(&reply["body"]).to_owned(), end));
+        let times = usize::try_from(reply["times"].as_u64().unwrap_or(1)).unwrap();
+        replies.extend(vec![
+            (status, as_str(&reply["body"]).to_owned(), end);
+            times
+        ]);
     }
     // The server gives the last one again and again.
     let last = replies.last().unwrap().clone();
     let replies = replies.into_iter().chain(vec![last; 10]);
-    let model =
-        Model::start(replies.map(|(status, body, end)| {
+    Model::start(
+        replies.map(|(status, body, end)| {
             Reply::Raw(StatusCode::from_u16(status).unwrap(), body, end)
-        }))
-        .await;
+        }),
+    )
+    .await
+}
+
+async fn write_a_log(case: &Value) -> Value {
+    let model = model_of(case).await;
     let folder = tempfile::tempdir().unwrap();
     let address = model.base_url();
     let more = case["config"].as_str().unwrap_or_default();

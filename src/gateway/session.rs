@@ -19,7 +19,10 @@ use ferrmes_types::{
     BatchMessage, MessageId, Route as SavedRoute, SessionId as SavedId, Timestamp,
 };
 use serde::Serialize;
-use serde_json::{Map, Value, value::to_raw_value};
+use serde_json::{
+    Map, Value, json,
+    value::{RawValue, to_raw_value},
+};
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
@@ -39,7 +42,7 @@ use super::{
     outbox::Outbox,
     recovery::{Health, Notice, Sent, Step},
     rpc::{Answer, Refusal},
-    saved,
+    saved::{self, Placed},
     storage::{Storage, StorageError},
     text::WireText,
     turn::{Added, GATEWAY_STOPS, Kept, Stop, Turn, TurnEnd},
@@ -145,6 +148,8 @@ struct State {
     has_worker: bool,
     /// How many times the watchers heard of a change in the file.
     changes: u64,
+    /// The messages that the file did not take. The model gets them until the gateway stops, as in Hermes.
+    unsaved: Vec<Placed>,
     usage: ChatUsage,
     /// The model server refused a request that asked for the number of tokens.
     server_counts_no_tokens: bool,
@@ -197,6 +202,8 @@ struct Running {
     admission: usize,
     /// The row of the question, if the file took it.
     question: Option<MessageId>,
+    /// The last row before the question, or zero.
+    last_row: i64,
     /// The chat ended with a message of the person, so the model gets the question as a part of it.
     is_in_older_question: bool,
     turn: Turn,
@@ -251,6 +258,7 @@ impl Session {
                 running: None,
                 has_worker: false,
                 changes: 0,
+                unsaved: Vec::new(),
                 usage: ChatUsage::default(),
                 server_counts_no_tokens: false,
                 health: Health::default(),
@@ -546,8 +554,8 @@ impl Session {
         };
         Ok(to_raw_value(&ReceiptWithResult {
             receipt: self.receipt(&state, place),
-            result: ended.map(|ended| self.result(ended)),
-            usage: ended.map(|ended| ended.end.usage.into()),
+            result: ended.map(|ended| self.result(ended)).transpose()?,
+            usage: ended.map(|ended| usage_of(ended)).transpose()?,
         })?)
     }
 
@@ -573,7 +581,7 @@ impl Session {
         };
         let id = self.part();
         let history = self.storage.read(move |reader| reader.shown_messages(&id));
-        let history = history.await.map(|messages| saved::for_model(&messages));
+        let history = history.await;
         let mut state = self.state();
         state.generation = generation.into();
         state.admissions[place].progress = Progress::Started(state.generation);
@@ -586,6 +594,8 @@ impl Session {
             Ok(history) => (history, None),
             Err(problem) => (Vec::new(), Some(problem)),
         };
+        let last_row = history.last().map_or(0, |last| last.message.id.get());
+        let history = saved::for_model(&history, state.unsaved.clone());
         let is_in_older_question = history.last().is_some_and(|last| last.role == Role::User);
         let turn = Turn::new(history, asked, mem::take(&mut state.health));
         tracing::info!(
@@ -623,6 +633,7 @@ impl Session {
         state.running = Some(Running {
             admission: place,
             question: None,
+            last_row,
             is_in_older_question,
             turn,
             cancel: cancel.clone(),
@@ -1032,6 +1043,7 @@ impl Session {
                     id: next_id,
                     started_at: started_at.as_secs_f64(),
                 };
+                state.unsaved.clear();
                 state.usage = ChatUsage::default();
                 state.server_counts_no_tokens = false;
             }
@@ -1078,6 +1090,7 @@ impl Session {
             Ok(rows) => (rows, None),
             Err(problem) => {
                 log_unsaved(&problem);
+                self.keep_unsaved(end, question);
                 (Vec::new(), Some(problem.cause()))
             }
         };
@@ -1094,6 +1107,30 @@ impl Session {
             answers: rows,
             problem,
         }
+    }
+
+    /// Keeps the messages of the turn for the model, because the file does not have them.
+    fn keep_unsaved(&self, end: &TurnEnd, question: Option<MessageId>) {
+        if end.kept != Kept::All {
+            return;
+        }
+        let mut state = self.state();
+        let Some(running) = &state.running else {
+            return;
+        };
+        let row = question.map_or(running.last_row, MessageId::get);
+        let NewMessage {
+            text,
+            text_for_model,
+            ..
+        } = &state.admissions[running.admission].message;
+        let text = text_for_model.as_ref().unwrap_or(text).readable().trim();
+        let asked = Message::new(Role::User, &(text.to_owned() + &end.after_question));
+        let asked = question.is_none().then_some(asked);
+        let added = end.added.iter().map(Added::in_next_turn);
+        let messages = asked.into_iter().chain(added);
+        let unsaved: Vec<_> = messages.map(|message| Placed { row, message }).collect();
+        state.unsaved.extend(unsaved);
     }
 
     /// Writes the end of the turn and its costs into the file. Returns the number of turns that ended, if the file
@@ -1168,7 +1205,7 @@ impl Session {
         };
         let ended = Ended {
             part: state.part.id.clone(),
-            messages: saved::in_result(&end.added, &saved.answers),
+            messages: saved::in_result(&end.added, &saved.answers, Timestamp::now()),
             history,
             usage: state.usage.tokens(),
             saved,
@@ -1381,10 +1418,16 @@ impl Session {
         state.usage.snapshot(self.about.route.as_ref().ok())
     }
 
-    fn result<'a>(&'a self, ended: &'a Ended) -> TurnResult<'a> {
+    fn result(&self, ended: &Ended) -> serde_json::Result<Box<RawValue>> {
         let end = &ended.end;
+        if !end.has_run {
+            return to_raw_value(&json!({
+                "final_response": "", "completed": false, "failed": true, "error": end.closing_text(),
+                "messages": [], "_messages_are_turn_suffix": true,
+            }));
+        }
         let route = self.about.route.as_ref().ok();
-        TurnResult {
+        to_raw_value(&TurnResult {
             final_response: &end.response,
             completed: end.outcome == Outcome::Completed,
             failed: end.outcome == Outcome::Failed,
@@ -1396,9 +1439,10 @@ impl Session {
             failure_resets_at: end.resets_at,
             turn_exit_reason: end.exit_reason,
             messages: &ended.messages,
-            history_offset: end.has_run.then_some(ended.history),
+            has_only_the_turn: true,
+            history_offset: ended.history,
             persisted_turn: ended.saved.turn.as_ref(),
-            session_id: end.has_run.then_some(ended.part.as_str()),
+            session_id: ended.part.as_str(),
             model: route.map(|route| route.model.as_str()),
             provider: route.map(|route| route.provider.as_str()),
             api_calls: end.calls,
@@ -1406,7 +1450,16 @@ impl Session {
             estimated_cost_usd: 0.0,
             cost_status: "unknown",
             cost_source: "none",
-        }
+        })
+    }
+}
+
+/// The tokens of the turn. A turn that did not begin has none.
+fn usage_of(ended: &Ended) -> serde_json::Result<Box<RawValue>> {
+    if ended.end.has_run {
+        to_raw_value(&wire::Usage::from(ended.end.usage))
+    } else {
+        to_raw_value(&json!({}))
     }
 }
 
@@ -1428,16 +1481,16 @@ fn saved_turn(end: &TurnEnd, question: MessageId, answers: &[Appended]) -> Saved
         .filter(|(added, _)| added.message.role == Role::User)
         .map(|(_, row)| row);
     let user_row_ids: Vec<_> = iter::once(question.get()).chain(of_the_person).collect();
-    let complete = end.outcome == Outcome::Completed
-        && end.failure_reason.is_none()
-        && user_row_ids.len() == 1
-        && answers().next().is_some();
+    // The person can see more than the last message has, for example an answer in two parts.
+    let is_response = |added: &Added| *added.message.content == *end.response;
+    let is_whole = end.outcome == Outcome::Completed && end.added.last().is_some_and(is_response);
+    let final_row = answers().next_back().filter(|_| is_whole);
     SavedTurn {
         row_ids: iter::once(question.get()).chain(answers()).collect(),
-        complete,
+        complete: final_row.is_some() && user_row_ids.len() == 1,
         user_row_id: Some(question.get()),
         user_row_ids,
-        final_assistant_row_id: answers().next_back().filter(|_| complete),
+        final_assistant_row_id: final_row,
     }
 }
 

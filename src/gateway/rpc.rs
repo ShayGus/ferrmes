@@ -1,6 +1,6 @@
 //! The requests of a connected client: JSON-RPC 2.0, with the method names of Hermes.
 
-use std::{collections::HashMap, env, ops::ControlFlow, path::Path, sync::Arc};
+use std::{collections::HashMap, ops::ControlFlow, path::Path, sync::Arc};
 
 use axum::extract::ws::Utf8Bytes;
 use ferrmes_storage::Store;
@@ -22,6 +22,7 @@ use sha2::{Digest, Sha256};
 use super::{
     Gateway, Identity,
     config::{Config, ConfigError, present},
+    home_of_the_person,
     ids::{AdmissionId, Generation, SessionId, SubscriptionId, random_hex},
     outbox::Outbox,
     session::{self, About, MessageOptions, NewMessage, Part, Session},
@@ -686,8 +687,7 @@ impl Client {
             .route(params.model.as_deref())
             .map_err(|error| error.to_string());
         // As in Hermes, a chat works in the folder of the person if the client names none.
-        let home = || Some(env::home_dir()?.to_string_lossy().into_owned());
-        let cwd = params.cwd.or_else(home);
+        let cwd = params.cwd.or_else(home_of_the_person);
         let row_cwd = match params.row_cwd {
             Some(folder) => Some(folder).filter(|folder| !folder.is_empty()),
             None => cwd.clone(),

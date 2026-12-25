@@ -1,7 +1,7 @@
 //! The JSON that the gateway sends about chats, in the form `hermes-gateway-v1`.
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{Value, json, value::RawValue};
 
 use super::{
     ids::{
@@ -76,9 +76,9 @@ pub(super) struct ReceiptWithResult<'a> {
     #[serde(flatten)]
     pub(super) receipt: Receipt<'a>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) result: Option<TurnResult<'a>>,
+    pub(super) result: Option<Box<RawValue>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) usage: Option<Usage>,
+    pub(super) usage: Option<Box<RawValue>>,
 }
 
 /// A message that waits for its turn or has its turn now.
@@ -397,10 +397,12 @@ pub(super) struct TurnResult<'a> {
     pub(super) turn_exit_reason: Option<&'static str>,
     /// The messages after the question.
     pub(super) messages: &'a [Value],
+    #[serde(rename = "_messages_are_turn_suffix")]
+    pub(super) has_only_the_turn: bool,
     /// The number of messages that the model had before the question.
-    pub(super) history_offset: Option<usize>,
+    pub(super) history_offset: usize,
     pub(super) persisted_turn: Option<&'a SavedTurn>,
-    pub(super) session_id: Option<&'a str>,
+    pub(super) session_id: &'a str,
     pub(super) model: Option<&'a str>,
     pub(super) provider: Option<&'a str>,
     pub(super) api_calls: u64,

@@ -146,6 +146,8 @@ pub(super) struct Added {
     pub(super) for_model: Option<&'static str>,
     /// The model wrote only thoughts, so it does not get this message.
     has_only_thoughts: bool,
+    /// A part of a cut answer, or the question for the next part. The last part makes them usual messages.
+    pub(super) is_of_a_cut: bool,
 }
 
 #[cfg(test)]
@@ -162,16 +164,13 @@ impl AsRef<Message> for Message {
     }
 }
 
-#[cfg(test)]
 impl Added {
-    /// The message as the next turn gets it, without the way through the file.
-    pub(super) fn in_next_turn(self) -> Message {
+    /// The message as the model gets it in the next turn.
+    pub(super) fn in_next_turn(&self) -> Message {
         let text = self.for_model.unwrap_or(&self.message.content);
         Message::new(self.message.role, text)
     }
-}
 
-impl Added {
     fn new(role: Role, text: &str, finish_reason: Option<&'static str>) -> Self {
         Self {
             message: Message::new(role, text),
@@ -180,6 +179,7 @@ impl Added {
             display_metadata: None,
             for_model: None,
             has_only_thoughts: false,
+            is_of_a_cut: false,
         }
     }
 
@@ -335,11 +335,19 @@ pub(super) struct TurnEnd {
 
 impl Turn {
     pub(super) fn new(history: Vec<Message>, question: Message, health: Health) -> Self {
-        let mut older = Vec::new();
+        let mut older: Vec<Message> = Vec::new();
+        let mut summaries = 0;
         for message in history {
+            // The model gets a summary and the next question as one message. Hermes still counts two.
+            if message.role == Role::User
+                && let Some(last) = older.last_mut()
+                && mem::take(&mut last.is_summary)
+            {
+                summaries += 1;
+            }
             add_message(&mut older, message);
         }
-        let history = older.len();
+        let history = older.len() + summaries;
         let mut chat = Vec::new();
         // An empty part of an old answer is left out, and the messages around it become one.
         let is_empty_part = |message: &Message| {
@@ -377,7 +385,7 @@ impl Turn {
         }
     }
 
-    /// The number of messages that the model has from before the question.
+    /// The number of messages before the question.
     pub(super) fn history(&self) -> usize {
         self.history
     }
@@ -820,6 +828,7 @@ impl Turn {
             self.added.push(Added {
                 has_only_thoughts: visible.is_empty()
                     && (has_thoughts || thoughts::has_pair(&text)),
+                is_of_a_cut: true,
                 ..Added::new(Role::Assistant, visible, Some("length"))
             });
             self.parts.push(Part {
@@ -853,7 +862,10 @@ impl Turn {
             Some(Added { message, .. }) if message.role == Role::User => {
                 message.append(&format!("\n\n{more}"));
             }
-            Some(_) => self.added.push(Added::new(Role::User, more, None)),
+            Some(_) => self.added.push(Added {
+                is_of_a_cut: true,
+                ..Added::new(Role::User, more, None)
+            }),
         }
         ControlFlow::Continue(Step::Ask)
     }
@@ -868,20 +880,29 @@ impl Turn {
         let text = self.text();
         let is_question_too_large =
             matches!(&stop, Stop::Failed(problem) if self.is_question_too_large(problem));
-        let messages = mem::take(&mut self.added);
+        let mut messages = mem::take(&mut self.added);
         let after_question = mem::take(&mut self.after_question);
+        let reason = match &stop {
+            Stop::Incomplete(_) => "length",
+            _ => "error",
+        };
         let end = TurnEnd {
             counted: self.counted,
-            ..TurnEnd::failed(&text, after_question, self.calls, self.usage)
+            ..TurnEnd::failed(&text, reason, after_question, self.calls, self.usage)
         };
         let mut end = match stop {
-            Stop::Answered(last) => TurnEnd {
-                outcome: Outcome::Completed,
-                added: with(messages, Added::answer(&last)),
-                exit_reason: Some("text_response(finish_reason=stop)"),
-                response: text,
-                ..end
-            },
+            Stop::Answered(last) => {
+                for message in &mut messages {
+                    message.is_of_a_cut = false;
+                }
+                TurnEnd {
+                    outcome: Outcome::Completed,
+                    added: with(messages, Added::answer(&last)),
+                    exit_reason: Some("text_response(finish_reason=stop)"),
+                    response: text,
+                    ..end
+                }
+            }
             Stop::Incomplete(why) => {
                 let (response, error) = why.explain(&text);
                 TurnEnd {
@@ -912,7 +933,7 @@ impl Turn {
             Stop::Recovered(text) => TurnEnd {
                 outcome: Outcome::Completed,
                 response: with_note(&text, RECOVERED),
-                added: with(messages, Added::answer(&text)),
+                added: with(messages, Added::new(Role::Assistant, &text, None)),
                 exit_reason: Some("partial_stream_recovery"),
                 ..end
             },
@@ -1098,11 +1119,17 @@ fn repeats_itself(found: Found) -> ControlFlow<Stop, Step> {
 
 impl TurnEnd {
     /// The end of a turn that did not work. The caller adds the reason.
-    fn failed(answer: &str, after_question: String, calls: u64, usage: TokenUsage) -> Self {
+    fn failed(
+        answer: &str,
+        finish_reason: &'static str,
+        after_question: String,
+        calls: u64,
+        usage: TokenUsage,
+    ) -> Self {
         // The chat has the parts of the answer as one message, without the texts between them.
         let one_message = match answer {
             "" => Added::no_answer(NOT_PROCESSED),
-            answer => Added::answer(answer),
+            answer => Added::new(Role::Assistant, answer, Some(finish_reason)),
         };
         Self {
             outcome: Outcome::Failed,
@@ -1810,7 +1837,7 @@ mod tests {
 
         let question = [Message::new(Role::User, "Write a report")];
         let next = Message::new(Role::User, "Thanks");
-        let added = end.added.into_iter().map(Added::in_next_turn);
+        let added = end.added.iter().map(Added::in_next_turn);
         let chat = question.into_iter().chain(added).collect();
         let (chat, _) = Turn::new(chat, next, Health::default()).ask(Instant::now());
         assert_eq!(

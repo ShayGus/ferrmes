@@ -39,15 +39,15 @@ use std::{
     collections::{HashMap, HashSet},
     env, io,
     net::{Ipv4Addr, SocketAddr},
-    path::PathBuf,
+    path::{Path, PathBuf},
     pin::pin,
     process::ExitCode,
     sync::{Arc, Mutex, OnceLock, PoisonError},
     time::{Duration, Instant, SystemTime},
 };
 
-use ferrmes_storage::StoreOptions;
-use ferrmes_types::{Session as SavedSession, Source};
+use ferrmes_storage::{Store, StoreOptions, str_repr};
+use ferrmes_types::{Route as SavedRoute, Session as SavedSession, SessionId as SavedId, Source};
 use tokio::{net::TcpListener, sync::Notify};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::level_filters::LevelFilter;
@@ -84,10 +84,30 @@ const STATUS_TIME: Duration = Duration::from_secs(30);
 /// How often the state file gets a new time. `hermes gateway status` warns when it is two minutes old.
 const HEARTBEAT: Duration = Duration::from_secs(60);
 
-/// The programs on this computer that make a chat, also in an older Hermes.
-const LOCAL_SOURCES: [&str; 8] = [
-    "cli", "tui", "gui", "desktop", "oneshot", "tool", "acp", "local",
-];
+/// The programs of an older Hermes that made a chat on this computer.
+const LOCAL_SOURCES: [&str; 7] = ["cli", "tui", "gui", "desktop", "oneshot", "tool", "acp"];
+
+/// The first part of a chat with a person at this computer. `None` for a chat of another kind.
+fn first_part(session: &SavedSession) -> Option<SavedId> {
+    let route = &session.details.route;
+    let first = route.chat_id.clone()?;
+    let key = format!("agent:main:local:dm:{first}");
+    if route.session_key == Some(key) {
+        first.try_into().ok()
+    } else {
+        None
+    }
+}
+
+/// Where a chat works if nobody named a folder.
+fn home_of_the_person() -> Option<String> {
+    Some(env::home_dir()?.to_string_lossy().into_owned())
+}
+
+async fn is_folder(path: &str) -> bool {
+    let is_folder = |found: std::fs::Metadata| found.is_dir();
+    Path::new(path).is_absolute() && tokio::fs::metadata(path).await.is_ok_and(is_folder)
+}
 
 /// The gateway could not start.
 #[derive(Debug, thiserror::Error)]
@@ -419,6 +439,11 @@ impl Gateway {
             );
         }
         tracing::info!(target: "gateway.run", "Starting Hermes Gateway...");
+        tracing::info!(
+            target: "gateway.run",
+            "Session storage: {}",
+            self.home.path().join("sessions").display()
+        );
         tracing::info!(target: "gateway.run", "Press Ctrl+C to stop");
 
         let end = async {
@@ -544,14 +569,7 @@ impl Gateway {
                 return Ok(None);
             };
             // A client can name a later part, for example from the list of the chats.
-            let first = session.details.route.chat_id.clone();
-            let is_part = session.details.route.session_key.as_deref()
-                == first
-                    .as_ref()
-                    .map(|id| format!("agent:main:local:dm:{id}"))
-                    .as_deref();
-            let first = first.filter(|_| is_part).and_then(|id| id.try_into().ok());
-            let first = match first {
+            let first = match first_part(&session) {
                 Some(first) => reader.session(&first)?,
                 None => None,
             };
@@ -563,24 +581,60 @@ impl Gateway {
         self.add_saved_session(session, part).await
     }
 
-    /// Adds a chat that is in the file. A chat of another person or of a chat app is none for a local client.
+    /// Adds a chat that is in the file. A chat of another person or of a chat app is none for a local client. A chat of
+    /// an older program gets the route of a chat of the gateway.
     async fn add_saved_session(
         &self,
         session: SavedSession,
         part: SavedSession,
     ) -> Result<Arc<Session>, Refusal> {
-        let source = session.source.as_ref().map(Source::as_str);
-        let owner = session.details.route.user_id.as_deref();
-        let is_local = source.is_some_and(|source| LOCAL_SOURCES.contains(&source));
-        let is_of_this_person = owner.is_none_or(|owner| owner == self.identity.user);
+        let source = session.source.as_ref().map_or("", Source::as_str);
+        let details = &session.details;
+        let route = &details.route;
+        let text = |text: &Option<String>| text.clone().filter(|text| !text.is_empty());
+        let is_older = text(&route.session_key).is_none()
+            && text(&route.chat_id).is_none()
+            && route.origin.is_empty();
+        let is_local = if is_older {
+            let profile = text(&details.profile_name);
+            LOCAL_SOURCES.contains(&source)
+                && profile.is_none_or(|profile| profile == self.identity.profile_name)
+        } else {
+            first_part(&session).is_some()
+        };
+        let is_of_this_person =
+            text(&route.user_id).is_none_or(|owner| owner == self.identity.user);
         // Hermes goes on in another chat after this end.
         let goes_on_elsewhere = part.end_reason.as_deref() == Some("compression");
         if !is_local || !is_of_this_person || goes_on_elsewhere {
             return Err(Refusal::NotFound);
         }
-        let source = match session.created_source.as_ref().map(Source::as_str) {
-            None => source.unwrap_or_default(),
-            Some(created) => created,
+        // The folder of a chat of an older program can be away, or on another computer.
+        let mut cwd = details.cwd.clone();
+        if !session.id.as_str().starts_with("local-")
+            && let Some(folder) = text(&cwd)
+            && !is_folder(&folder).await
+        {
+            if is_older {
+                tracing::warn!(
+                    target: "gateway.session_local_migration",
+                    "legacy session {}: saved cwd {} is not an existing directory on this host; adopting on the \
+                     profile's cwd",
+                    session.id,
+                    str_repr(folder.as_str())
+                );
+            }
+            cwd = None;
+        }
+        if is_older {
+            let id = session.id.clone();
+            let route = SavedRoute::local(&id, &self.identity.user);
+            let adopt = move |store: &mut Store| store.adopt_session(&id, &route);
+            self.storage.write(adopt).await?;
+        }
+        let source = match (source, &session.created_source) {
+            ("local", Some(created)) => created.as_str(),
+            (source, _) => source,
         };
         // An older Hermes had another name for its desktop app.
         let source = if source == "desktop" { "gui" } else { source }.to_owned();
@@ -599,11 +653,11 @@ impl Gateway {
             request: Request::FromFile {
                 source: source.clone(),
                 model,
-                cwd: session.details.cwd.clone(),
+                cwd: session.details.cwd,
             },
             gateway: Arc::clone(&self.identity),
             source,
-            cwd: session.details.cwd,
+            cwd: cwd.or_else(home_of_the_person),
             route,
         };
         Ok(self.add_session(about, session.generation, session.revision))
