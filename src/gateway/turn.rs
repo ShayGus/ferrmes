@@ -241,12 +241,7 @@ impl Turn {
             if message.role == Role::Assistant && message.content.is_empty() {
                 continue;
             }
-            match chat.last_mut() {
-                Some(last) if last.role == Role::User && message.role == Role::User => {
-                    last.append(&format!("\n\n{}", message.content));
-                }
-                _ => chat.push(message),
-            }
+            add_message(&mut chat, message);
         }
         Self {
             id: random_hex(),
@@ -310,10 +305,7 @@ impl Turn {
 
     /// The chat for the model.
     fn messages(&self) -> Vec<Message> {
-        let mut chat = Vec::new();
-        for message in &self.chat {
-            add_message(&mut chat, message.clone());
-        }
+        let mut chat = self.chat.clone();
         if let Some(question) = chat.last_mut() {
             question.append(&self.after_question);
         }

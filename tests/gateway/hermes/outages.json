@@ -9873,5 +9873,349 @@
         "status.update: ❌ API failed after 1 retries — HTTP 500: It does not work."
       ]
     ]
+  },
+  {
+    "name": "the stream has an error in an error",
+    "turns": [
+      {
+        "outcome": "failed",
+        "final_response": "custom is rate-limiting requests right now — its usage limit resets in ~5 min. Send /retry after that, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: It does not work.\n\nLimit resets at TIME (in 5m).",
+        "error": "It does not work.",
+        "failure_reason": "rate_limit",
+        "failure_retryable": true,
+        "partial": false,
+        "api_calls": 1,
+        "turn_exit_reason": null,
+        "limit_ends_in": "5 minutes",
+        "shown": "custom is rate-limiting requests right now — its usage limit resets in ~5 min. Send /retry after that, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: It does not work.\n\nLimit resets at TIME (in 5m).\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+        "messages": [
+          [
+            "assistant",
+            "Your request was not processed. Send it again if you still want me to carry it out."
+          ]
+        ]
+      }
+    ],
+    "trace": [
+      [
+        0.0,
+        "thinking.delta: FACE"
+      ],
+      [
+        0.0,
+        "request"
+      ],
+      [
+        0.0,
+        "thinking.delta: "
+      ],
+      [
+        0.0,
+        "status.update: ❌ Rate limited after 1 attempt — It does not work. (resets in ~5m)"
+      ]
+    ]
+  },
+  {
+    "name": "the stream has an error in an error, and a status beside it",
+    "turns": [
+      {
+        "outcome": "failed",
+        "final_response": "custom is rate-limiting requests right now — its usage limit resets in ~5 min. Send /retry after that, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: It does not work.\n\nLimit resets at TIME (in 5m).",
+        "error": "It does not work.",
+        "failure_reason": "rate_limit",
+        "failure_retryable": true,
+        "partial": false,
+        "api_calls": 1,
+        "turn_exit_reason": null,
+        "limit_ends_in": "5 minutes",
+        "shown": "custom is rate-limiting requests right now — its usage limit resets in ~5 min. Send /retry after that, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: It does not work.\n\nLimit resets at TIME (in 5m).\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+        "messages": [
+          [
+            "assistant",
+            "Your request was not processed. Send it again if you still want me to carry it out."
+          ]
+        ]
+      }
+    ],
+    "trace": [
+      [
+        0.0,
+        "thinking.delta: FACE"
+      ],
+      [
+        0.0,
+        "request"
+      ],
+      [
+        0.0,
+        "thinking.delta: "
+      ],
+      [
+        0.0,
+        "status.update: ❌ Rate limited after 1 attempt — It does not work. (resets in ~5m)"
+      ]
+    ]
+  },
+  {
+    "name": "the stream has an error without a text",
+    "turns": [
+      {
+        "outcome": "failed",
+        "final_response": "custom returned a server error on all 1 attempts — it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: An error occurred during streaming",
+        "error": "An error occurred during streaming",
+        "failure_reason": "server_error",
+        "failure_retryable": true,
+        "partial": false,
+        "api_calls": 1,
+        "turn_exit_reason": null,
+        "limit_ends_in": null,
+        "shown": "custom returned a server error on all 1 attempts — it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: An error occurred during streaming\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+        "messages": [
+          [
+            "assistant",
+            "Your request was not processed. Send it again if you still want me to carry it out."
+          ]
+        ]
+      }
+    ],
+    "trace": [
+      [
+        0.0,
+        "thinking.delta: FACE"
+      ],
+      [
+        0.0,
+        "request"
+      ],
+      [
+        0.0,
+        "request for the whole answer"
+      ],
+      [
+        0.0,
+        "thinking.delta: "
+      ],
+      [
+        0.0,
+        "status.update: ❌ API failed after 1 retries — An error occurred during streaming"
+      ]
+    ]
+  },
+  {
+    "name": "the stream has the error of another company",
+    "turns": [
+      {
+        "outcome": "failed",
+        "final_response": "custom is rate-limiting requests right now — it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: Provider returned error",
+        "error": "Provider returned error",
+        "failure_reason": "rate_limit",
+        "failure_retryable": true,
+        "partial": false,
+        "api_calls": 1,
+        "turn_exit_reason": null,
+        "limit_ends_in": null,
+        "shown": "custom is rate-limiting requests right now — it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: Provider returned error\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+        "messages": [
+          [
+            "assistant",
+            "Your request was not processed. Send it again if you still want me to carry it out."
+          ]
+        ]
+      }
+    ],
+    "trace": [
+      [
+        0.0,
+        "thinking.delta: FACE"
+      ],
+      [
+        0.0,
+        "request"
+      ],
+      [
+        0.0,
+        "thinking.delta: "
+      ],
+      [
+        0.0,
+        "status.update: ❌ Rate limited after 1 attempt — Provider returned error"
+      ]
+    ]
+  },
+  {
+    "name": "the stream has an error that is only a text",
+    "turns": [
+      {
+        "outcome": "failed",
+        "final_response": "custom didn't answer after 1 attempts — it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: An error occurred during streaming",
+        "error": "An error occurred during streaming",
+        "failure_reason": "unknown",
+        "failure_retryable": true,
+        "partial": false,
+        "api_calls": 1,
+        "turn_exit_reason": null,
+        "limit_ends_in": null,
+        "shown": "custom didn't answer after 1 attempts — it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: An error occurred during streaming\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+        "messages": [
+          [
+            "assistant",
+            "Your request was not processed. Send it again if you still want me to carry it out."
+          ]
+        ]
+      }
+    ],
+    "trace": [
+      [
+        0.0,
+        "thinking.delta: FACE"
+      ],
+      [
+        0.0,
+        "request"
+      ],
+      [
+        0.0,
+        "thinking.delta: "
+      ],
+      [
+        0.0,
+        "status.update: ❌ API failed after 1 retries — An error occurred during streaming"
+      ]
+    ]
+  },
+  {
+    "name": "an error that is a text, and another text beside it",
+    "turns": [
+      {
+        "outcome": "failed",
+        "final_response": "custom returned a server error on all 1 attempts — it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: HTTP 500: It does not work.",
+        "error": "HTTP 500: It does not work.",
+        "failure_reason": "server_error",
+        "failure_retryable": true,
+        "partial": false,
+        "api_calls": 1,
+        "turn_exit_reason": null,
+        "limit_ends_in": null,
+        "shown": "custom returned a server error on all 1 attempts — it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: HTTP 500: It does not work.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+        "messages": [
+          [
+            "assistant",
+            "Your request was not processed. Send it again if you still want me to carry it out."
+          ]
+        ]
+      }
+    ],
+    "trace": [
+      [
+        0.0,
+        "thinking.delta: FACE"
+      ],
+      [
+        0.0,
+        "request"
+      ],
+      [
+        0.0,
+        "request for the whole answer"
+      ],
+      [
+        0.0,
+        "thinking.delta: "
+      ],
+      [
+        0.0,
+        "status.update: ❌ API failed after 1 retries — HTTP 500: It does not work."
+      ]
+    ]
+  },
+  {
+    "name": "an error in an error",
+    "turns": [
+      {
+        "outcome": "failed",
+        "final_response": "custom returned a server error on all 1 attempts — it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: HTTP 500: It does not work.",
+        "error": "HTTP 500: It does not work.",
+        "failure_reason": "server_error",
+        "failure_retryable": true,
+        "partial": false,
+        "api_calls": 1,
+        "turn_exit_reason": null,
+        "limit_ends_in": null,
+        "shown": "custom returned a server error on all 1 attempts — it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: HTTP 500: It does not work.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+        "messages": [
+          [
+            "assistant",
+            "Your request was not processed. Send it again if you still want me to carry it out."
+          ]
+        ]
+      }
+    ],
+    "trace": [
+      [
+        0.0,
+        "thinking.delta: FACE"
+      ],
+      [
+        0.0,
+        "request"
+      ],
+      [
+        0.1,
+        "request for the whole answer"
+      ],
+      [
+        0.0,
+        "thinking.delta: "
+      ],
+      [
+        0.0,
+        "status.update: ❌ API failed after 1 retries — HTTP 500: It does not work."
+      ]
+    ]
+  },
+  {
+    "name": "an error in an error, and a text beside it",
+    "turns": [
+      {
+        "outcome": "failed",
+        "final_response": "custom returned a server error on all 1 attempts — it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: HTTP 500: It does not work.",
+        "error": "HTTP 500: It does not work.",
+        "failure_reason": "server_error",
+        "failure_retryable": true,
+        "partial": false,
+        "api_calls": 1,
+        "turn_exit_reason": null,
+        "limit_ends_in": null,
+        "shown": "custom returned a server error on all 1 attempts — it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: HTTP 500: It does not work.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+        "messages": [
+          [
+            "assistant",
+            "Your request was not processed. Send it again if you still want me to carry it out."
+          ]
+        ]
+      }
+    ],
+    "trace": [
+      [
+        0.0,
+        "thinking.delta: FACE"
+      ],
+      [
+        0.0,
+        "request"
+      ],
+      [
+        0.0,
+        "request for the whole answer"
+      ],
+      [
+        0.0,
+        "thinking.delta: "
+      ],
+      [
+        0.0,
+        "status.update: ❌ API failed after 1 retries — HTTP 500: It does not work."
+      ]
+    ]
   }
 ]

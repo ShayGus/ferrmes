@@ -8,7 +8,7 @@ use reqwest::{
     header::{self, HeaderMap},
 };
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::{Value, value::RawValue};
+use serde_json::{Value, json, value::RawValue};
 use sse_stream::SseByteStream;
 use tokio::time::{Instant, timeout_at};
 
@@ -30,6 +30,8 @@ const SILENCE: Duration = Duration::from_mins(3);
 const SILENCE_ON_THIS_COMPUTER: Duration = Duration::from_mins(15);
 const LONGEST_ERROR_BODY: usize = 64 * 1024;
 const LONGEST_ERROR_TEXT: usize = 300;
+/// The library of Hermes says this about an error in a stream that has no text.
+const UNKNOWN_PROBLEM: &str = "An error occurred during streaming";
 /// Marks the end of the answer in the stream.
 const DONE: &str = "[DONE]";
 
@@ -749,22 +751,23 @@ async fn refusal(route: &Route, response: Response) -> LlmError {
     let summary = if let Some(title) = title_of_page(&route.key.redact(&body)) {
         format!("HTTP {code} — {title}")
     } else {
-        let message = match (&json["error"]["message"], &json["message"]) {
-            (Value::String(message), _) | (_, Value::String(message)) if !message.is_empty() => {
-                message.clone()
-            }
-            _ if body.trim().is_empty() => format!("Error code: {code}"),
-            _ => body.trim().to_owned(),
-        };
+        let error = &json["error"];
+        let places = [limits::details(error), error, &json];
+        let message = places.iter().find_map(|place| message_of(place));
+        let message = message.unwrap_or_else(|| match body.trim() {
+            "" => format!("Error code: {code}"),
+            body => body.to_owned(),
+        });
         format!("HTTP {code}: {}", shorten(&route.key.redact(&message)))
     };
+    let words = limits::words_of(&json, &body);
     LlmError::Refused {
         status,
-        reason: Reason::new(status, &summary, &body),
+        reason: Reason::new(status, &summary, &words),
         summary,
-        limit: Limit::read(status, &head, &json, &body),
-        largest_request: limits::largest_request(&body),
-        rejects_usage: matches!(code, 400 | 422) && rejects_usage(&body),
+        limit: Limit::read(status, &head, &json, &words),
+        largest_request: limits::largest_request(&words),
+        rejects_usage: matches!(code, 400 | 422) && rejects_usage(&words),
     }
 }
 
@@ -788,25 +791,42 @@ fn title_of_page(body: &str) -> Option<String> {
 
 /// A problem that the server describes in the stream. It can have the status of an error.
 fn reported(route: &Route, problem: &Value) -> LlmError {
-    let summary = shorten(&route.key.redact(&text_of(problem)));
-    let status = problem["code"]
-        .as_u64()
-        .and_then(|code| StatusCode::from_u16(u16::try_from(code).ok()?).ok())
-        .filter(|status| status.is_client_error() || status.is_server_error());
-    match status {
-        Some(status) => {
-            let text = problem.to_string();
-            LlmError::Refused {
-                status,
-                reason: Reason::new(status, &summary, &text),
-                summary,
-                limit: Limit::read(status, &HeaderMap::new(), problem, &text),
-                largest_request: limits::largest_request(&text),
-                rejects_usage: false,
-            }
-        }
-        None => LlmError::Reported(summary),
+    // As in Hermes, only a number is a status, and only an error in this error has other names for it.
+    let inner = limits::details(problem);
+    let names = ["status_code", "status", "http_status", "code"];
+    let numbers = names.iter().map(|name| &problem["error"][*name]);
+    let mut numbers = numbers.chain([&problem["code"]]);
+    let status = numbers.find_map(|number| {
+        let status = StatusCode::from_u16(u16::try_from(number.as_u64()?).ok()?).ok()?;
+        (status.is_client_error() || status.is_server_error()).then_some(status)
+    });
+    let outer = message_of(problem).unwrap_or_else(|| UNKNOWN_PROBLEM.to_owned());
+    let message = message_of(inner).unwrap_or_else(|| outer.clone());
+    let summary = shorten(&route.key.redact(&message));
+    let Some(status) = status else {
+        return LlmError::Reported(summary);
+    };
+    let words = format!("{outer} {message}");
+    LlmError::Refused {
+        status,
+        reason: Reason::new(status, &summary, &words),
+        summary,
+        limit: Limit::read(
+            status,
+            &HeaderMap::new(),
+            &json!({"error": problem}),
+            &words,
+        ),
+        largest_request: limits::largest_request(&words),
+        rejects_usage: false,
     }
+}
+
+fn message_of(error: &Value) -> Option<String> {
+    let message = error["message"]
+        .as_str()
+        .filter(|message| !message.is_empty());
+    message.map(str::to_owned)
 }
 
 /// Whether a server that checks all fields of a request does not know `stream_options`.
@@ -823,14 +843,6 @@ fn rejects_usage(body: &str) -> bool {
         ]
         .iter()
         .any(|word| body.contains(word))
-}
-
-/// The text of a problem that a server describes in JSON.
-fn text_of(problem: &Value) -> String {
-    match (problem, &problem["message"]) {
-        (Value::String(message), _) | (_, Value::String(message)) => message.clone(),
-        _ => problem.to_string(),
-    }
 }
 
 fn shorten(text: &str) -> String {

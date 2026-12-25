@@ -1122,6 +1122,7 @@ def in_limits(cases):
     import openai
 
     from agent.agent_runtime_helpers import extract_api_error_context
+    from agent.conversation_compression_image_shrink import parse_payload_limit_bytes
     from agent.credential_pool_timestamps import _parse_absolute_timestamp
     from agent.error_classifier import classify_api_error
     from agent.retry_utils import provider_retry_after_seconds
@@ -1135,9 +1136,10 @@ def in_limits(cases):
         kind = classify_api_error(error, provider="custom", model="small")
 
         def seconds_until(then):
-            return then and round(then - time.time(), 1)
+            return then and round(then - time.time(), 3)
 
-        return {"name": case["name"], "reason": kind.reason.value, "pause": provider_retry_after_seconds(error),
+        return {"name": case["name"], "reason": kind.reason.value, "largest_request": parse_payload_limit_bytes(str(error)),
+                "pause": provider_retry_after_seconds(error),
                 "ends_in": seconds_until(_parse_absolute_timestamp(extract_api_error_context(error).get("reset_at"))),
                 "usage_ends_in": seconds_until(kind.error_context.get("reset_at"))}
 

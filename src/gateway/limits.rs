@@ -15,8 +15,6 @@ use serde_json::Value;
 
 use super::{llm::Reason, text::pattern};
 
-/// About 30 years. A server that asks for a longer pause has a mistake.
-const LONGEST_PAUSE: f64 = 1_000_000_000.0;
 /// A larger number is a time in milliseconds.
 const MOST_SECONDS: f64 = 1_000_000_000_000.0;
 /// Hermes looks for a time only in the start of an error that has no text of its own.
@@ -35,15 +33,17 @@ pub(super) struct Limit {
 }
 
 impl Limit {
-    /// Reads an error. `body` is `text` as JSON, or null.
-    pub(super) fn read(status: StatusCode, head: &HeaderMap, body: &Value, text: &str) -> Self {
+    /// Reads an error. `words` is all that the server says, see [`words_of`].
+    pub(super) fn read(status: StatusCode, head: &HeaderMap, body: &Value, words: &str) -> Self {
+        const FIELDS: [&str; 4] = ["retry_after", "reset_at", "resets_at", "resets_in_seconds"];
         let is_limit = status == StatusCode::TOO_MANY_REQUESTS;
-        let places = match body.get("error") {
-            // The library of Hermes loses what stands beside the error. Hermes looks there again for a limit.
-            Some(error) if is_limit => vec![error, body],
-            Some(error) => vec![error],
-            None => vec![body],
+        let has_field = FIELDS.iter().any(|name| body.get(name).is_some());
+        // The library of Hermes gives only the error. For a limit, Hermes also looks at what stands beside it.
+        let error = match body.get("error") {
+            Some(error) if !(is_limit && has_field) => error,
+            _ => body,
         };
+        let places = [details(error), error];
         let pause = field(head, RETRY_AFTER.as_str())
             .and_then(pause_of)
             .or_else(|| {
@@ -55,14 +55,13 @@ impl Limit {
             });
         let in_fields = places.iter().find_map(|place| time_in(place));
         let after_pause = pause.and_then(after);
-        let all = as_python(body, text);
         let end_of_use = || {
             let end = in_fields.or(after_pause);
-            end.or_else(|| after(time_in_text(&all).filter(|time| !time.is_zero())?))
+            end.or_else(|| after(time_in_text(words).filter(|time| !time.is_zero())?))
         };
         Self {
             pause,
-            end: end(head, &places, in_fields, after_pause, &all),
+            end: end(head, places, in_fields, after_pause, words),
             end_of_use: is_limit.then(end_of_use).flatten(),
         }
     }
@@ -71,12 +70,11 @@ impl Limit {
 /// Finds the end of a limit. The order is the one of `extract_api_error_context` in Hermes.
 fn end(
     head: &HeaderMap,
-    places: &[&Value],
+    [error, _]: [&Value; 2],
     in_fields: Option<DateTime<Utc>>,
     after_pause: Option<DateTime<Utc>>,
-    all: &str,
+    words: &str,
 ) -> Option<DateTime<Utc>> {
-    let error = places[0];
     let first = in_fields
         .or_else(|| moment(copied_field(error)?))
         .or(after_pause);
@@ -96,8 +94,8 @@ fn end(
     let message = [&error["message"], &error["error_description"]];
     let message = message.into_iter().filter_map(Value::as_str);
     let message = message.map(str::trim).find(|text| !text.is_empty());
-    let start = all.char_indices().nth(LONGEST_ERROR);
-    let start = start.map_or(all, |(end, _)| &all[..end]);
+    let start = words.char_indices().nth(LONGEST_ERROR);
+    let start = start.map_or(words, |(end, _)| &words[..end]);
     end_for_bucket(head)
         .or_else(|| end_for_account(head))
         .or_else(|| after(time_in_text(message.unwrap_or(start))?))
@@ -114,11 +112,47 @@ fn field<'a>(head: &'a HeaderMap, name: &str) -> Option<&'a str> {
     (!value.is_empty()).then_some(value)
 }
 
-/// The text of a body as Hermes sees it, with the quotes of Python.
-fn as_python(body: &Value, text: &str) -> String {
-    match body {
-        Value::Null => text.to_owned(),
-        body => body.to_string().replace('"', "'"),
+/// The part of an error with the details. A server between Hermes and the model can put another error into its own.
+pub(super) fn details(error: &Value) -> &Value {
+    let inner = error.get("error").filter(|error| error.is_object());
+    inner.unwrap_or(error)
+}
+
+/// All that a server says in the body of an error, as Hermes sees it: the body in the form of Python, and the message.
+/// `body` is `text` as JSON, or null.
+pub(super) fn words_of(body: &Value, text: &str) -> String {
+    if body.is_null() {
+        return text.to_owned();
+    }
+    let message = &details(body.get("error").unwrap_or(body))["message"];
+    match message.as_str() {
+        Some(message) => format!("{} {message}", as_python(body)),
+        None => as_python(body),
+    }
+}
+
+/// A value as Python prints it.
+fn as_python(value: &Value) -> String {
+    let in_quotes = |text: &str| {
+        let text = text.replace('\\', r"\\").replace('\n', r"\n");
+        format!("'{text}'")
+    };
+    match value {
+        Value::Null => "None".to_owned(),
+        Value::Bool(true) => "True".to_owned(),
+        Value::Bool(false) => "False".to_owned(),
+        Value::Number(number) => number.to_string(),
+        Value::String(text) => in_quotes(text),
+        Value::Array(values) => {
+            let values: Vec<_> = values.iter().map(as_python).collect();
+            format!("[{}]", values.join(", "))
+        }
+        Value::Object(fields) => {
+            let fields = fields.iter();
+            let fields =
+                fields.map(|(name, value)| format!("{}: {}", in_quotes(name), as_python(value)));
+            format!("{{{}}}", fields.collect::<Vec<_>>().join(", "))
+        }
     }
 }
 
@@ -134,7 +168,10 @@ fn seconds(seconds: f64) -> Option<Duration> {
 fn pause_of(value: &str) -> Option<Duration> {
     let value = value.trim();
     let pause = match value.parse::<f64>() {
-        Ok(pause) if pause.is_finite() => seconds(pause.min(LONGEST_PAUSE)),
+        // The caller has a limit for its pause.
+        Ok(pause) if pause.is_finite() && pause > 0.0 => {
+            Some(seconds(pause).unwrap_or(Duration::MAX))
+        }
         Ok(_) => None,
         Err(_) => (http_date(value)? - Utc::now()).to_std().ok(),
     };
@@ -174,31 +211,49 @@ fn moment(value: &Value) -> Option<DateTime<Utc>> {
 /// Reads a time in the ISO forms of `datetime.fromisoformat` in Python. A date alone is the start of the day, and a
 /// time without a zone is one of this computer.
 fn iso_time(text: &str) -> Option<DateTime<Utc>> {
-    const DATES: [&str; 4] = ["%Y-%m-%d", "%Y%m%d", "%G-W%V-%u", "%GW%V%u"];
     static FORM: LazyLock<Regex> = LazyLock::new(|| {
-        pattern(
-            r"(?-i)^(\d{4}-\d\d-\d\d|\d{8}|\d{4}-W\d\d-\d|\d{4}W\d{3})(?:.(\d\d)(?::?(\d\d)(?::?(\d\d(?:[.,]\d+)?))?)? ?(Z|[+-]\d\d(?::?\d\d)?)?)?$",
-        )
+        const DATE: &str = r"\d{4}-\d\d-\d\d|\d{8}|\d{4}-W\d\d(?:-\d)?|\d{4}W\d\d\d?";
+        const TIME: &str = r"(\d\d)(?::?(\d\d)(?::?(\d\d(?:[.,]\d+)?))?)?";
+        const ZONE: &str = r"Z|([+-])(\d\d)(?::?(\d\d)(?::?(\d\d))?)?";
+        pattern(&format!("(?-i)^({DATE})(?:.{TIME}(?: ?({ZONE}))?)?$"))
     });
     let found = FORM.captures(text)?;
-    let part = |number, missing| found.get(number).map_or(missing, |part| part.as_str());
-    let date = part(1, "");
-    let mut dates = DATES
-        .iter()
-        .map(|form| NaiveDate::parse_from_str(date, form));
-    let date = dates.find_map(Result::ok)?;
-    let second = part(4, "00").replace(',', ".");
-    let time = format!("{}:{}:{second}", part(2, "00"), part(3, "00"));
-    let time = date.and_time(NaiveTime::parse_from_str(&time, "%H:%M:%S%.f").ok()?);
-    match part(5, "") {
-        "" => Some(Local.from_local_datetime(&time).earliest()?.to_utc()),
-        "Z" => Some(time.and_utc()),
-        zone => {
-            let text = format!("{time} {zone}");
-            let time = DateTime::parse_from_str(&text, "%Y-%m-%d %H:%M:%S%.f %#z");
-            Some(time.ok()?.to_utc())
-        }
+    let part = |number| found.get(number).map(|part| part.as_str());
+    let number = |place| part(place).map_or(Some(0), |digits| digits.parse().ok());
+    let mut date = part(1)?.replace('-', "");
+    let form = if date.contains('W') {
+        "%GW%V%u"
+    } else {
+        "%Y%m%d"
+    };
+    if date.len() == "2030W01".len() {
+        // A week begins on Monday.
+        date.push('1');
     }
+    let date = NaiveDate::parse_from_str(&date, form).ok()?;
+    let second = part(4).unwrap_or("00").replace(',', ".");
+    let (hour, minute) = (part(2).unwrap_or("00"), part(3).unwrap_or("00"));
+    let is_end_of_day = (hour, minute, &*second) == ("24", "00", "00");
+    let (date, hour) = if is_end_of_day {
+        (date.succ_opt()?, "00")
+    } else {
+        (date, hour)
+    };
+    let time = format!("{hour}:{minute}:{second}");
+    let time = date.and_time(NaiveTime::parse_from_str(&time, "%H:%M:%S%.f").ok()?);
+    if part(5).is_none() {
+        return Some(Local.from_local_datetime(&time).earliest()?.to_utc());
+    }
+    let offset = TimeDelta::seconds(number(7)? * 3600 + number(8)? * 60 + number(9)?);
+    if offset >= TimeDelta::days(1) {
+        return None;
+    }
+    let time = time.and_utc();
+    Some(if part(6) == Some("-") {
+        time + offset
+    } else {
+        time - offset
+    })
 }
 
 /// The time in the field of an error.
@@ -446,7 +501,8 @@ mod tests {
             let name = HeaderName::from_bytes(name.as_bytes()).unwrap();
             (name, HeaderValue::from_str(value).unwrap())
         });
-        Limit::read(status, &head.collect(), &read_json(body), body)
+        let json = read_json(body);
+        Limit::read(status, &head.collect(), &json, &words_of(&json, body))
     }
 
     fn pause(head: &[(&str, &str)], body: &Value) -> Option<Duration> {
@@ -474,15 +530,25 @@ mod tests {
                 .iter()
                 .map(|(name, value)| (*name, &**value))
                 .collect();
-            let body = with_times(case["body"].as_str().unwrap());
+            let body = case["body"].as_str().unwrap();
+            // A clock has no seconds, and the other times have no parts of a second.
+            let text = case.to_string();
+            let has = |forms: &[&str]| forms.iter().any(|form| text.contains(form));
+            let most = if has(&["CLOCK"]) {
+                61.0
+            } else if has(&["EPOCH", "ISO", "LOCAL", "HTTP"]) {
+                1.1
+            } else {
+                0.01
+            };
+            let body = with_times(body);
+            let before = Utc::now();
             let limit = read(status, &fields, &body);
+            // The time for the reading does not count.
+            let most = most + (Utc::now() - before).as_seconds_f64();
             let pause = limit.pause.map(|pause| pause.as_secs_f64());
-            let until =
-                |end: Option<DateTime<Utc>>| end.map(|end| (end - Utc::now()).as_seconds_f64());
+            let until = |end: Option<DateTime<Utc>>| end.map(|end| (end - before).as_seconds_f64());
             let ours = [pause, until(limit.end), until(limit.end_of_use)];
-            // A clock has no seconds.
-            let has_clock = case["body"].as_str().unwrap().contains("CLOCK");
-            let most = if has_clock { 61.0 } else { 1.1 };
             let is_same = ["pause", "ends_in", "usage_ends_in"].iter().zip(ours);
             let is_same = is_same.map(|(name, ours)| match (hermes[*name].as_f64(), ours) {
                 (None, None) => true,
@@ -490,9 +556,13 @@ mod tests {
                 (Some(hermes), Some(ours)) => f64::abs(hermes - ours) < most,
                 _ => false,
             });
-            let reason = Reason::new(status, "", &body).name();
-            if is_same.collect::<Vec<_>>() != [true; 3] || hermes["reason"] != reason {
-                wrong.push(format!("{hermes} and not {reason} {ours:?}"));
+            let words = words_of(&read_json(&body), &body);
+            let reason = Reason::new(status, "", &words).name();
+            let largest = largest_request(&words);
+            let is_same_kind =
+                hermes["reason"] == reason && hermes["largest_request"] == json!(largest);
+            if is_same.collect::<Vec<_>>() != [true; 3] || !is_same_kind {
+                wrong.push(format!("{hermes} and not {reason} {largest:?} {ours:?}"));
             }
         }
         assert!(
@@ -510,7 +580,8 @@ mod tests {
         assert_eq!(seconds("120"), Some(120.0));
         assert_eq!(seconds(" 4.5 "), Some(4.5));
         assert_eq!(seconds("86400"), Some(86400.0));
-        assert_eq!(seconds("1e300"), Some(1e9));
+        assert_eq!(seconds("1100000000"), Some(1.1e9));
+        assert_eq!(pause_of("1e300"), Some(Duration::MAX));
         for nothing in ["0", "-1", "nan", "inf", "soon", ""] {
             assert_eq!(seconds(nothing), None, "{nothing}");
         }
@@ -612,6 +683,9 @@ mod tests {
             ("2030-01-02x10:20:30", "2030-01-02T10:20:30"),
             ("20300102T102030", "2030-01-02T10:20:30"),
             ("2030-01-02T10:20:30,5", "2030-01-02T10:20:30.5"),
+            ("2030-01-02T24:00", "2030-01-03T00:00:00"),
+            ("2030-W01", "2029-12-31T00:00:00"),
+            ("2030W01T10:20", "2029-12-31T10:20:00"),
         ] {
             let time: NaiveDateTime = time.parse().unwrap();
             let time = Local.from_local_datetime(&time).unwrap().to_utc();
@@ -621,6 +695,8 @@ mod tests {
             ("2030-01-02T10:20:30+02", "2030-01-02T08:20:30Z"),
             ("2030-01-02T10:20:30.5+0230", "2030-01-02T07:50:30.5Z"),
             ("2030-01-02 10:20:30 -02:30", "2030-01-02T12:50:30Z"),
+            ("2030-01-02T10:20:30+02:30:10", "2030-01-02T07:50:20Z"),
+            ("2030-01-02T10:20:30-023010", "2030-01-02T12:50:40Z"),
             ("2030-01-02T10:20Z", "2030-01-02T10:20:00Z"),
         ] {
             assert_eq!(moment(&text.into()), Some(time.parse().unwrap()), "{text}");
@@ -633,7 +709,10 @@ mod tests {
             "2030-01-02T10:20:3",
             "2030-01-02T10:20:30.",
             "2030-01-02T10:20:30z",
+            "2030-01-02T24:01",
+            "2030-01-02T10:20:30+24:00",
             "2030-02-30",
+            "2030-W60",
             "2030-002",
         ] {
             assert_eq!(moment(&text.into()), None, "{text}");
