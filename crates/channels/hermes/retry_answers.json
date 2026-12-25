@@ -575,5 +575,22 @@
   ],
   "waits": [],
   "log": []
+ },
+ {
+  "name": "another error, and a second try can help after the plain text",
+  "result": {
+   "success": false,
+   "error": "Twilio 503: later",
+   "retryable": true
+  },
+  "sent": [
+   "Hello *you*",
+   "(Response formatting failed, plain text:)\n\nHello *you*"
+  ],
+  "waits": [],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed: Twilio 400: rejected — trying plain-text fallback",
+   "ERROR gateway.platforms.base: [Sms] Fallback send also failed: Twilio 503: later"
+  ]
  }
 ]

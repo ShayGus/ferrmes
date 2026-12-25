@@ -498,5 +498,20 @@
     "is_final": true
    }
   ]
+ },
+ {
+  "name": "another error, and a second try can help after the plain text",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false,
+    "error": "Twilio 400: rejected"
+   },
+   {
+    "success": false,
+    "error": "Twilio 503: later",
+    "retryable": true
+   }
+  ]
  }
 ]
