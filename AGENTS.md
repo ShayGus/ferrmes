@@ -63,6 +63,8 @@ Report the behavior changed, checks actually run and any gaps. Update the docume
 
 - The tasks of this project are in Beads (`bd`). `bd ready` shows what comes next. It is no permission: start a task only after a clear yes from the owner.
 - The rules in this file win over the Beads text below and over the output of `bd prime`.
+- Decisions are in Beads too. `bd list --type decision --all` shows all of them, and only the open ones without `--all`. Read the entry before you change a choice.
+- Enter each new decision as an entry of the type `decision`: what, why, the source, the date, and who decided (label `by-shay` or `by-claude`). Add the label `difference` if ferrmes then differs from Hermes. Close the entry when the choice is settled. A choice that needs the owner stays open with the label `human` and blocks its tasks. Link a replaced decision with `bd supersede <old> --with <new>`. Never write that the owner approved something without a source.
 - ferrmes is public, and so are its tasks and the notes of `bd remember`. Put no private data, local paths or personal details in them.
 - The first session in a new clone downloads the tasks (`bd bootstrap`). Without a network it makes an empty list instead. When `bd list` is empty, delete `.beads/embeddeddolt` and run `bd bootstrap`.
 - `bd prime` prints nothing here. To read it, run `BD_PRIME_DISABLED=false bd prime`. `.beads/config.yaml` turns it off, because the Beads plugin for Claude Code runs it before a new clone has its tasks.
