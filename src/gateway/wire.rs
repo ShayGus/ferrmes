@@ -8,13 +8,12 @@ use super::{
         AdmissionId, Generation, InstanceId, ProfileId, Revision, Sequence, SessionId,
         SubmissionId, SubscriptionId,
     },
-    llm::Message,
     text::WireText,
     usage::TokenUsage,
 };
 
 pub(super) const PROTOCOL: &str = "hermes-gateway-v1";
-/// Hermes adds one each time that a gateway opens the database. This gateway does not use storage yet.
+/// Hermes adds one each time that a gateway opens the database.
 pub(super) const AUTHORITY_EPOCH: u32 = 1;
 
 /// What kind of `hermes` command made the chat.
@@ -26,6 +25,15 @@ pub(super) enum Source {
     Cli,
     /// One question from the command line.
     Oneshot,
+}
+
+impl Source {
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Cli => "cli",
+            Self::Oneshot => "oneshot",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -82,51 +90,13 @@ pub(super) struct PendingMessage<'a> {
     pub(super) text: &'a WireText,
 }
 
-/// A message of a chat as the person sees it.
-#[derive(Serialize)]
-pub(super) struct ShownMessage {
-    #[serde(flatten)]
-    pub(super) message: Message,
-    /// The model did not want to answer the message, and it does not get the message again.
-    #[serde(flatten)]
-    pub(super) refusal: Option<RefusalNote>,
-}
-
-impl From<Message> for ShownMessage {
-    fn from(message: Message) -> Self {
-        Self {
-            message,
-            refusal: None,
-        }
-    }
-}
-
-/// Tells a client how to show a refused message.
-#[derive(Serialize)]
-pub(super) struct RefusalNote {
-    display_kind: &'static str,
-    display_metadata: Value,
-}
-
-impl RefusalNote {
-    pub(super) fn new() -> Self {
-        // The text is from Hermes (MIT, see test-kit/HERMES-LICENSE).
-        let notice =
-            "This message was refused by the model's safety filter — try a different query.";
-        Self {
-            display_kind: "content_refused",
-            display_metadata: json!({"content_refused": {"notice": notice}}),
-        }
-    }
-}
-
 /// All that a client needs to show a chat.
 #[derive(Serialize)]
 pub(super) struct Snapshot<'a> {
     pub(super) session_id: &'a SessionId,
     pub(super) stored_session_id: &'a SessionId,
     pub(super) subscription_id: SubscriptionId,
-    pub(super) messages: &'a [ShownMessage],
+    pub(super) messages: Vec<Value>,
     pub(super) message_count: usize,
     pub(super) running: bool,
     pub(super) authority_epoch: u32,
@@ -144,7 +114,7 @@ pub(super) struct Snapshot<'a> {
 pub(super) struct SnapshotInfo<'a> {
     pub(super) model: Option<&'a str>,
     pub(super) provider: Option<&'a str>,
-    pub(super) source: Source,
+    pub(super) source: &'a str,
     pub(super) profile_id: &'a ProfileId,
     pub(super) profile_name: &'a str,
     pub(super) desktop_protocol: &'static str,
@@ -266,7 +236,35 @@ pub(super) struct TurnComplete<'a> {
     pub(super) status: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) failure_reason: Option<&'static str>,
+    /// Tells the person that the answer is not in the database.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) warning: Option<String>,
+    /// Why it is not there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) unsaved: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) persisted_turn: Option<SavedTurnEvent<'a>>,
     pub(super) usage: StatusBar<'a>,
+}
+
+/// The rows of a turn in the database.
+#[derive(Clone, Debug, Serialize)]
+pub(super) struct SavedTurn {
+    pub(super) row_ids: Vec<i64>,
+    /// Whether the turn is one question and its whole answer.
+    pub(super) complete: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) user_row_id: Option<i64>,
+    pub(super) user_row_ids: Vec<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) final_assistant_row_id: Option<i64>,
+}
+
+#[derive(Serialize)]
+pub(super) struct SavedTurnEvent<'a> {
+    #[serde(flatten)]
+    pub(super) turn: &'a SavedTurn,
+    pub(super) submission_id: &'a SubmissionId,
 }
 
 /// Token counts with the names that Hermes uses.
@@ -397,10 +395,12 @@ pub(super) struct TurnResult<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) failure_resets_at: Option<f64>,
     pub(super) turn_exit_reason: Option<&'static str>,
-    /// The messages after the question. `history_offset` says that no older ones are in the list.
-    pub(super) messages: &'a [Message],
-    pub(super) history_offset: usize,
-    pub(super) session_id: &'a SessionId,
+    /// The messages after the question.
+    pub(super) messages: &'a [Value],
+    /// The number of messages that the model had before the question.
+    pub(super) history_offset: Option<usize>,
+    pub(super) persisted_turn: Option<&'a SavedTurn>,
+    pub(super) session_id: Option<&'a str>,
     pub(super) model: Option<&'a str>,
     pub(super) provider: Option<&'a str>,
     pub(super) api_calls: u64,

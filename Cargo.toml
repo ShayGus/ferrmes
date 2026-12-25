@@ -10,6 +10,7 @@ repository = "https://github.com/ShayGus/ferrmes"
 publish = false
 
 [workspace.dependencies]
+ferrmes-storage = { path = "crates/storage" }
 ferrmes-types = { path = "crates/types" }
 # The versions of the libraries that more than one package uses.
 base16ct = { version = "1.0.0", features = ["alloc"] }
@@ -25,7 +26,7 @@ tempfile = "3.27.0"
 thiserror = "2.0.21"
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std"] }
-uuid = { version = "1.29.3", features = ["v4"] }
+uuid = { version = "1.29.3", features = ["v4", "v5"] }
 
 [package]
 name = "ferrmes"
@@ -73,6 +74,8 @@ base16ct.workspace = true
 chrono = { workspace = true, features = ["serde"] }
 clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
 dotenvy = "0.15.7"
+ferrmes-storage.workspace = true
+ferrmes-types.workspace = true
 fastrand = "2.5.0"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 hyper-util = { version = "0.1.22", default-features = false, features = ["client-proxy"] }

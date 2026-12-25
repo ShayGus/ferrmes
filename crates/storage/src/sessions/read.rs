@@ -10,7 +10,9 @@ use tracing::warn;
 use crate::{
     StoreError,
     columns::{Cells, is_truthy},
-    hermes_format::{cell_to_f64, check_integer, is_blank, json, repr::cell_repr},
+    hermes_format::{
+        cell_to_f64, cell_to_int, check_integer, for_sqlite, is_blank, json, repr::cell_repr,
+    },
 };
 
 pub(super) fn session(id: &SessionId, row: &Row<'_>) -> Result<Session, StoreError> {
@@ -57,8 +59,19 @@ pub(super) fn session(id: &SessionId, row: &Row<'_>) -> Result<Session, StoreErr
         end_reason: cells.text("end_reason")?,
         message_count: cells.integer("message_count")?,
         tool_call_count: cells.integer("tool_call_count")?,
+        revision: counter(&cells, "runtime_revision")?,
+        generation: counter(&cells, "runtime_generation")?,
         unusual: cells.into_unusual(),
     })
+}
+
+/// A number of the gateway. Hermes takes an empty value as zero.
+fn counter(cells: &Cells<'_>, column: &str) -> Result<u64, StoreError> {
+    if !is_truthy(cells.get(column)?) {
+        return Ok(0);
+    }
+    let number = for_sqlite(cell_to_int(cells.get(column)?)?)?;
+    u64::try_from(number).map_err(|_| StoreError::InvalidInteger)
 }
 
 /// Hermes gives an empty text for each empty value.

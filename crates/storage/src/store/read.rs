@@ -1,6 +1,6 @@
 //! The reads.
 
-use std::{thread, time::Duration};
+use std::{path::Path, thread, time::Duration};
 
 use rusqlite::Connection;
 
@@ -20,28 +20,33 @@ impl Store {
     /// drop the locks of this program, so the same one tries again.
     pub(crate) fn read<T>(
         &self,
-        mut work: impl FnMut(&Connection) -> Result<T, StoreError>,
+        work: impl FnMut(&Connection) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
-        let previous = self
-            .conn
-            .pragma_query_value(None, "busy_timeout", |row| row.get::<_, u64>(0))?;
-        self.conn.busy_timeout(WAIT_TO_READ)?;
-        let mut retries = 0..RETRIES;
-        let result = loop {
-            match work(&self.conn) {
-                Err(StoreError::Sqlite(error))
-                    if is_disk_error(&error) && retries.next().is_some() =>
-                {
-                    thread::sleep(PAUSE);
-                }
-                result => break result,
-            }
-        };
-        let restored = self.conn.busy_timeout(Duration::from_millis(previous));
-        let value = result.inspect_err(|error| health::note(self.guard.path(), error))?;
-        restored?;
-        Ok(value)
+        read(&self.conn, self.guard.path(), work)
     }
+}
+
+/// See [`Store::read`].
+pub(super) fn read<T>(
+    conn: &Connection,
+    path: &Path,
+    mut work: impl FnMut(&Connection) -> Result<T, StoreError>,
+) -> Result<T, StoreError> {
+    let previous = conn.pragma_query_value(None, "busy_timeout", |row| row.get::<_, u64>(0))?;
+    conn.busy_timeout(WAIT_TO_READ)?;
+    let mut retries = 0..RETRIES;
+    let result = loop {
+        match work(conn) {
+            Err(StoreError::Sqlite(error)) if is_disk_error(&error) && retries.next().is_some() => {
+                thread::sleep(PAUSE);
+            }
+            result => break result,
+        }
+    };
+    let restored = conn.busy_timeout(Duration::from_millis(previous));
+    let value = result.inspect_err(|error| health::note(path, error))?;
+    restored?;
+    Ok(value)
 }
 
 #[cfg(test)]

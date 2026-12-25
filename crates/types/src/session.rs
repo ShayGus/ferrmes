@@ -1,6 +1,8 @@
 //! Chats. Hermes calls them sessions.
 
-use crate::{JsonObject, SessionId, Source, Timestamp, UnusualValues};
+use serde_json::Value;
+
+use crate::{Json, JsonObject, SessionId, Source, Timestamp, UnusualValues};
 
 /// A chat to save.
 #[derive(Clone, Debug, PartialEq)]
@@ -44,6 +46,10 @@ pub struct Session {
     pub end_reason: Option<String>,
     pub message_count: Option<i64>,
     pub tool_call_count: Option<i64>,
+    /// How many turns the gateway ended in this chat.
+    pub revision: u64,
+    /// How many turns the gateway started in this chat.
+    pub generation: u64,
     /// The field of each of these values is empty.
     pub unusual: UnusualValues,
 }
@@ -76,6 +82,40 @@ pub struct Route {
     pub origin: JsonObject,
     /// The profile that receives the messages. It can differ from the profile of the chat.
     pub transport_profile: Option<String>,
+}
+
+impl Route {
+    /// The route of a chat with a person at this computer. `user` is the name of the person for Hermes, for example
+    /// `uid:1000`.
+    #[must_use]
+    pub fn local(chat: &SessionId, user: &str) -> Self {
+        let id = chat.as_str();
+        // Hermes writes the names in this order.
+        let origin = [
+            ("platform", Some("local")),
+            ("chat_id", Some(id)),
+            ("chat_name", None),
+            ("chat_type", Some("dm")),
+            ("user_id", Some(user)),
+            ("user_name", None),
+            ("thread_id", None),
+            ("chat_topic", None),
+        ];
+        let origin = origin.map(|(name, text)| {
+            (
+                name.into(),
+                text.map_or_else(|| Value::Null.into(), Json::from),
+            )
+        });
+        Self {
+            session_key: Some(format!("agent:main:local:dm:{chat}")),
+            user_id: Some(user.to_owned()),
+            chat_id: Some(id.to_owned()),
+            chat_type: Some("dm".to_owned()),
+            origin: origin.into_iter().collect(),
+            ..Self::default()
+        }
+    }
 }
 
 /// The stored settings of the model for one chat.

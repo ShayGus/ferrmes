@@ -23,7 +23,7 @@ use super::{
     config::{Config, Route},
     llm::{AnswerForm, LlmClient, Message, Part, Question, Role},
     recovery::{Health, Notice, Sent, Step},
-    turn::{Kept, Stop, Turn, TurnEnd},
+    turn::{Added, Kept, Stop, Turn, TurnEnd},
 };
 
 /// The steps of a case, and the time since the step before.
@@ -239,8 +239,13 @@ impl<'a> Run<'a> {
     }
 
     /// Does the same as the gateway in `Session::ask`.
-    async fn ask(&mut self, chat: Vec<Message>, health: Health) -> (TurnEnd, Health) {
-        let mut turn = Turn::new(chat, health).with_chance(self.chance);
+    async fn ask(
+        &mut self,
+        chat: Vec<Message>,
+        question: Message,
+        health: Health,
+    ) -> (TurnEnd, Health) {
+        let mut turn = Turn::new(chat, question, health).with_chance(self.chance);
         let mut now = Step::Ask;
         loop {
             self.start_server().await;
@@ -377,13 +382,14 @@ async fn play(case: &Value, chance: fn() -> f64) -> (Vec<Value>, Trace, Vec<Valu
             run.write_down("question".to_owned());
         }
         // The space around a question is not for the model, see `Session`.
-        chat.push(Message::new(Role::User, question.trim()));
-        let (end, new_health) = run.ask(chat.clone(), health).await;
+        let question = Message::new(Role::User, question.trim());
+        let (end, new_health) = run.ask(chat.clone(), question.clone(), health).await;
         turns.push(as_answer(&end, &run.address));
+        chat.push(question);
         if end.kept == Kept::Nothing {
             chat.clear();
         }
-        chat.extend(end.added);
+        chat.extend(end.added.into_iter().map(Added::in_next_turn));
         health = new_health;
     }
     let steps = run.trace.iter();
@@ -394,7 +400,7 @@ async fn play(case: &Value, chance: fn() -> f64) -> (Vec<Value>, Trace, Vec<Valu
 fn as_answer(end: &TurnEnd, address: &str) -> Value {
     let messages = end.added.iter();
     let messages: Vec<_> = messages
-        .map(|message| json!([message.role, message.content]))
+        .map(|added| json!([added.message.role, added.message.content]))
         .collect();
     json!({
         "outcome": end.outcome,

@@ -7,6 +7,8 @@ mod identity;
 mod insert;
 mod links;
 pub(crate) mod read;
+mod turn;
+pub(crate) mod view;
 
 use ferrmes_types::{
     BatchMessage, MessageId, MessageLinks, MessageUid, NewMessage, SessionId, StoredMessage,
@@ -84,23 +86,7 @@ impl Store {
         for item in messages {
             checked_fields(&item.message)?;
         }
-        self.write(|tx| {
-            check_open(tx, session)?;
-            let appended = insert_batch(tx, session, messages)?;
-            let fields = messages
-                .iter()
-                .map(|message| Fields::from(&message.message.body));
-            let newest_checkpoint = fields
-                .clone()
-                .zip(&appended)
-                .rfind(|(fields, _)| has_checkpoint(*fields));
-            if let Some((_, newest)) = newest_checkpoint {
-                remove_older(tx, session, newest.id)?;
-            }
-            let tool_calls = fields.map(|fields| fields.tool_calls.len()).sum();
-            add_to_counts(tx, session, messages.len(), tool_calls)?;
-            Ok(appended)
-        })
+        self.write(|tx| append_group(tx, session, messages))
     }
 
     /// Reads the messages that the model sees, in order. A chat without messages and an unknown chat give an empty
@@ -128,10 +114,14 @@ impl Store {
             }
             Ok((result.map(|()| messages), warnings))
         })?;
-        for warning in warnings {
-            warn!(target: crate::hermes_format::LOG, "{warning}");
-        }
+        warn_all(warnings);
         messages
+    }
+}
+
+fn warn_all(warnings: Vec<&'static str>) {
+    for warning in warnings {
+        warn!(target: crate::hermes_format::LOG, "{warning}");
     }
 }
 
@@ -141,6 +131,28 @@ fn checked_fields(message: &NewMessage) -> Result<Fields<'_>, StoreError> {
         return Err(StoreError::NoRole);
     }
     Ok(fields)
+}
+
+fn append_group(
+    tx: &Transaction<'_>,
+    session: &SessionId,
+    messages: &[BatchMessage],
+) -> Result<Vec<Appended>, StoreError> {
+    check_open(tx, session)?;
+    let appended = insert_batch(tx, session, messages)?;
+    let fields = messages
+        .iter()
+        .map(|message| Fields::from(&message.message.body));
+    let newest_checkpoint = fields
+        .clone()
+        .zip(&appended)
+        .rfind(|(fields, _)| has_checkpoint(*fields));
+    if let Some((_, newest)) = newest_checkpoint {
+        remove_older(tx, session, newest.id)?;
+    }
+    let tool_calls = fields.map(|fields| fields.tool_calls.len()).sum();
+    add_to_counts(tx, session, messages.len(), tool_calls)?;
+    Ok(appended)
 }
 
 fn insert_batch(

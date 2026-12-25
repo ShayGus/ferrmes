@@ -36,7 +36,8 @@ mod store;
 mod testing;
 
 pub use error::{SqliteProblem, StoreError};
-pub use messages::Appended;
+pub use messages::{Appended, view::ShownMessage};
 pub use options::{DatabaseSettings, StoreOptions};
 pub use search_index::renewal::{FileSize, Renewal, Unfinished};
-pub use store::Store;
+pub use sessions::local::TurnUsage;
+pub use store::{Store, reader::Reader};

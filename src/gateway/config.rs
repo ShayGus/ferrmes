@@ -8,6 +8,7 @@ use std::{
     time::Duration,
 };
 
+use ferrmes_storage::DatabaseSettings;
 use reqwest::Url;
 use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 use serde_json::Value;
@@ -56,6 +57,7 @@ pub(super) struct Config {
     agent: Agent,
     gateway: GatewaySection,
     logging: LoggingSection,
+    database: DatabaseSettings,
     env: Environment,
 }
 
@@ -282,6 +284,8 @@ where
 pub(super) struct Route {
     pub(super) provider: String,
     pub(super) model: String,
+    /// The address in the settings.
+    pub(super) base_url: String,
     pub(super) url: Url,
     pub(super) key: ApiKey,
     pub(super) context_length: Option<u64>,
@@ -323,6 +327,7 @@ impl Route {
         Self {
             provider: "custom".to_owned(),
             model: "small".to_owned(),
+            base_url: "http://127.0.0.1:1/v1".to_owned(),
             url: Url::parse("http://127.0.0.1:1/v1").unwrap(),
             key: ApiKey(NO_KEY.to_owned()),
             context_length: None,
@@ -345,14 +350,19 @@ impl Config {
     /// Reads the files. A file that does not exist is the same as an empty file.
     pub(super) async fn read(home: &Path) -> Result<Self, ConfigError> {
         let path = home.join("config.yaml");
-        let file = match read_if_present(&path).await? {
-            Some(text) => String::from_utf8(text)
-                .map_err(|error| error.to_string())
-                .and_then(|text| parse_yaml(&text))
-                .map_err(|reason| ConfigError::Invalid { path, reason })?,
-            None => File::default(),
+        let text = read_if_present(&path).await?.unwrap_or_default();
+        let invalid = |reason| ConfigError::Invalid {
+            path: path.clone(),
+            reason,
         };
-        Ok(Self::new(file, Environment::read(home).await?))
+        let text = String::from_utf8(text).map_err(|error| invalid(error.to_string()))?;
+        let file = parse_yaml(&text).map_err(invalid)?;
+        let env = Environment::read(home).await?;
+        let database = DatabaseSettings::from_config(&text, |value| env.expand(&value));
+        Ok(Self {
+            database,
+            ..Self::new(file, env)
+        })
     }
 
     /// The settings of a gateway that starts with a mistake in `config.yaml`, as Hermes does.
@@ -366,8 +376,14 @@ impl Config {
             gateway: mem::take(&mut file.gateway),
             logging: mem::take(&mut file.logging),
             model: ModelSettings::from_file(file),
+            database: DatabaseSettings::unreadable(),
             env,
         }
+    }
+
+    /// How to open `state.db`.
+    pub(super) fn database(&self) -> DatabaseSettings {
+        self.database.clone()
     }
 
     /// The settings for `agent.log`. A value that means nothing counts as no value, and so does a zero.
@@ -487,6 +503,7 @@ impl Config {
         Ok(Route {
             provider: "custom".to_owned(),
             model,
+            base_url: base_url.trim_end_matches('/').to_owned(),
             url,
             key: ApiKey(key),
             context_length: settings.context_length,
@@ -730,6 +747,7 @@ unknown_section: {a: [1, 2]}
                 guards_empty_answers: true,
                 provider: "custom".to_owned(),
                 model: "small-model".to_owned(),
+                base_url: "http://127.0.0.1:8080/v1".to_owned(),
                 url: Url::parse("http://127.0.0.1:8080/v1/chat/completions").unwrap(),
                 key: ApiKey("secret-1".to_owned()),
                 context_length: Some(200_000),

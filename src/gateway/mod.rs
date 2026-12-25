@@ -21,10 +21,12 @@ mod privacy;
 mod recovery;
 mod repetition;
 mod rpc;
+mod saved;
 mod server;
 mod service;
 mod session;
 mod stopping;
+mod storage;
 mod takeover;
 mod text;
 mod thoughts;
@@ -37,12 +39,15 @@ use std::{
     collections::{HashMap, HashSet},
     env, io,
     net::{Ipv4Addr, SocketAddr},
+    path::PathBuf,
     pin::pin,
     process::ExitCode,
     sync::{Arc, Mutex, OnceLock, PoisonError},
     time::{Duration, Instant, SystemTime},
 };
 
+use ferrmes_storage::StoreOptions;
+use ferrmes_types::{Session as SavedSession, Source};
 use tokio::{net::TcpListener, sync::Notify};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::level_filters::LevelFilter;
@@ -58,10 +63,11 @@ use home::{HomeError, ProfileHome};
 use host::{Declined, Host, HostRole};
 use ids::{InstanceId, ProfileId, SessionId, random_hex};
 use llm::LlmClient;
-use ownership::{Ownership, OwnershipError, RuntimeStatus};
+use ownership::{Ownership, OwnershipError, RuntimeStatus, SessionStore};
 use rpc::Refusal;
-use session::{About, Session};
+use session::{About, Part, Request, Session};
 use stopping::{Asked, Signals, StopRequests};
+use storage::{Storage, StorageError};
 use tickets::Tickets;
 
 /// The version of Hermes that this gateway stands in for.
@@ -77,6 +83,11 @@ const A_MOMENT: Duration = Duration::from_millis(100);
 const STATUS_TIME: Duration = Duration::from_secs(30);
 /// How often the state file gets a new time. `hermes gateway status` warns when it is two minutes old.
 const HEARTBEAT: Duration = Duration::from_secs(60);
+
+/// The programs on this computer that make a chat, also in an older Hermes.
+const LOCAL_SOURCES: [&str; 8] = [
+    "cli", "tui", "gui", "desktop", "oneshot", "tool", "acp", "local",
+];
 
 /// The gateway could not start.
 #[derive(Debug, thiserror::Error)]
@@ -99,6 +110,8 @@ enum Problem {
     Control(#[from] ControlError),
     #[error("cannot open the log files")]
     Log(#[source] io::Error),
+    #[error("{} did not open", path.display())]
+    Storage { path: PathBuf, source: StorageError },
     #[error("cannot open a network port on this computer")]
     Port(#[source] io::Error),
     #[error("cannot listen for the signals that stop a program")]
@@ -112,6 +125,8 @@ struct Identity {
     instance_id: InstanceId,
     profile_id: ProfileId,
     profile_name: String,
+    /// The name of the person for the chats: `uid:` and the number of the user.
+    user: String,
 }
 
 /// Why the gateway stops.
@@ -169,7 +184,10 @@ struct Gateway {
     host: String,
     tickets: Tickets,
     llm: Arc<LlmClient>,
+    storage: Arc<Storage>,
     sessions: Mutex<HashMap<SessionId, Arc<Session>>>,
+    /// Two requests with the same name must not both make their chat.
+    creates: tokio::sync::Mutex<()>,
     /// The connections that are open, and the turns that run.
     connections: TaskTracker,
     turns: TaskTracker,
@@ -252,27 +270,20 @@ async fn serve(
         return Err(Problem::Log(error));
     }
     if let Some(mistake) = mistake {
-        tracing::warn!(
-            target: "gateway.config",
-            "Failed to process config.yaml — falling back to .env / gateway.json values. Check {} for syntax \
-             errors. Error: {}",
-            home.path().join("config.yaml").display(),
-            crate::with_causes(&mistake)
-        );
+        warn_of_mistake(&home, &mistake);
     }
     if idle_exit {
-        let ends = match (supervisor, window) {
-            (Some(supervisor), _) => format!(" idle exit not armed: supervised by {supervisor}"),
-            (None, None) => {
-                " idle exit disabled (gateway.unmanaged_idle_exit_seconds=0)".to_owned()
-            }
-            (None, Some(window)) => format!(
-                ": exits after {:.0}s with no clients (gateway.unmanaged_idle_exit_seconds)",
-                window.as_secs_f64()
-            ),
-        };
-        tracing::info!(target: "gateway.run", "Auto-started gateway{ends}");
+        announce_idle_exit(supervisor, window);
     }
+    let storage = match open_storage(&home, &config).await {
+        Ok(storage) => storage,
+        Err(problem) => {
+            ownership.announce_the_session_store(SessionStore::Unavailable);
+            ownership.remove_process();
+            return Err(problem);
+        }
+    };
+    ownership.announce_the_session_store(SessionStore::Ok);
     ownership.publish(&ownership.status(0));
     let gateway = Arc::new(Gateway {
         is_only_for_chats: manner.is_only_for_chats,
@@ -281,13 +292,16 @@ async fn serve(
             instance_id: random_hex().into(),
             profile_id: home.id().clone(),
             profile_name: home.name().to_owned(),
+            user: format!("uid:{}", rustix::process::getuid().as_raw()),
         }),
         ownership,
         home,
         host: address,
         tickets: Tickets::default(),
         llm,
+        storage: Arc::new(storage),
         sessions: Mutex::default(),
+        creates: tokio::sync::Mutex::default(),
         connections: TaskTracker::new(),
         turns: TaskTracker::new(),
         turns_changed: Arc::default(),
@@ -305,6 +319,46 @@ async fn serve(
     });
     let requests = StopRequests::new(signals, &gateway.home, gateway.ownership.process());
     gateway.run(listener, role, requests, window).await
+}
+
+fn warn_of_mistake(home: &ProfileHome, mistake: &ConfigError) {
+    tracing::warn!(
+        target: "gateway.config",
+        "Failed to process config.yaml — falling back to .env / gateway.json values. Check {} for syntax \
+         errors. Error: {}",
+        home.path().join("config.yaml").display(),
+        crate::with_causes(mistake)
+    );
+}
+
+fn announce_idle_exit(supervisor: Option<&str>, window: Option<Duration>) {
+    let ends = match (supervisor, window) {
+        (Some(supervisor), _) => format!(" idle exit not armed: supervised by {supervisor}"),
+        (None, None) => " idle exit disabled (gateway.unmanaged_idle_exit_seconds=0)".to_owned(),
+        (None, Some(window)) => format!(
+            ": exits after {:.0}s with no clients (gateway.unmanaged_idle_exit_seconds)",
+            window.as_secs_f64()
+        ),
+    };
+    tracing::info!(target: "gateway.run", "Auto-started gateway{ends}");
+}
+
+/// Opens `state.db`, which has the chats. As in Hermes, a gateway without it does not start. The texts are from Hermes
+/// (MIT, see test-kit/HERMES-LICENSE).
+async fn open_storage(home: &ProfileHome, config: &Config) -> Result<Storage, Problem> {
+    let path = home.path().join("state.db");
+    let options = StoreOptions {
+        profile: Some(home.name().to_owned()),
+        home: Some(home.path().to_owned()),
+        database: config.database(),
+    };
+    Storage::open(path.clone(), options).await.map_err(|source| {
+        tracing::warn!(target: "gateway.run", "SQLite session store not available: {source}");
+        host::say(&format!(
+            "[gateway] Warning: SQLite session store unavailable, falling back to JSONL: {source}"
+        ));
+        Problem::Storage { path, source }
+    })
 }
 
 /// Looks at the other gateways of this user. That can take seconds.
@@ -407,6 +461,7 @@ impl Gateway {
                 tracing::warn!(target: "gateway.run", "Timed out flushing terminal gateway runtime status");
             }
         }
+        self.storage.close().await;
         self.ownership.remove_process();
         if wants_restart {
             return Ok(RESTART_ME.into());
@@ -478,6 +533,82 @@ impl Gateway {
         sessions.get(id).cloned().ok_or(Refusal::NotFound)
     }
 
+    /// Finds a chat, also one from an earlier run of the gateway or from another program of Hermes on this computer.
+    async fn open_session(&self, id: &SessionId) -> Result<Arc<Session>, Refusal> {
+        if let Ok(session) = self.session(id) {
+            return Ok(session);
+        }
+        let saved_id = id.to_string().try_into().map_err(|_| Refusal::NotFound)?;
+        let session = self.storage.read(move |reader| {
+            let Some(session) = reader.session(&saved_id)? else {
+                return Ok(None);
+            };
+            // A client can name a later part, for example from the list of the chats.
+            let first = session.details.route.chat_id.clone();
+            let is_part = session.details.route.session_key.as_deref()
+                == first
+                    .as_ref()
+                    .map(|id| format!("agent:main:local:dm:{id}"))
+                    .as_deref();
+            let first = first.filter(|_| is_part).and_then(|id| id.try_into().ok());
+            let first = match first {
+                Some(first) => reader.session(&first)?,
+                None => None,
+            };
+            let session = first.unwrap_or(session);
+            let part = reader.newest_part(&session)?;
+            Ok(Some((session, part)))
+        });
+        let (session, part) = session.await?.ok_or(Refusal::NotFound)?;
+        self.add_saved_session(session, part).await
+    }
+
+    /// Adds a chat that is in the file. A chat of another person or of a chat app is none for a local client.
+    async fn add_saved_session(
+        &self,
+        session: SavedSession,
+        part: SavedSession,
+    ) -> Result<Arc<Session>, Refusal> {
+        let source = session.source.as_ref().map(Source::as_str);
+        let owner = session.details.route.user_id.as_deref();
+        let is_local = source.is_some_and(|source| LOCAL_SOURCES.contains(&source));
+        let is_of_this_person = owner.is_none_or(|owner| owner == self.identity.user);
+        // Hermes goes on in another chat after this end.
+        let goes_on_elsewhere = part.end_reason.as_deref() == Some("compression");
+        if !is_local || !is_of_this_person || goes_on_elsewhere {
+            return Err(Refusal::NotFound);
+        }
+        let source = match session.created_source.as_ref().map(Source::as_str) {
+            None => source.unwrap_or_default(),
+            Some(created) => created,
+        };
+        // An older Hermes had another name for its desktop app.
+        let source = if source == "desktop" { "gui" } else { source }.to_owned();
+        let config = Config::read(self.home.path()).await?;
+        let model = session.details.model;
+        let route = config
+            .route(model.as_deref())
+            .map_err(|error| error.to_string());
+        let about = About {
+            id: session.id.to_string().into(),
+            saved_id: session.id,
+            part: Part {
+                id: part.id,
+                started_at: part.started_at.as_secs_f64(),
+            },
+            request: Request::FromFile {
+                source: source.clone(),
+                model,
+                cwd: session.details.cwd.clone(),
+            },
+            gateway: Arc::clone(&self.identity),
+            source,
+            cwd: session.details.cwd,
+            route,
+        };
+        Ok(self.add_session(about, session.generation, session.revision))
+    }
+
     fn is_first_refusal(&self, method: &str) -> bool {
         let mut refused = self.refused.lock().unwrap_or_else(PoisonError::into_inner);
         refused.insert(method.to_owned())
@@ -496,11 +627,13 @@ impl Gateway {
     }
 
     /// Adds a chat, or returns the chat that has the same name.
-    fn add_session(&self, about: About) -> Arc<Session> {
+    fn add_session(&self, about: About, generation: u64, revision: u64) -> Arc<Session> {
         let mut sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
         let session = sessions.entry(about.id.clone()).or_insert_with(|| {
             Arc::new(Session::new(
                 about,
+                (generation.into(), revision.into()),
+                Arc::clone(&self.storage),
                 self.drain.clone(),
                 self.stop.clone(),
                 Arc::clone(&self.turns_changed),

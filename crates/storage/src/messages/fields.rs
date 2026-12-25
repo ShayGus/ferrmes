@@ -15,7 +15,7 @@ pub(super) struct Fields<'a> {
 }
 
 impl<'a> Fields<'a> {
-    fn new(role: &'a Role, content: &'a Content) -> Self {
+    pub(super) fn new(role: &'a Role, content: &'a Content) -> Self {
         Self {
             role,
             content,

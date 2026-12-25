@@ -54,11 +54,9 @@ macro_rules! counters {
         #[serde(transparent)]
         pub(super) struct $name(u64);
 
-        impl $name {
-            /// Moves to the next number and returns it.
-            pub(super) fn advance(&mut self) -> Self {
-                self.0 += 1;
-                *self
+        impl From<u64> for $name {
+            fn from(number: u64) -> Self {
+                Self(number)
             }
         }
     )*};
@@ -71,4 +69,12 @@ counters! {
     Generation,
     /// The number of changes to the text of a chat.
     Revision,
+}
+
+impl Sequence {
+    /// Moves to the next number and returns it.
+    pub(super) fn advance(&mut self) -> Self {
+        self.0 += 1;
+        *self
+    }
 }

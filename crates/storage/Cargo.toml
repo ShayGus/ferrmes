@@ -15,6 +15,7 @@ chrono.workspace = true
 fastrand = "2.5.0"
 ferrmes-types.workspace = true
 indexmap = { version = "2.15.0", features = ["serde"] }
+regex.workspace = true
 rusqlite = { version = "0.44.0", features = ["backup", "bundled", "fallible_uint"] }
 rustix = { workspace = true, features = ["process", "fs"] }
 serde.workspace = true
@@ -35,7 +36,6 @@ procfs = { version = "0.18.0", default-features = false }
 [dev-dependencies]
 assert-json-diff = "2.0.2"
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
-regex = "1.13.2"
 # Without the feature, a number can change in its last digit.
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 tracing-subscriber.workspace = true
