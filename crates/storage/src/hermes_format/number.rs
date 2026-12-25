@@ -25,12 +25,18 @@ pub(crate) fn parse_integer(text: &str) -> Option<String> {
 /// `int(cell)`, for a number that `SQLite` can keep.
 pub(crate) fn cell_to_i64(cell: ValueRef<'_>) -> Result<i64, StoreError> {
     let text = match cell {
+        ValueRef::Null => {
+            return Err(StoreError::WrongType(
+                "int() argument must be a string, a bytes-like object or a real number, not 'NoneType'".to_owned(),
+            ));
+        }
         ValueRef::Integer(number) => return Ok(number),
-        ValueRef::Text(text) => String::from_utf8_lossy(text).into_owned(),
-        cell => cell_repr(cell),
+        ValueRef::Real(_) => None,
+        ValueRef::Text(bytes) | ValueRef::Blob(bytes) => str::from_utf8(bytes).ok(),
     };
-    let number = parse_integer(&text).and_then(|number| number.parse().ok());
-    number.ok_or(StoreError::InvalidNumber(text))
+    let number = text.and_then(parse_integer);
+    let number = number.and_then(|number| number.parse().ok());
+    number.ok_or_else(|| StoreError::InvalidNumber(cell_repr(cell)))
 }
 
 pub(crate) fn parse_hex(text: &str) -> Option<u32> {

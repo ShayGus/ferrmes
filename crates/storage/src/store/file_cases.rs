@@ -33,7 +33,7 @@ use serde_json::{Map, Value, json};
 use super::{open::WAIT_TO_OPEN, write::WAIT_TO_WRITE};
 
 use crate::{
-    DatabaseSettings, FileSize, Renewal, Store, StoreError, StoreOptions,
+    DatabaseSettings, FileSize, Renewal, Store, StoreError, StoreOptions, Unfinished,
     error::{
         SqliteProblem, is_file_damage, is_index_damage, is_lock, is_schema_damage, sqlite_problem,
     },
@@ -734,14 +734,20 @@ impl Run {
 
 /// What Hermes says about its work on the search indexes.
 fn shown_renewal(renewal: Renewal) -> Value {
-    if let Some(unfinished) = renewal.unfinished {
-        return json!({"ok": false, "reason": unfinished.name()});
-    }
-    match renewal.file {
-        FileSize::Same => json!({"ok": true, "vacuumed": null}),
-        FileSize::Smaller => json!({"ok": true, "vacuumed": true}),
-        FileSize::InUse => json!({"ok": true, "vacuumed": false, "vacuum_skipped": "in_use"}),
-        FileSize::Failed => json!({"ok": true, "vacuumed": false}),
+    let vacuumed = match renewal.file {
+        FileSize::Same => None,
+        FileSize::Smaller => Some(true),
+        FileSize::InUse | FileSize::Failed => Some(false),
+    };
+    match renewal.unfinished {
+        Some(unfinished @ Unfinished::OutOfUse) => {
+            json!({"ok": false, "reason": unfinished.name()})
+        }
+        Some(unfinished) => json!({"ok": false, "reason": unfinished.name(), "vacuumed": vacuumed}),
+        None if renewal.file == FileSize::InUse => {
+            json!({"ok": true, "vacuumed": vacuumed, "vacuum_skipped": "in_use"})
+        }
+        None => json!({"ok": true, "vacuumed": vacuumed}),
     }
 }
 

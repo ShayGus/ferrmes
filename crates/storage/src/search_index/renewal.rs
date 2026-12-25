@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use rusqlite::{Connection, OptionalExtension, Transaction};
+use rusqlite::{Connection, OptionalExtension, Transaction, types::ValueRef};
 use tracing::info;
 
 use crate::{
@@ -19,21 +19,13 @@ use crate::{
 use super::{
     HIGH_WATER, PROGRESS, SUBSTRINGS, WORDS, drop_triggers,
     form::{
-        Form, OLD_TABLE, VERSION, VERSION_KEY, has_old_tables, is_current, is_empty_by_mistake,
-        old_tables, waits_for_user,
+        Form, OLD_TABLE, VERSION, VERSION_KEY, fill_between, has_old_tables, is_current,
+        is_empty_by_mistake, old_tables, waits_for_user,
     },
 };
 
 /// In `state_meta`: the user can give the indexes the present form.
 pub(crate) const AVAILABLE: &str = "fts_optimize_available";
-
-/// The messages of one step for the word index. A tool result counts only with its start, as in the view of the index.
-const FILL_WORDS: &str =
-    "INSERT INTO messages_fts(rowid, content, tool_name, tool_calls)
-    SELECT m.id, m.content, m.tool_name, m.tool_calls FROM messages_fts_src m WHERE m.id > ?1 AND m.id <= ?2";
-const FILL_SUBSTRINGS: &str =
-    "INSERT INTO messages_fts_trigram(rowid, content, tool_name)
-    SELECT m.id, m.content, m.tool_name FROM messages_fts_trigram_src m WHERE m.id > ?1 AND m.id <= ?2";
 
 /// How the work on the search indexes ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -136,22 +128,25 @@ fn add_missing_progress(tx: &Transaction<'_>) -> rusqlite::Result<()> {
 /// All messages that are there now must go into the index. The triggers do it for later ones.
 fn note_start(tx: &Transaction<'_>) -> Result<(), StoreError> {
     // The id is a text in a file from an even older form.
-    let last = tx.query_one("SELECT COALESCE(MAX(id), 0) FROM messages", [], |row| {
-        Ok(cell_to_i64(row.get_ref(0)?))
-    })??;
-    meta::set(tx, HIGH_WATER, &last.to_string())?;
+    let last: String = tx.query_one(
+        "SELECT CAST(COALESCE(MAX(id), 0) AS TEXT) FROM messages",
+        [],
+        |row| row.get(0),
+    )?;
+    cell_to_i64(ValueRef::Text(last.as_bytes()))?;
+    meta::set(tx, HIGH_WATER, &last)?;
     meta::set(tx, PROGRESS, "0")?;
     Ok(())
 }
 
 /// Whether the work must start with [`put_aside`]. If not, it goes on where it stopped.
 pub(crate) fn must_put_aside(conn: &Connection) -> rusqlite::Result<bool> {
-    Ok(waits_for_user(conn)? && !meta::has(conn, HIGH_WATER)?)
+    Ok(waits_for_user(conn)? && meta::get(conn, HIGH_WATER)?.is_none())
 }
 
 /// Whether the work stopped between [`put_aside`] and [`make_tables`].
 pub(crate) fn can_lack_tables(conn: &Connection) -> rusqlite::Result<bool> {
-    Ok(meta::has(conn, HIGH_WATER)? && !waits_for_user(conn)?)
+    Ok(meta::get(conn, HIGH_WATER)?.is_some() && !waits_for_user(conn)?)
 }
 
 /// Gives the tables of the old indexes other names. The notes are in the same transaction, so a stop after it loses
@@ -202,11 +197,16 @@ pub(crate) enum Step {
     Done,
 }
 
+/// The last message that [`add_messages`] must add. `None` if there is nothing to do.
+pub(crate) fn last_message(conn: &Connection) -> Result<Option<i64>, StoreError> {
+    if meta::get(conn, HIGH_WATER)?.is_none() {
+        return Ok(None);
+    }
+    meta::integer(conn, HIGH_WATER)
+}
+
 /// Puts the next messages into the indexes. The note about the progress is in the same transaction.
-pub(crate) fn add_messages(tx: &Transaction<'_>, rows: i64) -> Result<Step, StoreError> {
-    let Some(last) = meta::integer(tx, HIGH_WATER)? else {
-        return Ok(Step::Done);
-    };
+pub(crate) fn add_messages(tx: &Transaction<'_>, last: i64, rows: i64) -> Result<Step, StoreError> {
     let Some(done) = meta::integer(tx, PROGRESS)? else {
         return Ok(Step::Done);
     };
@@ -224,8 +224,9 @@ pub(crate) fn add_messages(tx: &Transaction<'_>, rows: i64) -> Result<Step, Stor
         .optional()?
         .transpose()?
         .unwrap_or(last);
-    for statement in [FILL_WORDS, FILL_SUBSTRINGS] {
-        tx.prepare_cached(statement)?.execute((done, upper))?;
+    for index in [WORDS, SUBSTRINGS] {
+        tx.prepare_cached(&fill_between(index))?
+            .execute((done, upper))?;
     }
     tx.prepare_cached("UPDATE state_meta SET value = ? WHERE key = ?")?
         .execute((upper.to_string(), PROGRESS))?;
@@ -234,20 +235,25 @@ pub(crate) fn add_messages(tx: &Transaction<'_>, rows: i64) -> Result<Step, Stor
 
 /// Whether all messages of [`note_start`] are in the indexes, so that the notes can go away.
 pub(crate) fn has_all_messages(conn: &Connection) -> Result<bool, StoreError> {
-    let Some(last) = meta::integer(conn, HIGH_WATER)? else {
+    let Some(last) = last_message(conn)? else {
         return Ok(false);
     };
-    Ok(meta::integer(conn, PROGRESS)?.unwrap_or_default() >= last)
+    let done = match meta::get(conn, PROGRESS)?.as_deref() {
+        None | Some("") => None,
+        Some(_) => meta::integer(conn, PROGRESS)?,
+    };
+    Ok(last <= 0 || done.unwrap_or_default() >= last)
 }
 
 /// Adds the messages that a program saved at the moment when the work started, and deletes the notes.
 pub(crate) fn finish_messages(tx: &Transaction<'_>) -> Result<(), StoreError> {
     const NEAR: i64 = 1000;
     if let Some(last) = meta::integer(tx, HIGH_WATER)? {
-        for (index, statement) in [(WORDS, FILL_WORDS), (SUBSTRINGS, FILL_SUBSTRINGS)] {
+        for index in [WORDS, SUBSTRINGS] {
             tx.execute(
                 &format!(
-                    "{statement} AND NOT EXISTS (SELECT 1 FROM {index}_docsize d WHERE d.id = m.id)"
+                    "{} AND NOT EXISTS (SELECT 1 FROM {index}_docsize d WHERE d.id = m.id)",
+                    fill_between(index),
                 ),
                 (last - NEAR, last + NEAR),
             )?;
@@ -417,11 +423,13 @@ mod tests {
              INSERT INTO messages_fts(messages_fts) VALUES('delete-all');
              INSERT INTO messages_fts_trigram(messages_fts_trigram) VALUES('delete-all')"
         ))?;
-        assert_eq!(add_messages(&tx, 2)?, Step::Done);
+        assert_eq!(last_message(&tx)?, None);
         note_start(&tx)?;
+        let last = last_message(&tx)?.unwrap();
+        assert_eq!(last, 9);
         for (step, place, count) in [(Step::More, 2, 2), (Step::More, 6, 4), (Step::Done, 9, 5)] {
             assert!(!has_all_messages(&tx)?);
-            assert_eq!(add_messages(&tx, 2)?, step);
+            assert_eq!(add_messages(&tx, last, 2)?, step);
             assert_eq!(meta::integer(&tx, PROGRESS)?, Some(place));
             for index in [WORDS, SUBSTRINGS] {
                 let sql = format!("SELECT COUNT(*) FROM {index}_docsize");
@@ -429,7 +437,7 @@ mod tests {
             }
         }
         assert!(has_all_messages(&tx)?);
-        assert_eq!(add_messages(&tx, 2)?, Step::Done);
+        assert_eq!(add_messages(&tx, last, 2)?, Step::Done);
         Ok(())
     }
 
@@ -521,6 +529,21 @@ mod tests {
             assert_eq!(settle(&tx)?, end, "{form:?}");
             assert_eq!(meta::get(&tx, VERSION_KEY)?.as_deref(), Some(version));
             assert_eq!(meta::has(&tx, AVAILABLE)?, end.is_some());
+            for (work, end) in [
+                (
+                    "CREATE TABLE fts_v22_trash_x (i)",
+                    Some(Unfinished::OldTables),
+                ),
+                (
+                    "INSERT INTO state_meta VALUES ('fts_rebuild_high_water', '1')",
+                    Some(Unfinished::Messages),
+                ),
+            ] {
+                tx.execute_batch(work)?;
+                meta::set(&tx, VERSION_KEY, "0")?;
+                assert_eq!(settle(&tx)?, end, "{form:?}");
+                assert_eq!(meta::get(&tx, VERSION_KEY)?.as_deref(), Some("0"));
+            }
         }
         Ok(())
     }

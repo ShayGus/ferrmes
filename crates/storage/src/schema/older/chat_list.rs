@@ -44,7 +44,7 @@ fn copy_all(conn: &Connection, path: &Path) -> Result<(), Stop> {
     };
     let text = str::from_utf8(&text).map_err(|error| Stop::Other(utf8_error(&text, error)))?;
     // Python reads each end of a line in this form, and its errors count the characters.
-    let text = text.replace("\r\n", "\n");
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
     let list = Json::parse(&text).map_err(|error| Stop::Other(error.to_string()))?;
     let Some(list) = list.to_object() else {
         return Ok(());

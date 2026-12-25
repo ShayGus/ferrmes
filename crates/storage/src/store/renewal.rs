@@ -59,7 +59,10 @@ impl Store {
         }
 
         self.drive(|store, rows| {
-            let step = store.write(|tx| renewal::add_messages(tx, rows))?;
+            let Some(last) = renewal::last_message(&store.conn)? else {
+                return Ok(Step::Done);
+            };
+            let step = store.write(|tx| renewal::add_messages(tx, last, rows))?;
             if step == Step::Done && renewal::has_all_messages(&store.conn)? {
                 store.write(renewal::finish_messages)?;
                 info!(target: LOG, "Deferred FTS rebuild complete — all messages indexed.");
@@ -209,6 +212,8 @@ mod tests {
     use rusqlite::ffi;
 
     use crate::StoreOptions;
+    #[cfg(target_os = "linux")]
+    use crate::testing::open_in_other_program;
 
     use super::*;
 
@@ -282,6 +287,37 @@ mod tests {
         let end = store.make_file_smaller();
         assert!(matches!(end, Err(StoreError::Sqlite(_))), "{end:?}");
         Ok(())
+    }
+
+    /// As in `test_writer_that_opens_the_store_mid_run_gets_the_paced_cycle` of Hermes.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_program_that_comes_later_makes_the_steps_short() {
+        const STEP: Duration = Duration::from_millis(100);
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let mut store = Store::open(&path, StoreOptions::default()).unwrap();
+        let mut other = None;
+        let mut rows = Vec::new();
+        let start = Instant::now();
+        let end = store.drive(|_, count| {
+            assert!(start.elapsed() < LOOK_AGAIN * 10, "{rows:?}");
+            rows.push(count);
+            if other.is_none() {
+                other = open_in_other_program(&path, "SELECT 1");
+                return Ok(Step::NewTable);
+            }
+            thread::sleep(STEP);
+            Ok(match rows[1..] {
+                [.., before, now] if now < before => Step::Done,
+                _ => Step::More,
+            })
+        });
+        end.unwrap();
+        assert!(start.elapsed() >= LOOK_AGAIN, "{rows:?}");
+        let mut other = other.unwrap();
+        drop(other.stdin.take());
+        assert!(other.wait().unwrap().success());
     }
 
     #[test]

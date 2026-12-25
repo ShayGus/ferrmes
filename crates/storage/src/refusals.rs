@@ -12,7 +12,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use ferrmes_types::{Json, JsonError, JsonObject};
+use ferrmes_types::{Json, JsonError, JsonObject, Wtf8};
 use indexmap::IndexSet;
 use rusqlite::{
     Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params_from_iter,
@@ -154,11 +154,42 @@ fn pending(conn: &Connection) -> Result<Vec<String>, StoreError> {
     let Some(list) = meta::get(conn, PENDING)?.filter(|list| !list.is_empty()) else {
         return Ok(Vec::new());
     };
-    let chats = Json::parse(&list)?.to_items().and_then(|chats| {
-        let chats = chats.iter().map(|chat| chat.to_text()?.into_string().ok());
-        chats.collect()
-    });
-    Ok(chats.ok_or(JsonError::NoText)?)
+    let list = Json::parse(&list)?;
+    if let Some(chats) = list.to_items() {
+        return chats.iter().map(chat_id).collect();
+    }
+    if let Some(chats) = list.to_object() {
+        return chats.iter().map(|(chat, _)| to_string(chat)).collect();
+    }
+    if let Some(chats) = list.to_text() {
+        return Ok(to_string(&chats)?.chars().map(String::from).collect());
+    }
+    let kind = match list.as_str() {
+        "null" => "NoneType",
+        "true" | "false" => "bool",
+        _ if list.to_f64().is_some() => "float",
+        _ => "int",
+    };
+    let error = format!("Value after * must be an iterable, not {kind}");
+    Err(StoreError::WrongType(error))
+}
+
+fn chat_id(item: &Json) -> Result<String, StoreError> {
+    if let Some(text) = item.to_text() {
+        return to_string(&text);
+    }
+    let kind = match item.as_str().as_bytes() {
+        [b'[', ..] => "list",
+        [b'{', ..] => "dict",
+        _ => return Ok(item.as_str().to_owned()),
+    };
+    let error = format!("cannot use '{kind}' as a dict key (unhashable type: '{kind}')");
+    Err(StoreError::WrongType(error))
+}
+
+fn to_string(chat: &Wtf8) -> Result<String, StoreError> {
+    let chat = chat.as_str().map_err(|_| StoreError::HalfCharacter)?;
+    Ok(chat.to_owned())
 }
 
 /// Looks for chats whose last turn was refused, in the order of their ids. Nobody goes on in the chat of a helper or of a
@@ -312,13 +343,20 @@ fn repair_chat(tx: &Transaction<'_>, chat: &str) -> Result<Outcome, StoreError> 
             ),
             params_from_iter(&turn.ids),
         )?;
-        if let Some(message) = turn.shown {
-            let mut metadata = decode_metadata(&message.display_metadata)?;
+        if let Some(id) = turn.shown {
+            let metadata = tx
+                .prepare_cached("SELECT display_metadata FROM messages WHERE id = ?")?
+                .query_row([id], |row| row.get(0))
+                .optional()?;
+            let metadata = metadata.ok_or_else(|| {
+                StoreError::WrongType("'NoneType' object is not subscriptable".to_owned())
+            })?;
+            let mut metadata = decode_metadata(&metadata)?;
             metadata.insert(SHOWN_AS, json!({"notice": NOTICE}).into());
             tx.prepare_cached(
                 "UPDATE messages SET compacted = 1, display_kind = ?, display_metadata = ? WHERE id = ?",
             )?
-            .execute((SHOWN_AS, Json::from(&metadata).as_str(), &message.id))?;
+            .execute((SHOWN_AS, Json::from(&metadata).as_str(), id))?;
         }
     }
     count_again(tx, chat)?;
@@ -347,14 +385,14 @@ fn has_refusal_in_summary(conn: &Connection, chat: &str) -> Result<bool, StoreEr
     Ok(false)
 }
 
-struct Turn<'a> {
+struct Turn {
     ids: Vec<i64>,
     /// The message of a person. Nobody sees a message that Hermes itself wrote.
-    shown: Option<&'a Message>,
+    shown: Option<i64>,
 }
 
 /// The refused turns at the end of the chat, if they block it.
-fn refused_turns(messages: &[Message]) -> Result<Vec<Turn<'_>>, StoreError> {
+fn refused_turns(messages: &[Message]) -> Result<Vec<Turn>, StoreError> {
     let end = messages
         .iter()
         .rposition(|message| message.is_failure() || message.is_answer());
@@ -392,7 +430,7 @@ fn refused_turns(messages: &[Message]) -> Result<Vec<Turn<'_>>, StoreError> {
 }
 
 /// A turn that starts with the message of a user. `None` if it does not, or if this message has a summary too.
-fn turn(messages: &[Message]) -> Result<Option<Turn<'_>>, StoreError> {
+fn turn(messages: &[Message]) -> Result<Option<Turn>, StoreError> {
     let Some(first) = messages.first() else {
         return Ok(None);
     };
@@ -414,10 +452,11 @@ fn turn(messages: &[Message]) -> Result<Option<Turn<'_>>, StoreError> {
     let is_from_person = author::is_from_person(&content, first.display_kind.as_deref());
     let ids = messages
         .iter()
-        .map(|message| cell_to_i64((&message.id).into()));
+        .map(|message| cell_to_i64((&message.id).into()))
+        .collect::<Result<Vec<_>, _>>()?;
     Ok(Some(Turn {
-        ids: ids.collect::<Result<_, _>>()?,
-        shown: is_from_person.then_some(first),
+        shown: ids.first().copied().filter(|_| is_from_person),
+        ids,
     }))
 }
 

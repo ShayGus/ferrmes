@@ -77,9 +77,16 @@ fn has_mark(config: &Value, parent: &str) -> Result<bool, JsonError> {
 /// Whether a program works on the chat now. This deletes the lease and the lock of a program that is gone, so a late
 /// write of it does not count any more.
 pub(crate) fn is_busy(conn: &Connection, chat: &str) -> Result<bool, StoreError> {
+    if is_held(conn, "compression_locks", "session_id", chat)? {
+        return Ok(true);
+    }
     let owner = lease_owner(conn, chat)?;
-    Ok(is_held(conn, "compression_locks", "session_id", chat)?
-        || is_held(conn, "session_turn_leases", "conversation_id", &owner)?)
+    Ok(is_held(
+        conn,
+        "session_turn_leases",
+        "conversation_id",
+        &owner,
+    )?)
 }
 
 fn is_held(conn: &Connection, table: &str, column: &str, chat: &str) -> rusqlite::Result<bool> {

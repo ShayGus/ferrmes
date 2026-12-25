@@ -252,6 +252,7 @@ pub(crate) fn shown_error(error: &StoreError) -> Value {
         },
         StoreError::File { .. } => "OSError",
         StoreError::InvalidGeneration(_) | StoreError::InvalidNumber(_) => "ValueError",
+        StoreError::WrongType(_) => "TypeError",
         StoreError::NoProfileHome(_) => "FileNotFoundError",
         StoreError::NoDatabase(_) => "DatabaseError",
         StoreError::Locked

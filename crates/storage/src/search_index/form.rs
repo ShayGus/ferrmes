@@ -16,6 +16,7 @@ const OLD_SUBSTRINGS: &str = include_str!("old_substring_index.sql");
 
 /// The view that the word index reads.
 pub(super) const WORD_SOURCE: &str = "messages_fts_src";
+const SUBSTRING_SOURCE: &str = "messages_fts_trigram_src";
 
 /// The forms that older versions of Hermes made. An index with another form can be from a newer Hermes, so it stays.
 const OLD_WORD_FORMS: [&str; 3] = [
@@ -183,10 +184,28 @@ fn table_form(script: &str, name: &str) -> String {
 
 /// The text that the script leaves in the file for this object. Spaces do not count.
 fn form_in(script: &str, kind: &str, name: &str) -> String {
+    let body = body_in(script, kind, name);
+    compact(&format!("CREATE {kind} {name} {body}"))
+}
+
+fn body_in<'a>(script: &'a str, kind: &str, name: &str) -> &'a str {
     let start = format!("CREATE {kind} IF NOT EXISTS {name} ");
     let rest = script.split_once(&start).map_or("", |(_, rest)| rest);
-    let body = rest.split(';').next().unwrap_or_default();
-    compact(&format!("CREATE {kind} {name} {body}"))
+    rest.split(';').next().unwrap_or_default()
+}
+
+/// Adds the messages `m` between two ids to an index of the present form. The rules for them are those of the present
+/// view. The file can still have an older one.
+pub(super) fn fill_between(index: &str) -> String {
+    let (script, view, columns) = if index == WORDS {
+        (CURRENT_WORDS, WORD_SOURCE, "content, tool_name, tool_calls")
+    } else {
+        (CURRENT_SUBSTRINGS, SUBSTRING_SOURCE, "content, tool_name")
+    };
+    let query = body_in(script, "VIEW", view).trim_start_matches("AS");
+    format!(
+        "INSERT INTO {index}(rowid, {columns}) SELECT id, {columns} FROM ({query}) m WHERE m.id > ?1 AND m.id <= ?2"
+    )
 }
 
 /// The text of an object in the file. Spaces do not count, and a new name can have added quotes.

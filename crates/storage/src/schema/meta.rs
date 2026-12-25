@@ -1,6 +1,6 @@
 //! `state_meta`: the notes of Hermes about the file.
 
-use rusqlite::{Connection, OptionalExtension, types::ValueRef};
+use rusqlite::{Connection, OptionalExtension};
 
 use crate::{StoreError, hermes_format::cell_to_i64};
 
@@ -11,10 +11,11 @@ pub(crate) fn get(conn: &Connection, key: &str) -> rusqlite::Result<Option<Strin
     Ok(value.optional()?.flatten())
 }
 
-/// A note that is a whole number.
+/// A note that is a whole number. For [`get`], a note without a value is missing, and here it is damaged, as in Hermes.
 pub(crate) fn integer(conn: &Connection, key: &str) -> Result<Option<i64>, StoreError> {
-    get(conn, key)?
-        .map(|text| cell_to_i64(ValueRef::Text(text.as_bytes())))
+    conn.prepare_cached("SELECT value FROM state_meta WHERE key = ?")?
+        .query_row([key], |row| Ok(cell_to_i64(row.get_ref(0)?)))
+        .optional()?
         .transpose()
 }
 
