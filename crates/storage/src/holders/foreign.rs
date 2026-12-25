@@ -109,17 +109,7 @@ mod linux {
                 }),
             }
         }
-        if let Err(error) = search.run() {
-            let error = os_error(&error, &[Path::new("/proc")]);
-            warn!(
-                target: "hermes_state_holders",
-                "Could not prove state.db has no foreign holders; deferring structural maintenance: {error}",
-            );
-            search.found.push(Holder {
-                pid: None,
-                file: format!("open-file scan failed: {error}"),
-            });
-        }
+        search.run(processes());
         search.found
     }
 
@@ -133,8 +123,23 @@ mod linux {
     }
 
     impl Search<'_> {
-        fn run(&mut self) -> io::Result<()> {
-            for pid in processes()? {
+        fn run(&mut self, processes: io::Result<Vec<u32>>) {
+            let pids = match processes {
+                Ok(pids) => pids,
+                Err(error) => {
+                    let error = os_error(&error, &[Path::new("/proc")]);
+                    warn!(
+                        target: "hermes_state_holders",
+                        "Could not prove state.db has no foreign holders; deferring structural maintenance: {error}",
+                    );
+                    self.found.push(Holder {
+                        pid: None,
+                        file: format!("open-file scan failed: {error}"),
+                    });
+                    return;
+                }
+            };
+            for pid in pids {
                 if pid == process::id() {
                     continue;
                 }
@@ -149,7 +154,6 @@ mod linux {
                     self.look_at(pid, &open_file);
                 }
             }
-            Ok(())
         }
 
         /// A program of another user does not show its files. It counts if it is a Hermes for this home.
@@ -210,9 +214,23 @@ mod linux {
     }
 
     fn processes() -> io::Result<Vec<u32>> {
-        let entries = fs::read_dir("/proc")?;
-        let numbers = entries.filter_map(|entry| entry.ok()?.file_name().to_str()?.parse().ok());
-        Ok(numbers.collect())
+        process_numbers(fs::read_dir("/proc")?)
+    }
+
+    fn process_numbers(
+        entries: impl IntoIterator<Item = io::Result<fs::DirEntry>>,
+    ) -> io::Result<Vec<u32>> {
+        let mut numbers = Vec::new();
+        for entry in entries {
+            if let Some(pid) = entry?
+                .file_name()
+                .to_str()
+                .and_then(|name| name.parse().ok())
+            {
+                numbers.push(pid);
+            }
+        }
+        Ok(numbers)
     }
 
     fn open_files(pid: u32) -> io::Result<Vec<PathBuf>> {
@@ -299,6 +317,25 @@ mod linux {
         use crate::testing::wait_for_name;
 
         use super::*;
+
+        #[test]
+        fn an_interrupted_scan_keeps_an_unknown_holder() {
+            let mut search = Search {
+                database: Path::new("state.db"),
+                hermes_home: None,
+                files: &[],
+                ids: vec![],
+                device: None,
+                found: vec![Holder {
+                    pid: Some(42),
+                    file: "state.db".into(),
+                }],
+            };
+            search.run(process_numbers([Err(io::Error::other("interrupted"))]));
+            assert_eq!(search.found.len(), 2);
+            assert_eq!(search.found[1].pid, None);
+            assert_eq!(search.found[1].file, "open-file scan failed: interrupted");
+        }
 
         fn look_at(pid: u32, open_file: &Path, database: &Path) -> Vec<Holder> {
             let files = [

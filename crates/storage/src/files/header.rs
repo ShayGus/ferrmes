@@ -26,7 +26,13 @@ pub(crate) fn read_open_file(path: &Path, start: u64, length: usize) -> io::Resu
     let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
     if open.get(path).is_none_or(|(_, known)| *known != id) {
         let file = File::open(path)?;
-        let id = (&file.metadata()?).into();
+        let id = match file.metadata() {
+            Ok(metadata) => (&metadata).into(),
+            Err(error) => {
+                mem::forget(file);
+                return Err(error);
+            }
+        };
         if let Some((replaced, _)) = open.insert(path.to_owned(), (file, id)) {
             // A connection can still have the file that was here before.
             mem::forget(replaced);

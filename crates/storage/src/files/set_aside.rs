@@ -10,6 +10,7 @@ use std::{
 use chrono::Local;
 use tracing::{error, info, warn};
 
+use crate::StoreError;
 use crate::hermes_format::{LOG, os_error};
 
 use super::{
@@ -22,7 +23,7 @@ const WAIT: Duration = Duration::from_secs(5);
 const PAUSE: Duration = Duration::from_millis(20);
 
 /// Keeps other programs from the first steps of an open. Without the lock, the open goes on after some time.
-pub(crate) fn lock_first_open(path: &Path) -> std::io::Result<Option<FileLock>> {
+pub(crate) fn lock_first_open(path: &Path) -> Result<Option<FileLock>, StoreError> {
     let lock = lock(path)?;
     if lock.is_none() {
         warn!(
@@ -34,15 +35,19 @@ pub(crate) fn lock_first_open(path: &Path) -> std::io::Result<Option<FileLock>> 
     Ok(lock)
 }
 
-fn lock(path: &Path) -> std::io::Result<Option<FileLock>> {
-    try_for(&beside(path, ".quarantine.lock"), WAIT, PAUSE)
+fn lock(path: &Path) -> Result<Option<FileLock>, StoreError> {
+    let path = beside(path, ".quarantine.lock");
+    try_for(&path, WAIT, PAUSE).map_err(|source| StoreError::File { path, source })
 }
 
 /// Moves the file and the two files beside it. Returns the new path, or nothing if the file is still there or if another
 /// program did the work.
 ///
 /// Two programs that start at the same time must not both do this: the second would move the new file of the first.
-pub(crate) fn set_aside(path: &Path, held: Option<&FileLock>) -> std::io::Result<Option<PathBuf>> {
+pub(crate) fn set_aside(
+    path: &Path,
+    held: Option<&FileLock>,
+) -> Result<Option<PathBuf>, StoreError> {
     if held.is_some() {
         return Ok(move_away(path));
     }
@@ -93,7 +98,43 @@ fn move_away(path: &Path) -> Option<PathBuf> {
     }
     for suffix in [WRITE_AHEAD_LOG, SHARED_MEMORY] {
         // The database is safe already, and these two can be missing.
-        fs::rename(beside(path, suffix), beside(&new_path, suffix)).ok();
+        let side = beside(path, suffix);
+        if side.exists() {
+            fs::rename(side, beside(&new_path, suffix)).ok();
+        }
     }
     Some(new_path)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::symlink;
+
+    use super::*;
+
+    #[test]
+    fn quarantine_leaves_dangling_links_in_place() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        fs::write(&path, "invalid").unwrap();
+        let sides = [WRITE_AHEAD_LOG, SHARED_MEMORY].map(|suffix| beside(&path, suffix));
+        for side in &sides {
+            symlink("missing", side).unwrap();
+        }
+        assert!(move_away(&path).is_some());
+        assert!(sides.iter().all(|side| side.is_symlink()));
+    }
+
+    #[test]
+    fn a_lock_error_names_the_lock_file() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let lock = beside(&path, ".quarantine.lock");
+        fs::create_dir(&lock).unwrap();
+        let error = crate::Store::open(&path, crate::StoreOptions::default()).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            format!("[Errno 21] Is a directory: '{}'", lock.display())
+        );
+    }
 }

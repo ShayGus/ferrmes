@@ -277,6 +277,18 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
+    fn a_store_reopens_after_saving_a_deleted_log() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let open = || crate::Store::open(&path, crate::StoreOptions::default()).unwrap();
+        let store = open();
+        delete_log(&path);
+        store.close().unwrap();
+        open().close().unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
     fn shared_memory_that_came_after_the_open_gets_a_lock_too() {
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");

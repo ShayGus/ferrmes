@@ -8,7 +8,7 @@ use rusqlite::{ErrorCode, ffi};
 /// The long texts about damage are from Hermes, and the log has the same ones.
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
-    #[error("cannot use {path}", path = .path.display())]
+    #[error("{}", crate::hermes_format::os_error(source, &[path]))]
     File { path: PathBuf, source: io::Error },
     #[error(
         "Named profile home does not exist: {}. Create the profile explicitly before using it.",
@@ -38,6 +38,8 @@ pub enum StoreError {
         "state.db has the older form {0}. Start Hermes v1.0.8 one time with this home, and it changes the file"
     )]
     TooOld(i64),
+    #[error("invalid literal for int() with base 16: {}", crate::hermes_format::repr::str_repr(.0.as_str()))]
+    InvalidGeneration(String),
     #[error("there is no chat `{0}`")]
     NoSession(SessionId),
     #[error("the chat `{0}` was deleted, and a deleted chat does not come back")]
@@ -63,7 +65,7 @@ pub enum StoreError {
         .waited.as_secs()
     )]
     WriteLocked { waited: Duration },
-    #[error("state.db does not work")]
+    #[error("{}", sqlite_message(.0))]
     Sqlite(#[source] rusqlite::Error),
     #[error("state.db has JSON that Hermes cannot read either")]
     Json(#[from] JsonError),
@@ -107,6 +109,7 @@ pub(crate) fn is_lock(error: &rusqlite::Error) -> bool {
 /// and has a text of its own for an error of a [`Backup`](rusqlite::backup::Backup).
 pub(crate) fn sqlite_message(error: &rusqlite::Error) -> String {
     let text = match error {
+        rusqlite::Error::MultipleStatement => "You can only execute one statement at a time.",
         rusqlite::Error::SqlInputError { msg, .. } => return msg.clone(),
         rusqlite::Error::SqliteFailure(error, _) if error.code == ErrorCode::CannotOpen => {
             "unable to open database file"

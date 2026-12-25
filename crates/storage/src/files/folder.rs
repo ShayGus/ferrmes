@@ -15,42 +15,58 @@ const DELETED: &str = ".deleted";
 /// Makes the folder if it is missing. It never makes the home of a named profile: a program that still knows a deleted
 /// profile would bring it back.
 pub(crate) fn make(folder: &Path, hermes_home: Option<&Path>) -> Result<(), StoreError> {
-    let profile_home = profile_home(folder, hermes_home);
-    if let Some(home) = &profile_home {
-        let name = home.file_name().unwrap_or_default();
-        let is_deleted = home.with_file_name(DELETED).join(name).exists();
-        if is_deleted || !home.exists() {
-            return Err(StoreError::NoProfileHome(home.clone()));
-        }
-    }
-    let made = match profile_home {
-        Some(home) => make_below(&home, folder),
-        None => fs::create_dir_all(folder),
-    };
-    made.map_err(|source| StoreError::File {
+    let error = |source| StoreError::File {
         path: folder.to_owned(),
         source,
-    })
-}
-
-/// Makes the missing folders between the home of a profile and this one.
-fn make_below(home: &Path, folder: &Path) -> io::Result<()> {
-    if folder == home || folder.is_dir() {
+    };
+    let landed = without_parent_steps(&std::path::absolute(folder).map_err(error)?);
+    let parent_step = folder.components().next_back() == Some(Component::ParentDir);
+    if let Some(home) = owning_profile(&landed, hermes_home) {
+        let name = home.file_name().unwrap_or_default();
+        if home.with_file_name(DELETED).join(name).exists() || !home.exists() {
+            return Err(StoreError::NoProfileHome(home));
+        }
+        if !parent_step && landed == home {
+            return match folder.metadata() {
+                Ok(meta) if meta.is_dir() => Ok(()),
+                Ok(_) => Err(error(rustix::io::Errno::EXIST.into())),
+                Err(source) => Err(error(source)),
+            };
+        }
+    }
+    if folder.is_dir() {
         return Ok(());
     }
     match fs::create_dir(folder) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            let parent = folder.parent().filter(|parent| *parent != home);
-            make_below(home, parent.ok_or(error)?)?;
+        Err(source) if source.kind() == io::ErrorKind::NotFound => {
+            let parent = folder
+                .parent()
+                .filter(|path| !path.as_os_str().is_empty())
+                .ok_or_else(|| error(source))?;
+            make(parent, hermes_home)?;
+            if parent_step {
+                return Ok(());
+            }
             fs::create_dir(folder)
         }
         result => result,
     }
+    .or_else(|source| {
+        if source.kind() == io::ErrorKind::AlreadyExists && folder.is_dir() {
+            Ok(())
+        } else {
+            Err(error(source))
+        }
+    })
 }
 
 /// `ROOT/profiles/NAME`, if the path is this folder or in it, and ROOT is a Hermes home.
 pub(crate) fn profile_home(path: &Path, hermes_home: Option<&Path>) -> Option<PathBuf> {
     let path = without_parent_steps(&std::path::absolute(path).ok()?);
+    owning_profile(&path, hermes_home)
+}
+
+fn owning_profile(path: &Path, hermes_home: Option<&Path>) -> Option<PathBuf> {
     for home in path.ancestors() {
         let name = home.file_name()?.as_encoded_bytes();
         let profiles = home.parent()?;
@@ -131,6 +147,31 @@ mod tests {
         fs::create_dir_all(profiles.join(".deleted"))?;
         fs::write(profiles.join(".deleted/gone"), "deleted\n")?;
         assert!(refused(&profiles.join("gone")));
+        Ok(())
+    }
+
+    #[test]
+    fn parent_steps_never_create_a_missing_profile() -> Result<(), Box<dyn std::error::Error>> {
+        let outside = tempfile::tempdir()?;
+        let profiles = outside.path().join(".hermes/profiles");
+        fs::create_dir_all(profiles.join("live"))?;
+        for path in [
+            "gone/../live/sub",
+            "gone/../live",
+            "gone/..",
+            "gone/../../other",
+        ] {
+            assert!(make(&profiles.join(path), None).is_err());
+            assert!(!profiles.join("gone").exists());
+        }
+        make(&profiles.join("live/missing/../sub"), None)?;
+        assert!(profiles.join("live/sub").is_dir());
+        fs::write(profiles.join("file"), "")?;
+        for path in ["file", "live/../file"] {
+            assert!(
+                matches!(make(&profiles.join(path), None), Err(StoreError::File { source, .. }) if source.kind() == io::ErrorKind::AlreadyExists)
+            );
+        }
         Ok(())
     }
 

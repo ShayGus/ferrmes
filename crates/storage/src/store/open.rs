@@ -49,7 +49,7 @@ impl Store {
     ) -> Result<Self, StoreError> {
         let home = options.home.as_deref();
         folder::make(folder_of(path), home)?;
-        let mut store = match open_or_replace(wait, path, &options) {
+        let store = match open_or_replace(wait, path, &options) {
             Err(StoreError::Sqlite(error))
                 if is_schema_damage(&error) && repair::is_first_try(path) =>
             {
@@ -65,7 +65,7 @@ impl Store {
             }
             opened => opened?,
         };
-        let number = store.name_file();
+        let number = store.name_file()?;
         Ok(Self {
             guard: Guard::new(path, number, store.uses_log),
             conn: store.conn,
@@ -91,10 +91,7 @@ fn open_or_replace(
     }
     // Two programs that start now would both make the file. The folder must allow the file for the lock.
     writable::check_folder(path, LABEL, home)?;
-    let lock = lock_first_open(path).map_err(|source| StoreError::File {
-        path: path.to_owned(),
-        source,
-    })?;
+    let lock = lock_first_open(path)?;
     // Only now: before the lock, another program could move the file away in the middle of the check.
     writable::check(path, LABEL, home)?;
     move_invalid(path, lock.as_ref())?;
@@ -109,10 +106,7 @@ fn move_invalid(path: &Path, held: Option<&FileLock>) -> Result<(), StoreError> 
     let size = path
         .metadata()
         .map_or_else(|_| "-1".to_owned(), |metadata| metadata.len().to_string());
-    let new_path = set_aside(path, held).map_err(|source| StoreError::File {
-        path: path.to_owned(),
-        source,
-    })?;
+    let new_path = set_aside(path, held)?;
     let place = new_path.as_ref().map_or_else(
         || "left in place (it could not be moved aside)".to_owned(),
         |new_path| format!("moved aside to {}", new_path.display()),
@@ -163,9 +157,9 @@ impl Opened {
         make_private(path)?;
         let conn = LiveConnection::open(path)?;
         conn.busy_timeout(BUSY_TIMEOUT)?;
-        journal::choose(&conn, LABEL, &options.database)?;
+        let chosen = journal::choose(&conn, LABEL, &options.database)?;
         // Another program can hold the file. The choice is only the usual mode then, and not the one of the file.
-        let uses_log = journal::present_mode(&conn)? == Some(JournalMode::WriteAheadLog);
+        let uses_log = confirmed_wal(&chosen, &conn)?;
         restrict_all(path)?;
         apply_settings(&conn, LABEL, &options.database)?;
         conn.pragma_update(None, "foreign_keys", true)?;
@@ -191,19 +185,26 @@ impl Opened {
     }
 
     /// Returns the number of the file. Without a number, the store still sees most files that somebody put in its place.
-    fn name_file(&mut self) -> Option<u32> {
-        let number = schema::name_file(&self.conn);
-        if number.is_ok() {
-            // Puts the number into the file. The next checkpoint does it too.
-            copy_log(&self.conn).ok();
-        }
-        number
-            .inspect_err(|error| {
-                let error = sqlite_message(error);
+    fn name_file(&self) -> Result<Option<u32>, StoreError> {
+        match schema::name_file(&self.conn) {
+            Ok(number) => {
+                copy_log(&self.conn).ok();
+                Ok(Some(number))
+            }
+            Err(error @ (StoreError::Sqlite(_) | StoreError::Locked)) => {
                 debug!(target: LOG, "state.db generation stamp skipped: {error}");
-            })
-            .ok()
+                Ok(schema::application_id(&self.conn)
+                    .ok()
+                    .filter(|id| *id != 0))
+            }
+            Err(error) => Err(error),
+        }
     }
+}
+
+fn confirmed_wal(chosen: &JournalMode, conn: &Connection) -> rusqlite::Result<bool> {
+    Ok(*chosen == JournalMode::WriteAheadLog
+        && journal::present_mode(conn)? == Some(JournalMode::WriteAheadLog))
 }
 
 fn complete(conn: &Connection, place: Place<'_>) -> Result<SearchIndex, StoreError> {
@@ -220,4 +221,61 @@ pub(super) fn copy_log(conn: &Connection) -> rusqlite::Result<(i64, i64)> {
     conn.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |row| {
         Ok((row.get(1)?, row.get(2)?))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wal_requires_both_selection_and_confirmation() -> Result<(), Box<dyn std::error::Error>> {
+        let home = tempfile::tempdir()?;
+        let path = home.path().join("state.db");
+        let conn = Connection::open(&path)?;
+        let wal = JournalMode::WriteAheadLog;
+        let delete = JournalMode::Other("delete".into());
+        conn.execute_batch("PRAGMA journal_mode=DELETE")?;
+        assert!(!confirmed_wal(&wal, &conn)?);
+        conn.execute_batch("PRAGMA journal_mode=WAL")?;
+        assert!(!confirmed_wal(&delete, &conn)?);
+        assert!(confirmed_wal(&wal, &conn)?);
+        Ok(())
+    }
+
+    #[test]
+    fn stamping_uses_the_available_prefix_and_rejects_invalid_hex()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let home = tempfile::tempdir()?;
+        let path = home.path().join("state.db");
+        let open = || Store::open(&path, StoreOptions::default());
+        let store = open()?;
+        let set = |name| -> rusqlite::Result<()> {
+            store.conn.pragma_update(None, "application_id", 0)?;
+            schema::meta::set(&store.conn, "db_file_generation", name)
+        };
+        set("abcdef")?;
+        let second = open()?;
+        assert_eq!(schema::application_id(&second.conn)?, 11_259_375);
+        drop(second);
+        set("invalid")?;
+        assert_eq!(
+            open().unwrap_err().to_string(),
+            "invalid literal for int() with base 16: 'invalid'"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_failed_stamp_still_finds_the_number_in_the_log() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let home = tempfile::tempdir()?;
+        let path = home.path().join("state.db");
+        let opened = Opened::try_once(&path, &StoreOptions::default())?;
+        opened
+            .conn
+            .execute_batch("DROP TABLE state_meta; PRAGMA application_id=42")?;
+        assert_eq!(crate::files::header::file_number(&path), None);
+        assert_eq!(opened.name_file()?, Some(42));
+        Ok(())
+    }
 }

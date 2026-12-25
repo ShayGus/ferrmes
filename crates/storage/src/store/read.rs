@@ -22,19 +22,24 @@ impl Store {
         &self,
         mut work: impl FnMut(&Connection) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
+        let previous = self
+            .conn
+            .pragma_query_value(None, "busy_timeout", |row| row.get::<_, u64>(0))?;
         self.conn.busy_timeout(WAIT_TO_READ)?;
         let mut retries = 0..RETRIES;
-        loop {
+        let result = loop {
             match work(&self.conn) {
                 Err(StoreError::Sqlite(error))
                     if is_disk_error(&error) && retries.next().is_some() =>
                 {
                     thread::sleep(PAUSE);
                 }
-                result => {
-                    return result.inspect_err(|error| health::note(self.guard.path(), error));
-                }
+                result => break result,
             }
-        }
+        };
+        let restored = self.conn.busy_timeout(Duration::from_millis(previous));
+        let value = result.inspect_err(|error| health::note(self.guard.path(), error))?;
+        restored?;
+        Ok(value)
     }
 }

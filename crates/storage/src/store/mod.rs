@@ -105,6 +105,9 @@ mod tests {
         // The first one stays open. A close deletes the log, and a program that another test starts at this moment has a
         // copy of the open files. So the next open would see a deleted log that is in use.
         for store in [open(), open()] {
+            store.conn.busy_timeout(Duration::from_millis(321)).unwrap();
+            store.read(|_| Ok(())).unwrap();
+            assert_eq!(pragma(&store, "busy_timeout"), 321);
             assert_eq!(pragma(&store, "journal_size_limit"), 67_108_864);
             assert_eq!(
                 pragma(&store, "checkpoint_fullfsync"),
@@ -132,14 +135,15 @@ mod tests {
         let other = Connection::open(&path).unwrap();
         other.execute_batch("BEGIN EXCLUSIVE").unwrap();
         assert!(matches!(store.session(&id), Err(StoreError::Locked)));
+        assert_eq!(pragma(&store, "busy_timeout"), 1_000);
         other.execute_batch("COMMIT").unwrap();
         assert!(store.session(&id).unwrap().is_some());
 
-        assert_eq!(pragma(&store, "busy_timeout"), 5_000);
+        assert_eq!(pragma(&store, "busy_timeout"), 1_000);
         store.create_session(&session).unwrap();
         assert_eq!(pragma(&store, "busy_timeout"), 1_000);
         assert_eq!(store.messages(&id).unwrap(), []);
-        assert_eq!(pragma(&store, "busy_timeout"), 5_000);
+        assert_eq!(pragma(&store, "busy_timeout"), 1_000);
     }
 
     #[test]

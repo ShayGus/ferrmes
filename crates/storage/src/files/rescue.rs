@@ -61,38 +61,33 @@ pub(crate) fn save(path: &Path, lost: SideFiles, moment: Moment) -> Result<PathB
         format!("cannot stat the retired WAL of {shown}: {error}")
     })?;
 
-    let folder = free_name(path, Utc::now());
-    let unfinished = beside(&folder, ".partial");
-    let saved = fs::create_dir_all(&unfinished)
-        .map_err(Fault::of(&[&unfinished]))
-        .and_then(|()| {
-            let rescue = Rescue {
-                path,
-                name: path
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy()
-                    .into(),
-                folder: &unfinished,
-            };
-            rescue.save(lost, (log, &open_log, log_size), moment)?;
-            sync(&unfinished)?;
-            fs::rename(&unfinished, &folder).map_err(Fault::of(&[&unfinished, &folder]))?;
-            sync(folder_of(&folder))
-        });
-    match saved {
-        Ok(()) => Ok(folder),
-        Err(fault) => {
-            fs::remove_dir_all(&unfinished).ok();
-            Err(match fault {
-                Fault::Known(reason) => reason,
-                Fault::Io(error) => format!(
-                    "could not write the retired WAL generation of {shown} under {}: {error}",
-                    unfinished.display()
-                ),
-            })
-        }
-    }
+    let (folder, unfinished) = reserve(path, Utc::now())?;
+    let saved = (|| {
+        let rescue = Rescue {
+            path,
+            name: path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into(),
+            folder: &unfinished,
+        };
+        rescue.save(lost, (log, &open_log, log_size), moment)?;
+        sync(&unfinished)?;
+        fs::rename(&unfinished, &folder).map_err(Fault::of(&[&unfinished, &folder]))
+    })()
+    .inspect_err(|_| {
+        fs::remove_dir_all(&unfinished).ok();
+    })
+    .and_then(|()| sync(folder_of(&folder)));
+    saved.map_err(|fault| match fault {
+        Fault::Known(reason) => reason,
+        Fault::Io(error) => format!(
+            "could not write the retired WAL generation of {shown} under {}: {error}",
+            unfinished.display()
+        ),
+    })?;
+    Ok(folder)
 }
 
 enum Fault {
@@ -115,16 +110,31 @@ impl From<io::Error> for Fault {
     }
 }
 
-fn free_name(path: &Path, now: DateTime<Utc>) -> PathBuf {
+fn reserve(path: &Path, now: DateTime<Utc>) -> Result<(PathBuf, PathBuf), String> {
     let time = now.format("%Y%m%d-%H%M%S");
     let name = format!(".retired-wal-{time}-{}", process::id());
     let mut folder = beside(path, &name);
     let mut number = 0;
-    while folder.exists() || beside(&folder, ".partial").exists() {
+    loop {
+        let unfinished = beside(&folder, ".partial");
+        match fs::create_dir(&unfinished) {
+            Ok(()) if !folder.exists() => return Ok((folder, unfinished)),
+            Ok(()) => {
+                fs::remove_dir(&unfinished).ok();
+            }
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => {
+                return Err(format!(
+                    "could not write the retired WAL generation of {} under {}: {}",
+                    path.display(),
+                    unfinished.display(),
+                    os_error(&error, &[&unfinished])
+                ));
+            }
+        }
         number += 1;
         folder = beside(path, &format!("{name}-{number}"));
     }
-    folder
 }
 
 /// Hermes calls this only for files that `SQLite` does not lock.
@@ -133,6 +143,10 @@ fn sync(path: &Path) -> Result<(), Fault> {
 }
 
 /// A file that `SQLite` has open, also if it has no name any more.
+#[cfg(target_os = "linux")]
+struct OpenFile(std::os::fd::RawFd);
+
+#[cfg(not(target_os = "linux"))]
 struct OpenFile(File);
 
 impl OpenFile {
@@ -140,7 +154,7 @@ impl OpenFile {
     fn of(id: FileId) -> Option<Self> {
         let files = super::range_locks::own_files();
         let (number, _) = files.into_iter().find(|(_, own)| *own == id)?;
-        Some(Self(File::open(format!("/proc/self/fd/{number}")).ok()?))
+        Some(Self(number))
     }
 
     #[cfg(not(target_os = "linux"))]
@@ -148,10 +162,32 @@ impl OpenFile {
         None
     }
 
+    #[cfg(target_os = "linux")]
+    fn size(&self) -> io::Result<u64> {
+        u64::try_from(nix::sys::stat::fstat(self.0)?.st_size).map_err(io::Error::other)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn read(&self, start: u64, length: usize) -> io::Result<Vec<u8>> {
+        use nix::unistd::{Whence, lseek, read};
+
+        let mut bytes = vec![0; length];
+        lseek(
+            self.0,
+            start.try_into().map_err(io::Error::other)?,
+            Whence::SeekSet,
+        )?;
+        let count = read(self.0, &mut bytes)?;
+        bytes.truncate(count);
+        Ok(bytes)
+    }
+
+    #[cfg(not(target_os = "linux"))]
     fn size(&self) -> io::Result<u64> {
         Ok(self.0.metadata()?.len())
     }
 
+    #[cfg(not(target_os = "linux"))]
     fn read(&self, start: u64, length: usize) -> io::Result<Vec<u8>> {
         use std::os::unix::fs::FileExt;
 
@@ -183,7 +219,8 @@ impl Rescue<'_> {
         // SQLite can make this file again from the log.
         let of_memory = lost
             .shared_memory
-            .and_then(|id| self.save_shared_memory(id));
+            .map(|id| self.save_shared_memory(id))
+            .transpose()?;
         let now = SideFiles::of(self.path);
         let at_path = [(LOG, now.log), (SHARED_MEMORY, now.shared_memory)]
             .into_iter()
@@ -214,18 +251,22 @@ impl Rescue<'_> {
         Ok(())
     }
 
-    fn save_shared_memory(&self, id: FileId) -> Option<Value> {
-        let file = OpenFile::of(id)?;
+    fn save_shared_memory(&self, id: FileId) -> Result<Value, Fault> {
+        let Some(file) = OpenFile::of(id) else {
+            return Ok(Value::Null);
+        };
+        let Ok(size) = file.size() else {
+            return Ok(Value::Null);
+        };
         let name = format!("{}{SHARED_MEMORY}", self.name);
-        let copy = file.size().ok().and_then(|size| {
-            self.write(&name, size, |start, length| file.read(start, length))
-                .ok()
-        });
-        // A close would drop the locks that SQLite has on this file.
-        std::mem::forget(file);
-        let mut copy = copy?;
-        copy["identity"] = numbers(id);
-        Some(copy)
+        match self.write(&name, size, |start, length| file.read(start, length)) {
+            Ok(mut copy) => {
+                copy["identity"] = numbers(id);
+                Ok(copy)
+            }
+            Err(Fault::Io(_)) => Ok(Value::Null),
+            Err(error) => Err(error),
+        }
     }
 
     fn save_database(&self) -> Result<Value, Fault> {
@@ -265,26 +306,36 @@ impl Rescue<'_> {
     ) -> Result<Value, Fault> {
         let path = self.folder.join(name);
         let unfinished = beside(&path, ".part");
-        let mut file = File::create(&unfinished).map_err(Fault::of(&[&unfinished]))?;
-        let mut sum = Sha256::new();
-        let mut start = 0;
-        while start < size {
-            let rest = usize::try_from(size - start).unwrap_or(CHUNK);
-            let chunk = read(start, rest.min(CHUNK))?;
-            if chunk.is_empty() {
-                return Err(Fault::Known(format!(
-                    "short read copying {name}: {start} of {size} bytes — the retired generation is NOT fully \
+        let copy = || {
+            let mut file = File::create(&unfinished).map_err(Fault::of(&[&unfinished]))?;
+            let mut sum = Sha256::new();
+            let mut start = 0;
+            while start < size {
+                let rest = usize::try_from(size - start).unwrap_or(CHUNK);
+                let chunk = read(start, rest.min(CHUNK))?;
+                if chunk.is_empty() {
+                    return Err(Fault::Known(format!(
+                        "short read copying {name}: {start} of {size} bytes — the retired generation is NOT fully \
                      captured; the handle stays open for a retry"
-                )));
+                    )));
+                }
+                file.write_all(&chunk)?;
+                sum.update(&chunk);
+                start += u64::try_from(chunk.len()).map_err(io::Error::other)?;
             }
-            file.write_all(&chunk)?;
-            sum.update(&chunk);
-            start += u64::try_from(chunk.len()).map_err(io::Error::other)?;
-        }
-        file.sync_all()?;
-        fs::rename(&unfinished, &path).map_err(Fault::of(&[&unfinished, &path]))?;
-        let sum = base16ct::lower::encode_string(&sum.finalize());
-        Ok(json!({"file": name, "bytes": start, "sha256": sum}))
+            file.sync_all()?;
+            fs::rename(&unfinished, &path).map_err(Fault::of(&[&unfinished, &path]))?;
+            let sum = base16ct::lower::encode_string(&sum.finalize());
+            Ok(json!({"file": name, "bytes": start, "sha256": sum}))
+        };
+        copy().map_err(|fault| {
+            if let Err(error) = fs::remove_file(&unfinished)
+                && error.kind() != io::ErrorKind::NotFound
+            {
+                return Fault::Known(os_error(&error, &[&unfinished]));
+            }
+            fault
+        })
     }
 }
 
@@ -342,6 +393,14 @@ mod tests {
 
         let folder = save(&path, lost, Moment::Write)?;
         assert_eq!(fs::read(folder.join("state.db-wal"))?, content);
+        let manifest: Value = serde_json::from_slice(&fs::read(folder.join("manifest.json"))?)?;
+        for (key, suffix) in [("main", ""), ("wal", LOG), ("shm", SHARED_MEMORY)] {
+            let bytes = fs::read(folder.join(format!("state.db{suffix}")))?;
+            assert_eq!(manifest[key]["bytes"], bytes.len());
+            let digest =
+                base16ct::lower::decode_vec(manifest[key]["sha256"].as_str().unwrap()).unwrap();
+            assert_eq!(digest, Sha256::digest(bytes).as_slice());
+        }
         // The two files together have the text again, and nothing was in the database itself.
         let saved = Connection::open(folder.join("state.db"))?;
         let text: String = saved.query_one("SELECT b FROM a", [], |row| row.get(0))?;
@@ -356,10 +415,33 @@ mod tests {
         let path = home.path().join("state.db");
         let name = format!("state.db.retired-wal-19700101-000000-{}", process::id());
         for (expected, made) in [("", ""), ("-1", ".partial"), ("-2", ""), ("-3", "")] {
-            let folder = free_name(&path, DateTime::UNIX_EPOCH);
+            let (folder, staged) = reserve(&path, DateTime::UNIX_EPOCH).unwrap();
+            assert!(staged.is_dir());
             assert_eq!(folder, home.path().join(format!("{name}{expected}")));
-            fs::create_dir(beside(&folder, made)).unwrap();
+            if made.is_empty() {
+                fs::rename(staged, folder).unwrap();
+            }
         }
+    }
+
+    #[test]
+    fn incomplete_copies_leave_no_partial_file() {
+        let home = tempfile::tempdir().unwrap();
+        let rescue = Rescue {
+            path: home.path(),
+            name: "state.db".into(),
+            folder: home.path(),
+        };
+        let name = "state.db-shm";
+        assert!(matches!(
+            rescue.write(name, 1, |_, _| Ok(vec![])),
+            Err(Fault::Known(_))
+        ));
+        assert!(matches!(
+            rescue.write(name, 1, |_, _| Err(io::Error::other("disk"))),
+            Err(Fault::Io(_))
+        ));
+        assert_eq!(fs::read_dir(home.path()).unwrap().count(), 0);
     }
 
     #[test]

@@ -15,7 +15,7 @@ mod text;
 
 pub(crate) use content::{content_from_text, content_repr, content_to_cell};
 pub(crate) use links::StoredLinks;
-pub(crate) use number::{cell_to_f64, check_integer, parse_integer};
+pub(crate) use number::{cell_to_f64, check_integer, parse_hex, parse_integer};
 pub(crate) use os_error::{os_error, os_error_with};
 pub(crate) use provider_json::provider_json_to_text;
 pub(crate) use python_json::python_json;

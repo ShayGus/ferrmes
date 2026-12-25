@@ -94,7 +94,7 @@ mod linux {
     impl Facts {
         fn of(pid: u32, process: &Process) -> ProcResult<Self> {
             let stat = process.stat()?;
-            let started = Duration::from_secs(stat.starttime / ticks_per_second());
+            let started = start_time(stat.starttime, ticks_per_second());
             Ok(Self {
                 parent: stat.ppid,
                 age: Uptime::current()?.uptime_duration().saturating_sub(started),
@@ -109,6 +109,11 @@ mod linux {
                 && self.is_for_desktop
                 && !self.has_client
         }
+    }
+
+    fn start_time(ticks: u64, rate: u64) -> Duration {
+        let nanos = (ticks % rate) * 1_000_000_000 / rate;
+        Duration::from_secs(ticks / rate) + Duration::from_nanos(nanos)
     }
 
     fn is_for_desktop(arguments: &[String]) -> bool {
@@ -128,13 +133,13 @@ mod linux {
 
     /// Whether the program has an open connection of the network.
     fn has_client(process: &Process) -> ProcResult<bool> {
-        let sockets: Vec<u64> = process
-            .fd()?
-            .filter_map(|file| match file.ok()?.target {
-                FDTarget::Socket(number) => Some(number),
-                _ => None,
-            })
-            .collect();
+        let mut sockets = Vec::new();
+        for file in process.fd()? {
+            let Ok(file) = file else { return Ok(true) };
+            if let FDTarget::Socket(number) = file.target {
+                sockets.push(number);
+            }
+        }
         let connections = process.tcp()?.into_iter().chain(process.tcp6()?);
         Ok(connections
             .filter(|connection| connection.state == TcpState::Established)
@@ -217,7 +222,7 @@ mod linux {
                     ..orphan()
                 },
                 Facts {
-                    age: Duration::from_secs(59),
+                    age: Duration::from_secs(61) - start_time(101, 100),
                     ..orphan()
                 },
                 Facts {

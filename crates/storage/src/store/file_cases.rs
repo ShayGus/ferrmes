@@ -57,6 +57,31 @@ fn each_file_case_ends_as_in_hermes() {
     assert_eq!(cases.len(), answers.len());
     // This user can write to each file, so the cases about rights end in another way.
     let is_root = rustix::process::geteuid().is_root();
+    let skipped: Vec<_> = cases
+        .iter()
+        .map(|case| {
+            is_root
+                && case["steps"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|step| step.get("rights").is_some())
+        })
+        .collect();
+    if is_root {
+        let names: Vec<_> = answers
+            .iter()
+            .zip(&skipped)
+            .filter(|(_, skip)| **skip)
+            .map(|(answer, _)| answer["name"].as_str().unwrap())
+            .collect();
+        writeln!(
+            std::io::stderr(),
+            "Skipped permission cases as root: {}",
+            names.join(", ")
+        )
+        .unwrap();
+    }
     let next = AtomicUsize::new(0);
     let differences = Mutex::new(Vec::new());
     let programs = thread::available_parallelism()
@@ -69,7 +94,7 @@ fn each_file_case_ends_as_in_hermes() {
                     let number = next.fetch_add(1, Ordering::Relaxed);
                     answers.get(number).map(|answer| (number, answer))
                 } {
-                    if is_root && cases[number].to_string().contains(r#""rights""#) {
+                    if skipped[number] {
                         continue;
                     }
                     let of_rust = run_in_new_program(number);

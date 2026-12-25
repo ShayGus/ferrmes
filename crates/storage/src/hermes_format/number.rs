@@ -22,6 +22,27 @@ pub(crate) fn parse_integer(text: &str) -> Option<String> {
     }
 }
 
+pub(crate) fn parse_hex(text: &str) -> Option<u32> {
+    let text: String = text.trim().chars().map(to_ascii).collect();
+    let digits = text.strip_prefix(['+', '-']).unwrap_or(&text);
+    let digits = digits
+        .strip_prefix("0x")
+        .or_else(|| digits.strip_prefix("0X"))
+        .map_or(digits, |rest| rest.strip_prefix('_').unwrap_or(rest));
+    if digits
+        .split('_')
+        .any(|part| part.is_empty() || !part.bytes().all(|b| b.is_ascii_hexdigit()))
+    {
+        return None;
+    }
+    let value = u32::from_str_radix(&digits.replace('_', ""), 16).ok()?;
+    Some(if text.starts_with('-') {
+        value.wrapping_neg()
+    } else {
+        value
+    })
+}
+
 fn is_integer(digits: &str) -> bool {
     (1..=4300).contains(&digits.len()) && digits.bytes().all(|byte| byte.is_ascii_digit())
 }

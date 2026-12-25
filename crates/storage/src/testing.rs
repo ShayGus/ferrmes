@@ -17,12 +17,7 @@ use tracing::Level;
 
 #[cfg(target_os = "linux")]
 use crate::holders::command_line;
-use crate::{
-    Store, StoreError, StoreOptions,
-    error::{is_operational, sqlite_message},
-    hermes_format::os_error,
-    repair,
-};
+use crate::{Store, StoreError, StoreOptions, error::is_operational, repair};
 
 /// This test program again, for one test only. Hermes writes some lines and tries some repairs one time for each
 /// program, so a comparison needs a new program for them.
@@ -174,17 +169,13 @@ impl io::Write for Log {
 /// The type and the text that the error has in Hermes.
 pub(crate) fn shown_error(error: &StoreError) -> Value {
     let name = match error {
-        StoreError::Sqlite(error) => {
-            let name = match error.sqlite_error_code() {
-                Some(ErrorCode::ConstraintViolation) => "IntegrityError",
-                _ if is_operational(error) => "OperationalError",
-                _ => "DatabaseError",
-            };
-            return json!({"error": name, "text": sqlite_message(error)});
-        }
-        StoreError::File { path, source } => {
-            return json!({"error": "OSError", "text": os_error(source, &[path])});
-        }
+        StoreError::Sqlite(error) => match error.sqlite_error_code() {
+            Some(ErrorCode::ConstraintViolation) => "IntegrityError",
+            _ if is_operational(error) => "OperationalError",
+            _ => "DatabaseError",
+        },
+        StoreError::File { .. } => "OSError",
+        StoreError::InvalidGeneration(_) => "ValueError",
         StoreError::NoProfileHome(_) => "FileNotFoundError",
         StoreError::NoDatabase(_) => "DatabaseError",
         StoreError::Locked

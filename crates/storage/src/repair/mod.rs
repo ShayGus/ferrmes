@@ -335,6 +335,33 @@ mod tests {
 
     use super::*;
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn failed_repair_preserves_the_original_and_backup() -> Result<(), Box<dyn std::error::Error>> {
+        let home = tempfile::tempdir()?;
+        let path = home.path().join("state.db");
+        let open = || crate::Store::open(&path, StoreOptions::default());
+        drop(open()?);
+        Connection::open(&path)?.execute_batch(
+            "PRAGMA journal_mode=DELETE; PRAGMA writable_schema=ON;
+             UPDATE sqlite_master SET sql = 'CREATE TABLE sessions (' WHERE name = 'sessions'",
+        )?;
+        let original = fs::read(&path)?;
+        assert!(matches!(open(), Err(crate::StoreError::Sqlite(_))));
+        assert_eq!(fs::read(&path)?, original);
+        let backup = fs::read_dir(home.path())?
+            .collect::<io::Result<Vec<_>>>()?
+            .into_iter()
+            .find(|file| {
+                file.file_name()
+                    .as_encoded_bytes()
+                    .starts_with(b"state.db.malformed-backup-")
+            })
+            .unwrap();
+        assert_eq!(fs::read(backup.path())?, original);
+        Ok(())
+    }
+
     #[test]
     fn only_damage_counts_as_a_try() {
         let error = |code| rusqlite::Error::SqliteFailure(ffi::Error::new(code), None);

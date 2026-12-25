@@ -40,9 +40,10 @@ pub(super) fn add_missing(conn: &Connection, folder: &Path) -> Result<(), StoreE
                 continue;
             }
             let name = column.replace('"', "\"\"");
-            let added = conn.execute_batch(&format!(
-                "ALTER TABLE \"{table}\" ADD COLUMN \"{name}\" {definition}"
-            ));
+            let added = conn.execute(
+                &format!("ALTER TABLE \"{table}\" ADD COLUMN \"{name}\" {definition}"),
+                [],
+            );
             let Err(error) = added else {
                 continue;
             };
@@ -127,4 +128,36 @@ fn save(path: &Path, cache: &Cache) -> io::Result<()> {
     fs::write(&file, python_json(cache))?;
     file.persist(path)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cached_columns_cannot_run_a_second_statement() -> Result<(), Box<dyn std::error::Error>> {
+        let home = tempfile::tempdir()?;
+        let conn = Connection::open_in_memory()?;
+        conn.execute_batch("CREATE TABLE t (a); INSERT INTO t VALUES (1)")?;
+        let path = home.path().join("cache/schema_columns.json");
+        expected(home.path())?;
+        let mut cache: Cache = serde_json::from_slice(&fs::read(&path)?)?;
+        cache
+            .tables
+            .entry("t".into())
+            .or_default()
+            .insert("b".into(), "TEXT; DELETE FROM t".into());
+        save(&path, &cache)?;
+        let error = add_missing(&conn, home.path()).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "You can only execute one statement at a time."
+        );
+        assert_eq!(
+            conn.query_one("SELECT a FROM t", [], |row| row.get::<_, i64>(0))?,
+            1
+        );
+        assert!(!columns(&conn, "t")?.contains_key("b"));
+        Ok(())
+    }
 }

@@ -2,16 +2,18 @@
 
 use std::{
     collections::HashMap,
+    ffi::OsStr,
     fs::File,
     io::{self, Read},
     ops::{Deref, DerefMut},
+    os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
     sync::{LazyLock, Mutex, MutexGuard, PoisonError},
 };
 
 use rusqlite::{Connection, OpenFlags};
 
-use super::resolved;
+use super::{LOG, SHARED_MEMORY, resolved};
 
 /// How many connections this program has to each file. The paths have no links.
 static LIVE: LazyLock<Mutex<HashMap<PathBuf, usize>>> = LazyLock::new(Mutex::default);
@@ -80,14 +82,24 @@ impl Drop for Entry {
 }
 
 pub(crate) fn has_connection(path: &Path) -> bool {
-    live().contains_key(&resolved(path))
+    is_live(&live(), &resolved(path))
+}
+
+fn is_live(entries: &HashMap<PathBuf, usize>, path: &Path) -> bool {
+    entries.contains_key(path)
+        || [LOG, SHARED_MEMORY].iter().any(|suffix| {
+            path.as_os_str()
+                .as_bytes()
+                .strip_suffix(suffix.as_bytes())
+                .is_some_and(|main| entries.contains_key(Path::new(OsStr::from_bytes(main))))
+        })
 }
 
 /// Does work that opens and closes the file. Gives nothing if the program has a connection to it, or if the work fails.
 pub(crate) fn with_closed_file<T>(path: &Path, work: impl FnOnce() -> io::Result<T>) -> Option<T> {
     let path = resolved(path);
     let live = live();
-    if live.contains_key(&path) {
+    if is_live(&live, &path) {
         return None;
     }
     work().ok()
@@ -131,6 +143,16 @@ mod tests {
         drop(first);
         assert!(has_connection(&path) && has_connection(&link));
         assert_eq!(read_start(&path, 16), None);
+        for suffix in [LOG, SHARED_MEMORY] {
+            let side = super::super::beside(&path, suffix);
+            let alias = super::super::beside(&link, suffix);
+            fs::write(&side, "live")?;
+            symlink(&side, &alias)?;
+            for file in [&side, &alias] {
+                assert!(has_connection(file));
+                assert_eq!(read_start(file, 16), None);
+            }
+        }
         drop(second);
         assert!(!has_connection(&path));
         assert_eq!(read_start(&path, 16), Some(Vec::new()));

@@ -113,7 +113,7 @@ pub(crate) fn make_titles_unique(conn: &Connection) -> Result<(), StoreError> {
 
 /// Gives the file its name and its number, if it has none, and returns the number. Hermes sees by the number that
 /// somebody put another file in this place.
-pub(crate) fn name_file(conn: &Connection) -> rusqlite::Result<u32> {
+pub(crate) fn name_file(conn: &Connection) -> Result<u32, StoreError> {
     // First a read: also a write that changes nothing waits for other programs.
     let mut name = meta::get(conn, GENERATION)?.unwrap_or_default();
     if name.is_empty() {
@@ -124,15 +124,23 @@ pub(crate) fn name_file(conn: &Connection) -> rusqlite::Result<u32> {
             .filter(|name| !name.is_empty())
             .unwrap_or(new);
     }
-    let number = conn.pragma_query_value(None, "application_id", |row| row.get::<_, i32>(0))?;
+    let number = application_id(conn)?;
     if number != 0 {
-        return Ok(number.cast_unsigned());
+        return Ok(number);
     }
-    let start = name.get(..8).unwrap_or_default();
-    let number = u32::from_str_radix(start, 16).unwrap_or_default() & 0x7FFF_FFFF;
+    let start: String = name.chars().take(8).collect();
+    let number = crate::hermes_format::parse_hex(&start)
+        .ok_or(StoreError::InvalidGeneration(start))?
+        & 0x7FFF_FFFF;
     let number = number.max(1);
     conn.pragma_update(None, "application_id", number)?;
     Ok(number)
+}
+
+pub(crate) fn application_id(conn: &Connection) -> rusqlite::Result<u32> {
+    conn.pragma_query_value(None, "application_id", |row| {
+        Ok(row.get::<_, i32>(0)?.cast_unsigned())
+    })
 }
 
 /// Runs a script, but leaves out each trigger that the file has in the same form. The scripts of Hermes drop a trigger
