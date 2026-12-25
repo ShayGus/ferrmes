@@ -1,0 +1,33 @@
+//! The database of a Hermes home: `state.db`, in the form of Hermes v1.0.8.
+//!
+//! The Python programs of Hermes read what this package writes, and this package reads what they wrote. The rules
+//! are those of Hermes, also where they look strange. The tests compare them with Hermes.
+//!
+//! Today the package saves a chat with its messages, and reads it back:
+//!
+//! ```
+//! use ferrmes_storage::Store;
+//! use ferrmes_types::{NewSession, SessionId, Source, UserMessage};
+//!
+//! # let home = tempfile::tempdir()?;
+//! let mut store = Store::open(&home.path().join("state.db"), Some("default"))?;
+//! let id = SessionId::new("chat-1")?;
+//! store.create_session(&NewSession::new(id.clone(), Source::new("cli")?))?;
+//! store.append(&id, &UserMessage::new("Hello").into())?;
+//! assert_eq!(store.messages(&id)?[0].body, UserMessage::new("Hello").into());
+//! # Ok::<_, Box<dyn std::error::Error>>(())
+//! ```
+
+mod columns;
+mod error;
+mod hermes_format;
+mod lock_holders;
+mod messages;
+mod private_file;
+mod schema;
+mod sessions;
+mod store;
+
+pub use error::StoreError;
+pub use messages::Appended;
+pub use store::Store;

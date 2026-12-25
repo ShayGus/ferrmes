@@ -2,7 +2,7 @@
 
 A Rust port of [Hermes Agent](https://github.com/NousResearch/hermes-agent) by Nous Research.
 
-**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, and it returns the answer of the model. It has no tools, no memory and no database. This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
+**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, and it returns the answer of the model. The gateway has no tools or memory. For storage support, see [the database today](#the-database-today). This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
 
 ## Goal
 
@@ -13,6 +13,8 @@ The goal is a program that does what the Hermes command line program does, with 
 | Path | What it is |
 | --- | --- |
 | `src/`, `tests/` | The `ferrmes` library, a thin program, and their tests |
+| `crates/types/` | The `ferrmes-types` library: chats and messages, with one type for each role |
+| `crates/storage/` | The `ferrmes-storage` library: the database of a Hermes home |
 | [`test-kit/`](test-kit/README.md) | Runs the original Hermes tests and recorded sessions against another gateway or store |
 | [`AGENTS.md`](AGENTS.md) | Rules for work on the code, for people and AI agents |
 
@@ -33,7 +35,7 @@ These things work with the `hermes` command of Hermes v1.0.8:
 These things are not ported:
 
 - Tools, skills, plugins, MCP, memory, the system prompt, `SOUL.md`, images, chat apps and timed jobs. The model gets only the text of the chat.
-- The database. Chats live in the memory of the gateway. They end when it stops, and `hermes sessions list` and `hermes --resume` do not find them.
+- The use of the database. Chats live in the memory of the gateway. They end when it stops, and `hermes sessions list` and `hermes --resume` do not find them.
 - Model providers other than custom endpoints that speak the "chat completions" format. See the [supported settings](#contract-of-the-program-today) below.
 - Named profiles. ferrmes serves only the default one, or the home in `HERMES_HOME`.
 - Options such as `--toolsets` and `--reasoning`. The gateway refuses them with a clear message.
@@ -42,6 +44,34 @@ These things are not ported:
 The short check of the test kit passes 0 of 101 gateway tests and 0 of 4 recorded sessions. Almost all of them need tools, the system prompt or the database.
 
 The [gateway and storage test tool](test-kit/README.md#parity-of-the-gateway-and-the-storage) runs unchanged Hermes tests against Rust. Its saved results and limitations are documented there; the tool does not establish parity with Hermes.
+
+## The database today
+
+`crates/storage` reads and writes `state.db`, the database of Hermes v1.0.8. Python Hermes can use a file that Rust made, and Rust can use a file of Hermes. The library makes a new file, saves a chat, adds messages to it one by one or as a group, and reads back the chat and its active messages in order of row ID.
+
+- Saving a chat again fills missing details and can replace an unknown source. A deleted chat does not come back.
+- Messages and assistant tool calls with a provider ID get stable IDs. Within a batch, the store links tool results to matching earlier calls since the last user message. It does not look up calls from earlier writes.
+- In the one batch mode ferrmes supports, a group is saved completely or not at all.
+- When a value returned by Hermes does not fit its Rust field, look under the column name in the chat or message's `unusual` map. Invalid UTF-8 in a SQLite text column stops the read.
+- JSON supports lone surrogate halves, `NaN` and thousands of nested levels. An integer with more than 4,300 digits stops the read when decoding JSON in model settings, message content, tool calls or display metadata. An integer used as the entire message content must fit in a signed 64-bit SQLite integer.
+- The [storage comparison](test-kit/README.md#answers-for-the-database-in-rust) checks log messages, levels and logger names against Hermes.
+
+The other functions of the Hermes storage are not ported: titles and lists of chats, search, repair and removal of messages, shorter copies of long chats, routes, tasks and locks. These parts of the functions above are not ported yet either:
+
+- A new file always gets a write-ahead log, a second file for the newest changes. Hermes does not use one on a network disk, or on a Windows disk in WSL, because it can damage the file there. ferrmes does not check the disk yet, and does not read the `database` settings of `config.yaml`.
+- Hermes also switches existing files to a write-ahead log on supported disks. ferrmes keeps their journal mode.
+- Hermes keeps separate connections for readers and logs their statistics every minute. It warns when one program opens the same file more than four times.
+- Hermes lists the table columns in `cache/schema_columns.json` in the home folder.
+- Hermes finds the profile name from the file path. ferrmes takes it from the caller.
+- Hermes can create a chat with a parent for a branch, compression or a task.
+- Hermes can lease a turn, repair or adopt the row of a repeated message, and save a large group in chunks.
+- Hermes retries a write after a brief disk error. It guards against a damaged search index, a damaged database file and a lost write-ahead log.
+- A file of an older Hermes is refused with a clear message. Hermes itself changes such a file to the new form at its next start.
+- Two kinds of user messages are stored without `display_identity`, the check sum that finds copies of a message: a user message that starts like a summary of Hermes and has its full end mark, or has such a start after the delimiter; and a message into a running turn that has its own text for the model. Hermes adds a missing check sum itself.
+- Hermes does more when it opens a file. It makes the folder, moves a file aside that is empty or no database, repairs a damaged one, and sees when another program replaces the file. ferrmes needs the folder and refuses a file that it cannot use.
+- Hermes does maintenance while it writes: after each 50 writes it copies the write-ahead log into the file, and after each 1000 writes it joins parts of the search index.
+
+Two differences remain. Python stops at JSON with too many levels. The number depends on the size of its stack, and it was about 65,000 in a test. ferrmes reads any number of levels. In JSON encoded twice, Python can keep the two halves of a surrogate pair as separate characters. ferrmes joins them into one.
 
 ## Contract of the program today
 
@@ -99,17 +129,18 @@ hermes gateway stop
 
 ## Development commands
 
-`rust-toolchain.toml` pins the Rust version. Install it with `rustup toolchain install`. The build also needs a C compiler, because the TLS library has C code in it.
+`rust-toolchain.toml` pins the Rust version. Install it with `rustup toolchain install`. The build also needs a C compiler for the TLS library and the bundled copy of SQLite.
 
 | Goal | Command |
 | --- | --- |
 | Check the library | `cargo check --locked --lib` |
 | Run one unit test | `cargo test --locked --lib a_ticket_works_one_time` |
 | Run one program test | `cargo test --locked --test gateway half_a_surrogate_pair` |
+| Test the database and its types | `cargo test --locked -p ferrmes-storage -p ferrmes-types` |
 | Build with full debug symbols | `cargo build --profile debug --locked` |
 
 Follow the [verification requirements](AGENTS.md#verification) and [pull request workflow](AGENTS.md#pull-requests).
 
 ## License
 
-The recorded sessions in the test kit and some messages in `src/gateway/` are texts from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
+The recorded sessions in the test kit, some messages in `src/gateway/`, and `schema/tables.sql` and `sessions/create.sql` in `crates/storage/src/` are texts from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).

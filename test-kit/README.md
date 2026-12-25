@@ -119,6 +119,21 @@ These things do not work yet. The first function that needs one of them must add
 - Rust cannot call back into Python, so a function that takes a Python function as an argument cannot be connected.
 - The saved pass for `test_sanitize_ws_text_makes_utf8_encodable` checks UTF-8 encodability and removal of the lone surrogate, but not the exact replacement text. The gateway's `half_a_surrogate_pair_is_replaced_for_the_clients_and_the_model` regression test in [`tests/gateway/main.rs`](../tests/gateway/main.rs) checks that text too.
 
+## Answers for the database in Rust
+
+`store_oracle.py` does the same steps on the storage of Hermes that a Rust test does on `crates/storage`. The steps are in `crates/storage/tests/hermes/steps.json`, and the answers of Hermes in `answers.json` beside it: the errors, the rows in the file, what a read gives, and the lines in the log. The Rust test needs no Python. It replaces times of the run and random names in the same way as the script.
+
+A fix of the Rust code never changes the steps or the answers.
+
+Run it from the root of the repository after a change of the steps, with the environment from the [first section](#make-the-test-environment-one-time):
+
+```
+export HERMES_HOME=$(mktemp -d)
+test-kit/venv/bin/python test-kit/store_oracle.py test-kit/hermes answers crates/storage/tests/hermes/steps.json > crates/storage/tests/hermes/answers.json
+test-kit/venv/bin/python test-kit/store_oracle.py test-kit/hermes schema > crates/storage/src/schema/tables.sql
+test-kit/venv/bin/python test-kit/store_oracle.py test-kit/hermes read HOME ID    # what Hermes reads from a Rust-created HOME/state.db
+```
+
 ## All 72,747 original test functions
 
 `classify.py` sorted them from the source code. `results/tests.json.gz` has the answer for each test.
