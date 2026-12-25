@@ -117,7 +117,7 @@ struct Identity {
 enum Ending {
     /// Ctrl-C, or another program such as `hermes gateway stop`.
     Signal,
-    /// Somebody asked for a restart, and no turn runs any more.
+    /// A restart was requested and no turn still holds it up.
     Restart,
     /// Nobody used the gateway for this time.
     Idle(Duration),
@@ -148,7 +148,7 @@ impl Ending {
 struct Patience {
     /// A stop ends the turns after this time.
     drain: Duration,
-    /// A restart waits for the end of all turns. The log names them each time that this time is over.
+    /// Delay before the first warning about turns holding up a restart.
     restart_warning: Duration,
     /// A restart does not wait for a turn that heard nothing for so long.
     longest_silence: Option<Duration>,
@@ -508,7 +508,7 @@ impl Gateway {
     }
 
     /// Returns when somebody wants the gateway to end. After the request for a restart, it still takes all work,
-    /// and ends when no turn runs. The log lines are from Hermes (MIT, see test-kit/HERMES-LICENSE).
+    /// and waits until `has_work` returns false. The log lines are from Hermes (MIT, see test-kit/HERMES-LICENSE).
     async fn asked_to_end(&self, requests: &mut StopRequests) -> Ending {
         let patience = &self.patience;
         let mut began: Option<Instant> = None;

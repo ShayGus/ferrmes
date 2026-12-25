@@ -29,7 +29,7 @@ These things work with the `hermes` command of Hermes v1.0.8:
 - More than one chat at the same time, and messages that wait for the running one.
 - When the model reaches its output limit, the gateway can ask it to continue up to three times. It discards repetitive cut answers. It also stops an answer, or the thoughts of the model, when they only repeat themselves, and discards a complete answer of that kind from 16,000 characters on. If the connection breaks mid-answer, the gateway asks the model to continue from the text a client could show. With no visible text it retries the request instead. `hermes -z` and `hermes chat -q` show only the final answer, so they also discard the unfinished part on interruption.
 - A model that does not want to answer. The person sees the reason, and the model does not get that question again.
-- The numbers of tokens after each step of an answer, which the command reads for its status bar.
+- The numbers of tokens after each step of an answer, which the command reads for its status bar. Individual counts and totals are capped at 18,446,744,073,709,551,615.
 - `hermes gateway status` and `hermes gateway stop`, if ferrmes was started under the name `hermes-gateway`. Hermes knows a gateway by the name of its program.
 - `hermes logs`, with the lines about the parts that ferrmes has.
 - The same exit codes as Hermes for an answer, an error and a stop.
@@ -107,7 +107,7 @@ Four differences remain:
 
 ## Contract of the program today
 
-`ferrmes --version` prints the name and the version. `ferrmes [--profile default] gateway run [--quiet] [--verbose] [--replace] [--force]` runs the gateway until Ctrl-C or SIGTERM. The options `--idle-exit` and `--sessions-only` are those that the `hermes` command adds when it starts a gateway. The test kit starts ferrmes in this way.
+`ferrmes --version` prints the name and the version. `ferrmes [--profile default] gateway run [--quiet] [--verbose] [--replace] [--force]` starts the gateway. Ctrl-C and SIGTERM stop it. The startup banner goes to stdout even with `--quiet`. It names messaging platforms and the cron scheduler, which ferrmes does not run. The options `--idle-exit` and `--sessions-only` are those that the `hermes` command adds when it starts a gateway. The test kit starts ferrmes in this way.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -128,11 +128,11 @@ The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The pa
 | `agent.auto_recovery_cycles` | How many rounds follow when the server should be back soon. Default: 5 |
 | `agent.offline_wait_minutes` | How long the gateway waits for a network. Default: 360 |
 | `agent.empty_response_guard.enabled` | `false` lets the gateway ask three times more after an answer without text, also when two answers in a row show that the model wrote nothing. Default: `true` |
-| `agent.restart_drain_timeout` | How many seconds a stop waits for the running turns. Default: 0 |
-| `agent.restart_after_turn_timeout` | How often the log names the turns that a restart waits for, in seconds. `HERMES_RESTART_AFTER_TURN_TIMEOUT` comes before it. Default: 1800 |
-| `agent.gateway_timeout` | A restart does not wait for a turn that heard nothing for so many seconds. Default: 1800, 0 for no limit |
+| `agent.restart_drain_timeout` | How many seconds a stop waits for running turns. If omitted, the gateway uses `HERMES_RESTART_DRAIN_TIMEOUT` or 0 |
+| `agent.restart_after_turn_timeout` | Seconds until the first restart warning. Warnings repeat at this interval or every 30 seconds, whichever is longer. `HERMES_RESTART_AFTER_TURN_TIMEOUT` takes precedence. Default 1800 |
+| `agent.gateway_timeout` | A restart ignores turns inactive for this many seconds. Set to 0 for no limit. If omitted, the gateway uses `HERMES_AGENT_TIMEOUT` or 1800 |
 | `gateway.unmanaged_idle_exit_seconds` | When a gateway that the command started stops by itself. Default: 600 |
-| `gateway.standalone` | `true` lets the profile in `HERMES_HOME` run beside the gateway of the user, if no other gateway serves it |
+| `gateway.standalone` | `true` lets a non-default profile in `HERMES_HOME` run alongside the user’s gateway if no other gateway serves it. The default profile ignores this setting |
 | `logging.level` | What `agent.log` has: `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. Default: `INFO` |
 | `logging.max_size_mb`, `logging.backup_count` | When `agent.log` is full, and how many full files stay. Default: 5 and 3 |
 
@@ -150,7 +150,7 @@ A single question (`hermes -z`) stops when the last subscribed client disconnect
 
 If sending a frame stalls for 30 seconds, the gateway stops sending data. If a reply to a request is still pending, it drops the connection without a close code. Otherwise it tries to send close code 1011. The turn can continue while that close is blocked.
 
-The requests of one connection wait for each other: the next one starts when the client has the answer to the one before it. A stop does not wait for the other requests. When 256 requests wait, the gateway reads no more of them. If there is no room for the next one in 60 seconds, the gateway ends the connection with close code 1011.
+Each connection has separate queues for ordinary requests (256 waiting) and `session.interrupt` (8 waiting). Within each queue the gateway sends the previous reply before starting the next request. It handles `gateway.ping` as soon as it reads it. If a request cannot enter its queue, the gateway pauses reading and closes the connection with code 1011 after 60 seconds without room.
 
 A gateway that a supervisor started, such as systemd, does not stop by itself when nobody uses it.
 
@@ -176,12 +176,12 @@ At startup the gateway looks for another gateway of the same user. The shared lo
 A second gateway normally exits with one of the codes above. It can run alongside a gateway of another Hermes installation or one serving only a different profile. A full gateway can replace an idle `--sessions-only` gateway in the same home.
 
 - `--replace` ends the other gateway and takes its place. The other one must serve this profile, or `gateway.pid` in the home must prove that it is the gateway of this home. It gets 10 seconds to stop. The programs that it leaves behind end too.
-- `--force` does not ask the gateway of the user, and does not look for a service. It does not end a gateway in the same home.
+- `--force` skips the host gateway and running service checks. The same-home check still applies, including replacement with `--replace` or automatic takeover of an idle `--sessions-only` gateway.
 - Without `--force`, a gateway does not start from a shell while its service of systemd runs.
 
 A stop takes no more work: the gateway refuses new connections, closes a connection that sends something, and starts no waiting message. After `agent.restart_drain_timeout` it ends the turns that still run. `gateway.signal_interrupt_grace_timeout` of Hermes has no use here, because a turn of ferrmes ends at once.
 
-SIGUSR1 asks for a restart, as `hermes gateway restart` and `systemctl reload` do. The gateway still takes all work, and ends with code 75 when no turn runs. A supervisor must start it again.
+SIGUSR1 asks for a restart, as `hermes gateway restart` and `systemctl reload` do. The gateway keeps accepting work while it waits for active turns to finish, subject to `agent.gateway_timeout`. It then shuts down with code 75. A supervisor must start it again.
 
 The gateway writes the log files of Hermes in the folder `logs` of the home:
 
@@ -189,9 +189,9 @@ The gateway writes the log files of Hermes in the folder `logs` of the home:
 | --- | --- | --- |
 | `agent.log` | All lines from `logging.level` on | `logging.max_size_mb`. `logging.backup_count` full files stay |
 | `errors.log` | Warnings and errors | 2 MB. Two full files stay |
-| `gateway.log` | The lines of the gateway itself, without those of the model and of the connections | 5 MB. Three full files stay |
+| `gateway.log` | Gateway warnings and errors, plus gateway info messages if enabled for `agent.log` or stderr | 5 MB. Three full files stay |
 
-A full file gets the name `agent.log.1`, and the older ones move on. The programs of Hermes write to the same files and can rename them too. When the gateway cannot open the files, it does not start. When a file cannot be written later, the gateway says so one time on stderr and goes on.
+Each full file gets the suffix `.1`, and older copies move up one number. The programs of Hermes write to the same files and can rename them too. When the gateway cannot open the files, it does not start. When a file cannot be written later, the gateway says so one time on stderr and goes on.
 
 Warnings and errors also go to stderr. `-v` adds the usual lines, `-vv` adds all, and `--quiet` writes nothing there. A gateway that finds another one writes only to `agent.log` and `errors.log`.
 

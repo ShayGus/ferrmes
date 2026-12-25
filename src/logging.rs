@@ -41,7 +41,7 @@ const OF_THE_GATEWAY: [&str; 4] = [
 const FOR_THE_GROUP: u32 = 0o660;
 const ALL_RIGHTS: u32 = 0o7777;
 
-/// The `logging` section of `config.yaml`. It is for `agent.log`, the other files are always the same.
+/// Settings for `agent.log`. Its level also contributes to the shared filter in `subscribe`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct LogSettings {
     pub(crate) level: LevelFilter,

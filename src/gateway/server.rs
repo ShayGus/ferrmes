@@ -194,8 +194,8 @@ async fn give_up(
 
 /// Does what the client asks for.
 ///
-/// Each request waits until the client has the answer to the one before it. A stop does not wait for the other
-/// requests, only for the stop before it.
+/// Keep interrupts independent of ordinary requests while preserving reply order within each queue.
+/// Handle pings in the reader so they can bypass both queues.
 async fn receive_all(
     client: &Client,
     outbox: &Outbox,
