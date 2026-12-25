@@ -182,7 +182,11 @@ async fn post(bridge: &Bridge, route: &str, payload: &Value, seconds: u64) -> Se
         .await
         .map_err(|_| SendError::new(""))?
         .map_err(|error| SendError::new(error.body().to_string()))?;
-    Ok(result["messageId"].as_str().map_or_default(Sent::new))
+    Ok(Sent {
+        message_id: result["messageId"].as_str().map(str::to_owned),
+        raw_response: Some(Box::new(result)),
+        ..Sent::default()
+    })
 }
 
 #[async_trait]
@@ -244,10 +248,12 @@ impl Channel for WhatsAppChannel {
                 sleep(Duration::from_millis(300)).await;
             }
         }
+        let raw_response = Some(Box::new(json!({"message_ids":ids})));
         ids.pop();
         Ok(Sent {
             message_id: last,
             continuation_message_ids: ids,
+            raw_response,
             ..Default::default()
         })
     }

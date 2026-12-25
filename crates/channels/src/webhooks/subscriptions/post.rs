@@ -127,7 +127,7 @@ impl Post {
                 let status = status.map_or_else(|| "None".to_owned(), |s| s.to_string());
                 println!("  Response ({status}): {body}");
             } else {
-                describe(&self.name, &self.action, &parse(&body)?);
+                describe(&self.name, &self.action, &parse(&body)?)?;
             }
             Ok::<_, String>(())
         });
@@ -142,18 +142,28 @@ impl Post {
     }
 }
 
-fn describe(name: &str, action: &Action, state: &Value) {
+fn describe(name: &str, action: &Action, state: &Value) -> Result<(), String> {
+    if !state.is_object() {
+        return Err(format!(
+            "'{}' object has no attribute 'get'",
+            crate::python::json_type(state)
+        ));
+    }
+    let required = |key: &str| state.get(key).map(text).ok_or_else(|| format!("'{key}'"));
     let running = if truth(&state["running"]) {
         " (a batched run is in progress)"
     } else {
         ""
     };
-    let job = text(&state["cron_job"]);
+
     if matches!(action, Action::Flush) {
-        let count = text(&state["flushed"]);
         if truth(&state["started"]) {
+            let job = required("cron_job")?;
+            let count = required("flushed")?;
             println!("  Started a run of '{job}' with {count} queued event(s).");
         } else if truth(&state["flushed"]) {
+            let count = text(&state["flushed"]);
+            let job = required("cron_job")?;
             println!(
                 "  {count} queued event(s) will start as soon as the current run of '{job}' finishes."
             );
@@ -161,12 +171,49 @@ fn describe(name: &str, action: &Action, state: &Value) {
             println!("  Nothing queued for '{name}'{running}.");
         }
     } else {
-        println!(
-            "  {name}: {} event(s) waiting for '{job}'{running}",
-            text(&state["pending"])
-        );
-        for id in state["delivery_ids"].as_array().into_iter().flatten() {
-            println!("    - {}", text(id));
+        let pending = required("pending")?;
+        let job = required("cron_job")?;
+        println!("  {name}: {pending} event(s) waiting for '{job}'{running}");
+        match state.get("delivery_ids") {
+            None => (),
+            Some(Value::Array(ids)) => {
+                for id in ids {
+                    println!("    - {}", text(id));
+                }
+            }
+            Some(Value::Object(ids)) => {
+                for id in ids.keys() {
+                    println!("    - {id}");
+                }
+            }
+            Some(Value::String(ids)) => {
+                for id in ids.chars() {
+                    println!("    - {id}");
+                }
+            }
+            Some(value) => {
+                return Err(format!(
+                    "'{}' object is not iterable",
+                    crate::python::json_type(value)
+                ));
+            }
         }
     }
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn hermes_batch_requires_fields_only_on_the_active_branch() {
+    assert!(describe("x", &Action::Pending, &json!({})).is_err());
+    assert!(
+        describe(
+            "x",
+            &Action::Pending,
+            &json!({"cron_job":"j","pending":2,"delivery_ids":null})
+        )
+        .is_err()
+    );
+    assert!(describe("x", &Action::Flush, &json!({"started":true,"cron_job":"j"})).is_err());
+    assert!(describe("x", &Action::Flush, &json!({"flushed":0})).is_ok());
 }

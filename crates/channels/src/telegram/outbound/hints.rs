@@ -151,7 +151,7 @@ impl Outbound {
         false
     }
 
-    async fn remove(&self, api: &Api, chat: &str, message: i64) -> bool {
+    pub(super) async fn remove(&self, api: &Api, chat: &str, message: i64) -> bool {
         let mut form = Form::chat(chat);
         form.set("message_id", message.to_string());
         match api.call("deleteMessage", &form).await {

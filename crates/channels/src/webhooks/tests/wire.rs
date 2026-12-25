@@ -536,3 +536,24 @@ compare!(
     release_group,
     cross_route_batch
 );
+
+#[tokio::test]
+async fn hermes_plain_script_output_keeps_provider_veto() {
+    let fixture = Fixture::new(&json!({}));
+    let home = fixture.home.path();
+    fs::create_dir_all(home.join("scripts")).unwrap();
+    fixture.script("scripts/report.sh", "echo ok");
+    for key in ["[SILENT]", "__hermes_ignore__"] {
+        let mut payload = json!({key:true});
+        assert!(
+            !crate::webhooks::script::run(
+                &fixture,
+                home,
+                Duration::from_secs(5),
+                &json!("report.sh"),
+                &mut payload
+            )
+            .await
+        );
+    }
+}

@@ -138,5 +138,6 @@ pub(super) async fn listen(
     form.set("drop_pending_updates", drop_pending.to_string());
     form.set("secret_token", &hook.secret);
     register(api, "setWebhook", &form).await?;
+    tracing::info!(target:super::LOG,"[Telegram] Webhook server listening on {}:{}{}",if hook.host.is_empty(){"* (all interfaces, IPv4+IPv6)"}else{&hook.host},hook.port,path);
     Ok(listener)
 }

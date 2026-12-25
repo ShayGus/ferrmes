@@ -15,7 +15,7 @@ use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, Buf
 use tracing::{debug, error, info};
 
 use super::{
-    Adapter, EmailSettings, LOG,
+    Adapter, LOG,
     settings::{Security, Server},
     transport::{Error, Stream, bytes_repr},
 };
@@ -254,7 +254,7 @@ impl Session {
         Ok(reply)
     }
 
-    async fn login(&mut self, settings: &EmailSettings) -> Result<(), Error> {
+    async fn login(&mut self, address: &str, password: &str) -> Result<(), Error> {
         self.hello().await?;
         let Some(methods) = self.extensions.get("AUTH").cloned() else {
             return Err(Error::Protocol(
@@ -264,9 +264,7 @@ impl Session {
         let mut failure = Error::Protocol("No suitable authentication method found.".to_owned());
         for method in ["CRAM-MD5", "PLAIN", "LOGIN"] {
             if methods.split_whitespace().any(|m| m == method) {
-                let reply = self
-                    .authenticate(method, &settings.address, &settings.password)
-                    .await?;
+                let reply = self.authenticate(method, address, password).await?;
                 if matches!(reply.code, 235 | 503) {
                     return Ok(());
                 }
@@ -368,14 +366,16 @@ impl Session {
 }
 
 pub(super) async fn deliver(
-    settings: &EmailSettings,
+    server: &Server,
+    address: &str,
+    password: &str,
     to: &str,
     message: &str,
     standalone: bool,
 ) -> Result<(), Error> {
-    let mut smtp = Session::open(&settings.smtp, standalone).await?;
-    let result = match smtp.login(settings).await {
-        Ok(()) => smtp.send(&settings.address, to, message).await,
+    let mut smtp = Session::open(server, standalone).await?;
+    let result = match smtp.login(address, password).await {
+        Ok(()) => smtp.send(address, to, message).await,
         Err(error) => Err(error),
     };
     if standalone {
@@ -390,7 +390,9 @@ pub(super) async fn deliver(
 impl Adapter {
     async fn test_login(&self) -> Result<(), Error> {
         let mut smtp = Session::open(&self.settings.smtp, false).await?;
-        let result = smtp.login(&self.settings).await;
+        let result = smtp
+            .login(&self.settings.address, &self.settings.password)
+            .await;
         if result.is_ok() {
             self.account(|state| state.auth_streak = 0);
         }

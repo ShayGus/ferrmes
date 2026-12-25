@@ -89,6 +89,27 @@ async fn script_path(home: &Path, script: &Value) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+fn bash() -> io::Result<OsString> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let user = std::env::var("USER").unwrap_or_default();
+    let dirs = std::env::split_paths(&path)
+        .chain(
+            [
+                "/usr/bin",
+                "/bin",
+                "/run/current-system/sw/bin",
+                &format!("/etc/profiles/per-user/{user}/bin"),
+            ]
+            .map(PathBuf::from),
+        )
+        .chain(std::env::home_dir().map(|p| p.join(".nix-profile/bin")))
+        .chain([PathBuf::from("/nix/var/nix/profiles/default/bin")]);
+    dirs.map(|p|p.join("bash")).chain(std::env::var_os("SHELL").map(PathBuf::from).filter(|p|p.ends_with("bash")))
+        .find(|p|p.metadata().is_ok_and(|m|m.is_file()&&m.permissions().mode()&0o111!=0))
+        .map(PathBuf::into_os_string).ok_or_else(||io::Error::other("No shell found. Hermes needs bash (Git for Windows on Windows). Run `hermes pm install` or reinstall the bundle."))
+}
+
 async fn execute(
     runtime: &dyn WebhookRuntime,
     home: &Path,
@@ -99,7 +120,7 @@ async fn execute(
         .extension()
         .is_some_and(|x| x.eq_ignore_ascii_case("sh") || x.eq_ignore_ascii_case("bash"));
     let interpreter = if shell {
-        OsString::from("bash")
+        bash()?
     } else {
         runtime.script_python()
     };
@@ -193,26 +214,18 @@ pub(super) async fn run(
     }
     match parse(&stdout) {
         Ok(Value::Object(data)) => {
-            if data.get("[SILENT]") == Some(&Value::Bool(true))
-                || data.get("__hermes_ignore__") == Some(&Value::Bool(true))
-            {
-                return false;
-            }
-            if !data.is_empty() {
-                *payload = Value::Object(data);
-            }
-            true
+            *payload = Value::Object(data);
         }
         Ok(_) => {
             warn!(target:LOG,"[webhook] script stdout must be a JSON object or text");
-            false
+            return false;
         }
         Err(_) => {
             let Some(data) = payload.as_object_mut() else {
                 return false;
             };
             data.insert("script_output".to_owned(), Value::String(stdout));
-            true
         }
     }
+    payload["[SILENT]"] != true && payload["__hermes_ignore__"] != true
 }

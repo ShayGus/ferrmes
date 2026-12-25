@@ -260,7 +260,7 @@ fn token_label(token: &str) -> String {
         .map_or_else(|| "***".to_owned(), |(id, _)| format!("{id}:***"))
 }
 
-fn sanitized(text: &str, token: &str) -> String {
+pub(super) fn sanitized(text: &str, token: &str) -> String {
     let text = if token.is_empty() {
         text.to_owned()
     } else {

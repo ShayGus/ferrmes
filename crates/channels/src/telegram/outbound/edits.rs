@@ -62,7 +62,7 @@ impl Outbound {
         }
         if finalize
             && let Some(parts) = self.rich_parts(text)
-            && let Some(answer) = self.edit_rich(api, to, id, &parts).await
+            && let Some(answer) = self.edit_rich(api, to, id, text, &parts).await
         {
             return answer;
         }
@@ -174,6 +174,7 @@ impl Outbound {
         api: &Api,
         to: &Recipient,
         id: &str,
+        content: &str,
         parts: &[String],
     ) -> Option<SendResult> {
         let (head, tail) = parts.split_first()?;
@@ -185,36 +186,36 @@ impl Outbound {
             Err(error) if self.rejected_rich(&error) => return None,
             Err(error) => return Some(Err(error.delivery(&to.chat_id))),
         }
-        let mut sent = Sent::new(id);
-        let mut target = to.clone();
-        for (index, part) in tail.iter().enumerate() {
-            target.reply_to = sent.message_id.clone();
-            let mut landed = Landed::default();
-            let one = std::slice::from_ref(part);
-            match self.rich_parts_into(api, &target, one, &mut landed).await {
-                Ok(0) => {
-                    let legacy =
-                        markdown::chunks(&markdown::format(&tail[index..].join("\n\n")), LIMIT);
-                    let result = self.legacy(api, &target, &legacy, landed).await;
-                    match result {
-                        Ok(mut rest) => {
-                            sent.continuation_message_ids.extend(rest.message_id.take());
-                            sent.continuation_message_ids
-                                .append(&mut rest.continuation_message_ids);
-                            sent.message_id = sent.continuation_message_ids.last().cloned();
-                            return Some(Ok(sent));
-                        }
-                        Err(err) => return Some(Err(err.after_parts(index + 1, parts.len()))),
-                    }
-                }
-                Ok(_) => {
-                    sent.message_id = landed.ids.last().cloned();
-                    sent.continuation_message_ids.append(&mut landed.ids);
-                }
-                Err(err) => return Some(Err(err.after_parts(index + 1, parts.len()))),
+        let mut landed = Landed {
+            ids: vec![id.to_owned()],
+            editing: true,
+            ..Landed::default()
+        };
+        let result = match self.rich_parts_into(api, to, tail, &mut landed).await {
+            Err(error) => {
+                return Some(Err(super::partial::prefix(
+                    error,
+                    content,
+                    parts,
+                    landed.ids.len(),
+                    true,
+                )));
             }
-        }
-        Some(Ok(sent))
+            Ok(count) if count < tail.len() => {
+                let legacy =
+                    markdown::chunks(&markdown::format(&tail[count..].join("\n\n")), LIMIT);
+                self.legacy(api, to, &legacy, landed)
+                    .await
+                    .map_err(|e| super::partial::prefix(e, content, parts, count + 1, false))
+            }
+            Ok(_) => Ok(landed.rich_sent()),
+        };
+        Some(result.map(|mut sent| {
+            if let Some(last) = sent.continuation_message_ids.last() {
+                sent.message_id = Some(last.clone());
+            }
+            sent
+        }))
     }
 
     async fn overflow(&self, api: &Api, to: &Recipient, id: &str, text: &str) -> SendResult {

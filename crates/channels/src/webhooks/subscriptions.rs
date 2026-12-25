@@ -256,9 +256,10 @@ pub enum WebhookSubscriptions {
 }
 
 impl WebhookSubscriptions {
-    /// Run the command in a profile without plugin discovery.
     pub async fn run(self, home: PathBuf) -> ExitCode {
-        self.run_with_plugins(home, |_| false).await
+        let root = home.clone();
+        self.run_with_plugins(home, move |name| config::platform(&root, name))
+            .await
     }
 
     /// Discover additional platform targets when a name is unknown to core.
@@ -350,6 +351,24 @@ mod tests {
                 .await;
             assert_eq!(result, ExitCode::SUCCESS);
             assert_eq!(store::object(&home.join(FILE))[name]["deliver"], name);
+        }
+    }
+
+    #[test]
+    fn hermes_repairs_legacy_jobs_during_lookup() {
+        let dir = tempdir().unwrap();
+        let home = dir.path();
+        fs::create_dir(home.join("cron")).unwrap();
+        let path = home.join("cron/jobs.json");
+        for old in [
+            json!([{"id":"a","name":"daily"}]),
+            json!({"jobs":{"a":{"name":"daily"}}}),
+        ] {
+            fs::write(&path, old.to_string()).unwrap();
+            assert_eq!(profile::job_id(home, "default", "daily").unwrap(), "a");
+            let repaired: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            assert_eq!(repaired["jobs"], json!([{"id":"a","name":"daily"}]));
+            assert!(repaired["updated_at"].is_string());
         }
     }
 

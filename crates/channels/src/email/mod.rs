@@ -127,9 +127,16 @@ impl Adapter {
         let text = matches!(include, Include::Text);
         let thread = self.threads.read().await.get(&to.chat_id).cloned();
         let mail = mime::reply(&self.settings.address, to, thread, body, include).await?;
-        smtp::deliver(&self.settings, &to.chat_id, &mail.message, false)
-            .await
-            .map_err(|error| SendError::new(error.to_string()))?;
+        smtp::deliver(
+            &self.settings.smtp,
+            &self.settings.address,
+            &self.settings.password,
+            &to.chat_id,
+            &mail.message,
+            false,
+        )
+        .await
+        .map_err(|error| SendError::new(error.to_string()))?;
         if text {
             let hash = self.hash_for_log(&to.chat_id).await;
             info!(target: LOG, "[Email] Sent reply {} to {hash}", mail.id);
@@ -186,29 +193,15 @@ impl EmailChannel {
         } else {
             config.address.clone()
         };
-        let host = if config.smtp_host.is_empty() {
-            variable("EMAIL_SMTP_HOST").unwrap_or_default()
-        } else {
-            config.smtp_host.clone()
-        };
-        let mut settings = EmailSettings::read(variable, config);
-        settings.address = address;
-        settings.smtp.host = host;
-        if settings.address.is_empty()
-            || settings.password.is_empty()
-            || settings.smtp.host.is_empty()
-        {
+        let password = variable("EMAIL_PASSWORD").unwrap_or_default();
+        let smtp = settings::Server::smtp(&variable, &config, true);
+        if address.is_empty() || password.is_empty() || smtp.host.is_empty() {
             return Err(SendError::new(
                 "Email not configured (EMAIL_ADDRESS, EMAIL_PASSWORD, EMAIL_SMTP_HOST required)",
             ));
         }
-        let message = mime::standalone(
-            &settings.address,
-            chat_id,
-            &notices.email_standalone_subject,
-            text,
-        )?;
-        smtp::deliver(&settings, chat_id, &message, true)
+        let message = mime::standalone(&address, chat_id, &notices.email_standalone_subject, text)?;
+        smtp::deliver(&smtp, &address, &password, chat_id, &message, true)
             .await
             .map_err(|error| SendError::new(format!("Email send failed: {error}")))?;
         Ok(Sent::default())

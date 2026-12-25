@@ -55,6 +55,7 @@ pub(super) struct Outbound {
 struct Landed {
     ids: Vec<String>,
     lost_thread: bool,
+    editing: bool,
 }
 
 impl Landed {
@@ -204,7 +205,10 @@ impl Outbound {
         if !to.telegram.as_ref().is_some_and(|route| route.expect_edits)
             && let Some(parts) = self.rich_parts(text)
         {
-            let sent = self.rich_parts_into(api, to, &parts, &mut landed).await?;
+            let sent = self
+                .rich_parts_into(api, to, &parts, &mut landed)
+                .await
+                .map_err(|e| partial::prefix(e, text, &parts, landed.ids.len(), false))?;
             if sent == parts.len() {
                 return Ok(landed.rich_sent());
             }
@@ -212,16 +216,37 @@ impl Outbound {
                 // Only the missing tail is eligible for the legacy fallback.
                 let rest = parts[sent..].join("\n\n");
                 let chunks = markdown::chunks(&markdown::format(&rest), LIMIT);
-                return self.legacy(api, to, &chunks, landed).await;
+                return self
+                    .send_chunks(api, to, text, &chunks, landed)
+                    .await
+                    .map_err(|e| partial::prefix(e, text, &parts, sent, false));
             }
         }
         let chunks = markdown::chunks(&markdown::format(text), LIMIT);
-        if chunks.len() > 8
+        self.send_chunks(api, to, text, &chunks, landed).await
+    }
+
+    async fn send_chunks(
+        &self,
+        api: &Api,
+        to: &Recipient,
+        text: &str,
+        chunks: &[String],
+        landed: Landed,
+    ) -> SendResult {
+        if chunks.len() + landed.ids.len() > 8
             && let Some(result) = self.as_document(api, to, text).await
         {
+            if result.is_ok() {
+                for id in &landed.ids {
+                    if let Ok(message) = id.parse() {
+                        self.remove(api, &to.chat_id, message).await;
+                    }
+                }
+            }
             return result;
         }
-        self.legacy(api, to, &chunks, landed).await
+        self.legacy(api, to, chunks, landed).await
     }
 
     fn rich_parts(&self, text: &str) -> Option<Vec<String>> {
@@ -255,7 +280,9 @@ impl Outbound {
     ) -> Result<usize, SendError> {
         for (position, text) in parts.iter().enumerate() {
             let mut route = Route::new(to, &self.options, position, parts.len())?;
-            if !landed.ids.is_empty()
+            if landed.editing {
+                route.anchor = landed.ids.last().and_then(|id| id.parse().ok());
+            } else if !landed.ids.is_empty()
                 && !to
                     .telegram
                     .as_ref()

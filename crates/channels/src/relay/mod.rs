@@ -4,6 +4,7 @@
 //! Port of Hermes Agent v1.0.8 gateway/relay (MIT, see `hermes/relay_LICENSE`).
 
 mod auth;
+mod cards;
 mod context;
 mod descriptor;
 mod diagnostics;
@@ -15,6 +16,7 @@ mod line;
 mod link;
 mod media;
 mod outbound;
+mod prompts;
 pub(super) mod provision;
 mod send_media;
 mod settings;
@@ -231,6 +233,48 @@ impl Channel for RelayChannel {
         true
     }
 
+    async fn on_processing_start(&self, event: &MessageEvent) {
+        self.react(event, None).await;
+    }
+    async fn on_processing_complete(
+        &self,
+        event: &MessageEvent,
+        outcome: crate::ProcessingOutcome,
+        _streamed: Option<&str>,
+    ) {
+        self.react(event, Some(outcome)).await;
+    }
+    fn has_approval_buttons(&self) -> bool {
+        self.descriptor().supports_op("prompt")
+    }
+    async fn send_command_approval(
+        &self,
+        to: &Recipient,
+        request: &crate::CommandApproval,
+    ) -> SendResult {
+        self.prompt(to, prompts::Prompt::Command(request.clone()))
+            .await
+            .unwrap_or_else(prompts::unavailable)
+    }
+    async fn send_slash_confirm(
+        &self,
+        to: &Recipient,
+        request: &crate::SlashConfirm,
+    ) -> SendResult {
+        self.prompt(to, prompts::Prompt::Slash(request.clone()))
+            .await
+            .unwrap_or_else(prompts::unavailable)
+    }
+    async fn send_question(&self, to: &Recipient, question: &crate::Question) -> SendResult {
+        if !question.choices.is_empty()
+            && let Some(result) = self
+                .prompt(to, prompts::Prompt::Question(question.clone()))
+                .await
+        {
+            return result;
+        }
+        crate::channel::send_question_default(self, to, question).await
+    }
     async fn connect(&self, _is_reconnect: bool) -> Result<Connected, ConnectError> {
         self.open().await
     }

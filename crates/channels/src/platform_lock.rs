@@ -43,6 +43,7 @@ struct Permission {
 /// One per adapter. Copies share the one-shot `--replace` permission.
 #[derive(Clone)]
 pub(crate) struct PlatformLock {
+    pub(crate) process_owner: bool,
     directory: Option<PathBuf>,
     user_home: Option<PathBuf>,
     suffix: String,
@@ -70,7 +71,7 @@ fn fatal(code: &'static str, text: impl Into<String>) -> ConnectError {
 impl PlatformLock {
     pub(crate) fn read(variable: &dyn Fn(&str) -> Option<String>) -> Self {
         let path = |name| variable(name).filter(|s| !s.is_empty()).map(PathBuf::from);
-        let user_home = path("HOME");
+        let user_home = path("HOME").or_else(env::home_dir);
         let state = path("XDG_STATE_HOME")
             .filter(|p| p.is_absolute())
             .or_else(|| user_home.as_ref().map(|p| p.join(".local/state")));
@@ -78,6 +79,7 @@ impl PlatformLock {
             .or_else(|| state.map(|p| p.join("hermes/gateway-locks")));
         let suffix = variable("HERMES_DATA_DIR_SUFFIX").unwrap_or_default();
         Self {
+            process_owner: false,
             directory,
             user_home,
             suffix,
@@ -128,25 +130,45 @@ impl PlatformLock {
 
     fn reserve(&self, resource: &Resource, home: &Path) -> Result<Lease, ConnectError> {
         let home = canonical(home);
-        let directory = self.directory.clone().unwrap_or_else(||
-            // A profile reader may omit HOME entirely, e.g. an embedded
-            // gateway with an isolated state root.
-            home.parent().unwrap_or(&home).join(".local/state/hermes/gateway-locks"));
+        let directory = self
+            .directory
+            .clone()
+            .ok_or_else(|| fatal(resource.code, "Cannot determine the user home directory"))?;
         let file = directory.join(format!("{}-{}.lock", resource.name, resource.hash));
         let profiles = LockProfiles::new(Some(&home), self.user_home.as_deref(), &self.suffix);
-        let record = profiles.record(resource);
-        let reserve =
-            || try_acquire(&file, &record).map_err(|err| resource.error(&directory, &err));
+        let mut record = profiles.record(resource);
+        if self.process_owner {
+            record["metadata"]["owner_kind"] = json!("process");
+        }
+        let name = resource.platform.log_name();
+        let desc = resource.description;
+        let reserve = || {
+            try_acquire(&file, &record)
+                .inspect(|holder| {
+                    if holder.is_none() {
+                        reports().remove(&directory);
+                    }
+                })
+                .map_err(|err| resource.error(&directory, &err))
+        };
         let Some(mut holder) = reserve()? else {
             return Ok(Lease(Some(file)));
         };
         if self.permission.replace_once(&holder) {
+            let pid = holder["pid"].clone();
+            warn!(target:crate::channel::LOG,"[{name}] {desc} was held by gateway PID {pid} — explicit --replace handoff completed");
             let Some(new_holder) = reserve()? else {
+                tracing::info!(target:crate::channel::LOG,"[{name}] Acquired {desc} after taking over PID {pid}");
                 return Ok(Lease(Some(file)));
             };
             holder = new_holder;
         }
-        let (message, _) = profiles.conflict(&holder, resource.description);
+        let (message, own) = profiles.conflict(&holder, desc);
+        if own {
+            warn!(target:crate::channel::LOG,"[{name}] {message}");
+        } else {
+            tracing::error!(target:crate::channel::LOG,"[{name}] {message}");
+        }
         Err(fatal(resource.code, message))
     }
 }
@@ -309,12 +331,28 @@ impl LockProfiles {
     }
 }
 
+fn reports() -> std::sync::MutexGuard<'static, std::collections::BTreeSet<PathBuf>> {
+    static REPORTED: std::sync::Mutex<std::collections::BTreeSet<PathBuf>> =
+        std::sync::Mutex::new(std::collections::BTreeSet::new());
+    REPORTED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 impl Resource {
     fn error(&self, directory: &Path, error: &io::Error) -> ConnectError {
         if error.kind() != io::ErrorKind::PermissionDenied {
             return fatal(self.code, error.to_string());
         }
         let dir = directory.display();
+        let message = format!(
+            "Gateway lock directory {dir} is not usable by this process ({error}); it was likely created by an elevated (administrator) Hermes. Platforms that need a token lock stay down until it is repaired. To repair, run: sudo chown -R \"$(id -un)\" \"{dir}\""
+        );
+        if reports().insert(directory.to_owned()) {
+            warn!(target:"gateway.status","{message}");
+        } else {
+            tracing::debug!(target:"gateway.status","{message}");
+        }
         fatal(
             "lock_dir_unusable",
             format!(
@@ -373,6 +411,7 @@ fn owner_pid(record: &Value) -> Option<u32> {
 
 /// Linux `stat` fields 3 (state) and 22 (start ticks). The executable name
 /// inside the parentheses may itself contain whitespace and parentheses.
+#[cfg(target_os = "linux")]
 fn process_stat(pid: u32) -> io::Result<(u64, bool)> {
     let text = fs::read_to_string(format!("/proc/{pid}/stat"))?;
     let malformed = || io::Error::from(io::ErrorKind::InvalidData);
@@ -387,6 +426,28 @@ fn process_stat(pid: u32) -> io::Result<(u64, bool)> {
         .and_then(|s| s.parse().ok())
         .ok_or_else(malformed)?;
     Ok((time, stopped))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn process_stat(pid: u32) -> io::Result<(u64, bool)> {
+    let result = process::Command::new("ps")
+        .env("LC_ALL", "C")
+        .args(["-p", &pid.to_string(), "-o", "lstart=,stat="])
+        .output()?;
+    if result.status.code() == Some(1) && result.stdout.is_empty() {
+        return Err(io::ErrorKind::NotFound.into());
+    }
+    let text = String::from_utf8_lossy(&result.stdout);
+    let (started, status) = text
+        .trim()
+        .rsplit_once(char::is_whitespace)
+        .ok_or(io::ErrorKind::InvalidData)?;
+    let stamp = chrono::NaiveDateTime::parse_from_str(started.trim(), "%a %b %e %H:%M:%S %Y")
+        .map_err(io::Error::other)?;
+    Ok((
+        stamp.and_utc().timestamp().cast_unsigned(),
+        status.starts_with(['T', 'Z']),
+    ))
 }
 
 fn runtime_owner(record: &Value) -> bool {
@@ -458,7 +519,7 @@ fn live(record: &Value, pid: u32) -> bool {
     }
     match process_stat(pid) {
         Ok((time, stopped)) if stopped || start_conflict(record, Some(time)) => return false,
-        Err(err) if cfg!(target_os = "linux") && err.kind() == io::ErrorKind::NotFound => {
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {
             return false;
         }
         _ => (),
@@ -466,8 +527,23 @@ fn live(record: &Value, pid: u32) -> bool {
     if record["metadata"]["owner_kind"] == "process" {
         return true;
     }
-    fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|args| gateway_command(&args))
-        || !Path::new(&format!("/proc/{pid}/cmdline")).is_file()
+    #[cfg(target_os = "linux")]
+    let args = fs::read(format!("/proc/{pid}/cmdline"));
+    #[cfg(not(target_os = "linux"))]
+    let args = process::Command::new("ps")
+        .args(["-ww", "-p", &pid.to_string(), "-o", "command="])
+        .output()
+        .map(|out| {
+            String::from_utf8_lossy(&out.stdout)
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join("\0")
+                .into_bytes()
+        });
+    match args {
+        Ok(args) => gateway_command(&args),
+        Err(err) => err.kind() != io::ErrorKind::NotFound,
+    }
 }
 
 fn read_record(path: &Path) -> io::Result<Value> {

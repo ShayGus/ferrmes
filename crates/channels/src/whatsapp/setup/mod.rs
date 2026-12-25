@@ -51,7 +51,7 @@ impl WhatsAppSettings {
     ///
     /// Fails on session contention, failed storage, or an incomplete link.
     pub async fn pair_json(&self, mut emit: impl FnMut(Value) + Send) -> Result<(), ConnectError> {
-        let lease = Reservation::acquire(self).await?;
+        let lease = Reservation::pairing(self).await?;
         let settings = self.clone();
         let stop = tokio_util::sync::CancellationToken::new();
         let _cancel = stop.clone().drop_guard();
@@ -132,6 +132,7 @@ enum Choice {
 
 fn choose(settings: &WhatsAppSettings, terminal: &mut Terminal<'_>) -> io::Result<Choice> {
     let session = &settings.session;
+    session::protect(session, session::private(settings))?;
     if session.join("creds.json").exists() {
         writeln!(terminal.output, "✓ Existing WhatsApp session found")?;
         if !terminal.confirm("\n  Re-pair? This will clear the existing session. [y/N] ")? {
@@ -220,7 +221,7 @@ async fn interactive(home: PathBuf, browser: Option<PathBuf>) -> Result<(), Conn
         settings,
         mode,
     } = plan;
-    let lease = Reservation::acquire(&settings).await?;
+    let lease = Reservation::pairing(&settings).await?;
     let copy = settings.clone();
     let (action, lease) = spawn_blocking(move || {
         let choice = choose(
@@ -322,7 +323,9 @@ mod tests {
         fs::create_dir_all(&settings.session).unwrap();
         let creds = settings.session.join("creds.json");
         let old = r#"{"me":{"id":"15550000001@s.whatsapp.net"},"account":{}}"#;
+        use std::os::unix::fs::PermissionsExt as _;
         fs::write(&creds, old).unwrap();
+        fs::set_permissions(&settings.session, fs::Permissions::from_mode(0o755)).unwrap();
         let mut output = Vec::new();
         let mut input = Cursor::new("n\n");
         assert!(matches!(
@@ -336,6 +339,17 @@ mod tests {
             .unwrap(),
             Choice::Keep
         ));
+        assert!(!settings.session.join(session::DATABASE).exists());
+        if session::private(&settings) {
+            assert_eq!(
+                fs::metadata(&settings.session)
+                    .unwrap()
+                    .permissions()
+                    .mode()
+                    & 0o777,
+                0o700
+            );
+        }
         assert!(!complete(&settings).await.unwrap());
         assert_eq!(fs::read_to_string(&creds).unwrap(), old);
         let mut input = Cursor::new("yes\n");

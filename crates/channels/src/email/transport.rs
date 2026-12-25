@@ -118,6 +118,16 @@ impl Server {
         }
     }
 
+    async fn deadline<T>(&self, work: impl Future<Output = T>) -> io::Result<T> {
+        if let Some(limit) = self.timeout {
+            timeout(limit, work)
+                .await
+                .map_err(|_| io::ErrorKind::TimedOut.into())
+        } else {
+            Ok(work.await)
+        }
+    }
+
     async fn tcp(&self, ipv4_only: bool) -> io::Result<TcpStream> {
         let port: u16 = self
             .port
@@ -129,7 +139,7 @@ impl Server {
                 continue;
             }
             address.set_port(port);
-            match timeout(TIMEOUT, TcpStream::connect(address)).await {
+            match self.deadline(TcpStream::connect(address)).await {
                 Ok(Ok(stream)) => return Ok(stream),
                 Ok(Err(error)) => last = Some(error),
                 Err(_) => last = Some(io::ErrorKind::TimedOut.into()),
@@ -143,8 +153,8 @@ impl Server {
     pub(super) async fn open(&self, ipv4_only: bool) -> Result<Stream, Error> {
         let tcp = self.tcp(ipv4_only).await?;
         let mut stream = TimeoutStream::new(tcp);
-        stream.set_read_timeout(Some(TIMEOUT));
-        stream.set_write_timeout(Some(TIMEOUT));
+        stream.set_read_timeout(self.timeout);
+        stream.set_write_timeout(self.timeout);
         let stream: Stream = Box::new(Box::pin(stream));
         if self.security == Security::Tls {
             self.upgrade(stream).await
@@ -175,9 +185,8 @@ impl Server {
         .map_err(|source| tls_error(source, &self.host))?;
         let tls = TlsConnector::from(connector);
         Ok(Box::new(
-            timeout(TIMEOUT, tls.connect(&self.host, stream))
-                .await
-                .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))?
+            self.deadline(tls.connect(&self.host, stream))
+                .await?
                 .map_err(|source| tls_error(source, &self.host))?,
         ))
     }

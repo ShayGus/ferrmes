@@ -34,14 +34,18 @@ pub(super) fn interaction(forward: &Value) -> Option<Incoming> {
         Some(2) => command(data),
         Some(3) => {
             let id = text(&data["custom_id"]);
-            if let Some(option) = prompt_option(&id) {
-                (format!("/{option}"), MessageKind::Command, true)
+            if let Some((prompt, option)) = prompt_option(&id) {
+                (
+                    format!("/{option}"),
+                    MessageKind::Command,
+                    Some((prompt.to_owned(), option.to_owned())),
+                )
             } else {
-                (id, MessageKind::Text, false)
+                (id, MessageKind::Text, None)
             }
         }
-        Some(5) => (modal(data), MessageKind::Text, false),
-        _ => (String::new(), MessageKind::Text, false),
+        Some(5) => (modal(data), MessageKind::Text, None),
+        _ => (String::new(), MessageKind::Text, None),
     };
     let src = source(&payload, forward);
     let mut event = MessageEvent::new(src, line, kind, RawMessage::None);
@@ -85,18 +89,18 @@ fn source(payload: &Value, forward: &Value) -> SessionSource {
     source
 }
 
-fn command(data: &Value) -> (String, MessageKind, bool) {
+fn command(data: &Value) -> (String, MessageKind, Option<(String, String)>) {
     let name = text(&data["name"]);
     let name = name.trim_end_matches('/');
     if name.is_empty() {
-        return (String::new(), MessageKind::Text, false);
+        return (String::new(), MessageKind::Text, None);
     }
     let mut parts = vec![format!("/{name}")];
     options(&data["options"], &mut parts);
     (
         strip(&parts.join(" ")).to_owned(),
         MessageKind::Command,
-        false,
+        None,
     )
 }
 
@@ -142,7 +146,7 @@ fn modal(data: &Value) -> String {
     strip(&lines.join("\n")).to_owned()
 }
 
-fn prompt_option(token: &str) -> Option<&str> {
+fn prompt_option(token: &str) -> Option<(&str, &str)> {
     let mut parts = token.split(':');
     let valid = |part: &str| {
         (1..=32).contains(&part.len())
@@ -150,9 +154,11 @@ fn prompt_option(token: &str) -> Option<&str> {
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
     };
-    if parts.next()? != "hp1" || !valid(parts.next()?) {
+    let prefix = parts.next()?;
+    let prompt = parts.next()?;
+    if prefix != "hp1" || !valid(prompt) {
         return None;
     }
     let option = parts.next()?;
-    (valid(option) && parts.next().is_none()).then_some(option)
+    (valid(option) && parts.next().is_none()).then_some((prompt, option))
 }

@@ -71,6 +71,7 @@ pub(super) struct Subscription {
 
 #[derive(Default)]
 pub(super) struct Store {
+    pending: indexmap::IndexSet<String>,
     tasks: IndexMap<String, Task>,
     buckets: HashMap<String, VecDeque<f64>>,
     turns: HashMap<String, (i64, f64)>,
@@ -144,6 +145,7 @@ impl Store {
             return None;
         }
         let (sender, receiver) = oneshot::channel();
+        self.pending.insert(id.to_owned());
         task.reply = Some(sender);
         if !task.outcome.state.terminal() {
             task.outcome.state = State::Working;
@@ -151,27 +153,35 @@ impl Store {
         Some(receiver)
     }
     pub(super) fn release(&mut self, id: &str) {
+        self.pending.shift_remove(id);
         if let Some(task) = self.tasks.get_mut(id) {
             task.reply = None;
             task.active = false;
         }
     }
     pub(super) fn reply(&mut self, id: &str, outcome: Outcome) {
+        self.pending.shift_remove(id);
         if let Some(task) = self.tasks.get_mut(id) {
             task.respond(outcome);
         }
     }
-    pub(super) fn oldest(&mut self, context: &str, reply: &str) {
-        for task in self.tasks.values_mut() {
-            if task.id.context == context
-                && task.reply.is_some()
+    pub(super) fn oldest(&mut self, context: &str, reply: &str) -> bool {
+        while let Some(index) = self.pending.iter().position(|id| {
+            self.tasks
+                .get(id)
+                .is_some_and(|task| task.id.context == context)
+        }) {
+            if let Some(id) = self.pending.shift_remove_index(index)
+                && let Some(task) = self.tasks.get_mut(&id)
                 && task.respond(Outcome::new(State::Completed, reply))
             {
-                return;
+                return true;
             }
         }
+        false
     }
     pub(super) fn shutdown(&mut self) {
+        self.pending.clear();
         for task in self.tasks.values_mut() {
             if task.reply.is_some() {
                 task.respond(Outcome::failed("[agent shutting down]"));
@@ -383,4 +393,33 @@ impl Store {
             }
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn hermes_waiters_follow_activation_order() {
+    let mut store = Store::default();
+    for name in ["A", "B", "C"] {
+        store.create(
+            &Identity {
+                task: name.into(),
+                context: "shared".into(),
+            },
+            Scope {
+                owner: String::new(),
+                slug: String::new(),
+                tenant: String::new(),
+            },
+            &Wire::default(),
+        );
+    }
+    let _released = store.activate("C", true).unwrap();
+    let mut b = store.activate("B", true).unwrap();
+    let mut a = store.activate("A", true).unwrap();
+    store.release("C");
+    assert!(store.oldest("shared", "first"));
+    assert_eq!(b.try_recv().unwrap().reply, "first");
+    assert!(store.oldest("shared", "second"));
+    assert_eq!(a.try_recv().unwrap().reply, "second");
+    assert!(!store.oldest("shared", "late"));
 }

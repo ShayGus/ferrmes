@@ -21,7 +21,7 @@ use uuid::Uuid;
 use yawc::{Frame, OpCode};
 
 struct Pending {
-    media: bool,
+    ambiguous_on_loss: bool,
     deadline: Instant,
     reply: oneshot::Sender<Value>,
 }
@@ -139,7 +139,7 @@ impl Line {
     pub fn lost(&mut self) {
         for (_, pending) in self.pending.drain() {
             let mut result = json!({"success":false,"error":"relay transport connection lost"});
-            if pending.media {
+            if pending.ambiguous_on_loss {
                 result["ambiguous"] = Value::Bool(true);
             }
             let _delivered = pending.reply.send(result);
@@ -203,7 +203,10 @@ impl Line {
                 self.pending.insert(
                     id,
                     Pending {
-                        media: action["op"] == "send_media",
+                        ambiguous_on_loss: matches!(
+                            action["op"].as_str(),
+                            Some("send_media" | "draft")
+                        ),
                         deadline: Instant::now() + REQUEST_TIMEOUT,
                         reply,
                     },
@@ -316,10 +319,29 @@ impl Line {
                 .interrupt_relay(&text(&frame["session_key"]), &text(&frame["chat_id"])),
             Some("passthrough_forward") => {
                 if let Some(event) = discord::interaction(&frame["forward"]) {
-                    driver.context.interaction(event);
+                    driver.context.interaction(event).await;
                 }
             }
             _ => {}
+        }
+        let replies = std::mem::take(&mut driver.context.routing().prompts.acks);
+        for (chat, content, thread) in replies {
+            let route = driver.context.route(&chat);
+            let mut metadata = json!({});
+            if let Some(thread) = thread {
+                metadata["thread_id"] = json!(thread);
+            }
+            route.scope(&chat, &mut metadata, None);
+            let mut frame = json!({"type":"outbound","requestId":Uuid::new_v4().simple().to_string(),"action":{"op":"send","chat_id":chat,"content":content,"reply_to":null,"metadata":metadata}});
+            if let Some(platform) = route.platform {
+                if let Some(bot) = driver.context.bot(&platform).filter(|id| !id.is_empty()) {
+                    frame["botId"] = json!(bot);
+                }
+                frame["platform"] = json!(platform);
+            }
+            if Self::write(driver, socket, &frame).await.is_err() {
+                return Some(End::default());
+            }
         }
         None
     }

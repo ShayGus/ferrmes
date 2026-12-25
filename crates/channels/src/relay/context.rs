@@ -38,6 +38,9 @@ pub(super) struct Routing {
     seen: IndexSet<String>,
     admitted: IndexSet<String>,
     labels: IndexMap<(String, String), Labels>,
+    pub drafts: IndexMap<String, i64>,
+    pub sealed: IndexMap<String, i64>,
+    pub prompts: super::prompts::Prompts,
     pub threads: IndexMap<String, (String, String)>,
 }
 
@@ -155,7 +158,9 @@ impl Context {
 
     fn capture(&self, event: &mut MessageEvent) {
         self.routing().capture(event, false);
-        if self.settings.config["multiplex_profiles"] == false
+        if (self.settings.session_authority
+            || self.settings.config.get("multiplex_profiles").is_some())
+            && !flag(&self.settings.config["multiplex_profiles"], false)
             && let Some(source) = &mut event.source.relay
         {
             source.profile = None;
@@ -180,6 +185,42 @@ impl Context {
         }
     }
 
+    async fn labels(&self, src: &SessionSource, save: bool) -> Option<Labels> {
+        if src.platform != Platform::Discord || src.chat_id.is_empty() {
+            return None;
+        }
+        let key = label_key(src);
+        let current = self.routing().labels.get(&key).cloned();
+        if !save && current.is_some() {
+            return current;
+        }
+        let path = self.settings.home.join("state.db");
+        if !self.settings.session_authority {
+            return None;
+        }
+        let db_key = format!("gateway_chat_labels:discord:{}:{}", key.0, key.1);
+        let result =
+            tokio::task::spawn_blocking(move || -> Result<_, ferrmes_storage::StoreError> {
+                let mut store =
+                    ferrmes_storage::Store::open(&path, ferrmes_storage::StoreOptions::default())?;
+                if save {
+                    store.record_chat_labels(&db_key, &crate::wire_json::ascii(&json!(current)))?;
+                    Ok(None)
+                } else {
+                    store.chat_labels(&db_key)
+                }
+            })
+            .await;
+        match result {
+            Ok(Ok(Some(raw))) => serde_json::from_str(&raw).ok(),
+            Ok(Ok(None)) => None,
+            _ => {
+                tracing::debug!(target:super::LOG,"relay: Discord chat labels unavailable");
+                None
+            }
+        }
+    }
+
     pub async fn inbound(&self, Incoming { mut event, prompt }: Incoming) -> bool {
         // Only commands use this FIFO when the runner owns session admission.
         let dedupe = !self.settings.session_authority || caption_is_command(&event.text);
@@ -189,7 +230,10 @@ impl Context {
         self.capture(&mut event);
         self.routing().remember_author(&event.source);
         self.slack_thread(&mut event);
-        if !prompt {
+        drop(self.labels(&event.source, true).await);
+        if let Some(answer) = prompt.filter(|(id, option)| !id.is_empty() && !option.is_empty()) {
+            self.answer(&event, answer);
+        } else {
             media::localize(&self.settings, self.media(), &mut event).await;
             if self.gateway.admit_message(event) == Admission::Retry {
                 return false;
@@ -199,9 +243,10 @@ impl Context {
         true
     }
 
-    pub fn interaction(&self, Incoming { mut event, prompt }: Incoming) {
+    pub async fn interaction(&self, Incoming { mut event, prompt }: Incoming) {
         self.capture(&mut event);
-        if prompt {
+        if let Some(answer) = prompt.filter(|(id, option)| !id.is_empty() && !option.is_empty()) {
+            self.answer(&event, answer);
             return;
         }
         let sender = event.source.user_id.as_deref().unwrap_or_default();
@@ -216,9 +261,9 @@ impl Context {
             return;
         }
         event.message_id = event.source.message_id.clone().unwrap_or_default();
-        if let Some((name, topic)) = self.routing().labels.get(&label_key(&event.source)) {
-            event.source.chat_name.clone_from(name);
-            event.source.chat_topic.clone_from(topic);
+        if let Some((name, topic)) = self.labels(&event.source, false).await {
+            event.source.chat_name = name;
+            event.source.chat_topic = topic;
         }
         self.gateway.handle_message(event);
     }

@@ -326,6 +326,9 @@ impl Outbound {
                 sleep(wait).await;
                 continue;
             }
+            if method == "sendMediaGroup" {
+                return Err(flood::refused(wait, false));
+            }
             let upload = Deferred {
                 to: to.clone(),
                 method,
@@ -673,7 +676,14 @@ impl Core {
         }
     }
 
-    async fn album(&self, api: &Arc<Api>, to: &Recipient, images: &[&Image]) -> SendResult {
+    async fn album<'a>(
+        &self,
+        api: &Arc<Api>,
+        to: &Recipient,
+        images: &[&'a Image],
+        batch: &mut Batch,
+    ) -> Vec<&'a Image> {
+        let mut prepared = Vec::new();
         let mut media = Vec::new();
         let mut form = Form::chat(&to.chat_id);
         for image in images {
@@ -683,11 +693,28 @@ impl Core {
             }
             let source = if let Some(path) = image.url.strip_prefix("file://") {
                 let path = percent_decode_str(path).decode_utf8_lossy();
-                let Ok(bytes) = fs::read(path.as_ref()).await else {
-                    continue;
+                let (bytes, compressed) = match super::raster::read(&path).await {
+                    Ok(data) => data,
+                    Err(err) => {
+                        let reason = if err.kind() == std::io::ErrorKind::NotFound {
+                            "file not found".into()
+                        } else {
+                            err.to_string()
+                        };
+                        batch.failed.push((path.into_owned(), reason));
+                        continue;
+                    }
                 };
                 let name = uuid::Uuid::new_v4().simple().to_string();
-                form.files.push(upload(&name, filename(&path), bytes));
+                form.files.push(upload(
+                    &name,
+                    if compressed {
+                        format!("tg_compress_{:08x}.jpg", rand::random::<u32>())
+                    } else {
+                        filename(&path)
+                    },
+                    bytes,
+                ));
                 format!("attach://{name}")
             } else {
                 image.url.clone()
@@ -695,18 +722,28 @@ impl Core {
             item["media"] = json!(source);
             item["type"] = json!("photo");
             media.push(item);
+            prepared.push(*image);
         }
-        if media.len() < 2 {
-            return Err(SendError::new("Not enough images for a media group"));
+        if media.is_empty() {
+            return prepared;
         }
         form.set_json("media", &Value::Array(media));
         self.output.options.silence(&mut form, to);
-        let route = Route::media(to, &self.output.options)?;
+        let Ok(route) = Route::media(to, &self.output.options) else {
+            return prepared;
+        };
         route.address(&mut form);
         route.reply(&mut form);
-        self.output
+        let result = self
+            .output
             .transmit(api, to, "sendMediaGroup", form, None, None)
-            .await
+            .await;
+        if result.is_ok() || uncertain(&result) {
+            batch.delivered = true;
+            batch.ambiguous |= uncertain(&result);
+            prepared.clear();
+        }
+        prepared
     }
 
     pub async fn images(
@@ -715,60 +752,146 @@ impl Core {
         to: &Recipient,
         images: &[Image],
         pause: Duration,
+        per_photo_fallback: bool,
     ) -> SendResult {
         if images.is_empty() {
             return Err(SendError::new("no images to send"));
         }
         let (gifs, photos): (Vec<_>, Vec<_>) = images.iter().partition(|img| {
-            img.url
-                .split('?')
-                .next()
-                .is_some_and(|path| path.to_ascii_lowercase().ends_with(".gif"))
+            !img.url.starts_with("file://")
+                && img
+                    .url
+                    .split('?')
+                    .next()
+                    .is_some_and(|path| path.to_ascii_lowercase().ends_with(".gif"))
         });
-        let mut delivered = false;
-        let mut linked = false;
-        let mut track = |result: SendResult| match result {
-            Ok(sent) => {
-                delivered |= !sent.link_fallback;
-                linked |= sent.link_fallback;
-            }
-            Err(err) => {
-                delivered |= err.is_final;
-                linked |= err.link_fallback;
-            }
-        };
+        let mut batch = Batch::default();
         for gif in gifs {
             if !pause.is_zero() {
                 sleep(pause).await;
             }
-            track(self.one(api, to, gif, true).await);
+            batch.track(gif, self.one(api, to, gif, true).await, true);
         }
-        for chunk in photos.chunks(10) {
-            if !pause.is_zero() {
+        for (i, chunk) in photos.chunks(10).enumerate() {
+            if i > 0 && !pause.is_zero() {
                 sleep(pause).await;
             }
-            if chunk.len() > 1 {
-                let result = self.album(api, to, chunk).await;
-                if result.is_ok()
-                    || result
-                        .as_ref()
-                        .is_err_and(|e| e.is_final || e.retry_after.is_some())
-                {
-                    track(result);
-                    continue;
-                }
+            let refused = self.album(api, to, chunk, &mut batch).await;
+            if !per_photo_fallback && !refused.is_empty() {
+                batch.refused = refused
+                    .into_iter()
+                    .chain(photos.iter().skip((i + 1) * 10).copied())
+                    .map(|image| (image.url.clone(), image.caption.clone()))
+                    .collect();
+                break;
             }
-            for image in chunk {
-                track(self.one(api, to, image, false).await);
+            for (j, image) in refused.into_iter().enumerate() {
+                if j > 0 && !pause.is_zero() {
+                    sleep(pause).await;
+                }
+                batch.track(image, self.one(api, to, image, false).await, false);
             }
         }
-        if delivered {
-            Ok(Sent::default())
-        } else {
-            Err(SendError {
-                link_fallback: linked,
-                ..SendError::new("all images failed to send")
-            })
+        batch.finish()
+    }
+}
+
+fn uncertain(result: &SendResult) -> bool {
+    match result {
+        Ok(sent) => sent.raw_response.as_deref(),
+        Err(err) => err.raw_response.as_deref(),
+    }
+    .is_some_and(|raw| raw["delivery_uncertain"] == true || raw["ambiguous"] == true)
+}
+
+#[derive(Default)]
+struct Batch {
+    delivered: bool,
+    ambiguous: bool,
+    failed: Vec<(String, String)>,
+    deferred: Vec<String>,
+    linked: Vec<String>,
+    refused: Vec<(String, String)>,
+}
+impl Batch {
+    fn track(&mut self, image: &Image, result: SendResult, animation: bool) {
+        let lost = uncertain(&result);
+        self.ambiguous |= lost;
+        self.delivered |= lost;
+        match result {
+            Ok(sent) if sent.link_fallback => self.linked.push(image.url.clone()),
+            Ok(_) => self.delivered = true,
+            Err(err) if !lost && !animation => {
+                if err
+                    .raw_response
+                    .as_deref()
+                    .is_some_and(|raw| raw["deferred_upload"] == true)
+                {
+                    self.deferred.push(image.url.clone());
+                }
+                let path = image.url.strip_prefix("file://").map_or_else(
+                    || image.url.clone(),
+                    |p| percent_decode_str(p).decode_utf8_lossy().into_owned(),
+                );
+                self.failed.push((
+                    path,
+                    if err.text.is_empty() {
+                        "send failed".into()
+                    } else {
+                        err.text
+                    },
+                ));
+            }
+            Err(_) => (),
         }
     }
+    fn finish(self) -> SendResult {
+        let raw_response=(self.ambiguous||!self.failed.is_empty()||!self.linked.is_empty()||!self.refused.is_empty()).then(||Box::new(json!({"failed":self.failed,"linked":self.linked,"deferred":self.deferred,"refused":self.refused,"ambiguous":self.ambiguous})));
+        if self.delivered {
+            return Ok(Sent {
+                raw_response,
+                ..Sent::default()
+            });
+        }
+        if !self.refused.is_empty() {
+            return Err(SendError {
+                raw_response,
+                ..SendError::new("")
+            });
+        }
+        let mut message = "all images failed to send".to_owned();
+        if let Some((_, reason)) = self.failed.first() {
+            message.push_str(": ");
+            message.push_str(reason);
+        }
+        Err(SendError {
+            raw_response,
+            ..SendError::new(message)
+        })
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn hermes_album_keeps_missing_and_uncertain_receipts() {
+    let mut batch = Batch::default();
+    let image = Image {
+        url: "file:///absent.jpg".into(),
+        caption: String::new(),
+    };
+    batch.track(&image, Err(SendError::new("file not found")), false);
+    batch.track(
+        &Image {
+            url: "file:///sent.jpg".into(),
+            caption: String::new(),
+        },
+        Err(SendError {
+            raw_response: Some(Box::new(json!({"delivery_uncertain":true}))),
+            ..SendError::new("timeout")
+        }),
+        false,
+    );
+    let raw = batch.finish().unwrap().raw_response.unwrap();
+    assert_eq!(raw["failed"], json!([["/absent.jpg", "file not found"]]));
+    assert_eq!(raw["ambiguous"], true);
 }

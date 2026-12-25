@@ -196,8 +196,10 @@ impl Channel for A2aChannel {
         self.core.store().shutdown();
     }
     async fn send(&self, to: &Recipient, text: &str) -> SendResult {
-        if to.notify == Some(true) {
-            self.core.store().oldest(&to.chat_id, text);
+        if to.notify != Some(true) {
+            tracing::debug!(target:LOG,"A2A: ignoring non-final send for context {}",to.chat_id);
+        } else if !self.core.store().oldest(&to.chat_id, text) {
+            tracing::debug!(target:LOG,"A2A: send() for context {} had no pending waiter",to.chat_id);
         }
         Ok(Sent::new(format!(
             "{:.0}",

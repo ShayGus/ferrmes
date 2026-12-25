@@ -1,0 +1,267 @@
+use super::{
+    RelayChannel,
+    context::Context,
+    event::first,
+    outbound::{declined, recipient_metadata, send_result},
+};
+use crate::{
+    MessageEvent, ProcessingOutcome, Recipient, SendError, SendResult, Sent, python::truth,
+};
+use indexmap::IndexMap;
+use serde_json::{Value, json};
+
+fn turn(md: &Value) -> Option<String> {
+    first(&[&md["message_id"], &md["reply_to_message_id"]])
+}
+fn anchor(md: &Value) -> Option<String> {
+    first(&[&md["thread_ts"], &md["thread_id"]])
+}
+fn key(chat: &str, md: &Value) -> String {
+    turn(md).map_or_else(
+        || format!("{chat}:{}", anchor(md).unwrap_or_default()),
+        |id| format!("{chat}:turn:{id}"),
+    )
+}
+fn remember(map: &mut IndexMap<String, i64>, key: String, id: i64) {
+    map.insert(key, id);
+    if map.len() > 2048 {
+        map.shift_remove_index(0);
+    }
+}
+struct Seal<'a> {
+    context: &'a Context,
+    key: String,
+    id: i64,
+    finished: bool,
+}
+impl Drop for Seal<'_> {
+    fn drop(&mut self) {
+        if !self.finished {
+            let mut state = self.context.routing();
+            if state.sealed.get(&self.key) == Some(&self.id) {
+                state.sealed.shift_remove(&self.key);
+                state.drafts.entry(self.key.clone()).or_insert(self.id);
+            }
+        }
+    }
+}
+impl RelayChannel {
+    pub(super) async fn react(&self, event: &MessageEvent, outcome: Option<ProcessingOutcome>) {
+        let chat = &event.source.chat_id;
+        let id = if event.message_id.is_empty() {
+            event.source.message_id.as_deref().unwrap_or_default()
+        } else {
+            &event.message_id
+        };
+        if id.is_empty() || chat.is_empty() {
+            return;
+        }
+        let route = self.context.route(chat);
+        let platform = if event.source.platform == crate::Platform::Relay {
+            route.platform.clone()
+        } else {
+            Some(event.source.platform.as_str().to_owned())
+        };
+        let desc = platform
+            .as_deref()
+            .and_then(|p| self.descriptor_for_platform(p))
+            .unwrap_or_else(|| self.descriptor());
+        if !desc.supports_op("react") {
+            return;
+        }
+        let telegram = platform.as_deref().unwrap_or(&desc.platform) == "telegram";
+        let mut metadata = json!({});
+        route.scope(chat, &mut metadata, None);
+        let mut action = json!({"op":"react","chat_id":chat,"message_id":id,"emoji":"👀","remove":outcome.is_some(),"metadata":metadata});
+        self.request(action.clone(), platform.clone()).await;
+        action["emoji"] = json!(match outcome {
+            Some(ProcessingOutcome::Success) =>
+                if telegram {
+                    "👍"
+                } else {
+                    "✅"
+                },
+            Some(ProcessingOutcome::Failure) =>
+                if telegram {
+                    "👎"
+                } else {
+                    "❌"
+                },
+            _ => return,
+        });
+        action["remove"] = json!(false);
+        self.request(action, platform).await;
+    }
+    #[must_use]
+    pub fn supports_draft_streaming(&self, chat: &str) -> bool {
+        let desc = self.descriptor_for_chat(chat);
+        desc.supports_draft_streaming && desc.supports_op("draft")
+    }
+    #[must_use]
+    pub fn supports_native_task_cards(&self) -> bool {
+        self.descriptor().supports_op("task_card")
+    }
+    #[must_use]
+    pub fn native_task_card_destination_supported(&self, to: &Recipient, metadata: &Value) -> bool {
+        if self.descriptor_for_chat(&to.chat_id).platform != "slack" {
+            return true;
+        }
+        let md = recipient_metadata(to, metadata.clone());
+        if !md["thread_id"].is_null() {
+            return md["thread_id"].is_string();
+        }
+        md.get("thread_ts").map_or_else(
+            || to.reply_to.as_ref().is_some_and(|s| !s.is_empty()),
+            Value::is_string,
+        )
+    }
+    pub async fn send_draft(
+        &self,
+        chat: &str,
+        id: i64,
+        content: &str,
+        mut metadata: Value,
+    ) -> SendResult {
+        let desc = self.descriptor_for_chat(chat);
+        if !desc.supports_draft_streaming || !desc.supports_op("draft") {
+            return Err(SendError::new(
+                "connector does not advertise the 'draft' relay op",
+            ));
+        }
+        if !metadata.is_object() {
+            metadata = json!({});
+        }
+        let key = key(chat, &metadata);
+        {
+            let mut state = self.context.routing();
+            if state.sealed.get(&key) == Some(&id) {
+                return Ok(Sent::default());
+            }
+            if desc.platform == "slack" {
+                remember(&mut state.drafts, key.clone(), id);
+            }
+        }
+        let route = self.context.route(chat);
+        self.text_metadata(&route, chat, &mut metadata);
+        let action = json!({"op":"draft","chat_id":chat,"draft_id":id,"content":content,"final":false,"metadata":metadata});
+        let mut answer = self.request(action, route.platform).await;
+        if truth(&answer["success"]) {
+            return Ok(Sent::default());
+        }
+        let ambiguous = truth(&answer["ambiguous"]);
+        if !ambiguous {
+            let mut state = self.context.routing();
+            if state.drafts.get(&key) == Some(&id) {
+                state.drafts.shift_remove(&key);
+            }
+        }
+        if !truth(&answer["error"]) {
+            answer["error"] = json!(if ambiguous {
+                "draft ack lost"
+            } else {
+                "draft failed"
+            });
+        }
+        send_result(answer, None, true)
+    }
+    pub(super) async fn absorb(
+        &self,
+        chat: &str,
+        content: &str,
+        md: &mut Value,
+        target: Option<&str>,
+    ) -> Option<SendResult> {
+        if md
+            .as_object_mut()?
+            .remove("_interim_send")
+            .is_some_and(|v| truth(&v))
+        {
+            return None;
+        }
+        let route = self.context.route(chat);
+        if target.is_some_and(|p| p != self.descriptor_for_chat(chat).platform) {
+            return None;
+        }
+        let mut key = key(chat, md);
+        let mut seal = {
+            let mut state = self.context.routing();
+            if !state.drafts.contains_key(&key) && turn(md).is_none() {
+                let prefix = format!("{chat}:");
+                let mut keys = state.drafts.keys().filter(|k| k.starts_with(&prefix));
+                key = keys.next()?.clone();
+                if keys.next().is_some() {
+                    return None;
+                }
+            }
+            let id = state.drafts.shift_remove(&key)?;
+            remember(&mut state.sealed, key.clone(), id);
+            Seal {
+                context: &self.context,
+                key,
+                id,
+                finished: false,
+            }
+        };
+        let mut metadata = md.clone();
+        self.text_metadata(&route, chat, &mut metadata);
+        let action = json!({"op":"draft","chat_id":chat,"draft_id":seal.id,"content":content,"final":true,"metadata":metadata});
+        let mut result = self.request(action.clone(), route.platform.clone()).await;
+        if truth(&result["ambiguous"]) {
+            result = self.request(action, route.platform).await;
+        }
+        seal.finished = true;
+        (truth(&result["success"]) || declined(&result)).then(|| {
+            let raw = declined(&result);
+            send_result(result, None, raw)
+        })
+    }
+    pub async fn send_native_task_card_progress(
+        &self,
+        to: &Recipient,
+        tasks: &[Value],
+        metadata: Value,
+    ) -> SendResult {
+        self.card(to, Some(tasks), metadata).await
+    }
+    pub async fn stop_native_task_card_progress(
+        &self,
+        to: &Recipient,
+        metadata: Value,
+    ) -> SendResult {
+        self.card(to, None, metadata).await
+    }
+    async fn card(&self, to: &Recipient, tasks: Option<&[Value]>, metadata: Value) -> SendResult {
+        if !self.supports_native_task_cards() {
+            return Err(SendError::new("connector does not advertise task_card"));
+        }
+        let mut md = recipient_metadata(to, metadata);
+        let reply = to.reply_to.clone().filter(|s| !s.is_empty());
+        if tasks.is_some()
+            && md.get("thread_ts").is_none()
+            && let Some(id) = &reply
+        {
+            md["thread_ts"] = json!(id);
+        }
+        let id = reply
+            .or_else(|| turn(&md))
+            .or_else(|| anchor(&md))
+            .unwrap_or_else(|| "root".into());
+        let route = self.context.route(&to.chat_id);
+        route.scope(&to.chat_id, &mut md, None);
+        let mut action = json!({"op":"task_card_stop","chat_id":to.chat_id,"card_id":format!("turn:{id}"),"metadata":md});
+        if let Some(tasks) = tasks {
+            action["op"] = json!("task_card");
+            action["chunks"] = json!(tasks);
+        }
+        let mut result = self.request(action, route.platform).await;
+        if tasks.is_some() {
+            if truth(&result["success"]) {
+                return Ok(Sent::default());
+            }
+            if !truth(&result["error"]) {
+                result["error"] = json!("task_card failed");
+            }
+        }
+        send_result(result, None, true)
+    }
+}

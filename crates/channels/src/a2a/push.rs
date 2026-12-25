@@ -25,6 +25,7 @@ impl Core {
         let failure = match self.deliver(id, outcome, &url).await {
             Ok(200..300) => {
                 self.metrics().push_sent += 1;
+                tracing::debug!(target:LOG,"A2A: push notification sent for task {task}");
                 return;
             }
             Ok(status) => format!("got HTTP {status}"),

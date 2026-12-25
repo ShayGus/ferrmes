@@ -114,6 +114,9 @@ fn parsed_time(input: &str) -> Option<String> {
         return Some(timestamp(&time));
     }
     let local = raw.replace(' ', "T");
+    if let Ok(time) = DateTime::parse_from_str(&local, "%Y-%m-%dT%H:%M%#z") {
+        return Some(timestamp(&time));
+    }
     let naive = NaiveDateTime::parse_from_str(&local, "%Y-%m-%dT%H:%M:%S%.f")
         .ok()
         .or_else(|| NaiveDateTime::parse_from_str(&local, "%Y-%m-%dT%H:%M").ok())
@@ -204,4 +207,15 @@ pub(super) fn detailed(
         "active_agents":active, "gateway_busy":drainable && active > 0, "gateway_drainable":drainable,
         "exit_reason":runtime["exit_reason"], "updated_at":updated_at(&runtime["updated_at"], now), "pid":pid
     })
+}
+
+#[cfg(test)]
+#[test]
+fn hermes_minute_offsets_keep_the_zone() {
+    for (input, expected) in [
+        ("2026-02-03T10:00Z", "2026-02-03T10:00:00+00:00"),
+        ("2026-02-03 10:00-05:30", "2026-02-03T10:00:00-05:30"),
+    ] {
+        assert_eq!(parsed_time(input).as_deref(), Some(expected));
+    }
 }

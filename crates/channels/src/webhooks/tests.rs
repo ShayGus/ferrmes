@@ -181,3 +181,20 @@ fn named_json_replacements() {
         );
     }
 }
+
+#[test]
+fn hermes_json_encodings_and_python_numeric_equality() {
+    let mut utf16 = vec![0xff, 0xfe];
+    utf16.extend(r#"{"id":7}"#.encode_utf16().flat_map(u16::to_le_bytes));
+    assert_eq!(super::http::parse_body(&utf16), Some(json!({"id":7})));
+    assert_eq!(
+        super::http::parse_body(&[0, 0, 0xfe, 0xff, 0, 0, 0, 91, 0, 0, 0, 93]),
+        Some(json!([]))
+    );
+    let float = json!(9223372036854775808.0);
+    assert!(super::value::equal(&json!(9223372036854775808_u64), &float));
+    assert!(!super::value::equal(
+        &float,
+        &json!(9223372036854775809_u64)
+    ));
+}

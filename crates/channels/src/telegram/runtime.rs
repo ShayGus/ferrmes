@@ -31,6 +31,7 @@ use super::{
 };
 use crate::{ConnectError, Connected, Platform, listener::Listener, platform_lock::Lease};
 
+const LOG: &str = "plugins.platforms.telegram.adapter";
 const INITIAL: Duration = Duration::from_secs(60);
 const STALE: Duration = Duration::from_secs(150);
 pub(super) const IDENTITY_TTL: Duration = Duration::from_secs(300);
@@ -119,28 +120,51 @@ async fn initialize(core: &Core) -> Result<(Arc<Api>, Bot), Error> {
     let settings = &core.settings;
     let proxies = core.gateway.settings().proxies;
     let budget = settings.network.init_timeout;
-    for attempt in 0.. {
-        let api = Api::new(settings, proxies.as_ref()).await?;
-        let answer = timeout(budget, api.identify())
-            .await
-            .unwrap_or_else(|_| Err(Error::new(Kind::Uncertain, "Timed out")));
-        match answer {
-            Ok(bot) => return Ok((Arc::new(api), bot)),
-            Err(error) => {
-                api.close().await;
-                let Some(wait) = startup_delay(attempt).filter(|_| {
-                    matches!(
-                        error.kind,
-                        Kind::Unsent | Kind::Uncertain | Kind::Server | Kind::BadRequest
-                    )
-                }) else {
-                    return Err(error);
-                };
-                sleep(wait).await;
+    let seconds = budget.as_secs_f64();
+    let total = budget
+        .saturating_mul(8)
+        .saturating_add(Duration::from_secs(120));
+    let timed_out =
+        format!("Telegram initialization timed out after 8 attempts ({seconds:.0}s each)");
+    let watchdog = async {
+        for attempt in 0.. {
+            let n = attempt + 1;
+            let api = Api::new(settings, proxies.as_ref()).await?;
+            warn!(target:LOG,"[Telegram] Connecting to Telegram (attempt {n}/8)…");
+            let answer = match timeout(budget, api.identify()).await {
+                Ok(answer) => answer,
+                Err(_) => {
+                    api.close().await;
+                    let Some(wait) = startup_delay(attempt) else {
+                        return Err(Error::local(format!(
+                            "{timed_out}. Check network connectivity to api.telegram.org or set HERMES_TELEGRAM_HTTP_CONNECT_TIMEOUT to a lower value."
+                        )));
+                    };
+                    warn!(target:LOG,"[Telegram] Connect attempt {n}/8 timed out after {seconds:.0}s — retrying in {}s",wait.as_secs());
+                    sleep(wait).await;
+                    continue;
+                }
+            };
+            match answer {
+                Ok(bot) => return Ok((Arc::new(api), bot)),
+                Err(error) => {
+                    api.close().await;
+                    let Some(wait) = startup_delay(attempt).filter(|_| {
+                        matches!(
+                            error.kind,
+                            Kind::Unsent | Kind::Uncertain | Kind::Server | Kind::BadRequest
+                        )
+                    }) else {
+                        return Err(error);
+                    };
+                    warn!(target:LOG,"[Telegram] Connect attempt {n}/8 failed: {} — retrying in {}s",super::api::sanitized(&error.text,&settings.token),wait.as_secs());
+                    sleep(wait).await;
+                }
             }
         }
-    }
-    Err(Error::local("Telegram initialization failed"))
+        Err(Error::local("Telegram initialization failed"))
+    };
+    timeout(total,watchdog).await.unwrap_or_else(|_|Err(Error::local(format!("{timed_out} — total connect watchdog deadline ({:.0}s) exceeded. Check network connectivity to api.telegram.org or set HERMES_TELEGRAM_HTTP_CONNECT_TIMEOUT / HERMES_TELEGRAM_INIT_TIMEOUT to a lower value.",total.as_secs_f64()))))
 }
 
 async fn clear(api: &Api, drop_pending: bool) -> Result<(), Error> {
@@ -443,6 +467,7 @@ impl TelegramChannel {
         let core = &self.core;
         let settings = &core.settings;
         if settings.token.is_empty() {
+            tracing::error!(target:LOG,"[Telegram] No bot token configured");
             self.live.send_replace(Link::Permanent);
             return Err(fatal(
                 "missing_credentials",
@@ -454,13 +479,22 @@ impl TelegramChannel {
             .lock
             .acquire(Platform::Telegram, core.cache.home(), &settings.token)
             .await?;
+        if let Some(base) = &settings.network.base {
+            tracing::info!(target:LOG,"[Telegram] Using custom Telegram base_url: {}",super::api::sanitized(&base.api,&settings.token));
+        }
+        if settings.network.local_mode {
+            tracing::info!(target:LOG,"[Telegram] Using Telegram local_mode (read files from disk)");
+        }
         match Running::start(Arc::clone(core), self.live.clone(), reconnect, lease).await {
             Ok(running) => {
                 let listener_url = running.listener.as_ref().map(|l| l.base_url().to_owned());
+                warn!(target:LOG,"[Telegram] Connected to Telegram ({} mode)",if listener_url.is_some(){"webhook"}else{"polling"});
                 *active = Some(running);
                 Ok(Connected { listener_url })
             }
             Err(error) => {
+                let reason = super::api::sanitized(&error.to_string(), &settings.token);
+                tracing::error!(target:LOG,"[Telegram] Failed to connect to Telegram: {}",reason.trim_start_matches("Telegram startup failed: "));
                 let permanent = matches!(
                     error,
                     ConnectError::Fatal {
@@ -483,6 +517,7 @@ impl TelegramChannel {
         self.live.send_replace(Link::Offline);
         if let Some(running) = active.take() {
             running.stop().await;
+            tracing::info!(target:LOG,"[Telegram] Disconnected from Telegram");
         }
     }
 }

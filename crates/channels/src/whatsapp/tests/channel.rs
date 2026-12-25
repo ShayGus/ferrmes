@@ -31,13 +31,20 @@ async fn connected_adapter_formats_chunks_and_quotes_once() {
     );
     assert_eq!(
         channel.send(&to, "**hi**").await.unwrap(),
-        Sent::new("OUT1")
+        Sent {
+            raw_response: Some(Box::new(serde_json::json!({"message_ids":["OUT1"]}))),
+            ..Sent::new("OUT1")
+        }
     );
     let mut to = to;
     to.reply_to = Some("OUT1".into());
     let sent = channel.send(&to, &"a".repeat(7000)).await.unwrap();
     assert_eq!(sent.message_id.as_deref(), Some("OUT3"));
     assert_eq!(sent.continuation_message_ids, ["OUT2"]);
+    assert_eq!(
+        sent.raw_response.unwrap()["message_ids"],
+        serde_json::json!(["OUT2", "OUT3"])
+    );
     let edited = channel
         .edit_message(&to.chat_id, "OUT1", "**edited**", true)
         .await

@@ -140,6 +140,9 @@ impl StateData {
         self.media.get(&(chat.to_owned(), id.to_owned()))
     }
 
+    pub(super) fn queued(&self) -> usize {
+        self.messages.len()
+    }
     pub(super) fn drain(&mut self) -> Vec<Value> {
         let mut result: Vec<_> = self
             .messages

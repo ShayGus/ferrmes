@@ -72,10 +72,13 @@ pub(super) async fn read(
     if let (Some(check), Some(size)) = (limit, length) {
         check.check(size)?;
     }
+    let encodings = encodings(&meta.headers);
     while let Some(frame) = incoming.frame().await {
         let frame = frame.map_err(|error| HttpError::truncated(&error, body.len(), length))?;
         if let Ok(bytes) = frame.into_data() {
-            if let Some(check) = limit {
+            if encodings.is_empty()
+                && let Some(check) = limit
+            {
                 check.check(body.len() as u64 + bytes.len() as u64)?;
             }
             body.extend_from_slice(&bytes);
@@ -83,7 +86,7 @@ pub(super) async fn read(
     }
     #[cfg(test)]
     let encoded_body = body.clone();
-    let body = decode(&meta.headers, body, limit).await?;
+    let body = decode(&encodings, body, limit).await?;
     Ok(Response {
         status: meta.status.as_u16(),
         headers: meta.headers,
@@ -95,26 +98,39 @@ pub(super) async fn read(
 
 async fn decoded(reader: impl AsyncRead, limit: Option<SizeLimit>) -> io::Result<Vec<u8>> {
     let mut output = Vec::new();
-    let max = limit.map_or(u64::MAX, |cap| cap.bytes.saturating_add(1));
-    let stream = reader.take(max);
-    tokio::pin!(stream);
-    stream.read_to_end(&mut output).await?;
+    tokio::pin!(reader);
+    let mut buf = vec![0; 65536];
+    loop {
+        let count = reader.read(&mut buf).await?;
+        if count == 0 {
+            break;
+        }
+        output.extend_from_slice(&buf[..count]);
+        if limit.is_some_and(|cap| output.len() as u64 > cap.bytes) {
+            break;
+        }
+    }
     Ok(output)
 }
 
-async fn decode(
-    headers: &HeaderMap,
-    mut body: Vec<u8>,
-    limit: Option<SizeLimit>,
-) -> Result<Vec<u8>, HttpError> {
-    let kinds: Vec<_> = headers
+fn encodings(headers: &HeaderMap) -> Vec<String> {
+    headers
         .get_all(CONTENT_ENCODING)
         .iter()
         .filter_map(|value| value.to_str().ok())
         .flat_map(|value| value.split(','))
         .map(|value| value.trim().to_ascii_lowercase())
-        .collect();
-    for kind in kinds.iter().rev() {
+        .filter(|s| matches!(s.as_str(), "gzip" | "deflate" | "br"))
+        .collect()
+}
+
+async fn decode(
+    kinds: &[String],
+    mut body: Vec<u8>,
+    limit: Option<SizeLimit>,
+) -> Result<Vec<u8>, HttpError> {
+    for (index, kind) in kinds.iter().enumerate().rev() {
+        let limit = if index == 0 { limit } else { None };
         if body.is_empty() {
             break;
         }
@@ -141,4 +157,29 @@ async fn decode(
         }
     }
     Ok(body)
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn hermes_media_size_uses_the_decoded_chunk() {
+    use tokio::io::AsyncWriteExt as _;
+    let mut gzip = async_compression::tokio::write::GzipEncoder::new(Vec::new());
+    gzip.write_all(b"abcdef").await.unwrap();
+    gzip.shutdown().await.unwrap();
+    let bytes = gzip.into_inner();
+    let kinds = ["gzip".to_owned()];
+    let limit = |bytes| {
+        Some(SizeLimit {
+            media: "image",
+            bytes,
+        })
+    };
+    assert_eq!(
+        decode(&kinds, bytes.clone(), limit(6)).await.unwrap(),
+        b"abcdef"
+    );
+    assert_eq!(
+        decode(&kinds, bytes, limit(2)).await.unwrap_err().text,
+        "Inbound image payload is too large (6 bytes > 2 bytes)"
+    );
 }

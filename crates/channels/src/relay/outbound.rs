@@ -87,7 +87,7 @@ impl RelayChannel {
         }
     }
 
-    fn text_metadata(&self, route: &Route, chat: &str, metadata: &mut Value) {
+    pub(super) fn text_metadata(&self, route: &Route, chat: &str, metadata: &mut Value) {
         let descriptor = self.descriptor_for_chat(chat);
         let platform = route.platform.as_deref().unwrap_or(&descriptor.platform);
         self.format_hints(metadata, platform, descriptor.supports_block_formatting);
@@ -158,7 +158,6 @@ impl RelayChannel {
     ) -> SendResult {
         let mut metadata = recipient_metadata(to, metadata);
         if let Some(fields) = metadata.as_object_mut() {
-            fields.remove("_interim_send");
             if let Some(platform) = fields.remove("_relay_logical_platform").filter(truth) {
                 return self
                     .send_for_platform(&text(&platform), to, content, metadata, false)
@@ -166,6 +165,9 @@ impl RelayChannel {
             }
         }
         let chat = &to.chat_id;
+        if let Some(result) = self.absorb(chat, content, &mut metadata, None).await {
+            return result;
+        }
         let route = self.context.route(chat);
         let reply = self.slack_reply(&route, to, &mut metadata);
         self.text_metadata(&route, chat, &mut metadata);
@@ -203,8 +205,11 @@ impl RelayChannel {
             return Err(unsupported(platform));
         }
         let mut metadata = recipient_metadata(to, metadata);
-        if let Some(fields) = metadata.as_object_mut() {
-            fields.remove("_interim_send");
+        if let Some(result) = self
+            .absorb(&to.chat_id, content, &mut metadata, Some(platform))
+            .await
+        {
+            return result;
         }
         self.unfurl(platform, &mut metadata);
         let descriptor = self

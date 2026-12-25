@@ -36,7 +36,7 @@ impl Landed {
             raw["total_chunks"] = json!(total);
             raw["last_message_id"] = json!(self.ids.last());
             raw["continuation_message_ids"] = json!(self.ids[1..]);
-            if rich {
+            if rich || self.editing {
                 error.ids = Some(Box::new(crate::DeliveryIds {
                     message_id: self.ids.last().cloned(),
                     continuation_message_ids: self.ids[1..].to_vec(),
@@ -57,6 +57,26 @@ impl Landed {
         }
         error.after_parts(delivered, total)
     }
+}
+
+pub(super) fn prefix(
+    mut error: SendError,
+    content: &str,
+    parts: &[String],
+    count: usize,
+    edit: bool,
+) -> SendError {
+    if count > 0
+        && let Some(raw) = error.raw_response.as_deref_mut()
+        && raw["delivered_chunks"] == count
+    {
+        let end = count + usize::from(edit && raw["delivery_uncertain"] == true);
+        let prefix = parts[..end.min(parts.len())].join("\n\n");
+        if content.starts_with(&prefix) {
+            raw["delivered_prefix"] = json!(prefix);
+        }
+    }
+    error
 }
 
 fn strings(raw: &Value, key: &str) -> Option<Vec<String>> {
@@ -145,4 +165,30 @@ pub(super) fn edit_failure(
     error.raw_response = Some(Box::new(raw));
     error.is_retryable = true;
     error.after_parts(delivered, total)
+}
+
+#[cfg(test)]
+#[test]
+fn hermes_lost_edit_receipt_protects_the_in_flight_part() {
+    let parts = ["preview", "second", "uncertain", "last"].map(String::from);
+    let landed = Landed {
+        ids: vec!["9".into(), "10".into()],
+        editing: true,
+        ..Landed::default()
+    };
+    let error = SendError {
+        raw_response: Some(Box::new(json!({"delivery_uncertain":true}))),
+        ..SendError::new("deadline")
+    };
+    let error = prefix(
+        landed.partial(error, &parts[2..], true),
+        &parts.join("\n\n"),
+        &parts,
+        2,
+        true,
+    );
+    let raw = error.raw_response.unwrap();
+    assert_eq!(raw["delivered_prefix"], "preview\n\nsecond\n\nuncertain");
+    assert_eq!(raw["unattempted_chunks"], json!(["last"]));
+    assert_eq!(error.ids.unwrap().continuation_message_ids, ["10"]);
 }

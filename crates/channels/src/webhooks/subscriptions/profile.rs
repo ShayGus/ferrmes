@@ -91,32 +91,116 @@ pub(super) fn select(home: &Path, input: &str) -> Result<String, String> {
     Ok(name)
 }
 
-// Read just the ID and name columns needed by subscribe. Recovery and
-// rewrites of the cron database belong to the scheduler.
 fn jobs(home: &Path) -> Result<Value, String> {
-    let raw = match fs::read_to_string(home.join("cron/jobs.json")) {
-        Ok(contents) => contents,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Value::Array(vec![])),
-        Err(e) => return Err(format!("Failed to read cron database: {e}")),
-    };
-    let mut data = parse(raw.strip_prefix('\u{feff}').unwrap_or(&raw))
-        .map_err(|error| format!("Cron database corrupted and unrepairable: {error}"))?;
-    if let Some(map) = data.as_object_mut() {
-        data = map.shift_remove("jobs").unwrap_or(Value::Null);
-    }
-    if let Value::Object(entries) = data {
-        let mut jobs = vec![];
-        for (id, mut job) in entries {
-            if job.is_object() {
-                if !crate::python::truth(&job["id"]) {
-                    job["id"] = Value::String(id);
+    let directory = home.join("cron");
+    let path = directory.join("jobs.json");
+    let mut lock = None;
+    loop {
+        let raw = match fs::read_to_string(&path) {
+            Ok(raw) => raw,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Value::Array(Vec::new())),
+            Err(e) => return Err(format!("Failed to read cron database: {e}")),
+        };
+        let input = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
+        let mut repair = false;
+        let data = parse(input)
+            .or_else(|err| {
+                if !input.chars().any(char::is_control) {
+                    return Err(err);
                 }
-                jobs.push(job);
+                let mut quoted = false;
+                let mut escaped = false;
+                let mut clean = String::new();
+                for ch in input.chars() {
+                    if quoted && ch < ' ' {
+                        clean.push_str(&format!("\\u{:04x}", u32::from(ch)));
+                    } else {
+                        clean.push(ch);
+                    }
+                    if !escaped && ch == '"' {
+                        quoted = !quoted;
+                    }
+                    escaped = !escaped && ch == '\\';
+                }
+                repair = true;
+                parse(&clean)
+            })
+            .map_err(|err| format!("Cron database corrupted and unrepairable: {err}"))?;
+        let mut jobs = match data {
+            Value::Object(mut obj) => match obj.shift_remove("jobs") {
+                None => vec![],
+                Some(Value::Array(items)) => items,
+                Some(Value::Object(entries)) => {
+                    repair = true;
+                    entries
+                        .into_iter()
+                        .filter_map(|(id, mut job)| {
+                            if !job.is_object() {
+                                return None;
+                            }
+                            if !crate::python::truth(&job["id"]) {
+                                job["id"] = Value::String(id);
+                            }
+                            Some(job)
+                        })
+                        .collect()
+                }
+                _ => {
+                    repair = true;
+                    vec![]
+                }
+            },
+            Value::Array(items) => {
+                repair = true;
+                items
+            }
+            other => {
+                return Err(format!(
+                    "Cron database corrupted: expected {{'jobs': [...]}}, got {}",
+                    crate::python::json_type(&other)
+                ));
+            }
+        };
+        jobs.retain(|job| {
+            repair |= !job.is_object();
+            job.is_object()
+        });
+        for job in &mut jobs {
+            if let Some(done) = job.get_mut("repeat").and_then(|r| r.get_mut("completed"))
+                && !done.is_u64()
+            {
+                *done = Value::from(super::super::value::integer(done).unwrap_or(0).max(0));
+                repair = true;
+            }
+        }
+        if repair {
+            if lock.is_none() {
+                match fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(directory.join(".jobs.lock"))
+                    .and_then(|file| {
+                        file.lock()?;
+                        Ok(file)
+                    }) {
+                    Ok(file) => {
+                        lock = Some(file);
+                        continue;
+                    }
+                    Err(err) => tracing::warn!("jobs.json repair not persisted: {err}"),
+                }
+            } else {
+                let snapshot = serde_json::json!({"jobs":jobs,"updated_at":chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Micros,false)});
+                if let Err(err) = super::super::receipts::publish(
+                    &path,
+                    &super::super::value::pretty(&snapshot, false),
+                ) {
+                    tracing::warn!("jobs.json repair not persisted: {err}");
+                }
             }
         }
         return Ok(Value::Array(jobs));
     }
-    Ok(data)
 }
 
 pub(super) fn job_id(home: &Path, profile: &str, reference: &str) -> Result<String, String> {

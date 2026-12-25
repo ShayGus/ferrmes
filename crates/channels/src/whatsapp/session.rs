@@ -259,7 +259,7 @@ fn append(path: &Path, private: bool) -> io::Result<File> {
     Ok(file)
 }
 
-pub(super) fn prepare(dir: &Path, private: bool) -> io::Result<()> {
+pub(super) fn protect(dir: &Path, private: bool) -> io::Result<()> {
     let mut builder = fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]
@@ -273,6 +273,11 @@ pub(super) fn prepare(dir: &Path, private: bool) -> io::Result<()> {
         use std::os::unix::fs::PermissionsExt as _;
         fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
     }
+    Ok(())
+}
+
+pub(super) fn prepare(dir: &Path, private: bool) -> io::Result<()> {
+    protect(dir, private)?;
     // SQLite creates journal and WAL files with the mode of the database.
     drop(append(&dir.join(DATABASE), private)?);
     Ok(())

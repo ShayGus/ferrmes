@@ -70,7 +70,7 @@ fn project(incoming: &Incoming) -> Value {
         "media":[files.iter().map(|f|&f.path).collect::<Vec<_>>(),
                  files.iter().map(|f|&f.media_type).collect::<Vec<_>>(),
                  files.iter().map(|f|f.original_name.as_deref().unwrap_or_default()).collect::<Vec<_>>(),event.media_text_inlined],
-        "context":event.channel_context,"prompt":incoming.prompt
+        "context":event.channel_context,"prompt":incoming.prompt.is_some()
     })
 }
 
@@ -246,7 +246,7 @@ async fn replay_fifo_is_bounded_and_independent_of_media_and_prompt_answers() {
         assert!(context.inbound(incoming("", "slack")).await);
     }
     let mut prompt = incoming("answer", "slack");
-    prompt.prompt = true;
+    prompt.prompt = Some(("other.123".into(), "once".into()));
     assert!(context.inbound(prompt).await);
     assert_eq!(gateway.events.lock().unwrap().len(), 516);
 }
@@ -303,4 +303,61 @@ fn generated_relay_decisions_match_hermes() {
     compare_generated(prop_oneof![commands, files, auth], oracle, |case| {
         evaluate(case["kind"].as_str().unwrap(), &case["value"])
     });
+}
+
+#[tokio::test]
+async fn hermes_single_profile_keeps_egress_only() {
+    let home = tempfile::tempdir().unwrap();
+    for (runner, multiplex, expected) in [
+        (false, false, Some("work")),
+        (true, false, None),
+        (true, true, Some("work")),
+    ] {
+        let gateway = recorder();
+        let config = if multiplex {
+            json!({"multiplex_profiles":true})
+        } else {
+            json!({})
+        };
+        let context = Context::new(
+            settings(home.path(), &config, &Value::Null).with_session_authority(runner),
+            gateway.clone(),
+        );
+        assert!(context.inbound(Incoming::decode(&json!({"source":{"platform":"telegram","chat_id":"14","profile":"work"},"text":"hello"}))).await);
+        assert_eq!(context.route("14").profile.as_deref(), Some("work"));
+        assert_eq!(
+            gateway.events.lock().unwrap()[0]
+                .source
+                .relay
+                .as_ref()
+                .unwrap()
+                .profile
+                .as_deref(),
+            expected
+        );
+    }
+}
+
+#[tokio::test]
+async fn hermes_discord_labels_survive_restart_by_scope() {
+    let home = tempfile::tempdir().unwrap();
+    let gateway = recorder();
+    let profile = settings(home.path(), &Value::Null, &Value::Null)
+        .with_session_authority(true)
+        .with_admin_ids(vec!["sender".into()]);
+    let first = Context::new(profile.clone(), gateway.clone());
+    let mut event = json!({"source":{"platform":"discord","chat_id":"c","user_id":"sender","scope_id":"tenant","chat_name":"garden","chat_topic":"flowers"},"text":"hi"});
+    assert!(first.inbound(Incoming::decode(&event)).await);
+    drop(first);
+    event["source"]["chat_name"] = Value::Null;
+    event["source"]["chat_topic"] = Value::Null;
+    event["text"] = json!("/help");
+    let after = Context::new(profile, gateway.clone());
+    after.interaction(Incoming::decode(&event)).await;
+    event["source"]["scope_id"] = json!("other");
+    after.interaction(Incoming::decode(&event)).await;
+    let events = gateway.events.lock().unwrap();
+    assert_eq!(events[1].source.chat_name.as_deref(), Some("garden"));
+    assert_eq!(events[1].source.chat_topic.as_deref(), Some("flowers"));
+    assert!(events[2].source.chat_name.is_none());
 }

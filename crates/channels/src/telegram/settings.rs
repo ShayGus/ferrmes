@@ -44,6 +44,7 @@ pub(super) struct Webhook {
 #[derive(Clone)]
 pub(super) struct Network {
     pub base: Option<Base>,
+    pub local_mode: bool,
     pub local_root: Option<std::path::PathBuf>,
     pub proxy: Option<String>,
     pub pool_size: usize,
@@ -388,6 +389,7 @@ impl Profile<'_> {
             == Some(true);
         Network {
             base,
+            local_mode: self.flag("local_mode", false),
             local_root: self
                 .option("local_bot_api_root")
                 .map(std::path::PathBuf::from),

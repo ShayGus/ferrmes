@@ -30,8 +30,15 @@ pub(super) struct Reservation(Option<(Lease, Local)>);
 
 impl Reservation {
     pub(super) async fn acquire(settings: &WhatsAppSettings) -> Result<Self, ConnectError> {
+        Self::reserve(settings, false).await
+    }
+    pub(super) async fn pairing(settings: &WhatsAppSettings) -> Result<Self, ConnectError> {
+        Self::reserve(settings, true).await
+    }
+    async fn reserve(settings: &WhatsAppSettings, pairing: bool) -> Result<Self, ConnectError> {
         let dir = settings.session.clone();
-        let lock = settings.lock.clone();
+        let mut lock = settings.lock.clone();
+        lock.process_owner = pairing;
         let home = settings.home.clone();
         // A dropped waiter must not split publication of the on-disk lease
         // from ownership of its local guard.

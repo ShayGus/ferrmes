@@ -76,16 +76,28 @@ impl<'a> Envelope<'a> {
 }
 
 impl Bridge {
+    async fn debug(&self, mut data: Value) {
+        if self.settings.debug {
+            data["event"] = json!("debug");
+            self.log(data).await;
+        }
+    }
     /// Some(true) identifies a human reply from the linked phone.
     async fn admit(&self, from: &Envelope<'_>, ids: &[String]) -> Option<bool> {
         let settings = &self.settings;
         let chat = from.chat;
         if from.from_me {
             if from.group || chat.contains("status") {
+                self.debug(json!({"stage":"ignored","reason":if from.group{"from_me_group"}else{"from_me_status"},"chatId":redact(chat)})).await;
                 return None;
             }
             if settings.mode == Mode::SelfChat {
-                return from.self_chat(ids).then_some(false);
+                let matched = from.self_chat(ids);
+                self.debug(json!({"stage":"self_chat_check","matched":matched,"chatId":redact(chat),"accountId":ids.first().map_or_default(|s|redact(s)),"accountLid":ids.get(1).map_or_default(|s|redact(s))})).await;
+                if !matched {
+                    self.debug(json!({"stage":"ignored","reason":"self_chat_mismatch","chatId":redact(chat),"senderId":redact(from.sender)})).await;
+                }
+                return matched.then_some(false);
             }
             if self.state().sent(from.id) || !settings.forward_owner {
                 return None;
@@ -129,6 +141,15 @@ impl Bridge {
 
     pub(super) async fn accept(&self, input: Input) {
         let from = Envelope::new(&input.key);
+        let keys = || {
+            input
+                .content
+                .as_object()
+                .map(|m| m.keys().collect::<Vec<_>>())
+        };
+        if self.settings.debug {
+            self.debug(json!({"stage":"upsert","type":"notify","fromMe":from.from_me,"chatId":redact(from.chat),"senderId":redact(from.sender),"messageKeys":keys()})).await;
+        }
         let Some(owner) = self.admit(&from, &input.bot_ids).await else {
             return;
         };
@@ -142,6 +163,7 @@ impl Bridge {
         if from.from_me
             && (!prefix.is_empty() && text.starts_with(prefix) || self.state().sent(from.id))
         {
+            self.debug(json!({"stage":"ignored","reason":"agent_echo","chatId":redact(from.chat),"messageId":from.id})).await;
             return;
         }
         if text.is_empty()
@@ -150,8 +172,10 @@ impl Bridge {
                 .as_array()
                 .is_none_or(std::vec::Vec::is_empty)
         {
+            self.debug(json!({"stage":"ignored","reason":"empty","chatId":redact(from.chat),"messageKeys":keys()})).await;
             return;
         }
+        let queued=self.settings.debug.then(||json!({"stage":"queued","chatId":redact(from.chat),"senderId":redact(from.sender),"fromOwner":owner,"bodyLength":text.encode_utf16().count(),"hasMedia":record["hasMedia"],"mediaType":record["mediaType"]}));
         self.state().inbound(
             Stored {
                 id: from.id.to_owned(),
@@ -159,6 +183,10 @@ impl Bridge {
             },
             record,
         );
+        if let Some(mut data) = queued {
+            data["queueLength"] = json!(self.state().queued());
+            self.debug(data).await;
+        }
     }
 
     async fn poll_update(&self, input: &Input, from: &Envelope<'_>, update: &Value) {
@@ -167,13 +195,8 @@ impl Bridge {
             .as_str()
             .or_else(|| update["key"]["id"].as_str())
             .unwrap_or(from.id);
-        let stored = {
-            let mut state = self.state();
-            if !state.sent(id) {
-                return;
-            }
-            state.quote(id)
-        };
+        let stored = self.state().quote(id);
+        let found = stored.is_some();
         let vote = if let Some(creation) = stored {
             match self.transport.vote(&creation, input).await {
                 Ok(value) => value,
@@ -185,6 +208,15 @@ impl Bridge {
         } else {
             Vote::default()
         };
+        let summary:Vec<_>=vote.aggregation.iter().map(|v|json!({"name":s(&v["name"]),"voterCount":v["voters"].as_array().map_or(0,Vec::len)})).collect();
+        self.log(json!({"event":"poll_update_decode","sourcePath":"messages.upsert","pollId":id,"pollCreationFound":found,"updateKeys":update.as_object().map(|m|m.keys().collect::<Vec<_>>()),"hasVote":!update["vote"].is_null(),"selectedOptionsLength":vote.selected.len(),"aggregation":summary})).await;
+        if !self.state().sent(id) {
+            if self.settings.debug {
+                self.log(json!({"event":"ignored","reason":"foreign_poll_update","pollId":id}))
+                    .await;
+            }
+            return;
+        }
         let chat = device_free(key["remoteJid"].as_str().unwrap_or(from.chat));
         let sender = device_free(key["participant"].as_str().unwrap_or(from.sender));
         let now = Utc::now().timestamp_millis();

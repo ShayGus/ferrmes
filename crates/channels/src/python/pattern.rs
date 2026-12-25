@@ -46,7 +46,7 @@ pub(crate) fn compile(pattern: &str, insensitive: bool) -> Result<fancy_regex::R
                     translated.push(ch);
                 }
             }
-            '$' if !class && !pattern.contains("(?m") => translated.push_str(r"(?=\n?\z)"),
+            '$' if !class => translated.push_str(r"(?:$|(?=\n\z))"),
             _ => {
                 if ch == '[' {
                     class = true;
@@ -120,4 +120,20 @@ fn regex_error(pattern: &str, error: &fancy_regex::Error) -> String {
         );
     }
     error.to_string()
+}
+
+#[cfg(test)]
+#[test]
+fn hermes_python_multiline_anchors_follow_scope() {
+    for pattern in ["(?im)^bot$", "(?im:^bot$)"] {
+        assert!(
+            compile(pattern, false)
+                .unwrap()
+                .is_match("BOT\nnext")
+                .unwrap()
+        );
+    }
+    let local = compile("(?m:^bot$)|^other$", false).unwrap();
+    assert!(!local.is_match("other\nnext").unwrap());
+    assert!(local.is_match("other\n").unwrap());
 }

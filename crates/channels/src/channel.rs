@@ -328,7 +328,11 @@ pub(crate) async fn send_images_default<C: Channel + ?Sized>(
                 shown = true;
             }
             Err(error) => {
-                shown |= error.link_fallback;
+                shown |= error.link_fallback
+                    || error
+                        .raw_response
+                        .as_deref()
+                        .is_some_and(|raw| crate::python::truth(&raw["failure_notice_sent"]));
                 error!(target: LOG, "[{name}] Failed to send image: {error}");
             }
         }
@@ -461,6 +465,20 @@ pub(crate) async fn cannot_send<C: Channel + ?Sized>(
     file_name: Option<&str>,
     caption: Option<&str>,
 ) -> SendResult {
+    media_notice(channel, media, path, file_name, caption, async |body| {
+        channel.send(to, body).await
+    })
+    .await
+}
+
+pub(crate) async fn media_notice<C: Channel + ?Sized>(
+    channel: &C,
+    media: Media,
+    path: &str,
+    file_name: Option<&str>,
+    caption: Option<&str>,
+    send: impl AsyncFnOnce(&str) -> SendResult,
+) -> SendResult {
     let settings = channel.gateway().settings();
     let notices = settings.notices;
     let (method, kind, shown_kind) = match media {
@@ -473,11 +491,11 @@ pub(crate) async fn cannot_send<C: Channel + ?Sized>(
     warn!(target: LOG, "[{name}] {method} fallback: native {kind} send unavailable for {path}");
     let notice = notices.media_failed(shown_kind, file_name);
     if settings.shows_warnings {
-        return channel.send(to, &with_caption(caption, &notice)).await;
+        return send(&with_caption(caption, &notice)).await;
     }
     if let Some(caption) = caption.filter(|caption| !caption.is_empty()) {
         // The file is lost, also when its caption arrives.
-        if let Err(error) = channel.send(to, caption).await
+        if let Err(error) = send(caption).await
             && error.is_final
         {
             return Err(error);
@@ -556,7 +574,7 @@ mod image_tests {
                 "delivered" => Ok(Sent::default()),
                 "error" => Err(SendError::new("failed")),
                 "notice" => Err(SendError {
-                    link_fallback: true,
+                    raw_response: Some(Box::new(serde_json::json!({"failure_notice_sent":true}))),
                     ..SendError::new("failed")
                 }),
                 label => panic!("Unknown outcome {label}"),

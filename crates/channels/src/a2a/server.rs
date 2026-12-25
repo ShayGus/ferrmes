@@ -188,6 +188,18 @@ async fn handle(
     Extension(source): Extension<Source>,
     request: Request,
 ) -> Response {
+    let line = format!(
+        "{} {} {:?}",
+        request.method(),
+        request.uri(),
+        request.version()
+    );
+    let response = respond(service, source, request).await;
+    tracing::debug!(target:super::LOG,"A2A http: \"{line}\" {} -",response.status().as_u16());
+    response
+}
+
+async fn respond(service: Dispatch, source: Source, request: Request) -> Response {
     let settings = &service.core.settings;
     let local = settings.security.localhost_only();
     let (meta, body) = request.into_parts();

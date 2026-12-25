@@ -39,6 +39,27 @@ pub struct Store {
 }
 
 impl Store {
+    pub fn chat_labels(&self, key: &str) -> Result<Option<String>, StoreError> {
+        use rusqlite::OptionalExtension as _;
+        self.read(|db| {
+            Ok(db
+                .query_row("SELECT value FROM state_meta WHERE key=?", [key], |row| {
+                    row.get(0)
+                })
+                .optional()?)
+        })
+    }
+
+    pub fn record_chat_labels(&mut self, key: &str, value: &str) -> Result<(), StoreError> {
+        self.write(|db| {
+            db.execute(
+                "INSERT OR REPLACE INTO state_meta(key,value) VALUES (?,?)",
+                [key, value],
+            )?;
+            Ok(())
+        })
+    }
+
     /// Makes damaged search indexes again. Call it from time to time in a program that runs for days: the store takes a
     /// damaged index out of use, and an open repairs it only when no other program uses the file.
     ///

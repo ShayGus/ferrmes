@@ -186,6 +186,7 @@ pub struct WhatsAppSettings {
     pub(super) direct: Access,
     pub(super) groups: Access,
     pub(super) mentions: MentionRules,
+    pub(super) debug: bool,
     pub(super) forward_owner: bool,
     pub(super) receipts: bool,
     pub(super) adapter_prefix: String,
@@ -284,6 +285,7 @@ impl WhatsAppSettings {
             direct,
             groups,
             mentions,
+            debug: variable("WHATSAPP_DEBUG").as_deref().is_some_and(truthy),
             forward_owner: variable("WHATSAPP_FORWARD_OWNER_MESSAGES")
                 .as_deref()
                 .is_some_and(truthy),

@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     Attachment, Channel, DeliveryIds, MessageKind, Recipient, SendError, SendResult, Sent,
-    channel::{Media, cannot_send, with_caption},
+    channel::{Media, media_notice, with_caption},
     python::truth,
 };
 use serde_json::{Value, json};
@@ -94,13 +94,16 @@ impl RelayChannel {
         metadata: Value,
     ) -> SendResult {
         let source = Source::File(kind, path, name);
-        let result = self.send_media(to, source, caption, metadata).await;
+        let result = self.send_media(to, source, caption, metadata.clone()).await;
         let reason = match result {
             Outcome::Sent(sent) => return sent,
             Outcome::Unsupported => None,
             Outcome::Failed(reason) => Some(reason),
         };
-        let shown = cannot_send(self, to, kind, path, name, caption).await;
+        let shown = media_notice(self, kind, path, name, caption, async |body| {
+            self.send_with_metadata(to, body, metadata).await
+        })
+        .await;
         let Some(reason) = reason else {
             return shown;
         };

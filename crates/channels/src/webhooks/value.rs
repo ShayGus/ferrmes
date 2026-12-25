@@ -42,7 +42,7 @@ fn same_number(integer: i128, other: &Value) -> bool {
         && x.fract() == 0.0
     {
         // Comparing via f64 would also round a 64-bit integer > 2**53.
-        return x.to_string().parse::<i128>() == Ok(integer);
+        return x as i128 == integer;
     }
     false
 }

@@ -143,7 +143,13 @@ impl Listener {
         let stop = CancellationToken::new();
         let tasks = TaskTracker::new();
         for socket in sockets {
-            tasks.spawn(serve(socket, app.clone(), stop.clone(), tasks.clone()));
+            tasks.spawn(serve(
+                socket,
+                app.clone(),
+                stop.clone(),
+                tasks.clone(),
+                site == Some("webhook"),
+            ));
         }
         Ok(Self {
             base_url: base_url(host, bound),
@@ -167,25 +173,94 @@ impl Listener {
 
 /// Takes the connections of one port. `axum::serve` does this too, but when it stops it waits for each connection that
 /// has not sent a request yet, and a client can keep such a connection open for hours.
-async fn serve(mut port: TcpListener, app: Router, stop: CancellationToken, tasks: TaskTracker) {
+async fn serve(
+    mut port: TcpListener,
+    app: Router,
+    stop: CancellationToken,
+    tasks: TaskTracker,
+    preserve_names: bool,
+) {
     while let Some((stream, client)) = stop
         .run_until_cancelled(axum::serve::Listener::accept(&mut port))
         .await
     {
-        tasks.spawn(serve_connection(stream, client, app.clone(), stop.clone()));
+        tasks.spawn(serve_connection(
+            stream,
+            client,
+            app.clone(),
+            stop.clone(),
+            preserve_names,
+        ));
     }
 }
+
+#[derive(Clone)]
+pub(crate) struct HeaderNames(pub std::collections::HashMap<String, String>);
 
 async fn serve_connection(
     stream: TcpStream,
     client: SocketAddr,
     app: Router,
     stop: CancellationToken,
+    preserve_names: bool,
 ) {
+    let captured = std::sync::Mutex::new((Vec::<u8>::new(), 0usize));
+    let (read, write) = stream.into_split();
+    let reader = tokio_util::io::InspectReader::new(read, |data: &[u8]| {
+        if preserve_names {
+            let mut bytes = captured
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let skipped = bytes.1.min(data.len());
+            bytes.1 -= skipped;
+            bytes.0.extend_from_slice(&data[skipped..]);
+            let excess = bytes.0.len().saturating_sub(512 * 1024);
+            bytes.0.drain(..excess);
+        }
+    });
+    let stream = tokio::io::join(reader, write);
     let had_request = AtomicBool::new(false);
     let service = service_fn(|mut request: hyper::Request<Incoming>| {
         had_request.store(true, Ordering::Relaxed);
         request.extensions_mut().insert(ConnectInfo(client));
+        if preserve_names {
+            let mut bytes = captured
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let start = format!(
+                "{} {} {:?}\r\n",
+                request.method(),
+                request.uri(),
+                request.version()
+            );
+            if let Some(offset) = bytes
+                .0
+                .windows(start.len())
+                .position(|part| part == start.as_bytes())
+            {
+                let head = &bytes.0[offset + start.len()..];
+                if let Some(end) = head.windows(4).position(|part| part == b"\r\n\r\n") {
+                    let names = head[..end]
+                        .split(|&ch| ch == b'\n')
+                        .filter_map(|line| {
+                            let colon = line.iter().position(|&ch| ch == b':')?;
+                            let name = std::str::from_utf8(&line[..colon]).ok()?;
+                            Some((name.to_ascii_lowercase(), name.to_owned()))
+                        })
+                        .collect();
+                    request.extensions_mut().insert(HeaderNames(names));
+                    let length = request
+                        .headers()
+                        .get(axum::http::header::CONTENT_LENGTH)
+                        .and_then(|s| s.to_str().ok()?.parse::<usize>().ok())
+                        .unwrap_or_default();
+                    let consumed = (offset + start.len() + end + 4).saturating_add(length);
+                    let buffered = bytes.0.len();
+                    bytes.1 = consumed.saturating_sub(buffered);
+                    bytes.0.drain(..consumed.min(buffered));
+                }
+            }
+        }
         app.clone().oneshot(request)
     });
     let connection = http1::Builder::new().serve_connection(TokioIo::new(stream), service);

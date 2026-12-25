@@ -240,7 +240,7 @@ fn source(src: &Value) -> SessionSource {
 /// Prompt answers are consumed before ordinary message admission.
 pub(super) struct Incoming {
     pub event: MessageEvent,
-    pub prompt: bool,
+    pub prompt: Option<(String, String)>,
 }
 
 /// A plain channel message can cross the test bridge. A prompt response
@@ -249,7 +249,11 @@ pub(super) struct Incoming {
 #[must_use]
 pub fn relay_event(raw: &Value) -> Option<MessageEvent> {
     let incoming = Incoming::decode(raw);
-    (!incoming.prompt).then_some(incoming.event)
+    incoming
+        .prompt
+        .as_ref()
+        .is_none_or(|(id, option)| id.is_empty() || option.is_empty())
+        .then_some(incoming.event)
 }
 
 impl Incoming {
@@ -278,7 +282,12 @@ impl Incoming {
         event.attachments = attachments(raw);
         Self {
             event,
-            prompt: raw["prompt_response"].is_object(),
+            prompt: raw["prompt_response"].as_object().map(|_| {
+                (
+                    first(&[&raw["prompt_response"]["prompt_id"]]).unwrap_or_default(),
+                    first(&[&raw["prompt_response"]["option_id"]]).unwrap_or_default(),
+                )
+            }),
         }
     }
 }

@@ -73,6 +73,51 @@ pub(super) struct Server {
     pub port: String,
     pub security: Security,
     pub verify: bool,
+    pub timeout: Option<Duration>,
+}
+
+impl Server {
+    pub(super) fn smtp(
+        variable: &dyn Fn(&str) -> Option<String>,
+        config: &EmailConfig,
+        standalone: bool,
+    ) -> Self {
+        let port = variable("EMAIL_SMTP_PORT")
+            .and_then(|s| parse_int(&s).ok())
+            .unwrap_or_else(|| "587".into());
+        let default = if port == "465" {
+            Security::Tls
+        } else {
+            Security::StartTls
+        };
+        let security = variable("EMAIL_SMTP_SECURITY").filter(|v| !v.is_empty());
+        let host = if standalone && !config.smtp_host.is_empty() {
+            config.smtp_host.clone()
+        } else {
+            variable("EMAIL_SMTP_HOST")
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| config.smtp_host.clone())
+        };
+        let verify = variable("EMAIL_SMTP_TLS_VERIFY").unwrap_or_default();
+        Self {
+            host: if standalone {
+                host
+            } else {
+                strip(&host).to_owned()
+            },
+            port,
+            security: Security::read(
+                security.as_deref().unwrap_or(&config.smtp_security),
+                default,
+            ),
+            verify: match strip(&verify).to_lowercase().as_str() {
+                "" => config.smtp_tls_verify.unwrap_or(true),
+                "1" | "true" | "yes" | "on" => true,
+                _ => false,
+            },
+            timeout: (!standalone).then_some(super::transport::TIMEOUT),
+        }
+    }
 }
 
 type Variables = dyn Fn(&str) -> Option<String> + Send + Sync;
@@ -127,12 +172,7 @@ impl EmailSettings {
             "1" | "true" | "yes" | "on" => true,
             _ => false,
         };
-        let smtp_port = integer("EMAIL_SMTP_PORT", 587);
-        let smtp_mode = if smtp_port == "465" {
-            Security::Tls
-        } else {
-            Security::StartTls
-        };
+        let smtp = Server::smtp(&variable, &config, false);
         let pin = if config.authserv_id.is_empty() {
             read("EMAIL_AUTHSERV_ID")
         } else {
@@ -148,6 +188,7 @@ impl EmailSettings {
             address: strip(&setting("EMAIL_ADDRESS", config.address)).to_owned(),
             password: read("EMAIL_PASSWORD"),
             imap: Server {
+                timeout: Some(super::transport::TIMEOUT),
                 host: strip(&setting("EMAIL_IMAP_HOST", config.imap_host)).to_owned(),
                 port: integer("EMAIL_IMAP_PORT", 993),
                 security: Security::read(
@@ -159,18 +200,7 @@ impl EmailSettings {
                     config.imap_tls_verify.unwrap_or(true),
                 ),
             },
-            smtp: Server {
-                host: strip(&setting("EMAIL_SMTP_HOST", config.smtp_host)).to_owned(),
-                port: smtp_port,
-                security: Security::read(
-                    &setting("EMAIL_SMTP_SECURITY", config.smtp_security),
-                    smtp_mode,
-                ),
-                verify: boolean(
-                    "EMAIL_SMTP_TLS_VERIFY",
-                    config.smtp_tls_verify.unwrap_or(true),
-                ),
-            },
+            smtp,
             interval: Duration::from_secs(seconds),
             pin: strip(&pin).to_lowercase(),
             require_auth: config

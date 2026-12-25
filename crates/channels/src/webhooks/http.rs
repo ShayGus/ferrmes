@@ -81,30 +81,21 @@ fn path(s: &str) -> String {
     percent_decode_str(s).decode_utf8_lossy().into_owned()
 }
 
-fn headers(values: &HeaderMap) -> Value {
-    let fields: Map<String, Value> = values
-        .iter()
-        .map(|(k, v)| {
-            // The HTTP library exposes normalized names. Aiohttp renders
-            // registered names with the usual title capitalization.
-            let name = k
-                .as_str()
-                .split('-')
-                .map(|word| {
-                    let mut chars = word.chars();
-                    chars.next().map_or_else(String::new, |ch| {
-                        format!("{}{}", ch.to_ascii_uppercase(), chars.as_str())
-                    })
-                })
-                .collect::<Vec<_>>()
-                .join("-");
-            (
-                name,
-                Value::String(String::from_utf8_lossy(v.as_bytes()).into_owned()),
-            )
-        })
-        .collect();
-    Value::Object(fields)
+fn headers(values: &HeaderMap, names: Option<&crate::listener::HeaderNames>) -> Value {
+    Value::Object(
+        values
+            .iter()
+            .map(|(k, v)| {
+                let name = names
+                    .and_then(|n| n.0.get(k.as_str()))
+                    .map_or_else(|| k.as_str().to_owned(), Clone::clone);
+                (
+                    name,
+                    Value::String(String::from_utf8_lossy(v.as_bytes()).into_owned()),
+                )
+            })
+            .collect(),
+    )
 }
 
 async fn read(headers: &HeaderMap, body: Body, limit: usize) -> Result<Vec<u8>, Response> {
@@ -155,10 +146,12 @@ async fn read(headers: &HeaderMap, body: Body, limit: usize) -> Result<Vec<u8>, 
 }
 
 pub(super) fn parse_body(bytes: &[u8]) -> Option<Value> {
-    let text = std::str::from_utf8(bytes).ok()?;
-    if let Ok(value) = parse(text.strip_prefix('\u{feff}').unwrap_or(text)) {
+    if let Some(text) = ferrmes_types::decode_json_text(bytes)
+        && let Ok(value) = parse(&text.to_string_lossy())
+    {
         return Some(value);
     }
+    std::str::from_utf8(bytes).ok()?;
     // urllib.parse.parse_qsl omits blank values. Repeated fields are
     // resolved by dict(), preserving first position and final value.
     let fields: Map<_, _> = form_urlencoded::parse(bytes)
@@ -319,7 +312,8 @@ impl Adapter {
                 "Rate limit exceeded",
             ));
         }
-        self.process(route, id, &parts.headers, &data).await
+        self.process(route, id, &parts.headers, parts.extensions.get(), &data)
+            .await
     }
 
     async fn process(
@@ -327,6 +321,7 @@ impl Adapter {
         route: Arc<Route>,
         mut id: Identity,
         fields: &HeaderMap,
+        names: Option<&crate::listener::HeaderNames>,
         data: &[u8],
     ) -> Result<Response, Response> {
         let config = &route.config;
@@ -362,7 +357,7 @@ impl Adapter {
                 &json!({"status":"ignored","event":event}),
             ));
         }
-        let raw_headers = headers(fields);
+        let raw_headers = headers(fields, names);
         let filters = Filters {
             root: &self.settings.home,
             payload: &payload,

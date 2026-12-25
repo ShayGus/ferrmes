@@ -120,6 +120,18 @@ impl TelegramChannel {
         self.core.inbox.pending()
     }
 
+    pub async fn send_photo_album(
+        &self,
+        to: &Recipient,
+        images: &[Image],
+        pause: Duration,
+        per_photo_fallback: bool,
+    ) -> SendResult {
+        self.core
+            .images(&self.api()?, to, images, pause, per_photo_fallback)
+            .await
+    }
+
     fn api(&self) -> Result<Arc<Api>, SendError> {
         match &*self.live.borrow() {
             Link::Live(api) => Ok(Arc::clone(api)),
@@ -303,7 +315,7 @@ impl Channel for TelegramChannel {
             .await
     }
     async fn send_images(&self, to: &Recipient, images: &[Image], pause: Duration) -> SendResult {
-        self.core.images(&self.api()?, to, images, pause).await
+        self.send_photo_album(to, images, pause, true).await
     }
     fn has_approval_buttons(&self) -> bool {
         true

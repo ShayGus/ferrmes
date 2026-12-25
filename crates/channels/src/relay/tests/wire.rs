@@ -346,7 +346,8 @@ async fn buffered_frames_retry_deduplicate_ack_interrupts_and_preserve_discord_a
     .await;
     assert_eq!(next(&mut peer).await["bufferId"], "prompt");
     let events = probe.recorder.events.lock().unwrap().clone();
-    assert_eq!(events.len(), 2);
+    assert_eq!(events.len(), 3);
+    assert_eq!(events[2].message_id, "button");
     assert_eq!(events[1].text, "/help");
     assert_eq!(events[1].source.chat_name.as_deref(), Some("name"));
     assert_eq!(events[1].source.chat_topic.as_deref(), Some("topic"));
@@ -360,4 +361,156 @@ async fn buffered_frames_retry_deduplicate_ack_interrupts_and_preserve_discord_a
     );
     close(&channel, peer).await;
     server.finish().await;
+}
+
+#[tokio::test]
+async fn hermes_secondary_media_fallback_never_targets_primary() {
+    let home = tempfile::tempdir().unwrap();
+    let mut server = Server::start(None).await;
+    let profile = settings(
+        home.path(),
+        &Value::Null,
+        &json!({"GATEWAY_RELAY_URL":server.base,"GATEWAY_RELAY_PLATFORMS":"discord,telegram"}),
+    );
+    let channel = RelayChannel::new(profile, recorder());
+    let (connected, mut peer) = tokio::join!(channel.connect(false), async {
+        let (_, mut peer) = server.accept().await;
+        for _ in 0..2 {
+            assert_eq!(next(&mut peer).await["type"], "hello");
+        }
+        let mut desc = cases("descriptor")[0].0.clone();
+        for name in ["discord", "telegram"] {
+            desc["platform"] = json!(name);
+            put(&mut peer, &json!({"type":"descriptor","descriptor":desc})).await;
+        }
+        peer
+    });
+    connected.unwrap();
+    let to = Recipient::chat("42");
+    let file = crate::Attachment::new("absent.txt", "text/plain");
+    let (_notice, ()) = tokio::join!(
+        channel.send_attachment_for_platform(
+            "telegram",
+            &to,
+            &file,
+            crate::MessageKind::Document,
+            Some("private")
+        ),
+        async {
+            let frame = next(&mut peer).await;
+            assert_eq!(frame["platform"], "telegram");
+            assert_eq!(frame["action"]["op"], "send");
+            assert!(
+                frame["action"]["content"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("private")
+            );
+            result(&mut peer, &frame, &json!({"success":true})).await;
+        }
+    );
+    close(&channel, peer).await;
+}
+
+#[tokio::test]
+async fn hermes_slack_draft_seals_once_and_cards_share_identity() {
+    let home = tempfile::tempdir().unwrap();
+    let mut server = Server::start(None).await;
+    let profile = settings(
+        home.path(),
+        &Value::Null,
+        &json!({"GATEWAY_RELAY_URL":server.base,"GATEWAY_RELAY_PLATFORMS":"slack"}),
+    );
+    let gateway = recorder();
+    let channel = RelayChannel::new(profile, gateway.clone());
+    let (connected, mut peer) = tokio::join!(channel.connect(false), async {
+        let (_, mut peer) = server.accept().await;
+        assert_eq!(next(&mut peer).await["type"], "hello");
+        let mut desc = cases("descriptor")[1].0.clone();
+        desc["supports_draft_streaming"] = json!(true);
+        desc["supported_ops"] = json!(["send", "draft", "task_card", "task_card_stop", "prompt"]);
+        put(&mut peer, &json!({"type":"descriptor","descriptor":desc})).await;
+        peer
+    });
+    connected.unwrap();
+    let mut to = Recipient::chat("C1");
+    to.reply_to = Some("1700.100".into());
+    tokio::join!(
+        async {
+            channel.send_draft("C1", 7, "hel", json!({})).await.unwrap();
+            channel
+                .send_with_metadata(&to, "progress", json!({"_interim_send":true}))
+                .await
+                .unwrap();
+            channel
+                .send_for_platform("slack", &to, "hello", json!({}), false)
+                .await
+                .unwrap();
+            channel
+                .send_draft("C1", 7, "late", json!({}))
+                .await
+                .unwrap();
+            channel
+                .send_native_task_card_progress(&to, &[json!({"id":"one"})], json!({}))
+                .await
+                .unwrap();
+            channel
+                .stop_native_task_card_progress(&to, json!({}))
+                .await
+                .unwrap();
+            let q = crate::Question {
+                id: "q".into(),
+                text: "Which?".into(),
+                choices: vec!["One".into()],
+                session_key: "s".into(),
+                takes_many: false,
+            };
+            channel.send_question(&to, &q).await.unwrap();
+        },
+        async {
+            for (i, op) in [
+                "draft",
+                "send",
+                "draft",
+                "task_card",
+                "task_card_stop",
+                "prompt",
+            ]
+            .iter()
+            .enumerate()
+            {
+                let frame = next(&mut peer).await;
+                let action = &frame["action"];
+                assert_eq!(action["op"], *op);
+                if *op == "draft" {
+                    assert_eq!(action["draft_id"], 7);
+                    assert_eq!(action["final"], i == 2);
+                }
+                if op.starts_with("task_card") {
+                    assert_eq!(action["card_id"], "turn:1700.100");
+                }
+                result(&mut peer, &frame, &json!({"success":true})).await;
+                if *op == "prompt" {
+                    let event = json!({"source":{"platform":"slack","chat_id":"C1"},"prompt_response":{"prompt_id":action["prompt_id"],"option_id":"other"}});
+                    for id in ["tap", "repeat"] {
+                        put(
+                            &mut peer,
+                            &json!({"type":"inbound","event":event,"bufferId":id}),
+                        )
+                        .await;
+                        assert_eq!(next(&mut peer).await["bufferId"], id);
+                        if id == "tap" {
+                            assert_eq!(
+                                next(&mut peer).await["action"]["content"],
+                                "✏️ Type your answer:"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    );
+    assert_eq!(*gateway.awaited.lock().unwrap(), ["q"]);
+    assert!(gateway.events.lock().unwrap().is_empty());
+    close(&channel, peer).await;
 }

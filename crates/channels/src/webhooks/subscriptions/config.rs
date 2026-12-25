@@ -130,3 +130,39 @@ pub(super) fn proxies(home: &Path) -> Proxies {
         ftp,
     }
 }
+
+pub(super) fn platform(home: &Path, target: &str) -> bool {
+    let yaml = |path: &Path| {
+        fs::read_to_string(path)
+            .ok()
+            .and_then(|raw| serde_saphyr::from_str::<Value>(&raw).ok())
+    };
+    let Some(config) = yaml(&home.join("config.yaml")) else {
+        return false;
+    };
+    let plugins = &config["plugins"];
+    let Ok(entries) = fs::read_dir(home.join("plugins")) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        let Some(manifest) = yaml(&entry.path().join("plugin.yaml")) else {
+            return false;
+        };
+        let Some(name) = manifest["name"].as_str() else {
+            return false;
+        };
+        let dir = entry.file_name();
+        let Some(dir) = dir.to_str() else {
+            return false;
+        };
+        let listed = |list: &str| {
+            plugins[list]
+                .as_array()
+                .is_some_and(|values| values.iter().any(|v| v == name || v == dir))
+        };
+        manifest["kind"] == "platform"
+            && name.strip_suffix("-platform").unwrap_or(dir) == target
+            && listed("enabled")
+            && !listed("disabled")
+    })
+}
