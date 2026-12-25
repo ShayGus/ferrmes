@@ -312,10 +312,7 @@ fn new_text() -> impl Strategy<Value = String> {
         12 => select(PARTS).prop_map(str::to_owned),
         2 => key,
         1 => "[A-Za-z0-9+/=_.-]{1,40}",
-        // For Python, a sign such as `²` is a digit too, so it does not hide `--token ²`. Nobody has such a key.
-        1 => any::<char>()
-            .prop_filter("a digit", |sign| sign.is_ascii() || !sign.is_numeric())
-            .prop_map(String::from),
+        1 => any::<char>().prop_map(String::from),
     ];
     vec(part, 1..14).prop_map(|parts| parts.concat())
 }

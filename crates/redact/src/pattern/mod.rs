@@ -9,9 +9,6 @@ use fancy_regex::{Captures, Error, Match, Regex, RegexBuilder, RegexInput};
 pub(crate) use syntax::{Flags, PatternError};
 use syntax::{Precision, translate};
 
-/// The memory that one pattern can take.
-const MOST_BYTES: usize = 64 << 20;
-
 /// A search fails if one value has more than about a million characters.
 pub(crate) type Result<T> = std::result::Result<T, Error>;
 
@@ -43,11 +40,10 @@ impl Search {
         if let Some(built) = self.built.get() {
             return Ok(built);
         }
-        // Python has no limit for the steps of a search, and none for the size of a pattern. With the usual limit, a
-        // plugin could not write `\w{500}`.
+        // Python has no limit for the steps of a search, and none for the size of a pattern.
         let built = RegexBuilder::new(&self.pattern)
             .backtrack_limit(usize::MAX)
-            .delegate_size_limit(MOST_BYTES)
+            .delegate_size_limit(usize::MAX)
             .build()?;
         Ok(self.built.get_or_init(|| built))
     }

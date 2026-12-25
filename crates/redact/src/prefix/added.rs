@@ -145,11 +145,12 @@ mod tests {
         assert!(text.is_ok_and(|text| text == "*** two_abcd"));
     }
 
-    /// Hermes takes this one. No key is so long.
+    /// Hermes takes this one. No key needs so many groups inside each other.
     #[test]
-    fn a_pattern_that_needs_too_much_memory_is_left_out() {
+    fn a_pattern_that_the_engine_refuses_is_left_out() {
         let mut prefixes = Prefixes::known();
-        assert_eq!(add(&mut prefixes, "plugin", &[r"one_\w{9999}"]), 0);
+        let pattern = ["one_", &"(?:".repeat(99), "a", &")".repeat(99)].concat();
+        assert_eq!(add(&mut prefixes, "plugin", &[&pattern]), 0);
         assert!(Arc::ptr_eq(&prefixes, &Prefixes::known()));
     }
 }
