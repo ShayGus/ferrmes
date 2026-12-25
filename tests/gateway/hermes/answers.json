@@ -20,6 +20,17 @@
       " "
     ],
     "final_response": "One\n\nTwo \n\n three.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: the answer stops"
+      ],
+      [
+        "assistant",
+        "One\n\nTwo \n\n three."
+      ]
+    ],
     "messages": [
       [
         "assistant",
@@ -47,6 +58,25 @@
       "Second."
     ],
     "final_response": "One\n\nTwo \n\n three.\nSecond.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: the connection breaks"
+      ],
+      [
+        "assistant",
+        "One\n\nTwo \n\n three."
+      ],
+      [
+        "user",
+        "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+      ],
+      [
+        "assistant",
+        "Second."
+      ]
+    ],
     "messages": [
       [
         "assistant",
@@ -96,6 +126,25 @@
       "Second."
     ],
     "final_response": "One\n\nTwo \n\n three. Second.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: the server closes the connection"
+      ],
+      [
+        "assistant",
+        "One\n\nTwo \n\n three."
+      ],
+      [
+        "user",
+        "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+      ],
+      [
+        "assistant",
+        "Second."
+      ]
+    ],
     "messages": [
       [
         "assistant",
@@ -145,6 +194,25 @@
       "Second."
     ],
     "final_response": "One\n\nTwo \n\n three. Second.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: the answer gives no reason for its end"
+      ],
+      [
+        "assistant",
+        "One\n\nTwo \n\n three."
+      ],
+      [
+        "user",
+        "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+      ],
+      [
+        "assistant",
+        "Second."
+      ]
+    ],
     "messages": [
       [
         "assistant",
@@ -194,6 +262,25 @@
       "Second."
     ],
     "final_response": "One\n\nTwo \n\n three. Second.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: the answer is too long"
+      ],
+      [
+        "assistant",
+        "One\n\nTwo \n\n three."
+      ],
+      [
+        "user",
+        "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+      ],
+      [
+        "assistant",
+        "Second."
+      ]
+    ],
     "messages": [
       [
         "assistant",
@@ -241,6 +328,33 @@
       "Three."
     ],
     "final_response": "One\nTwo\nThree.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: the connection breaks two times"
+      ],
+      [
+        "assistant",
+        "One"
+      ],
+      [
+        "user",
+        "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+      ],
+      [
+        "assistant",
+        "Two"
+      ],
+      [
+        "user",
+        "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+      ],
+      [
+        "assistant",
+        "Three."
+      ]
+    ],
     "messages": [
       [
         "assistant",
@@ -329,6 +443,17 @@
       " "
     ],
     "final_response": "Operation interrupted: waiting for model response (SECONDS elapsed).",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes -z: the answer stops"
+      ],
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
     "messages": [
       [
         "assistant",
@@ -356,6 +481,17 @@
       "Second."
     ],
     "final_response": "Second.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes -z: the connection breaks"
+      ],
+      [
+        "assistant",
+        "Second."
+      ]
+    ],
     "messages": [
       [
         "assistant",
@@ -389,6 +525,25 @@
       "Second."
     ],
     "final_response": "One\n\nTwo \n\n three. Second.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes -z: the server closes the connection"
+      ],
+      [
+        "assistant",
+        "One\n\nTwo \n\n three."
+      ],
+      [
+        "user",
+        "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+      ],
+      [
+        "assistant",
+        "Second."
+      ]
+    ],
     "messages": [
       [
         "assistant",
@@ -438,6 +593,25 @@
       "Second."
     ],
     "final_response": "One\n\nTwo \n\n three. Second.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes -z: the answer gives no reason for its end"
+      ],
+      [
+        "assistant",
+        "One\n\nTwo \n\n three."
+      ],
+      [
+        "user",
+        "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+      ],
+      [
+        "assistant",
+        "Second."
+      ]
+    ],
     "messages": [
       [
         "assistant",
@@ -487,6 +661,25 @@
       "Second."
     ],
     "final_response": "One\n\nTwo \n\n three. Second.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes -z: the answer is too long"
+      ],
+      [
+        "assistant",
+        "One\n\nTwo \n\n three."
+      ],
+      [
+        "user",
+        "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+      ],
+      [
+        "assistant",
+        "Second."
+      ]
+    ],
     "messages": [
       [
         "assistant",
@@ -534,6 +727,17 @@
       "Three."
     ],
     "final_response": "Three.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes -z: the connection breaks two times"
+      ],
+      [
+        "assistant",
+        "Three."
+      ]
+    ],
     "messages": [
       [
         "assistant",
@@ -577,6 +781,17 @@
     "outcome": "interrupted",
     "deltas": [],
     "final_response": "Operation interrupted: waiting for model response (SECONDS elapsed).",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "nobody: the answer stops"
+      ],
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
     "messages": [
       [
         "assistant",
@@ -598,6 +813,17 @@
     "outcome": "completed",
     "deltas": [],
     "final_response": "Second.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "nobody: the connection breaks"
+      ],
+      [
+        "assistant",
+        "Second."
+      ]
+    ],
     "messages": [
       [
         "assistant",
@@ -625,6 +851,25 @@
     "outcome": "completed",
     "deltas": [],
     "final_response": "One\n\nTwo \n\n three. Second.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "nobody: the server closes the connection"
+      ],
+      [
+        "assistant",
+        "One\n\nTwo \n\n three."
+      ],
+      [
+        "user",
+        "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+      ],
+      [
+        "assistant",
+        "Second."
+      ]
+    ],
     "messages": [
       [
         "assistant",
@@ -668,6 +913,25 @@
     "outcome": "completed",
     "deltas": [],
     "final_response": "One\n\nTwo \n\n three. Second.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "nobody: the answer gives no reason for its end"
+      ],
+      [
+        "assistant",
+        "One\n\nTwo \n\n three."
+      ],
+      [
+        "user",
+        "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+      ],
+      [
+        "assistant",
+        "Second."
+      ]
+    ],
     "messages": [
       [
         "assistant",
@@ -711,6 +975,25 @@
     "outcome": "completed",
     "deltas": [],
     "final_response": "One\n\nTwo \n\n three. Second.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "nobody: the answer is too long"
+      ],
+      [
+        "assistant",
+        "One\n\nTwo \n\n three."
+      ],
+      [
+        "user",
+        "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+      ],
+      [
+        "assistant",
+        "Second."
+      ]
+    ],
     "messages": [
       [
         "assistant",
@@ -754,6 +1037,17 @@
     "outcome": "completed",
     "deltas": [],
     "final_response": "Three.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "nobody: the connection breaks two times"
+      ],
+      [
+        "assistant",
+        "Three."
+      ]
+    ],
     "messages": [
       [
         "assistant",
@@ -777,6 +1071,491 @@
         [
           "user",
           "nobody: the connection breaks two times"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the answer repeats itself and does not end",
+    "outcome": "failed",
+    "deltas": {
+      "count": 593,
+      "characters": 15989
+    },
+    "final_response": "⚠️ **Response Stopped — Repetition Detected**\n\nThe model fell into a repetition loop while writing this response, so the stream was stopped instead of running on. The partial response was discarded.\n\n→ Switch to a different model with `/model`\n→ Or resend your message (your conversation history is preserved)",
+    "error": "Model output entered a repetition loop and the stream was cut mid-loop; discarding the degenerate response.",
+    "shown": [
+      [
+        "user",
+        "hermes chat: the answer repeats itself and does not end"
+      ],
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the answer repeats itself and does not end"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the thoughts repeat themselves and do not end",
+    "outcome": "failed",
+    "deltas": [],
+    "final_response": "⚠️ **Response Stopped — Repetition Detected**\n\nThe model fell into a repetition loop while writing this response, so the stream was stopped instead of running on. The partial response was discarded.\n\n→ Switch to a different model with `/model`\n→ Or resend your message (your conversation history is preserved)",
+    "error": "Model output entered a repetition loop and the stream was cut mid-loop; discarding the degenerate response.",
+    "shown": [
+      [
+        "user",
+        "hermes chat: the thoughts repeat themselves and do not end"
+      ],
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the thoughts repeat themselves and do not end"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the other form of thoughts repeats itself",
+    "outcome": "failed",
+    "deltas": [],
+    "final_response": "⚠️ **Response Stopped — Repetition Detected**\n\nThe model fell into a repetition loop while writing this response, so the stream was stopped instead of running on. The partial response was discarded.\n\n→ Switch to a different model with `/model`\n→ Or resend your message (your conversation history is preserved)",
+    "error": "Model output entered a repetition loop and the stream was cut mid-loop; discarding the degenerate response.",
+    "shown": [
+      [
+        "user",
+        "hermes chat: the other form of thoughts repeats itself"
+      ],
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the other form of thoughts repeats itself"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the details of the thoughts repeat themselves",
+    "outcome": "failed",
+    "deltas": [],
+    "final_response": "⚠️ **Response Stopped — Repetition Detected**\n\nThe model fell into a repetition loop while writing this response, so the stream was stopped instead of running on. The partial response was discarded.\n\n→ Switch to a different model with `/model`\n→ Or resend your message (your conversation history is preserved)",
+    "error": "Model output entered a repetition loop and the stream was cut mid-loop; discarding the degenerate response.",
+    "shown": [
+      [
+        "user",
+        "hermes chat: the details of the thoughts repeat themselves"
+      ],
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the details of the thoughts repeat themselves"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes -z: the answer repeats itself and does not end",
+    "outcome": "failed",
+    "deltas": {
+      "count": 592,
+      "characters": 15984
+    },
+    "final_response": "⚠️ **Response Stopped — Repetition Detected**\n\nThe model fell into a repetition loop while writing this response, so the stream was stopped instead of running on. The partial response was discarded.\n\n→ Switch to a different model with `/model`\n→ Or resend your message (your conversation history is preserved)",
+    "error": "Model output entered a repetition loop and the stream was cut mid-loop; discarding the degenerate response.",
+    "shown": [
+      [
+        "user",
+        "hermes -z: the answer repeats itself and does not end"
+      ],
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes -z: the answer repeats itself and does not end"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the answer repeats itself after a long normal text",
+    "outcome": "failed",
+    "deltas": {
+      "count": 667,
+      "characters": 64100
+    },
+    "final_response": "⚠️ **Response Stopped — Repetition Detected**\n\nThe model fell into a repetition loop while writing this response, so the stream was stopped instead of running on. The partial response was discarded.\n\n→ Switch to a different model with `/model`\n→ Or resend your message (your conversation history is preserved)",
+    "error": "Model output entered a repetition loop and the stream was cut mid-loop; discarding the degenerate response.",
+    "shown": [
+      [
+        "user",
+        "hermes chat: the answer repeats itself after a long normal text"
+      ],
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the answer repeats itself after a long normal text"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the second half of a complete answer repeats itself",
+    "outcome": "failed",
+    "deltas": {
+      "count": 960,
+      "characters": 31410
+    },
+    "final_response": "⚠️ **Response Stopped — Repetition Detected**\n\nThe model fell into a repetition loop while writing this response, so the repeated output was discarded.\n\n→ Switch to a different model with `/model`\n→ Or resend your message (your conversation history is preserved)",
+    "error": "Model output entered a repetition loop; refusing to return a degenerate response.",
+    "shown": [
+      [
+        "user",
+        "hermes chat: the second half of a complete answer repeats itself"
+      ],
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the second half of a complete answer repeats itself"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the answer repeats itself, but is not long",
+    "outcome": "completed",
+    "deltas": {
+      "count": 550,
+      "characters": 14850
+    },
+    "final_response": "We need to check it  and so on, 14849 characters",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: the answer repeats itself, but is not long"
+      ],
+      [
+        "assistant",
+        "We need to check it  and so on, 14849 characters"
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "We need to check it  and so on, 14849 characters"
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the answer repeats itself, but is not long"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the second part of a cut answer repeats itself",
+    "outcome": "failed",
+    "deltas": {
+      "count": 301,
+      "characters": 4808
+    },
+    "final_response": "⚠️ **Response Stopped — Repetition Detected**\n\nThe model fell into a repetition loop while writing this response, so continuing would only produce more repeated text. The partial response was discarded.\n\n→ Switch to a different model with `/model`\n→ Or resend your message (your conversation history is preserved)",
+    "error": "Model output entered a repetition loop and was truncated mid-loop; refusing to continue a degenerate response.",
+    "shown": [
+      [
+        "user",
+        "hermes chat: the second part of a cut answer repeats itself"
+      ],
+      [
+        "assistant",
+        "A start."
+      ],
+      [
+        "user",
+        "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+      ],
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "A start."
+      ],
+      [
+        "user",
+        "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+      ],
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the second part of a cut answer repeats itself"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes chat: the second part of a cut answer repeats itself"
+        ],
+        [
+          "assistant",
+          "A start."
+        ],
+        [
+          "user",
+          "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the answer has many lines with the same start",
+    "outcome": "completed",
+    "deltas": {
+      "count": 300,
+      "characters": 28090
+    },
+    "final_response": "INSERT INTO a_table_ and so on, 28089 characters",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: the answer has many lines with the same start"
+      ],
+      [
+        "assistant",
+        "INSERT INTO a_table_ and so on, 28089 characters"
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "INSERT INTO a_table_ and so on, 28089 characters"
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the answer has many lines with the same start"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": [
+      {
+        "kind": "chat",
+        "session": "agent:main:local:dm:CHAT",
+        "pid": "PID",
+        "elapsed_s": "float",
+        "model": "small",
+        "current_tool": null,
+        "idle_s": "float"
+      }
+    ],
+    "name": "hermes chat: an answer that repeats itself is stopped",
+    "outcome": "interrupted",
+    "deltas": {
+      "count": 51,
+      "characters": 1355
+    },
+    "final_response": "[the reply degenerated into a repetition loop and was interrupted]",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: an answer that repeats itself is stopped"
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        ""
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: an answer that repeats itself is stopped"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes chat: an answer that repeats itself is stopped"
+        ],
+        [
+          "assistant",
+          "[interrupt: no assistant output for this turn]"
+        ],
+        [
+          "user",
+          "And now?"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": [
+      {
+        "kind": "chat",
+        "session": "agent:main:local:dm:CHAT",
+        "pid": "PID",
+        "elapsed_s": "float",
+        "model": "small",
+        "current_tool": null,
+        "idle_s": "float"
+      }
+    ],
+    "name": "hermes chat: an answer that repeats its start is stopped",
+    "outcome": "interrupted",
+    "deltas": {
+      "count": 50,
+      "characters": 2090
+    },
+    "final_response": "Line 0 of the report and so on, 2089 characters",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: an answer that repeats its start is stopped"
+      ],
+      [
+        "assistant",
+        "Line 0 of the report and so on, 2089 characters"
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Line 0 of the report and so on, 2089 characters"
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: an answer that repeats its start is stopped"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes chat: an answer that repeats its start is stopped"
+        ],
+        [
+          "assistant",
+          "Line 0 of the report and so on, 2089 characters"
+        ],
+        [
+          "user",
+          "And now?"
         ]
       ]
     ]

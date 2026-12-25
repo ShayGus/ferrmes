@@ -2,7 +2,7 @@
 //!
 //! The rules are those of `agent/repetition_guard.py` in Hermes (MIT, see test-kit/HERMES-LICENSE).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// A shorter text can repeat itself for a good reason. All lengths are in characters.
 const SHORTEST_TEXT: usize = 400;
@@ -17,18 +17,67 @@ const LINE_BREAKS: [char; 10] = [
 const PLACES: usize = 32;
 const MATCHES_FOR_EACH_PLACE: usize = 8;
 
+/// From this length on, the gateway also discards an answer that is complete. A person can ask for a shorter
+/// text with many repeats.
+pub(super) const RUNAWAY_LENGTH: usize = 16_000;
+/// A look at an answer that still comes reads only this much of its end.
+const LAST_PART: usize = 4 * RUNAWAY_LENGTH;
+
+/// Looks at a text while it comes from the model, because a model that repeats itself may never end.
+pub(super) struct Watch {
+    /// The end of the text.
+    last_part: String,
+    length: usize,
+    next_look: usize,
+}
+
+impl Watch {
+    pub(super) fn new() -> Self {
+        Self {
+            last_part: String::new(),
+            length: 0,
+            next_look: RUNAWAY_LENGTH,
+        }
+    }
+
+    /// Adds a part of the text. Returns whether the text now only repeats itself.
+    pub(super) fn add(&mut self, part: &str) -> bool {
+        self.last_part += part;
+        self.length += part.chars().count();
+        if self.length < self.next_look {
+            return false;
+        }
+        self.next_look = self.length + self.length.min(LAST_PART);
+        if let Some((start, _)) = self.last_part.char_indices().nth_back(LAST_PART - 1) {
+            self.last_part.drain(..start);
+        }
+        only_repeats(&self.last_part)
+    }
+}
+
+/// Whether the text is a few things again and again. A list in which each line is different is not, also when
+/// its lines have a long part in common.
+pub(super) fn only_repeats(text: &str) -> bool {
+    if !fills(text) {
+        return false;
+    }
+    let lines: Vec<&str> = lines(text).filter(|line| !line.is_empty()).collect();
+    let different: HashSet<&str> = lines.iter().copied().collect();
+    lines.len() < FEWEST_REPEATS || 2 * different.len() <= lines.len()
+}
+
 /// Whether repeats fill at least half of the text.
 pub(super) fn fills(text: &str) -> bool {
     let letters: Vec<char> = text.chars().collect();
     letters.len() >= SHORTEST_TEXT
         && (one_line_fills(text, letters.len())
-            || one_window_fills(&letters)
+            || one_window_fills(text, letters.len())
             || one_long_part_fills(&letters))
 }
 
 fn one_line_fills(text: &str, length: usize) -> bool {
     let mut counts = HashMap::<&str, usize>::new();
-    for line in text.split(LINE_BREAKS).map(str::trim) {
+    for line in lines(text) {
         *counts.entry(line).or_default() += 1;
     }
     counts
@@ -36,12 +85,18 @@ fn one_line_fills(text: &str, length: usize) -> bool {
         .any(|(line, &count)| count >= FEWEST_REPEATS && 2 * count * line.chars().count() >= length)
 }
 
+fn lines(text: &str) -> impl Iterator<Item = &str> {
+    text.split(LINE_BREAKS).map(str::trim)
+}
+
 /// Also finds repeats that are not the same everywhere, for example because of a counter.
-fn one_window_fills(letters: &[char]) -> bool {
-    let needed = letters.len().div_ceil(2 * WINDOW).max(FEWEST_REPEATS);
-    let mut counts = HashMap::<&[char], usize>::new();
-    letters.windows(WINDOW).any(|window| {
-        let count = counts.entry(window).or_default();
+fn one_window_fills(text: &str, length: usize) -> bool {
+    let needed = length.div_ceil(2 * WINDOW).max(FEWEST_REPEATS);
+    let starts = text.char_indices().map(|(start, _)| start);
+    let ends = starts.clone().skip(WINDOW).chain([text.len()]);
+    let mut counts = HashMap::<&str, usize>::with_capacity(length);
+    starts.zip(ends).any(|(start, end)| {
+        let count = counts.entry(&text[start..end]).or_default();
         *count += 1;
         *count >= needed
     })
@@ -131,6 +186,42 @@ mod tests {
             assert!(fills(&text), "{line_break:?}");
             assert!(!fills(&text.replace(line_break, " ")), "{line_break:?}");
         }
+    }
+
+    #[test]
+    fn a_list_with_different_lines_does_not_only_repeat() {
+        let row = |number| {
+            format!("INSERT INTO a_table_with_a_very_long_name VALUES ({number}, 'the value');\n")
+        };
+        let list = numbered(100, row);
+        assert!(fills(&list) && !only_repeats(&list));
+        assert!(only_repeats(&row(1).repeat(100)));
+        // Half of the lines are different.
+        let mixed = numbered(50, row) + &row(1).repeat(50);
+        assert!(only_repeats(&mixed) && !only_repeats(&(mixed + &row(50))));
+        // Without lines, only the repeats count.
+        assert!(only_repeats(&ECHO.repeat(100)));
+    }
+
+    /// The first look is after 16,000 characters. The text between two looks doubles, up to 64,000.
+    #[test]
+    fn a_watch_looks_again_and_again_at_the_end_of_a_text() {
+        let looks = |normal_parts: u32| {
+            let mut watch = Watch::new();
+            let mut finds = move |number: &u32| {
+                let part = match number {
+                    number if *number > normal_parts => "é again\n".repeat(1_000),
+                    number => numbered(1_000, |line| format!("{:07}\n", number * 1_000 + line)),
+                };
+                watch.add(&part)
+            };
+            (1..=40).filter(|number| finds(number)).collect::<Vec<_>>()
+        };
+        assert_eq!(looks(0), [2, 4, 8, 16, 24, 32, 40]);
+        assert_eq!(looks(8), [16, 24, 32, 40]);
+        // More than half of the last 64,000 characters are repeats.
+        assert_eq!(looks(19), [24, 32, 40]);
+        assert_eq!(looks(20), [32, 40]);
     }
 
     #[test]

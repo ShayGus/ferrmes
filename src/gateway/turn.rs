@@ -39,10 +39,8 @@ const NO_TEXT_BEFORE_LIMIT: &str = "⚠️ **No visible answer was produced.** T
     limit on every continuation attempt — its reasoning consumed the entire budget each time.\n\n\
     To fix this:\n→ Lower reasoning effort: `/reasoning low` or `/reasoning none`\n\
     → Or raise max_tokens for this model";
-const REPEATS_ITSELF: &str = "⚠️ **Response Stopped — Repetition Detected**\n\nThe model fell into a \
-    repetition loop while writing this response, so continuing would only produce more repeated text. The \
-    partial response was discarded.\n\n→ Switch to a different model with `/model`\n\
-    → Or resend your message (your conversation history is preserved)";
+/// Stands for a stopped answer that repeats itself.
+const STOPPED_REPEATS: &str = "[the reply degenerated into a repetition loop and was interrupted]";
 
 const MAX_CONTINUATIONS: u32 = 3;
 /// A model with less space than this in its context cannot go on.
@@ -113,7 +111,15 @@ pub(super) enum Stop {
 pub(super) enum Incomplete {
     TooManyParts,
     ContextIsFull { prompt: u64, context: u64 },
-    RepeatsItself,
+    RepeatsItself(Found),
+}
+
+/// When the gateway found that a model repeats itself.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Found {
+    WhileItCame,
+    AfterACut,
+    InTheWholeAnswer,
 }
 
 /// What a turn does after a request that did not end it.
@@ -151,6 +157,10 @@ impl Turn {
     pub(super) fn new(messages: impl IntoIterator<Item = Message>) -> Self {
         let mut chat: Vec<Message> = Vec::new();
         for message in messages {
+            if message.display_kind.is_some() {
+                chat.push(Message::new(Role::Assistant, EMPTY_PART));
+                continue;
+            }
             // An empty part of an old answer is left out, and the messages around it become one.
             if message.role == Role::Assistant && message.content.is_empty() {
                 continue;
@@ -256,6 +266,7 @@ impl Turn {
         let (problem, pause) = match answered {
             Ok(answer) => match answer.ending {
                 Ending::Refused => return ControlFlow::Break(Stop::Refused(answer.text)),
+                Ending::RepeatedItself => return repeats_itself(Found::WhileItCame),
                 Ending::CutAtLimit | Ending::BrokenOff => {
                     let is_from_broken_stream = answer.ending == Ending::BrokenOff;
                     let context = answer.usage.zip(route.context_length);
@@ -264,7 +275,7 @@ impl Turn {
                 Ending::Finished => {
                     self.usage += answer.usage.unwrap_or_default();
                     if !answer.text.trim().is_empty() {
-                        return ControlFlow::Break(Stop::Answered(answer.text));
+                        return self.add_last_part(answer.text);
                     }
                     if is_last {
                         return ControlFlow::Break(Stop::Empty);
@@ -291,6 +302,21 @@ impl Turn {
         })
     }
 
+    fn add_last_part(&mut self, text: String) -> ControlFlow<Stop, Next> {
+        let last = text.trim().to_owned();
+        self.parts.push(Part {
+            text,
+            is_from_broken_stream: false,
+        });
+        let answer = join(&self.parts);
+        let answer = answer.trim();
+        if answer.chars().count() >= repetition::RUNAWAY_LENGTH && repetition::only_repeats(answer)
+        {
+            return repeats_itself(Found::InTheWholeAnswer);
+        }
+        ControlFlow::Break(Stop::Answered(last))
+    }
+
     /// Keeps a part of an answer that was cut, and asks for the next part if that makes sense.
     fn go_on(
         &mut self,
@@ -299,7 +325,7 @@ impl Turn {
         context: Option<(TokenUsage, u64)>,
     ) -> ControlFlow<Stop, Next> {
         if repetition::fills(&text) {
-            return ControlFlow::Break(Stop::Incomplete(Incomplete::RepeatsItself));
+            return repeats_itself(Found::AfterACut);
         }
         if !text.is_empty() {
             self.added.push(Message::new(Role::Assistant, text.trim()));
@@ -340,16 +366,10 @@ impl Turn {
     }
 
     pub(super) fn end(mut self, stop: Stop, route: Option<&Route>, now: Instant) -> TurnEnd {
-        if let Stop::Answered(text) = &stop {
-            self.parts.push(Part {
-                text: text.clone(),
-                is_from_broken_stream: false,
-            });
-        }
         let text = join(&self.parts).trim().to_owned();
         let mut messages = mem::take(&mut self.added);
-        let all_and = |last: &str| {
-            messages.push(Message::new(Role::Assistant, last));
+        let all_and = |last: Message| {
+            messages.push(last);
             messages
         };
         let after_question = mem::take(&mut self.after_question);
@@ -357,7 +377,7 @@ impl Turn {
         match stop {
             Stop::Answered(last) => TurnEnd {
                 outcome: Outcome::Completed,
-                added: all_and(last.trim()),
+                added: all_and(Message::new(Role::Assistant, &last)),
                 exit_reason: Some("text_response(finish_reason=stop)"),
                 response: text,
                 ..end
@@ -367,7 +387,9 @@ impl Turn {
                 TurnEnd {
                     response,
                     added: match why {
-                        Incomplete::RepeatsItself => all_and(NOT_PROCESSED),
+                        Incomplete::RepeatsItself(_) => {
+                            all_and(Message::new(Role::Assistant, NOT_PROCESSED))
+                        }
                         Incomplete::TooManyParts | Incomplete::ContextIsFull { .. } => end.added,
                     },
                     failure_reason: Some(CUT),
@@ -392,7 +414,7 @@ impl Turn {
             Stop::Empty => TurnEnd {
                 outcome: Outcome::Completed,
                 response: no_reply(route),
-                added: all_and(EMPTY_ANSWER),
+                added: all_and(Message::new(Role::Assistant, EMPTY_ANSWER)),
                 failure_reason: Some("empty_response"),
                 can_retry: true,
                 exit_reason: Some("empty_response_exhausted"),
@@ -423,9 +445,12 @@ impl Turn {
             Stop::Interrupted => {
                 let shown = self.shown.trim();
                 let (response, last) = if shown.is_empty() {
-                    (interrupted_after(self.waited(now)), NOT_PROCESSED)
+                    let response = interrupted_after(self.waited(now));
+                    (response, Message::new(Role::Assistant, NOT_PROCESSED))
+                } else if repetition::only_repeats(shown) {
+                    (STOPPED_REPEATS.to_owned(), Message::hidden())
                 } else {
-                    (shown.to_owned(), shown)
+                    (shown.to_owned(), Message::new(Role::Assistant, shown))
                 };
                 TurnEnd {
                     outcome: Outcome::Interrupted,
@@ -460,14 +485,37 @@ impl Incomplete {
                 with_note(answer, &context_is_full(prompt, context)),
                 format!("Prompt used {prompt} of {context} context tokens; no room to answer"),
             ),
-            Self::RepeatsItself => (
-                REPEATS_ITSELF.to_owned(),
-                "Model output entered a repetition loop and was truncated mid-loop; refusing to continue a \
-                 degenerate response."
-                    .to_owned(),
-            ),
+            Self::RepeatsItself(found) => {
+                let (result, refusal) = match found {
+                    Found::WhileItCame => (
+                        "the stream was stopped instead of running on. The partial response was discarded",
+                        " and the stream was cut mid-loop; discarding the",
+                    ),
+                    Found::AfterACut => (
+                        "continuing would only produce more repeated text. The partial response was discarded",
+                        " and was truncated mid-loop; refusing to continue a",
+                    ),
+                    Found::InTheWholeAnswer => (
+                        "the repeated output was discarded",
+                        "; refusing to return a",
+                    ),
+                };
+                let response = format!(
+                    "⚠️ **Response Stopped — Repetition Detected**\n\nThe model fell into a repetition loop \
+                     while writing this response, so {result}.\n\n\
+                     → Switch to a different model with `/model`\n\
+                     → Or resend your message (your conversation history is preserved)"
+                );
+                let error =
+                    format!("Model output entered a repetition loop{refusal} degenerate response.");
+                (response, error)
+            }
         }
     }
+}
+
+fn repeats_itself(found: Found) -> ControlFlow<Stop, Next> {
+    ControlFlow::Break(Stop::Incomplete(Incomplete::RepeatsItself(found)))
 }
 
 impl TurnEnd {
@@ -1101,25 +1149,6 @@ mod tests {
         );
         assert_eq!((end.is_partial, end.can_retry), (true, true));
         assert_eq!(texts(&end.added), ["part 0"]);
-    }
-
-    #[test]
-    fn a_text_that_repeats_itself_does_not_go_on() {
-        let mut turn = turn();
-        let next = answer(&mut turn, "A start.", Ending::CutAtLimit);
-        next_part(&mut turn, &next);
-        let next = answer(
-            &mut turn,
-            &"again and again\n".repeat(300),
-            Ending::CutAtLimit,
-        );
-        let end = end(turn, next);
-        assert_eq!(end.response, REPEATS_ITSELF);
-        assert_eq!(end.failure_reason, Some(CUT));
-        assert_eq!(
-            texts(&end.added),
-            ["A start.", GO_ON_AFTER_LIMIT, NOT_PROCESSED]
-        );
     }
 
     /// The cases of `test_partial_stream_finish_reason.py` in Hermes.

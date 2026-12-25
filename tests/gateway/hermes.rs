@@ -578,11 +578,17 @@ async fn a_client_that_does_not_read_for_30_seconds_is_treated_as_in_hermes() {
 /// does not read costs the other ones of the chat nothing, and it can come back.
 #[tokio::test]
 async fn a_client_that_reads_gets_each_part_beside_one_that_does_not() {
-    // More than the network and the gateway keep for a client.
-    let parts = without_a_pattern(1300, 8192);
+    // More than the network and the gateway keep for a client. Each letter has four bytes, because the gateway
+    // needs its time for each letter.
+    let long = |letter: char| char::from_u32(0x1F400 + u32::from(letter)).unwrap();
+    let parts: Vec<String> = without_a_pattern(1300, 2048)
+        .iter()
+        .map(|part| part.chars().map(long).collect())
+        .collect();
     let text = parts.concat();
+    let deltas = parts.iter().map(|part| json!({"content": part}));
     let model = Model::start([
-        Reply::Parts(parts, End::With(Some("stop"))),
+        Reply::Deltas(deltas.collect(), End::With(Some("stop"))),
         Reply::Text(&["Yes."]),
     ])
     .await;
@@ -751,21 +757,29 @@ async fn an_answer_that_ends_too_early_is_treated_as_in_hermes() {
     join_all(compared).await;
 }
 
+fn as_reply(reply: &Value) -> Reply {
+    let end = match as_str(&reply["end"]) {
+        "complete" => End::With(Some("stop")),
+        "limit" => End::With(Some("length")),
+        "no reason" => End::With(None),
+        "closed" => End::Closed,
+        "reset" => End::Reset,
+        "held" | "silent" => End::Stuck,
+        other => panic!("no such end: {other}"),
+    };
+    let deltas = all_parts(&reply["parts"]).map(|part| match reply["as"].as_str() {
+        None => json!({"content": part}),
+        Some(name @ "reasoning_details") => {
+            json!({name: [{"type": "reasoning.text", "text": part}]})
+        }
+        Some(name) => json!({name: part}),
+    });
+    Reply::Deltas(deltas.collect(), end)
+}
+
 async fn ask_for_an_answer(case: &Value, expected: &Value) -> Value {
     let replies = case["replies"].as_array().unwrap();
-    let model = Model::start(replies.iter().map(|reply| {
-        let end = match as_str(&reply["end"]) {
-            "complete" => End::With(Some("stop")),
-            "limit" => End::With(Some("length")),
-            "no reason" => End::With(None),
-            "closed" => End::Closed,
-            "reset" => End::Reset,
-            "held" => End::Stuck,
-            other => panic!("no such end: {other}"),
-        };
-        Reply::Parts(serde_json::from_value(reply["parts"].clone()).unwrap(), end)
-    }))
-    .await;
+    let model = Model::start(replies.iter().map(as_reply)).await;
     let gateway = Gateway::start(&model).await;
     let (mut viewer, mut other) = (gateway.connect().await, gateway.connect().await);
     let chat = viewer.new_chat().await;
@@ -779,9 +793,13 @@ async fn ask_for_an_answer(case: &Value, expected: &Value) -> Value {
     }
     model.go_on();
 
-    let expected = expected["deltas"].as_array().unwrap().len();
+    let count = expected["deltas"]["count"].as_u64();
+    let count = count.map_or_else(
+        || expected["deltas"].as_array().unwrap().len(),
+        |count| usize::try_from(count).unwrap(),
+    );
     let mut deltas = Vec::new();
-    while deltas.len() < expected {
+    while deltas.len() < count {
         deltas.push(viewer.event_of_type("message.delta").await["text"].take());
     }
     let mut work = Value::Null;
@@ -818,8 +836,20 @@ async fn ask_for_an_answer(case: &Value, expected: &Value) -> Value {
     let pairs = |messages: &Value| -> Vec<Value> {
         let messages = messages.as_array().unwrap().iter();
         messages
-            .map(|message| json!([message["role"], message["content"]]))
+            .map(|message| json!([message["role"], shorten(as_str(&message["content"]))]))
             .collect()
+    };
+    let mut shown = other.resume(&chat).await["messages"].take();
+    let is_shown = |message: &Value| message["display_kind"] != "hidden";
+    shown.as_array_mut().unwrap().retain(is_shown);
+    if case["asks_again"] == true {
+        other.ask(&chat, "And now?").await;
+    }
+    let deltas = if expected["deltas"].is_array() {
+        deltas.into()
+    } else {
+        let texts = deltas.iter().map(|delta| as_str(delta).chars().count());
+        json!({"count": deltas.len(), "characters": texts.sum::<usize>()})
     };
     let requests = model.requests();
     json!({
@@ -827,10 +857,32 @@ async fn ask_for_an_answer(case: &Value, expected: &Value) -> Value {
         "name": case["name"],
         "outcome": end["outcome"],
         "deltas": deltas,
-        "final_response": without_seconds(as_str(&result["final_response"])),
+        "final_response": shorten(&without_seconds(as_str(&result["final_response"]))),
+        "error": result["error"],
+        "shown": pairs(&shown),
         "messages": pairs(&result["messages"]),
         "requests": requests.iter().map(|request| pairs(&request["messages"])).collect::<Vec<_>>(),
     })
+}
+
+/// A part can stand for many: `times` parts with their number in place of `#`.
+fn all_parts(parts: &Value) -> impl Iterator<Item = String> {
+    parts.as_array().unwrap().iter().flat_map(|part| {
+        let (text, times) = match part.as_str() {
+            Some(text) => (text, 1),
+            None => (as_str(&part["text"]), part["times"].as_u64().unwrap()),
+        };
+        (0..times).map(|number| text.replace('#', &number.to_string()))
+    })
+}
+
+fn shorten(text: &str) -> String {
+    let count = text.chars().count();
+    if count < 2000 {
+        return text.to_owned();
+    }
+    let start: String = text.chars().take(20).collect();
+    format!("{start} and so on, {count} characters")
 }
 
 /// Replaces the time that a stopped turn took.

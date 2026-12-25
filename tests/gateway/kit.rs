@@ -57,8 +57,8 @@ pub enum Reply {
     Truncated(&'static str),
     /// The start of an answer. Then nothing more comes.
     Stuck(&'static str),
-    /// The parts of an answer, and how it ends. The first answer begins after [`Model::go_on`].
-    Parts(Vec<String>, End),
+    /// The `delta` of each chunk of an answer, and how it ends. The first answer begins after [`Model::go_on`].
+    Deltas(Vec<Value>, End),
     /// These chunks of a stream. Then the server closes the connection.
     Chunks(&'static [&'static str]),
     /// No answer, but an HTTP status and a reason. The server asks for a short pause.
@@ -113,7 +113,7 @@ impl Model {
         Self { base_url, script }
     }
 
-    /// Lets a [`Reply::Held`] end, or a [`Reply::Parts`] begin.
+    /// Lets a [`Reply::Held`] end, or a [`Reply::Deltas`] begin.
     pub fn go_on(&self) {
         self.script.go_on.notify_one();
     }
@@ -146,7 +146,8 @@ async fn answer(State(script): State<Script>, request: Bytes) -> Response {
         requests.len() == 1
     };
     let reply = script.replies.lock().unwrap().pop_front();
-    let part = |text: &str| chunk(json!({"choices": [{"index": 0, "delta": {"content": text}}]}));
+    let delta = |delta: &Value| chunk(json!({"choices": [{"index": 0, "delta": delta}]}));
+    let part = |text: &str| delta(&json!({"content": text}));
     let (parts, end) = match reply.expect("the model gets more requests than the test wants") {
         Reply::Refused(status, reason) => {
             let body = json!({"error": {"message": reason}}).to_string();
@@ -165,11 +166,11 @@ async fn answer(State(script): State<Script>, request: Bytes) -> Response {
             let body = Body::from_stream(parts.map(Ok::<_, Infallible>));
             return ([(header::CONTENT_TYPE, "text/event-stream")], body).into_response();
         }
-        Reply::Parts(texts, end) => {
+        Reply::Deltas(deltas, end) => {
             if is_first {
                 script.go_on.notified().await;
             }
-            (texts.iter().map(|text| part(text)).collect(), end)
+            (deltas.iter().map(delta).collect(), end)
         }
         Reply::Disconnected(text) => (vec![part(text)], End::Reset),
         Reply::Chunks(chunks) => (chunks.iter().copied().map(chunk).collect(), End::Closed),

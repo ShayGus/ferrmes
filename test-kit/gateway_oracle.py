@@ -497,10 +497,24 @@ def in_readers(cases):
     return at_the_same_time(answer, cases)
 
 
+def all_parts(parts):
+    """A part can stand for many: `times` parts with their number in place of `#`."""
+    for part in parts:
+        if isinstance(part, str):
+            yield part
+        else:
+            yield from (part["text"].replace("#", str(number)) for number in range(part["times"]))
+
+
+def shorten(text):
+    return text if len(text) < 2000 else f"{text[:20]} and so on, {len(text)} characters"
+
+
 class Script:
     """Gives each question the replies of its case. The question is the name of the case."""
 
-    ENDS = {"complete": ["stop"], "limit": ["length"], "no reason": [], "closed": None, "reset": None, "held": None}
+    ENDS = {"complete": ["stop"], "limit": ["length"], "no reason": [], "closed": None, "reset": None, "held": None,
+            "silent": None}
 
     def __init__(self, cases):
         self.replies = {case["name"]: list(case["replies"]) for case in cases}
@@ -537,14 +551,17 @@ class Script:
                 self.end_headers()
                 self.close_connection = True
                 with contextlib.suppress(OSError):  # the gateway stopped the turn
-                    for part in reply["parts"]:
-                        self.write(f'data: {json.dumps({"choices": [{"index": 0, "delta": {"content": part}}]})}\n\n')
+                    for part in all_parts(reply["parts"]):
+                        kind = reply.get("as", "content")
+                        if kind == "reasoning_details":
+                            part = [{"type": "reasoning.text", "text": part}]
+                        self.write(f'data: {json.dumps({"choices": [{"index": 0, "delta": {kind: part}}]})}\n\n')
                     reasons = script.ENDS[reply["end"]]
                     for reason in reasons or []:
                         self.write(f'data: {json.dumps({"choices": [{"delta": {}, "finish_reason": reason}]})}\n\n')
                     if reasons is not None:
                         self.write("data: [DONE]\n\n")
-                    if reply["end"] == "held":
+                    if reply["end"] in ("held", "silent"):
                         self.connection.settimeout(PATIENCE)
                         self.rfile.read(1)
                     if reply["end"] == "reset":
@@ -589,12 +606,21 @@ async def ask_for_an_answer(run, case, script):
         if event["type"] == "message.delta":
             deltas.append(event["payload"]["text"])
     result = end["result"]
+    shown = (await other.call("session.resume", session_id=chat))["messages"]
+    shown = [[row["role"], shorten(row["content"])] for row in shown if row.get("display_kind") != "hidden"]
+    if case.get("asks_again"):
+        accepted = await other.call("prompt.submit", session_id=chat, input_id="b", text="And now?")
+        while (await receipt())["status"] != "terminal":
+            await asyncio.sleep(0.1)
+    if len(deltas) > 40:
+        deltas = {"count": len(deltas), "characters": len("".join(deltas))}
     return {
         "work": work,
         "name": case["name"], "outcome": end["outcome"], "deltas": deltas,
-        "final_response": re.sub(r"\d+\.\d+s elapsed", "SECONDS elapsed", result["final_response"]),
-        "messages": [[message["role"], message["content"]] for message in result["messages"]],
-        "requests": script.asked[case["name"]],
+        "final_response": shorten(re.sub(r"\d+\.\d+s elapsed", "SECONDS elapsed", result["final_response"])),
+        "error": result.get("error"), "shown": shown,
+        "messages": [[message["role"], shorten(message["content"])] for message in result["messages"]],
+        "requests": [[[role, shorten(text)] for role, text in chat] for chat in script.asked[case["name"]]],
     }
 
 

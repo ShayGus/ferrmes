@@ -9,7 +9,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use sse_stream::SseByteStream;
 
-use super::{config::Route, text, usage::TokenUsage};
+use super::{config::Route, repetition::Watch, text, usage::TokenUsage};
 use crate::with_causes;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -34,6 +34,9 @@ pub(super) enum Role {
 pub(super) struct Message {
     pub(super) role: Role,
     pub(super) content: Arc<str>,
+    /// Tells a client that a person does not see the message.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) display_kind: Option<&'static str>,
 }
 
 impl Message {
@@ -41,6 +44,15 @@ impl Message {
         Self {
             role,
             content: content.into(),
+            display_kind: None,
+        }
+    }
+
+    /// Stands for an answer that nobody should see again. The model gets a note in its place.
+    pub(super) fn hidden() -> Self {
+        Self {
+            display_kind: Some("hidden"),
+            ..Self::new(Role::Assistant, "")
         }
     }
 
@@ -94,6 +106,8 @@ pub(super) enum Ending {
     CutAtLimit,
     /// The server closed the connection, and nothing says that the answer is complete.
     BrokenOff,
+    /// The gateway stopped the answer, because the model only repeated itself.
+    RepeatedItself,
     /// The model did not want to answer. The text is its reason.
     Refused,
 }
@@ -222,6 +236,7 @@ impl LlmClient {
         let mut refusal = String::new();
         let mut ending = None;
         let mut usage = None;
+        let mut watches = Watches::new();
         while let Some(event) = events.next().await {
             let event = event.map_err(|error| broken(with_causes(&error)))?;
             let Some(data) = event.data else { continue };
@@ -235,8 +250,19 @@ impl LlmClient {
                     &route.key.redact(&text_of(&problem)),
                 )));
             }
-            let new = chunk.choices.first().map(|choice| &*choice.delta.content);
-            on_text(new.unwrap_or_default());
+            let new = chunk.choices.first().map(|choice| &choice.delta);
+            if let Some(what) = new.and_then(|delta| watches.find_repeats(delta)) {
+                // The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
+                tracing::warn!(
+                    target: "agent.chat_completion_helpers",
+                    "Stream cut: the {what} turned into a runaway repetition loop (model={}, provider={}).",
+                    route.model,
+                    route.provider
+                );
+                ending = Some(Ending::RepeatedItself);
+                break;
+            }
+            on_text(new.map_or_default(|delta| &*delta.content));
             if let Some(Choice {
                 delta,
                 finish_reason,
@@ -398,9 +424,56 @@ struct Choice {
 struct Delta {
     #[serde(deserialize_with = "readable_or_null")]
     content: String,
+    /// The thoughts of the model. Servers have three names for them.
+    reasoning_content: Value,
+    reasoning: Value,
+    reasoning_details: Value,
     /// The reason of a model that does not want to answer.
     #[serde(deserialize_with = "readable_or_null")]
     refusal: String,
+}
+
+impl Delta {
+    fn thoughts(&self) -> &str {
+        let thoughts = [&self.reasoning_content, &self.reasoning];
+        let mut thoughts = thoughts.into_iter().filter_map(Value::as_str);
+        thoughts.find(|text| !text.is_empty()).unwrap_or_default()
+    }
+
+    fn detailed_thoughts(&self) -> impl Iterator<Item = &str> {
+        let details = self.reasoning_details.as_array().into_iter().flatten();
+        details.filter_map(|detail| match detail["type"].as_str()? {
+            "reasoning.text" => detail["text"].as_str(),
+            "reasoning.summary" => detail["summary"].as_str(),
+            _ => None,
+        })
+    }
+}
+
+/// One watch for each text that a model sends.
+struct Watches {
+    content: Watch,
+    thoughts: Watch,
+    detailed_thoughts: Watch,
+}
+
+impl Watches {
+    fn new() -> Self {
+        Self {
+            content: Watch::new(),
+            thoughts: Watch::new(),
+            detailed_thoughts: Watch::new(),
+        }
+    }
+
+    /// The name of the text that repeats itself now.
+    fn find_repeats(&mut self, delta: &Delta) -> Option<&'static str> {
+        let details: String = delta.detailed_thoughts().collect();
+        if self.thoughts.add(delta.thoughts()) || self.detailed_thoughts.add(&details) {
+            return Some("reasoning");
+        }
+        self.content.add(&delta.content).then_some("content")
+    }
 }
 
 fn null_as_default<'de, D: Deserializer<'de>, T: Default + Deserialize<'de>>(

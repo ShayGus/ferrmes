@@ -154,7 +154,7 @@ oracle read HOME ID    # what Hermes reads from a Rust-created HOME/state.db
 | `gateways` | `gateways.json` | Stop signals, a second gateway, and the rights of the home and its files |
 | `firsts` | `firsts.json` | What a gateway does when the user has another one already. The script plays that one |
 | `readers` | `readers.json` | Clients that ask a question and do not read the answer |
-| `answers` | `answers.json` | Answers of the model that end too early, with and without a person who sees the parts |
+| `answers` | `answers.json` | Answers of the model that end too early, with and without a person who sees the parts, and answers that repeat themselves |
 | `settings` | `settings.json` | One question with a mistake in `config.yaml` or `.env` |
 | `notes` | `notes.json` | Notes in the home that announce a stop |
 | `records` | `records.json` | Records of the first gateway of a user: does it still run? |

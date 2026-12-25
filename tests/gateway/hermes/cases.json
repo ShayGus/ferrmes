@@ -55,9 +55,9 @@
   ],
   "readers": [
     {"name": "a client that reads late", "parts": 5000, "size": 20},
-    {"name": "a client that reads after too much waited for it", "parts": 5000, "size": 4096, "reads_before_the_end": true},
+    {"name": "a client that reads after too much waited for it", "parts": 2300, "size": 4096, "reads_before_the_end": true},
     {"name": "a client that goes away before the end", "parts": 500, "size": 20, "goes_away": true},
-    {"name": "a client that goes away after too much waited for it", "parts": 5000, "size": 4096, "goes_away": true},
+    {"name": "a client that goes away after too much waited for it", "parts": 2300, "size": 4096, "goes_away": true},
     {"name": "a client that reads nothing for 30 seconds", "parts": 1300, "size": 4096, "waits_30_seconds": true},
     {"name": "a client that reads after 30 seconds", "parts": 1300, "size": 4096, "waits_30_seconds": true, "reads_before_the_end": true},
     {"name": "a client that goes away after 30 seconds", "parts": 1300, "size": 4096, "waits_30_seconds": true, "goes_away": true},
@@ -82,7 +82,19 @@
     {"name": "nobody: the server closes the connection", "finite": false, "watched": false, "replies": [{"parts": ["\n", "\n  ", "One\n", "\nTwo ", "\n\n three.", " "], "end": "closed"}, {"parts": ["Second."], "end": "complete"}]},
     {"name": "nobody: the answer gives no reason for its end", "finite": false, "watched": false, "replies": [{"parts": ["\n", "\n  ", "One\n", "\nTwo ", "\n\n three.", " "], "end": "no reason"}, {"parts": ["Second."], "end": "complete"}]},
     {"name": "nobody: the answer is too long", "finite": false, "watched": false, "replies": [{"parts": ["\n", "\n  ", "One\n", "\nTwo ", "\n\n three.", " "], "end": "limit"}, {"parts": ["Second."], "end": "complete"}]},
-    {"name": "nobody: the connection breaks two times", "finite": false, "watched": false, "replies": [{"parts": ["One "], "end": "reset"}, {"parts": ["Two "], "end": "reset"}, {"parts": ["Three."], "end": "complete"}]}
+    {"name": "nobody: the connection breaks two times", "finite": false, "watched": false, "replies": [{"parts": ["One "], "end": "reset"}, {"parts": ["Two "], "end": "reset"}, {"parts": ["Three."], "end": "complete"}]},
+    {"name": "hermes chat: the answer repeats itself and does not end", "finite": false, "watched": true, "replies": [{"parts": ["Now. ", {"text": "We need to check it again.\n", "times": 700}], "end": "silent"}]},
+    {"name": "hermes chat: the thoughts repeat themselves and do not end", "finite": false, "watched": true, "replies": [{"as": "reasoning_content", "parts": [{"text": "We need to check it again.\n", "times": 700}], "end": "silent"}]},
+    {"name": "hermes chat: the other form of thoughts repeats itself", "finite": false, "watched": true, "replies": [{"as": "reasoning", "parts": [{"text": "We need to check it again.\n", "times": 700}], "end": "silent"}]},
+    {"name": "hermes chat: the details of the thoughts repeat themselves", "finite": false, "watched": true, "replies": [{"as": "reasoning_details", "parts": [{"text": "We need to check it again.\n", "times": 700}], "end": "silent"}]},
+    {"name": "hermes -z: the answer repeats itself and does not end", "finite": true, "watched": true, "replies": [{"parts": [{"text": "We need to check it again.\n", "times": 700}], "end": "silent"}]},
+    {"name": "hermes chat: the answer repeats itself after a long normal text", "finite": false, "watched": true, "replies": [{"parts": [{"text": "Line # of the report has its own number, and the text after the number is the same in each of these lines.\n", "times": 220}, {"text": "We need to check it again, because the last check did not find the reason of the problem.\n", "times": 500}], "end": "silent"}]},
+    {"name": "hermes chat: the second half of a complete answer repeats itself", "finite": false, "watched": true, "replies": [{"parts": [{"text": "Line # of the report has its own number.\n", "times": 350}, {"text": "We need to check it again.\n", "times": 610}], "end": "complete"}]},
+    {"name": "hermes chat: the answer repeats itself, but is not long", "finite": false, "watched": true, "replies": [{"parts": [{"text": "We need to check it again.\n", "times": 550}], "end": "complete"}]},
+    {"name": "hermes chat: the second part of a cut answer repeats itself", "finite": false, "watched": true, "replies": [{"parts": ["A start."], "end": "limit"}, {"parts": [{"text": "again and again\n", "times": 300}], "end": "limit"}]},
+    {"name": "hermes chat: the answer has many lines with the same start", "finite": false, "watched": true, "replies": [{"parts": [{"text": "INSERT INTO a_table_with_a_long_name (number, name, value) VALUES (#, 'a name', 'a value');\n", "times": 300}], "end": "complete"}]},
+    {"name": "hermes chat: an answer that repeats itself is stopped", "finite": false, "watched": true, "replies": [{"parts": ["One. ", {"text": "We need to check it again.\n", "times": 50}], "end": "held"}, {"parts": ["Second."], "end": "complete"}], "asks_again": true},
+    {"name": "hermes chat: an answer that repeats its start is stopped", "finite": false, "watched": true, "replies": [{"parts": [{"text": "Line # of the report has its own number.\n", "times": 50}], "end": "held"}, {"parts": ["Second."], "end": "complete"}], "asks_again": true}
   ],
   "settings": [
     {"name": "a list that does not end", "config": "model: {provider: custom, base_url: \"http://127.0.0.1:PORT/v1\", default: small, api_key: secret-1, context_length: 131072}\nagent: [\n"},
