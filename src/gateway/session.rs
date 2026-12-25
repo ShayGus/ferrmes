@@ -7,7 +7,7 @@ use std::{
     collections::BTreeSet,
     ops::ControlFlow,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use axum::extract::ws::Utf8Bytes;
@@ -121,6 +121,9 @@ struct Running {
     admission: usize,
     turn: Turn,
     cancel: CancellationToken,
+    began: Instant,
+    /// When the model sent something, or was asked.
+    heard: Instant,
 }
 
 impl Progress {
@@ -167,8 +170,15 @@ impl Session {
         &self.about.id
     }
 
-    pub(super) fn is_running(&self) -> bool {
-        self.state().running.is_some()
+    /// The time since the running turn began, and the time since the model sent something.
+    pub(super) fn running_for(&self) -> Option<(Duration, Duration)> {
+        let state = self.state();
+        let running = state.running.as_ref()?;
+        Some((running.began.elapsed(), running.heard.elapsed()))
+    }
+
+    pub(super) fn model(&self) -> Option<&str> {
+        self.about.route.as_ref().ok().map(|route| &*route.model)
     }
 
     /// Lets a connection watch the chat, and returns all that it needs to show the chat.
@@ -397,6 +407,8 @@ impl Session {
             admission: place,
             turn,
             cancel: cancel.clone(),
+            began: Instant::now(),
+            heard: Instant::now(),
         });
         self.publish_queue(&mut state, Some(place));
         Some(cancel)
@@ -453,6 +465,7 @@ impl Session {
         let Some(mut running) = state.running.take() else {
             return;
         };
+        running.heard = Instant::now();
         if let Some((text, offset)) = running.turn.add_text(part) {
             let delta = TextDelta {
                 text: &text,

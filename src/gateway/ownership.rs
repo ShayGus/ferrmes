@@ -7,13 +7,13 @@
 use std::{
     env, fs,
     fs::{File, Metadata, OpenOptions, Permissions, TryLockError},
-    io::{self, Seek, Write},
-    os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
+    io::{self, Seek},
+    os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt, fchown},
     path::{Path, PathBuf},
     process,
 };
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use rustix::{fs::OFlags, io::Errno, process::Pid};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -21,6 +21,8 @@ use tempfile::NamedTempFile;
 
 use super::{HERMES_VERSION, home::ProfileHome, ids::ProfileId};
 
+/// What each record says about its process.
+const KIND: &str = "hermes-gateway";
 const ONLY_OWNER: u32 = 0o600;
 const FOR_OTHERS: u32 = 0o077;
 /// The rights that Hermes asks for. The umask of the user takes some of them away.
@@ -60,17 +62,21 @@ impl ProcessRecord {
     fn of_this_process(home: &ProfileHome) -> Self {
         Self {
             pid: process::id(),
-            kind: "hermes-gateway",
+            kind: KIND,
             argv: env::args_os()
                 .map(|arg| arg.to_string_lossy().into_owned())
                 .collect(),
             start_time: process_stat("self").map(|(_, start_time)| start_time),
             hermes_home: home.id().clone(),
-            pidns: fs::metadata("/proc/self/ns/pid")
-                .ok()
-                .map(|namespace| namespace.ino().to_string()),
+            pidns: pid_namespace(),
         }
     }
+}
+
+/// The numbers of processes have a meaning only inside one namespace, such as a container.
+fn pid_namespace() -> Option<String> {
+    let namespace = fs::metadata("/proc/self/ns/pid").ok()?;
+    Some(namespace.ino().to_string())
 }
 
 /// The state letter and the start time of a process, on Linux.
@@ -173,7 +179,11 @@ impl Ownership {
                 .create_new(true)
                 .mode(FOR_A_PROCESS_FILE)
                 .open(&self.pid_path)?;
-            serde_json::to_writer(file, &self.process).map_err(io::Error::from)
+            serde_json::to_writer(file, &self.process).map_err(|error| {
+                // A part of a record is of no use. The first error is the one to report.
+                fs::remove_file(&self.pid_path).ok();
+                error.into()
+            })
         };
         write().map_err(|source| OwnershipError::Write {
             path: self.pid_path.clone(),
@@ -201,17 +211,22 @@ impl Ownership {
         }
     }
 
-    /// Replaces the state file. The new one has the rights of the old one.
+    /// Replaces the state file. The new one has the owner and the rights of the old one. A link stays,
+    /// and its file is replaced.
     fn write_state(&self, status: &RuntimeStatus) -> Result<(), OwnershipError> {
         let write = || {
-            let old = fs::metadata(&self.state_path).ok();
+            let path = self.state_path.canonicalize();
+            let path = path.as_ref().unwrap_or(&self.state_path);
+            let old = fs::metadata(path).ok();
             let file = tempfile::Builder::new()
                 .permissions(Permissions::from_mode(FOR_A_STATE_FILE))
-                .tempfile_in(folder_of(&self.state_path)?)?;
+                .tempfile_in(folder_of(path)?)?;
             if let Some(old) = old {
+                // Only root can give a file away. For others the owner is the same already.
+                fchown(file.as_file(), Some(old.uid()), Some(old.gid())).ok();
                 file.as_file().set_permissions(old.permissions())?;
             }
-            persist(file, &self.state_path, |file| {
+            persist(file, path, |file| {
                 serde_json::to_writer(file, status).map_err(io::Error::from)
             })
         };
@@ -323,8 +338,9 @@ fn is_same_file(one: &Metadata, other: &Metadata) -> bool {
 pub(super) struct RunningGateway {
     pub(super) pid: i64,
     pub(super) start_time: Option<u64>,
-    /// A client started it with `--sessions-only`.
-    pub(super) is_only_for_chats: bool,
+    /// A client started it with `--sessions-only`, and its record proves that it is the gateway of this
+    /// home. Another gateway may end only such a process.
+    pub(super) gives_way: bool,
 }
 
 impl RunningGateway {
@@ -334,24 +350,69 @@ impl RunningGateway {
         if is_locked(&lock) == Some(false) {
             return None;
         }
-        [home.path().join("gateway.pid"), lock]
-            .iter()
-            .filter_map(|path| read_record(path))
-            .find(is_record_of_a_running_process)
-            .and_then(|record| {
-                Some(Self {
-                    pid: recorded_pid(&record)?,
-                    start_time: record["start_time"].as_u64(),
-                    is_only_for_chats: record["argv"]
-                        .as_array()
-                        .is_some_and(|argv| argv.iter().any(|arg| arg == "--sessions-only")),
-                })
-            })
+        let process_file = read_record(&home.path().join("gateway.pid"));
+        let gives_way = process_file
+            .as_ref()
+            .is_some_and(|record| proves_a_gateway_for_chats(record, home));
+        let records = process_file.into_iter().chain(read_record(&lock));
+        let record = records
+            .filter(is_record_of_a_running_process)
+            .find(|record| is_of_a_gateway(record, home))?;
+        Some(Self {
+            pid: recorded_pid(&record)?,
+            start_time: record["start_time"].as_u64(),
+            gives_way,
+        })
     }
 
     pub(super) fn is_alive(&self) -> bool {
         is_record_of_a_running_process(&json!({"pid": self.pid, "start_time": self.start_time}))
     }
+}
+
+/// The state file of a gateway that runs, if the gateway wrote it a moment ago.
+pub(super) fn fresh_state(home: &ProfileHome) -> Option<Value> {
+    const LONGEST_AGE: TimeDelta = TimeDelta::seconds(120);
+    let state = read_record(&home.path().join("gateway_state.json"))?;
+    let written = DateTime::parse_from_rfc3339(state["updated_at"].as_str()?).ok()?;
+    let is_fresh = Utc::now().signed_duration_since(written) <= LONGEST_AGE;
+    (is_fresh && is_record_of_a_running_process(&state)).then_some(state)
+}
+
+/// Whether a record names this home, or no home, as older versions did.
+fn is_of_this_home(record: &Value, home: &ProfileHome) -> bool {
+    match record["hermes_home"].as_str() {
+        None | Some("") => true,
+        Some(named) => Path::new(named)
+            .canonicalize()
+            .is_ok_and(|named| named == home.path()),
+    }
+}
+
+/// Whether the running process of a record can be the gateway of this home. Each gateway writes its own
+/// record, so the same number and the same start time are the same process.
+fn is_of_a_gateway(record: &Value, home: &ProfileHome) -> bool {
+    let is_our_number = match (record["pidns"].as_str(), pid_namespace()) {
+        (Some(recorded), Some(ours)) => recorded == ours,
+        _ => true,
+    };
+    is_our_number && is_of_this_home(record, home)
+}
+
+/// Whether a record proves that its process is the gateway of this home, and that a client started it
+/// with `--sessions-only`. Each part must be there, because another gateway may end this process.
+fn proves_a_gateway_for_chats(record: &Value, home: &ProfileHome) -> bool {
+    let live = recorded_pid(record).and_then(|pid| process_stat(&pid.to_string()));
+    let has_home = record["hermes_home"]
+        .as_str()
+        .is_some_and(|home| !home.is_empty());
+    record["kind"] == KIND
+        && record["argv"]
+            .as_array()
+            .is_some_and(|argv| argv.iter().any(|word| word == "--sessions-only"))
+        && live.is_some_and(|(_, start_time)| record["start_time"] == start_time)
+        && has_home
+        && is_of_a_gateway(record, home)
 }
 
 /// Whether a process holds this lock. `None` when nobody can say.
@@ -415,7 +476,7 @@ fn persist(
     write: impl FnOnce(&mut NamedTempFile) -> io::Result<()>,
 ) -> io::Result<()> {
     write(&mut file)?;
-    file.flush()?;
+    file.as_file().sync_all()?;
     file.persist(path)?;
     Ok(())
 }
@@ -562,5 +623,25 @@ mod tests {
         let stat = fs::read_to_string("/proc/self/stat").unwrap();
         let expected = stat.split(' ').nth(21).unwrap().parse().ok();
         assert_eq!(process_stat("self").map(|(_, time)| time), expected);
+    }
+    /// Hermes writes to the file behind the link, see `atomic_replace`.
+    #[test]
+    fn a_state_file_that_is_a_link_stays_a_link() {
+        let folder = tempfile::tempdir().unwrap();
+        let home = ProfileHome::open(crate::gateway::home::HomeSources {
+            profile: None,
+            hermes_home: Some(folder.path().join("home")),
+            user_home: None,
+        })
+        .unwrap();
+        let (link, target) = (
+            home.path().join("gateway_state.json"),
+            folder.path().join("target"),
+        );
+        fs::write(&target, "{}").unwrap();
+        symlink(&target, &link).unwrap();
+        Ownership::claim(&home).unwrap().announce().unwrap();
+        assert!(link.is_symlink());
+        assert_eq!(read_record(&target).unwrap()["gateway_state"], "running");
     }
 }

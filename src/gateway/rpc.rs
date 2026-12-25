@@ -492,6 +492,7 @@ mod tests {
             }),
             ownership: Ownership::claim(&home).unwrap(),
             home,
+            is_only_for_chats: false,
             host: String::new(),
             tickets: Tickets::default(),
             llm: Arc::new(LlmClient::new().unwrap()),

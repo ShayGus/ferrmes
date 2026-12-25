@@ -38,6 +38,7 @@ These things are not ported:
 - The use of the database. Chats live in the memory of the gateway. They end when it stops, and `hermes sessions list` and `hermes --resume` do not find them.
 - Model providers other than custom endpoints that speak the "chat completions" format. See the [supported settings](#contract-of-the-program-today) below.
 - Named profiles. ferrmes serves only the default one, or the home in `HERMES_HOME`.
+- The start with a mistake in `config.yaml`. Hermes starts with its defaults, and ferrmes does not start.
 - The long recovery when the connection to the model keeps breaking. ferrmes sends a question up to 3 times. Hermes sends it more than 20 times, with longer and longer pauses.
 - Options such as `--toolsets` and `--reasoning`. The gateway refuses them with a clear message.
 - Windows. ferrmes is tested only on Linux, not on macOS.

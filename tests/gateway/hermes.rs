@@ -36,6 +36,11 @@ fn cases(part: &str, answers: &str) -> Vec<(Value, Value)> {
 async fn compare(step: &str) {
     let cases = cases("gateways", include_str!("hermes/gateways.json"));
     let runs = cases.iter().filter(|(case, _)| {
+        // Hermes gave its answers outside of a container. Inside of one, it leaves the home as it is.
+        let needs_no_container = case.get("home_mode").is_some() && case.get("env").is_none();
+        if needs_no_container && is_container() {
+            return false;
+        }
         let steps = case["do"].as_array().unwrap();
         // ferrmes ends before a second signal can come, so a test in `stopping.rs` has these cases.
         let is_stop = |step: &&Value| step["signal"] == "TERM" || step["signal"] == "INT";
@@ -43,7 +48,7 @@ async fn compare(step: &str) {
             return false;
         }
         // The first kind of step that is not a signal names the subject of a case.
-        let kinds = ["second", "ticket"];
+        let kinds = ["second", "ticket", "says", "beside"];
         let kind = kinds
             .into_iter()
             .find(|kind| steps.iter().any(|step| step.get(kind).is_some()));
@@ -64,6 +69,28 @@ async fn compare(step: &str) {
         assert_eq!(run(case).await, expected);
     }))
     .await;
+}
+
+/// Looks for the signs of a container that `privacy.rs` knows.
+fn is_container() -> bool {
+    let read = |path| std::fs::read_to_string(path).unwrap_or_default();
+    let mounts = read("/proc/self/mountinfo");
+    let root = mounts
+        .lines()
+        .find(|line| line.split_whitespace().nth(4) == Some("/"));
+    let signs = read("/proc/1/cgroup") + root.unwrap_or_default();
+    let names = [
+        "docker",
+        "podman",
+        "/lxc/",
+        "kubepods",
+        "containerd",
+        "crio",
+    ];
+    ["/.dockerenv", "/run/.containerenv"]
+        .iter()
+        .any(|path| Path::new(path).exists())
+        || names.iter().any(|name| signs.contains(name))
 }
 
 /// One case, and the homes that its gateways use.
@@ -148,6 +175,12 @@ impl<'a> Case<'a> {
         } else if step.get("ticket").is_some() {
             let answer = gateway.control(&gateway.ticket_request().await).await;
             return Some(json!({"ticket": answer["ok"], "error": answer["error"]}));
+        } else if step.get("says").is_some() {
+            return Some(what_it_says(gateway).await);
+        } else if let Some(text) = step.get("write") {
+            std::fs::write(self.home.join("config.yaml"), as_str(text)).unwrap();
+        } else if let Some(options) = step.get("beside") {
+            return Some(self.run_beside(options, gateway).await);
         } else {
             let second = self.command(Some(&step["second"]), step.get("env"));
             return Some(if step.get("stays").is_some() {
@@ -157,6 +190,21 @@ impl<'a> Case<'a> {
             });
         }
         None
+    }
+
+    /// A gateway of another install of Hermes, with the same user. It ends before the next step.
+    async fn run_beside(&self, options: &Value, first: &mut Gateway) -> Value {
+        let folder = tempfile::tempdir().unwrap();
+        let other = Case::prepare(self.facts, folder.path());
+        let mut command = other.command(Some(options), None);
+        // Both find the same folder with the record of the first gateway.
+        command.env("HOME", self.home.parent().unwrap());
+        let mut second = Gateway::of(folder, other.home.clone(), command.spawn().unwrap());
+        second.wait_for_the_socket().await;
+        second.send_signal(Signal::INT);
+        let exit_code = second.wait().await.code();
+        let first_runs = first.process.try_wait().unwrap().is_none();
+        json!({"exit_code": exit_code, "first_runs": first_runs})
     }
 
     /// The second gateway takes the place of the first one, and the next steps are for it.
@@ -180,6 +228,29 @@ impl<'a> Case<'a> {
             .replace(&gateway.process.id().to_string(), "PID");
         json!({"exit_code": ended.status.code(), "output": output})
     }
+}
+
+/// What a gateway says about its kind and its work.
+async fn what_it_says(gateway: &Gateway) -> Value {
+    let ask = async |verb: &str, params: Value| {
+        let request = json!({"protocol": 1, "verb": verb, "params": params});
+        gateway.control(&request).await["result"].take()
+    };
+    let mut kinds = Vec::new();
+    for verb in ["identify", "status"] {
+        kinds.push(ask(verb, json!({})).await["sessions_only"].take());
+    }
+    let mut work = Vec::new();
+    for params in [
+        json!({}),
+        json!({"profile": "default"}),
+        json!({"profile": "ops"}),
+    ] {
+        let mut found = ask("active-work", params).await;
+        found["pid"] = "PID".into();
+        work.push(found);
+    }
+    json!({"sessions_only": kinds, "work": work})
 }
 
 async fn run(case: &Value) -> Value {
@@ -232,6 +303,16 @@ async fn a_gateway_stops_as_in_hermes() {
 #[tokio::test]
 async fn a_second_gateway_ends_as_in_hermes() {
     compare("second").await;
+}
+
+#[tokio::test]
+async fn a_gateway_of_another_install_runs_beside_the_first_as_in_hermes() {
+    compare("beside").await;
+}
+
+#[tokio::test]
+async fn a_gateway_says_what_it_is_as_in_hermes() {
+    compare("says").await;
 }
 
 #[tokio::test]
@@ -403,8 +484,25 @@ async fn ask_for_an_answer(case: &Value, expected: &Value) -> Value {
     while deltas.len() < expected {
         deltas.push(viewer.event_of_type("message.delta").await["text"].take());
     }
+    let mut work = Value::Null;
     if replies[0]["end"] == "held" {
         // When nobody watches, the turn has the same end before and after the parts.
+        soon(async {
+            while model.requests().is_empty() {
+                tokio::time::sleep(A_MOMENT).await;
+            }
+        })
+        .await;
+        let request = json!({"protocol": 1, "verb": "active-work"});
+        work = gateway.control(&request).await["result"]["active_work"].take();
+        for unit in work.as_array_mut().unwrap() {
+            unit["session"] = as_str(&unit["session"]).replace(&chat, "CHAT").into();
+            unit["pid"] = "PID".into();
+            for time in ["elapsed_s", "idle_s"] {
+                assert!(unit[time].is_f64(), "{unit}");
+                unit[time] = "float".into();
+            }
+        }
         let stop = json!({"session_id": chat, "execution_generation": 1});
         other.call("session.interrupt", stop).await;
     }
@@ -425,6 +523,7 @@ async fn ask_for_an_answer(case: &Value, expected: &Value) -> Value {
     };
     let requests = model.requests();
     json!({
+        "work": work,
         "name": case["name"],
         "outcome": end["outcome"],
         "deltas": deltas,

@@ -645,5 +645,125 @@
       "gateway.lock",
       "gateway_state.json"
     ]
+  },
+  {
+    "name": "what a full gateway says",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "sessions_only": [
+          null,
+          null
+        ],
+        "work": [
+          {
+            "active_agents": 0,
+            "active_work": [],
+            "pid": "PID"
+          },
+          {
+            "active_agents": 0,
+            "active_work": [],
+            "profile": "default",
+            "pid": "PID"
+          },
+          {
+            "active_agents": 0,
+            "active_work": [],
+            "profile": "ops",
+            "pid": "PID"
+          }
+        ]
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "what a gateway for chats says",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "sessions_only": [
+          true,
+          true
+        ],
+        "work": [
+          {
+            "active_agents": 0,
+            "active_work": [],
+            "pid": "PID"
+          },
+          {
+            "active_agents": 0,
+            "active_work": [],
+            "profile": "default",
+            "pid": "PID"
+          },
+          {
+            "active_agents": 0,
+            "active_work": [],
+            "profile": "ops",
+            "pid": "PID"
+          }
+        ]
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a gateway of another install",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "exit_code": 0,
+        "first_runs": true
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
   }
 ]

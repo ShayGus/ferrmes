@@ -6,7 +6,7 @@ mod kit;
 use std::{os::unix::fs::PermissionsExt, time::Duration};
 
 use axum::http::StatusCode;
-use kit::{A_MOMENT, Client, Gateway, Model, Reply, command, soon};
+use kit::{A_MOMENT, Client, Gateway, Model, Reply, command, command_with_umask, soon};
 use rustix::process::Signal;
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite;
@@ -1171,6 +1171,19 @@ async fn the_model_gets_a_message_without_the_space_around_it() {
         model.last_chat(),
         [("user".to_owned(), "Hello?".to_owned())]
     );
+}
+
+/// Hermes checks the settings first too, see `start_gateway` in `gateway/run_bootstrap.py`: "`--replace`
+/// must not stop a healthy gateway for a launch that cannot start".
+#[tokio::test]
+async fn a_gateway_that_cannot_start_does_not_end_another_one() {
+    let model = Model::start([Reply::Text(&["Here."])]).await;
+    let gateway = Gateway::start_with(&model, "home", "", &["--sessions-only"]).await;
+    std::fs::write(gateway.home().join("config.yaml"), "model: [").unwrap();
+    let mut second = command_with_umask(gateway.home(), "022");
+    let ended = tokio::task::spawn_blocking(move || second.output().unwrap());
+    assert_eq!(ended.await.unwrap().status.code(), Some(1));
+    assert_eq!(gateway.identity().await["state"], "ready");
 }
 
 #[tokio::test]

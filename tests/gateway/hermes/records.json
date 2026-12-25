@@ -1,0 +1,242 @@
+[
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": true,
+    "is_alive": true
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": false,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START+150, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": true,
+    "is_alive": true
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START+150, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": false,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START+250, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": true,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START+250, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": false,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": NOBODY, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": true,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": NOBODY, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": false,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": true,
+    "is_alive": true
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": false,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED+5, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": true,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED+5, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": false,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": true,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": false,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": true,
+    "is_alive": true
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": false,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"another boot\", \"protocolVersion\": 1}",
+    "is_locked": true,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"another boot\", \"protocolVersion\": 1}",
+    "is_locked": false,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"\", \"protocolVersion\": 1}",
+    "is_locked": true,
+    "is_alive": true
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"\", \"protocolVersion\": 1}",
+    "is_locked": false,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": 1000.5, \"startTime\": START, \"bootEpoch\": \"\", \"protocolVersion\": 1}",
+    "is_locked": true,
+    "is_alive": true
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": 1000.5, \"startTime\": START, \"bootEpoch\": \"\", \"protocolVersion\": 1}",
+    "is_locked": false,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": 1000.5, \"protocolVersion\": 1}",
+    "is_locked": true,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": 1000.5, \"protocolVersion\": 1}",
+    "is_locked": false,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 2}",
+    "is_locked": true,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 2}",
+    "is_locked": false,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\"}",
+    "is_locked": true,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\"}",
+    "is_locked": false,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"dashboard\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": true,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"dashboard\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": false,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"other\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": true,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"other\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": false,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": \"PID\", \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": true,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": \"PID\", \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": false,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": 0, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": true,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": 0, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": false,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": \"START\", \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": true,
+    "is_alive": true
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": \"START\", \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": false,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": 0, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": true,
+    "is_alive": true
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": 0, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": false,
+    "is_alive": false
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": true, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": true,
+    "is_alive": true
+  },
+  {
+    "record": "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": true, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": false,
+    "is_alive": false
+  },
+  {
+    "record": "[]",
+    "is_locked": true,
+    "is_alive": false
+  },
+  {
+    "record": "[]",
+    "is_locked": false,
+    "is_alive": false
+  },
+  {
+    "record": "",
+    "is_locked": true,
+    "is_alive": false
+  },
+  {
+    "record": "",
+    "is_locked": false,
+    "is_alive": false
+  },
+  {
+    "record": "﻿{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": true,
+    "is_alive": true
+  },
+  {
+    "record": "﻿{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "is_locked": false,
+    "is_alive": false
+  }
+]

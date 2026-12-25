@@ -10,11 +10,8 @@ use std::{
     env,
     fmt::{self, Write as _},
     fs::{self, DirBuilder, File, OpenOptions, Permissions},
-    io::{self, BufRead, BufReader, Read, Write},
-    os::unix::{
-        fs::{DirBuilderExt, MetadataExt, PermissionsExt},
-        net::UnixStream,
-    },
+    io,
+    os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
     thread,
     time::{Duration, Instant},
@@ -23,8 +20,14 @@ use std::{
 use chrono::Utc;
 use serde::Serialize;
 use serde_json::{Value, json};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    net::UnixStream,
+    runtime::Handle,
+};
 
 use super::{
+    control,
     home::{self, ProfileHome},
     ownership::{self, ProcessRecord, RunningGateway, is_locked, replace_file},
     takeover,
@@ -45,7 +48,7 @@ const RESCAN_TIME: Duration = Duration::from_secs(8);
 /// The first gateway leaves its record a moment before it opens its control socket.
 const SOCKET_TIME: Duration = Duration::from_secs(5);
 const SOCKET_POLL: Duration = Duration::from_millis(250);
-const LONGEST_ANSWER: u64 = 1024 * 1024;
+const LONGEST_ANSWER: u64 = 512 * 1024;
 
 /// The exit code that asks a supervisor to try again later.
 const TRY_AGAIN: u8 = 75;
@@ -59,23 +62,20 @@ pub(super) struct Declined {
     pub(super) exit_code: u8,
 }
 
-/// Makes room for this gateway, or says why it must not start.
+/// Looks if there is room for this gateway, or says why it must not start.
 ///
 /// A gateway that a client started with `--sessions-only` gives its place to one that serves all, if
-/// it has no work.
-pub(super) fn make_room(home: &ProfileHome, is_only_for_chats: bool) -> Result<(), Declined> {
-    let old = RunningGateway::find(home).filter(|old| old.is_only_for_chats && !is_only_for_chats);
+/// it has no work. It is the result, and [`take_the_place_of`] ends it.
+pub(super) fn look_for_room(
+    home: &ProfileHome,
+    is_only_for_chats: bool,
+) -> Result<Option<RunningGateway>, Declined> {
+    let old = RunningGateway::find(home).filter(|old| old.gives_way && !is_only_for_chats);
     let Some(old) = old else {
-        return look(home);
+        return look(home).map(|()| None);
     };
-    let has_work = ask(home.path(), "active-work", ANSWER_TIME).is_none_or(|work| {
-        work["active_agents"].as_u64().unwrap_or_default() > 0
-            || work["active_work"]
-                .as_array()
-                .is_some_and(|units| !units.is_empty())
-    });
-    if has_work {
-        return look(home).map_err(|declined| Declined {
+    if has_work(home).unwrap_or(true) {
+        return look(home).map(|()| None).map_err(|declined| Declined {
             message: format!(
                 "ℹ The dashboard's sessions-only gateway has live work (a chat turn or a job), so it was left \
                  running. Start the full gateway once that work ends, or end it first: hermes gateway stop\n{}",
@@ -84,7 +84,12 @@ pub(super) fn make_room(home: &ProfileHome, is_only_for_chats: bool) -> Result<(
             ..declined
         });
     }
-    if takeover::end(&old, home) {
+    Ok(Some(old))
+}
+
+/// Ends the old gateway.
+pub(super) fn take_the_place_of(old: &RunningGateway, home: &ProfileHome) -> Result<(), Declined> {
+    if takeover::end(old, home) {
         Ok(())
     } else {
         Err(Declined {
@@ -92,6 +97,20 @@ pub(super) fn make_room(home: &ProfileHome, is_only_for_chats: bool) -> Result<(
             exit_code: 1,
         })
     }
+}
+
+/// Whether a stop of the gateway of this home would end some work. `None` when nobody can say.
+fn has_work(home: &ProfileHome) -> Option<bool> {
+    let work = ask(home.path(), "active-work", ANSWER_TIME)
+        .filter(|work| work["active_work"].is_array())
+        // An older gateway does not know the question. Its state file says the same.
+        .or_else(|| ownership::fresh_state(home))?;
+    let count = &work["active_agents"];
+    let units = work["active_work"].as_array();
+    Some(
+        count.as_i64().is_some_and(|count| count > 0)
+            || units.is_some_and(|units| !units.is_empty()),
+    )
 }
 
 /// Looks for a gateway that serves this home already. Waits some seconds if there is one that does
@@ -309,22 +328,25 @@ struct Owner {
 }
 
 impl Owner {
-    /// Reads the record. One that another user made does not count.
     fn read() -> Option<Self> {
-        let path = record_path();
+        Self::read_from(&record_path())
+    }
+
+    /// Reads a record. One that another user made does not count.
+    fn read_from(path: &Path) -> Option<Self> {
         let this_user = rustix::process::getuid().as_raw();
-        for path in [path.as_path(), path.parent()?] {
-            let owner = fs::metadata(path).ok()?.uid();
+        for part in [path, path.parent()?] {
+            let owner = fs::metadata(part).ok()?.uid();
             if owner != this_user {
                 tracing::warn!(
                     target: "gateway.host_rendezvous",
                     "ignoring host record {}: owned by uid {owner} (expected {this_user})",
-                    record_path().display()
+                    path.display()
                 );
                 return None;
             }
         }
-        let text = fs::read_to_string(&path).ok()?;
+        let text = fs::read_to_string(path).ok()?;
         let record: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
         if record["role"] != ROLE {
             return None;
@@ -362,8 +384,8 @@ impl Owner {
     }
 
     /// Whether the process still runs. Its number can belong to a new process, also after a new start
-    /// of the computer.
-    fn is_alive(&self) -> bool {
+    /// of the computer. The gateway holds `lock` until it ends.
+    fn is_alive(&self, lock: &Path) -> bool {
         if !self.is_our_protocol || (!self.boot_epoch.is_empty() && self.boot_epoch != boot_epoch())
         {
             return false;
@@ -377,14 +399,13 @@ impl Owner {
                 .is_some_and(|created| (created - recorded).abs() < CLOCK_DRIFT),
             (None, None) => false,
         };
-        // The gateway holds the lock until it ends. An old record does not name its boot, so there the
-        // lock must prove it.
+        // An old record does not name its boot, so there the lock must prove it.
         let is_from_before_the_boot = self.boot_epoch.is_empty()
             && self
                 .create_time
                 .zip(boot_time())
                 .is_some_and(|(created, boot)| created < boot - BOOT_SLACK);
-        let is_locked = is_locked(&lock_path());
+        let is_locked = is_locked(lock);
         state != "Z"
             && is_same
             && is_locked != Some(false)
@@ -412,7 +433,7 @@ enum Answer {
 impl FirstGateway {
     /// Finds the gateway of the user, and waits for its answer for this time.
     fn find(patience: Duration) -> Option<Self> {
-        let owner = Owner::read().filter(Owner::is_alive)?;
+        let owner = Owner::read().filter(|owner| owner.is_alive(&lock_path()))?;
         let end = Instant::now() + patience;
         let profiles = loop {
             let identity = ask(&owner.home, "identify", ANSWER_TIME)
@@ -567,13 +588,20 @@ fn served_profiles(identity: &Value) -> Vec<String> {
 /// that refuses, gives nothing.
 fn ask(home: &Path, verb: &str, patience: Duration) -> Option<Value> {
     let request = json!({"verb": verb, "id": 1, "protocol": PROTOCOL});
-    let mut socket = UnixStream::connect(socket_of(home)?).ok()?;
-    socket.set_write_timeout(Some(patience)).ok()?;
-    socket.set_read_timeout(Some(patience)).ok()?;
-    socket.write_all(format!("{request}\n").as_bytes()).ok()?;
-    let mut line = Vec::new();
-    BufReader::new(socket.take(LONGEST_ANSWER))
-        .read_until(b'\n', &mut line)
+    let path = socket_of(home)?;
+    let talk = async {
+        let mut socket = UnixStream::connect(path).await?;
+        socket.write_all(format!("{request}\n").as_bytes()).await?;
+        let mut line = Vec::new();
+        BufReader::new(socket.take(LONGEST_ANSWER))
+            .read_until(b'\n', &mut line)
+            .await?;
+        io::Result::Ok(line)
+    };
+    // The caller is on a thread that may block, see `with_other_gateways`. One time limit is for all steps.
+    let line = Handle::current()
+        .block_on(async { tokio::time::timeout(patience, talk).await })
+        .ok()?
         .ok()?;
     let mut answer: Value = serde_json::from_slice(&line).ok()?;
     let result = answer["result"].take();
@@ -584,14 +612,16 @@ fn ask(home: &Path, verb: &str, patience: Duration) -> Option<Value> {
 fn socket_of(home: &Path) -> Option<PathBuf> {
     let direct = home.join("gateway.sock");
     let direct_mode = fs::symlink_metadata(&direct).ok().map(|found| found.mode());
-    if direct_mode.is_some_and(|mode| mode & FOR_OTHERS == 0) {
-        return Some(direct);
+    match direct_mode {
+        Some(mode) if mode & FOR_OTHERS == 0 => Some(direct),
+        // A shared folder can keep an old socket that everybody can use. Then only a private file in the
+        // home may name another one.
+        Some(_) => Some(control::private_socket_elsewhere(home).unwrap_or(direct)),
+        None => fs::read_to_string(home.join("gateway.sock.path"))
+            .ok()
+            .map(|path| PathBuf::from(path.trim()))
+            .filter(|path| path.exists()),
     }
-    let elsewhere = fs::read_to_string(home.join("gateway.sock.path"))
-        .ok()
-        .map(|path| PathBuf::from(path.trim()))
-        .filter(|path| path.exists());
-    elsewhere.or_else(|| direct_mode.map(|_| direct))
 }
 
 /// Whether two homes have nothing to do with each other. Both can have a profile with one name.
@@ -717,5 +747,57 @@ impl fmt::Display for PythonError<'_> {
             text = with_number;
         }
         write!(formatter, "{text}: '{}'", path.display())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde::Deserialize;
+
+    use super::*;
+
+    #[derive(Deserialize)]
+    struct Answer {
+        record: String,
+        is_locked: bool,
+        is_alive: bool,
+    }
+
+    /// The answers come from Hermes, see `test-kit/gateway_oracle.py`.
+    #[test]
+    fn a_record_names_a_gateway_that_runs_as_in_hermes() {
+        let folder = tempfile::tempdir().unwrap();
+        let (path, lock) = (folder.path().join("record"), folder.path().join("lock"));
+        let (_, start) = ownership::process_stat("self").unwrap();
+        let created = seconds_from_1970(start).unwrap();
+        let answers: Vec<Answer> =
+            serde_json::from_str(include_str!("../../tests/gateway/hermes/records.json")).unwrap();
+        assert!(!answers.is_empty());
+        for answer in answers {
+            let text = answer
+                .record
+                .replace("PID", &std::process::id().to_string())
+                .replace("NOBODY", "4194305")
+                .replace("START+150", &(start + 150).to_string())
+                .replace("START+250", &(start + 250).to_string())
+                .replace("START", &start.to_string())
+                .replace("CREATED+5", &(created + 5.0).to_string())
+                .replace("CREATED", &created.to_string())
+                .replace("BOOT", &boot_epoch());
+            fs::write(&path, text).unwrap();
+            fs::remove_file(&lock).ok();
+            let holder = answer.is_locked.then(|| {
+                let file = File::create(&lock).unwrap();
+                file.lock().unwrap();
+                file
+            });
+            let is_alive = Owner::read_from(&path).is_some_and(|owner| owner.is_alive(&lock));
+            assert_eq!(
+                is_alive, answer.is_alive,
+                "{}, locked: {}",
+                answer.record, answer.is_locked
+            );
+            drop(holder);
+        }
     }
 }

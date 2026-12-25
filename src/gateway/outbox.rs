@@ -15,7 +15,8 @@ use tokio::sync::Notify;
 
 use super::ids::SessionId;
 
-/// How much of one chat can wait, as in Hermes. What the connection sends now does not count.
+/// How much of one chat can wait, as in Hermes. What the connection sends now does not count. The second
+/// limit is for the answers too.
 const MOST_FRAMES: usize = 16_384;
 const MOST_BYTES: usize = 4 * 1024 * 1024;
 
@@ -40,12 +41,16 @@ pub(super) struct Outbox(Arc<Shared>);
 struct Shared {
     waiting: Mutex<Waiting>,
     arrived: Notify,
+    /// The connection took all that waited.
+    taken: Notify,
 }
 
 #[derive(Default)]
 struct Waiting {
     frames: Vec<Frame>,
     chats: HashMap<SessionId, Share>,
+    /// The answers that wait, in bytes.
+    answers: usize,
     /// The connection sends nothing any more.
     is_closed: bool,
 }
@@ -91,6 +96,7 @@ impl Outbox {
     pub(super) fn close(&self) -> Vec<Frame> {
         let mut waiting = self.waiting();
         waiting.is_closed = true;
+        waiting.answers = 0;
         mem::take(&mut waiting.frames)
     }
 
@@ -98,12 +104,21 @@ impl Outbox {
         self.waiting().is_closed
     }
 
-    /// Adds the answer to a request. It always finds room.
+    /// Waits until the connection can take the answers that wait. A client that does not read cannot make
+    /// more and more of them.
+    pub(super) async fn room_for_answers(&self) {
+        while self.waiting().answers > MOST_BYTES {
+            self.0.taken.notified().await;
+        }
+    }
+
+    /// Adds the answer to a request. It always finds room, see [`Self::room_for_answers`].
     pub(super) fn answer(&self, text: Utf8Bytes) {
         let mut waiting = self.waiting();
         if waiting.is_closed {
             return;
         }
+        waiting.answers += text.len();
         waiting.frames.push(Frame {
             text,
             of_chat: None,
@@ -160,6 +175,8 @@ impl Outbox {
                     for share in waiting.chats.values_mut() {
                         (share.frames, share.bytes) = (0, 0);
                     }
+                    waiting.answers = 0;
+                    self.0.taken.notify_one();
                     return mem::take(&mut waiting.frames);
                 }
             }
@@ -180,6 +197,8 @@ impl Outbox {
 
 #[cfg(test)]
 mod tests {
+    use futures_util::FutureExt;
+
     use super::*;
 
     const GAP: Utf8Bytes = Utf8Bytes::from_static("gap");
@@ -237,5 +256,19 @@ mod tests {
         outbox.subscribe(&chat);
         outbox.event(&chat, "new".into(), || GAP);
         assert_eq!(sent(&outbox).await, ["new"]);
+    }
+    /// Hermes sends one answer before it takes the next request, so its answers cannot fill the memory.
+    #[tokio::test]
+    async fn a_client_that_does_not_read_cannot_ask_for_ever() {
+        let outbox = Outbox::default();
+        outbox.answer("a".repeat(MOST_BYTES).into());
+        assert!(outbox.room_for_answers().now_or_never().is_some());
+        outbox.answer("a".into());
+        assert!(outbox.room_for_answers().now_or_never().is_none());
+        outbox.take().await;
+        assert!(outbox.room_for_answers().now_or_never().is_some());
+        outbox.answer("a".repeat(MOST_BYTES + 1).into());
+        outbox.close();
+        assert!(outbox.room_for_answers().now_or_never().is_some());
     }
 }

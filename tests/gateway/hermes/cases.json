@@ -25,7 +25,10 @@
     {"name": "a home with a mistake in HERMES_HOME_MODE", "home_mode": "777", "env": {"HERMES_HOME_MODE": "rwx"}, "do": [{"ticket": true}, {"signal": "INT"}]},
     {"name": "a home behind a link that others can write to", "home_mode": "777", "home_link": true, "do": [{"ticket": true}, {"chmod": "755"}, {"ticket": true}, {"signal": "INT"}]},
     {"name": "a home with the rights from .env", "home_mode": "777", "dotenv": "HERMES_HOME_MODE=0711\n", "do": [{"ticket": true}, {"signal": "INT"}]},
-    {"name": "a home of a package manager", "home_mode": "777", "managed": true, "do": [{"ticket": true}, {"signal": "INT"}]}
+    {"name": "a home of a package manager", "home_mode": "777", "managed": true, "do": [{"ticket": true}, {"signal": "INT"}]},
+    {"name": "what a full gateway says", "options": [], "do": [{"says": true}, {"signal": "INT"}]},
+    {"name": "what a gateway for chats says", "options": ["--sessions-only"], "do": [{"says": true}, {"signal": "INT"}]},
+    {"name": "a gateway of another install", "options": [], "do": [{"beside": []}, {"signal": "INT"}]}
   ],
   "readers": [
     {"name": "a client that reads late", "parts": 5000, "size": 20},
@@ -57,6 +60,32 @@
     {"name": "nobody: the answer gives no reason for its end", "finite": false, "watched": false, "replies": [{"parts": ["\n", "\n  ", "One\n", "\nTwo ", "\n\n three.", " "], "end": "no reason"}, {"parts": ["Second."], "end": "complete"}]},
     {"name": "nobody: the answer is too long", "finite": false, "watched": false, "replies": [{"parts": ["\n", "\n  ", "One\n", "\nTwo ", "\n\n three.", " "], "end": "limit"}, {"parts": ["Second."], "end": "complete"}]},
     {"name": "nobody: the connection breaks two times", "finite": false, "watched": false, "replies": [{"parts": ["One "], "end": "reset"}, {"parts": ["Two "], "end": "reset"}, {"parts": ["Three."], "end": "complete"}]}
+  ],
+  "records": [
+    "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START+150, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START+250, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": NOBODY, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED+5, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"another boot\", \"protocolVersion\": 1}",
+    "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"\", \"protocolVersion\": 1}",
+    "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": 1000.5, \"startTime\": START, \"bootEpoch\": \"\", \"protocolVersion\": 1}",
+    "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": 1000.5, \"protocolVersion\": 1}",
+    "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 2}",
+    "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\"}",
+    "{\"role\": \"dashboard\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "{\"role\": \"other\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": \"PID\", \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": 0, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": \"START\", \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": 0, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": true, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",
+    "[]",
+    "",
+    "\ufeff{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}"
   ],
   "notes": [
     "{\"target_pid\": PID, \"target_start_time\": START, \"written_at\": \"NOW\"}",

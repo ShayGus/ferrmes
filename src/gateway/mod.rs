@@ -125,6 +125,8 @@ impl Ending {
 /// What all connections and chats share.
 struct Gateway {
     home: ProfileHome,
+    /// A client started it with `--sessions-only`. Hermes Desktop ends such a gateway to get a full one.
+    is_only_for_chats: bool,
     identity: Arc<Identity>,
     ownership: Ownership,
     /// The address of the WebSocket, for example `127.0.0.1:50123`.
@@ -162,11 +164,19 @@ async fn serve(
     let home = tokio::task::spawn_blocking(move || ProfileHome::open(sources))
         .await
         .map_err(Problem::HomeTask)??;
-    let make_room = move |home: &ProfileHome| host::make_room(home, is_only_for_chats);
-    if let Err(declined) = with_other_gateways(&home, make_room).await? {
-        return Ok(decline(&declined));
-    }
+    let look = move |home: &ProfileHome| host::look_for_room(home, is_only_for_chats);
+    let old = match with_other_gateways(&home, look).await? {
+        Ok(old) => old,
+        Err(declined) => return Ok(decline(&declined)),
+    };
+    // A gateway that cannot start must not end another one.
     let config = Config::read(home.path()).await?;
+    if let Some(old) = old {
+        let take_place = move |home: &ProfileHome| host::take_the_place_of(&old, home);
+        if let Err(declined) = with_other_gateways(&home, take_place).await? {
+            return Ok(decline(&declined));
+        }
+    }
     home.close(|name| config.variable(name));
     // Whoever watches this gateway starts it again when it ends, so it must stay.
     let window = config
@@ -190,6 +200,7 @@ async fn serve(
     };
     ownership.announce()?;
     let gateway = Arc::new(Gateway {
+        is_only_for_chats,
         identity: Arc::new(Identity {
             instance_id: random_hex().into(),
             profile_id: home.id().clone(),

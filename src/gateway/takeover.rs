@@ -70,8 +70,9 @@ fn end_process(old: &RunningGateway) -> bool {
         return true;
     }
     tracing::warn!(target: "gateway.run", "Old gateway (PID {pid}) did not exit after SIGTERM, sending SIGKILL.");
-    // The number can belong to a new process only if the old one has ended.
-    if kill_process(process, Signal::KILL) == Err(rustix::io::Errno::SRCH)
+    // The old one can have ended since the last look, and then a new process can have its number.
+    if !old.is_alive()
+        || kill_process(process, Signal::KILL) == Err(rustix::io::Errno::SRCH)
         || has_ended(AFTER_A_KILL)
     {
         return true;

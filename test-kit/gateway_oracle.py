@@ -4,6 +4,7 @@
     gateway_oracle.py HERMES CASES readers [PART OF A NAME]     asks one question with a client that does not read
     gateway_oracle.py HERMES CASES answers [PART OF A NAME]     asks questions whose answer ends too early
     gateway_oracle.py HERMES CASES notes                        reads the notes of the JSON file as a gateway does
+    gateway_oracle.py HERMES CASES records                      judges the records of a first gateway in the JSON file
 
 HERMES is the folder with the source of Hermes. Run it with the Python of the test environment (see README.md). Each
 case starts one gateway in a new home, does its steps, and waits until the gateway ends.
@@ -11,6 +12,7 @@ case starts one gateway in a new home, does its steps, and waits until the gatew
 
 import asyncio
 import contextlib
+import fcntl
 import json
 import os
 import re
@@ -131,6 +133,26 @@ class Run:
                 answer = self.control("session-ticket", profile_id=identity["served_profiles"][0]["profile_id"],
                                       instance_id=identity["instance_id"], purpose="interactive")
                 return {"ticket": answer["ok"], "error": answer.get("error")}
+            case {"says": _}:
+                """What it says about its kind and its work."""
+                kinds = [self.control(verb)["result"].get("sessions_only") for verb in ("identify", "status")]
+                work = [self.control("active-work", **params)["result"]
+                        for params in ({}, {"profile": "default"}, {"profile": "ops"})]
+                return {"sessions_only": kinds, "work": [found | {"pid": "PID"} for found in work]}
+            case {"write": text}:
+                (self.home / "config.yaml").write_text(text)
+            case {"beside": options}:
+                # The gateway of another install of Hermes. It ends before the next step.
+                folder = self.home.parent / "beside"
+                folder.mkdir()
+                other = Run(folder, self.case | {"options": options, "env": {"HOME": str(self.user)}})
+                try:
+                    other.wait_until_ready()
+                    other.process.send_signal(signal.SIGINT)
+                    code = other.process.wait(PATIENCE)
+                except NotReady as error:
+                    code = f"not ready: {error.exit_code}"
+                return {"exit_code": code, "first_runs": self.process.poll() is None}
             case {"second": options}:
                 begin = time.monotonic()
                 second = self.start(options, step.get("env", {}), subprocess.PIPE)
@@ -208,9 +230,9 @@ def at_the_same_time(answer, cases):
         cases = [case for case in cases if ARGUMENTS[0] in case["name"]]
     with ThreadPoolExecutor(AT_THE_SAME_TIME) as pool:
         answers = [(case["name"], pool.submit(answer, case)) for case in cases]
-    failed = [f"{name}: {found.exception()}" for name, found in answers if found.exception()]
-    print("\n".join(failed), file=sys.stderr)
-    return [found.result() for _, found in answers if not found.exception()]
+    if failed := [f"{name}: {found.exception()}" for name, found in answers if found.exception()]:
+        sys.exit("\n".join(failed))  # a part of the answers must not replace all of them
+    return [found.result() for _, found in answers]
 
 
 class Model:
@@ -430,10 +452,15 @@ async def ask_for_an_answer(run, case, script):
         return await other.call("prompt.receipt", session_id=chat, admission_id=accepted["admission_id"],
                                 include_result=True)
 
+    work = None
     if any(reply["end"] == "held" for reply in case["replies"]):
         while not script.asked[case["name"]]:
             await asyncio.sleep(0.1)
         await asyncio.sleep(2)  # the gateway needs time for the parts
+        work = (await asyncio.to_thread(run.control, "active-work"))["result"]["active_work"]
+        work = [unit | {"session": unit["session"].replace(chat, "CHAT"), "pid": "PID"}
+                | {name: type(unit[name]).__name__ for name in ("elapsed_s", "idle_s")}
+                for unit in work if chat in unit.get("session", "")]
         now = await other.call("session.resume", session_id=chat)
         await other.call("session.interrupt", session_id=chat, execution_generation=now["execution_generation"])
     while (end := await receipt())["status"] != "terminal":
@@ -445,6 +472,7 @@ async def ask_for_an_answer(run, case, script):
             deltas.append(event["payload"]["text"])
     result = end["result"]
     return {
+        "work": work,
         "name": case["name"], "outcome": end["outcome"], "deltas": deltas,
         "final_response": re.sub(r"\d+\.\d+s elapsed", "SECONDS elapsed", result["final_response"]),
         "messages": [[message["role"], message["content"]] for message in result["messages"]],
@@ -507,6 +535,38 @@ def in_notes(notes):
                  "taken": ask(note, status.consume_planned_stop_marker_for_self)} for note in notes]
 
 
-PARTS = {"gateways": in_gateways, "readers": in_readers, "answers": in_answers, "notes": in_notes}
+def in_records(cases):
+    """Asks if each record of the gateway of a user names one that runs."""
+    with tempfile.TemporaryDirectory() as folder:
+        os.environ |= {"HERMES_HOME": folder, "HERMES_GATEWAY_LOCK_DIR": f"{folder}/locks"}
+        sys.path.insert(0, HERMES)
+        from gateway import host_rendezvous as host
+        host.ensure_host_state_dir()
+        path, lock = host.record_path("gateway"), host.lock_path("gateway")
+        start = start_time(os.getpid())
+        names = {
+            "PID": os.getpid(), "NOBODY": 2**22 + 1, "START+150": start + 150, "START+250": start + 250, "START": start,
+            "CREATED+5": host.process_create_time() + 5, "CREATED": host.process_create_time(),
+            "BOOT": host._current_boot_epoch(),
+        }
+
+        def ask(case):
+            text = case["record"]
+            for name, value in names.items():
+                text = text.replace(name, str(value))
+            path.write_text(text)
+            lock.unlink(missing_ok=True)
+            with contextlib.ExitStack() as stack:
+                if case["is_locked"]:
+                    fcntl.flock(stack.enter_context(lock.open("w")), fcntl.LOCK_EX)
+                record = host.read_record("gateway")
+                return {"record": case["record"], "is_locked": case["is_locked"],
+                        "is_alive": record is not None and host.record_names_live_owner(record)}
+
+        return [ask({"record": record, "is_locked": is_locked}) for record in cases for is_locked in (True, False)]
+
+
+PARTS = {"gateways": in_gateways, "readers": in_readers, "answers": in_answers, "notes": in_notes,
+         "records": in_records}
 cases = json.loads(Path(CASES).read_text())[PART]
 print(json.dumps(PARTS[PART](cases), indent=2, ensure_ascii=False))

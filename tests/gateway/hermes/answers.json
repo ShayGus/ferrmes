@@ -1,5 +1,16 @@
 [
   {
+    "work": [
+      {
+        "kind": "chat",
+        "session": "agent:main:local:dm:CHAT",
+        "pid": "PID",
+        "elapsed_s": "float",
+        "model": "small",
+        "current_tool": null,
+        "idle_s": "float"
+      }
+    ],
     "name": "hermes chat: the answer stops",
     "outcome": "interrupted",
     "deltas": [
@@ -25,6 +36,7 @@
     ]
   },
   {
+    "work": null,
     "name": "hermes chat: the connection breaks",
     "outcome": "completed",
     "deltas": [
@@ -73,6 +85,7 @@
     ]
   },
   {
+    "work": null,
     "name": "hermes chat: the server closes the connection",
     "outcome": "completed",
     "deltas": [
@@ -121,6 +134,7 @@
     ]
   },
   {
+    "work": null,
     "name": "hermes chat: the answer gives no reason for its end",
     "outcome": "completed",
     "deltas": [
@@ -169,6 +183,7 @@
     ]
   },
   {
+    "work": null,
     "name": "hermes chat: the answer is too long",
     "outcome": "completed",
     "deltas": [
@@ -217,6 +232,7 @@
     ]
   },
   {
+    "work": null,
     "name": "hermes chat: the connection breaks two times",
     "outcome": "completed",
     "deltas": [
@@ -293,6 +309,17 @@
     ]
   },
   {
+    "work": [
+      {
+        "kind": "chat",
+        "session": "agent:main:local:dm:CHAT",
+        "pid": "PID",
+        "elapsed_s": "float",
+        "model": "small",
+        "current_tool": null,
+        "idle_s": "float"
+      }
+    ],
     "name": "hermes -z: the answer stops",
     "outcome": "interrupted",
     "deltas": [
@@ -318,6 +345,7 @@
     ]
   },
   {
+    "work": null,
     "name": "hermes -z: the connection breaks",
     "outcome": "completed",
     "deltas": [
@@ -350,6 +378,7 @@
     ]
   },
   {
+    "work": null,
     "name": "hermes -z: the server closes the connection",
     "outcome": "completed",
     "deltas": [
@@ -398,6 +427,7 @@
     ]
   },
   {
+    "work": null,
     "name": "hermes -z: the answer gives no reason for its end",
     "outcome": "completed",
     "deltas": [
@@ -446,6 +476,7 @@
     ]
   },
   {
+    "work": null,
     "name": "hermes -z: the answer is too long",
     "outcome": "completed",
     "deltas": [
@@ -494,6 +525,7 @@
     ]
   },
   {
+    "work": null,
     "name": "hermes -z: the connection breaks two times",
     "outcome": "completed",
     "deltas": [
@@ -530,6 +562,17 @@
     ]
   },
   {
+    "work": [
+      {
+        "kind": "chat",
+        "session": "agent:main:local:dm:CHAT",
+        "pid": "PID",
+        "elapsed_s": "float",
+        "model": "small",
+        "current_tool": null,
+        "idle_s": "float"
+      }
+    ],
     "name": "nobody: the answer stops",
     "outcome": "interrupted",
     "deltas": [],
@@ -550,6 +593,7 @@
     ]
   },
   {
+    "work": null,
     "name": "nobody: the connection breaks",
     "outcome": "completed",
     "deltas": [],
@@ -576,6 +620,7 @@
     ]
   },
   {
+    "work": null,
     "name": "nobody: the server closes the connection",
     "outcome": "completed",
     "deltas": [],
@@ -618,6 +663,7 @@
     ]
   },
   {
+    "work": null,
     "name": "nobody: the answer gives no reason for its end",
     "outcome": "completed",
     "deltas": [],
@@ -660,6 +706,7 @@
     ]
   },
   {
+    "work": null,
     "name": "nobody: the answer is too long",
     "outcome": "completed",
     "deltas": [],
@@ -702,6 +749,7 @@
     ]
   },
   {
+    "work": null,
     "name": "nobody: the connection breaks two times",
     "outcome": "completed",
     "deltas": [],

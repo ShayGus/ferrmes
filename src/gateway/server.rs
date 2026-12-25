@@ -156,7 +156,11 @@ async fn receive_all(
     outbox: &Outbox,
     from_client: &mut SplitStream<WebSocket>,
 ) -> Result<Goodbye, axum::Error> {
-    while let Some(message) = from_client.next().await {
+    loop {
+        outbox.room_for_answers().await;
+        let Some(message) = from_client.next().await else {
+            break;
+        };
         match message? {
             Message::Text(request) => {
                 client.handle(&request).await;

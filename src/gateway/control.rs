@@ -5,17 +5,17 @@
 use std::{
     env, fs,
     fs::{DirBuilder, Permissions},
-    io::{self, Write},
+    io::{self, Read, Write},
     os::unix::{
         ffi::OsStrExt,
-        fs::{DirBuilderExt, FileTypeExt, MetadataExt, PermissionsExt},
+        fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt},
     },
     path::{Path, PathBuf},
     sync::Arc,
     time::Duration,
 };
 
-use rustix::io::Errno;
+use rustix::{fs::OFlags, io::Errno};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -38,6 +38,9 @@ const PROTOCOL: u32 = 1;
 /// The system cuts longer paths of sockets. Hermes uses the same limit.
 const LONGEST_PATH: usize = 100;
 const LONGEST_REQUEST: u64 = 64 * 1024;
+const LONGEST_POINTER: u64 = 4096;
+/// The name of a socket that is not in the home.
+const SOCKET_ELSEWHERE: &str = "control.sock";
 const TIMEOUT: Duration = Duration::from_secs(2);
 const ONLY_OWNER: u32 = 0o600;
 const ONLY_OWNER_FOLDER: u32 = 0o700;
@@ -109,10 +112,8 @@ impl ControlSocket {
         listen: impl AsyncFn(&Path) -> io::Result<UnixListener>,
     ) -> io::Result<Self> {
         // The client finds the socket only if the folder and the socket have these names.
-        let digest =
-            base16ct::lower::encode_string(&Sha256::digest(home.path().as_os_str().as_bytes()));
-        let name = format!("hermes-gw-{}", &digest[..16]);
-        let path_in = |parent: &Path| parent.join(&name).join("control.sock");
+        let name = name_elsewhere(home.path());
+        let path_in = |parent: &Path| parent.join(&name).join(SOCKET_ELSEWHERE);
         let parent = short
             .iter()
             .find(|parent| fits(&path_in(parent)))
@@ -173,6 +174,40 @@ impl Drop for ControlSocket {
             }
         }
     }
+}
+
+/// The name of the folder for a socket that is not in the home.
+fn name_elsewhere(home: &Path) -> String {
+    let digest = base16ct::lower::encode_string(&Sha256::digest(home.as_os_str().as_bytes()));
+    format!("hermes-gw-{}", &digest[..16])
+}
+
+/// The socket that the file in this home names. Other users must not be able to choose it: the file, the
+/// folder and the socket belong to this user, and only this user can use them.
+pub(super) fn private_socket_elsewhere(home: &Path) -> Option<PathBuf> {
+    // `NONBLOCK`: another kind of file could let this wait for ever.
+    let flags = OFlags::NOFOLLOW | OFlags::NONBLOCK;
+    let pointer = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(flags.bits().cast_signed())
+        .open(home.join("gateway.sock.path"))
+        .ok()?;
+    let found = pointer.metadata().ok()?;
+    if !found.is_file() || !is_mine(&found) || found.mode() & FOR_OTHERS != 0 {
+        return None;
+    }
+    let mut text = String::new();
+    pointer
+        .take(LONGEST_POINTER + 1)
+        .read_to_string(&mut text)
+        .ok()
+        .filter(|length| *length as u64 <= LONGEST_POINTER)?;
+    let path = PathBuf::from(text.trim());
+    let folder = path.parent()?;
+    let has_our_names = path.is_absolute()
+        && path.ends_with(Path::new(&name_elsewhere(home)).join(SOCKET_ELSEWHERE));
+    let is_private = || is_private_folder(folder).unwrap_or(false) && check_private(&path).is_ok();
+    (privacy::is_private(home) && has_our_names && is_private()).then_some(path)
 }
 
 fn fits(path: &Path) -> bool {
@@ -354,10 +389,14 @@ fn answer(gateway: &Gateway, line: &[u8]) -> Value {
 
 /// Returns the result, or the fields that explain the problem.
 fn handle(gateway: &Gateway, request: Request) -> Result<Value, Value> {
+    let profile = request
+        .get("params")
+        .and_then(|params| params["profile"].as_str())
+        .filter(|profile| !profile.is_empty());
     let verb = request.get("verb").unwrap_or(&Value::Null);
     match verb.as_str() {
         Some("identify") => Ok(identify(gateway)),
-        Some("active-work") => Ok(active_work(gateway)),
+        Some("active-work") => Ok(active_work(gateway, profile)),
         Some("rescan-profiles") => Ok(rescan(gateway)),
         Some("status") => status(gateway).map_err(|error| json!({"error": error.to_string()})),
         Some("session-ticket") => ticket(gateway, request)
@@ -408,7 +447,6 @@ fn identify(gateway: &Gateway) -> Value {
         "launch_supervisor": supervisor.unwrap_or("manual"),
         "code_sha": null,
         "code_version": super::HERMES_VERSION,
-        "sessions_only": true,
         "instance_id": gateway.identity.instance_id,
         "runtime_protocol": PROTOCOL,
         "authority_epoch": AUTHORITY_EPOCH,
@@ -416,6 +454,9 @@ fn identify(gateway: &Gateway) -> Value {
         "served_profiles": [{"profile_id": profile_id, "home": profile_id}],
         "parked_profiles": {},
     });
+    if gateway.is_only_for_chats {
+        identity["sessions_only"] = true.into();
+    }
     match gateway.ending.get() {
         None => {
             identity["state"] = "ready".into();
@@ -430,23 +471,34 @@ fn identify(gateway: &Gateway) -> Value {
     identity
 }
 
-/// The turns that a stop would interrupt.
-fn active_work(gateway: &Gateway) -> Value {
+/// The turns that a stop would interrupt, of one profile or of all. `hermes gateway stop` shows them.
+fn active_work(gateway: &Gateway, profile: Option<&str>) -> Value {
     let pid = gateway.ownership.process().pid;
-    let units: Vec<_> = gateway
-        .sessions()
-        .iter()
-        .filter(|session| session.is_running())
-        .map(|session| {
-            json!({
-                "kind": "session",
-                "session": session.id(),
+    let is_ours = profile.is_none_or(|profile| profile == gateway.identity.profile_name);
+    let sessions = gateway.sessions().into_iter().filter(|_| is_ours);
+    let units: Vec<_> = sessions
+        .filter_map(|session| {
+            let (elapsed, idle) = session.running_for()?;
+            Some(json!({
+                "kind": "chat",
+                "session": format!("agent:main:local:dm:{}", session.id()),
                 "pid": pid,
-                "profile": gateway.identity.profile_name,
-            })
+                "elapsed_s": in_tenths(elapsed),
+                "model": session.model(),
+                "current_tool": null,
+                "idle_s": in_tenths(idle),
+            }))
         })
         .collect();
-    json!({"active_agents": units.len(), "active_work": units, "pid": pid})
+    let mut work = json!({"active_agents": units.len(), "active_work": units, "pid": pid});
+    if let Some(profile) = profile {
+        work["profile"] = profile.into();
+    }
+    work
+}
+
+fn in_tenths(time: Duration) -> f64 {
+    (time.as_secs_f64() * 10.0).round() / 10.0
 }
 
 /// Another gateway asks this one to look for new profiles. This one always serves only its own, so the
@@ -468,7 +520,9 @@ fn status(gateway: &Gateway) -> serde_json::Result<Value> {
     status["protocol"] = PROTOCOL.into();
     status["answered_at"] = super::unix_seconds().into();
     status["answering_pid"] = gateway.ownership.process().pid.into();
-    status["sessions_only"] = true.into();
+    if gateway.is_only_for_chats {
+        status["sessions_only"] = true.into();
+    }
     Ok(status)
 }
 
@@ -560,6 +614,14 @@ mod tests {
             assert_eq!(mode(path.parent().unwrap()), ONLY_OWNER_FOLDER);
             assert_eq!(mode(&pointer), ONLY_OWNER);
             UnixStream::connect(&path).await.unwrap();
+            // Another gateway finds it only while no other user can choose or use it.
+            assert_eq!(private_socket_elsewhere(home.path()), Some(path.clone()));
+            for shared in [&path, path.parent().unwrap(), &pointer] {
+                let private = fs::metadata(shared).unwrap().permissions();
+                fs::set_permissions(shared, Permissions::from_mode(0o777)).unwrap();
+                assert_eq!(private_socket_elsewhere(home.path()), None);
+                fs::set_permissions(shared, private).unwrap();
+            }
             drop(socket);
             assert!(!path.exists() && !pointer.exists());
         }

@@ -93,13 +93,16 @@ fn is_container(variable: impl Fn(&str) -> Option<String>) -> bool {
         || has_root_of_container()
 }
 
-/// Whether the folder belongs to this user, and no other user can write to it.
+/// Whether the folder belongs to this user, and no other user can write to it. No part of the path may be
+/// a link now, because a link can lead to another folder.
 pub(super) fn is_private(folder: &Path) -> bool {
-    fs::symlink_metadata(folder).is_ok_and(|found| {
-        found.is_dir()
-            && found.uid() == rustix::process::getuid().as_raw()
-            && !others_can_write(folder, &found)
-    })
+    let is_the_same = folder.canonicalize().is_ok_and(|real| real == folder);
+    is_the_same
+        && fs::symlink_metadata(folder).is_ok_and(|found| {
+            found.is_dir()
+                && found.uid() == rustix::process::getuid().as_raw()
+                && !others_can_write(folder, &found)
+        })
 }
 
 /// Whether a user who is not the owner can write to the folder. A group in which the owner is alone
@@ -169,4 +172,26 @@ fn private_group_from_records(
             matches!(passwd_record(record), Some((_, member_uid, primary_group))
                 if primary_group != gid || member_uid == uid)
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Hermes looks at the whole path for each ticket, see `_posix_peer_subject`.
+    #[test]
+    fn a_home_behind_a_new_link_is_not_private() {
+        let folder = tempfile::tempdir().unwrap();
+        let folder = folder.path().canonicalize().unwrap();
+        fs::create_dir_all(folder.join("above/home")).unwrap();
+        let home = folder.join("above/home");
+        close(&home, |name| {
+            (name == "HERMES_HOME_MODE").then(|| "700".to_owned())
+        });
+        assert!(is_private(&home));
+        fs::rename(folder.join("above"), folder.join("moved")).unwrap();
+        std::os::unix::fs::symlink(folder.join("moved"), folder.join("above")).unwrap();
+        assert!(!is_private(&home));
+        assert!(is_private(&folder.join("moved/home")));
+    }
 }
