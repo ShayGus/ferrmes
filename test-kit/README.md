@@ -185,7 +185,7 @@ At the first difference, Proptest tries to simplify the failing case and prints 
 | `rotations` | `rotations.json` | A log file that is full, or that another program renames or removes |
 | `notes` | `notes.json` | Notes in the home that announce a stop |
 | `records` | `records.json` | Records of the first gateway of a user: does it still run? |
-| `limits` | `limits.json` | What a model server says about the end of a limit and about the size of a request. The numbers are seconds from the time of the answer |
+| `limits` | `limits.json` | What a model server says about the end of a limit and about the size of a request. `largest_request` is in bytes. `pause` is a duration in seconds. `ends_in` and `usage_ends_in` are seconds relative to the time of the check |
 
 Run a part from the repository root after changing its cases. Use the [test environment](#make-the-test-environment-one-time). Set `part` to a name from the table. Redirect to a temporary file so a failed run leaves the saved answers intact.
 
@@ -200,7 +200,7 @@ For each part that starts a gateway, you can pass a substring of a case name aft
 
 The first nine parts start gateways in temporary homes under `~/.cache/ferrmes-gateway-oracle`. The `frames` cases share one gateway, and the `answers` cases too. The other seven parts start a gateway per case. A first start takes about 20 seconds. The `rotations`, `notes`, `records` and `limits` parts call Hermes directly without starting a gateway.
 
-The `outages` part takes about 8 minutes, because Hermes waits up to one minute between its tries. The Rust test in `src/gateway/outages.rs` jumps over these pauses. It plays each case with the shortest and with the longest pauses, and the times and numbers of Hermes must be between them.
+The `outages` part takes about 8 minutes, because Hermes waits up to one minute between its tries. The Rust test in `src/gateway/outages.rs` jumps over these pauses. It omits notices about shortening the chat because ferrmes cannot shorten it yet. It plays each case with the shortest and with the longest pauses, and the times and numbers of Hermes must be between them.
 
 When a full gateway replaces one with `--sessions-only`, it can exit with 75 while the old gateway still holds the lock. The script allows up to eight attempts for this case and saves only a run in which the new gateway stays.
 
