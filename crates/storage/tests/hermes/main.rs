@@ -1,13 +1,16 @@
 //! The same steps on Hermes and on this package must give the same rows and the same reads.
 //!
-//! `test-kit/store_oracle.py` does the steps of `hermes/steps.json` on Hermes v1.0.8 and writes `hermes/answers.json`.
-//! This test does the same steps on this package. So it needs no Python and no Hermes.
+//! The default test runs the steps in `steps.json` on Rust and checks the results against `answers.json` without Python.
+//! The ignored random test runs Hermes directly. See `test-kit/README.md` for instructions.
 
 #![expect(
     clippy::unwrap_used,
     clippy::panic,
     reason = "a test stops at the first fault, and so do the functions that it uses"
 )]
+
+mod oracle;
+mod random;
 
 use std::{
     collections::HashMap,
@@ -17,7 +20,7 @@ use std::{
 };
 
 use assert_json_diff::{CompareMode, Config, assert_json_matches_no_panic};
-use ferrmes_storage::{Store, StoreError, StoreOptions};
+use ferrmes_storage::{SqliteProblem, Store, StoreError, StoreOptions};
 use ferrmes_types::{
     BatchMessage, CallUids, Content, Effect, Json, JsonError, JsonObject, Message, MessageDetails,
     MessageLinks, MessageUid, ModelConfig, NewMessage, NewSession, OtherMessage, PlatformMessageId,
@@ -25,7 +28,7 @@ use ferrmes_types::{
     StoredMessage, StoredValue, Timestamp, ToolCall, ToolCallUid, ToolCallUids, UnusualValues,
     Wtf8Buf,
 };
-use rusqlite::{Connection, Error as SqliteError, types::ValueRef};
+use rusqlite::{Connection, types::ValueRef};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
@@ -55,6 +58,8 @@ enum Step {
         messages: Vec<MessageStep>,
     },
     Sql(String),
+    /// A close, and an open of the same file.
+    Reopen(()),
 }
 
 /// A value of a step. `store_oracle.py` says which values have a form of their own.
@@ -280,8 +285,8 @@ fn session_id(text: String) -> SessionId {
 
 #[test]
 fn each_step_stores_and_reads_the_same_as_in_hermes() {
-    let scenarios: Vec<Scenario> = serde_json::from_str(include_str!("hermes/steps.json")).unwrap();
-    let answers: Vec<Value> = serde_json::from_str(include_str!("hermes/answers.json")).unwrap();
+    let scenarios: Vec<Scenario> = serde_json::from_str(include_str!("steps.json")).unwrap();
+    let answers: Vec<Value> = serde_json::from_str(include_str!("answers.json")).unwrap();
     assert_eq!(scenarios.len(), answers.len());
     let mut differences = Vec::new();
     for (scenario, of_hermes) in scenarios.into_iter().zip(&answers) {
@@ -309,13 +314,19 @@ fn answer(scenario: Scenario) -> Value {
         .finish();
     let _log = tracing::subscriber::set_default(log);
     let path = home.path().join("state.db");
-    let mut store = Store::open(&path, StoreOptions::default()).unwrap();
+    let open = || Store::open(&path, StoreOptions::default()).unwrap();
+    let mut store = open();
     let start = Timestamp::now().as_secs_f64();
-    let errors: Vec<_> = scenario
-        .steps
-        .into_iter()
-        .map(|step| step_error(&mut store, &path, step))
-        .collect();
+    let mut errors = Vec::new();
+    for step in scenario.steps {
+        errors.push(if let Step::Reopen(()) = step {
+            store.close().unwrap();
+            store = open();
+            None
+        } else {
+            step_error(&mut store, &path, step)
+        });
+    }
     let read: Vec<_> = scenario
         .read
         .into_iter()
@@ -363,8 +374,11 @@ fn name_in_hermes(error: &StoreError) -> &'static str {
         | StoreError::InvalidInteger
         | StoreError::Json(JsonError::TooManyDigits) => "ValueError",
         StoreError::Json(JsonError::NotText) => "UnicodeDecodeError",
-        StoreError::Sqlite(SqliteError::Utf8Error(..)) => "PermanentStoreError",
-        error => panic!("{error:?}"),
+        error => match error.sqlite_problem() {
+            Some(SqliteProblem::Damaged) => "CorruptStoreError",
+            Some(SqliteProblem::Permanent) => "PermanentStoreError",
+            _ => panic!("{error:?}"),
+        },
     }
 }
 
@@ -389,6 +403,7 @@ fn step_error(store: &mut Store, path: &Path, step: Step) -> Option<&'static str
             conn.execute(&statement, []).unwrap();
             Ok(())
         }
+        Step::Reopen(()) => unreachable!("this step needs the store itself"),
     };
     result.err().map(|error| name_in_hermes(&error))
 }

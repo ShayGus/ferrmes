@@ -1,4 +1,4 @@
-//! What the comparison with Hermes in `hermes.rs` cannot show: the file itself, writers at the same time and damage.
+//! Direct checks of the database file, concurrent writers and damage.
 
 #![expect(
     clippy::unwrap_used,
@@ -448,7 +448,7 @@ fn a_message_with_its_own_rule_gets_no_check_sum() {
     assert!(has_check_sum(AssistantMessage::new("answer").into()));
 }
 
-/// `hermes.rs` compares the values with Hermes. This shows where a program finds them.
+/// `hermes/main.rs` compares the values with Hermes. This shows where a program finds them.
 #[test]
 fn an_unusual_value_comes_beside_the_usual_ones() {
     let (_home, path) = home_with_session();

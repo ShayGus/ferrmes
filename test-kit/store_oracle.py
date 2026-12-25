@@ -3,6 +3,8 @@
     store_oracle.py HERMES schema              prints the statements that make the tables of a new state.db
     store_oracle.py HERMES scripts FOLDER      writes the scripts that Hermes runs at each open, one file for each
     store_oracle.py HERMES answers STEPS       does the steps of a JSON file, and prints what is stored and read
+    store_oracle.py HERMES serve               does each scenario or file case that comes in, one in a line, and prints the
+                                               answers. The random tests use it.
     store_oracle.py HERMES read HOME ID        prints a chat from HOME/state.db
     store_oracle.py HERMES journal CASES       lets Hermes choose the journal on disks that fail, and prints the choices
     store_oracle.py HERMES files CASES         does the cases of a JSON file, each in its own process, and prints the
@@ -20,6 +22,7 @@ import fcntl
 import json
 import logging
 import math
+import multiprocessing
 import os
 import re
 import shutil
@@ -164,13 +167,20 @@ def answer(scenario):
     log = Log()
     logging.basicConfig(handlers=[log], level=logging.NOTSET, force=True)
     with tempfile.TemporaryDirectory() as home:
-        store = open_persistence(profile_scope(home=home), eager=True)
+        def open_store():
+            return open_persistence(profile_scope(home=home), eager=True)
+
+        store = open_store()
         path = Path(home) / "state.db"
         start = time.time()
         errors = []
         for step in scenario["steps"]:
             try:
-                do(store, path, step)
+                if "reopen" in step:
+                    store.close()
+                    store = open_store()
+                else:
+                    do(store, path, step)
                 errors.append(None)
             except Exception as error:
                 errors.append(type(error).__name__)
@@ -425,18 +435,24 @@ class FileCase:
             conn.execute("ROLLBACK")
 
     def kinds(self, errors):
-        """What an error of SQLite is about: another program, a search index, the list of tables, the file. The last answer is for a read."""
+        """What an error of SQLite is about: another program, a search index, the list of tables, the file. The next answer is about the file too, for a read, and the last one is the error that a caller gets."""
         from persistence.sqlite import _holder
+        from persistence.sqlite._backend import _store_error
         from persistence.sqlite._schema import _is_fts_write_corruption_error
         from persistence.sqlite._state.health import is_structural_corruption_error
         operational = {getattr(sqlite3, f"SQLITE_{name}") for name in "ERROR PERM ABORT BUSY LOCKED READONLY INTERRUPT IOERR FULL CANTOPEN PROTOCOL SCHEMA".split()}
+
+        def stops_writes(error):
+            """The end of _execute_write. It looks for damage only in the other errors."""
+            return not isinstance(error, sqlite3.OperationalError) and StoreHolder._is_structural_corruption_error(error)
+
         answers = []
         for code, text in errors:
             kind = sqlite3.OperationalError if code & 0xFF in operational else sqlite3.IntegrityError if code & 0xFF == sqlite3.SQLITE_CONSTRAINT else sqlite3.DatabaseError
             error = kind(text)
             error.sqlite_errorcode = code
-            tests = [_holder.is_sqlite_lock_error, _is_fts_write_corruption_error, _holder.is_malformed_schema_error, StoreHolder._is_structural_corruption_error, is_structural_corruption_error]
-            answers.append([test(error) for test in tests])
+            tests = [_holder.is_sqlite_lock_error, _is_fts_write_corruption_error, _holder.is_malformed_schema_error, stops_writes, is_structural_corruption_error]
+            answers.append([*(test(error) for test in tests), type(_store_error(error)).__name__])
         return answers
 
     def read_errors(self, value):
@@ -486,8 +502,12 @@ class FileCase:
         """Another connection that stays open, with a transaction. A number of seconds ends it later."""
         name, script, *seconds = value
         base = sqlite3.connect(self.home / "state.db", isolation_level=None, check_same_thread=False)
-        base.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()
-        base.execute(script)
+        try:
+            base.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()
+            base.execute(script)
+        except sqlite3.Error:
+            base.close()
+            raise
         if seconds:
             threading.Timer(seconds[0], base.close).start()
         else:
@@ -497,16 +517,30 @@ class FileCase:
         """Another program that has the file open, and that can hold a lock."""
         name, statement = value if isinstance(value, list) else (value, "SELECT 1")
         code = "import sqlite3, sys; c = sqlite3.connect(sys.argv[1], isolation_level=None); c.execute('SELECT * FROM sessions').fetchall(); c.execute(sys.argv[2]); print(flush=True); input()"
-        self.others[name] = subprocess.Popen([sys.executable, "-c", code, self.home / "state.db", statement], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-        self.pids[str(self.others[name].pid)] = name
-        self.others[name].stdout.readline()
+        program = subprocess.Popen([sys.executable, "-c", code, self.home / "state.db", statement], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        if not program.stdout.readline():
+            program.communicate()
+            return "refused"
+        self.others[name] = program
+        self.pids[str(program.pid)] = name
 
     def end(self, name):
-        other = self.others.pop(name)
+        other = self.others.pop(name, None)
+        if other is None:
+            return
         if isinstance(other, subprocess.Popen):
             other.communicate(b"\n")
         else:
             other.close()
+
+    def can_fail(self, step):
+        """A change of the file by somebody else, which the state of the file can make impossible. Returns if it worked."""
+        (verb, value), = step.items()
+        try:
+            self.do(verb, value)
+        except (OSError, sqlite3.Error):
+            return False
+        return True
 
     def write(self, value):
         file, text = value
@@ -588,13 +622,20 @@ class FileCase:
         """Destroys the first or the last page of a table, as a bad disk does."""
         table, place = value
         base = sqlite3.connect(self.home / "state.db")
-        base.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-        (page,), (size,) = base.execute("SELECT rootpage FROM sqlite_master WHERE name = ?", (table,)).fetchone(), base.execute("PRAGMA page_size").fetchone()
-        base.close()
+        try:
+            base.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            row, (size,) = base.execute("SELECT rootpage FROM sqlite_master WHERE name = ?", (table,)).fetchone(), base.execute("PRAGMA page_size").fetchone()
+        finally:
+            base.close()
+        if row is None:
+            raise sqlite3.OperationalError(f"no such table: {table}")
+        page, = row
         if place == "last":
-            # The first page of a large table has the numbers of the others.
-            number = (page - 1) * size + 8
-            page = int.from_bytes(self.path("state.db").read_bytes()[number:number + 4], "big")
+            # The first page of a large table has the numbers of the others. Its first byte is 5. A small table has only one page.
+            start = (page - 1) * size
+            content = self.path("state.db").read_bytes()
+            if content[start] == 5:
+                page = int.from_bytes(content[start + 8:start + 12], "big")
         self.write_at(["state.db", (page - 1) * size + 3, "ffffffff"])
 
     def text(self, file):
@@ -677,6 +718,25 @@ def same_in_each_run(value, folder):
     return value
 
 
+def file_case_in_copy(case):
+    """Runs in a copy of this process. The copy has the modules of Hermes already, so it starts at once."""
+    def run(home):
+        os.environ["HERMES_HOME"] = str(home)
+        sender.send(file_case(case))
+
+    context = multiprocessing.get_context("fork")
+    with tempfile.TemporaryDirectory() as folder:
+        home = Path(folder).resolve() / "home"
+        home.mkdir()
+        receiver, sender = context.Pipe(duplex=False)
+        copy = context.Process(target=run, args=(home,))
+        copy.start()
+        sender.close()
+        result = receiver.recv()
+        copy.join()
+        return same_in_each_run(result, str(home.parent))
+
+
 def file_cases(path):
     def run(case):
         with tempfile.TemporaryDirectory() as folder:
@@ -702,6 +762,10 @@ elif WORK == "scripts":
 elif WORK == "answers":
     scenarios = json.loads(Path(ARGUMENTS[0]).read_text())
     print("[", ",\n".join(json.dumps(answer(scenario)) for scenario in scenarios), "]", sep="\n")
+elif WORK == "serve":
+    for line in sys.stdin:
+        case = json.loads(line)
+        print(json.dumps(answer(case) if "read" in case else file_case_in_copy(case)), flush=True)
 elif WORK == "read":
     home, chat = Path(ARGUMENTS[0]), ARGUMENTS[1]
     store = open_persistence(profile_scope(home=home), eager=True)

@@ -128,7 +128,7 @@ Two more lists are about the file itself. Their tests are in the source of the p
 - `file_cases.json` has cases such as a deleted log, a damaged table or a lock of another program. Each case runs in a program of its own, on both sides. `file_answers.json` has the results, the log, and the names and rights of the files. The Rust side is `crates/storage/src/store/file_cases.rs`.
 - `journal_cases.json` has a connection that gives prepared answers and errors, as a network disk or a bad disk does. `journal_answers.json` has the mode that Hermes chooses, its statements and its log. The Rust side is in `crates/storage/src/journal/mod.rs`.
 
-A fix of the Rust code never changes the steps, the cases or the answers.
+Keep existing steps, cases and expected results intact when fixing Rust. See [Random steps](#random-steps) for adding regression cases.
 
 Run it from the root of the repository after a change of the steps or the cases, with the environment from the [first section](#make-the-test-environment-one-time):
 
@@ -144,6 +144,28 @@ SCRIPTS=$(mktemp -d)
 oracle scripts "$SCRIPTS"  # compare with crates/storage/src/schema/ and crates/storage/src/search_index/
 oracle read HOME ID    # what Hermes reads from a Rust-created HOME/state.db
 ```
+
+### Random steps
+
+Two ignored tests use Proptest to run random steps on Rust and Hermes and compare the results. The generators in the table below document which steps and log entries they exclude for open tasks. Run the tests by hand from the repository root with the [test environment](#make-the-test-environment-one-time).
+
+```
+export TMPDIR=/dev/shm  # much faster than a disk
+PROPTEST_CASES=700 cargo test --locked -p ferrmes-storage --test hermes -- --ignored
+PROPTEST_CASES=150 cargo test --locked -p ferrmes-storage --lib -- --ignored random
+```
+
+| Test | Steps |
+|---|---|
+| `crates/storage/tests/hermes/random.rs` | Creating chats, appending messages singly or in batches, changing cells through SQL and reopening the file |
+| `crates/storage/src/store/file_cases/random.rs` | Two stores and other programs on one file: locks, a lost or replaced log, damaged pages, a repair |
+
+Set `PROPTEST_RNG_SEED=1` on consecutive runs to repeat the generated steps. Several seeds can run side by side. Both numbers above take about two minutes on four cores. The tests start `store_oracle.py` in `serve` mode. It reads one case per line and writes one answer for each. Python can visit the elements of a set in different orders. The test tries `PYTHONHASHSEED` values 0 through 3 and accepts the first matching Hermes answer.
+
+At the first difference, Proptest tries to simplify the failing case and prints it as one line of JSON.
+
+1. Fix the Rust code, or find the open task that the difference belongs to. For an open task, leave the steps out in `random.rs`, and name the task there.
+2. For a fix, add the steps to `steps.json` or `file_cases.json` with a name, and save the answer of Hermes. From then on the usual test has them.
 
 ## Answers for the gateway in Rust
 

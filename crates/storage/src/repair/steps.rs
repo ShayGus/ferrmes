@@ -103,9 +103,10 @@ fn remove_search_indexes(conn: &Connection) -> rusqlite::Result<()> {
 }
 
 /// Changes the list of tables itself. Nobody else has the copy open. When it goes back into the file, `SQLite` tells the
-/// other connections to read the list again.
+/// other connections to read the list again. This connection does so at once: a list that is still damaged must stop it,
+/// or `VACUUM` loses the tables that it cannot read.
 fn edit_schema(conn: &Connection, edit: &str) -> rusqlite::Result<()> {
     conn.execute_batch(&format!(
-        "PRAGMA writable_schema=ON; {edit}; PRAGMA writable_schema=OFF"
+        "PRAGMA writable_schema=ON; {edit}; PRAGMA writable_schema=RESET"
     ))
 }
