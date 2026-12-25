@@ -71,9 +71,9 @@ pub(super) enum Refusal {
     StaleGeneration,
     #[error("storage_unavailable")]
     Storage(#[source] StorageError),
-    /// The chat changes too fast for a look at it.
+    /// The file works, but this chat in it does not fit, or it changes too fast for a look at it.
     #[error("storage_unavailable")]
-    Busy,
+    Unavailable,
     #[error("internal_error")]
     NotWritten(#[from] serde_json::Error),
     /// The settings have a mistake.
@@ -102,7 +102,7 @@ impl Refusal {
             }
             Self::UnknownMethod(_) => (-32601, "unknown_method"),
             Self::NotWritten(_) => (-32603, message.as_str()),
-            Self::Storage(_) | Self::Busy => (5001, message.as_str()),
+            Self::Storage(_) => (5001, message.as_str()),
             _ => (4001, message.as_str()),
         };
         let mut data = json!({"reason": reason});
@@ -738,7 +738,9 @@ impl Client {
             ..SavedChat::new(about.saved_id.clone(), source)
         };
         let create = move |store: &mut Store| store.create_local_session(&session, started_at);
-        self.gateway.storage.write(create).await?;
+        if !self.gateway.storage.write(create).await? {
+            return Err(Refusal::Unavailable);
+        }
         about.request = session::Request::Known(request);
         Ok(self.gateway.add_session(about, 0, 0))
     }

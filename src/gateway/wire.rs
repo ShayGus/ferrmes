@@ -253,8 +253,7 @@ pub(super) struct SavedTurn {
     pub(super) row_ids: Vec<i64>,
     /// Whether the turn is one question and its whole answer.
     pub(super) complete: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) user_row_id: Option<i64>,
+    pub(super) user_row_id: i64,
     pub(super) user_row_ids: Vec<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) final_assistant_row_id: Option<i64>,

@@ -150,20 +150,6 @@ pub(super) struct Added {
     pub(super) is_of_a_cut: bool,
 }
 
-#[cfg(test)]
-impl AsRef<Message> for Added {
-    fn as_ref(&self) -> &Message {
-        &self.message
-    }
-}
-
-#[cfg(test)]
-impl AsRef<Message> for Message {
-    fn as_ref(&self) -> &Message {
-        self
-    }
-}
-
 impl Added {
     /// The message as the model gets it in the next turn.
     pub(super) fn in_next_turn(&self) -> Message {
@@ -389,6 +375,7 @@ impl Turn {
     pub(super) fn history(&self) -> usize {
         self.history
     }
+
     pub(super) fn id(&self) -> &str {
         &self.id
     }
@@ -1605,6 +1592,18 @@ mod tests {
         match next {
             ControlFlow::Break(stop) => turn.end(stop, Some(&Route::example()), Instant::now()).0,
             ControlFlow::Continue(next) => panic!("the turn goes on: {next:?}"),
+        }
+    }
+
+    impl AsRef<Message> for Added {
+        fn as_ref(&self) -> &Message {
+            &self.message
+        }
+    }
+
+    impl AsRef<Message> for Message {
+        fn as_ref(&self) -> &Message {
+            self
         }
     }
 

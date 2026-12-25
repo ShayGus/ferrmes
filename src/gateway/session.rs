@@ -323,7 +323,7 @@ impl Session {
                 return self.snapshot(state, outbox, messages);
             }
         }
-        Err(Refusal::Busy)
+        Err(Refusal::Unavailable)
     }
 
     fn snapshot(
@@ -1139,7 +1139,7 @@ impl Session {
     }
 
     /// Writes the end of the turn and its costs into the file. Returns the number of turns that ended, if the file
-    /// took it. The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
+    /// took it. The log lines are from Hermes (MIT, see test-kit/HERMES-LICENSE).
     async fn settle(&self, end: &TurnEnd) -> Option<u64> {
         let route = end
             .has_run
@@ -1159,6 +1159,11 @@ impl Session {
                 reasoning: tokens.reasoning_tokens,
             }
         });
+        let admission = {
+            let state = self.state();
+            let place = state.running.as_ref()?.admission;
+            state.admissions[place].id.clone()
+        };
         let mut pauses = PAUSES_AT_THE_END.into_iter();
         loop {
             let (id, part) = (self.about.saved_id.clone(), self.part());
@@ -1169,19 +1174,18 @@ impl Session {
                 Ok(revision) => return Some(revision),
                 Err(problem) => problem,
             };
-            let chat = &self.about.id;
             let Some(pause) = pauses.next().filter(|_| problem.can_pass()) else {
                 tracing::error!(
-                    target: "gateway.session_authority",
+                    target: "gateway.session_settlement_recovery",
                     parent: None,
-                    "Session {chat}: the end of the turn is not in state.db: {problem}"
+                    "Settlement or publication of admission {admission} failed: {problem}"
                 );
                 return None;
             };
             tracing::warn!(
                 target: "gateway.session_settlement_recovery",
                 parent: None,
-                "Settlement of a turn of session {chat} deferred by storage ({problem}); retrying in {:.1}s",
+                "Settlement of admission {admission} deferred by storage ({problem}); retrying in {:.1}s",
                 pause.as_secs_f64()
             );
             tokio::time::sleep(pause).await;
@@ -1493,7 +1497,7 @@ fn saved_turn(end: &TurnEnd, question: MessageId, answers: &[Appended]) -> Saved
     SavedTurn {
         row_ids: iter::once(question.get()).chain(answers()).collect(),
         complete: final_row.is_some() && user_row_ids.len() == 1,
-        user_row_id: Some(question.get()),
+        user_row_id: question.get(),
         user_row_ids,
         final_assistant_row_id: final_row,
     }

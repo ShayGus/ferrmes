@@ -41,15 +41,30 @@ const OF_OTHER_PARTS: [&str; 16] = [
 
 #[tokio::test]
 async fn a_chat_is_saved_as_in_hermes() {
+    compare(|holds_the_file| !holds_the_file).await;
+}
+
+/// Hermes waits 20 seconds for the file.
+#[tokio::test]
+async fn a_client_waits_for_the_file_as_in_hermes() {
+    compare(|holds_the_file| holds_the_file).await;
+}
+
+/// Plays the chats in which another program holds the file, or the others.
+async fn compare(is_wanted: impl Fn(bool) -> bool) {
     let cases = cases("chats", include_str!("hermes/chats.json"));
-    let compared = join_all(cases.iter().map(async |(case, expected)| {
+    let cases = cases.iter().filter(|(case, _)| {
+        let mut steps = case["do"].as_array().unwrap().iter();
+        is_wanted(steps.any(|step| step.get("hold").is_some()))
+    });
+    let compared = join_all(cases.map(async |(case, expected)| {
         let found = play(case).await;
         let parts = ["steps", "rows", "requests"].into_iter();
         let different = parts.filter_map(|part| {
             let config = Config::new(CompareMode::Strict);
             let equal = assert_json_matches_no_panic(&found[part], &expected[part], config);
             let difference = equal.err()?;
-            Some(format!("{}, {part}: {difference}", case["name"]))
+            Some(format!("{}, {part}: {difference}\n\n", case["name"]))
         });
         different.collect::<String>()
     }));

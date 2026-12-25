@@ -606,8 +606,11 @@ impl Gateway {
             text(&route.user_id).is_none_or(|owner| owner == self.identity.user);
         // Hermes goes on in another chat after this end.
         let goes_on_elsewhere = part.end_reason.as_deref() == Some("compression");
-        if !is_local || !is_of_this_person || goes_on_elsewhere {
+        if !is_local || (is_older && !is_of_this_person) || goes_on_elsewhere {
             return Err(Refusal::NotFound);
+        }
+        if !is_of_this_person {
+            return Err(Refusal::Unavailable);
         }
         // The folder of a chat of an older program can be away, or on another computer.
         let mut cwd = details.cwd.clone();
