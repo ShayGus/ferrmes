@@ -167,3 +167,25 @@ impl Proxies {
 fn speaks_tls(proxy: &SplitUrl) -> bool {
     matches!(proxy.scheme.as_str(), "https" | "wss")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The other rules have scenarios in `hermes/sms_scenarios.json`. This one counts only on macOS.
+    #[test]
+    fn an_environment_can_have_no_proxy() {
+        for (variables, is_empty) in [
+            (&[][..], true),
+            (&[("SOME_VARIABLE", "x"), ("_proxy", "x")], true),
+            (&[("http_proxy", "")], true),
+            (&[("no_proxy", "x")], false),
+            (&[("FTP_PROXY", "x")], false),
+        ] {
+            let variables = variables
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()));
+            assert_eq!(Proxies::from_variables(variables).is_empty(), is_empty);
+        }
+    }
+}

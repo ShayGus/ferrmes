@@ -58,9 +58,9 @@ impl SeenMessages {
         let mut ids = std::mem::take(&mut self.ids);
         ids.retain(|_, came| self.is_fresh(*came, now));
         self.ids = ids;
-        if self.ids.len() > self.most {
+        if let Some(too_many) = self.ids.len().checked_sub(self.most) {
             self.ids.sort_by_cached_key(|_, came| *came);
-            self.ids.drain(..self.ids.len() - self.most);
+            self.ids.drain(..too_many);
         }
     }
 }

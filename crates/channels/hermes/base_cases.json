@@ -3062,6 +3062,24 @@
 [
 "https://example.com/a/cat.png",
 34
+],
+[
+"//example.com/a.png"
+],
+[
+"https://example.com/a@b.png"
+],
+[
+"http://[v.x]/a.png"
+],
+[
+"http://[vg.x]/a.png"
+],
+[
+"http://[v1.]/a.png"
+],
+[
+"http://[v1]/a.png"
 ]
 ],
 "error_kind": [
@@ -3163,6 +3181,18 @@
 ],
 [
 "Cannot connect to host x:1 ssl:default [Connect call failed ('x', 1)]"
+],
+[
+"unknown entity"
+],
+[
+"cannot parse"
+],
+[
+"Bad Request: x"
+],
+[
+"two entities"
 ]
 ],
 "seen": [
@@ -9945,6 +9975,24 @@
 "g"
 ]
 ]
+],
+[
+2,
+10,
+[
+[
+0,
+"a"
+],
+[
+20,
+"b"
+],
+[
+5,
+"a"
+]
+]
 ]
 ],
 "cache": [
@@ -10157,6 +10205,11 @@
 "video",
 "",
 ".mov"
+],
+[
+"audio",
+"4f67675378",
+".mp3"
 ]
 ],
 "cache_document": [

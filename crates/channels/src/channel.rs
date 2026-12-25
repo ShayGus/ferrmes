@@ -295,3 +295,34 @@ fn is_animation(url: &str) -> bool {
     let path = url.split('?').next().unwrap_or_default();
     path.to_lowercase().ends_with(".gif")
 }
+
+#[cfg(test)]
+mod tests {
+    use tokio::time::Instant;
+
+    use super::*;
+    use crate::testing::ScriptedChannel;
+
+    #[tokio::test(start_paused = true)]
+    async fn there_is_a_pause_before_each_image() {
+        let channel = ScriptedChannel::new([Ok(Sent::default()), Ok(Sent::default())]);
+        let image = |url: &str, caption: &str| Image {
+            url: url.to_owned(),
+            caption: caption.to_owned(),
+        };
+        let images = [
+            image("https://a/1.png", ""),
+            image("https://a/2.gif", "two"),
+        ];
+        let start = Instant::now();
+        let to = Recipient::chat("chat");
+        channel
+            .send_images(&to, &images, Duration::from_secs(3))
+            .await
+            .unwrap();
+        assert_eq!(start.elapsed().as_secs(), 6);
+        // An image without a caption is only its address.
+        let sent = channel.sent.into_inner().unwrap();
+        assert_eq!(sent, ["https://a/1.png", "two\nhttps://a/2.gif"]);
+    }
+}

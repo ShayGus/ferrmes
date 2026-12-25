@@ -1,6 +1,3 @@
-use std::{collections::VecDeque, sync::Mutex};
-
-use async_trait::async_trait;
 use pretty_assertions::assert_eq;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -8,16 +5,9 @@ use tokio::time::Instant;
 
 use super::*;
 use crate::{
-    ChatInfo, ConnectError, Connected, Delivered, Gateway, Platform, Proxies, Sent,
-    testing::{Log, Recorder, read_json},
+    Delivered, Sent,
+    testing::{Log, ScriptedChannel, read_json},
 };
-
-/// A chat app whose results are known before.
-struct Script {
-    results: Mutex<VecDeque<ScriptedResult>>,
-    sent: Mutex<Vec<String>>,
-    gateway: Recorder,
-}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -41,7 +31,7 @@ struct Parts {
 struct Case {
     name: String,
     text: String,
-    results: VecDeque<ScriptedResult>,
+    results: Vec<ScriptedResult>,
 }
 
 /// What Hermes did.
@@ -70,40 +60,6 @@ impl From<ScriptedResult> for SendResult {
                 of: parts.total_chunks,
             }),
         })
-    }
-}
-
-#[async_trait]
-impl Channel for Script {
-    fn platform(&self) -> Platform {
-        Platform::Sms
-    }
-
-    fn gateway(&self) -> &dyn Gateway {
-        &self.gateway
-    }
-
-    async fn connect(&self, _is_reconnect: bool) -> Result<Connected, ConnectError> {
-        unreachable!()
-    }
-
-    async fn disconnect(&self) {}
-
-    async fn send(&self, _to: &Recipient, text: &str) -> SendResult {
-        self.sent.lock().unwrap().push(text.to_owned());
-        self.results.lock().unwrap().pop_front().unwrap().into()
-    }
-
-    async fn chat_info(&self, _chat_id: &str) -> ChatInfo {
-        unreachable!()
-    }
-}
-
-fn script(results: VecDeque<ScriptedResult>, config: &Value) -> Script {
-    Script {
-        results: Mutex::new(results),
-        sent: Mutex::default(),
-        gateway: Recorder::new(config, Proxies::default()),
     }
 }
 
@@ -147,7 +103,7 @@ async fn a_failed_message_is_sent_again_as_in_hermes() {
     for (case, mut answer) in cases.into_iter().zip(answers) {
         Log::start();
         let start = Instant::now();
-        let channel = script(case.results, &Value::Null);
+        let channel = ScriptedChannel::new(case.results.into_iter().map(Into::into));
         let result = send_with_retry(&channel, &Recipient::chat("+15550002222"), &case.text).await;
         let (log, logged): (Vec<_>, Vec<_>) =
             Log::lines().iter().map(|line| without_wait(line)).unzip();

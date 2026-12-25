@@ -4250,7 +4250,13 @@
   "https:/...",
   "https://example.com/.../cat...",
   "https://example.com/.../cat.png",
-  "https://example.com/.../cat.png"
+  "https://example.com/.../cat.png",
+  "<unparseable URL redacted>",
+  "<unparseable URL redacted>",
+  "<unparseable URL redacted>",
+  "<unparseable URL redacted>",
+  "<unparseable URL redacted>",
+  "<unparseable URL redacted>"
  ],
  "error_kind": [
   "too_long",
@@ -4285,6 +4291,10 @@
   "unknown",
   "too_long",
   "forbidden",
+  "unknown",
+  "unknown",
+  "unknown",
+  "unknown",
   "unknown"
  ],
  "seen": [
@@ -6005,6 +6015,11 @@
    true,
    false,
    false
+  ],
+  [
+   false,
+   false,
+   true
   ]
  ],
  "cache": [
@@ -6224,6 +6239,12 @@
   {
    "path": "cache/videos/video_RANDOM.mov",
    "bytes": "",
+   "rights": "600",
+   "folder_rights": "700"
+  },
+  {
+   "path": "cache/audio/audio_RANDOM.ogg",
+   "bytes": "4f67675378",
    "rights": "600",
    "folder_rights": "700"
   }

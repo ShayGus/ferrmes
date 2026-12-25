@@ -16,7 +16,7 @@ use axum::{
     extract::{ConnectInfo, Request},
     http::{
         HeaderMap, HeaderName, Method, StatusCode, Version,
-        header::{CONNECTION, CONTENT_LENGTH, REFERER, USER_AGENT},
+        header::{CONNECTION, REFERER, USER_AGENT},
     },
     middleware::{self, Next},
     response::{IntoResponse as _, Response},
@@ -170,21 +170,21 @@ async fn addresses(host: &str, port: u16) -> Result<Vec<SocketAddr>, ListenError
             (Ipv6Addr::UNSPECIFIED, port).into(),
         ]);
     }
-    let found = lookup_host((host, port)).await.map_err(|error| {
-        let text = error.to_string();
-        let reason = text.rsplit(": ").next().unwrap_or_default();
-        ListenError::Lookup {
-            number: if reason.starts_with("Temporary failure") {
-                -3
-            } else {
-                -2
-            },
-            reason: reason.to_owned(),
-        }
-    })?;
-    let mut addresses: Vec<_> = found.collect();
+    let found = lookup_host((host, port)).await;
+    let mut addresses: Vec<_> = found.map_err(|error| lookup_error(&error))?.collect();
     addresses.dedup();
     Ok(addresses)
+}
+
+/// The error of the system has the text, but not the number that Python shows.
+fn lookup_error(error: &io::Error) -> ListenError {
+    let text = error.to_string();
+    let reason = text.rsplit(": ").next().unwrap_or_default();
+    let is_temporary = reason.starts_with("Temporary failure");
+    ListenError::Lookup {
+        number: if is_temporary { -3 } else { -2 },
+        reason: reason.to_owned(),
+    }
 }
 
 /// Opens a socket for each address. An address that this computer does not have is left out.
@@ -294,9 +294,6 @@ fn size(response: &Response, is_head: bool, closes: bool) -> u64 {
         .sum::<usize>();
     // The server adds these headers later.
     size += line("Date".len(), "Fri, 25 Dec 2026 08:37:40 GMT".len());
-    if !headers.contains_key(CONTENT_LENGTH) {
-        size += line("Content-Length".len(), body.to_string().len());
-    }
     if closes && !headers.contains_key(CONNECTION) {
         size += line("Connection".len(), "close".len());
     }

@@ -176,6 +176,16 @@ fn a_folder_that_cannot_be_made_is_an_error() {
 }
 
 #[test]
+fn a_file_in_the_place_of_a_folder_is_an_error() {
+    let home = tempfile::tempdir().unwrap();
+    let close = |_: &Path| unreachable!();
+    let cache = FileCache::new(home.path().to_owned(), None, Some(Arc::new(close)));
+    fs::create_dir(home.path().join("cache")).unwrap();
+    fs::write(home.path().join("cache/videos"), "").unwrap();
+    cache.save_video(b"video", ".mp4").unwrap_err();
+}
+
+#[test]
 fn old_files_are_deleted() {
     const HOUR: Duration = Duration::from_hours(1);
     let (home, cache) = file_cache(None);

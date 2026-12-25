@@ -77,3 +77,19 @@ async fn a_listener_that_nobody_has_is_closed() {
     assert_eq!(rest(silent).await, "");
     TcpStream::connect(&address).await.unwrap_err();
 }
+
+#[test]
+fn a_host_without_an_address_has_the_text_of_python() {
+    for (error, text) in [
+        (
+            "failed to lookup address information: Name or service not known",
+            "[Errno -2] Name or service not known",
+        ),
+        (
+            "failed to lookup address information: Temporary failure in name resolution",
+            "[Errno -3] Temporary failure in name resolution",
+        ),
+    ] {
+        assert_eq!(lookup_error(&io::Error::other(error)).to_string(), text);
+    }
+}

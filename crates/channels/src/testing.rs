@@ -2,16 +2,21 @@
 
 use std::{
     cell::RefCell,
+    collections::VecDeque,
     env, fs, io,
     path::Path,
     sync::{Mutex, Once},
 };
 
+use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tracing::Level;
 
-use crate::{ChannelSettings, Gateway, MessageEvent, Notices, Proxies};
+use crate::{
+    Channel, ChannelSettings, ChatInfo, ConnectError, Connected, Gateway, MessageEvent, Notices,
+    Platform, Proxies, Recipient, SendResult,
+};
 
 /// Reads a file of `hermes/`. `test-kit/channel_oracle.py` says how the answers in it were made.
 pub(crate) fn read_json<T: DeserializeOwned>(name: &str) -> T {
@@ -137,5 +142,48 @@ impl Gateway for Recorder {
 
     fn settings(&self) -> ChannelSettings {
         self.settings.clone()
+    }
+}
+
+/// A chat app whose results are known before.
+pub(crate) struct ScriptedChannel {
+    results: Mutex<VecDeque<SendResult>>,
+    pub(crate) sent: Mutex<Vec<String>>,
+    gateway: Recorder,
+}
+
+impl ScriptedChannel {
+    pub(crate) fn new(results: impl IntoIterator<Item = SendResult>) -> Self {
+        Self {
+            results: Mutex::new(results.into_iter().collect()),
+            sent: Mutex::default(),
+            gateway: Recorder::new(&Value::Null, Proxies::default()),
+        }
+    }
+}
+
+#[async_trait]
+impl Channel for ScriptedChannel {
+    fn platform(&self) -> Platform {
+        Platform::Sms
+    }
+
+    fn gateway(&self) -> &dyn Gateway {
+        &self.gateway
+    }
+
+    async fn connect(&self, _is_reconnect: bool) -> Result<Connected, ConnectError> {
+        unreachable!()
+    }
+
+    async fn disconnect(&self) {}
+
+    async fn send(&self, _to: &Recipient, text: &str) -> SendResult {
+        self.sent.lock().unwrap().push(text.to_owned());
+        self.results.lock().unwrap().pop_front().unwrap()
+    }
+
+    async fn chat_info(&self, _chat_id: &str) -> ChatInfo {
+        unreachable!()
     }
 }
