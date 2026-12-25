@@ -38,7 +38,7 @@ These things work with the `hermes` command of Hermes v1.0.8:
 These things are not ported:
 
 - Tools, skills, plugins, MCP, memory, the system prompt, `SOUL.md`, images, [chat app integration](#the-channels-today) and timed jobs. The model gets only the text of the chat.
-- Some parts of a saved chat: its title, the thoughts of the model, the settings that the chat began with, the numbers for each model, and the mark that a client closed it. A message that waits while the gateway stops is lost. A chat that Hermes made shorter goes on, but ferrmes cannot make a chat shorter.
+- Some parts of a saved chat: its title, the thoughts of the model, the settings that the chat began with, the numbers for each model, and the mark that a client closed it. A message that waits while the gateway stops is lost. ferrmes cannot make a chat shorter. A chat that Hermes made shorter goes on, but not if Hermes went on in a new chat.
 - Model providers other than custom endpoints that speak the "chat completions" format. See the [supported settings](#contract-of-the-program-today) below.
 - Named profiles. ferrmes serves only the default one, or the home in `HERMES_HOME`.
 - Backup providers (`hermes fallback add`). Some texts of ferrmes name this command, because they are those of Hermes.

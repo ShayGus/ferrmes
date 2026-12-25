@@ -201,7 +201,7 @@ async fn a_question_goes_to_the_model_and_the_answer_comes_back_in_parts() {
     );
 }
 
-/// Only who wrote each message, and the text of it. `hermes.rs` compares the other fields with Hermes.
+/// Only who wrote each message, and the text of it. `chats.rs` compares the other fields with Hermes.
 fn texts(messages: &Value) -> Value {
     let messages = messages.as_array().unwrap().iter();
     messages

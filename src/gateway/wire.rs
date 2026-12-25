@@ -13,7 +13,7 @@ use super::{
 };
 
 pub(super) const PROTOCOL: &str = "hermes-gateway-v1";
-/// Hermes adds one each time that a gateway opens the database.
+/// Hermes adds one each time that a gateway opens the database. ferrmes does not count them yet (ferrmes-6zh.1).
 pub(super) const AUTHORITY_EPOCH: u32 = 1;
 
 /// What kind of `hermes` command made the chat.
