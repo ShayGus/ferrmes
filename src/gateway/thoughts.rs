@@ -153,9 +153,12 @@ fn marks_in(text: &str) -> Vec<Mark<'_>> {
 /// Hermes looks for the marks in small letters, and uses their places in the text itself. The Turkish `İ` has two small
 /// letters, so each one before a mark moves the place by one letter.
 fn marks_in_small_letters(text: &str) -> Vec<Mark<'_>> {
-    let moved = |place: usize| {
-        let (before, after) = text.split_at(place);
-        let more = after.char_indices().nth(before.matches('İ').count());
+    let (mut seen, mut count) = (0, 0);
+    // The places come in their order.
+    let mut moved = |place: usize| {
+        count += text[seen..place].matches('İ').count();
+        seen = place;
+        let more = text[place..].char_indices().nth(count);
         more.map_or(text.len(), |(more, _)| place + more)
     };
     let mut marks = marks_in(text);

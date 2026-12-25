@@ -257,7 +257,7 @@ fn iso_time(text: &str) -> Option<DateTime<Utc>> {
         const DATE: &str = r"\d{4}-\d\d-\d\d|\d{8}|\d{4}-W\d\d(?:-\d)?|\d{4}W\d\d\d?";
         const TIME: &str = r"\d\d(?::\d\d(?::\d\d(?:[.,]\d+)?)?)?|\d{4}(?:\d\d(?:[.,]\d+)?)?";
         const ZONE: &str = r"Z|[+-](?:\d\d(?::\d\d(?::\d\d)?)?|\d{4}(?:\d\d)?)";
-        let form = format!("(?-i)^({DATE})(?:[^0-9]({TIME})(?:([^.,]?)({ZONE}))?)?$");
+        let form = format!("(?-i)^({DATE})(?:.({TIME})(?:([^.,]?)({ZONE}))?)?$");
         // Other scripts have digits too, but not here.
         pattern(&form.replace(r"\d", "[0-9]"))
     });
@@ -603,7 +603,8 @@ mod tests {
             let is_same = ["pause", "ends_in", "usage_ends_in"].iter().zip(ours);
             let is_same = is_same.map(|(name, ours)| match (hermes[*name].as_f64(), ours) {
                 (None, None) => true,
-                (Some(hermes), Some(ours)) if hermes < 0.0 => ours < 0.0,
+                // A time of 1970 is older at each run.
+                (Some(hermes), Some(ours)) if hermes < -1e9 => ours < -1e9,
                 (Some(hermes), Some(ours)) => f64::abs(hermes - ours) < most,
                 _ => false,
             });
@@ -732,6 +733,7 @@ mod tests {
             ("2030-01-02 10:20", "2030-01-02T10:20:00"),
             ("2030-01-02T1020", "2030-01-02T10:20:00"),
             ("2030-01-02x10:20:30", "2030-01-02T10:20:30"),
+            ("2030-01-02310:20", "2030-01-02T10:20:00"),
             ("20300102T102030", "2030-01-02T10:20:30"),
             ("2030-01-02T10:20:30,5", "2030-01-02T10:20:30.5"),
             ("2030-01-02T24:00", "2030-01-03T00:00:00"),
