@@ -1559,5 +1559,1392 @@
         ]
       ]
     ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: thoughts between marks",
+    "outcome": "completed",
+    "deltas": [
+      "Four."
+    ],
+    "final_response": "Four.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: thoughts between marks"
+      ],
+      [
+        "assistant",
+        "Four."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Four."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: thoughts between marks"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes chat: thoughts between marks"
+        ],
+        [
+          "assistant",
+          "Four."
+        ],
+        [
+          "user",
+          "And now?"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: thoughts between marks in small parts",
+    "outcome": "completed",
+    "deltas": [
+      "Four",
+      " and",
+      " five."
+    ],
+    "final_response": "Four and five.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: thoughts between marks in small parts"
+      ],
+      [
+        "assistant",
+        "Four and five."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Four and five."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: thoughts between marks in small parts"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: each mark for thoughts",
+    "outcome": "completed",
+    "deltas": [
+      "Four."
+    ],
+    "final_response": "Four.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: each mark for thoughts"
+      ],
+      [
+        "assistant",
+        "Four."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Four."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: each mark for thoughts"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: thoughts in the middle of the answer",
+    "outcome": "completed",
+    "deltas": [
+      "One.\n",
+      "\n\nTwo."
+    ],
+    "final_response": "One.\n\n\nTwo.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: thoughts in the middle of the answer"
+      ],
+      [
+        "assistant",
+        "One.\n\n\nTwo."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "One.\n\n\nTwo."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: thoughts in the middle of the answer"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: thoughts that do not end",
+    "outcome": "completed",
+    "deltas": [
+      "One.\n",
+      " "
+    ],
+    "final_response": "One.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: thoughts that do not end"
+      ],
+      [
+        "assistant",
+        "One."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "One."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: thoughts that do not end"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: a mark in a sentence",
+    "outcome": "completed",
+    "deltas": [
+      "Use <think> in ",
+      "the text."
+    ],
+    "final_response": "Use in the text.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: a mark in a sentence"
+      ],
+      [
+        "assistant",
+        "Use in the text."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Use in the text."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: a mark in a sentence"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: a pair of marks in a sentence",
+    "outcome": "completed",
+    "deltas": [
+      "Use  here",
+      ", or <think>",
+      "there."
+    ],
+    "final_response": "Use  here, or .",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: a pair of marks in a sentence"
+      ],
+      [
+        "assistant",
+        "Use  here, or ."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Use  here, or ."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: a pair of marks in a sentence"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: only the end of thoughts",
+    "outcome": "completed",
+    "deltas": [
+      "Hm.",
+      "Four.",
+      "Five."
+    ],
+    "final_response": "Hm.Four.Five.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: only the end of thoughts"
+      ],
+      [
+        "assistant",
+        "Hm.Four.Five."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Hm.Four.Five."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: only the end of thoughts"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the end of other thoughts",
+    "outcome": "completed",
+    "deltas": [
+      " Two."
+    ],
+    "final_response": "Two.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: the end of other thoughts"
+      ],
+      [
+        "assistant",
+        "Two."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Two."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the end of other thoughts"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: a text that begins like a mark",
+    "outcome": "completed",
+    "deltas": [
+      "1 ",
+      "< 2, ",
+      "<the end> "
+    ],
+    "final_response": "1 < 2, <the end> <think",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: a text that begins like a mark"
+      ],
+      [
+        "assistant",
+        "1 < 2, <the end> <think"
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "1 < 2, <the end> <think"
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: a text that begins like a mark"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: only thoughts between marks",
+    "outcome": "completed",
+    "deltas": [
+      "",
+      "Four."
+    ],
+    "final_response": "Four.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: only thoughts between marks"
+      ],
+      [
+        "assistant",
+        "Four."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Four."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: only thoughts between marks"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes chat: only thoughts between marks\n\n[System: Your previous response contained only internal reasoning and never produced a visible answer or tool call. Do not keep thinking. Produce your final answer as plain text now (or make the tool call you were planning).]"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the answer is too long in the thoughts",
+    "outcome": "failed",
+    "deltas": [],
+    "final_response": "⚠️ **Thinking Budget Exhausted**\n\nThe model used all its output tokens on reasoning and had none left for the actual response.\n\nTo fix this:\n→ Lower reasoning effort: `/reasoning low` or `/reasoning minimal`\n→ Or switch to a larger/non-reasoning model with `/model`",
+    "error": "Model used all output tokens on reasoning with none left for the response. Try lowering reasoning effort or increasing max_tokens.",
+    "shown": [
+      [
+        "user",
+        "hermes chat: the answer is too long in the thoughts"
+      ],
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the answer is too long in the thoughts"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the answer is too long after the thoughts",
+    "outcome": "completed",
+    "deltas": [
+      "One ",
+      "two."
+    ],
+    "final_response": "One two.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: the answer is too long after the thoughts"
+      ],
+      [
+        "assistant",
+        "One"
+      ],
+      [
+        "user",
+        "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+      ],
+      [
+        "assistant",
+        "two."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "One"
+      ],
+      [
+        "user",
+        "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+      ],
+      [
+        "assistant",
+        "two."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the answer is too long after the thoughts"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes chat: the answer is too long after the thoughts"
+        ],
+        [
+          "assistant",
+          "One"
+        ],
+        [
+          "user",
+          "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the answer is too long after thoughts with another mark",
+    "outcome": "completed",
+    "deltas": [
+      "Four."
+    ],
+    "final_response": "Four.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: the answer is too long after thoughts with another mark"
+      ],
+      [
+        "assistant",
+        ""
+      ],
+      [
+        "user",
+        "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+      ],
+      [
+        "assistant",
+        "Four."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        ""
+      ],
+      [
+        "user",
+        "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+      ],
+      [
+        "assistant",
+        "Four."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the answer is too long after thoughts with another mark"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes chat: the answer is too long after thoughts with another mark\n\n[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the connection breaks in the thoughts",
+    "outcome": "completed",
+    "deltas": [
+      "Four."
+    ],
+    "final_response": "Four.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: the connection breaks in the thoughts"
+      ],
+      [
+        "assistant",
+        "Four."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Four."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the connection breaks in the thoughts"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes chat: the connection breaks in the thoughts"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the connection breaks after the thoughts",
+    "outcome": "completed",
+    "deltas": [
+      "One ",
+      "two."
+    ],
+    "final_response": "One\ntwo.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: the connection breaks after the thoughts"
+      ],
+      [
+        "assistant",
+        "One"
+      ],
+      [
+        "user",
+        "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+      ],
+      [
+        "assistant",
+        "two."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "One"
+      ],
+      [
+        "user",
+        "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+      ],
+      [
+        "assistant",
+        "two."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the connection breaks after the thoughts"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes chat: the connection breaks after the thoughts"
+        ],
+        [
+          "assistant",
+          "One"
+        ],
+        [
+          "user",
+          "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the connection breaks in a mark",
+    "outcome": "completed",
+    "deltas": [
+      "One ",
+      "<th",
+      "two."
+    ],
+    "final_response": "One\ntwo.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: the connection breaks in a mark"
+      ],
+      [
+        "assistant",
+        "One"
+      ],
+      [
+        "user",
+        "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+      ],
+      [
+        "assistant",
+        "two."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "One"
+      ],
+      [
+        "user",
+        "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+      ],
+      [
+        "assistant",
+        "two."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the connection breaks in a mark"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes chat: the connection breaks in a mark"
+        ],
+        [
+          "assistant",
+          "One"
+        ],
+        [
+          "user",
+          "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the server closes the connection in the thoughts",
+    "outcome": "failed",
+    "deltas": [],
+    "final_response": "⚠️ **Thinking Budget Exhausted**\n\nThe model used all its output tokens on reasoning and had none left for the actual response.\n\nTo fix this:\n→ Lower reasoning effort: `/reasoning low` or `/reasoning minimal`\n→ Or switch to a larger/non-reasoning model with `/model`",
+    "error": "Model used all output tokens on reasoning with none left for the response. Try lowering reasoning effort or increasing max_tokens.",
+    "shown": [
+      [
+        "user",
+        "hermes chat: the server closes the connection in the thoughts"
+      ],
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the server closes the connection in the thoughts"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": [
+      {
+        "kind": "chat",
+        "session": "agent:main:local:dm:CHAT",
+        "pid": "PID",
+        "elapsed_s": "float",
+        "model": "small",
+        "current_tool": null,
+        "idle_s": "float"
+      }
+    ],
+    "name": "hermes chat: the answer stops in the thoughts",
+    "outcome": "interrupted",
+    "deltas": [],
+    "final_response": "Operation interrupted: waiting for model response (SECONDS elapsed).",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: the answer stops in the thoughts"
+      ],
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the answer stops in the thoughts"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": [
+      {
+        "kind": "chat",
+        "session": "agent:main:local:dm:CHAT",
+        "pid": "PID",
+        "elapsed_s": "float",
+        "model": "small",
+        "current_tool": null,
+        "idle_s": "float"
+      }
+    ],
+    "name": "hermes chat: the answer stops after the thoughts",
+    "outcome": "interrupted",
+    "deltas": [
+      "One "
+    ],
+    "final_response": "One",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: the answer stops after the thoughts"
+      ],
+      [
+        "assistant",
+        "One"
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "One"
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the answer stops after the thoughts"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the thoughts between marks repeat themselves and do not end",
+    "outcome": "failed",
+    "deltas": [],
+    "final_response": "⚠️ **Response Stopped — Repetition Detected**\n\nThe model fell into a repetition loop while writing this response, so the stream was stopped instead of running on. The partial response was discarded.\n\n→ Switch to a different model with `/model`\n→ Or resend your message (your conversation history is preserved)",
+    "error": "Model output entered a repetition loop and the stream was cut mid-loop; discarding the degenerate response.",
+    "shown": [
+      [
+        "user",
+        "hermes chat: the thoughts between marks repeat themselves and do not end"
+      ],
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the thoughts between marks repeat themselves and do not end"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: a tool that the model calls in the text",
+    "outcome": "completed",
+    "deltas": [
+      "Now.\n<tool_call>{\"name\": \"terminal\"}</tool_call>\n",
+      "Four."
+    ],
+    "final_response": "Now.\n\nFour.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: a tool that the model calls in the text"
+      ],
+      [
+        "assistant",
+        "Now.\n\nFour."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Now.\n\nFour."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: a tool that the model calls in the text"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: a tool call that does not end",
+    "outcome": "completed",
+    "deltas": [
+      "Now.\n<function_calls>{\"name\": ",
+      "\"terminal\"}"
+    ],
+    "final_response": "Now.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: a tool call that does not end"
+      ],
+      [
+        "assistant",
+        "Now."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Now."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: a tool call that does not end"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: a function in the text",
+    "outcome": "completed",
+    "deltas": [
+      "Now. <function name=\"terminal\">ls</function> Then <function>x</function></tool_call>."
+    ],
+    "final_response": "Now. Then <function>x.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: a function in the text"
+      ],
+      [
+        "assistant",
+        "Now. Then <function>x."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Now. Then <function>x."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: a function in the text"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the arguments of a tool in the text",
+    "outcome": "completed",
+    "deltas": [
+      "Now.\nwait</arg_value>\nprocess<arg_key>a\nFour."
+    ],
+    "final_response": "Now.\nFour.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: the arguments of a tool in the text"
+      ],
+      [
+        "assistant",
+        "Now.\nFour."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Now.\nFour."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the arguments of a tool in the text"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the thoughts go on in the next part of the answer",
+    "outcome": "completed",
+    "deltas": [
+      "One.\n",
+      "m.Two."
+    ],
+    "final_response": "One.\nTwo.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: the thoughts go on in the next part of the answer"
+      ],
+      [
+        "assistant",
+        "One."
+      ],
+      [
+        "user",
+        "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+      ],
+      [
+        "assistant",
+        "m.Two."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "One."
+      ],
+      [
+        "user",
+        "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+      ],
+      [
+        "assistant",
+        "m.Two."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the thoughts go on in the next part of the answer"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes chat: the thoughts go on in the next part of the answer"
+        ],
+        [
+          "assistant",
+          "One."
+        ],
+        [
+          "user",
+          "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: thoughts with another mark at the end",
+    "outcome": "completed",
+    "deltas": [
+      "One."
+    ],
+    "final_response": "One.\n\n⚠️ No reply: streaming stopped early and only a partial response was recovered. Send `continue` to resume from where it stopped.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: thoughts with another mark at the end"
+      ],
+      [
+        "assistant",
+        "One."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "One."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: thoughts with another mark at the end"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the connection breaks in the first mark",
+    "outcome": "completed",
+    "deltas": [
+      "<th",
+      "Four."
+    ],
+    "final_response": "Four.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: the connection breaks in the first mark"
+      ],
+      [
+        "assistant",
+        "Four."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Four."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the connection breaks in the first mark"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes chat: the connection breaks in the first mark"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the first part of the answer is only white space",
+    "outcome": "completed",
+    "deltas": [
+      "Four."
+    ],
+    "final_response": "Four.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: the first part of the answer is only white space"
+      ],
+      [
+        "assistant",
+        ""
+      ],
+      [
+        "user",
+        "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+      ],
+      [
+        "assistant",
+        "Four."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        ""
+      ],
+      [
+        "user",
+        "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+      ],
+      [
+        "assistant",
+        "Four."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the first part of the answer is only white space"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes chat: the first part of the answer is only white space"
+        ],
+        [
+          "assistant",
+          "[interrupt: no assistant output for this turn]"
+        ],
+        [
+          "user",
+          "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes chat: the first part of the answer is only white space\n\n[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+        ],
+        [
+          "assistant",
+          "Four."
+        ],
+        [
+          "user",
+          "And now?"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the first part of the answer is only thoughts",
+    "outcome": "failed",
+    "deltas": [
+      "<think now>Hm.</think now>"
+    ],
+    "final_response": "⚠️ **Thinking Budget Exhausted**\n\nThe model used all its output tokens on reasoning and had none left for the actual response.\n\nTo fix this:\n→ Lower reasoning effort: `/reasoning low` or `/reasoning minimal`\n→ Or switch to a larger/non-reasoning model with `/model`",
+    "error": "Model used all output tokens on reasoning with none left for the response. Try lowering reasoning effort or increasing max_tokens.",
+    "shown": [
+      [
+        "user",
+        "hermes chat: the first part of the answer is only thoughts"
+      ],
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the first part of the answer is only thoughts"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: a part of the answer is only thoughts with another mark",
+    "outcome": "completed",
+    "deltas": [
+      "One ",
+      "two."
+    ],
+    "final_response": "One \ntwo.",
+    "error": null,
+    "shown": [
+      [
+        "user",
+        "hermes chat: a part of the answer is only thoughts with another mark"
+      ],
+      [
+        "assistant",
+        "One"
+      ],
+      [
+        "user",
+        "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+      ],
+      [
+        "assistant",
+        ""
+      ],
+      [
+        "user",
+        "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+      ],
+      [
+        "assistant",
+        "two."
+      ]
+    ],
+    "messages": [
+      [
+        "assistant",
+        "One"
+      ],
+      [
+        "user",
+        "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+      ],
+      [
+        "assistant",
+        ""
+      ],
+      [
+        "user",
+        "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+      ],
+      [
+        "assistant",
+        "two."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: a part of the answer is only thoughts with another mark"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes chat: a part of the answer is only thoughts with another mark"
+        ],
+        [
+          "assistant",
+          "One"
+        ],
+        [
+          "user",
+          "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes chat: a part of the answer is only thoughts with another mark"
+        ],
+        [
+          "assistant",
+          "One"
+        ],
+        [
+          "user",
+          "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]\n\n[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes chat: a part of the answer is only thoughts with another mark"
+        ],
+        [
+          "assistant",
+          "One"
+        ],
+        [
+          "user",
+          "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]\n\n[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+        ],
+        [
+          "assistant",
+          "two."
+        ],
+        [
+          "user",
+          "And now?"
+        ]
+      ]
+    ]
   }
 ]

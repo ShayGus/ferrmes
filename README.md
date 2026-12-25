@@ -41,9 +41,9 @@ These things are not ported:
 - Model providers other than custom endpoints that speak the "chat completions" format. See the [supported settings](#contract-of-the-program-today) below.
 - Named profiles. ferrmes serves only the default one, or the home in `HERMES_HOME`.
 - Backup providers (`hermes fallback add`). Some texts of ferrmes name this command, because they are those of Hermes.
-- A shorter copy of a chat that is too long for the model. ferrmes shows the refusal of the server.
-- The text of a refusal. Hermes also reads there that no money is left, that a firewall refused the request, or when a limit ends. ferrmes looks at the status, at `Retry-After`, and at the text only for a model that does not exist.
-- The thoughts of a model. Hermes shows them while they come. ferrmes reads them only to find repeats.
+- A shorter copy of a chat that is too long for the model. When the server refuses a request with status 413, ferrmes does at once what Hermes does after it could not make the chat shorter: it explains the problem, and the next question starts a new chat. When the question itself is at least half of the request, or larger than the size that the server names, the chat stays.
+- Most of the text of a refusal. Hermes also reads there that no money is left, or that a firewall refused the request. ferrmes looks at the status. It reads the text only for the end of a limit, a model that does not exist, and the reason of status 413.
+- The thoughts of a model in their own place. Hermes shows them while they come. ferrmes reads them only to find repeats, and leaves them out.
 - The search for keys in each line of the log. Until ferrmes has it, the log does not have the start of a question or a message that is not JSON, as the log of Hermes does.
 - Options such as `--toolsets` and `--reasoning`. The gateway refuses them with a clear message.
 - Windows. ferrmes is tested only on Linux, not on macOS.
@@ -168,6 +168,10 @@ A request that gives no answer is sent again as in Hermes:
 The person sees a line for each pause. The list of all tries comes only when the turn fails. A stop also works during a pause.
 
 When a server asks for a pause, the gateway reads it as Hermes does: a number of seconds, or a date in one of the forms of HTTP. It can be in the header `Retry-After` or in the field `retry_after` of the body.
+
+A server can also say when a limit ends without asking for a pause. The gateway shows this time and keeps its own pauses. It reads the fields `resets_at`, `reset_at` and `resets_in_seconds`, the headers `x-ratelimit-reset`, `x-ratelimit-reset-requests` and `x-ratelimit-reset-tokens`, those of Anthropic that start with `anthropic-ratelimit-`, and texts such as `try again in 5 minutes`. The rules are in `src/gateway/limits.rs`.
+
+Some models write their thoughts in the text of the answer, between `<think>` and `</think>` or nine other pairs of marks. The gateway takes them out of what clients see and of the chat, also when a mark comes in two parts. A mark in the middle of a sentence begins no thoughts, but the text at the end of the turn is without the mark. The rules are in `src/gateway/thoughts.rs`.
 
 Each continuation's token cap follows Hermes's `boosted_output_cap` rule, using the preceding request's cap or 4096 when it had none. Rate-limit and empty-answer retries carry no cap.
 

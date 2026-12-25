@@ -4,11 +4,23 @@
 
 use std::{collections::HashMap, fmt};
 
+use regex::{Regex, RegexBuilder};
 use serde::{
     Deserialize, Deserializer, Serialize,
     de::{self, Visitor},
 };
 use serde_json::value::RawValue;
+
+/// A pattern for small and capital letters.
+#[expect(
+    clippy::expect_used,
+    reason = "the patterns never change, and the tests use each of them"
+)]
+pub(super) fn pattern(words: &str) -> Regex {
+    let mut pattern = RegexBuilder::new(words);
+    let pattern = pattern.case_insensitive(true);
+    pattern.build().expect("the pattern is wrong")
+}
 
 /// A text from a client.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

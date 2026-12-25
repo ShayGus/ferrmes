@@ -670,6 +670,7 @@ dependencies = [
  "futures-util",
  "hyper-util",
  "indexmap",
+ "regex",
  "reqwest",
  "rustix",
  "serde",

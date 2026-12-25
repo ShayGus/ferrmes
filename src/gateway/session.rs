@@ -31,7 +31,7 @@ use super::{
     recovery::{Health, Notice, Sent, Step},
     rpc::{Answer, Refusal},
     text::WireText,
-    turn::{Stop, Turn, TurnEnd},
+    turn::{Kept, Stop, Turn, TurnEnd},
     unix_seconds,
     usage::{ChatUsage, TokenUsage},
     wire::{
@@ -605,6 +605,7 @@ impl Session {
 
     /// Starts a request of the running turn.
     fn next_question(&self) -> Option<Question> {
+        self.change_text(Turn::end_filter);
         let mut state = self.state();
         let with_usage = !state.server_counts_no_tokens;
         let running = state.running.as_mut()?;
@@ -669,10 +670,7 @@ impl Session {
 
     /// Ends the text of a request, and counts the tokens of an answer that is complete.
     fn end_text(&self, answered: &Result<Answered, LlmError>) {
-        self.change_text(|turn| {
-            let rest = (answered.is_ok() || turn.has_shown_text()).then(|| turn.end_text());
-            rest.flatten()
-        });
+        self.change_text(|turn| turn.end_text(answered));
         let mut state = self.state();
         let waited = state
             .running
@@ -729,16 +727,20 @@ impl Session {
             return;
         };
         if matches!(stop, Stop::Interrupted) && running.turn.is_asking() {
-            running.turn.end_text();
+            running.turn.end_line();
         }
         self.publish_notices(&mut state, &mut running);
         let (place, turn, began) = (running.admission, running.turn, running.began);
         self.turns_changed.notify_one();
         let (end, health) = turn.end(stop, self.about.route.as_ref().ok(), Instant::now());
         state.health = health;
+        if end.kept == Kept::Nothing {
+            state.messages.clear();
+            state.usage = ChatUsage::default();
+        }
         if let Some(question) = state.messages.last_mut() {
             question.message.append(&end.after_question);
-            question.refusal = end.is_refused.then(RefusalNote::new);
+            question.refusal = (end.kept == Kept::AllButTheQuestion).then(RefusalNote::new);
         }
         let added = end.added.iter().cloned().map(ShownMessage::from);
         state.messages.extend(added);

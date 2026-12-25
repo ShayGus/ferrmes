@@ -13,7 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use chrono::{DateTime, Local, TimeDelta};
+use chrono::{DateTime, Local, TimeDelta, Utc};
 
 use super::{
     config::Route,
@@ -245,10 +245,14 @@ impl Recovery {
     }
 
     /// Shows what the gateway tried, because the turn fails.
-    pub(super) fn show_trail(&mut self, last: String) {
+    pub(super) fn show_trail(&mut self, last: Option<String>) {
         let trail = mem::take(&mut self.trail);
         self.notices
-            .extend(trail.into_iter().chain([last]).map(Notice::Line));
+            .extend(trail.into_iter().chain(last).map(Notice::Line));
+    }
+
+    pub(super) fn show(&mut self, line: String) {
+        self.notices.push_back(Notice::Line(line));
     }
 
     pub(super) fn say_now(&mut self, text: String) {
@@ -375,7 +379,7 @@ impl Recovery {
             target: "agent.conversation_loop",
             "API call failed (attempt {tries}/{all}{}) error_type={} provider={provider} model={model} \
              summary={error}",
-            if can_retry { "" } else { ", not retryable" },
+            if can_retry || error.reason().is_size() { "" } else { ", not retryable" },
             error.reason().name()
         );
         if !can_retry {
@@ -396,7 +400,7 @@ impl Recovery {
             }
             return self.start_round(route, health);
         }
-        let asked_for = error.retry_after();
+        let asked_for = error.limit().pause;
         let pause = asked_for.map_or_else(
             || self.with_jitter(tries, 2, LONG_PAUSE, 0.5),
             |pause| pause.min(LONGEST_PAUSE),
@@ -407,8 +411,9 @@ impl Recovery {
             "Retrying API call in {seconds}s (attempt {tries}/{all}) provider={provider} model={model} \
              error={error}"
         );
-        let reset = asked_for.filter(|_| error.reason() == Reason::RateLimit);
-        let reset = reset.and_then(until_reset);
+        let end = error.limit().end;
+        let end = end.filter(|_| error.reason() == Reason::RateLimit);
+        let reset = end.and_then(until_reset);
         let line = if error.reason() == Reason::RateLimit {
             let reset = reset.as_ref().map(|reset| format!(" Resets in {reset}."));
             format!(
@@ -478,7 +483,7 @@ impl Recovery {
         };
         self.part.rounds += 1;
         self.part.is_round_of_outage = counts;
-        let pause = error.retry_after().map_or_else(
+        let pause = error.limit().pause.map_or_else(
             || self.with_jitter(number, 15, LONG_PAUSE, 0.2),
             |pause| pause.min(LONGEST_PAUSE_OF_A_ROUND),
         );
@@ -686,7 +691,7 @@ impl Recovery {
         } else {
             "❌ Model returned no content after all retries. No fallback providers configured."
         };
-        self.show_trail(last.to_owned());
+        self.show_trail(Some(last.to_owned()));
         None
     }
 }
@@ -715,9 +720,8 @@ fn no_stream(sent: &Sent<'_>, attempts: u32) -> String {
 }
 
 /// How long a limit of the server goes on, in the short form of Hermes.
-pub(super) fn until_reset(pause: Duration) -> Option<String> {
-    // Some time has gone since the answer of the server.
-    let seconds = pause.as_secs_f64() - 0.01;
+pub(super) fn until_reset(end: DateTime<Utc>) -> Option<String> {
+    let seconds = (end - Utc::now()).as_seconds_f64();
     let minutes = seconds / 60.0;
     let hours = minutes / 60.0;
     Some(match seconds {
