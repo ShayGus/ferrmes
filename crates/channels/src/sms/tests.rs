@@ -5,7 +5,7 @@
 
 use std::{
     collections::{HashMap, VecDeque},
-    fs, io,
+    fs, io, mem,
     net::TcpListener as StdListener,
     process, str,
     sync::{
@@ -809,9 +809,14 @@ impl Step {
                     takes_many: *multi_select,
                 };
                 let mut shown = shown_result(channel.send_question(&to(chat_id), &question).await);
-                // Without choices, the gateway knows by itself that a text is the answer.
-                let is_awaited = recorder.awaited.lock().unwrap().pop().is_some();
-                shown["awaits_text"] = (is_awaited || question.choices.is_empty()).into();
+                let awaited = mem::take(&mut *recorder.awaited.lock().unwrap());
+                let awaits_text = if question.choices.is_empty() {
+                    // The gateway knows by itself that a text is the answer.
+                    awaited.is_empty()
+                } else {
+                    awaited == [question.id]
+                };
+                shown["awaits_text"] = awaits_text.into();
                 return shown;
             }
         };
