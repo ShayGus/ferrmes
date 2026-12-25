@@ -32,7 +32,10 @@
     {"name": "what a gateway for chats says", "options": ["--sessions-only"], "do": [{"says": true}, {"signal": "INT"}]},
     {"name": "a gateway of another install", "options": [], "do": [{"beside": []}, {"signal": "INT"}]},
     {"name": "a second gateway with a supervisor and a folder for the record in .env", "options": [], "dotenv": "HERMES_GATEWAY_EXTERNAL_SUPERVISOR=yes\nHERMES_GATEWAY_LOCK_DIR=/proc/none\n", "do": [{"second": []}, {"signal": "INT"}]},
-    {"name": "a home that nobody can write to at the end", "do": [{"chmod": "500"}, {"signal": "INT"}]}
+    {"name": "a home that nobody can write to at the end", "do": [{"chmod": "500"}, {"signal": "INT"}]},
+    {"name": "a disk that does not answer at the end", "do": [{"pipe": "gateway_state.json"}, {"signal": "TERM"}]},
+    {"name": "a gateway that a container command started", "do": [{"desired_state": "running"}, {"signal": "INT"}]},
+    {"name": "a home whose ACL gives rights to the group", "umask": "077", "group_acl": true, "do": [{"signal": "INT"}]}
   ],
   "firsts": [
     {"name": "it serves this profile too", "says": {"identify": {"served_profiles": ["ops", "Default"]}}},

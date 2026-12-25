@@ -6,7 +6,7 @@ mod kit;
 use std::{os::unix::fs::PermissionsExt, time::Duration};
 
 use axum::http::StatusCode;
-use kit::{A_MOMENT, Client, Gateway, Model, Reply, command, command_with_umask, soon};
+use kit::{A_MOMENT, Client, Gateway, Model, Reply, command, command_with_umask, output_of, soon};
 use rustix::process::Signal;
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite;
@@ -1180,9 +1180,8 @@ async fn a_gateway_that_cannot_start_does_not_end_another_one() {
     let model = Model::start([Reply::Text(&["Here."])]).await;
     let gateway = Gateway::start_with(&model, "home", "", &["--sessions-only"]).await;
     std::fs::write(gateway.home().join("config.yaml"), "model: [").unwrap();
-    let mut second = command_with_umask(gateway.home(), "022");
-    let ended = tokio::task::spawn_blocking(move || second.output().unwrap());
-    assert_eq!(ended.await.unwrap().status.code(), Some(1));
+    let (exit_code, _) = output_of(command_with_umask(gateway.home(), "022")).await;
+    assert_eq!(exit_code, Some(1));
     assert_eq!(gateway.identity().await["state"], "ready");
 }
 
@@ -1318,6 +1317,30 @@ async fn the_control_socket_answers_and_is_private() {
 
     let found = std::fs::metadata(gateway.socket_path()).unwrap();
     assert_eq!(found.permissions().mode() & 0o777, 0o600);
+}
+
+/// Hermes goes through its chats in the order in which they began.
+#[tokio::test]
+async fn the_running_work_has_the_order_of_the_chats() {
+    const CHATS: usize = 6;
+    let model = Model::start((0..CHATS).map(|_| Reply::Stuck("Well"))).await;
+    let gateway = Gateway::start(&model).await;
+    let mut client = gateway.connect().await;
+    let mut names = Vec::new();
+    for number in 0..CHATS {
+        let chat = client.new_chat_of(&number.to_string(), "cli").await;
+        let question = json!({"session_id": chat, "submission_id": "1", "text": "Hello?"});
+        client.call("prompt.submit", question).await;
+        client.event_of_type("message.delta").await;
+        names.push(json!(format!("agent:main:local:dm:{chat}")));
+    }
+    let request = json!({"protocol": 1, "verb": "active-work"});
+    let work = gateway.control(&request).await["result"]["active_work"].take();
+    let work = work.as_array().unwrap().iter();
+    assert_eq!(
+        work.map(|unit| unit["session"].clone()).collect::<Vec<_>>(),
+        names
+    );
 }
 
 /// As `test_hosted_observation_bounded.py` in Hermes: a client must not take a part of an answer for all of it.

@@ -275,7 +275,7 @@ impl Turn {
                 }
             },
             // The person already sees a part of the answer, so the question is not asked again.
-            Err(_) if !self.shown.is_empty() => {
+            Err(_) if !self.shown.trim().is_empty() => {
                 let text = self.shown.trim().to_owned();
                 return self.go_on(text, true, None);
             }
@@ -792,6 +792,20 @@ mod tests {
                 panic!("the answer did not finish")
             };
             assert_eq!(turn.end(stop, None, finished).outcome, Outcome::Completed);
+        }
+    }
+
+    /// Hermes `_forget_invisible_deltas`: somebody who comes back in the middle and gets only a space did not see
+    /// a part of the answer.
+    #[test]
+    fn a_question_is_asked_again_when_a_person_saw_only_a_space() {
+        for (seen, is_asked_again) in [(" ", true), ("word ", false)] {
+            let mut turn = turn();
+            turn.add_text("A").unwrap();
+            show(&mut turn, seen).unwrap();
+            let next = turn.add_answer(Err(broken()), &Route::example());
+            let is_retry = matches!(next, ControlFlow::Continue(Next::Retry { .. }));
+            assert_eq!(is_retry, is_asked_again, "{next:?}");
         }
     }
 

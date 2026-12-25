@@ -174,6 +174,10 @@ impl Session {
         &self.about.id
     }
 
+    pub(super) fn started_at(&self) -> f64 {
+        self.started_at
+    }
+
     /// The time since the running turn began, and the time since the model sent something or was asked.
     pub(super) fn running_for(&self) -> Option<(Duration, Duration)> {
         let state = self.state();

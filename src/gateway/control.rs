@@ -497,8 +497,11 @@ fn identify(gateway: &Gateway) -> Value {
 fn active_work(gateway: &Gateway, profile: Option<&str>) -> Value {
     let pid = gateway.ownership.process().pid;
     let is_ours = profile.is_none_or(|profile| profile == gateway.identity.profile_name);
-    let sessions = gateway.sessions().into_iter().filter(|_| is_ours);
+    let mut sessions = gateway.sessions();
+    sessions.retain(|_| is_ours);
+    sessions.sort_by(|one, other| one.started_at().total_cmp(&other.started_at()));
     let units: Vec<_> = sessions
+        .into_iter()
         .filter_map(|session| {
             let (elapsed, idle) = session.running_for()?;
             Some(json!({

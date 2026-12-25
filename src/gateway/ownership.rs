@@ -15,7 +15,11 @@ use std::{
 };
 
 use chrono::{DateTime, TimeDelta, Utc};
-use rustix::{fs::OFlags, io::Errno, process::Pid};
+use rustix::{
+    fs::{Mode, OFlags},
+    io::Errno,
+    process::Pid,
+};
 use serde::Serialize;
 use serde_json::{Value, json};
 use tempfile::NamedTempFile;
@@ -106,6 +110,10 @@ pub(super) struct RuntimeStatus {
     updated_at: DateTime<Utc>,
     code_sha: Option<String>,
     code_version: &'static str,
+    /// What a person wants from the gateway of a container. The commands of Hermes write it into the file,
+    /// and it stays there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    desired_state: Option<Value>,
 }
 
 /// The right to serve one home. It ends when this value is dropped.
@@ -116,6 +124,8 @@ pub(super) struct Ownership {
     process: ProcessRecord,
     pid_path: PathBuf,
     state_path: PathBuf,
+    /// The rights of a new state file.
+    state_mode: u32,
     /// The state file could not be written the last time.
     has_failed: AtomicBool,
 }
@@ -130,6 +140,7 @@ impl Ownership {
             process,
             pid_path: home.path().join("gateway.pid"),
             state_path: home.path().join("gateway_state.json"),
+            state_mode: FOR_A_STATE_FILE & !umask(),
             has_failed: AtomicBool::new(false),
         };
         owner.write_process()?;
@@ -151,6 +162,7 @@ impl Ownership {
             updated_at: Utc::now(),
             code_sha: None,
             code_version: HERMES_VERSION,
+            desired_state: None,
         }
     }
 
@@ -181,17 +193,19 @@ impl Ownership {
         }
     }
 
-    /// Writes the last state of the gateway, and removes the process file.
+    /// Writes the last state of the gateway.
     ///
-    /// The last state is `running` after a signal that nobody planned: a container starts such a gateway
-    /// again.
-    pub(super) fn release(&self, gateway_state: &'static str, exit_reason: Option<String>) {
+    /// It is `running` after a signal that nobody planned: a container starts such a gateway again.
+    pub(super) fn announce_the_end(
+        &self,
+        gateway_state: &'static str,
+        exit_reason: Option<String>,
+    ) {
         self.publish(&RuntimeStatus {
             gateway_state,
             exit_reason,
             ..self.status(0)
         });
-        self.remove_process();
     }
 
     /// Writes a new process file. One that is there is from a gateway that was killed.
@@ -230,29 +244,32 @@ impl Ownership {
     /// Replaces the state file. The new one has the owner and the rights of the old one. A link stays,
     /// and its file is replaced.
     fn write_state(&self, status: &RuntimeStatus) -> Result<(), OwnershipError> {
-        let stage = |folder: &Path| {
-            tempfile::Builder::new()
-                .permissions(Permissions::from_mode(FOR_A_STATE_FILE))
-                .tempfile_in(folder)
-        };
         let write = || {
             let link = &self.state_path;
             let path = behind(link)?;
             let old = fs::metadata(&path).ok();
-            let file = match stage(folder_of(&path)?) {
+            let file = match NamedTempFile::new_in(folder_of(&path)?) {
                 // The file behind the link can still be one that this user may write.
                 Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
-                    stage(folder_of(link)?)?
+                    NamedTempFile::new_in(folder_of(link)?)?
                 }
                 staged => staged?,
             };
+            // The rights of a new file do not come from an ACL of the folder.
+            let mut permissions = Permissions::from_mode(self.state_mode);
             if let Some(old) = old {
                 // Only root can give a file away. For others the owner is the same already.
                 fchown(file.as_file(), Some(old.uid()), Some(old.gid())).ok();
-                file.as_file().set_permissions(old.permissions())?;
+                permissions = old.permissions();
             }
+            file.as_file().set_permissions(permissions)?;
+            let status = RuntimeStatus {
+                desired_state: read_record(&path)
+                    .and_then(|mut old| Some(old.get_mut("desired_state")?.take())),
+                ..status.clone()
+            };
             persist(file, &path, |file| {
-                serde_json::to_writer(file, status).map_err(io::Error::from)
+                serde_json::to_writer(file, &status).map_err(io::Error::from)
             })
         };
         write().map_err(|source| OwnershipError::Write {
@@ -260,6 +277,14 @@ impl Ownership {
             source,
         })
     }
+}
+
+/// The rights that the user takes away from each new file.
+fn umask() -> u32 {
+    // There is no way to only read it. A file of another thread gets less rights in between, not more.
+    let umask = rustix::process::umask(Mode::from(FOR_OTHERS));
+    rustix::process::umask(umask);
+    umask.as_raw_mode()
 }
 
 fn lock(path: &Path, process: &ProcessRecord) -> Result<File, OwnershipError> {
@@ -382,6 +407,12 @@ impl RunningGateway {
             .find(|record| {
                 is_held && is_record_of_a_running_process(record) && is_of_a_gateway(record, home)
             });
+        // Only a gateway that holds the lock gives way, and only its own process file proves it.
+        let gives_way = holder.is_some()
+            && process_file.is_some_and(|file| {
+                holder.as_ref().and_then(recorded_pid) == recorded_pid(&file)
+                    && proves_a_gateway_for_chats(&file, home)
+            });
         // Somebody can remove the lock file while a gateway runs. Then only its state file is left.
         let record = holder.or_else(|| {
             read_record(&in_home("gateway_state.json")).filter(|state| {
@@ -391,13 +422,10 @@ impl RunningGateway {
                     && is_of_a_gateway(state, home)
             })
         })?;
-        let pid = recorded_pid(&record)?;
         Some(Self {
-            pid,
+            pid: recorded_pid(&record)?,
             start_time: record["start_time"].as_u64(),
-            gives_way: process_file.is_some_and(|file| {
-                recorded_pid(&file) == Some(pid) && proves_a_gateway_for_chats(&file, home)
-            }),
+            gives_way,
         })
     }
 
@@ -517,15 +545,19 @@ pub(super) fn replace_file(
     persist(NamedTempFile::new_in(folder_of(path)?)?, path, write)
 }
 
-/// The file that a link leads to, also when it does not exist yet. Another path stays the same.
+/// The file that a link leads to, also through other links and when it does not exist yet. Another path stays
+/// the same.
 fn behind(path: &Path) -> io::Result<PathBuf> {
-    match path.canonicalize() {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(match fs::read_link(path) {
-            Ok(target) => folder_of(path)?.join(target),
-            Err(_) => path.to_owned(),
-        }),
-        found => found,
+    /// As many as the system follows.
+    const MOST_LINKS: usize = 40;
+    let mut path = path.to_owned();
+    for _ in 0..MOST_LINKS {
+        let Ok(target) = fs::read_link(&path) else {
+            return Ok(path);
+        };
+        path = folder_of(&path)?.join(target);
     }
+    Err(io::Error::other("too many links"))
 }
 
 fn folder_of(path: &Path) -> io::Result<&Path> {
@@ -720,12 +752,14 @@ mod tests {
             let folder = tempfile::tempdir().unwrap();
             let home = home_in(folder.path());
             let link = home.path().join("gateway_state.json");
-            symlink(&target, &link).unwrap();
+            let second_link = home.path().join("current.json");
+            symlink("current.json", &link).unwrap();
+            symlink(&target, &second_link).unwrap();
             if exists {
                 fs::set_permissions(&target, Permissions::from_mode(0o640)).unwrap();
             }
             Ownership::claim(&home).unwrap().announce(2);
-            assert!(link.is_symlink());
+            assert!(link.is_symlink() && second_link.is_symlink());
             assert_eq!(read_record(&target).unwrap()["active_agents"], 2);
             if exists {
                 assert_eq!(fs::metadata(&target).unwrap().mode() & 0o777, 0o640);
@@ -826,7 +860,8 @@ mod tests {
         let none = &Value::Null;
         assert_eq!(found(&home, false, [&this, &this, none]), None);
         assert_eq!(found(&home, false, [none, none, &this]), Some(false));
-        assert_eq!(found(&home, false, [&this, none, &this]), Some(true));
+        // Hermes ends only a gateway that holds its lock.
+        assert_eq!(found(&home, false, [&this, none, &this]), Some(false));
         for (name, value) in [
             ("start_time", json!(1)),
             ("start_time", json!(null)),

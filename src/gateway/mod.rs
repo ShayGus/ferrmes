@@ -57,6 +57,8 @@ use tickets::Tickets;
 const HERMES_VERSION: &str = "1.0.8";
 /// How long the connections have to send their last events when the gateway stops.
 const TIME_TO_SAY_GOODBYE: Duration = Duration::from_secs(5);
+/// How long the gateway waits for a disk that does not answer when it stops, as in Hermes.
+const TIME_TO_WRITE: Duration = Duration::from_secs(2);
 /// How often the state file gets a new time. `hermes gateway status` warns when it is two minutes old.
 const HEARTBEAT: Duration = Duration::from_secs(60);
 
@@ -269,7 +271,9 @@ impl Gateway {
         let control = match ControlSocket::open(&self.home).await {
             Ok(control) => control,
             Err(error) => {
-                self.ownership.release("stopped", Some(error.to_string()));
+                self.ownership
+                    .announce_the_end("stopped", Some(error.to_string()));
+                self.ownership.remove_process();
                 return Err(error.into());
             }
         };
@@ -308,11 +312,30 @@ impl Gateway {
             () = end => {}
         }
         drop(control);
-        // No older state can come after the last one.
-        if let Err(error) = state.await {
-            tracing::error!(%error, "the state file got no new time");
+        let was_unexpected = requests.was_unexpected();
+        let gateway = Arc::clone(&self);
+        let last = async {
+            // No older state can come after the last one.
+            state.await?;
+            tokio::task::spawn_blocking(move || gateway.announce_the_end(was_unexpected)).await
+        };
+        match tokio::time::timeout(TIME_TO_WRITE, last).await {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => tracing::error!(%error, "cannot write the last state"),
+            Err(_) => {
+                tracing::warn!(target: "gateway.run", "Timed out flushing terminal gateway runtime status");
+            }
         }
-        Ok(self.leave(requests.was_unexpected()))
+        self.ownership.remove_process();
+        if !was_unexpected {
+            return Ok(ExitCode::SUCCESS);
+        }
+        tracing::info!(
+            target: "gateway.run",
+            "Exiting with code 1 (signal-initiated shutdown without restart request) so the service \
+             manager can revive the gateway."
+        );
+        Ok(ExitCode::FAILURE)
     }
 
     /// Writes the state file when a turn begins or ends, and each minute, until the connections end.
@@ -331,25 +354,18 @@ impl Gateway {
         }
     }
 
-    /// Writes the last state. The log lines are those of Hermes (MIT, see test-kit/HERMES-LICENSE).
-    fn leave(&self, was_unexpected: bool) -> ExitCode {
-        let exit_reason = self.ending.get().and_then(Ending::exit_reason);
-        if !was_unexpected {
-            self.ownership.release("stopped", exit_reason);
-            return ExitCode::SUCCESS;
+    /// Writes the last state. The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
+    fn announce_the_end(&self, was_unexpected: bool) {
+        if was_unexpected {
+            tracing::info!(
+                target: "gateway.run",
+                "Gateway stopped by an unexpected signal — persisting gateway_state=running so container_boot \
+                 auto-starts on the next boot (issue #42675)"
+            );
         }
-        tracing::info!(
-            target: "gateway.run",
-            "Gateway stopped by an unexpected signal — persisting gateway_state=running so container_boot \
-             auto-starts on the next boot (issue #42675)"
-        );
-        self.ownership.release("running", exit_reason);
-        tracing::info!(
-            target: "gateway.run",
-            "Exiting with code 1 (signal-initiated shutdown without restart request) so the service \
-             manager can revive the gateway."
-        );
-        ExitCode::FAILURE
+        let state = if was_unexpected { "running" } else { "stopped" };
+        let exit_reason = self.ending.get().and_then(Ending::exit_reason);
+        self.ownership.announce_the_end(state, exit_reason);
     }
 
     fn origin(&self) -> String {

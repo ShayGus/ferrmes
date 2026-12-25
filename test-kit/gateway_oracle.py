@@ -19,6 +19,7 @@ import os
 import re
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -41,6 +42,7 @@ CONFIG = """\
 model: {provider: custom, base_url: "http://127.0.0.1:PORT/v1", default: small, api_key: secret-1, context_length: 131072}
 """
 FILES = ("gateway.lock", "gateway.pid", "gateway_state.json")
+STATE = ("gateway_state", "exit_reason", "restart_requested", "desired_state")
 NOTES = (".gateway-planned-stop.json", ".gateway-takeover.json")
 
 
@@ -73,6 +75,11 @@ class Run:
             for name in ("cron", "sessions", "logs", "memories"):
                 (self.home / name).mkdir()
         self.home.chmod(int(case.get("home_mode", "700"), 8))
+        if case.get("group_acl"):
+            # Each new file gets rights for the group from the folder, whatever the umask is.
+            entries = [(1, 7, 2**32 - 1), (4, 5, 2**32 - 1), (32, 0, 2**32 - 1)]
+            acl = struct.pack("<I", 2) + b"".join(struct.pack("<HHI", *entry) for entry in entries)
+            os.setxattr(self.home, "system.posix_acl_default", acl)
         self.shown = self.home
         if case.get("home_link"):
             self.shown = folder / "link"
@@ -138,6 +145,10 @@ class Run:
                 time.sleep(0.02)
             case {"note": name}:
                 self.write_note(name)
+            case {"desired_state": wanted}:
+                # As the start and stop commands in a container do.
+                path = self.home / "gateway_state.json"
+                path.write_text(json.dumps(json.loads(path.read_text()) | {"desired_state": wanted}))
             case {"chmod": mode}:
                 self.home.chmod(int(mode, 8))
             case {"ticket": _}:
@@ -153,8 +164,11 @@ class Run:
                 return {"sessions_only": kinds, "work": [found | {"pid": "PID"} for found in work]}
             case {"ask": question}:
                 asyncio.run(asyncio.wait_for(self.ask(question), PATIENCE))
-            case {"write": text}:
-                (self.home / "config.yaml").write_text(text)
+            case {"pipe": name}:
+                # Who reads or writes it waits, as with a disk that does not answer.
+                time.sleep(3)  # Hermes writes it some more times after its start
+                (self.home / name).unlink()
+                os.mkfifo(self.home / name, 0o600)
             case {"beside": options}:
                 # The gateway of another install of Hermes. It ends before the next step.
                 folder = self.home.parent / "beside"
@@ -225,10 +239,11 @@ def answer_once(case):
             exit_code = run.process.wait(PATIENCE)
         finally:
             end_all(folder)
-        state = json.loads((run.home / "gateway_state.json").read_text())
+        is_there = (run.home / "gateway_state.json").is_file()
+        state = json.loads((run.home / "gateway_state.json").read_text()) if is_there else {}
         return {
             "name": case["name"], "modes": modes, "steps": steps, "exit_code": exit_code,
-            "state": {name: state[name] for name in ("gateway_state", "exit_reason", "restart_requested")},
+            "state": {name: state.get(name) for name in STATE},
             "state_mode": f"{(run.home / 'gateway_state.json').stat().st_mode & 0o777:o}",
             "left": [name for name in (*FILES, *NOTES) if (run.home / name).exists()],
         }

@@ -716,7 +716,11 @@ fn make(folder: &Path) -> io::Result<()> {
         Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(error),
         _ => {}
     }
-    if fs::metadata(folder)?.mode() & FOR_OTHERS != 0 {
+    let found = fs::metadata(folder)?;
+    if !found.is_dir() {
+        return Err(io::ErrorKind::NotADirectory.into());
+    }
+    if found.mode() & FOR_OTHERS != 0 {
         // The lock is of use without this too.
         fs::set_permissions(folder, Permissions::from_mode(ONLY_OWNER_FOLDER)).ok();
     }
@@ -791,6 +795,17 @@ mod tests {
         record: String,
         is_locked: bool,
         is_alive: bool,
+    }
+
+    #[test]
+    fn a_normal_file_in_the_place_of_the_folder_keeps_its_rights() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let mode = || file.as_file().metadata().unwrap().mode() & 0o777;
+        file.as_file()
+            .set_permissions(Permissions::from_mode(0o644))
+            .unwrap();
+        assert!(make(file.path()).is_err());
+        assert_eq!(mode(), 0o644);
     }
 
     /// The answers come from Hermes, see `test-kit/gateway_oracle.py`.

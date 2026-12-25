@@ -182,7 +182,8 @@ impl LlmClient {
         })
     }
 
-    /// Sends the question and gives each new part of the answer to `on_text`.
+    /// Sends the question and gives the text of each chunk to `on_text`. It is empty when the chunk has another
+    /// content, such as the thoughts of the model.
     pub(super) async fn answer(
         &self,
         route: &Route,
@@ -234,14 +235,13 @@ impl LlmClient {
                     &route.key.redact(&text_of(&problem)),
                 )));
             }
+            let new = chunk.choices.first().map(|choice| &*choice.delta.content);
+            on_text(new.unwrap_or_default());
             if let Some(Choice {
                 delta,
                 finish_reason,
             }) = chunk.choices.into_iter().next()
             {
-                if !delta.content.is_empty() {
-                    on_text(&delta.content);
-                }
                 text += &delta.content;
                 refusal += &delta.refusal;
                 if let Some(reason) = finish_reason.filter(|reason| !reason.is_empty()) {

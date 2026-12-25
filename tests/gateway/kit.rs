@@ -7,13 +7,13 @@ use std::{
     path::{Path, PathBuf},
     process::{Child, Command, ExitStatus, Stdio},
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use axum::{
     Router,
     body::{Body, Bytes},
-    extract::State,
+    extract::{DefaultBodyLimit, State},
     http::{StatusCode, header},
     response::{IntoResponse, Response},
     routing::post,
@@ -106,6 +106,8 @@ impl Model {
         };
         let router = Router::new()
             .route("/v1/chat/completions", post(answer))
+            // A chat can be long.
+            .layer(DefaultBodyLimit::disable())
             .with_state(script.clone());
         tokio::spawn(async move { axum::serve(listener, router).await });
         Self { base_url, script }
@@ -337,15 +339,7 @@ impl Gateway {
 
     /// Waits until the program ends.
     pub async fn wait(&mut self) -> ExitStatus {
-        soon(async {
-            loop {
-                if let Some(status) = self.process.try_wait().unwrap() {
-                    return status;
-                }
-                tokio::time::sleep(A_MOMENT).await;
-            }
-        })
-        .await
+        end_of(&mut self.process).await
     }
 
     /// The content of `gateway_state.json`.
@@ -361,6 +355,27 @@ impl Drop for Gateway {
         self.process.kill().ok();
         self.process.wait().ok();
     }
+}
+
+/// Waits until a program ends. Kills it when that takes too long.
+pub async fn end_of(process: &mut Child) -> ExitStatus {
+    let end = Instant::now() + PATIENCE;
+    while Instant::now() < end {
+        if let Some(status) = process.try_wait().unwrap() {
+            return status;
+        }
+        tokio::time::sleep(A_MOMENT).await;
+    }
+    process.kill().unwrap();
+    panic!("the program does not end");
+}
+
+/// Runs a program until it ends, and returns its exit code and its text. Kills it when that takes too long.
+pub async fn output_of(command: Command) -> (Option<i32>, String) {
+    let mut command = tokio::process::Command::from(command);
+    let output = soon(command.kill_on_drop(true).output()).await.unwrap();
+    let text = String::from_utf8(output.stdout).unwrap();
+    (output.status.code(), text)
 }
 
 /// The command that starts a gateway for a home, without the settings of the person who runs the tests.

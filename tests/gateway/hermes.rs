@@ -2,6 +2,7 @@
 //! `test-kit/gateway_oracle.py`. The steps here are the same as there.
 
 use std::{
+    collections::HashMap,
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -13,12 +14,20 @@ use rustix::process::Signal;
 use serde_json::{Map, Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
-use crate::kit::{A_MOMENT, Client, End, Gateway, Model, Reply, command_with_umask, soon};
+use crate::kit::{
+    A_MOMENT, Client, End, Gateway, Model, Reply, command_with_umask, end_of, output_of, soon,
+};
 
 const CONFIG: &str = r#"
 model: {provider: custom, base_url: "http://127.0.0.1:9/v1", default: small, api_key: secret-1, context_length: 131072}
 "#;
 const FILES: [&str; 3] = ["gateway.lock", "gateway.pid", "gateway_state.json"];
+const STATE: [&str; 4] = [
+    "gateway_state",
+    "exit_reason",
+    "restart_requested",
+    "desired_state",
+];
 const NOTES: [&str; 2] = [".gateway-planned-stop.json", ".gateway-takeover.json"];
 /// Hermes writes this before a gateway that a supervisor started says why it ends.
 const BANNER_END: &str = "┘\n\n";
@@ -125,6 +134,10 @@ impl<'a> Case<'a> {
             std::fs::write(home.join(".managed"), "").unwrap();
         }
         set_mode(&home, case.get("home_mode").unwrap_or(&json!("700")));
+        #[cfg(target_os = "linux")]
+        if case.get("group_acl").is_some() {
+            set_group_acl(&home);
+        }
         let mut shown = home.clone();
         if case.get("home_link").is_some() {
             shown = folder.join("link");
@@ -192,8 +205,15 @@ impl<'a> Case<'a> {
             let question = json!({"session_id": chat, "input_id": "a", "text": question});
             client.call("prompt.submit", question).await;
             turns(gateway, &json!(1)).await;
-        } else if let Some(text) = step.get("write") {
-            std::fs::write(self.home.join("config.yaml"), as_str(text)).unwrap();
+        } else if let Some(name) = step.get("pipe") {
+            let path = self.home.join(as_str(name));
+            std::fs::remove_file(&path).unwrap();
+            make_a_pipe(&path);
+        } else if let Some(wanted) = step.get("desired_state") {
+            let mut state = gateway.state();
+            state["desired_state"] = wanted.clone();
+            let path = self.home.join("gateway_state.json");
+            std::fs::write(path, state.to_string()).unwrap();
         } else if let Some(options) = step.get("beside") {
             return Some(self.run_beside(options, gateway).await);
         } else {
@@ -226,22 +246,18 @@ impl<'a> Case<'a> {
     async fn replace(&self, mut second: Command, gateway: &mut Gateway) -> Value {
         let second = second.spawn().unwrap();
         let mut first = std::mem::replace(&mut gateway.process, second);
-        let ended = tokio::task::spawn_blocking(move || first.wait().unwrap());
-        let exit_code = ended.await.unwrap().code();
+        let exit_code = end_of(&mut first).await.code();
         gateway.wait_for_the_socket().await;
         json!({"first_exit_code": exit_code})
     }
 
-    async fn decline(&self, mut second: Command, gateway: &Gateway) -> Value {
-        second.stdout(Stdio::piped());
-        let ended = tokio::task::spawn_blocking(move || second.output().unwrap());
-        let ended = ended.await.unwrap();
-        let output = String::from_utf8(ended.stdout)
-            .unwrap()
+    async fn decline(&self, second: Command, gateway: &Gateway) -> Value {
+        let (exit_code, output) = output_of(second).await;
+        let output = output
             .replace(self.shown.to_str().unwrap(), "HOME")
             .replace(self.home.to_str().unwrap(), "HOME")
             .replace(&gateway.process.id().to_string(), "PID");
-        json!({"exit_code": ended.status.code(), "output": output})
+        json!({"exit_code": exit_code, "output": output})
     }
 }
 
@@ -283,7 +299,8 @@ async fn run(case: &Value) -> Value {
         steps.extend(case.step(step, &mut gateway).await);
     }
     let exit_code = gateway.wait().await.code();
-    let state = gateway.state();
+    let path = case.home.join("gateway_state.json");
+    let state = path.is_file().then(|| gateway.state());
     let left = FILES.into_iter().chain(NOTES);
     let left: Vec<_> = left.filter(|name| case.home.join(name).exists()).collect();
     // The test can remove only a home that it can write to.
@@ -293,11 +310,7 @@ async fn run(case: &Value) -> Value {
         "modes": modes,
         "steps": steps,
         "exit_code": exit_code,
-        "state": {
-            "gateway_state": state["gateway_state"],
-            "exit_reason": state["exit_reason"],
-            "restart_requested": state["restart_requested"],
-        },
+        "state": STATE.map(|name| (name, state.as_ref().map(|state| &state[name]))).into_iter().collect::<HashMap<_, _>>(),
         "state_mode": case.mode("gateway_state.json"),
         "left": left,
     })
@@ -305,6 +318,26 @@ async fn run(case: &Value) -> Value {
 
 fn as_str(value: &Value) -> &str {
     value.as_str().unwrap()
+}
+
+/// Who reads or writes it waits, as with a disk that does not answer.
+fn make_a_pipe(path: &Path) {
+    let mut command = Command::new("mkfifo");
+    let made = command.args(["-m", "600"]).arg(path).status().unwrap();
+    assert!(made.success());
+}
+
+/// Gives each new file in the folder rights for the group, whatever the umask is.
+#[cfg(target_os = "linux")]
+fn set_group_acl(folder: &Path) {
+    let mut acl = 2_u32.to_le_bytes().to_vec();
+    for (tag, permissions) in [(1_u16, 7_u16), (4, 5), (32, 0)] {
+        acl.extend(tag.to_le_bytes());
+        acl.extend(permissions.to_le_bytes());
+        acl.extend(u32::MAX.to_le_bytes());
+    }
+    let flags = rustix::fs::XattrFlags::empty();
+    rustix::fs::setxattr(folder, "system.posix_acl_default", &acl, flags).unwrap();
 }
 
 fn set_mode(path: &Path, mode: &Value) {
@@ -377,8 +410,7 @@ fn be_the_first(case: &Value, folder: &Path) -> (PathBuf, std::fs::File) {
         path = folder.join("short.sock");
         let pointer = first_home.join("gateway.sock.path");
         if text == "pipe" {
-            let made = Command::new("mkfifo").arg(pointer).status().unwrap();
-            assert!(made.success());
+            make_a_pipe(&pointer);
         } else {
             std::fs::write(pointer, text.replace("PATH", path.to_str().unwrap())).unwrap();
         }
@@ -482,6 +514,44 @@ async fn a_client_that_does_not_read_is_treated_as_in_hermes() {
 #[tokio::test]
 async fn a_client_that_does_not_read_for_30_seconds_is_treated_as_in_hermes() {
     compare_readers(true).await;
+}
+
+/// The cases of `test_session_events_overflow.py` and `test_multi_client_fanout.py` in Hermes: a client that
+/// does not read costs the other ones of the chat nothing, and it can come back.
+#[tokio::test]
+async fn a_client_that_reads_gets_each_part_beside_one_that_does_not() {
+    // More than the network and the gateway keep for a client.
+    let parts = without_a_pattern(1300, 8192);
+    let text = parts.concat();
+    let model = Model::start([
+        Reply::Parts(parts, End::With(Some("stop"))),
+        Reply::Text(&["Yes."]),
+    ])
+    .await;
+    model.go_on();
+    let gateway = Gateway::start(&model).await;
+    let (mut slow, mut healthy) = (gateway.connect().await, gateway.connect().await);
+    let chat = slow.new_chat().await;
+    healthy.resume(&chat).await;
+    let question = json!({"session_id": chat, "input_id": "a", "text": "Hello?"});
+    let mut accepted = healthy.call("prompt.submit", question).await;
+    let mut seen = String::new();
+    while seen.len() < text.len() {
+        seen += as_str(&healthy.event_of_type("message.delta").await["text"]);
+    }
+    assert!(seen == text, "a part is missing or has another place");
+    let admission = accepted["result"]["admission_id"].take();
+    healthy.receipt_at_the_end(&chat, &admission).await;
+
+    slow.event_of_type("session.replay_gap").await;
+    // The last event has the whole text two times, so it is too long for each client.
+    healthy.event_of_type("session.replay_gap").await;
+    for client in [&mut slow, &mut healthy] {
+        client.resume(&chat).await;
+    }
+    healthy.ask(&chat, "And now?").await;
+    let end = slow.event_of_type("message.complete").await;
+    assert_eq!(end["text"], "Yes.");
 }
 
 async fn ask_and_do_not_read(case: &Value, expected: &Value) -> Value {
