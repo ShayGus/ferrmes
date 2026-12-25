@@ -459,8 +459,8 @@ mod tests {
         })?;
         let log = beside(&path, LOG);
         let bytes = fs::read(&log)?;
-        assert!(!bytes.is_empty());
-        fs::set_permissions(&log, fs::Permissions::from_mode(0))?;
+        assert_ne!(bytes, [0_u8; 0]);
+        fs::set_permissions(&log, fs::Permissions::from_mode(0o000))?;
         fs::remove_file(log)?;
         store.close().unwrap();
         let folder = fs::read_dir(home.path())?

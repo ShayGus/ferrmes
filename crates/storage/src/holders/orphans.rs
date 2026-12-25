@@ -228,7 +228,9 @@ mod linux {
                     ..orphan()
                 },
                 Facts {
-                    age: Duration::from_secs(61) - start_time(101, 100),
+                    age: Duration::from_secs(61)
+                        .checked_sub(start_time(101, 100))
+                        .unwrap(),
                     ..orphan()
                 },
                 Facts {
@@ -296,7 +298,8 @@ mod linux {
                 file: beside(path, "-shm (deleted)").into_os_string(),
             }];
             assert_eq!(certain_holders(path, &holders), [42]);
-            assert!(certain_holders(Path::new(&*path.to_string_lossy()), &holders).is_empty());
+            let lossy = path.to_string_lossy();
+            assert_eq!(certain_holders(Path::new(&*lossy), &holders), [0_u32; 0]);
         }
 
         #[test]
