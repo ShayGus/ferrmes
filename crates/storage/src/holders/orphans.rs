@@ -20,7 +20,7 @@ pub(crate) use linux::end_orphans;
 #[cfg(target_os = "linux")]
 mod linux {
     use std::{
-        path::{Path, PathBuf},
+        path::{Component, Path, PathBuf},
         thread,
         time::{Duration, Instant},
     };
@@ -33,7 +33,7 @@ mod linux {
     };
     use rustix::process::{Pid, Signal, kill_process};
 
-    use crate::files::{LOG, SHARED_MEMORY, beside, folder::without_parent_steps};
+    use crate::files::{LOG, SHARED_MEMORY, beside};
 
     use super::super::{Holder, commands::command_line, foreign::deleted_path};
 
@@ -61,8 +61,15 @@ mod linux {
 
     /// The programs that have a file of the database open for sure.
     fn certain_holders(database: &Path, holders: &[Holder]) -> Vec<u32> {
-        let database = std::path::absolute(database).unwrap_or_else(|_| database.to_owned());
-        let database = without_parent_steps(&database);
+        let absolute = std::path::absolute(database).unwrap_or_else(|_| database.to_owned());
+        let mut database = PathBuf::new();
+        for part in absolute.components() {
+            if part == Component::ParentDir {
+                database.pop();
+            } else {
+                database.push(part);
+            }
+        }
         let files: [PathBuf; 3] = [
             database.clone(),
             beside(&database, LOG),
@@ -257,6 +264,26 @@ mod linux {
                 certain_holders(Path::new("/home/profile/../state.db"), &holders),
                 [3, 2]
             );
+        }
+
+        #[test]
+        fn a_parent_step_in_the_database_name_does_not_follow_a_link() -> std::io::Result<()> {
+            let home = tempfile::tempdir()?;
+            let work = home.path().join("work");
+            let data = home.path().join("data");
+            std::fs::create_dir(&work)?;
+            std::fs::create_dir_all(data.join("sub"))?;
+            std::os::unix::fs::symlink(data.join("sub"), work.join("link"))?;
+            let database = work.join("link/../state.db");
+            for suffix in ["", "-wal (deleted)", "-shm (deleted)"] {
+                let holder = |pid, folder: &Path| Holder {
+                    pid: Some(pid),
+                    file: beside(&folder.join("state.db"), suffix).into_os_string(),
+                };
+                let holders = [holder(1, &data), holder(2, &work)];
+                assert_eq!(certain_holders(&database, &holders), [2]);
+            }
+            Ok(())
         }
 
         #[test]

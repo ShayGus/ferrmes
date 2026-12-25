@@ -167,15 +167,15 @@ impl Opened {
             database: path,
             hermes_home: options.home.as_deref(),
         };
-        let index = if schema::exists(&conn)? {
-            schema::check_version(&conn)?;
-            complete(&conn, place)?
-        } else {
-            // One transaction is faster than one for each table, and nobody sees half of a file.
-            let tx = Transaction::new_unchecked(&conn, TransactionBehavior::Immediate)?;
+        let index = if !schema::exists(&conn)?
+            && let Some(tx) = creation_transaction(&conn)?
+        {
             let index = complete(&tx, place)?;
             tx.commit()?;
             index
+        } else {
+            schema::check_version(&conn)?;
+            complete(&conn, place)?
         };
         Ok(Self {
             conn,
@@ -207,6 +207,15 @@ fn confirmed_wal(chosen: &JournalMode, conn: &Connection) -> rusqlite::Result<bo
         && journal::present_mode(conn)? == Some(JournalMode::WriteAheadLog))
 }
 
+fn creation_transaction(conn: &Connection) -> rusqlite::Result<Option<Transaction<'_>>> {
+    let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+    if schema::exists(&tx)? {
+        tx.rollback()?;
+        return Ok(None);
+    }
+    Ok(Some(tx))
+}
+
 fn complete(conn: &Connection, place: Place<'_>) -> Result<SearchIndex, StoreError> {
     schema::complete(conn, folder_of(place.database))?;
     schema::mark_new(conn)?;
@@ -226,6 +235,21 @@ pub(super) fn copy_log(conn: &Connection) -> rusqlite::Result<(i64, i64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn creation_yields_to_a_schema_committed_after_the_first_look()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let home = tempfile::tempdir()?;
+        let path = home.path().join("state.db");
+        let writer = Connection::open(&path)?;
+        writer.execute_batch("PRAGMA journal_mode=WAL; BEGIN IMMEDIATE; CREATE TABLE schema_version(version INTEGER)")?;
+        let reader = Connection::open(&path)?;
+        assert!(!schema::exists(&reader)?);
+        writer.execute_batch("COMMIT")?;
+        assert!(creation_transaction(&reader)?.is_none());
+        assert!(reader.is_autocommit());
+        Ok(())
+    }
 
     #[test]
     fn stale_indexes_rebuild_even_without_the_version_table()
