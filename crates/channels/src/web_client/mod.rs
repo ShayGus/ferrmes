@@ -15,6 +15,7 @@ use reqwest::{
     redirect::Policy,
 };
 use serde_json::Value;
+use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use self::{faults::Attempt, names::Names};
 use crate::{
@@ -27,6 +28,8 @@ pub(crate) struct WebClient {
     client: Client,
     names: Names,
     proxies: Option<Proxies>,
+    closed: CancellationToken,
+    open: TaskTracker,
 }
 
 /// The answer to a request.
@@ -51,11 +54,36 @@ impl WebClient {
             client: client.build()?,
             names,
             proxies,
+            closed: CancellationToken::new(),
+            open: TaskTracker::new(),
         })
+    }
+
+    pub(crate) async fn close(&self) {
+        self.closed.cancel();
+        self.open.close();
+        self.open.wait().await;
     }
 
     /// Sends a web form. The error is a text for the log.
     pub(crate) async fn post_form(
+        &self,
+        url: Url,
+        authorization: HeaderValue,
+        form: &[(&str, &str)],
+    ) -> Result<Answer, String> {
+        if self.closed.is_cancelled() {
+            return Err("Session is closed".to_owned());
+        }
+        let answer = self.exchange(url, authorization, form);
+        let answer = self
+            .closed
+            .run_until_cancelled(self.open.track_future(answer))
+            .await;
+        answer.unwrap_or_else(|| Err("Server disconnected".to_owned()))
+    }
+
+    async fn exchange(
         &self,
         url: Url,
         authorization: HeaderValue,
@@ -134,10 +162,19 @@ fn web_form(form: &[(&str, &str)]) -> String {
 
 /// Lets a client use these proxies, and no others.
 fn through(client: ClientBuilder, proxies: Option<Proxies>) -> ClientBuilder {
+    #[cfg(test)]
+    let proxies = Some(proxies.unwrap_or_default());
     match proxies {
-        Some(proxies) if proxies.is_empty() && cfg!(target_os = "macos") => client,
+        Some(proxies) if proxies.is_empty() && cfg!(all(target_os = "macos", not(test))) => client,
         Some(proxies) => client.no_proxy().proxy(reqwest::Proxy::custom(move |url| {
-            proxies.for_url(url).ok()?
+            let proxy = proxies.for_url(url).ok().flatten();
+            #[cfg(test)]
+            if let Some(host) = proxy.as_ref().unwrap_or(url).host_str()
+                && let Ok(ip) = host.trim_matches(['[', ']']).parse::<std::net::IpAddr>()
+            {
+                assert!(ip.is_loopback());
+            }
+            proxy
         })),
         None => client.no_proxy(),
     }

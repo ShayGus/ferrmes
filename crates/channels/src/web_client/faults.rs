@@ -157,6 +157,15 @@ mod tests {
         assert_eq!(refusal(111), "Connect call failed ('192.0.2.1', 80)");
     }
 
+    #[tokio::test]
+    async fn a_closed_client_sends_nothing() {
+        let client = WebClient::new(None, Duration::from_secs(5)).unwrap();
+        client.clone().close().await;
+        let url = "http://one.test/".parse().unwrap();
+        let answer = client.post_form(url, HeaderValue::from_static("login"), &[]);
+        assert_eq!(answer.await.err().unwrap(), "Session is closed");
+    }
+
     /// Hermes has the words of its own reader here, with the wrong line.
     #[tokio::test]
     async fn an_answer_that_is_not_http_is_an_error() {

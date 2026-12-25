@@ -102,6 +102,7 @@ impl Channel for SmsChannel {
 
     async fn disconnect(&self) {
         if let Some(connection) = self.connection.lock().await.take() {
+            connection.client.close().await;
             connection.listener.close().await;
         }
         info!(target: LOG, "[sms] Disconnected");

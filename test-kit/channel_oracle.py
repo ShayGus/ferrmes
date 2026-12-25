@@ -19,11 +19,19 @@ import re
 import socket
 import sys
 import tempfile
+import urllib.request
+from ipaddress import ip_address
 from http import HTTPStatus
 from pathlib import Path
 
 HERMES, WORK, *ARGUMENTS = sys.argv[1:]
 sys.path.insert(0, HERMES)
+for name in set(os.environ) - {"HERMES_HOME", "PATH", "TMPDIR"}:
+    del os.environ[name]
+os.environ["HOME"] = os.environ["HERMES_HOME"]
+
+urllib.request.getproxies = urllib.request.getproxies_environment
+urllib.request.proxy_bypass = urllib.request.proxy_bypass_environment
 
 import aiohttp
 from aiohttp import web
@@ -77,6 +85,12 @@ def stay_on_this_computer():
             raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
         return look_up(host, *arguments, **options)
 
+    def loopback_only(event, args):
+        if event == "socket.connect" and args[0].family in (socket.AF_INET, socket.AF_INET6):
+            if not ip_address(args[1][0]).is_loopback:
+                raise PermissionError("non-loopback connection")
+
+    sys.addaudithook(loopback_only)
     socket.getaddrinfo = look_up_here
 
 
@@ -270,7 +284,7 @@ def load_sms():
     platform_registry.get("sms")
 
 
-async def do(adapter, step, log):
+async def do(adapter, step, log, twilio):
     (verb, values), = step.items()
     if verb == "connect":
         connected = await adapter.connect()
@@ -281,6 +295,15 @@ async def do(adapter, step, log):
         return {name: value for name, value in answer.items() if value is not None}
     if verb == "disconnect":
         return await adapter.disconnect()
+    if verb == "send_with_retry":
+        return result(await adapter._send_with_retry(**values))
+    if verb == "send_and_disconnect":
+        request = values.pop("request")
+        sending = asyncio.create_task(adapter.send(**values))
+        while len(twilio.requests) < request and not sending.done():
+            await asyncio.sleep(0.001)
+        await adapter.disconnect()
+        return result(await sending)
     if verb == "ask":
         lines = len(log.lines)
         answer = await ask(adapter._bound_listener_base, values)
@@ -353,7 +376,7 @@ async def scenario_answer(scenario, log):
             adapter.handle_message = handle_message
             for step in scenario["steps"]:
                 try:
-                    steps.append(await do(adapter, step, log))
+                    steps.append(await do(adapter, step, log, twilio))
                 except Exception as error:
                     steps.append({"raised": str(error)})
             lines = len(log.lines)

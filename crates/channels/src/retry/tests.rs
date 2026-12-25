@@ -102,26 +102,34 @@ async fn a_failed_message_is_sent_again_as_in_hermes() {
     assert_eq!(cases.len(), answers.len());
     for (case, mut answer) in cases.into_iter().zip(answers) {
         Log::start();
-        let start = Instant::now();
         let channel = ScriptedChannel::new(case.results.into_iter().map(Into::into));
         let result = send_with_retry(&channel, &Recipient::chat("+15550002222"), &case.text).await;
+        let end = Instant::now();
         let (log, logged): (Vec<_>, Vec<_>) =
             Log::lines().iter().map(|line| without_wait(line)).unzip();
-        for (wait, shortest) in logged.into_iter().flatten().zip(&answer.waits) {
+        let (times, sent): (Vec<_>, Vec<_>) =
+            channel.sent.into_inner().unwrap().into_iter().unzip();
+        let ends = times.iter().skip(1).chain([&end]);
+        let pauses = times
+            .iter()
+            .zip(ends)
+            .map(|(start, end)| (*end - *start).as_secs_f64());
+        let waits = std::mem::take(&mut answer.waits);
+        let logged: Vec<_> = logged.into_iter().flatten().collect();
+        assert_eq!(logged.len(), waits.len(), "{}", case.name);
+        assert!(times.len() >= waits.len(), "{}", case.name);
+        for (index, wait) in pauses.enumerate() {
+            let Some(shortest) = waits.get(index) else {
+                assert!(wait <= 0.0, "{}", case.name);
+                continue;
+            };
+            assert!((*shortest..=shortest + 1.0).contains(&logged[index]));
             assert!(
-                (*shortest..=shortest + 1.0).contains(&wait),
+                (*shortest..=shortest + 1.01).contains(&wait),
                 "{}: {wait}",
                 case.name
             );
         }
-        let shortest: f64 = answer.waits.iter().sum();
-        let chance = Duration::from_secs(answer.waits.len() as u64).as_secs_f64();
-        let waited = start.elapsed().as_secs_f64();
-        assert!(
-            (shortest..=shortest + chance + 0.01).contains(&waited),
-            "{}: {waited}",
-            case.name
-        );
 
         answer.log = answer.log.iter().map(|line| without_wait(line).0).collect();
         if let Some(wait) = answer.result.get("retry_after").and_then(Value::as_f64) {
@@ -130,9 +138,9 @@ async fn a_failed_message_is_sent_again_as_in_hermes() {
         let outcome = Outcome {
             name: case.name,
             result: shown(result),
-            sent: channel.sent.into_inner().unwrap(),
+            sent,
             log,
-            waits: answer.waits.clone(),
+            waits: Vec::new(),
         };
         assert_eq!(outcome, answer);
     }

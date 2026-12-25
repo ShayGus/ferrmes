@@ -32,7 +32,11 @@ impl Twilio {
 
     /// Sends one message. The text must not be longer than Twilio allows.
     pub(super) async fn send(&self, client: &WebClient, to: &str, text: &str) -> SendResult {
-        let answer = match self.post(client, to, text).await {
+        let user = format!("{}:{}", self.account_sid, self.auth_token);
+        if let Some(error) = python::ascii_error(&user) {
+            return Err(SendError::new(error));
+        }
+        let answer = match self.post(client, &user, to, text).await {
             Ok(answer) => answer,
             Err(error) => {
                 error!(target: LOG, "[sms] send error to {}: {error}", hide_phone(to));
@@ -48,12 +52,17 @@ impl Twilio {
         }
     }
 
-    async fn post(&self, client: &WebClient, to: &str, text: &str) -> Result<Answer, String> {
+    async fn post(
+        &self,
+        client: &WebClient,
+        user: &str,
+        to: &str,
+        text: &str,
+    ) -> Result<Answer, String> {
         let url = format!("{}/{}/Messages.json", self.accounts_url, self.account_sid);
         let url = Url::parse(&url).map_err(|error| error.to_string())?;
-        let user = format!("{}:{}", self.account_sid, self.auth_token);
-        let user = format!("Basic {}", BASE64_STANDARD.encode(user));
-        let mut authorization = HeaderValue::try_from(user).map_err(|error| error.to_string())?;
+        let login = format!("Basic {}", BASE64_STANDARD.encode(user));
+        let mut authorization = HeaderValue::try_from(login).map_err(|error| error.to_string())?;
         authorization.set_sensitive(true);
         let form = [
             ("From", self.phone_number.as_str()),

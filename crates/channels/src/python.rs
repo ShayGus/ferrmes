@@ -1,6 +1,6 @@
 //! What Python does in another way than Rust. The rest of the package does not know these rules.
 
-use std::{fmt::Write as _, io, net::SocketAddr, str::Utf8Error};
+use std::{fmt::Write as _, io, net::SocketAddr, num::IntErrorKind, str::Utf8Error};
 
 use serde_json::Value;
 use unicode_general_category::{GeneralCategory, get_general_category};
@@ -78,15 +78,50 @@ fn is_line_end(ch: char) -> bool {
 /// `int(text)`, or the text of the error.
 pub(crate) fn parse_int(text: &str) -> Result<i64, String> {
     let digits = strip(text);
-    let bare = digits.trim_start_matches(['+', '-']);
+    let digits: String = digits
+        .chars()
+        .map(|ch| decimal_digit(ch).unwrap_or(ch))
+        .collect();
+    let bare = digits.strip_prefix(['+', '-']).unwrap_or(&digits);
     // Python takes one underscore between two digits.
-    let is_split_well = bare.split('_').all(|part| !part.is_empty());
-    if is_split_well && let Ok(number) = digits.replace('_', "").parse() {
-        return Ok(number);
+    let is_split_well = bare
+        .split('_')
+        .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()));
+    let digits = digits.replace('_', "");
+    match digits.parse::<i64>() {
+        Ok(number) if is_split_well => Ok(number),
+        Err(error) if is_split_well && *error.kind() == IntErrorKind::PosOverflow => Ok(i64::MAX),
+        Err(error) if is_split_well && *error.kind() == IntErrorKind::NegOverflow => Ok(i64::MIN),
+        _ => Err(format!(
+            "invalid literal for int() with base 10: {}",
+            str_repr(text)
+        )),
     }
-    Err(format!(
-        "invalid literal for int() with base 10: {}",
-        str_repr(text)
+}
+
+fn decimal_digit(ch: char) -> Option<char> {
+    if ch.is_ascii_digit() {
+        return Some(ch);
+    }
+    let is_digit = |ch: &char| get_general_category(*ch) == GeneralCategory::DecimalNumber;
+    is_digit(&ch).then_some(())?;
+    let before = ('\0'..ch).rev().take_while(is_digit).count();
+    char::from_digit(u32::try_from(before % 10).ok()?, 10)
+}
+
+pub(crate) fn ascii_error(text: &str) -> Option<String> {
+    let start = text.chars().position(|ch| !ch.is_ascii())?;
+    let wrong = text.chars().skip(start).take_while(|ch| !ch.is_ascii());
+    let place = match wrong.count() {
+        1 => {
+            let mut character = String::new();
+            push_escape(&mut character, text.chars().nth(start)?.into());
+            format!("character '{character}' in position {start}")
+        }
+        count => format!("characters in position {start}-{}", start + count - 1),
+    };
+    Some(format!(
+        "'ascii' codec can't encode {place}: ordinal not in range(128)"
     ))
 }
 
@@ -261,6 +296,12 @@ mod tests {
             ("1__0", None),
             ("+-1", None),
             ("8 0", None),
+            ("８_０٨०", Some(8080)),
+            ("²", None),
+            ("9999999999999999999", Some(i64::MAX)),
+            ("-9999999999999999999", Some(i64::MIN)),
+            ("9999999999999999999_", None),
+            ("99999999999999999999x", None),
             ("8.0", None),
         ] {
             assert_eq!(parse_int(text).ok(), number, "{text:?}");
@@ -269,6 +310,19 @@ mod tests {
             parse_int("8'0"),
             Err(r#"invalid literal for int() with base 10: "8'0""#.to_owned())
         );
+    }
+
+    #[test]
+    fn a_text_that_is_not_ascii_has_the_error_of_python() {
+        for (text, place) in [
+            ("aé", r"character '\xe9' in position 1"),
+            ("aéé:é", "characters in position 1-2"),
+            ("a👋b", r"character '\U0001f44b' in position 1"),
+        ] {
+            let error = format!("'ascii' codec can't encode {place}: ordinal not in range(128)");
+            assert_eq!(ascii_error(text), Some(error));
+        }
+        assert_eq!(ascii_error("ACtest:token"), None);
     }
 
     #[test]

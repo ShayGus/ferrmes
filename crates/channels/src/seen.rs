@@ -18,6 +18,7 @@ impl SeenMessages {
     /// The number of ids that Hermes keeps.
     pub const MOST: usize = 2000;
 
+    /// `most` is the number of ids that can stay. With 0, all of them stay until their time is over.
     #[must_use]
     pub fn new(most: usize, kept_for: Duration) -> Self {
         Self {
@@ -58,7 +59,9 @@ impl SeenMessages {
         let mut ids = std::mem::take(&mut self.ids);
         ids.retain(|_, came| self.is_fresh(*came, now));
         self.ids = ids;
-        if let Some(too_many) = self.ids.len().checked_sub(self.most) {
+        if self.most > 0
+            && let Some(too_many) = self.ids.len().checked_sub(self.most)
+        {
             self.ids.sort_by_cached_key(|_, came| *came);
             self.ids.drain(..too_many);
         }

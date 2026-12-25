@@ -114,6 +114,12 @@ fn the_kind_of_a_file_comes_from_its_name_and_its_type() {
 
 /// The texts of the errors are the ones of `validate_inbound_media_size` in Hermes.
 #[test]
+fn a_limit_of_zero_is_no_limit() {
+    let (_home, cache) = file_cache(Some(0));
+    cache.save_video(b"video", ".mp4").unwrap();
+}
+
+#[test]
 fn a_file_that_is_too_large_is_refused() {
     let (_home, cache) = file_cache(Some(4));
     let png = b"\x89PNG\r\n\x1a\n";
@@ -172,7 +178,9 @@ fn a_folder_that_cannot_be_made_is_an_error() {
         cache.save_video(b"video", ".mp4"),
         Err(CacheError::Io(_))
     ));
-    assert_eq!(cache.delete_old(FileKind::Video, Duration::ZERO), 0);
+    cache
+        .delete_old(FileKind::Video, Duration::ZERO)
+        .unwrap_err();
 }
 
 #[test]
@@ -194,8 +202,8 @@ fn old_files_are_deleted() {
     let file = fs::File::options().write(true).open(&old).unwrap();
     file.set_modified(SystemTime::now() - 3 * HOUR).unwrap();
     fs::create_dir(home.path().join("cache/videos/folder")).unwrap();
-    assert_eq!(cache.delete_old(FileKind::Video, 4 * HOUR), 0);
-    assert_eq!(cache.delete_old(FileKind::Video, 2 * HOUR), 1);
+    assert_eq!(cache.delete_old(FileKind::Video, 4 * HOUR).unwrap(), 0);
+    assert_eq!(cache.delete_old(FileKind::Video, 2 * HOUR).unwrap(), 1);
     assert!(!old.exists() && new.exists());
-    assert_eq!(cache.delete_old(FileKind::Image, 2 * HOUR), 0);
+    assert_eq!(cache.delete_old(FileKind::Image, 2 * HOUR).unwrap(), 0);
 }

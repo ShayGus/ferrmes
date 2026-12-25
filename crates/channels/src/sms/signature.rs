@@ -17,10 +17,7 @@ pub(super) fn is_valid(
     signature: &[u8],
 ) -> Result<bool, UrlError> {
     // Everybody knows an empty key.
-    if token.is_empty() {
-        return Ok(false);
-    }
-    let fits = |url: &str| has_signed(token, url, form, signature);
+    let fits = |url: &str| !token.is_empty() && has_signed(token, url, form, signature);
     Ok(fits(url) || with_other_port(url)?.is_some_and(|url| fits(&url)))
 }
 
@@ -62,6 +59,11 @@ fn with_other_port(url: &str) -> Result<Option<String>, UrlError> {
         Some(_) => return Ok(None),
         None => format!("{}:{usual_port}", host.as_deref().unwrap_or("None")),
     };
+    let file = url.path.rfind('/').map_or(0, |mark| mark + 1);
+    let path = match url.path[file..].split_once(';') {
+        Some((_, "")) => &url.path[..url.path.len() - 1],
+        _ => &url.path,
+    };
     let part = |mark: &str, text: &str| {
         if text.is_empty() {
             String::new()
@@ -70,9 +72,8 @@ fn with_other_port(url: &str) -> Result<Option<String>, UrlError> {
         }
     };
     Ok(Some(format!(
-        "{}://{host}{}{}{}",
+        "{}://{host}{path}{}{}",
         url.scheme,
-        url.path.strip_suffix(';').unwrap_or(&url.path),
         part("?", &url.query),
         part("#", &url.fragment),
     )))

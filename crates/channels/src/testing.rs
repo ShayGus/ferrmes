@@ -11,6 +11,7 @@ use std::{
 use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
+use tokio::time::Instant;
 use tracing::Level;
 
 use crate::{
@@ -148,7 +149,7 @@ impl Gateway for Recorder {
 /// A chat app whose results are known before.
 pub(crate) struct ScriptedChannel {
     results: Mutex<VecDeque<SendResult>>,
-    pub(crate) sent: Mutex<Vec<String>>,
+    pub(crate) sent: Mutex<Vec<(Instant, String)>>,
     gateway: Recorder,
 }
 
@@ -179,7 +180,8 @@ impl Channel for ScriptedChannel {
     async fn disconnect(&self) {}
 
     async fn send(&self, _to: &Recipient, text: &str) -> SendResult {
-        self.sent.lock().unwrap().push(text.to_owned());
+        let sent = (Instant::now(), text.to_owned());
+        self.sent.lock().unwrap().push(sent);
         self.results.lock().unwrap().pop_front().unwrap()
     }
 

@@ -321,7 +321,8 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(start.elapsed().as_secs(), 6);
-        let sent = channel.sent.into_inner().unwrap();
+        let sent = channel.sent.into_inner().unwrap().into_iter();
+        let sent: Vec<_> = sent.map(|(_, text)| text).collect();
         assert_eq!(
             sent,
             [

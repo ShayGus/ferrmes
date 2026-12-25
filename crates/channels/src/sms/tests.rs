@@ -30,7 +30,7 @@ use tokio::{
 
 use super::*;
 use crate::{
-    Image, MessageEvent, Proxies, Question, RawMessage, SlashConfirm,
+    Image, MessageEvent, Proxies, Question, RawMessage, SlashConfirm, send_with_retry,
     testing::{Log, Recorder, read_json},
 };
 
@@ -116,6 +116,15 @@ enum Step {
     Send {
         chat_id: String,
         content: String,
+    },
+    SendWithRetry {
+        chat_id: String,
+        content: String,
+    },
+    SendAndDisconnect {
+        chat_id: String,
+        content: String,
+        request: usize,
     },
     EditMessage {
         chat_id: String,
@@ -369,6 +378,26 @@ async fn ask(address: &str, ask: &Ask) -> Value {
     })
 }
 
+async fn send_and_disconnect(
+    channel: &SmsChannel,
+    to: &Recipient,
+    text: &str,
+    twilio: &FalseTwilio,
+    request: usize,
+) -> SendResult {
+    let disconnect = async {
+        while twilio.requests.lock().unwrap().len() < request {
+            sleep(Duration::from_millis(1)).await;
+        }
+        channel.disconnect().await;
+    };
+    tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::join!(channel.send(to, text), disconnect).0
+    })
+    .await
+    .unwrap()
+}
+
 fn shown_result(sent: SendResult) -> Value {
     let mut result = Map::new();
     result.insert("success".to_owned(), sent.is_ok().into());
@@ -540,7 +569,7 @@ impl Scenario {
                 for step in &self.steps {
                     outcome
                         .steps
-                        .push(step.run(&channel, &recorder, &mut address).await);
+                        .push(step.run(&channel, &recorder, &twilio, &mut address).await);
                 }
             }
             Err(error) => outcome.steps.push(json!({"raised": error.to_string()})),
@@ -595,7 +624,13 @@ impl Step {
         clippy::too_many_lines,
         reason = "it is a list with an entry for each kind of step"
     )]
-    async fn run(&self, channel: &SmsChannel, recorder: &Recorder, address: &mut String) -> Value {
+    async fn run(
+        &self,
+        channel: &SmsChannel,
+        recorder: &Recorder,
+        twilio: &FalseTwilio,
+        address: &mut String,
+    ) -> Value {
         let to = |chat_id: &str| Recipient::chat(chat_id);
         let sent = match self {
             Self::Connect {} => {
@@ -644,6 +679,14 @@ impl Step {
             }
             Self::SupportsExecApprovalButtons {} => return channel.has_approval_buttons().into(),
             Self::Send { chat_id, content } => channel.send(&to(chat_id), content).await,
+            Self::SendWithRetry { chat_id, content } => {
+                send_with_retry(channel, &to(chat_id), content).await
+            }
+            Self::SendAndDisconnect {
+                chat_id,
+                content,
+                request,
+            } => send_and_disconnect(channel, &to(chat_id), content, twilio, *request).await,
             Self::EditMessage {
                 chat_id,
                 message_id,

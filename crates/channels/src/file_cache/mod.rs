@@ -95,13 +95,13 @@ impl FileKind {
 }
 
 impl FileCache {
-    /// `most_bytes` is `gateway.max_inbound_media_bytes`. Without `close_folder`, the folders get the usual rights,
+    /// `most_bytes` is `gateway.max_inbound_media_bytes`. As in Hermes, 0 is no limit. Without `close_folder`, the folders get the usual rights,
     /// because a package manager owns the home.
     #[must_use]
     pub fn new(home: PathBuf, most_bytes: Option<u64>, close_folder: Option<CloseFolder>) -> Self {
         Self {
             home,
-            most_bytes,
+            most_bytes: most_bytes.filter(|most| *most > 0),
             close_folder,
         }
     }
@@ -234,22 +234,26 @@ impl FileCache {
     }
 
     /// Deletes the files that are older than `age`, and says how many. A file that cannot be deleted stays.
-    pub fn delete_old(&self, kind: FileKind, age: Duration) -> usize {
+    ///
+    /// # Errors
+    ///
+    /// If the folder is missing, and cannot be made.
+    pub fn delete_old(&self, kind: FileKind, age: Duration) -> io::Result<usize> {
         let oldest = SystemTime::now() - age;
-        let Some(files) = self.folder(kind).and_then(fs::read_dir).ok() else {
-            return 0;
+        let Ok(files) = fs::read_dir(self.folder(kind)?) else {
+            return Ok(0);
         };
         let is_old = |path: &PathBuf| {
             fs::metadata(path).is_ok_and(|file| {
                 file.is_file() && file.modified().is_ok_and(|changed| changed < oldest)
             })
         };
-        files
+        let deleted = files
             .flatten()
             .map(|file| file.path())
             .filter(is_old)
-            .filter(|path| fs::remove_file(path).is_ok())
-            .count()
+            .filter(|path| fs::remove_file(path).is_ok());
+        Ok(deleted.count())
     }
 
     fn check_size(&self, data: &[u8], kind: FileKind) -> Result<(), CacheError> {

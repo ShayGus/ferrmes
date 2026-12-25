@@ -442,5 +442,23 @@
     "message_id": "SM1"
    }
   ]
+ },
+ {
+  "name": "a limit, and then the wrong form",
+  "text": "**bold**",
+  "results": [
+   {
+    "success": false,
+    "error": "flood control exceeded, retry in 60 seconds"
+   },
+   {
+    "success": false,
+    "error": "Bad Request: can't parse entities"
+   },
+   {
+    "success": true,
+    "message_id": "1"
+   }
+  ]
  }
 ]

@@ -514,5 +514,24 @@
   "log": [
    "WARNING gateway.platforms.base: [Sms] Send failed: Twilio 400: rejected — trying plain-text fallback"
   ]
+ },
+ {
+  "name": "a limit, and then the wrong form",
+  "result": {
+   "success": true,
+   "message_id": "1"
+  },
+  "sent": [
+   "**bold**",
+   "**bold**",
+   "(Response formatting failed, plain text:)\n\n**bold**"
+  ],
+  "waits": [
+   2.0
+  ],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 1/2, retrying in 2.0s): flood control exceeded, retry in 60 seconds",
+   "WARNING gateway.platforms.base: [Sms] Send failed: Bad Request: can't parse entities — trying plain-text fallback"
+  ]
  }
 ]
