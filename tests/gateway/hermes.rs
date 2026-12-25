@@ -199,8 +199,18 @@ impl<'a> Case<'a> {
                 "USR1" => Signal::USR1,
                 other => panic!("unknown signal: {other}"),
             });
-            // Two signals at one moment have no order.
-            tokio::time::sleep(Duration::from_millis(1)).await;
+            // Wait for the restart to be acknowledged before sending another signal.
+            // An idle gateway can go straight to stopped without publishing draining.
+            if name == "USR1" {
+                soon(async {
+                    while gateway.state()["restart_requested"] != true {
+                        tokio::time::sleep(A_MOMENT).await;
+                    }
+                })
+                .await;
+            } else {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
         } else if let Some(name) = step.get("note") {
             let process = std::fs::read(self.home.join("gateway.pid")).unwrap();
             let process: Value = serde_json::from_slice(&process).unwrap();
