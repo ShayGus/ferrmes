@@ -134,7 +134,7 @@ struct Running {
     cancel: CancellationToken,
     began: Instant,
     /// When the model sent something, or was asked.
-    heard: Instant,
+    heard: tokio::time::Instant,
 }
 
 impl Progress {
@@ -472,7 +472,7 @@ impl Session {
             turn,
             cancel: cancel.clone(),
             began: Instant::now(),
-            heard: Instant::now(),
+            heard: tokio::time::Instant::now(),
         });
         self.turns_changed.notify_one();
         self.publish_queue(&mut state, Some(place));
@@ -491,19 +491,17 @@ impl Session {
                 Step::Ask => self.ask_once(llm, route).await,
                 Step::AskForTheWholeAnswer => self.ask_for_the_whole_answer(llm, route).await,
                 Step::Pause(pause) => {
-                    tokio::time::sleep(pause).await;
+                    self.pause(pause).await;
                     self.of_turn(|turn| turn.after_pause(route))
                 }
-                Step::CheckNetwork => {
+                Step::CheckNetwork | Step::GoOnInLine => {
                     let address = llm.first_address(route);
-                    let is_reachable = network::is_reachable(&address).await;
+                    let is_reachable =
+                        now == Step::GoOnInLine || network::is_reachable(&address).await;
+                    let place = || llm.network().place_in_line(&address);
                     self.of_turn(|turn| {
-                        turn.network_is(is_reachable, &address, route, Instant::now())
+                        turn.network_is(is_reachable, &address, place, route, Instant::now())
                     })
-                }
-                Step::AskInLine => {
-                    llm.network().stand_in_line(&llm.first_address(route)).await;
-                    ControlFlow::Continue(Step::Ask)
                 }
             };
             self.show_notices();
@@ -519,6 +517,20 @@ impl Session {
                     return stop;
                 }
             };
+        }
+    }
+
+    /// Waits. As in Hermes, a turn that waits is not one that hangs, so a restart waits for it too.
+    async fn pause(&self, pause: Duration) {
+        const SIGN_OF_LIFE: Duration = Duration::from_secs(30);
+        let mut left = pause;
+        while !left.is_zero() {
+            let part = left.min(SIGN_OF_LIFE);
+            tokio::time::sleep(part).await;
+            left -= part;
+            if let Some(running) = &mut self.state().running {
+                running.heard = tokio::time::Instant::now();
+            }
         }
     }
 
@@ -587,7 +599,7 @@ impl Session {
         let with_usage = !state.server_counts_no_tokens;
         let running = state.running.as_mut()?;
         let now = Instant::now();
-        running.heard = now;
+        running.heard = tokio::time::Instant::now();
         let (messages, max_tokens) = running.turn.ask(now);
         drop(state);
         self.show_notices();
@@ -615,7 +627,7 @@ impl Session {
         let Some(mut running) = state.running.take() else {
             return;
         };
-        running.heard = Instant::now();
+        running.heard = tokio::time::Instant::now();
         let new = change(&mut running.turn);
         self.publish_notices(&mut state, &mut running);
         if let Some((text, offset)) = new {

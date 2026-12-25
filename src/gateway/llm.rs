@@ -496,10 +496,8 @@ impl LlmClient {
             if data == DONE {
                 break;
             }
-            let chunk: Chunk = serde_json::from_str(&data).map_err(|error| {
-                tracing::debug!(target: "agent.stream_diag", "Chunk is not JSON: {error}");
-                LlmError::NotJson(shorten(&route.key.redact(&data)))
-            })?;
+            let chunk: Chunk = serde_json::from_str(&data)
+                .map_err(|_| LlmError::NotJson(shorten(&route.key.redact(&data))))?;
             if let Some(problem) = chunk.error {
                 return Err(reported(route, &problem));
             }
@@ -667,7 +665,7 @@ async fn refusal(route: &Route, response: Response) -> LlmError {
     // The person sees a body that is not JSON as it is.
     let json: Value = serde_json::from_str(&body).unwrap_or_default();
     let code = status.as_u16();
-    let summary = if let Some(title) = title_of_page(&body) {
+    let summary = if let Some(title) = title_of_page(&route.key.redact(&body)) {
         format!("HTTP {code} — {title}")
     } else {
         let message = match (&json["error"]["message"], &json["message"]) {

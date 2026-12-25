@@ -123,6 +123,8 @@ pub(super) struct RuntimeStatus {
     restart_requested: bool,
     /// The number of turns that run.
     active_agents: usize,
+    /// The turns that a gateway waits for before it stops. `hermes update` names them.
+    pub(super) active_work: Option<Vec<Value>>,
     platforms: serde_json::Map<String, serde_json::Value>,
     updated_at: DateTime<Utc>,
     code_sha: Option<String>,
@@ -189,6 +191,10 @@ impl Ownership {
         self.is_draining.store(true, Relaxed);
     }
 
+    pub(super) fn is_draining(&self) -> bool {
+        self.is_draining.load(Relaxed)
+    }
+
     pub(super) fn request_restart(&self) {
         self.wants_restart.store(true, Relaxed);
     }
@@ -204,7 +210,7 @@ impl Ownership {
     pub(super) fn status(&self, active_agents: usize) -> RuntimeStatus {
         RuntimeStatus {
             process: self.process.clone(),
-            gateway_state: if self.is_draining.load(Relaxed) {
+            gateway_state: if self.is_draining() {
                 "draining"
             } else {
                 "running"
@@ -212,6 +218,7 @@ impl Ownership {
             exit_reason: None,
             restart_requested: self.wants_restart(),
             active_agents,
+            active_work: None,
             platforms: serde_json::Map::new(),
             updated_at: Utc::now(),
             code_sha: None,
@@ -228,13 +235,8 @@ impl Ownership {
         });
     }
 
-    /// Writes that the gateway runs, and how many turns it has.
-    pub(super) fn announce(&self, active_agents: usize) {
-        self.publish(&self.status(active_agents));
-    }
-
     /// Writes the state file. As in Hermes, the gateway goes on when that does not work.
-    fn publish(&self, status: &RuntimeStatus) {
+    pub(super) fn publish(&self, status: &RuntimeStatus) {
         match self.write_state(status) {
             Ok(()) => {
                 if self.has_failed.swap(false, Relaxed) {
@@ -519,7 +521,7 @@ impl RunningGateway {
 pub(super) fn prove_the_gateway(pid: i64, home: &ProfileHome) -> Result<(), String> {
     let ours = home.path().display();
     let record = read_record(&home.path().join("gateway.pid"))
-        .filter(|record| record["kind"] == KIND)
+        .filter(says_it_is_a_gateway)
         .ok_or_else(|| format!("no valid gateway pid record to prove ownership of PID {pid}."))?;
     let recorded = recorded_pid(&record);
     if recorded != Some(pid) {
@@ -618,13 +620,69 @@ fn proves_a_gateway_for_chats(record: &Value, home: &ProfileHome) -> bool {
     let has_home = record["hermes_home"]
         .as_str()
         .is_some_and(|home| !home.is_empty());
-    record["kind"] == KIND
+    says_it_is_a_gateway(record)
         && record["argv"]
             .as_array()
             .is_some_and(|argv| argv.iter().any(|word| word == "--sessions-only"))
         && is_the_same_process(record)
         && has_home
         && is_of_a_gateway(record, home)
+}
+
+/// Whether a record is of a gateway, and its command starts one.
+fn says_it_is_a_gateway(record: &Value) -> bool {
+    let words = record["argv"].as_array().into_iter().flatten();
+    let words: Vec<_> = words.filter_map(Value::as_str).collect();
+    record["kind"] == KIND && starts_a_gateway(&words.join(" "))
+}
+
+/// Whether a command starts a gateway of Hermes or of ferrmes, as `_gateway_command_subcommand` in Hermes
+/// reads it.
+fn starts_a_gateway(command: &str) -> bool {
+    const PROGRAMS_OF_A_GATEWAY: [&str; 2] = ["hermes-gateway", "desktop-gateway.py"];
+    const PROGRAMS: [&str; 2] = ["hermes", env!("CARGO_PKG_NAME")];
+    let command = command.to_lowercase();
+    let words: Vec<_> = command
+        .split_whitespace()
+        .map(|word| word.trim_matches(['"', '\'']))
+        .collect();
+    let names_one_of = |programs: [&str; 2]| {
+        let mut names = words.iter().map(|word| word.rsplit('/').next());
+        names.any(|name| programs.map(Some).contains(&name))
+    };
+    if names_one_of(PROGRAMS_OF_A_GATEWAY)
+        || words.windows(2).any(|pair| pair == ["-m", "gateway.run"])
+        || words
+            .iter()
+            .any(|word| *word == "gateway/run.py" || word.ends_with("/gateway/run.py"))
+    {
+        return true;
+    }
+    if !names_one_of(PROGRAMS)
+        && !["hermes_cli.main", "hermes_cli/main.py"]
+            .iter()
+            .any(|module| command.contains(module))
+    {
+        return false;
+    }
+    let is_profile = |word: &str| ["--profile", "-p"].contains(&word);
+    let mut before = "";
+    let mut words = words.into_iter().filter(|word| {
+        let is_value = is_profile(std::mem::replace(&mut before, *word));
+        !is_value
+            && !is_profile(word)
+            && !["--profile=", "-p="]
+                .iter()
+                .any(|option| word.starts_with(option))
+    });
+    if !words.any(|word| word == "gateway") {
+        return false;
+    }
+    let words: Vec<_> = words.collect();
+    let asks_for_help = words.iter().any(|word| ["-h", "--help"].contains(word));
+    let action = words.iter().find(|word| !word.starts_with('-'));
+    // Without a service manager, `restart` is the gateway itself.
+    !asks_for_help && action.is_none_or(|action| ["run", "restart"].contains(action))
 }
 
 /// Whether a process holds this lock. `None` when nobody can say.
@@ -898,7 +956,8 @@ mod tests {
             if exists {
                 fs::set_permissions(&target, Permissions::from_mode(0o640)).unwrap();
             }
-            Ownership::claim(&home).unwrap().announce(2);
+            let owner = Ownership::claim(&home).unwrap();
+            owner.publish(&owner.status(2));
             assert!(link.is_symlink() && second_link.is_symlink());
             assert_eq!(read_record(&target).unwrap()["active_agents"], 2);
             if exists {
@@ -960,6 +1019,35 @@ mod tests {
         let found = RunningGateway::find(home)?;
         assert_eq!(found.pid, i64::from(process::id()));
         Some(found.gives_way)
+    }
+
+    /// Cases of `test_status.py` and `test_replace_ownership_guard.py` in Hermes.
+    #[test]
+    fn a_command_of_a_gateway_is_known() {
+        for command in [
+            "hermes gateway",
+            "hermes --profile ops gateway run --replace",
+            "hermes -p gateway gateway run",
+            "/usr/bin/python3 -m hermes_cli.main --profile=ops gateway --accept-hooks run",
+            "/opt/hermes/hermes_cli/main.py gateway restart",
+            "/opt/hermes/gateway/run.py",
+            "python -m gateway.run",
+            "/usr/local/bin/hermes-gateway",
+            "/opt/ferrmes gateway run --sessions-only",
+        ] {
+            assert!(starts_a_gateway(command), "{command}");
+        }
+        for command in [
+            "",
+            "hermes gateway status",
+            "hermes gateway run --help",
+            "hermes -p gateway chat",
+            "hermes chat",
+            "vim gateway run",
+            "-c gateway run",
+        ] {
+            assert!(!starts_a_gateway(command), "{command}");
+        }
     }
 
     /// Cases of `test_replace_ownership_guard.py`, `test_status.py` and

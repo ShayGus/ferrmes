@@ -49,6 +49,17 @@
       "restart_requested": false,
       "desired_state": null
     },
+    "work": [
+      {
+        "kind": "chat",
+        "session": "agent:main:local:dm:CHAT",
+        "pid": true,
+        "elapsed_s": true,
+        "model": "small",
+        "current_tool": null,
+        "idle_s": true
+      }
+    ],
     "says": {
       "state": "draining",
       "drain_reason": null
@@ -71,7 +82,7 @@
       ""
     ],
     "exit_code": 1,
-    "seconds": 4,
+    "seconds": 3,
     "last_state": {
       "gateway_state": "running",
       "exit_reason": null,
@@ -108,6 +119,17 @@
       "restart_requested": true,
       "desired_state": null
     },
+    "work": [
+      {
+        "kind": "chat",
+        "session": "agent:main:local:dm:CHAT",
+        "pid": true,
+        "elapsed_s": true,
+        "model": "small",
+        "current_tool": null,
+        "idle_s": true
+      }
+    ],
     "says": {
       "state": "ready",
       "drain_reason": null
@@ -134,7 +156,7 @@
       ""
     ],
     "exit_code": 75,
-    "seconds": 7,
+    "seconds": 6,
     "last_state": {
       "gateway_state": "stopped",
       "exit_reason": "Gateway restart requested",

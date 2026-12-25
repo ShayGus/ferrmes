@@ -709,13 +709,22 @@ async fn what_it_still_does(
     other: &mut Client,
     chat: &str,
 ) -> Map<String, Value> {
-    let (state, identity) = (gateway.state(), gateway.identity().await);
+    let (mut state, identity) = (gateway.state(), gateway.identity().await);
+    let mut work = state["active_work"].take();
+    for unit in work.as_array_mut().unwrap() {
+        unit["session"] = as_str(&unit["session"]).replace(chat, "CHAT").into();
+        unit["pid"] = (unit["pid"] == gateway.process.id()).into();
+        for name in ["elapsed_s", "idle_s"] {
+            unit[name] = unit[name].is_f64().into();
+        }
+    }
     let state = STATE.map(|name| (name, state[name].clone()));
     let says = ["state", "drain_reason"].map(|name| (name, identity[name].clone()));
     let has_capabilities = !identity["capabilities"].as_array().unwrap().is_empty();
     let ticket = gateway.control(&gateway.ticket_request().await).await;
     let mut found: Map<String, Value> = [
         ("state", state.into_iter().collect()),
+        ("work", work),
         ("says", says.into_iter().collect()),
         ("capabilities", has_capabilities.into()),
         ("ticket", ticket["ok"].clone()),
@@ -1166,19 +1175,7 @@ async fn a_wrong_request_is_answered_as_in_hermes() {
             }
         }
         found["answers"] = answers.into();
-        let mut expected = expected.clone();
-        // The order of the names has no meaning.
-        for found in [&mut found, &mut expected] {
-            for answer in found["answers"].as_array_mut().unwrap() {
-                if let Some(names) = answer.pointer_mut("/error/data/fields") {
-                    names
-                        .as_array_mut()
-                        .unwrap()
-                        .sort_by_key(ToString::to_string);
-                }
-            }
-        }
-        assert_eq!(found, expected);
+        assert_eq!(found, *expected);
     });
     join_all(compared).await;
 }

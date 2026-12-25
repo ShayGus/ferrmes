@@ -56,7 +56,7 @@ use home::{HomeError, ProfileHome};
 use host::{Declined, Host, HostRole};
 use ids::{InstanceId, ProfileId, SessionId, random_hex};
 use llm::LlmClient;
-use ownership::{Ownership, OwnershipError};
+use ownership::{Ownership, OwnershipError, RuntimeStatus};
 use rpc::Refusal;
 use session::{About, Session};
 use stopping::{Asked, Signals, StopRequests};
@@ -271,7 +271,7 @@ async fn serve(
         };
         tracing::info!(target: "gateway.run", "Auto-started gateway{ends}");
     }
-    ownership.announce(0);
+    ownership.publish(&ownership.status(0));
     let gateway = Arc::new(Gateway {
         is_only_for_chats: manner.is_only_for_chats,
         supervisor,
@@ -420,16 +420,31 @@ impl Gateway {
         Ok(ExitCode::FAILURE)
     }
 
-    /// Writes the state file when a turn begins or ends, and each minute, until the connections end.
+    /// What the gateway says about itself, in the state file and on the control socket.
+    fn status(&self) -> RuntimeStatus {
+        let mut status = self.ownership.status(self.running_turns());
+        if self.ownership.is_draining() {
+            status.active_work = Some(control::turns_of(self)).filter(|turns| !turns.is_empty());
+        }
+        status
+    }
+
+    /// Writes the state file when a turn begins or ends, and each minute, until the connections end. A gateway
+    /// that waits for its turns writes it more often.
     async fn keep_the_state(self: Arc<Self>) {
         loop {
+            let pause = if self.ownership.is_draining() {
+                STATUS_TIME
+            } else {
+                HEARTBEAT
+            };
             tokio::select! {
                 () = self.hang_up.cancelled() => return,
                 () = self.turns_changed.notified() => {}
-                () = tokio::time::sleep(HEARTBEAT) => {}
+                () = tokio::time::sleep(pause) => {}
             }
             let gateway = Arc::clone(&self);
-            let write = move || gateway.ownership.announce(gateway.running_turns());
+            let write = move || gateway.ownership.publish(&gateway.status());
             if let Err(error) = tokio::task::spawn_blocking(write).await {
                 tracing::error!(target: "gateway.run", "Writing the runtime status failed: {error}");
             }

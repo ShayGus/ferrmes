@@ -6,7 +6,9 @@ mod kit;
 use std::{os::unix::fs::PermissionsExt, time::Duration};
 
 use axum::http::StatusCode;
-use kit::{A_MOMENT, Client, Gateway, Model, Reply, command, command_with_umask, output_of, soon};
+use kit::{
+    A_MOMENT, Client, End, Gateway, Model, Reply, command, command_with_umask, output_of, soon,
+};
 use rustix::process::Signal;
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite;
@@ -260,16 +262,28 @@ async fn half_a_surrogate_pair_is_replaced_for_the_clients_and_the_model() {
 
 #[tokio::test]
 async fn a_refused_key_ends_the_turn_and_the_key_is_not_shown() {
-    let model = Model::start([Reply::Refused(StatusCode::UNAUTHORIZED, "bad key secret-1")]).await;
-    let gateway = Gateway::start(&model).await;
-    let mut client = gateway.connect().await;
-    let chat = client.new_chat().await;
-    let receipt = client.ask(&chat, "Hello?").await;
-    assert_eq!(receipt["outcome"], "failed");
-    assert_eq!(receipt["result"]["failure_reason"], "auth");
-    assert_eq!(receipt["result"]["error"], "HTTP 401: bad key [key]");
-    assert!(!receipt.to_string().contains("secret-1"));
-    assert_eq!(model.requests().len(), 1);
+    let page = "<html><head><title>bad key secret-1</title></head></html>";
+    for (reply, error) in [
+        (
+            Reply::Refused(StatusCode::UNAUTHORIZED, "bad key secret-1"),
+            "HTTP 401: bad key [key]",
+        ),
+        (
+            Reply::Raw(StatusCode::UNAUTHORIZED, page.to_owned(), End::Closed),
+            "HTTP 401 — bad key [key]",
+        ),
+    ] {
+        let model = Model::start([reply]).await;
+        let gateway = Gateway::start(&model).await;
+        let mut client = gateway.connect().await;
+        let chat = client.new_chat().await;
+        let receipt = client.ask(&chat, "Hello?").await;
+        assert_eq!(receipt["outcome"], "failed");
+        assert_eq!(receipt["result"]["failure_reason"], "auth");
+        assert_eq!(receipt["result"]["error"], error);
+        assert!(!receipt.to_string().contains("secret-1"));
+        assert_eq!(model.requests().len(), 1);
+    }
 }
 
 /// Hermes `test_zero_char_partial_stream_retries_instead_of_empty_stub`,

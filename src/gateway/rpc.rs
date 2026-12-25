@@ -3,10 +3,12 @@
 use std::{collections::HashMap, ops::ControlFlow, path::Path, sync::Arc};
 
 use axum::extract::ws::Utf8Bytes;
+use indexmap::IndexMap;
 use serde::{
     Deserialize, Deserializer, Serialize,
     de::{DeserializeOwned, IgnoredAny},
 };
+use serde_aux::prelude::serde_introspect;
 use serde_json::{
     Map, Value, json,
     value::{RawValue, to_raw_value},
@@ -113,6 +115,8 @@ pub(super) struct Request {
     id: Option<Box<RawValue>>,
     method: String,
     params: Option<Box<RawValue>>,
+    /// The client answers a question of the gateway, and asks for nothing.
+    is_response: bool,
 }
 
 impl Request {
@@ -128,6 +132,8 @@ impl Request {
                 }
             })?;
         let method = parts.remove("method");
+        let has = |name| parts.contains_key(name);
+        let is_response = method.is_none() && has("id") && (has("result") || has("error"));
         let method = method.map_or(Ok(Value::Null), |method| serde_json::from_str(method.get()));
         Ok(Self {
             id: parts.remove("id"),
@@ -141,12 +147,30 @@ impl Request {
                 Value::Array(_) | Value::Object(_) => return Err(Refusal::NotARequest),
             },
             params: parts.remove("params"),
+            is_response,
         })
     }
 
-    /// Whether the client asks only if the connection works.
-    pub(super) fn is_ping(&self) -> bool {
-        self.method == "gateway.ping"
+    /// Whether it does not wait for the requests before it.
+    pub(super) fn is_done_at_once(&self) -> bool {
+        self.method == "gateway.ping" || self.is_response
+    }
+
+    /// Whether it gets no answer. The names of the questions of Hermes start with `srq-`.
+    pub(super) fn is_for_a_question(&self) -> bool {
+        let id = self.id.as_deref().map(RawValue::get);
+        let id = id.and_then(|id| serde_json::from_str::<String>(id).ok());
+        self.is_response && id.is_some_and(|id| id.starts_with("srq-"))
+    }
+
+    /// The method and the name of the request, for the log.
+    pub(super) fn label(&self) -> String {
+        let id = self.id.as_deref().map_or("None", RawValue::get);
+        format!(
+            "head_method={} head_id={}",
+            self.method,
+            id.trim_matches('"')
+        )
     }
 
     /// Whether a person sends it while a turn runs. Such a request does not wait for the others.
@@ -154,29 +178,32 @@ impl Request {
         self.method == "session.interrupt"
     }
 
-    /// The parameters. The refusal names the `required` ones that are not there, and those that are unknown or
-    /// have a wrong type.
+    /// The parameters. The refusal names the `required` ones that are not there and those of a wrong type, in
+    /// the order of `T`, and then the unknown ones, in the order of the client.
     fn params<T: DeserializeOwned>(&self, required: &[&str]) -> Result<T, Refusal> {
         let text = self.params.as_deref().map_or("{}", RawValue::get);
         let text = if is_nothing(text) { "{}" } else { text };
-        let given: HashMap<String, &RawValue> =
+        let given: IndexMap<String, &RawValue> =
             serde_json::from_str(text).map_err(|_| Refusal::InvalidValues)?;
-        let missing = required.iter().filter(|name| !given.contains_key(**name));
-        let mut wrong: Vec<_> = missing.map(ToString::to_string).collect();
         // Not `text`, because it can have the same name two times.
         let params = serde_json::from_str(&serde_json::to_string(&given)?);
-        if params.is_err() {
-            for (name, value) in given {
-                let alone = serde_json::to_string(&HashMap::from([(&name, value)]))?;
-                if serde_json::from_str::<T>(&alone).is_err() {
-                    wrong.push(name);
-                }
+        if let Ok(params) = params
+            && required.iter().all(|name| given.contains_key(*name))
+        {
+            return Ok(params);
+        }
+        let is_wrong = |name: &&str| match given.get(*name) {
+            Some(value) => {
+                let alone = serde_json::to_string(&HashMap::from([(name, value)]));
+                alone.is_ok_and(|alone| serde_json::from_str::<T>(&alone).is_err())
             }
-        }
-        match params {
-            Ok(params) if wrong.is_empty() => Ok(params),
-            _ => Err(Refusal::WrongParams(wrong)),
-        }
+            None => required.contains(name),
+        };
+        let known = serde_introspect::<T>();
+        let given_names = given.keys().map(String::as_str);
+        let unknown = given_names.filter(|name| !known.contains(name));
+        let wrong = known.iter().copied().chain(unknown).filter(is_wrong);
+        Err(Refusal::WrongParams(wrong.map(str::to_owned).collect()))
     }
 }
 
@@ -221,7 +248,8 @@ fn name<'de, D: Deserializer<'de>, T: From<String>>(value: D) -> Result<T, D::Er
 #[serde(default, deny_unknown_fields)]
 struct NoParams {}
 
-// Each structure takes a request without parameters. The methods say what must be there.
+// Each structure takes a request without parameters. The methods say what must be there. The fields have the
+// order of Hermes, because a refusal names them in this order.
 
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -302,7 +330,8 @@ struct InterruptParams {
     execution_generation: TurnNumber,
 }
 
-/// The number of a turn. No turn has a text or a negative number, but Hermes accepts them.
+/// The number of a turn. In Python, `1.0` and `true` are the same number as 1. No turn has a text or a negative
+/// number, but Hermes accepts them.
 #[derive(Default, Deserialize)]
 #[serde(try_from = "Value")]
 struct TurnNumber(Option<Generation>);
@@ -311,15 +340,17 @@ impl TryFrom<Value> for TurnNumber {
     type Error = &'static str;
 
     fn try_from(value: Value) -> Result<Self, Self::Error> {
-        let is_whole = match &value {
-            Value::Number(number) => number.as_f64().is_some_and(|number| number.fract() == 0.0),
-            Value::String(_) => whole_number(&value).is_some(),
-            _ => false,
+        let number = match &value {
+            Value::Number(number)
+                if number.as_f64().is_some_and(|number| number.fract() == 0.0) =>
+            {
+                whole_number(&value)
+            }
+            Value::Bool(is_one) => Some(i64::from(*is_one)),
+            Value::String(_) if whole_number(&value).is_some() => None,
+            _ => return Err("this is no whole number"),
         };
-        if !is_whole {
-            return Err("this is no whole number");
-        }
-        Ok(Self(serde_json::from_value(value).ok()))
+        Ok(Self(serde_json::from_value(number.into()).ok()))
     }
 }
 
@@ -337,21 +368,21 @@ struct ReceiptParams {
 #[serde(default, deny_unknown_fields)]
 struct SubmitParams {
     session_id: SessionId,
+    #[serde(deserialize_with = "present")]
+    text: Option<WireText>,
     submission_id: Option<String>,
     /// The two clients of Hermes use different names for it.
     input_id: Option<String>,
+    /// Whether the message waits for the running turn. In this port, each message waits.
     #[serde(deserialize_with = "present")]
-    text: Option<WireText>,
-    /// The text for the model, if it is not the text of the person.
-    api_text: Option<WireText>,
+    queued: Option<bool>,
     #[serde(deserialize_with = "present")]
     finite: Option<bool>,
     unattended: bool,
     hermes_launched: bool,
+    /// The text for the model, if it is not the text of the person.
+    api_text: Option<WireText>,
     clarify_batch: bool,
-    /// Whether the message waits for the running turn. In this port, each message waits.
-    #[serde(deserialize_with = "present")]
-    queued: Option<bool>,
 }
 
 /// The longest text for the model, in characters, as in Hermes.
@@ -515,7 +546,11 @@ impl Client {
                     .session(&params.session_id)?
                     .receipt_of(&params.admission_id, params.include_result == true)
             }
-            method => Err(Refusal::UnknownMethod(method.to_owned())),
+            method => {
+                // Parameters that are no object come first.
+                let _: Map<String, Value> = request.params(&[])?;
+                Err(Refusal::UnknownMethod(method.to_owned()))
+            }
         }
     }
 
@@ -746,6 +781,34 @@ mod tests {
 
     fn client(gateway: &Arc<Gateway>) -> Client {
         Client::new(Arc::clone(gateway), Outbox::default())
+    }
+
+    /// `interruptible_backoff_sleep` in Hermes: a pause is a sign of life, so a restart waits for the turn.
+    #[tokio::test(start_paused = true)]
+    async fn a_turn_that_waits_for_the_network_does_not_hang() {
+        let folder = tempfile::tempdir().unwrap();
+        let settings =
+            "model: {provider: custom, default: small, base_url: 'http://127.0.0.1:1/v1'}";
+        std::fs::write(folder.path().join("config.yaml"), settings).unwrap();
+        let gateway = gateway(folder.path());
+        let client = client(&gateway);
+        let read = |request: Value| Request::read(&request.to_string()).unwrap();
+        let create = read(json!({"method": "session.create", "params": {"request_id": "1"}}));
+        let session = client.create(&create).await.unwrap();
+        session.watch(&client.outbox).unwrap();
+        let question = json!({"session_id": session.id(), "input_id": "a", "text": "Hello?"});
+        client
+            .submit(&read(
+                json!({"method": "prompt.submit", "params": question}),
+            ))
+            .unwrap();
+        let work = tokio::spawn(Arc::clone(&session).work(Arc::clone(&gateway.llm)));
+        for _ in 0..60 {
+            tokio::time::sleep(Duration::from_secs(10)).await;
+            assert!(session.has_work(|silence| silence > Duration::from_secs(40)));
+            assert!(session.running_for().is_some());
+        }
+        work.abort();
     }
 
     async fn model() -> (String, Arc<Mutex<Vec<Value>>>, tokio::task::JoinHandle<()>) {

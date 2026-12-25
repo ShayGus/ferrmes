@@ -168,7 +168,9 @@ impl Host {
     /// it has no work.
     pub(super) fn make_room(&self, home: &ProfileHome, manner: Manner) -> Result<(), Declined> {
         let mut replaces = manner.replaces;
-        if !manner.is_only_for_chats && RunningGateway::find(home).is_some_and(|old| old.gives_way)
+        if !manner.replaces
+            && !manner.is_only_for_chats
+            && RunningGateway::find(home).is_some_and(|old| old.gives_way)
         {
             if has_work(home).unwrap_or(true) {
                 say(

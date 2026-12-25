@@ -176,7 +176,7 @@ impl<'a> Run<'a> {
         loop {
             self.start_server().await;
             let next = match now {
-                Step::Ask | Step::AskInLine => self.send(&mut turn, true).await,
+                Step::Ask => self.send(&mut turn, true).await,
                 Step::AskForTheWholeAnswer => self.send(&mut turn, false).await,
                 Step::Pause(pause) => {
                     let has_notice = |text: &str| {
@@ -198,10 +198,12 @@ impl<'a> Run<'a> {
                     self.now += pause;
                     turn.after_pause(&self.route)
                 }
-                Step::CheckNetwork => {
+                Step::CheckNetwork | Step::GoOnInLine => {
                     let address = self.llm.first_address(&self.route);
-                    let is_reachable = super::network::is_reachable(&address).await;
-                    turn.network_is(is_reachable, &address, &self.route, self.now)
+                    let is_reachable =
+                        now == Step::GoOnInLine || super::network::is_reachable(&address).await;
+                    let place = || self.llm.network().place_in_line(&address);
+                    turn.network_is(is_reachable, &address, place, &self.route, self.now)
                 }
             };
             self.show_notices(&mut turn);

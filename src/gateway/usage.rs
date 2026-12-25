@@ -1,6 +1,6 @@
 //! Counts the tokens and the time that a chat used, and writes them as Hermes does.
 
-use std::{collections::VecDeque, ops::AddAssign, str::FromStr, time::Duration};
+use std::{collections::VecDeque, num::IntErrorKind, ops::AddAssign, str::FromStr, time::Duration};
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -87,7 +87,10 @@ fn count(sent: &Value) -> u64 {
     let whole = |number: f64| number as u64;
     match sent {
         Value::Number(number) => number.as_u64().or_else(|| number.as_f64().map(whole)),
-        Value::String(text) => text.trim().parse().ok(),
+        Value::String(text) => match text.trim().parse::<u64>() {
+            Err(error) if *error.kind() == IntErrorKind::PosOverflow => Some(u64::MAX),
+            parsed => parsed.ok(),
+        },
         Value::Bool(is_one) => Some(u64::from(*is_one)),
         _ => None,
     }
@@ -114,7 +117,7 @@ pub(super) struct ChatUsage {
     answers: u64,
     /// The time and the tokens of the last answers.
     recent: VecDeque<(Duration, u64)>,
-    completion_tokens_before_turn: u64,
+    completion_tokens_of_turn: u64,
     has_run: bool,
 }
 
@@ -125,7 +128,7 @@ impl ChatUsage {
 
     pub(super) fn start_turn(&mut self) {
         self.has_run = true;
-        self.completion_tokens_before_turn = self.tokens.completion_tokens;
+        self.completion_tokens_of_turn = 0;
     }
 
     /// Adds a finished answer. Some model servers do not say how many tokens it has.
@@ -133,6 +136,9 @@ impl ChatUsage {
         self.answers += 1;
         let Some(tokens) = answer else { return };
         self.tokens += tokens;
+        self.completion_tokens_of_turn = self
+            .completion_tokens_of_turn
+            .saturating_add(tokens.completion_tokens);
         self.last_answer = tokens;
         self.recent.truncate(RECENT_ANSWERS - 1);
         self.recent.push_front((took, tokens.completion_tokens));
@@ -170,7 +176,7 @@ impl ChatUsage {
             compression_count: 0,
             avg_latency_s: speed(time.as_secs_f64() / to_f64(self.recent.len() as u64)),
             tokens_per_s: speed(tokens / time.as_secs_f64()),
-            last_turn_tokens: self.tokens.completion_tokens - self.completion_tokens_before_turn,
+            last_turn_tokens: self.completion_tokens_of_turn,
             rate_limit: None,
             active_subagents: 0,
             model: route.map_or("", |route| &route.model),
@@ -319,12 +325,13 @@ mod tests {
         let mut usage = ChatUsage::default();
         for _ in 0..2 {
             usage.start_turn();
-            let text = r#"{"prompt_tokens": 123456789012345678901, "completion_tokens": 123456789012345678901}"#;
+            let text = r#"{"prompt_tokens": 123456789012345678901, "completion_tokens": "123456789012345678901"}"#;
             let answer = serde_json::from_str(text).unwrap();
             usage.add(Some(answer), Duration::from_secs(1));
             let route = route(1_000);
             let stats = usage.stats(Some(&route));
             assert_eq!(stats.tokens.total_tokens, u64::MAX);
+            assert_eq!(stats.last_turn_tokens, u64::MAX);
             assert_eq!(StatusBar::from(&stats).total, u64::MAX);
         }
     }

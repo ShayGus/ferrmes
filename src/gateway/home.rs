@@ -44,7 +44,7 @@ impl HomeSources {
 ///
 /// Not every shell does this, for example when the value has quotes. As in Python, a name that
 /// nobody knows stays as it is.
-fn expand(
+pub(super) fn expand(
     path: &str,
     user_home: Option<&Path>,
     variable: impl Fn(&str) -> Option<String>,
@@ -82,7 +82,8 @@ fn expand(
     home.unwrap_or_else(|| expanded.into())
 }
 
-fn home_of(user: &str) -> Option<PathBuf> {
+/// The home folder of an account, by its name or number.
+pub(super) fn home_of(user: &str) -> Option<PathBuf> {
     let record = getent("passwd", Some(user)).ok()?;
     record.trim_end().split(':').nth(5).map(PathBuf::from)
 }

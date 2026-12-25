@@ -218,7 +218,19 @@
     {"name": "session.create with nothing as model", "sends": ["{\"id\": 1, \"method\": \"session.create\", \"params\": {\"model\": null}}"]},
     {"name": "session.create with an empty model", "sends": ["{\"id\": 1, \"method\": \"session.create\", \"params\": {\"model\": \"\"}}"]},
     {"name": "session.create with a model of spaces", "sends": ["{\"id\": 1, \"method\": \"session.create\", \"params\": {\"model\": \"  \"}}"]},
-    {"name": "a message with nothing as text", "in_a_chat": true, "sends": ["{\"id\": 1, \"method\": \"prompt.submit\", \"params\": {\"session_id\": \"CHAT\", \"input_id\": \"a\", \"text\": null}}"]}
+    {"name": "a message with nothing as text", "in_a_chat": true, "sends": ["{\"id\": 1, \"method\": \"prompt.submit\", \"params\": {\"session_id\": \"CHAT\", \"input_id\": \"a\", \"text\": null}}"]},
+    {"name": "an answer to a question of the gateway", "sends": ["{\"id\": \"srq-1\", \"result\": {}}"]},
+    {"name": "a refusal of a question of the gateway", "sends": ["{\"id\": \"srq-1\", \"error\": {\"code\": -32601}}"]},
+    {"name": "an answer with a method", "sends": ["{\"id\": \"srq-1\", \"method\": null, \"result\": {}}"]},
+    {"name": "an answer to a question without a result", "sends": ["{\"id\": \"srq-1\"}"]},
+    {"name": "parameters that are a text for an unknown method", "sends": ["{\"id\": 1, \"method\": \"session.nothing\", \"params\": \"a\"}"]},
+    {"name": "parameters that are a list for no method", "sends": ["{\"id\": 1, \"params\": [1]}"]},
+    {"name": "a list between two requests", "sends": ["{\"id\": 1, \"method\": \"session.nothing\"}", "[]", "{\"id\": 2, \"method\": \"session.nothing\"}"]},
+    {"name": "prompt.submit with four wrong parameters", "sends": ["{\"id\": 1, \"method\": \"prompt.submit\", \"params\": {\"b\": 1, \"finite\": \"x\", \"a\": 1, \"text\": 5}}"]},
+    {"name": "session.create with wrong and unknown parameters", "sends": ["{\"id\": 1, \"method\": \"session.create\", \"params\": {\"b\": 1, \"model\": 1, \"a\": 1, \"cwd\": 2, \"request_id\": \"5\"}}"]},
+    {"name": "prompt.receipt with unknown parameters and without a chat", "sends": ["{\"id\": 1, \"method\": \"prompt.receipt\", \"params\": {\"b\": 1, \"admission_id\": \"a\", \"a\": 1}}"]},
+    {"name": "a stop with a point in the number", "in_a_chat": true, "sends": ["{\"id\": 1, \"method\": \"session.interrupt\", \"params\": {\"session_id\": \"CHAT\", \"execution_generation\": 0.0}}"]},
+    {"name": "a stop with false as number", "in_a_chat": true, "sends": ["{\"id\": 1, \"method\": \"session.interrupt\", \"params\": {\"session_id\": \"CHAT\", \"execution_generation\": false}}"]}
   ],
   "answers": [
     {"name": "hermes chat: the answer stops", "finite": false, "watched": true, "replies": [{"parts": ["\n", "\n  ", "One\n", "\nTwo ", "\n\n three.", " "], "end": "held"}]},
@@ -355,7 +367,8 @@
     {"name": "the stream has an error with a status", "agent": {"auto_recovery_cycles": 0, "api_max_retries": 1}, "replies": [{"body": "data: {\"error\": {\"message\": \"It does not work.\", \"code\": 500}}\n\n"}]},
     {"name": "the stream has an error with the status of a limit", "agent": {"auto_recovery_cycles": 0, "api_max_retries": 1}, "replies": [{"body": "data: {\"error\": {\"message\": \"It does not work.\", \"code\": 429}}\n\n"}]},
     {"name": "a server error asks for some minutes", "agent": {"auto_recovery_cycles": 0, "api_max_retries": 1}, "replies": [{"status": 503, "type": "application/json", "body": "{\"error\": {\"message\": \"It does not work.\"}}", "retry_after": "300"}]},
-    {"name": "too many requests for some hours", "agent": {"auto_recovery_cycles": 0, "api_max_retries": 1}, "replies": [{"status": 429, "type": "application/json", "body": "{\"error\": {\"message\": \"Too many requests\"}}", "retry_after": "20000"}]}
+    {"name": "too many requests for some hours", "agent": {"auto_recovery_cycles": 0, "api_max_retries": 1}, "replies": [{"status": 429, "type": "application/json", "body": "{\"error\": {\"message\": \"Too many requests\"}}", "retry_after": "20000"}]},
+    {"name": "the answer has no text, and the guard is off", "agent": {"auto_recovery_cycles": 1, "empty_response_guard": {"enabled": false}}, "replies": [{"body": "data: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 10, \"completion_tokens\": 0, \"total_tokens\": 10}}\n\ndata: [DONE]\n\n"}]}
   ],
   "records": [
     "{\"role\": \"gateway\", \"home\": \"/home\", \"pid\": PID, \"createTime\": CREATED, \"startTime\": START, \"bootEpoch\": \"BOOT\", \"protocolVersion\": 1}",

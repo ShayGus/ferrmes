@@ -689,6 +689,9 @@ async def stop_during_a_turn(run, case, model):
         state = json.loads((run.home / "gateway_state.json").read_text())
         identity = run.control("identify")["result"]
         found["state"] = {name: state.get(name) for name in STATE}
+        found["work"] = [{**unit, "session": unit["session"].replace(chat, "CHAT"), "pid": unit["pid"] == run.process.pid,
+                          **{name: isinstance(unit[name], float) for name in ("elapsed_s", "idle_s")}}
+                         for unit in state["active_work"]]
         found["says"] = {name: identity.get(name) for name in ("state", "drain_reason")}
         found["capabilities"] = len(identity.get("capabilities") or []) > 0
         ticket = run.control("session-ticket", profile_id=identity["served_profiles"][0]["profile_id"],

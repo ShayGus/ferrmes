@@ -430,4 +430,28 @@ mod tests {
             assert_eq!(files, answer["files"], "{}", case["name"]);
         }
     }
+
+    /// Hermes goes on without the file, and says it one time for each problem.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn the_log_goes_on_when_the_file_can_be_written_again() {
+        use std::os::unix::fs::symlink;
+
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("a.log");
+        let mut log = LogFile::open(path.clone(), None, None).unwrap();
+        for line in ["one\n", "two\n"] {
+            // A disk that is always full.
+            fs::remove_file(&path).unwrap();
+            symlink("/dev/full", &path).unwrap();
+            for _ in 0..2 {
+                log.write_all(b"lost\n").unwrap();
+                assert!(log.said_so);
+            }
+            fs::remove_file(&path).unwrap();
+            log.write_all(line.as_bytes()).unwrap();
+            assert!(!log.said_so);
+            assert_eq!(fs::read_to_string(&path).unwrap(), line);
+        }
+    }
 }

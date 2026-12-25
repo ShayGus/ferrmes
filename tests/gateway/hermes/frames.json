@@ -1421,5 +1421,197 @@
         }
       }
     ]
+  },
+  {
+    "name": "an answer to a question of the gateway",
+    "answers": []
+  },
+  {
+    "name": "a refusal of a question of the gateway",
+    "answers": []
+  },
+  {
+    "name": "an answer with a method",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": "srq-1",
+        "error": {
+          "code": -32601,
+          "message": "unknown method: None — not available on this Hermes backend",
+          "data": {
+            "reason": "unknown_method"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an answer to a question without a result",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": "srq-1",
+        "error": {
+          "code": -32601,
+          "message": "unknown method: None — not available on this Hermes backend",
+          "data": {
+            "reason": "unknown_method"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "parameters that are a text for an unknown method",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "parameters that are a list for no method",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a list between two requests",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": -32601,
+          "message": "unknown method: session.nothing — not available on this Hermes backend",
+          "data": {
+            "reason": "unknown_method"
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32603,
+          "message": "internal error"
+        },
+        "id": null
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "error": {
+          "code": -32601,
+          "message": "unknown method: session.nothing — not available on this Hermes backend",
+          "data": {
+            "reason": "unknown_method"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "prompt.submit with four wrong parameters",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "fields": [
+              "text",
+              "finite",
+              "b",
+              "a"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.create with wrong and unknown parameters",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "fields": [
+              "cwd",
+              "model",
+              "b",
+              "a"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "prompt.receipt with unknown parameters and without a chat",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "fields": [
+              "session_id",
+              "b",
+              "a"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a stop with a point in the number",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": "a long one"
+      }
+    ]
+  },
+  {
+    "name": "a stop with false as number",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": "a long one"
+      }
+    ]
   }
 ]

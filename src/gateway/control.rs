@@ -507,10 +507,24 @@ fn identify(gateway: &Gateway) -> Value {
 fn active_work(gateway: &Gateway, profile: Option<&str>) -> Value {
     let pid = gateway.ownership.process().pid;
     let is_ours = profile.is_none_or(|profile| profile == gateway.identity.profile_name);
+    let turns = if is_ours {
+        turns_of(gateway)
+    } else {
+        Vec::new()
+    };
+    let mut work = json!({"active_agents": turns.len(), "active_work": turns, "pid": pid});
+    if let Some(profile) = profile {
+        work["profile"] = profile.into();
+    }
+    work
+}
+
+/// The turns that run, the ones of the oldest chats first.
+pub(super) fn turns_of(gateway: &Gateway) -> Vec<Value> {
+    let pid = gateway.ownership.process().pid;
     let mut sessions = gateway.sessions();
-    sessions.retain(|_| is_ours);
     sessions.sort_by(|one, other| one.started_at().total_cmp(&other.started_at()));
-    let units: Vec<_> = sessions
+    sessions
         .into_iter()
         .filter_map(|session| {
             let (elapsed, idle) = session.running_for()?;
@@ -524,12 +538,7 @@ fn active_work(gateway: &Gateway, profile: Option<&str>) -> Value {
                 "idle_s": in_tenths(idle),
             }))
         })
-        .collect();
-    let mut work = json!({"active_agents": units.len(), "active_work": units, "pid": pid});
-    if let Some(profile) = profile {
-        work["profile"] = profile.into();
-    }
-    work
+        .collect()
 }
 
 fn in_tenths(time: Duration) -> f64 {
@@ -551,7 +560,7 @@ fn rescan(gateway: &Gateway) -> Value {
 }
 
 fn status(gateway: &Gateway) -> serde_json::Result<Value> {
-    let mut status = serde_json::to_value(gateway.ownership.status(gateway.running_turns()))?;
+    let mut status = serde_json::to_value(gateway.status())?;
     status["protocol"] = PROTOCOL.into();
     status["answered_at"] = super::unix_seconds().into();
     status["answering_pid"] = gateway.ownership.process().pid.into();

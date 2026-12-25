@@ -125,6 +125,7 @@ The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The pa
 | `agent.api_max_retries` | How many times the gateway sends one request before it gives up or starts a round. Default: 3 |
 | `agent.auto_recovery_cycles` | How many rounds follow when the server should be back soon. Default: 5 |
 | `agent.offline_wait_minutes` | How long the gateway waits for a network. Default: 360 |
+| `agent.empty_response_guard.enabled` | `false` lets the gateway ask three times more after an answer without text, also when two answers in a row show that the model wrote nothing. Default: `true` |
 | `agent.restart_drain_timeout` | How many seconds a stop waits for the running turns. Default: 0 |
 | `agent.restart_after_turn_timeout` | How often the log names the turns that a restart waits for, in seconds. Default: 1800 |
 | `agent.gateway_timeout` | A restart does not wait for a turn that heard nothing for so many seconds. Default: 1800, 0 for no limit |
@@ -147,7 +148,7 @@ A single question (`hermes -z`) stops when the last subscribed client disconnect
 
 If sending a frame stalls for 30 seconds, the gateway stops sending data. If a reply to a request is still pending, it drops the connection without a close code. Otherwise it tries to send close code 1011. The turn can continue while that close is blocked.
 
-The requests of one connection wait for each other: the next one starts when the client has the answer to the one before it. A stop does not wait for the other requests. When 256 requests wait, the gateway reads no more of them.
+The requests of one connection wait for each other: the next one starts when the client has the answer to the one before it. A stop does not wait for the other requests. When 256 requests wait, the gateway reads no more of them. If there is no room for the next one in 60 seconds, the gateway ends the connection with close code 1011.
 
 A gateway that a supervisor started, such as systemd, does not stop by itself when nobody uses it.
 

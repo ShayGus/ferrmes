@@ -173,6 +173,7 @@ struct Agent {
     restart_drain_timeout: Value,
     restart_after_turn_timeout: Value,
     gateway_timeout: Value,
+    empty_response_guard: Value,
 }
 
 #[derive(Default, Deserialize)]
@@ -283,6 +284,8 @@ pub(super) struct Route {
     pub(super) recovery_rounds: u32,
     /// How long it waits for a network.
     pub(super) network_wait: Duration,
+    /// Whether two equal answers without text end the tries.
+    pub(super) guards_empty_answers: bool,
 }
 
 /// A key for a model server. Its `Debug` text does not show the key.
@@ -318,6 +321,7 @@ impl Route {
             reconnections: DEFAULT_RECONNECTIONS,
             recovery_rounds: DEFAULT_ROUNDS,
             network_wait: DEFAULT_NETWORK_WAIT,
+            guards_empty_answers: true,
         }
     }
 }
@@ -435,10 +439,11 @@ impl Config {
 
     /// A number of seconds in `config.yaml`, or in the environment if it is not there.
     fn time_or_variable(&self, setting: &Value, variable: &str) -> Option<Duration> {
-        let seconds = if setting.is_null() {
-            any_number(&self.env.get(variable)?.into())?
-        } else {
-            any_number(setting)?
+        let seconds = match setting {
+            Value::Null => any_number(&self.env.get(variable)?.into())?,
+            // Hermes makes a text of these settings first, and `True` is no number.
+            Value::Bool(_) => return None,
+            setting => any_number(setting)?,
         };
         Some(Duration::try_from_secs_f64(seconds.max(0.0)).unwrap_or(Duration::MAX))
     }
@@ -492,6 +497,7 @@ impl Config {
                     Duration::try_from_secs_f64(minutes.max(0.0) * 60.0).unwrap_or(Duration::MAX)
                 },
             ),
+            guards_empty_answers: is_on(&self.agent.empty_response_guard),
         })
     }
 }
@@ -499,6 +505,17 @@ impl Config {
 /// Whether Hermes takes the text for a yes.
 pub(super) fn is_yes(text: &str) -> bool {
     ["1", "true", "yes", "on"].contains(&text.trim().to_lowercase().as_str())
+}
+
+/// Whether a guard is on. Only a clear no turns it off.
+fn is_on(guard: &Value) -> bool {
+    match &guard["enabled"] {
+        Value::Bool(is_on) => *is_on,
+        Value::String(text) => {
+            !["0", "false", "no", "off"].contains(&text.trim().to_lowercase().as_str())
+        }
+        _ => true,
+    }
 }
 
 fn count(value: &Value) -> Option<u32> {
@@ -509,6 +526,7 @@ fn count(value: &Value) -> Option<u32> {
 /// The number that `float()` of Python makes.
 fn any_number(value: &Value) -> Option<f64> {
     match value {
+        Value::Bool(is_one) => Some(f64::from(u8::from(*is_one))),
         Value::Number(number) => number.as_f64(),
         // JSON has no such number, so it is a text here.
         Value::String(text) if text == ".inf" => Some(f64::INFINITY),
@@ -696,6 +714,7 @@ unknown_section: {a: [1, 2]}
                 reconnections: DEFAULT_RECONNECTIONS,
                 recovery_rounds: DEFAULT_ROUNDS,
                 network_wait: DEFAULT_NETWORK_WAIT,
+                guards_empty_answers: true,
                 provider: "custom".to_owned(),
                 model: "small-model".to_owned(),
                 url: Url::parse("http://127.0.0.1:8080/v1/chat/completions").unwrap(),
@@ -941,9 +960,48 @@ unknown_section: {a: [1, 2]}
             idle("gateway: {unmanaged_idle_exit_seconds: 1.5}"),
             Some(Duration::from_millis(1500))
         );
-        for never in ["0", "-5", "'0'", ".inf"] {
+        for never in ["0", "-5", "'0'", ".inf", "false"] {
             let yaml = format!("gateway: {{unmanaged_idle_exit_seconds: {never}}}");
             assert_eq!(idle(&yaml), None, "{never}");
+        }
+    }
+
+    /// `true` is 1 for `float` in Python. Hermes makes a text of the times for a stop first, and `True` is no
+    /// number.
+    #[test]
+    fn true_is_a_number_only_where_hermes_takes_it_for_one() {
+        let yes = config(
+            "model: {provider: custom, default: m, base_url: 'http://127.0.0.1:1'}\n\
+             agent: {offline_wait_minutes: true, restart_drain_timeout: true, gateway_timeout: true}\n\
+             gateway: {unmanaged_idle_exit_seconds: true}",
+            "",
+        );
+        assert_eq!(yes.idle_exit(), Some(Duration::from_secs(1)));
+        let route = yes.route(None).unwrap();
+        assert_eq!(route.network_wait, Duration::from_mins(1));
+        assert_eq!(yes.drain_time(), Duration::ZERO);
+        assert_eq!(yes.longest_silence(), Some(DEFAULT_SILENCE));
+    }
+
+    /// Cases of `test_empty_response_guard.py` in Hermes.
+    #[test]
+    fn only_a_clear_no_turns_a_guard_off() {
+        for no in ["false", "'false'", "' Off '", "'0'", "no"] {
+            let guard = config(
+                &format!("agent: {{empty_response_guard: {{enabled: {no}}}}}"),
+                "",
+            );
+            assert!(!is_on(&guard.agent.empty_response_guard), "{no}");
+        }
+        for yes in [
+            "{}",
+            "{enabled: true}",
+            "{enabled: 0}",
+            "{enabled: null}",
+            "false",
+        ] {
+            let guard = config(&format!("agent: {{empty_response_guard: {yes}}}"), "");
+            assert!(is_on(&guard.agent.empty_response_guard), "{yes}");
         }
     }
 

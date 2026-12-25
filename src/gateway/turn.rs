@@ -432,12 +432,14 @@ impl Turn {
         &mut self,
         is_reachable: bool,
         address: &str,
+        place: impl FnOnce() -> Duration,
         route: &Route,
         now: Instant,
     ) -> ControlFlow<Stop, Step> {
+        let health = &mut self.health;
         let next = self
             .recovery
-            .network_is(is_reachable, address, route, &mut self.health, now);
+            .network_is(is_reachable, address, place, route, health, now);
         self.go_on_or_fail(next, route)
     }
 
@@ -507,12 +509,13 @@ impl Turn {
                     return self.add_last_part(answer.text);
                 }
                 let tokens = answer.usage.filter(|usage| usage.prompt_tokens > 0);
-                let next = self.recovery.after_empty_answer(EmptyAnswer {
+                let answer = EmptyAnswer {
                     reason: answer.reason,
                     has_thoughts: answer.has_thoughts,
                     has_tokens: tokens
-                        .map(|usage| usage.completion_tokens + usage.reasoning_tokens > 0),
-                });
+                        .map(|usage| usage.completion_tokens > 0 || usage.reasoning_tokens > 0),
+                };
+                let next = self.recovery.after_empty_answer(answer, route);
                 let Some((step, reminds)) = next else {
                     return ControlFlow::Break(Stop::Empty);
                 };

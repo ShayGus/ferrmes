@@ -43,9 +43,9 @@ impl Network {
         ))
     }
 
-    /// Waits until this chat can go on after the network came back. All chats waited for it, and they must not
-    /// ask the server at the same moment.
-    pub(super) async fn stand_in_line(&self, address: &str) {
+    /// How long this chat waits when the network came back. All chats waited for it, and they must not ask the
+    /// server at the same moment.
+    pub(super) fn place_in_line(&self, address: &str) -> Duration {
         let place = {
             let mut lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
             lines.retain(|_, (began, _)| began.elapsed() <= LONGEST_LINE);
@@ -55,11 +55,12 @@ impl Network {
             *chats += 1;
             *chats - 1
         };
-        if place > 0 {
-            let slots = LONGEST_LINE.div_duration_f64(BETWEEN_CHATS);
-            let slot = f64::from(place) % slots + fastrand::f64();
-            tokio::time::sleep(BETWEEN_CHATS.mul_f64(slot).min(LONGEST_LINE)).await;
+        if place == 0 {
+            return Duration::ZERO;
         }
+        let slots = LONGEST_LINE.div_duration_f64(BETWEEN_CHATS);
+        let slot = f64::from(place) % slots + fastrand::f64();
+        BETWEEN_CHATS.mul_f64(slot).min(LONGEST_LINE)
     }
 }
 
@@ -95,23 +96,17 @@ mod tests {
         }
     }
 
-    #[tokio::test(start_paused = true)]
-    async fn chats_go_on_one_after_the_other() {
+    #[test]
+    fn chats_go_on_one_after_the_other() {
         let network = Network::new();
-        let began = tokio::time::Instant::now();
-        network.stand_in_line("a:1").await;
-        assert_eq!(began.elapsed(), Duration::ZERO);
+        assert_eq!(network.place_in_line("a:1"), Duration::ZERO);
         for place in 1..4 {
-            let began = tokio::time::Instant::now();
-            network.stand_in_line("a:1").await;
-            let slot = began.elapsed().as_secs_f64() / 0.5;
+            let slot = network.place_in_line("a:1").as_secs_f64() / 0.5;
             assert!(
-                (f64::from(place)..=f64::from(place) + 1.01).contains(&slot),
+                (f64::from(place)..=f64::from(place) + 1.0).contains(&slot),
                 "{slot}"
             );
         }
-        let began = tokio::time::Instant::now();
-        network.stand_in_line("b:1").await;
-        assert_eq!(began.elapsed(), Duration::ZERO);
+        assert_eq!(network.place_in_line("b:1"), Duration::ZERO);
     }
 }

@@ -55,8 +55,8 @@ pub(super) enum Step {
     Pause(Duration),
     /// Looks if the server or the proxy takes connections, and then calls [`Recovery::network_is`].
     CheckNetwork,
-    /// Sends the request again after the other chats that waited for the network.
-    AskInLine,
+    /// Calls [`Recovery::network_is`] again. The network is back, and the chat waited for its place in the line.
+    GoOnInLine,
 }
 
 /// What a chat knows about its model server. It lives longer than a turn.
@@ -184,6 +184,8 @@ struct NetworkWait {
     waited: Duration,
     /// When the wait of now began, and the number of looks at the network.
     now: Option<(Instant, u32)>,
+    /// The network is back, and this chat has its place in the line of all chats that waited.
+    is_in_line: bool,
 }
 
 /// An answer of the model without text.
@@ -487,7 +489,11 @@ impl Recovery {
     pub(super) fn after_pause(&mut self, health: &mut Health) -> Result<Step, LlmError> {
         self.waits_for = None;
         if self.part.network.now.is_some() {
-            return Ok(Step::CheckNetwork);
+            return Ok(if self.part.network.is_in_line {
+                Step::GoOnInLine
+            } else {
+                Step::CheckNetwork
+            });
         }
         if let Some(error) = self.part.problem.take() {
             // The computer can sleep during the pause, and then the outage is over its limit.
@@ -505,10 +511,12 @@ impl Recovery {
     }
 
     /// Decides what follows a look at the network: does the server or the proxy at `address` take connections?
+    /// `place` gives the chat its place in the line, as the time that it waits there.
     pub(super) fn network_is(
         &mut self,
         is_reachable: bool,
         address: &str,
+        place: impl FnOnce() -> Duration,
         route: &Route,
         health: &mut Health,
         now: Instant,
@@ -519,10 +527,19 @@ impl Recovery {
         let waited = now.duration_since(began);
         let left = route.network_wait.saturating_sub(wait.waited + waited);
         let minutes = route.network_wait.as_secs_f64() / 60.0;
+        let waits_for = "waiting for the network to come back".to_owned();
         match is_reachable {
             // The network is good, so the server has the problem.
             true if is_first_look => self.start_round(route, health),
             true => {
+                if !mem::replace(&mut wait.is_in_line, true) {
+                    let place = place();
+                    if !place.is_zero() && place < left {
+                        wait.now = Some((began, looks));
+                        return Ok(self.pause(place, Some(waits_for)));
+                    }
+                }
+                wait.is_in_line = false;
                 tracing::warn!(
                     target: "agent.conversation_loop",
                     "Network back ({address}) after {:.0}s — resuming the API call",
@@ -535,7 +552,7 @@ impl Recovery {
                     "🌐 Network back after {:.0}s — continuing.",
                     waited.as_secs_f64()
                 )));
-                Ok(Step::AskInLine)
+                Ok(Step::Ask)
             }
             false if left.is_zero() => {
                 wait.waited = route.network_wait;
@@ -565,7 +582,6 @@ impl Recovery {
                 let pause = self
                     .with_jitter(looks + 1, 4, Duration::from_secs(12), 0.5)
                     .min(left);
-                let waits_for = "waiting for the network to come back".to_owned();
                 Ok(self.pause(pause, Some(waits_for)))
             }
         }
@@ -573,7 +589,11 @@ impl Recovery {
 
     /// Decides what follows an answer without text. The second value says whether the model gets a reminder.
     /// `None` ends the turn.
-    pub(super) fn after_empty_answer(&mut self, answer: EmptyAnswer) -> Option<(Step, bool)> {
+    pub(super) fn after_empty_answer(
+        &mut self,
+        answer: EmptyAnswer,
+        route: &Route,
+    ) -> Option<(Step, bool)> {
         if answer.has_thoughts && self.reminders < MAX_REMINDERS {
             self.reminders += 1;
             tracing::info!(
@@ -596,7 +616,8 @@ impl Recovery {
                 && answer.reason == answers[0].reason
                 && answer.has_tokens == answers[0].has_tokens
         };
-        let is_always_empty = number > 1 && answers.iter().all(is_same);
+        let is_always_empty =
+            route.guards_empty_answers && number > 1 && answers.iter().all(is_same);
         if number <= MAX_EMPTY_ANSWERS && !is_always_empty {
             let pause = self.with_jitter(number, 5, LONG_PAUSE, 0.5);
             tracing::warn!(
@@ -690,4 +711,46 @@ pub(super) fn until_reset(pause: Duration) -> Option<String> {
         },
         _ => format!("~{:.1}d", hours / 24.0),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `_await_hop` in Hermes: the time in the line counts for the wait, and is never longer than its rest.
+    #[test]
+    fn a_chat_stands_in_line_when_the_network_is_back() {
+        let route = Route {
+            network_wait: Duration::from_secs(20),
+            ..Route::example()
+        };
+        for (place, stands, seconds) in [(0, false, 10), (2, true, 12), (15, false, 10)] {
+            let (mut recovery, mut health) = (Recovery::new(|| 0.0), Health::default());
+            let start = Instant::now();
+            let mut look = |recovery: &mut Recovery, is_reachable, after| {
+                let place = || Duration::from_secs(place);
+                let now = start + Duration::from_secs(after);
+                recovery
+                    .network_is(is_reachable, "a:1", place, &route, &mut health, now)
+                    .unwrap()
+            };
+            assert!(matches!(look(&mut recovery, false, 0), Step::Pause(_)));
+            let next = recovery.after_pause(&mut Health::default()).unwrap();
+            assert_eq!(next, Step::CheckNetwork);
+            let mut next = look(&mut recovery, true, 10);
+            if stands {
+                assert_eq!(next, Step::Pause(Duration::from_secs(place)));
+                let waits_for = recovery.waits_for().unwrap();
+                assert_eq!(waits_for, "waiting for the network to come back");
+                let after = recovery.after_pause(&mut Health::default()).unwrap();
+                assert_eq!(after, Step::GoOnInLine);
+                next = look(&mut recovery, true, 10 + place);
+            }
+            assert_eq!(next, Step::Ask);
+            let last = recovery.take_notices().last();
+            let expected = format!("🌐 Network back after {seconds}s — continuing.");
+            assert!(matches!(last, Some(Notice::Line(line)) if line == expected));
+            assert_eq!(recovery.part.network.waited, Duration::from_secs(seconds));
+        }
+    }
 }
