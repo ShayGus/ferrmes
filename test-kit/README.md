@@ -147,7 +147,7 @@ oracle read HOME ID    # what Hermes reads from a Rust-created HOME/state.db
 
 ### Random steps
 
-Two tests make random steps, do them on the Rust storage and on the real Hermes, and compare everything that the saved answers compare. They need the environment from the first section, so they run only by hand:
+Two ignored tests use Proptest to run random steps on Rust and Hermes and compare the results. The generators in the table below document which steps and log entries they exclude for open tasks. Run the tests by hand from the repository root with the [test environment](#make-the-test-environment-one-time).
 
 ```
 export TMPDIR=/dev/shm  # much faster than a disk
@@ -157,15 +157,15 @@ PROPTEST_CASES=150 cargo test --locked -p ferrmes-storage --lib -- --ignored ran
 
 | Test | Steps |
 |---|---|
-| `crates/storage/tests/hermes/random.rs` | Chats and messages with every value that a caller can give, cells that another program changed, and a new open of the file |
+| `crates/storage/tests/hermes/random.rs` | Creating chats, appending messages singly or in batches, changing cells through SQL and reopening the file |
 | `crates/storage/src/store/file_cases/random.rs` | Two stores and other programs on one file: locks, a lost or replaced log, damaged pages, a repair |
 
-Each run has other steps. `PROPTEST_RNG_SEED=1` gives the same ones again, and several seeds can run side by side. Both numbers above take about two minutes on four cores. `oracle serve` is the side of Hermes: it reads one case from each line and writes one answer for it. A `set` of Python has another order in each run, so four programs with different orders answer, and the answer of Rust must be one of theirs.
+Set `PROPTEST_RNG_SEED=1` on consecutive runs to repeat the generated steps. Several seeds can run side by side. Both numbers above take about two minutes on four cores. The tests start `store_oracle.py` in `serve` mode. It reads one case per line and writes one answer for each. Python can visit the elements of a set in different orders. The test tries `PYTHONHASHSEED` values 0 through 3 and accepts the first matching Hermes answer.
 
-A test stops at the first difference and prints the shortest steps that still show it, as one line of JSON. Then:
+At the first difference, Proptest tries to simplify the failing case and prints it as one line of JSON.
 
 1. Fix the Rust code, or find the open task that the difference belongs to. For an open task, leave the steps out in `random.rs`, and name the task there.
-2. Add the steps to `steps.json` or `file_cases.json` with a name, and save the answer of Hermes. From then on the usual test has them.
+2. For a fix, add the steps to `steps.json` or `file_cases.json` with a name, and save the answer of Hermes. From then on the usual test has them.
 
 ## Answers for the gateway in Rust
 

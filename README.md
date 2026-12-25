@@ -78,7 +78,7 @@ The other functions of the Hermes storage are not ported: titles and lists of ch
 - Hermes can lease a turn, repair or adopt the row of a repeated message, and save a large group in chunks.
 - The store returns `StoreError::TooOld` for an older schema or two chats with the same title. Hermes upgrades the schema and resolves duplicate titles when it opens the file.
 - Two kinds of user messages are stored without `display_identity`, the check sum that finds copies of a message: a user message that starts like a summary of Hermes and has its full end mark, or has such a start after the delimiter; and a message into a running turn that has its own text for the model. Hermes adds a missing check sum itself.
-- Hermes also searches for other programs with the open file on macOS. ferrmes does it only on Linux. On another system it does not repair a damaged table list or a damaged search index, because it cannot know if somebody uses the file.
+- Hermes also searches for other programs with the open file on macOS. ferrmes does it only on Linux, including systems without IPv6. On another system it does not repair a damaged table list or a damaged search index, because it cannot know if somebody uses the file.
 
 ### How the file stays safe
 
@@ -86,10 +86,11 @@ The caller passes the profile, Hermes home and database settings to `Store::open
 
 - On local disks the store normally uses a write-ahead log (WAL) for recent changes. On network disks it keeps the current mode by default, but `journal_mode: wal` can enable WAL. On disks shared between a virtual machine and its host, such as a Windows disk in WSL, it refuses to enable WAL. Both kinds of shared storage can lack the shared memory WAL needs to prevent corruption. The store keeps an existing WAL even with `journal_mode: delete` because switching modes could lose another writer's changes.
 - An open makes the folder, but never the home of a deleted profile. The store can restore the owner's write access inside the supplied Hermes home. It refuses read-only files elsewhere. An empty file or a file that is no database moves aside to a name ending in `.bak`.
-- An open adds missing tables, columns, indexes and triggers. For a malformed schema the store backs up the file before attempting repair. It tries once per path per process and stops after three recorded failures for the same file fingerprint.
+- An open adds missing tables, columns, indexes and triggers. For a malformed schema the store backs up the file before attempting repair. If SQLite still cannot read the schema after the last repair step edits it, the store stops before running `VACUUM` on the copy. It tries once per path per process and stops after three recorded failures for the same file fingerprint.
 - The store stops writes if it detects file replacement, a deleted WAL or database damage. A deleted WAL can contain the only copy of recent messages. The store tries to save it beside the database. If that fails on `Store::close`, the caller gets the store back with the error and can retry before dropping it.
 - The store allows 60 seconds for a write lock and 20 seconds for a competing writer during open. A separate repair lock can take up to two minutes. After a disk error, a write that did not start yet is tried one time again, and a read three times.
-- `StoreError::sqlite_problem` tells what an error of SQLite is about, in the groups of Hermes: a full disk, others that use the file, a disk error, damage of the file, of its list of tables or of a search index, a file that does not open, and all others.
+- `StoreError::sqlite_problem()` returns a [`SqliteProblem`](crates/storage/src/error.rs) for SQLite errors and `None` for other errors. For example, saving a chat again with model settings returns an error classified as `SqliteProblem::Damaged` if SQLite reports malformed JSON in the stored settings.
+- When SQLite reports malformed JSON during a read, every store in the process refuses further writes to that database path until the process exits.
 - If the store can detach a damaged search index, it retries the write without it. The next open or a call to `Store::retry_search_index` can rebuild the index when no other program holds the file.
 - Every 50 successful writes the store tries to copy WAL pages into the database without waiting for other users. Every 1,000 successful writes it also tries to merge parts of the search index.
 

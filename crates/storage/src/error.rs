@@ -204,7 +204,7 @@ pub(crate) fn sqlite_message(error: &rusqlite::Error) -> String {
     text.to_owned()
 }
 
-/// The errors for which Python has the type `OperationalError`: a problem of the moment or of the statement, and no damage.
+/// Python maps these result codes to `OperationalError`. A read can still report damage through the error message.
 /// Hermes goes on after some of them.
 pub(crate) fn is_operational(error: &rusqlite::Error) -> bool {
     matches!(
