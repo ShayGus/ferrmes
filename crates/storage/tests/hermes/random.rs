@@ -262,7 +262,8 @@ fn change() -> impl Strategy<Value = String> {
         "tool_calls",
         "tool_name",
         "effect_disposition",
-        "timestamp",
+        // The identity can come from the time of the run, and nobody sees that without the old time.
+        "display_identity = 'x', timestamp",
         "token_count",
         "finish_reason",
         "reasoning",
@@ -344,8 +345,23 @@ fn cell() -> impl Strategy<Value = String> {
     ]
     .prop_filter(
         "a newer SQLite than that of Hermes keeps it in a column of whole numbers",
-        |cell| cell != "-0.0" && cell != "CAST(X'2d302e30' AS TEXT)",
+        |cell| !is_negative_zero(cell),
     )
+}
+
+/// SQLite makes a number of each text that looks like one, for example of `-0.` too.
+fn is_negative_zero(cell: &str) -> bool {
+    let digits = cell
+        .strip_prefix("CAST(X'")
+        .and_then(|rest| rest.strip_suffix("' AS TEXT)"));
+    let text = match digits {
+        Some(digits) => String::from_utf8(base16ct::lower::decode_vec(digits).unwrap()),
+        None => Ok(cell.to_owned()),
+    };
+    text.is_ok_and(|text| {
+        let number = text.trim().parse::<f64>();
+        number.is_ok_and(|number| number == 0.0 && number.is_sign_negative())
+    })
 }
 
 fn text() -> impl Strategy<Value = String> {

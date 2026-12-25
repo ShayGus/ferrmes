@@ -400,7 +400,10 @@ impl Run {
                         let last = self.last_backup.replace(path.clone());
                         json!([last == Some(path), null])
                     }
-                    Err(reason) => json!([null, reason]),
+                    Err(reason) => {
+                        self.last_backup = None;
+                        json!([null, reason])
+                    }
                 });
             }
             "mark" => return Ok(repair::fingerprint(&self.path(text(value))).into()),
