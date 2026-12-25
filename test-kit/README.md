@@ -181,6 +181,22 @@ When a full gateway replaces one with `--sessions-only`, it can exit with 75 whi
 test-kit/venv/bin/python test-kit/json_oracle.py crates/types/tests/json_test_suite > crates/types/tests/json_test_suite/answers.json
 ```
 
+## Answers for the channels in Rust
+
+`channel_oracle.py` does the same steps on the channels of Hermes that the tests of `crates/channels` do in Rust. The steps and the answers of Hermes are in `crates/channels/hermes`. The Rust tests need no Python. All names, numbers and keys in the steps are made up. A false Twilio server on this computer takes the requests, and the script looks up no name, so no request can leave the computer.
+
+Run it from the root of the repository after a change of the steps, with the environment from the [first section](#make-the-test-environment-one-time):
+
+```
+export HERMES_HOME=$(mktemp -d) TMPDIR=$(mktemp -d)
+cd crates/channels/hermes
+for work in base sms retry; do
+    case $work in sms) steps=scenarios;; *) steps=cases;; esac
+    ../../../test-kit/venv/bin/python ../../../test-kit/channel_oracle.py ../../../test-kit/hermes $work ${work}_$steps.json > ${work}_answers.json
+done
+../../../test-kit/venv/bin/python ../../../test-kit/channel_oracle.py ../../../test-kit/hermes notices > ../src/notices.json
+```
+
 ## All 72,747 original test functions
 
 `classify.py` sorted them from the source code. `results/tests.json.gz` has the answer for each test.

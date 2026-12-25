@@ -63,3 +63,17 @@ async fn closing_waits_for_an_open_request_and_for_nothing_else() {
     TcpStream::connect(&address).await.unwrap_err();
     std::net::TcpListener::bind(&address).unwrap();
 }
+
+#[tokio::test]
+async fn a_listener_that_nobody_has_is_closed() {
+    let listener = Listener::open(Router::new(), "127.0.0.1", 0).await.unwrap();
+    let address = listener
+        .base_url()
+        .strip_prefix("http://")
+        .unwrap()
+        .to_owned();
+    let silent = connect(&address, "").await;
+    drop(listener);
+    assert_eq!(rest(silent).await, "");
+    TcpStream::connect(&address).await.unwrap_err();
+}

@@ -29,7 +29,10 @@ use tokio::{
     net::{TcpListener, TcpStream, lookup_host},
     time::timeout,
 };
-use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use tokio_util::{
+    sync::{CancellationToken, DropGuard},
+    task::TaskTracker,
+};
 use tower::ServiceExt as _;
 use tracing::{error, info};
 
@@ -40,11 +43,11 @@ const BACKLOG: i32 = 128;
 /// How long an open request can go on after the listener closes.
 const LAST_REQUESTS: Duration = Duration::from_mins(1);
 
-/// A web server that waits for the messages of a chat app.
+/// A web server that waits for the messages of a chat app. It stops when nobody has it any more.
 #[derive(Debug)]
 pub(crate) struct Listener {
     base_url: String,
-    stop: CancellationToken,
+    stop: DropGuard,
     /// Each open port, and each open connection.
     tasks: TaskTracker,
 }
@@ -93,7 +96,7 @@ impl Listener {
         }
         Ok(Self {
             base_url: base_url(host, bound),
-            stop,
+            stop: stop.drop_guard(),
             tasks,
         })
     }
@@ -105,7 +108,7 @@ impl Listener {
 
     /// Closes the port, and waits for the open requests.
     pub(crate) async fn close(self) {
-        self.stop.cancel();
+        drop(self.stop);
         self.tasks.close();
         self.tasks.wait().await;
     }
