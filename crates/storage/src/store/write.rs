@@ -7,11 +7,12 @@ use tracing::{debug, error, warn};
 
 use crate::{
     Store, StoreError,
-    error::{is_file_damage, is_index_damage, is_lock, sqlite_message},
+    error::{
+        is_disk_error, is_file_damage, is_index_damage, is_lock, is_out_of_rows, sqlite_message,
+    },
     files::log_header,
     hermes_format::LOG,
     holders::log_write_lock_holders,
-    journal::is_disk_error,
     search_index::SearchIndex,
 };
 
@@ -215,13 +216,6 @@ impl Store {
     pub(super) fn path(&self) -> &Path {
         self.guard.path()
     }
-}
-
-/// `SQLite` can give this error for a short time when many programs write.
-fn is_out_of_rows(error: &rusqlite::Error) -> bool {
-    sqlite_message(error)
-        .to_lowercase()
-        .contains("no more rows available")
 }
 
 #[cfg(test)]

@@ -34,7 +34,7 @@ mod store;
 #[cfg(test)]
 mod testing;
 
-pub use error::StoreError;
+pub use error::{SqliteProblem, StoreError};
 pub use messages::Appended;
 pub use options::{DatabaseSettings, StoreOptions};
 pub use store::Store;

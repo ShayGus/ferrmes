@@ -12,7 +12,7 @@ use tracing::error;
 
 use crate::{
     StoreError,
-    error::{is_file_damage, is_schema_damage, sqlite_message},
+    error::{SqliteProblem, sqlite_message, sqlite_problem},
     files::resolved,
 };
 
@@ -47,8 +47,7 @@ pub(super) fn mark_damaged(path: &Path, reason: &str) {
 /// repair a damaged list of tables, so that one does not count.
 pub(super) fn note(path: &Path, error: &StoreError) {
     if let StoreError::Sqlite(error) = error
-        && is_file_damage(error)
-        && !is_schema_damage(error)
+        && sqlite_problem(error) == SqliteProblem::Damaged
     {
         mark_damaged(path, &sqlite_message(error));
     }

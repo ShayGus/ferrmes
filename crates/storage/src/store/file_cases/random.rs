@@ -1,0 +1,233 @@
+//! Random steps for the file: stores of this program and other programs use it, and it gets lost or damaged. A difference
+//! from Hermes becomes a case of `file_cases.json`, so that the usual test has it without Hermes.
+
+#[path = "../../../tests/hermes/oracle.rs"]
+mod oracle;
+
+use proptest::{collection::vec, prelude::*, sample::select};
+use serde_json::{Value, json};
+
+use super::run_in_new_program;
+
+use oracle::assert_same_as_in_hermes;
+
+const FILE: &str = "state.db";
+
+/// Changes of the file by another program. Some of them are damage.
+const CHANGES: [&str; 31] = [
+    "INSERT INTO messages (session_id, role, content, timestamp) VALUES ('s', 'user', 'one two', 1.0)",
+    "DELETE FROM messages",
+    "UPDATE messages SET content = 'three'",
+    "VACUUM",
+    "PRAGMA journal_mode = DELETE",
+    "PRAGMA journal_mode = WAL",
+    "PRAGMA wal_checkpoint(TRUNCATE)",
+    "PRAGMA application_id = 0",
+    "PRAGMA application_id = 7",
+    "DROP INDEX idx_sessions_source",
+    "DROP INDEX idx_messages_session",
+    "ALTER TABLE sessions DROP COLUMN pinned",
+    "ALTER TABLE messages DROP COLUMN api_content",
+    "ALTER TABLE messages ADD COLUMN more TEXT",
+    "DROP TABLE system_prompts",
+    "DROP TABLE schema_version",
+    "DELETE FROM schema_version",
+    // Without these two notes, ferrmes-7th.1 would start its work.
+    "DELETE FROM state_meta WHERE key NOT IN ('message_uid_backfill', 'legacy_refusal_repair')",
+    "INSERT OR REPLACE INTO state_meta VALUES ('fts_stale', '1')",
+    "INSERT OR REPLACE INTO state_meta VALUES ('fts_storage_version', '2')",
+    "INSERT OR REPLACE INTO state_meta VALUES ('db_file_generation', '0123456789abcdef')",
+    "DROP TRIGGER messages_fts_insert",
+    "DROP TRIGGER messages_fts_trigram_delete",
+    "DROP TABLE messages_fts",
+    "DROP TABLE messages_fts_trigram",
+    "DROP VIEW messages_fts_src",
+    "UPDATE messages_fts_data SET block = X'DEADBEEFDEADBEEFDEADBEEFDEADBEEF'",
+    "UPDATE messages_fts_trigram_data SET block = X'DEADBEEFDEADBEEFDEADBEEFDEADBEEF'",
+    "DELETE FROM messages_fts_docsize",
+    "PRAGMA writable_schema = ON; DELETE FROM sqlite_master WHERE name = 'messages_fts'; PRAGMA writable_schema = RESET",
+    "PRAGMA writable_schema = ON; INSERT INTO sqlite_master SELECT * FROM sqlite_master WHERE name = 'messages_fts'",
+];
+
+/// What the file has at the end.
+const QUERIES: [&str; 7] = [
+    "SELECT type, name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name",
+    "SELECT key FROM state_meta ORDER BY key",
+    "SELECT id, source, message_count FROM sessions ORDER BY id",
+    "SELECT id, session_id, role, content FROM messages ORDER BY id",
+    "SELECT rowid FROM messages_fts WHERE messages_fts MATCH 'one OR two OR three' ORDER BY rowid",
+    "SELECT rowid FROM messages_fts_trigram WHERE messages_fts_trigram MATCH 'one OR two OR three' ORDER BY rowid",
+    "SELECT journal_mode FROM pragma_journal_mode",
+];
+
+#[test]
+#[ignore = "needs Hermes, see test-kit/README.md"]
+fn random_steps_leave_the_same_file_as_in_hermes() {
+    let steps = vec(steps(), 1..=8).prop_map(|steps| steps.concat());
+    assert_same_as_in_hermes(steps, whole_case, run_in_new_program, |answer| {
+        let log = answer["log"].as_array_mut().unwrap();
+        // Hermes looks for old chats with a wrong mark here, which is a part of ferrmes-7th.1.
+        log.retain(|line| {
+            !line
+                .as_str()
+                .unwrap()
+                .starts_with("DEBUG hermes_state: reset-row delegate-marker heal skipped:")
+        });
+    });
+}
+
+/// The steps between a start that most of them need, and a look at what they left.
+fn whole_case(steps: Vec<Value>) -> Value {
+    let start = [json!({"open": "a"}), json!({"create": ["a", "s"]})];
+    let mut end = vec![
+        json!({"close": "a"}),
+        json!({"close": "b"}),
+        json!({"files": ""}),
+    ];
+    end.extend(QUERIES.map(|query| json!({"query": [FILE, query]})));
+    let steps = close_before_open(leave_out_late_reads(steps));
+    let steps = [&start, &*steps, &end].concat();
+    json!({"name": "random", "steps": steps})
+}
+
+/// Until ferrmes-7th.8, a read does not open the file again, so it does not see what happened to it.
+fn leave_out_late_reads(mut steps: Vec<Value>) -> Vec<Value> {
+    let is_file_change = |step: &Value| {
+        let change = &step["can_fail"];
+        match change["sql"][1].as_str() {
+            Some(change) => change.contains("writable_schema"),
+            None => change.is_object() && change.get("hold").is_none(),
+        }
+    };
+    if let Some(change) = steps.iter().position(is_file_change) {
+        let later = steps.split_off(change);
+        steps.extend(later.into_iter().filter(|step| step.get("read").is_none()));
+    }
+    steps
+}
+
+/// A store closes before another one gets its name. Python closes the old one at a time that nobody knows.
+fn close_before_open(steps: Vec<Value>) -> Vec<Value> {
+    let steps = steps.into_iter().flat_map(|step| {
+        let close = step["open_for"].get(0).map(|store| json!({"close": store}));
+        [close, Some(step)].into_iter().flatten()
+    });
+    steps.collect()
+}
+
+/// One step, or some that belong together. No store gets time to wait for others, or the test would take hours.
+fn steps() -> impl Strategy<Value = Vec<Value>> {
+    let single = || prop_oneof![5 => of_store(), 1 => of_program(), 4 => of_others()];
+    let while_open = vec(single(), 1..=3).prop_map(|steps| {
+        let start = json!({"program": "p"});
+        [&[start], &*steps, &[json!({"end": "p"})]].concat()
+    });
+    let while_locked = (
+        select(vec!["BEGIN IMMEDIATE", "BEGIN EXCLUSIVE"]),
+        store(),
+        any::<bool>(),
+    )
+        .prop_map(|(lock, store, is_open)| {
+            let work = if is_open {
+                json!({"write_for": [store, 0]})
+            } else {
+                json!({"open_for": [store, 0]})
+            };
+            vec![
+                json!({"can_fail": {"hold": ["h", lock]}}),
+                work,
+                json!({"end": "h"}),
+            ]
+        });
+    let new_file = select(vec!["", "no database"]).prop_map(|text| {
+        vec![
+            json!({"can_fail": {"remove": FILE}}),
+            json!({"can_fail": {"write": [FILE, text]}}),
+        ]
+    });
+    prop_oneof![
+        16 => single().prop_map(|step| vec![step]),
+        2 => while_open,
+        2 => while_locked,
+        1 => new_file,
+    ]
+}
+
+fn store() -> impl Strategy<Value = &'static str> {
+    prop_oneof![3 => Just("a"), 1 => Just("b")]
+}
+
+fn of_store() -> impl Strategy<Value = Value> {
+    let chat = || prop_oneof![4 => Just("s"), 1 => Just("t")];
+    let count = prop_oneof![9 => Just(1), 1 => Just(50)];
+    prop_oneof![
+        3 => store().prop_map(|store| json!({"open_for": [store, 0]})),
+        2 => store().prop_map(|store| json!({"close": store})),
+        1 => (store(), chat()).prop_map(|(store, chat)| json!({"create": [store, chat]})),
+        4 => (store(), chat(), select(vec!["one", "two"]), count)
+            .prop_map(|(store, chat, text, count)| json!({"append": [store, chat, text, count]})),
+        2 => (store(), chat()).prop_map(|(store, chat)| json!({"read": [store, chat]})),
+        1 => store().prop_map(|store| json!({"retry_index": store})),
+        1 => store().prop_map(|store| json!({"pragmas": [store, "journal_mode", "synchronous"]})),
+    ]
+}
+
+/// What a command of Hermes does with the file.
+fn of_program() -> impl Strategy<Value = Value> {
+    prop_oneof![
+        Just(json!({"repair": null})),
+        Just(json!({"backup": null})),
+        Just(json!({"config": "database: {journal_mode: delete}"})),
+        Just(json!({"config": ""})),
+    ]
+}
+
+/// What another program or a person can do with the file.
+fn of_others() -> impl Strategy<Value = Value> {
+    let file = select(vec![
+        "state.db",
+        "state.db-wal",
+        "state.db-shm",
+        "state.db-journal",
+        "old.db",
+        "old.db-wal",
+    ]);
+    let copies = vec![
+        ("state.db", "old.db"),
+        ("state.db-wal", "old.db-wal"),
+        ("state.db-shm", "old.db-shm"),
+    ];
+    // Another name than for a copy: an open store can still have this file, and a copy writes into the old one.
+    let away = [
+        ("state.db", "moved.db"),
+        ("state.db-wal", "moved.db-wal"),
+        ("state.db-shm", "moved.db-shm"),
+    ];
+    let back = copies.iter().chain(&away).map(|(from, to)| (*to, *from));
+    let moves: Vec<_> = away.into_iter().chain(back).collect();
+    // Not all of the file, its log or the index of the log. What SQLite does with another content under an open store
+    // depends on the length of the log, and a shorter index kills the program. A new file in their place is another matter,
+    // and so is one wrong value in the header.
+    let new_content = select(vec!["state.db-journal", "old.db", "old.db-wal"]);
+    // Not `state_meta`: an open that fails there made other parts before, and their order is free. Not `sessions`: an open
+    // reads all of it only with ferrmes-7th.1.
+    let table = select(vec!["messages", "system_prompts"]);
+    // The place of a value in the header of the file, or in that of the log.
+    // Not place 18 of the file: a strange value there makes it read-only, and then the SQLite of this package, which is
+    // newer than that of Hermes, also refuses to make a trigger that is there already.
+    let place_in_file = prop_oneof![0..18, 19..100];
+    let place = prop_oneof![
+        (Just("state.db"), place_in_file),
+        (Just("state.db-wal"), 0..32)
+    ];
+    let change = prop_oneof![
+        8 => select(CHANGES.to_vec()).prop_map(|change| json!({"sql": [FILE, change]})),
+        2 => file.prop_map(|file| json!({"remove": file})),
+        2 => select(moves).prop_map(|(from, to)| json!({"rename": [from, to]})),
+        1 => select(copies).prop_map(|(from, to)| json!({"copy": [from, to]})),
+        1 => (new_content, select(vec!["", "no database"])).prop_map(|(file, text)| json!({"write": [file, text]})),
+        2 => (place, any::<u8>()).prop_map(|((file, place), byte)| json!({"write_at": [file, place, format!("{byte:02x}")]})),
+        1 => (table, select(vec!["first", "last"])).prop_map(|(table, page)| json!({"damage": [table, page]})),
+    ];
+    change.prop_map(|change| json!({"can_fail": change}))
+}

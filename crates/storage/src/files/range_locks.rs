@@ -221,7 +221,7 @@ mod tests {
 
     /// Whether the log stays when another program opens and closes the database.
     fn keeps_log(path: &Path) -> bool {
-        let mut program = open_in_other_program(path, "SELECT 1");
+        let mut program = open_in_other_program(path, "SELECT 1").unwrap();
         drop(program.stdin.take());
         assert!(program.wait().unwrap().success());
         fs::exists(super::super::beside(path, SHARED_MEMORY)).unwrap()

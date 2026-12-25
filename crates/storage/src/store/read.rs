@@ -4,7 +4,7 @@ use std::{thread, time::Duration};
 
 use rusqlite::Connection;
 
-use crate::{Store, StoreError, journal::is_disk_error};
+use crate::{Store, StoreError, error::is_disk_error};
 
 use super::health;
 
@@ -41,5 +41,34 @@ impl Store {
         let value = result.inspect_err(|error| health::note(self.guard.path(), error))?;
         restored?;
         Ok(value)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ferrmes_types::{NewSession, SessionId, Source};
+
+    use super::*;
+    use crate::{SqliteProblem, StoreOptions};
+
+    /// The rules are those of `test_storage_health_latch.py`. For Hermes, damaged JSON is damage of the file too.
+    #[test]
+    fn a_read_of_damaged_json_stops_the_writes_of_each_store() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let open = || Store::open(&path, StoreOptions::default()).unwrap();
+        let (reader, mut writer) = (open(), open());
+        let read = reader.read(|conn| {
+            conn.query_one("SELECT json_extract('{', '$')", [], |_| Ok(()))?;
+            Ok(())
+        });
+        let problem = read.unwrap_err().sqlite_problem();
+        assert_eq!(problem, Some(SqliteProblem::Damaged));
+
+        let id = SessionId::new("s").unwrap();
+        let session = NewSession::new(id.clone(), Source::new("cli").unwrap());
+        let written = writer.create_session(&session);
+        assert!(matches!(written, Err(StoreError::Damaged(_))));
+        assert!(writer.session(&id).unwrap().is_none());
     }
 }

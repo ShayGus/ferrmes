@@ -19,7 +19,7 @@ use tracing::Level;
 use crate::holders::command_line;
 use crate::{
     Store, StoreError, StoreOptions,
-    error::{is_lock, is_operational},
+    error::{SqliteProblem, is_lock, is_operational},
     repair,
 };
 
@@ -50,8 +50,8 @@ const WORK: &str = "FERRMES_WORK";
 const IT_WORKS: &str = "it works";
 const REFUSED: &str = "work refused";
 
-/// Another program that has the database open until its input ends.
-pub(crate) fn open_in_other_program(database: &Path, statement: &str) -> Child {
+/// Another program that has the database open until its input ends. `None` if it cannot open the file.
+pub(crate) fn open_in_other_program(database: &Path, statement: &str) -> Option<Child> {
     let mut program = this_program("testing::other_program")
         .env(FILE, database)
         .env(STATEMENT, statement)
@@ -61,9 +61,12 @@ pub(crate) fn open_in_other_program(database: &Path, statement: &str) -> Child {
         .unwrap();
     let mut output = BufReader::new(program.stdout.take().unwrap());
     let mut lines = output.by_ref().lines();
-    assert!(lines.any(|line| line.unwrap().ends_with("open")));
+    if !lines.any(|line| line.unwrap().ends_with("open")) {
+        assert!(!program.wait().unwrap().success());
+        return None;
+    }
     program.stdout = Some(output.into_inner());
-    program
+    Some(program)
 }
 
 /// Another program that opens or repairs the database, and ends. It says if that worked.
@@ -180,9 +183,26 @@ impl io::Write for Log {
     }
 }
 
+pub(crate) fn name_in_hermes(problem: SqliteProblem) -> &'static str {
+    match problem {
+        SqliteProblem::DiskFull => "DiskFull",
+        SqliteProblem::Busy => "StoreContention",
+        SqliteProblem::DiskError => "TransientStoreError",
+        SqliteProblem::DamagedIndex => "SearchIndexCorrupt",
+        SqliteProblem::DamagedSchema => "MalformedSchema",
+        SqliteProblem::Damaged => "CorruptStoreError",
+        SqliteProblem::CannotOpen => "StoreUnavailable",
+        SqliteProblem::Permanent => "PermanentStoreError",
+    }
+}
+
 /// The type and the text that the error has in Hermes.
 pub(crate) fn shown_error(error: &StoreError) -> Value {
     let name = match error {
+        // Hermes gives this error a type of its own later.
+        StoreError::NoSession(_) => {
+            return json!({"error": "IntegrityError", "text": "FOREIGN KEY constraint failed"});
+        }
         StoreError::Sqlite(error) => match error.sqlite_error_code() {
             Some(ErrorCode::ConstraintViolation) => "IntegrityError",
             _ if is_operational(error) => "OperationalError",
