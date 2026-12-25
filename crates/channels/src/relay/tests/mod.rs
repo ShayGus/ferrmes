@@ -1,0 +1,306 @@
+//! The expected values come from `test-kit/relay_oracle.py`. All services in
+//! these tests bind to ephemeral loopback ports and use invented identities.
+
+mod account;
+mod files;
+mod lifecycle;
+mod server;
+mod wire;
+use base64::{Engine as _, prelude::BASE64_STANDARD};
+use serde_json::{Value, json};
+use std::{path::Path, sync::Arc, time::Duration};
+
+use super::{
+    RelayDescriptor, RelaySettings, auth,
+    context::Context,
+    discord,
+    driver::{self, Backoff, Redial},
+    event::{self, Incoming},
+    http,
+    line::End,
+    media,
+    settings::{nonempty, text},
+    socket,
+};
+use crate::{
+    Proxies,
+    testing::{Recorder, read_json},
+};
+
+fn cases(kind: &str) -> Vec<(Value, Value)> {
+    let data = |file| read_json::<Value>(file)[kind].as_array().unwrap().clone();
+    let input = data("relay_cases.json");
+    let answers = data("relay_answers.json");
+    assert_ne!(input, Vec::<Value>::new(), "empty relay fixture for {kind}");
+    assert_eq!(input.len(), answers.len());
+    input.into_iter().zip(answers).collect()
+}
+
+fn settings(home: &Path, config: &Value, env: &Value) -> RelaySettings {
+    let variables = env.clone();
+    let mut settings = RelaySettings::read(home.to_owned(), config, move |key| {
+        variables[key].as_str().map(str::to_owned)
+    });
+    settings.hostname = "fixture".into();
+    settings
+}
+
+fn recorder() -> Arc<Recorder> {
+    Arc::new(Recorder::new(&Value::Null, Proxies::default()))
+}
+
+fn project(incoming: &Incoming) -> Value {
+    let event = &incoming.event;
+    let src = &event.source;
+    let relay = src.relay.as_ref().unwrap();
+    let files = &event.attachments;
+    let reply = event.reply_to.clone().unwrap_or_default();
+    let source = json!({
+        "chat_id":src.chat_id,"chat_type":src.chat_kind.as_str(),"chat_name":src.chat_name,
+        "user_id":src.user_id,"user_name":src.user_name,"thread_id":src.thread_id,"chat_topic":src.chat_topic,
+        "user_id_alt":relay.user_id_alt,"chat_id_alt":relay.chat_id_alt,"scope_id":relay.scope_id,
+        "parent_chat_id":relay.parent_chat_id,"message_id":src.message_id,"profile":relay.profile,
+        "auto_thread_created":relay.auto_thread_created,"auto_thread_initial_name":relay.auto_thread_initial_name,
+        "prospective_thread_id":relay.prospective_thread_id,"delivered_via_upstream_relay":true
+    });
+    json!({
+        "text":event.text,"kind":event.kind.as_str(),"id":event.message_id,
+        "platform":src.platform.as_str(),"source":source,
+        "reply":[reply.message_id,reply.text,reply.author_name,reply.is_own],
+        "media":[files.iter().map(|f|&f.path).collect::<Vec<_>>(),
+                 files.iter().map(|f|&f.media_type).collect::<Vec<_>>(),
+                 files.iter().map(|f|f.original_name.as_deref().unwrap_or_default()).collect::<Vec<_>>(),event.media_text_inlined],
+        "context":event.channel_context,"prompt":incoming.prompt
+    })
+}
+
+fn forward(case: &Value) -> Value {
+    json!({"platform":"discord","profile":case["profile"],"bodyB64":BASE64_STANDARD.encode(case["body"].to_string())})
+}
+
+fn descriptor(input: &Value) -> Value {
+    let Ok(descriptor) = serde_json::from_value::<RelayDescriptor>(input.clone()) else {
+        return Value::Null;
+    };
+    assert!(descriptor.max_message_length() > 0);
+    let operations = [
+        "send",
+        "edit",
+        "typing",
+        "follow_up",
+        "send_media",
+        "delete",
+        "prompt",
+    ];
+    json!({"descriptor":descriptor,"ops":operations.map(|op|descriptor.supports_op(op))})
+}
+
+fn options(settings: &RelaySettings) -> Value {
+    let (fronted, exclusive) = settings.channel_view();
+    let ids = settings.identities();
+    let policies = ids
+        .iter()
+        .map(|id| settings.relevance_policy(&id.platform))
+        .collect::<Vec<_>>();
+    let bots = ids
+        .iter()
+        .map(|id| settings.shared_bot_url(&id.platform, Some("a=b: ")))
+        .collect::<Vec<_>>();
+    json!({
+        "url":settings.url(),"disabled":settings.disabled(),"fronted":fronted,"exclusive":exclusive,
+        "identities":ids.iter().map(|id|(&id.platform,&id.bot_id)).collect::<Vec<_>>(),
+        "policies":policies,"bots":bots,"endpoint":nonempty(settings.setting("relay_endpoint").trim_end_matches('/')),
+        "wake":nonempty(settings.setting("relay_wake_url").trim_end_matches('/')),
+        "instance":nonempty(&settings.setting("relay_instance_id")),"display":settings.display_name(),
+        "routes":settings.route_keys(),"drain":settings.disconnect_grace(Duration::ZERO).as_secs_f64()
+    })
+}
+
+fn evaluate(kind: &str, input: &Value) -> Value {
+    match kind {
+        "extensions" => json!(socket::validate_extensions(input.as_str().unwrap()).is_ok()),
+        "event" => project(&Incoming::decode(input)),
+        "discord" => discord::interaction(&forward(input))
+            .as_ref()
+            .map_or(Value::Null, project),
+        "auth" => json!(auth::token(
+            &text(&input["payload"]),
+            &text(&input["secret"]),
+            input["now"].as_i64().unwrap(),
+            input["ttl"].as_i64().unwrap()
+        )),
+        "descriptor" => descriptor(input),
+        "settings" => options(&settings(Path::new("."), &input["config"], &input["env"])),
+        "url" => json!([
+            socket::dial_url(&text(input)),
+            http::media_base(&text(input)).unwrap_or_else(|err| err)
+        ]),
+        "origin" => json!(media::is_rehost(&text(&input[0]), &text(&input[1]))),
+        "filename" => json!(event::clean_filename(input.as_str().unwrap_or_default())),
+        "disposition" => json!(media::disposition(input.as_str().unwrap()).unwrap_or_default()),
+        _ => panic!("unknown oracle operation {kind}"),
+    }
+}
+
+#[test]
+fn recorded_identity_settings_auth_descriptors_and_wire_events() {
+    for kind in [
+        "extensions",
+        "event",
+        "discord",
+        "auth",
+        "descriptor",
+        "settings",
+        "url",
+        "origin",
+        "filename",
+        "disposition",
+    ] {
+        for (input, answer) in cases(kind) {
+            assert_eq!(evaluate(kind, &input), answer, "{kind} {input}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn media_names_mime_and_inline_markers_follow_their_url() {
+    let home = tempfile::tempdir().unwrap();
+    let config = settings(
+        home.path(),
+        &Value::Null,
+        &json!({"GATEWAY_RELAY_URL":"https://connector.test","GATEWAY_RELAY_ID":"gw","GATEWAY_RELAY_SECRET":"fixture"}),
+    );
+    let service = media::Media::new(&config).unwrap();
+    for (case, answer) in cases("localize") {
+        let mut incoming = Incoming::decode(&case["event"]);
+        if let Some(flags) = case.get("flags") {
+            incoming.event.media_text_inlined = serde_json::from_value(flags.clone()).unwrap();
+        }
+        // The injected resolver refuses external hosts before any dial.
+        media::localize(
+            &config,
+            (case["enabled"] == true).then_some(&service),
+            &mut incoming.event,
+        )
+        .await;
+        assert_eq!(project(&incoming), answer);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn redial_windows_count_1013_and_reset_only_after_a_minute() {
+    for (case, answer) in cases("backoff") {
+        let mut backoff = Backoff::default();
+        let mut records = Vec::new();
+        for row in case.as_array().unwrap() {
+            if let Some(age) = row[0].as_u64() {
+                backoff.up();
+                tokio::time::advance(Duration::from_secs(age)).await;
+                backoff.up();
+            }
+            backoff.down(serde_json::from_value(row[1].clone()).unwrap());
+            records.push(json!([
+                Duration::from_secs(backoff.window()).as_secs_f64(),
+                backoff.next(0.5).as_secs_f64()
+            ]));
+        }
+        assert_eq!(json!(records), answer);
+    }
+}
+
+#[test]
+fn unauthorized_close_has_distinct_boot_expiration_and_revocation_outcomes() {
+    let mut end = End {
+        code: Some(4401),
+        ..End::default()
+    };
+    assert_eq!(driver::redial(&end, false, false, false), Redial::Missing);
+    assert_eq!(driver::redial(&end, true, false, false), Redial::Backoff);
+    assert_eq!(driver::redial(&end, true, true, false), Redial::Immediate);
+    assert_eq!(driver::redial(&end, true, true, true), Redial::Revoked);
+    end.reason = "expired".into();
+    assert_eq!(driver::redial(&end, true, true, true), Redial::Backoff);
+}
+
+#[tokio::test]
+async fn replay_fifo_is_bounded_and_independent_of_media_and_prompt_answers() {
+    let home = tempfile::tempdir().unwrap();
+    let gateway = recorder();
+    let context = Context::new(
+        settings(home.path(), &Value::Null, &Value::Null),
+        gateway.clone(),
+    );
+    let incoming = |id: &str, platform: &str| {
+        Incoming::decode(&json!({
+            "source":{"chat_id":"c","platform":platform},"message_id":id,"text":"hello"
+        }))
+    };
+    for n in 0..512 {
+        assert!(context.inbound(incoming(&n.to_string(), "slack")).await);
+    }
+    assert!(context.inbound(incoming("0", "slack")).await);
+    assert_eq!(gateway.events.lock().unwrap().len(), 512);
+    assert!(context.inbound(incoming("0", "telegram")).await);
+    assert!(context.inbound(incoming("0", "slack")).await);
+    for _ in 0..2 {
+        assert!(context.inbound(incoming("", "slack")).await);
+    }
+    let mut prompt = incoming("answer", "slack");
+    prompt.prompt = true;
+    assert!(context.inbound(prompt).await);
+    assert_eq!(gateway.events.lock().unwrap().len(), 516);
+}
+
+#[tokio::test]
+async fn session_authority_receives_repeated_messages_but_not_repeated_commands() {
+    let home = tempfile::tempdir().unwrap();
+    let gateway = recorder();
+    let context = Context::new(
+        settings(home.path(), &Value::Null, &Value::Null).with_session_authority(true),
+        gateway.clone(),
+    );
+    for _ in 0..2 {
+        for text in ["ordinary", "/help"] {
+            let event = json!({"source":{"chat_id":"c"},"message_id":"1","text":text});
+            assert!(context.inbound(Incoming::decode(&event)).await);
+        }
+    }
+    assert_eq!(gateway.events.lock().unwrap().len(), 3);
+}
+
+#[test]
+#[ignore = "requires the test-kit Python and Hermes pin"]
+fn generated_relay_decisions_match_hermes() {
+    use crate::testing::{Oracle, compare_generated};
+    use proptest::prelude::*;
+    let commands = (
+        prop::sample::select(vec![
+            "new", "unknown", "help", "compact", "topup", "model", "/plugin", "",
+        ]),
+        "[a-zA-Z0-9 _:/⚡\\t]{0,16}",
+        any::<bool>(),
+    )
+        .prop_map(|(word, tail, reply)| {
+            json!({"kind": "event", "value": {
+                "source": {
+                    "platform": "slack", "chat_id": "C",
+                    "user_display_name": tail, "user_handle": "handle"
+                },
+                "text": format!(" /hermes {word} {tail}"),
+                "reply_to": {"is_own": reply}
+            }})
+        });
+    let files = "[a-zA-Z0-9_. /\\\\\\r\\n\\u{202e}⚡]{0,300}"
+        .prop_map(|value| json!({"kind":"filename","value":value}));
+    let auth = ("[a-zA-Z0-9_:⚡]{0,24}", "[a-zA-Z0-9:.]{1,50}", -1i64..400).prop_map(
+        |(payload, key, ttl)| {
+            json!({"kind": "auth", "value": {
+                "payload": payload, "secret": key, "now": 1_700_000_000, "ttl": ttl
+            }})
+        },
+    );
+    let oracle = Oracle::start("relay_oracle.py", &["--generated"]);
+    compare_generated(prop_oneof![commands, files, auth], oracle, |case| {
+        evaluate(case["kind"].as_str().unwrap(), &case["value"])
+    });
+}

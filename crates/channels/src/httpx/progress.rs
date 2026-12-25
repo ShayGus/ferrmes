@@ -1,0 +1,150 @@
+//! The write deadline applies while uploading, then the read deadline
+//! restarts on every successful socket read, including partial HTTP headers.
+
+use std::{
+    io,
+    pin::Pin,
+    sync::{Arc, Mutex, PoisonError},
+    task::{Context, Poll},
+};
+use tokio::{
+    io::{AsyncRead, AsyncWrite, ReadBuf},
+    sync::watch,
+    time::{Instant, sleep_until},
+};
+
+use super::{ErrorKind, HttpError, Timeouts};
+
+pub(super) trait Transport: AsyncRead + AsyncWrite + Unpin + Send {}
+impl<T: AsyncRead + AsyncWrite + Unpin + Send> Transport for T {}
+pub(super) type Stream = Box<dyn Transport>;
+
+pub(super) struct Metered {
+    io: Stream,
+    progress: Progress,
+}
+#[derive(Clone)]
+pub(super) struct Progress {
+    current: watch::Sender<(Stage, Instant)>,
+    first_line: Arc<Mutex<Vec<u8>>>,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    Writing,
+    Reading,
+}
+
+impl Progress {
+    pub(super) fn new(io: Stream) -> (Self, Metered) {
+        let progress = Self {
+            current: watch::Sender::new((Stage::Writing, Instant::now())),
+            first_line: Arc::default(),
+        };
+        let stream = Metered {
+            io,
+            progress: progress.clone(),
+        };
+        (progress, stream)
+    }
+    fn advance(&self, stage: Stage) {
+        self.current.send_replace((stage, Instant::now()));
+    }
+    pub(super) fn error(&self, error: &hyper::Error) -> HttpError {
+        let bytes = self
+            .first_line
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let line = bytes
+            .split(|ch| matches!(ch, b'\r' | b'\n'))
+            .next()
+            .unwrap_or_default();
+        HttpError::remote(error, line)
+    }
+    pub(super) async fn limit<T>(
+        &self,
+        limits: Timeouts,
+        work: impl Future<Output = Result<T, HttpError>>,
+    ) -> Result<T, HttpError> {
+        self.first_line
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
+        self.advance(Stage::Writing);
+        let mut changes = self.current.subscribe();
+        tokio::pin!(work);
+        loop {
+            let (stage, at) = *changes.borrow_and_update();
+            let (limit, kind) = match stage {
+                Stage::Writing => (limits.write, ErrorKind::WriteTimeout),
+                Stage::Reading => (limits.read, ErrorKind::ReadTimeout),
+            };
+            tokio::select! {
+                biased;
+                result=&mut work=>return result,
+                _=changes.changed()=>{},
+                ()=sleep_until(at+limit)=>return Err(HttpError::timeout(kind)),
+            }
+        }
+    }
+}
+
+impl AsyncRead for Metered {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        let start = buf.filled().len();
+        let result = Pin::new(&mut self.io).poll_read(cx, buf);
+        if matches!(result, Poll::Ready(Ok(()))) && buf.filled().len() > start {
+            let mut line = self
+                .progress
+                .first_line
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if !line.contains(&b'\n') {
+                let bytes = &buf.filled()[start..];
+                let length = bytes
+                    .iter()
+                    .position(|c| *c == b'\n')
+                    .map_or(bytes.len(), |n| n + 1);
+                let keep = length.min(8192usize.saturating_sub(line.len()));
+                line.extend_from_slice(&bytes[..keep]);
+            }
+            self.progress.advance(Stage::Reading);
+        }
+        result
+    }
+}
+
+impl AsyncWrite for Metered {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        let result = Pin::new(&mut self.io).poll_write(cx, buf);
+        if matches!(result,Poll::Ready(Ok(n)) if n>0) {
+            self.progress.advance(Stage::Writing);
+        }
+        result
+    }
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        let result = Pin::new(&mut self.io).poll_flush(cx);
+        if matches!(result, Poll::Ready(Ok(())))
+            && self.progress.current.borrow().0 == Stage::Writing
+        {
+            self.progress.advance(Stage::Reading);
+        }
+        result
+    }
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.io).poll_shutdown(cx)
+    }
+}
+
+impl Metered {
+    pub(super) fn unmetered(self) -> Stream {
+        self.io
+    }
+}

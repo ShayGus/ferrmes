@@ -10,6 +10,10 @@ pub struct Recipient {
     pub thread_id: Option<String>,
     /// The id of the message that this one answers.
     pub reply_to: Option<String>,
+    /// Whether this is a final response to notify the recipient about.
+    pub notify: Option<bool>,
+    /// Telegram-specific reply, direct-message and forum topic routing.
+    pub telegram: Option<crate::TelegramRoute>,
 }
 
 impl Recipient {
@@ -28,8 +32,26 @@ pub type SendResult = Result<Sent, SendError>;
 /// The chat app took the message.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Sent {
-    /// The id of the message in the chat app. For a message in more than one part, it is the id of the last part.
+    /// The main id returned by the platform. A split send can return more ids below.
     pub message_id: Option<String>,
+    /// Additional message ids in send order for a split payload.
+    pub continuation_message_ids: Vec<String>,
+    /// The recipient got a link in place of an upload.
+    pub link_fallback: bool,
+    /// Additional adapter-specific response data, when available.
+    pub raw_response: Option<Box<serde_json::Value>>,
+    /// A skipped draft may be tried again after this delay.
+    pub retry_after: Option<Duration>,
+}
+
+impl Sent {
+    #[must_use]
+    pub fn new(id: impl Into<String>) -> Self {
+        Self {
+            message_id: Some(id.into()),
+            ..Self::default()
+        }
+    }
 }
 
 /// The chat app did not take the message.
@@ -46,6 +68,19 @@ pub struct SendError {
     pub retry_after: Option<Duration>,
     /// The parts of a long message that arrived before the error. Nobody must send them again.
     pub delivered: Option<Delivered>,
+    /// IDs returned on a partially successful send or edit.
+    pub ids: Option<Box<DeliveryIds>>,
+    /// A media failure already displayed a link or notice to the recipient.
+    pub link_fallback: bool,
+    /// Additional adapter-specific response data, when available.
+    pub raw_response: Option<Box<serde_json::Value>>,
+}
+
+/// Message IDs returned together with a partial failure.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DeliveryIds {
+    pub message_id: Option<String>,
+    pub continuation_message_ids: Vec<String>,
 }
 
 /// How much of a long message arrived.

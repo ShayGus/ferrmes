@@ -1,0 +1,192 @@
+use serde_json::json;
+use std::fs;
+
+use super::*;
+use crate::{
+    Proxies,
+    testing::{Log, Recorder},
+    whatsapp::{
+        WhatsAppChannel,
+        tests::{answers, cases, home, read, socket},
+        transport::Stored,
+    },
+};
+
+#[tokio::test(start_paused = true)]
+async fn batches_by_sender_receipts_and_redacted_logs_match_hermes() {
+    let data = cases();
+    let expected = answers();
+    for (index, case) in data["batch"].as_array().unwrap().iter().enumerate() {
+        let home = home();
+        let gateway = Arc::new(Recorder::new(&Value::Null, Proxies::default()));
+        let profile = WhatsAppChannel::new(read(home.path(), case), gateway.clone());
+        let socket = Arc::new(socket::Fake::default());
+        let bridge = socket::bridge(&profile, socket.clone());
+        let mut dispatcher = Dispatcher::new(profile.adapter.clone(), bridge);
+        let messages = case["messages"].as_array().unwrap();
+        for raw in messages {
+            let event = profile.adapter.receive(raw.clone()).await.unwrap();
+            dispatcher.ready(event).await;
+        }
+        while let Some(answer) = dispatcher.tasks.join_next().await {
+            let (chat, event) = answer.unwrap();
+            assert!(chat.is_none() && event.is_none());
+        }
+        if index == 0 {
+            assert_eq!(
+                *socket.calls.lock().unwrap(),
+                [json!({"read":[messages[0]["readReceiptKey"]]})]
+            );
+        } else {
+            assert!(socket.calls.lock().unwrap().is_empty());
+        }
+        let batches = expected["batch"][index].as_array().unwrap();
+        assert_eq!(dispatcher.pending.len(), batches.len());
+        let now = Instant::now();
+        for batch in batches {
+            let (deadline, event) = &dispatcher.pending[s(&batch["key"])];
+            assert_eq!(event.source.user_id.as_deref(), batch["sender"].as_str());
+            assert_eq!(event.text, batch["text"]);
+            assert_eq!(event.message_id, batch["messageId"]);
+            assert_eq!((*deadline - now).as_secs_f64(), batch["seconds"]);
+        }
+        Log::start();
+        dispatcher.flush(now).await;
+        assert!(gateway.events.lock().unwrap().is_empty());
+        dispatcher.flush(now + Duration::from_secs(5)).await;
+        assert_eq!(gateway.events.lock().unwrap().len(), batches.len());
+        let lines = Log::lines();
+        for batch in batches {
+            let digest = s(&batch["digest"]);
+            assert!(
+                lines
+                    .iter()
+                    .any(|line| line.contains(&format!("Flushing text batch {digest} ("))),
+                "{lines:?}"
+            );
+            assert!(!lines.iter().any(|line| line.contains(s(&batch["sender"]))));
+        }
+        assert!(dispatcher.pending.is_empty());
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn last_chunk_controls_deadline_and_rejected_input_gets_no_receipt() {
+    let home = home();
+    let cfg = json!({"extra":{"send_read_receipts":true}});
+    let gateway = Arc::new(Recorder::new(&Value::Null, Proxies::default()));
+    let profile = WhatsAppChannel::new(read(home.path(), &cfg), gateway.clone());
+    let socket = Arc::new(socket::Fake::default());
+    let bridge = socket::bridge(&profile, socket.clone());
+    let mut dispatcher = Dispatcher::new(profile.adapter.clone(), bridge);
+    let denied = json!({"isGroup":true,"chatId":"closed@g.us","senderId":"1@s.whatsapp.net",
+        "readReceiptKey":{"id":"X","remoteJid":"closed@g.us"},"body":"ignored"});
+    dispatcher.inbound(denied);
+    let (chat, event) = dispatcher.tasks.join_next().await.unwrap().unwrap();
+    assert!(event.is_none());
+    dispatcher.next_chat(&chat.unwrap());
+    assert!(socket.calls.lock().unwrap().is_empty());
+    let mut event=profile.adapter.receive(json!({"chatId":"1@s.whatsapp.net","senderId":"1@s.whatsapp.net","body":"🎶".repeat(6000)})).await.unwrap();
+    let now = Instant::now();
+    dispatcher.ready(event.clone()).await;
+    dispatcher.flush(now + Duration::from_millis(999)).await;
+    assert!(gateway.events.lock().unwrap().is_empty());
+    event.text = "last".into();
+    dispatcher.ready(event).await;
+    dispatcher.flush(now + Duration::from_millis(300)).await;
+    let events = gateway.events.lock().unwrap();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].text, format!("{}\nlast", "🎶".repeat(6000)));
+}
+
+#[tokio::test]
+async fn owned_receipts_and_poll_votes_remain_distinct_from_inbound_chats() {
+    let home = home();
+    let profile = crate::whatsapp::tests::channel(home.path(), &json!({}));
+    let bridge = socket::bridge(&profile, Arc::default());
+    let chat = "123@g.us";
+    let member = "123@s.whatsapp.net";
+    let vote = crate::whatsapp::transport::Vote {
+        selected: vec!["one".into(), "two".into()],
+        aggregation: vec![json!({"name":"one","voters":[member]})],
+    };
+    bridge.delivery("outside", chat, "read", 10, Some(member), None);
+    bridge.enqueue_vote("outside", chat, member, &vote, 10);
+    bridge.state().track(
+        Stored {
+            id: "first".into(),
+            original: None,
+        },
+        true,
+    );
+    bridge.delivery("first", chat, "read", 10, Some(member), None);
+    bridge.delivery("first", chat, "error", 11, None, Some("fixture error"));
+    bridge.enqueue_vote("first", chat, member, &vote, 12);
+    bridge.enqueue_vote("first", chat, member, &vote, 13);
+    assert_eq!(bridge.health()["queueLength"], 1);
+    let records = bridge.state().drain();
+    assert_eq!(records.len(), 4);
+    assert_eq!(records[0]["body"], "one, two");
+    assert_eq!(records[0]["quotedMessageId"], "first");
+    assert_eq!(
+        records[0]["nativeMetadata"]["pollUpdate"]["selectedOptions"],
+        json!(["one", "two"])
+    );
+    Log::start();
+    Bridge::log_delivery(&records[1]);
+    Bridge::log_delivery(&records[2]);
+    let lines = Log::lines();
+    assert!(lines.iter().any(|line|line.ends_with("WhatsApp delivery status: message=first chat=123@g.us status=read recipient=123@s.whatsapp.net at=10")));
+    assert!(lines.iter().any(|line|line.ends_with("WhatsApp delivery status: message=first chat=123@g.us status=error at=11 error=fixture error")));
+    assert_eq!(records[3]["event"], "session_health");
+    assert_eq!(
+        fs::read_to_string(
+            profile
+                .adapter
+                .settings
+                .session
+                .with_file_name("bridge.log")
+        )
+        .unwrap(),
+        ""
+    );
+}
+
+#[tokio::test]
+async fn terminal_failures_and_stopped_sends_are_reported() {
+    use crate::{Channel as _, Recipient};
+    let home = home();
+    let profile = crate::whatsapp::tests::channel(home.path(), &json!({}));
+    let bridge = socket::bridge(&profile, Arc::default());
+    for (failure, wanted, retry) in [
+        (native::exited(), "whatsapp_bridge_exited", true),
+        (
+            native::passkey_required(),
+            "whatsapp_passkey_required",
+            false,
+        ),
+    ] {
+        let mut active = Running::fixture(&bridge);
+        active.stop = CancellationToken::new();
+        assert!(
+            matches!(&failure,ConnectError::Fatal{code,is_retryable,..} if *code==wanted && *is_retryable==retry)
+        );
+        active.failure.set(failure.to_string()).unwrap();
+        active.stop.cancel();
+        *profile.running.lock().await = Some(active);
+        let error = profile
+            .send(&Recipient::chat("123"), "stopped")
+            .await
+            .unwrap_err();
+        assert_eq!(error.text, failure.to_string());
+        profile.disconnect().await;
+        assert_eq!(
+            profile
+                .send(&Recipient::chat("123"), "after")
+                .await
+                .unwrap_err()
+                .text,
+            "Not connected"
+        );
+    }
+}

@@ -1,5 +1,9 @@
 //! What the tests of this package share.
 
+pub(crate) mod chain;
+mod oracle;
+pub(crate) mod tls;
+pub(crate) use oracle::{Oracle, compare_generated};
 use std::{
     cell::RefCell,
     collections::VecDeque,
@@ -64,7 +68,13 @@ impl Log {
 
     /// The lines of this package so far, in the form of Hermes: `WARNING gateway.platforms.base: text`.
     pub(crate) fn lines() -> Vec<String> {
-        const OWN: [&str; 3] = ["hermes_plugins", "gateway", "aiohttp"];
+        const OWN: [&str; 5] = [
+            "hermes_plugins",
+            "plugins.platforms.telegram.adapter",
+            "gateway",
+            "aiohttp",
+            "utils.url_safety",
+        ];
         let text = LINES.with_borrow(|lines| String::from_utf8(lines.clone()).unwrap());
         let mut lines = Vec::<String>::new();
         for line in text.lines() {

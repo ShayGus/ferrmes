@@ -71,7 +71,7 @@ fn table(kind: FileKind) -> &'static [(&'static str, &'static str)] {
 }
 
 /// The media type of an extension, if a file of this kind can have it.
-pub(super) fn media_type(kind: FileKind, extension: &str) -> Option<&'static str> {
+pub(crate) fn media_type(kind: FileKind, extension: &str) -> Option<&'static str> {
     let mut types = table(kind).iter();
     types
         .find(|(name, _)| *name == extension)

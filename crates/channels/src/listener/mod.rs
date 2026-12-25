@@ -70,21 +70,72 @@ pub enum ListenError {
     Io(#[from] io::Error),
 }
 
+impl ListenError {
+    pub(crate) fn in_use(&self) -> bool {
+        match self {
+            Self::Address { number, .. } => {
+                io::Error::from_raw_os_error(*number).kind() == io::ErrorKind::AddrInUse
+            }
+            Self::Io(error) => error.kind() == io::ErrorKind::AddrInUse,
+            _ => false,
+        }
+    }
+}
+
+async fn refused(addrs: &[SocketAddr]) -> bool {
+    matches!(timeout(Duration::from_secs(1),TcpStream::connect(addrs)).await,
+        Ok(Err(error)) if error.kind()==io::ErrorKind::ConnectionRefused)
+}
+
 impl Listener {
     /// Opens the port on each address of the host. An empty host is each address of the computer.
     pub(crate) async fn open(app: Router, host: &str, port: &str) -> Result<Self, ListenError> {
-        let port = port.parse().map_err(|_| ListenError::Port)?;
-        let sockets = bind(&addresses(host, port).await?)?;
-        let bound = match sockets.first() {
-            Some(socket) => socket.local_addr()?.port(),
-            None => port,
-        };
         let app = app
             .fallback(async || (StatusCode::NOT_FOUND, "404: Not Found"))
             .method_not_allowed_fallback(async || {
                 (StatusCode::METHOD_NOT_ALLOWED, "405: Method Not Allowed")
-            })
-            .into_service::<Body>();
+            });
+        Self::start(app, host, port, None).await
+    }
+
+    /// As in `gateway/platforms/tcp_site.py`, webhooks and the API server
+    /// keep their own router, including its treatment of unknown methods.
+    pub(crate) async fn site(
+        app: Router,
+        host: &str,
+        port: &str,
+        tag: &str,
+    ) -> Result<Self, ListenError> {
+        Self::start(app, host, port, Some(tag)).await
+    }
+
+    async fn start(
+        app: Router,
+        host: &str,
+        port: &str,
+        site: Option<&str>,
+    ) -> Result<Self, ListenError> {
+        let port = port.parse().map_err(|_| ListenError::Port)?;
+        let addrs = addresses(host, port).await?;
+        let exclusive = site.is_some() && cfg!(target_os = "macos");
+        let sockets = match bind(&addrs, !exclusive) {
+            Err(error)
+                if exclusive
+                    && error.in_use()
+                    && !matches!(python::strip(host), "" | "0.0.0.0" | "::" | "*")
+                    && refused(&addrs).await =>
+            {
+                let tag = site.unwrap_or_default();
+                info!(target:"gateway.platforms.tcp_site","[{tag}] {host}:{port} busy without a live listener (TIME_WAIT from the previous gateway); rebinding with SO_REUSEADDR");
+                bind(&addrs, true)?
+            }
+            result => result?,
+        };
+        let bound = match sockets.first() {
+            Some(socket) => socket.local_addr()?.port(),
+            None => port,
+        };
+        let app = app.into_service::<Body>();
         // Around the whole router, so that the log sees each header of the answer.
         let app = Router::new()
             .fallback_service(app)
@@ -188,7 +239,7 @@ fn lookup_error(error: &io::Error) -> ListenError {
 }
 
 /// Opens a socket for each address. An address that this computer does not have is left out.
-fn bind(addresses: &[SocketAddr]) -> Result<Vec<TcpListener>, ListenError> {
+fn bind(addresses: &[SocketAddr], reuse: bool) -> Result<Vec<TcpListener>, ListenError> {
     let mut listeners = Vec::new();
     for address in addresses {
         // The computer can be without IPv6.
@@ -199,7 +250,7 @@ fn bind(addresses: &[SocketAddr]) -> Result<Vec<TcpListener>, ListenError> {
         ) else {
             continue;
         };
-        socket.set_reuse_address(true)?;
+        socket.set_reuse_address(reuse)?;
         if address.is_ipv6() {
             // IPv4 has a socket of its own.
             socket.set_only_v6(true)?;

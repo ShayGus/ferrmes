@@ -3,6 +3,11 @@ members = ["crates/*"]
 # A test server with its own lock file and Rust version.
 exclude = ["test-kit/gateways/rust-test-server"]
 
+# The WhatsApp store and rusqlite must link the same libsqlite3-sys. Diesel 2.4.1
+# excludes 0.41. Pin the upstream change until a compatible release is available.
+[patch.crates-io]
+diesel = { git = "https://github.com/diesel-rs/diesel", rev = "de6540f31d1228240dfc5d805c6182e0444d6a49" }
+
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
@@ -12,9 +17,18 @@ publish = false
 [workspace.dependencies]
 ferrmes-types = { path = "crates/types" }
 # The versions of the libraries that more than one package uses.
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 base16ct = { version = "1.0.0", features = ["alloc"] }
 chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
+dotenvy = "0.15.7"
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+hmac = "0.13.0"
+hyper-util = { version = "0.1.22", default-features = false }
+indexmap = "2.15.0"
+openssl = "0.10.83"
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 regex = "1.13.2"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
 rustix = "1.1.7"
 rustpython-wtf8 = "0.6.0"
 serde = { version = "1.0.230", features = ["derive"] }
@@ -23,8 +37,13 @@ serde_json = "1.0.157"
 sha2 = "0.11.3"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
+tokio = "1.55.0"
+tokio-native-tls = "0.3.1"
+tokio-tungstenite = { version = "0.29.0", default-features = false }
+tokio-util = { version = "0.7.20", features = ["rt"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std"] }
+unicode-general-category = "1.1.0"
 uuid = { version = "1.29.3", features = ["v4"] }
 
 [package]
@@ -68,17 +87,18 @@ let_underscore_must_use = "deny"
 workspace = true
 
 [dependencies]
-axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "ws"] }
+axum = { workspace = true, features = ["ws"] }
 base16ct.workspace = true
 chrono = { workspace = true, features = ["serde"] }
 clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
-dotenvy = "0.15.7"
+dotenvy.workspace = true
 fastrand = "2.5.0"
-futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
-hyper-util = { version = "0.1.22", default-features = false, features = ["client-proxy"] }
-indexmap = { version = "2.15.0", features = ["serde"] }
+ferrmes-channels = { path = "crates/channels" }
+futures-util.workspace = true
+hyper-util = { workspace = true, features = ["client-proxy"] }
+indexmap = { workspace = true, features = ["serde"] }
 regex.workspace = true
-reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "stream"] }
+reqwest = { workspace = true, features = ["json", "stream"] }
 rustix = { workspace = true, features = ["fs", "param", "process"] }
 serde = { workspace = true, features = ["rc"] }
 serde-aux = { version = "4.7.0", default-features = false }
@@ -88,14 +108,18 @@ sha2.workspace = true
 sse-stream = "0.3.0"
 tempfile.workspace = true
 thiserror.workspace = true
-tokio = { version = "1.55.0", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
-tokio-util = { version = "0.7.20", features = ["rt"] }
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-util.workspace = true
 tracing.workspace = true
 tracing-appender = "0.2.6"
 tracing-subscriber.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+ferrmes-channels = { path = "crates/channels", features = ["test-kit"] }
+hmac.workspace = true
+openssl.workspace = true
 rustix = { workspace = true, features = ["pty"] }
-tokio = { version = "1.55.0", features = ["test-util"] }
-tokio-tungstenite = { version = "0.29.0", default-features = false, features = ["handshake"] }
+tokio = { workspace = true, features = ["test-util"] }
+tokio-native-tls.workspace = true
+tokio-tungstenite = { workspace = true, features = ["handshake"] }

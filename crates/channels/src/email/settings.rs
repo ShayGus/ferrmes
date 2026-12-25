@@ -1,0 +1,262 @@
+//! The password and ports come only from the profile. A few settings in
+//! config.yaml deliberately take precedence over its environment variables.
+
+use std::{collections::HashSet, sync::Arc, time::Duration};
+
+use serde::Deserialize;
+use tracing::warn;
+
+use super::LOG;
+use crate::{
+    ConnectError,
+    python::{parse_int, str_repr, strip},
+};
+
+const REQUIRED: [&str; 4] = [
+    "EMAIL_ADDRESS",
+    "EMAIL_PASSWORD",
+    "EMAIL_IMAP_HOST",
+    "EMAIL_SMTP_HOST",
+];
+
+/// Values under `platforms.email` in the gateway configuration.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub struct EmailConfig {
+    pub address: String,
+    pub imap_host: String,
+    pub smtp_host: String,
+    pub imap_security: String,
+    pub smtp_security: String,
+    pub imap_tls_verify: Option<bool>,
+    pub smtp_tls_verify: Option<bool>,
+    pub authserv_id: String,
+    pub require_authenticated_sender: Option<bool>,
+    pub unauthorized_dm_behavior: String,
+    pub skip_attachments: bool,
+    pub bot_users: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Security {
+    Tls,
+    StartTls,
+    Plain,
+}
+
+impl Security {
+    fn read(value: &str, default: Self) -> Self {
+        match strip(value).to_lowercase().replace(['-', '_'], "").as_str() {
+            "ssl" | "tls" | "implicit" => Self::Tls,
+            "starttls" => Self::StartTls,
+            "plain" | "none" => Self::Plain,
+            "" => default,
+            _ => {
+                warn!(target: LOG, "Unknown email security mode {}; using '{}'", str_repr(value), default.as_str());
+                default
+            }
+        }
+    }
+
+    pub(super) fn as_str(self) -> &'static str {
+        match self {
+            Self::Tls => "tls",
+            Self::StartTls => "starttls",
+            Self::Plain => "plain",
+        }
+    }
+}
+
+pub(super) struct Server {
+    pub host: String,
+    // Keep the full number for the connection error, like the common listener.
+    pub port: String,
+    pub security: Security,
+    pub verify: bool,
+}
+
+type Variables = dyn Fn(&str) -> Option<String> + Send + Sync;
+
+/// Settings and the secret scope of one email account. No lookup falls
+/// through to the process environment when a profile omits a setting.
+pub struct EmailSettings {
+    pub(super) address: String,
+    pub(super) password: String,
+    pub(super) imap: Server,
+    pub(super) smtp: Server,
+    pub(super) interval: Duration,
+    pub(super) pin: String,
+    pub(super) require_auth: bool,
+    pub(super) answer_unknown: bool,
+    pub(super) skip_attachments: bool,
+    pub(super) bots: Vec<String>,
+    variables: Arc<Variables>,
+}
+
+pub(super) struct Allowed {
+    pub addresses: HashSet<String>,
+    pub open: bool,
+}
+
+impl EmailSettings {
+    /// True when all four required credentials are present in this profile.
+    /// The gateway checks this before considering config-only accounts.
+    pub fn requirements_met(variable: impl Fn(&str) -> Option<String>) -> bool {
+        REQUIRED
+            .iter()
+            .all(|name| variable(name).is_some_and(|s| !strip(&s).is_empty()))
+    }
+
+    /// Read the connection settings once. The sender lists are looked up
+    /// again before fetching and before dispatch, as in the Python adapter.
+    #[must_use]
+    pub fn read(
+        variable: impl Fn(&str) -> Option<String> + Send + Sync + 'static,
+        config: EmailConfig,
+    ) -> Self {
+        let read = |name: &str| variable(name).unwrap_or_default();
+        let setting = |name: &str, fallback: String| {
+            variable(name).filter(|v| !v.is_empty()).unwrap_or(fallback)
+        };
+        let integer = |name: &str, fallback: u16| {
+            parse_int(&read(name)).unwrap_or_else(|_| fallback.to_string())
+        };
+        let boolean = |name: &str, fallback: bool| match strip(&read(name)).to_lowercase().as_str()
+        {
+            "" => fallback,
+            "1" | "true" | "yes" | "on" => true,
+            _ => false,
+        };
+        let smtp_port = integer("EMAIL_SMTP_PORT", 587);
+        let smtp_mode = if smtp_port == "465" {
+            Security::Tls
+        } else {
+            Security::StartTls
+        };
+        let pin = if config.authserv_id.is_empty() {
+            read("EMAIL_AUTHSERV_ID")
+        } else {
+            config.authserv_id
+        };
+        let interval = integer("EMAIL_POLL_INTERVAL", 15);
+        let seconds = if interval.starts_with('-') {
+            0
+        } else {
+            interval.parse().unwrap_or(u64::MAX)
+        };
+        Self {
+            address: strip(&setting("EMAIL_ADDRESS", config.address)).to_owned(),
+            password: read("EMAIL_PASSWORD"),
+            imap: Server {
+                host: strip(&setting("EMAIL_IMAP_HOST", config.imap_host)).to_owned(),
+                port: integer("EMAIL_IMAP_PORT", 993),
+                security: Security::read(
+                    &setting("EMAIL_IMAP_SECURITY", config.imap_security),
+                    Security::Tls,
+                ),
+                verify: boolean(
+                    "EMAIL_IMAP_TLS_VERIFY",
+                    config.imap_tls_verify.unwrap_or(true),
+                ),
+            },
+            smtp: Server {
+                host: strip(&setting("EMAIL_SMTP_HOST", config.smtp_host)).to_owned(),
+                port: smtp_port,
+                security: Security::read(
+                    &setting("EMAIL_SMTP_SECURITY", config.smtp_security),
+                    smtp_mode,
+                ),
+                verify: boolean(
+                    "EMAIL_SMTP_TLS_VERIFY",
+                    config.smtp_tls_verify.unwrap_or(true),
+                ),
+            },
+            interval: Duration::from_secs(seconds),
+            pin: strip(&pin).to_lowercase(),
+            require_auth: config
+                .require_authenticated_sender
+                .unwrap_or_else(|| !boolean("EMAIL_TRUST_FROM_HEADER", false)),
+            answer_unknown: matches!(
+                strip(&config.unauthorized_dm_behavior)
+                    .to_lowercase()
+                    .as_str(),
+                "pair" | "decline"
+            ),
+            skip_attachments: config.skip_attachments,
+            bots: config
+                .bot_users
+                .into_iter()
+                .map(|id| strip(&id).to_owned())
+                .collect(),
+            variables: Arc::new(variable),
+        }
+    }
+
+    /// The home chat, when configured by this account's environment.
+    #[must_use]
+    pub fn home_address(&self) -> Option<String> {
+        (self.variables)("EMAIL_HOME_ADDRESS").filter(|address| !address.is_empty())
+    }
+
+    pub(super) fn check(&self) -> Result<(), ConnectError> {
+        let values = [
+            &self.address,
+            &self.password,
+            &self.imap.host,
+            &self.smtp.host,
+        ];
+        let missing: Vec<_> = REQUIRED
+            .into_iter()
+            .zip(values)
+            .filter_map(|(name, value)| value.is_empty().then_some(name))
+            .collect();
+        if missing.is_empty() {
+            return Ok(());
+        }
+        let missing = missing.join(", ");
+        Err(ConnectError::Fatal {
+            code: "email_missing_configuration",
+            text: format!(
+                "Not configured — missing {missing}. Set it via `hermes gateway setup` (env) or platforms.email in config.yaml."
+            ),
+            is_retryable: false,
+        })
+    }
+
+    pub(super) fn allow_all(&self) -> bool {
+        ["EMAIL_ALLOW_ALL_USERS", "GATEWAY_ALLOW_ALL_USERS"]
+            .iter()
+            .any(|name| {
+                (self.variables)(name).is_some_and(|v| {
+                    matches!(strip(&v).to_lowercase().as_str(), "1" | "true" | "yes")
+                })
+            })
+    }
+
+    pub(super) fn allowed(&self) -> Allowed {
+        let raw = (self.variables)("EMAIL_ALLOWED_USERS").unwrap_or_default();
+        let global = (self.variables)("GATEWAY_ALLOWED_USERS").unwrap_or_default();
+        let mut addresses = HashSet::new();
+        let mut add = |value: &str| {
+            let value = strip(value);
+            if !value.is_empty() {
+                addresses.insert(value.to_ascii_lowercase());
+            }
+        };
+        for list in [strip(&raw), &global] {
+            if let Ok(items) = serde_json::from_str::<Vec<serde_json::Value>>(list) {
+                for item in items {
+                    add(&crate::python::json_str(&item));
+                }
+            } else {
+                for address in list.split(',') {
+                    add(address);
+                }
+            }
+        }
+        Allowed {
+            addresses,
+            open: strip(&raw).is_empty() && self.allow_all(),
+        }
+    }
+}

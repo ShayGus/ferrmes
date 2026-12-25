@@ -267,6 +267,28 @@ class SourceIdentity(unittest.TestCase):
             finally:
                 self.layer.remove()
 
+    def test_classmethod_keeps_the_bound_class_and_recovers_its_original_body(self):
+        source = self.root / "gateway/sample.py"
+        source.write_text(
+            "class Card:\n"
+            "    @classmethod\n"
+            "    def parse(cls, raw):\n"
+            "        return cls.__name__, raw\n"
+            "class Child(Card):\n"
+            "    pass\n")
+        name = "gateway.sample:Card.parse"
+        self.bridge.ported = lambda: [name]
+        with patch.object(self.layer, "call_rust", return_value="rust answer") as call:
+            self.layer.install()
+            try:
+                module = load("class_ported", source)
+                self.assertEqual(module.Child.parse("data"), "rust answer")
+                call.assert_called_once_with(name, {"cls": module.Child, "raw": "data"})
+                self.layer.turn_off()
+                self.assertEqual(module.Child.parse("data"), ("Child", "data"))
+            finally:
+                self.layer.remove()
+
     def test_definition_discovery_follows_symlinked_tests_and_modules(self):
         (self.root / "gateway/sample.py").write_text("VALUE = 42\nclass Record:\n    pass\n")
         (self.root / "tests/test_sample.py").write_text(

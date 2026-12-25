@@ -1,5 +1,8 @@
 //! What Python does in another way than Rust. The rest of the package does not know these rules.
 
+pub(crate) mod mime;
+pub(crate) mod pattern;
+
 use std::{fmt::Write as _, io, net::SocketAddr, str::Utf8Error};
 
 use serde_json::Value;
@@ -181,6 +184,33 @@ pub(crate) fn utf8_error(bytes: &[u8], error: Utf8Error) -> String {
         (Some(_), _) => "invalid continuation byte",
     };
     format!("'utf-8' codec can't decode {place}: {reason}")
+}
+
+pub(crate) fn integer(text: &str) -> Option<i64> {
+    parse_int(text).ok()?.parse().ok()
+}
+
+pub(crate) fn as_integer(value: &Value) -> Option<i64> {
+    match value {
+        Value::Bool(v) => Some(i64::from(*v)),
+        Value::String(v) => integer(v),
+        Value::Number(v) => v
+            .as_i64()
+            .or_else(|| format!("{:.0}", v.as_f64()?.trunc()).parse().ok()),
+        _ => None,
+    }
+}
+
+/// Python truth testing of a JSON value.
+pub(crate) fn truth(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(v) => *v,
+        Value::Number(n) => n.as_f64() != Some(0.0),
+        Value::String(s) => !s.is_empty(),
+        Value::Array(a) => !a.is_empty(),
+        Value::Object(o) => !o.is_empty(),
+    }
 }
 
 /// `str(value)`.

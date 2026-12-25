@@ -1,0 +1,559 @@
+//! Cross-profile reservations in `gateway/status.py` and `status_scoped_locks.py`.
+//! Text from Hermes Agent v1.0.8, copyright 2025 Nous Research, MIT
+//! (test-kit/HERMES-LICENSE). The gateway, not an adapter, owns replacement.
+
+use std::env;
+use std::fs::{self, File};
+use std::io;
+use std::os::unix::fs::DirBuilderExt as _;
+use std::path::{Path, PathBuf};
+use std::process;
+use std::sync::{
+    Arc, OnceLock,
+    atomic::{AtomicBool, Ordering},
+};
+
+use chrono::{SecondsFormat, Utc};
+use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
+use tempfile::NamedTempFile;
+use tokio::task::spawn_blocking;
+use tracing::warn;
+
+use crate::{ConnectError, Platform, python::strip};
+
+/// A live local process named by a cross-profile lock. The gateway must
+/// establish that its PID file, process start time, command and home all
+/// agree before replacing it. A lock file alone is insufficient authority.
+#[derive(Debug)]
+pub struct ScopedLockOwner {
+    pub pid: u32,
+    pub start_time: u64,
+    pub home: PathBuf,
+}
+
+type Replace = Box<dyn Fn(&ScopedLockOwner) -> bool + Send + Sync>;
+
+#[derive(Default)]
+struct Permission {
+    replace: OnceLock<Replace>,
+    used: AtomicBool,
+}
+
+/// One per adapter. Copies share the one-shot `--replace` permission.
+#[derive(Clone)]
+pub(crate) struct PlatformLock {
+    directory: Option<PathBuf>,
+    user_home: Option<PathBuf>,
+    suffix: String,
+    permission: Arc<Permission>,
+}
+
+struct Resource {
+    name: &'static str,
+    description: &'static str,
+    code: &'static str,
+    platform: Platform,
+    hash: String,
+}
+
+pub(crate) struct Lease(Option<PathBuf>);
+
+fn fatal(code: &'static str, text: impl Into<String>) -> ConnectError {
+    ConnectError::Fatal {
+        code,
+        text: text.into(),
+        is_retryable: true,
+    }
+}
+
+impl PlatformLock {
+    pub(crate) fn read(variable: &dyn Fn(&str) -> Option<String>) -> Self {
+        let path = |name| variable(name).filter(|s| !s.is_empty()).map(PathBuf::from);
+        let user_home = path("HOME");
+        let state = path("XDG_STATE_HOME")
+            .filter(|p| p.is_absolute())
+            .or_else(|| user_home.as_ref().map(|p| p.join(".local/state")));
+        let directory = path("HERMES_GATEWAY_LOCK_DIR")
+            .or_else(|| state.map(|p| p.join("hermes/gateway-locks")));
+        let suffix = variable("HERMES_DATA_DIR_SUFFIX").unwrap_or_default();
+        Self {
+            directory,
+            user_home,
+            suffix,
+            permission: Arc::default(),
+        }
+    }
+
+    pub(crate) fn allow_takeover(
+        &self,
+        replace: impl Fn(&ScopedLockOwner) -> bool + Send + Sync + 'static,
+    ) {
+        self.permission.replace.get_or_init(|| Box::new(replace));
+    }
+
+    pub(crate) async fn acquire(
+        &self,
+        platform: Platform,
+        home: &Path,
+        identity: &str,
+    ) -> Result<Lease, ConnectError> {
+        let (name, description, code) = match platform {
+            Platform::Telegram => (
+                "telegram-bot-token",
+                "Telegram bot token",
+                "telegram-bot-token_lock",
+            ),
+            Platform::WhatsApp => (
+                "whatsapp-session",
+                "WhatsApp session",
+                "whatsapp-session_lock",
+            ),
+            _ => return Err(fatal("platform_lock", "Unknown scoped lock")),
+        };
+        let hash = base16ct::lower::encode_string(&Sha256::digest(identity.as_bytes())[..8]);
+        let resource = Resource {
+            name,
+            description,
+            code,
+            platform,
+            hash,
+        };
+        let manager = self.clone();
+        let home = home.to_owned();
+        spawn_blocking(move || manager.reserve(&resource, &home))
+            .await
+            .map_err(|err| fatal(code, err.to_string()))?
+    }
+
+    fn reserve(&self, resource: &Resource, home: &Path) -> Result<Lease, ConnectError> {
+        let home = canonical(home);
+        let directory = self.directory.clone().unwrap_or_else(||
+            // A profile reader may omit HOME entirely, e.g. an embedded
+            // gateway with an isolated state root.
+            home.parent().unwrap_or(&home).join(".local/state/hermes/gateway-locks"));
+        let file = directory.join(format!("{}-{}.lock", resource.name, resource.hash));
+        let profiles = LockProfiles::new(Some(&home), self.user_home.as_deref(), &self.suffix);
+        let record = profiles.record(resource);
+        let reserve =
+            || try_acquire(&file, &record).map_err(|err| resource.error(&directory, &err));
+        let Some(mut holder) = reserve()? else {
+            return Ok(Lease(Some(file)));
+        };
+        if self.permission.replace_once(&holder) {
+            let Some(new_holder) = reserve()? else {
+                return Ok(Lease(Some(file)));
+            };
+            holder = new_holder;
+        }
+        let (message, _) = profiles.conflict(&holder, resource.description);
+        Err(fatal(resource.code, message))
+    }
+}
+
+/// Homes used to label the owner of a machine-wide channel lock.
+/// A lock can be older than the field that records its owner's profile.
+pub struct LockProfiles {
+    launch: Option<PathBuf>,
+    native: Option<PathBuf>,
+    root: Option<PathBuf>,
+    user: Option<PathBuf>,
+}
+
+impl LockProfiles {
+    /// Resolve the process home independently from a named profile being served.
+    #[must_use]
+    pub fn new(launch: Option<&Path>, user: Option<&Path>, suffix: &str) -> Self {
+        let native = user.map(|path| canonical(&path.join(format!(".hermes{suffix}"))));
+        let launch = launch.map(canonical).or_else(|| native.clone());
+        let root = launch.as_deref().map(|home| {
+            if let Some(base) = &native
+                && home.starts_with(base)
+            {
+                return base.clone();
+            }
+            home.parent()
+                .filter(|path| path.ends_with("profiles"))
+                .and_then(Path::parent)
+                .unwrap_or(home)
+                .to_owned()
+        });
+        Self {
+            launch,
+            native,
+            root,
+            user: user.map(Path::to_owned),
+        }
+    }
+
+    fn resolve(&self, path: &Path) -> PathBuf {
+        if let Some(user) = &self.user
+            && let Ok(rest) = path.strip_prefix("~")
+        {
+            return canonical(&user.join(rest));
+        }
+        canonical(path)
+    }
+
+    fn label<'a>(&self, owner: &'a Path) -> Option<&'a str> {
+        profile_label(owner).or_else(|| {
+            (self.native.as_deref() == Some(owner) || self.root.as_deref() == Some(owner))
+                .then_some("default")
+        })
+    }
+
+    /// The label used for an older lock with a home and no profile field.
+    #[cfg(feature = "test-kit")]
+    #[must_use]
+    pub fn for_home(&self, owner: &Path) -> Option<String> {
+        self.label(&self.resolve(owner)).map(str::to_owned)
+    }
+
+    fn owner_home(&self, existing: &Value) -> Option<PathBuf> {
+        existing["hermes_home"]
+            .as_str()
+            .filter(|s| !strip(s).is_empty() && !s.contains('\0'))
+            .map(|s| self.resolve(Path::new(s)))
+    }
+
+    fn owner<'a>(&self, existing: &'a Value, path: Option<&'a Path>) -> Option<&'a str> {
+        existing["profile"]
+            .as_str()
+            .map(strip)
+            .filter(|s| valid_profile(s))
+            .or_else(|| path.and_then(|owner| self.label(owner)))
+    }
+
+    /// Prefer a valid stored profile, then infer it from the recorded home.
+    #[cfg(feature = "test-kit")]
+    #[must_use]
+    pub fn owner_label(&self, existing: &Value) -> Option<String> {
+        self.owner(existing, self.owner_home(existing).as_deref())
+            .map(str::to_owned)
+    }
+
+    fn record(&self, resource: &Resource) -> Value {
+        let home = self.launch.as_deref();
+        let pid = process::id();
+        let mut record = json!({
+            "pid":pid,"kind":"hermes-gateway",
+            "argv":env::args_os().map(|arg|arg.to_string_lossy().into_owned()).collect::<Vec<_>>(),
+            "start_time":process_stat(pid).ok().map(|(time,_)|time),
+            "hermes_home":home,"pidns":pid_namespace(),
+            "scope":resource.name,"identity_hash":resource.hash,
+            "metadata":{"platform":resource.platform.as_str()},
+            "updated_at":Utc::now().to_rfc3339_opts(SecondsFormat::Micros,false),
+        });
+        if let Some(profile) = home.and_then(|path| self.label(path)) {
+            record["profile"] = json!(profile);
+        }
+        record
+    }
+}
+
+impl Permission {
+    fn replace_once(&self, record: &Value) -> bool {
+        let Some(replace) = self.replace.get() else {
+            return false;
+        };
+        if !record.is_object() || self.used.swap(true, Ordering::AcqRel) {
+            return false;
+        }
+        let Some((pid, start_time, home)) = local_owner(record) else {
+            return false;
+        };
+        replace(&ScopedLockOwner {
+            pid,
+            start_time,
+            home,
+        })
+    }
+}
+
+fn local_owner(record: &Value) -> Option<(u32, u64, PathBuf)> {
+    if !local_namespace(record) {
+        return None;
+    }
+    let pid = owner_pid(record)?;
+    let start_time = record["start_time"].as_u64()?;
+    let home = Path::new(record["hermes_home"].as_str()?);
+    if pid == process::id() || !home.is_absolute() || process_stat(pid).ok()?.0 != start_time {
+        return None;
+    }
+    Some((pid, start_time, canonical(home)))
+}
+
+impl LockProfiles {
+    /// Give a stop command for a different profile only. A process from
+    /// the same home can still be releasing the channel during shutdown.
+    #[must_use]
+    pub fn conflict(&self, existing: &Value, desc: &str) -> (String, bool) {
+        let pid = owner_pid(existing).map_or_else(String::new, |p| format!(" (PID {p})"));
+        let owner_home = self.owner_home(existing);
+        if owner_home.is_some() && owner_home == self.launch {
+            return (
+                format!(
+                    "{desc} is still held by another process of this Hermes home{pid}, usually the previous gateway shutting down; retrying until it is released."
+                ),
+                true,
+            );
+        }
+        let profile = self.owner(existing, owner_home.as_deref());
+        let text = match profile {
+            Some(label) => format!(
+                "{desc} already in use by the '{label}' profile gateway{pid}. Stop that gateway first (hermes --profile {label} gateway stop)."
+            ),
+            None => format!("{desc} already in use{pid}. Stop the other gateway first."),
+        };
+        (text, false)
+    }
+}
+
+impl Resource {
+    fn error(&self, directory: &Path, error: &io::Error) -> ConnectError {
+        if error.kind() != io::ErrorKind::PermissionDenied {
+            return fatal(self.code, error.to_string());
+        }
+        let dir = directory.display();
+        fatal(
+            "lock_dir_unusable",
+            format!(
+                "{} lock cannot be taken: the gateway lock directory {dir} is not usable by this user (likely created by an elevated Hermes). To repair, run: sudo chown -R \"$(id -un)\" \"{dir}\"; the gateway retries on its own.",
+                self.description
+            ),
+        )
+    }
+}
+
+fn valid_profile(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name.bytes().enumerate().all(|(index, c)| {
+            c.is_ascii_lowercase() || c.is_ascii_digit() || index > 0 && matches!(c, b'-' | b'_')
+        })
+}
+
+fn profile_label(home: &Path) -> Option<&str> {
+    if home.parent()?.file_name()? != "profiles" {
+        return None;
+    }
+    home.file_name()?
+        .to_str()
+        .filter(|name| valid_profile(name))
+}
+
+fn canonical(path: &Path) -> PathBuf {
+    path.canonicalize()
+        .or_else(|_| std::path::absolute(path))
+        .unwrap_or_else(|_| path.to_owned())
+}
+
+fn pid_namespace() -> Option<String> {
+    let link = fs::read_link("/proc/self/ns/pid").ok()?;
+    Some(
+        link.to_str()?
+            .strip_prefix("pid:[")?
+            .strip_suffix(']')?
+            .to_owned(),
+    )
+}
+
+fn local_namespace(record: &Value) -> bool {
+    record["pidns"]
+        .as_str()
+        .is_none_or(|ns| pid_namespace().as_deref() == Some(ns))
+}
+
+fn owner_pid(record: &Value) -> Option<u32> {
+    record["pid"]
+        .as_u64()
+        .and_then(|n| u32::try_from(n).ok())
+        .filter(|pid| *pid > 0)
+}
+
+/// Linux `stat` fields 3 (state) and 22 (start ticks). The executable name
+/// inside the parentheses may itself contain whitespace and parentheses.
+fn process_stat(pid: u32) -> io::Result<(u64, bool)> {
+    let text = fs::read_to_string(format!("/proc/{pid}/stat"))?;
+    let malformed = || io::Error::from(io::ErrorKind::InvalidData);
+    let mut fields = text
+        .rsplit_once(')')
+        .ok_or_else(malformed)?
+        .1
+        .split_whitespace();
+    let stopped = matches!(fields.next(), Some("t" | "T"));
+    let time = fields
+        .nth(18)
+        .and_then(|s| s.parse().ok())
+        .ok_or_else(malformed)?;
+    Ok((time, stopped))
+}
+
+fn runtime_owner(record: &Value) -> bool {
+    let Some(home) = record["hermes_home"].as_str().filter(|h| !h.is_empty()) else {
+        return true;
+    };
+    if record["metadata"]["owner_kind"] == "process" {
+        return true;
+    }
+    let path = Path::new(home).join("gateway.lock");
+    let file = match File::open(&path) {
+        Ok(file) => file,
+        Err(err) => return err.kind() != io::ErrorKind::NotFound,
+    };
+    match file.try_lock() {
+        Ok(()) => return false,
+        Err(fs::TryLockError::WouldBlock) => (),
+        Err(fs::TryLockError::Error(_)) => return true,
+    }
+    let Ok(owner) = read_record(&path) else {
+        return true;
+    };
+    owner_pid(&owner).is_none()
+        || (owner_pid(&owner) == owner_pid(record)
+            && owner["pidns"] == record["pidns"]
+            && !start_conflict(record, owner["start_time"].as_u64()))
+}
+
+fn start_conflict(record: &Value, time: Option<u64>) -> bool {
+    record["start_time"]
+        .as_u64()
+        .zip(time)
+        .is_some_and(|(old, now)| old != now)
+}
+
+fn gateway_command(input: &[u8]) -> bool {
+    let args = String::from_utf8_lossy(input);
+    let words: Vec<_> = args.split('\0').filter(|s| !s.is_empty()).collect();
+    if words.iter().any(|word| {
+        matches!(
+            word.rsplit('/').next(),
+            Some("hermes-gateway" | "desktop-gateway.py")
+        ) || word.ends_with("gateway/run.py")
+    }) || words.windows(2).any(|parts| parts == ["-m", "gateway.run"])
+    {
+        return true;
+    }
+    let entry = words.iter().any(|word| {
+        matches!(
+            word.rsplit('/').next(),
+            Some("hermes" | "ferrmes" | "hermes_cli.main")
+        ) || word.ends_with("hermes_cli/main.py")
+    });
+    let Some(position) = words.iter().position(|&word| word == "gateway") else {
+        return false;
+    };
+    let after = &words[position + 1..];
+    entry
+        && !after.iter().any(|&s| matches!(s, "-h" | "--help"))
+        && after
+            .iter()
+            .find(|s| !s.starts_with('-'))
+            .is_none_or(|name| *name == "run")
+}
+
+fn live(record: &Value, pid: u32) -> bool {
+    if !local_namespace(record) {
+        return runtime_owner(record);
+    }
+    match process_stat(pid) {
+        Ok((time, stopped)) if stopped || start_conflict(record, Some(time)) => return false,
+        Err(err) if cfg!(target_os = "linux") && err.kind() == io::ErrorKind::NotFound => {
+            return false;
+        }
+        _ => (),
+    }
+    if record["metadata"]["owner_kind"] == "process" {
+        return true;
+    }
+    fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|args| gateway_command(&args))
+        || !Path::new(&format!("/proc/{pid}/cmdline")).is_file()
+}
+
+fn read_record(path: &Path) -> io::Result<Value> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or(Value::Null)),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(Value::Null),
+        Err(err) => Err(err),
+    }
+}
+
+/// Publish a complete JSON document with create-new semantics. A reconnect
+/// by this process refreshes its record even when the old timestamp is null.
+fn try_acquire(file: &Path, record: &Value) -> io::Result<Option<Value>> {
+    let dir = file.parent().unwrap_or(Path::new("."));
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .recursive(true)
+        .create(dir)?;
+    let existing = read_record(file)?;
+    let pid = owner_pid(&existing);
+    let owned = pid == Some(process::id()) && local_namespace(&existing);
+    if !owned && pid.is_some_and(|id| live(&existing, id)) {
+        return Ok(Some(existing));
+    }
+    if !owned && file.exists() {
+        if read_record(file)? != existing {
+            return Ok(Some(read_record(file)?));
+        }
+        if let Err(err) = fs::remove_file(file)
+            && err.kind() != io::ErrorKind::NotFound
+        {
+            return Err(err);
+        }
+    }
+    let mut temp = NamedTempFile::new_in(dir)?;
+    serde_json::to_writer(&mut temp, record)?;
+    let published = if owned {
+        temp.persist(file)
+    } else {
+        temp.persist_noclobber(file)
+    };
+    match published {
+        Ok(_) => Ok(None),
+        Err(err) if err.error.kind() == io::ErrorKind::AlreadyExists => {
+            Ok(Some(read_record(file)?))
+        }
+        Err(err) => Err(err.error),
+    }
+}
+
+fn release(file: &Path) {
+    let Ok(record) = read_record(file) else {
+        return;
+    };
+    if owner_pid(&record) == Some(process::id())
+        && local_namespace(&record)
+        && let Err(err) = fs::remove_file(file)
+        && err.kind() != io::ErrorKind::NotFound
+    {
+        warn!("Could not release scoped lock: {err}");
+    }
+}
+
+impl Lease {
+    pub(crate) async fn release(mut self) {
+        if let Some(path) = self.0.take()
+            && let Err(err) = spawn_blocking(move || release(&path)).await
+        {
+            warn!("Scoped-lock worker stopped: {err}");
+        }
+    }
+}
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        // A cancelled startup still has to let go. The normal disconnect
+        // path above waits for release before re-opening the channel.
+        if let Some(path) = self.0.take() {
+            if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+                runtime.spawn_blocking(move || release(&path));
+            } else {
+                release(&path);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

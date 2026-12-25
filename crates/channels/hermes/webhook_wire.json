@@ -1,0 +1,1426 @@
+{
+ "time": 1700000000.5,
+ "wire": {
+  "health": {
+   "extra": {
+    "routes": {
+     "r": {
+      "prompt": "{event_type} {name}"
+     }
+    }
+   },
+   "steps": [
+    {
+     "path": "/health",
+     "method": "GET"
+    },
+    {
+     "path": "/health"
+    },
+    {
+     "path": "/webhooks/r",
+     "method": "GET"
+    },
+    {
+     "path": "/other"
+    },
+    {
+     "path": "/webhooks/missing"
+    },
+    {
+     "path": "/webhooks/r/batch"
+    },
+    {
+     "path": "/p/unknown/webhooks/r"
+    },
+    {
+     "path": "/p/default/webhooks/r"
+    },
+    {
+     "path": "/p/default/other"
+    }
+   ]
+  },
+  "admission": {
+   "extra": {
+    "routes": {
+     "r": {
+      "deliver": "telegram",
+      "prompt": "/reset {name}",
+      "deliver_extra": {
+       "chat_id": "{name}",
+       "thread_id": "2",
+       "secret": "unused"
+      },
+      "mirror_to_session": true,
+      "toolsets": [
+       " python ",
+       "  ",
+       "web"
+      ]
+     }
+    }
+   },
+   "steps": [
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {}
+    },
+    {
+     "send": "[SILENT] no answer"
+    },
+    {
+     "send": "reply"
+    },
+    {
+     "send": "second"
+    },
+    {
+     "id": "2",
+     "admission": "retry",
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}"
+    },
+    {
+     "id": "2",
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}"
+    },
+    {
+     "id": "2",
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "admission": "duplicate"
+    },
+    {
+     "send": "x",
+     "chat": "missing"
+    }
+   ],
+   "connected": [
+    "telegram"
+   ]
+  },
+  "json_forms": {
+   "extra": {
+    "routes": {
+     "r": {
+      "events": [
+       "unknown",
+       "push"
+      ]
+     }
+    }
+   },
+   "steps": [
+    {
+     "body": "{\"name\":\"Émilie\",\"value\":1e26}"
+    },
+    {
+     "body": "a=b&name=Al+Jones&a=c&empty=&bare&n=%E2%80%A6"
+    },
+    {
+     "body": "not json"
+    },
+    {
+     "body": "[]"
+    },
+    {
+     "body": "[2]",
+     "headers": {
+      "X-GitHub-Event": "push"
+     }
+    },
+    {
+     "body": "true"
+    },
+    {
+     "body": "{\"type\":\"tag\"}"
+    },
+    {
+     "body": "{}",
+     "headers": {
+      "X-GitLab-Event": "merge"
+     }
+    },
+    {
+     "body": "{}",
+     "headers": {
+      "X-GitLab-Event": "merge",
+      "X-GitHub-Event": "push"
+     }
+    },
+    {
+     "hex": "ff"
+    }
+   ]
+  },
+  "maximum": {
+   "extra": {
+    "routes": {
+     "r": {
+      "prompt": "{event_type} {name}"
+     }
+    },
+    "max_body_bytes": 4
+   },
+   "steps": [
+    {
+     "body": "12345"
+    },
+    {
+     "body": "1234"
+    },
+    {
+     "body": "12345",
+     "chunked": true
+    },
+    {
+     "body": "{}",
+     "chunked": true
+    },
+    {
+     "path": "/webhooks/other",
+     "body": "oversize"
+    }
+   ]
+  },
+  "decompression": {
+   "extra": {
+    "routes": {
+     "r": {
+      "prompt": "{event_type} {name}"
+     }
+    },
+    "max_body_bytes": 128,
+    "secret": "fixture-secret"
+   },
+   "steps": [
+    {
+     "hex": "1f8b08000000000002ffab564a2d4bcd2b892fa92c4855b2522a282dce50d251ca4bcc05f1bc12733353956a0138a411e624000000",
+     "headers": {
+      "X-Hub-Signature-256": "sha256=e1975a2f8a25fe5e6e8bba22db9df151d61dbf35f2942b4fb12a32365a06c38a",
+      "X-GitHub-Delivery": "older",
+      "Content-Encoding": "gzip"
+     }
+    },
+    {
+     "hex": "1f8b08000000000002ffaba81805a360148c8251300a46c1480300cf34526f00080000",
+     "headers": {
+      "Content-Encoding": "gzip"
+     }
+    }
+   ]
+  },
+  "signatures": {
+   "extra": {
+    "routes": {
+     "r": {
+      "prompt": "{event_type} {name}"
+     }
+    },
+    "secret": "fixture-secret"
+   },
+   "steps": [
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {}
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "X-Hub-Signature-256": "sha256=e1975a2f8a25fe5e6e8bba22db9df151d61dbf35f2942b4fb12a32365a06c38a",
+      "X-GitHub-Delivery": "older"
+     }
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "Linear-Signature": "e1975a2f8a25fe5e6e8bba22db9df151d61dbf35f2942b4fb12a32365a06c38a"
+     }
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "X-Gitlab-Token": "fixture-secret",
+      "Webhook-Id": "legacy"
+     }
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "X-Webhook-Signature": "e1975a2f8a25fe5e6e8bba22db9df151d61dbf35f2942b4fb12a32365a06c38a"
+     }
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "X-Webhook-Signature": "e1975a2f8a25fe5e6e8bba22db9df151d61dbf35f2942b4fb12a32365a06c38a"
+     }
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "X-Webhook-Signature-V2": "526528ccb3fadbe952618e6f6a69cfe7a4a1c71388e44c5582fc6c5af6b4cb13",
+      "X-Webhook-Timestamp": "1700000000"
+     }
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "webhook-id": "web-42",
+      "webhook-timestamp": "1700000000",
+      "webhook-signature": "v1,trial v1,GYtQjbGpOmcEmHSI7MySDSCUYiMoXbDww+DfGyzB7Uw="
+     }
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "svix-id": "web-42",
+      "svix-timestamp": "1700000000",
+      "svix-signature": "v1,trial v1,GYtQjbGpOmcEmHSI7MySDSCUYiMoXbDww+DfGyzB7Uw="
+     }
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "X-Hub-Signature-256": "invalid",
+      "X-Gitlab-Token": "fixture-secret",
+      "Webhook-Id": "legacy"
+     }
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "webhook-id": "metadata",
+      "X-Hub-Signature-256": "sha256=e1975a2f8a25fe5e6e8bba22db9df151d61dbf35f2942b4fb12a32365a06c38a",
+      "X-GitHub-Delivery": "older"
+     }
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "svix-id": "member",
+      "X-Hub-Signature-256": "sha256=e1975a2f8a25fe5e6e8bba22db9df151d61dbf35f2942b4fb12a32365a06c38a",
+      "X-GitHub-Delivery": "older"
+     }
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "X-Webhook-Signature": "e1975a2f8a25fe5e6e8bba22db9df151d61dbf35f2942b4fb12a32365a06c38a",
+      "X-Webhook-Signature-V2": "x"
+     }
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "X-Gitlab-Token": "é"
+     }
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "X-Webhook-Signature-V2": "526528ccb3fadbe952618e6f6a69cfe7a4a1c71388e44c5582fc6c5af6b4cb13",
+      "X-Webhook-Timestamp": "word"
+     }
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "X-Webhook-Signature-V2": "526528ccb3fadbe952618e6f6a69cfe7a4a1c71388e44c5582fc6c5af6b4cb13",
+      "X-Webhook-Timestamp": "1699999699"
+     }
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "webhook-id": "web-42",
+      "webhook-timestamp": "1700000301",
+      "webhook-signature": "v1,trial v1,JPKx/9U/UFpV9Ruy+lHe1N2A7SCrFfo/7ozKH2h08aE="
+     }
+    }
+   ]
+  },
+  "pinned": {
+   "extra": {
+    "routes": {
+     "generic": {
+      "signature": "generic",
+      "prompt": "ok"
+     },
+     "linear": {
+      "signature": "linear",
+      "prompt": "ok"
+     },
+     "github": {
+      "signature": "github",
+      "prompt": "ok"
+     },
+     "gitlab": {
+      "signature": "gitlab",
+      "prompt": "ok"
+     }
+    },
+    "secret": "fixture-secret"
+   },
+   "steps": [
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "X-Hub-Signature-256": "sha256=e1975a2f8a25fe5e6e8bba22db9df151d61dbf35f2942b4fb12a32365a06c38a",
+      "X-GitHub-Delivery": "older"
+     },
+     "path": "/webhooks/generic"
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "Linear-Signature": "e1975a2f8a25fe5e6e8bba22db9df151d61dbf35f2942b4fb12a32365a06c38a"
+     },
+     "path": "/webhooks/generic"
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "X-Gitlab-Token": "fixture-secret",
+      "Webhook-Id": "legacy"
+     },
+     "path": "/webhooks/generic"
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "X-Webhook-Signature-V2": "526528ccb3fadbe952618e6f6a69cfe7a4a1c71388e44c5582fc6c5af6b4cb13",
+      "X-Webhook-Timestamp": "1700000000"
+     },
+     "path": "/webhooks/generic"
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "webhook-id": "web-42",
+      "webhook-timestamp": "1700000000",
+      "webhook-signature": "v1,trial v1,GYtQjbGpOmcEmHSI7MySDSCUYiMoXbDww+DfGyzB7Uw="
+     },
+     "path": "/webhooks/generic"
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "X-Hub-Signature-256": "sha256=e1975a2f8a25fe5e6e8bba22db9df151d61dbf35f2942b4fb12a32365a06c38a",
+      "X-GitHub-Delivery": "older"
+     },
+     "path": "/webhooks/linear"
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "Linear-Signature": "e1975a2f8a25fe5e6e8bba22db9df151d61dbf35f2942b4fb12a32365a06c38a"
+     },
+     "path": "/webhooks/linear"
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "X-Gitlab-Token": "fixture-secret",
+      "Webhook-Id": "legacy"
+     },
+     "path": "/webhooks/linear"
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "X-Webhook-Signature-V2": "526528ccb3fadbe952618e6f6a69cfe7a4a1c71388e44c5582fc6c5af6b4cb13",
+      "X-Webhook-Timestamp": "1700000000"
+     },
+     "path": "/webhooks/linear"
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "webhook-id": "web-42",
+      "webhook-timestamp": "1700000000",
+      "webhook-signature": "v1,trial v1,GYtQjbGpOmcEmHSI7MySDSCUYiMoXbDww+DfGyzB7Uw="
+     },
+     "path": "/webhooks/linear"
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "X-Hub-Signature-256": "sha256=e1975a2f8a25fe5e6e8bba22db9df151d61dbf35f2942b4fb12a32365a06c38a",
+      "X-GitHub-Delivery": "older"
+     },
+     "path": "/webhooks/github"
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "Linear-Signature": "e1975a2f8a25fe5e6e8bba22db9df151d61dbf35f2942b4fb12a32365a06c38a"
+     },
+     "path": "/webhooks/github"
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "X-Gitlab-Token": "fixture-secret",
+      "Webhook-Id": "legacy"
+     },
+     "path": "/webhooks/github"
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "X-Webhook-Signature-V2": "526528ccb3fadbe952618e6f6a69cfe7a4a1c71388e44c5582fc6c5af6b4cb13",
+      "X-Webhook-Timestamp": "1700000000"
+     },
+     "path": "/webhooks/github"
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "webhook-id": "web-42",
+      "webhook-timestamp": "1700000000",
+      "webhook-signature": "v1,trial v1,GYtQjbGpOmcEmHSI7MySDSCUYiMoXbDww+DfGyzB7Uw="
+     },
+     "path": "/webhooks/github"
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "X-Hub-Signature-256": "sha256=e1975a2f8a25fe5e6e8bba22db9df151d61dbf35f2942b4fb12a32365a06c38a",
+      "X-GitHub-Delivery": "older"
+     },
+     "path": "/webhooks/gitlab"
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "Linear-Signature": "e1975a2f8a25fe5e6e8bba22db9df151d61dbf35f2942b4fb12a32365a06c38a"
+     },
+     "path": "/webhooks/gitlab"
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "X-Gitlab-Token": "fixture-secret",
+      "Webhook-Id": "legacy"
+     },
+     "path": "/webhooks/gitlab"
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "X-Webhook-Signature-V2": "526528ccb3fadbe952618e6f6a69cfe7a4a1c71388e44c5582fc6c5af6b4cb13",
+      "X-Webhook-Timestamp": "1700000000"
+     },
+     "path": "/webhooks/gitlab"
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "webhook-id": "web-42",
+      "webhook-timestamp": "1700000000",
+      "webhook-signature": "v1,trial v1,GYtQjbGpOmcEmHSI7MySDSCUYiMoXbDww+DfGyzB7Uw="
+     },
+     "path": "/webhooks/gitlab"
+    }
+   ]
+  },
+  "standard_key": {
+   "extra": {
+    "routes": {
+     "good": {
+      "secret": "whsec_Zml4dHVyZS1zZWNyZXQ=",
+      "prompt": "ok"
+     },
+     "short": {
+      "secret": "whsec_",
+      "prompt": "ok"
+     },
+     "zeros": {
+      "secret": "whsec_AAAA",
+      "prompt": "ok"
+     },
+     "invalid": {
+      "secret": "whsec_--",
+      "prompt": "ok"
+     }
+    }
+   },
+   "steps": [
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "webhook-id": "web-42",
+      "webhook-timestamp": "1700000000",
+      "webhook-signature": "v1,trial v1,GYtQjbGpOmcEmHSI7MySDSCUYiMoXbDww+DfGyzB7Uw="
+     },
+     "path": "/webhooks/good"
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "webhook-id": "web-42",
+      "webhook-timestamp": "1700000000",
+      "webhook-signature": "v1,trial v1,GYtQjbGpOmcEmHSI7MySDSCUYiMoXbDww+DfGyzB7Uw="
+     },
+     "path": "/webhooks/short"
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "webhook-id": "web-42",
+      "webhook-timestamp": "1700000000",
+      "webhook-signature": "v1,trial v1,GYtQjbGpOmcEmHSI7MySDSCUYiMoXbDww+DfGyzB7Uw="
+     },
+     "path": "/webhooks/zeros"
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "webhook-id": "web-42",
+      "webhook-timestamp": "1700000000",
+      "webhook-signature": "v1,trial v1,GYtQjbGpOmcEmHSI7MySDSCUYiMoXbDww+DfGyzB7Uw="
+     },
+     "path": "/webhooks/invalid"
+    }
+   ]
+  },
+  "rate": {
+   "extra": {
+    "routes": {
+     "r": {
+      "prompt": "{event_type} {name}"
+     }
+    },
+    "secret": "fixture-secret",
+    "rate_limit": 1
+   },
+   "steps": [
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {}
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {}
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "X-Hub-Signature-256": "sha256=e1975a2f8a25fe5e6e8bba22db9df151d61dbf35f2942b4fb12a32365a06c38a",
+      "X-GitHub-Delivery": "older"
+     }
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "X-Hub-Signature-256": "sha256=e1975a2f8a25fe5e6e8bba22db9df151d61dbf35f2942b4fb12a32365a06c38a",
+      "X-GitHub-Delivery": "older"
+     },
+     "advance": 60
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "X-Hub-Signature-256": "sha256=e1975a2f8a25fe5e6e8bba22db9df151d61dbf35f2942b4fb12a32365a06c38a",
+      "X-GitHub-Delivery": "older"
+     },
+     "advance": 0.01
+    }
+   ]
+  },
+  "filter": {
+   "extra": {
+    "routes": {
+     "r": {
+      "prompt": "{event_type} {name}",
+      "filters": {
+       "all": [
+        {
+         "field": "name",
+         "equals": "Jamie"
+        },
+        {
+         "field": "event_type",
+         "equals": "push"
+        }
+       ]
+      }
+     }
+    }
+   },
+   "steps": [
+    {},
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {}
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {
+      "X-GitHub-Event": "pull_request"
+     }
+    }
+   ]
+  },
+  "dynamic": {
+   "extra": {
+    "routes": {
+     "r": {
+      "prompt": "{event_type} {name}"
+     }
+    }
+   },
+   "steps": [
+    {
+     "path": "/webhooks/a"
+    },
+    {
+     "path": "/webhooks/r"
+    },
+    {
+     "path": "/webhooks/missing"
+    },
+    {
+     "subscriptions": "broken"
+    },
+    {
+     "path": "/webhooks/a"
+    },
+    {
+     "path": "/webhooks/a"
+    },
+    {
+     "subscriptions": []
+    },
+    {
+     "path": "/webhooks/a"
+    },
+    {
+     "subscriptions": {
+      "a": {
+       "enabled": false
+      }
+     }
+    },
+    {
+     "path": "/webhooks/a"
+    },
+    {
+     "subscriptions": null
+    },
+    {
+     "path": "/webhooks/a"
+    }
+   ],
+   "subscriptions": {
+    "a": {
+     "prompt": "notice"
+    },
+    "r": {
+     "enabled": false
+    },
+    "blank": {
+     "secret": " "
+    },
+    "bad": {
+     "signature": "no"
+    },
+    "unknown": {
+     "deliver": "something"
+    },
+    "q": {
+     "batch": {}
+    },
+    "c": {
+     "coalesce": {}
+    },
+    "x": 2
+   }
+  },
+  "profiles": {
+   "extra": {
+    "routes": {
+     "r": {
+      "prompt": "{event_type} {name}"
+     },
+     "team": {
+      "prompt": "{event_type} {name}",
+      "deliver_only": true,
+      "deliver": "telegram",
+      "deliver_extra": {},
+      "profile": "one"
+     },
+     "empty": {
+      "profile": ""
+     },
+     "disabled": {
+      "enabled": false
+     }
+    }
+   },
+   "steps": [
+    {
+     "path": "/p/one/webhooks/r"
+    },
+    {
+     "path": "/webhooks/team"
+    },
+    {
+     "path": "/p/one/webhooks/team"
+    },
+    {
+     "path": "/p/two/webhooks/team"
+    },
+    {
+     "path": "/p/one/webhooks/team"
+    },
+    {
+     "path": "/webhooks/empty"
+    },
+    {
+     "path": "/webhooks/disabled"
+    }
+   ],
+   "profiles": [
+    "one",
+    "two"
+   ],
+   "connected": [
+    "telegram"
+   ],
+   "home_chat": true
+  },
+  "direct": {
+   "extra": {
+    "routes": {
+     "r": {
+      "prompt": "{event_type} {name}",
+      "deliver_only": true,
+      "deliver": "telegram",
+      "deliver_extra": {
+       "chat_id": "room",
+       "message_thread_id": "topic",
+       "thread_id": "ignored"
+      },
+      "mirror_to_session": true
+     }
+    }
+   },
+   "steps": [
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {},
+     "deliver": false
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {}
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {}
+    },
+    {
+     "restart": true
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {}
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {},
+     "advance": 3600
+    }
+   ],
+   "connected": [
+    "telegram"
+   ]
+  },
+  "unavailable": {
+   "extra": {
+    "routes": {
+     "r": {
+      "prompt": "{event_type} {name}",
+      "deliver_only": true,
+      "deliver": "telegram",
+      "deliver_extra": {
+       "chat_id": "room",
+       "message_thread_id": "topic",
+       "thread_id": "ignored"
+      }
+     }
+    }
+   },
+   "steps": [
+    {},
+    {}
+   ],
+   "connected": [
+    "telegram"
+   ],
+   "ledger": "not JSON"
+  },
+  "malformed": {
+   "extra": {
+    "routes": {
+     "r": {
+      "prompt": "{event_type} {name}",
+      "deliver_only": true,
+      "deliver": "telegram",
+      "deliver_extra": {
+       "chat_id": "room",
+       "message_thread_id": "topic",
+       "thread_id": "ignored"
+      }
+     }
+    }
+   },
+   "steps": [
+    {}
+   ],
+   "connected": [
+    "telegram"
+   ],
+   "ledger": {
+    "1:r:old": false
+   }
+  },
+  "blocked": {
+   "extra": {
+    "routes": {
+     "r": {
+      "prompt": "{event_type} {name}",
+      "deliver_only": true,
+      "deliver": "telegram",
+      "deliver_extra": {
+       "chat_id": "blocked"
+      }
+     }
+    }
+   },
+   "steps": [
+    {}
+   ],
+   "connected": [
+    "telegram"
+   ]
+  },
+  "no_home": {
+   "extra": {
+    "routes": {
+     "r": {
+      "prompt": "{event_type} {name}",
+      "deliver_only": true,
+      "deliver": "telegram",
+      "deliver_extra": {}
+     }
+    }
+   },
+   "steps": [
+    {}
+   ],
+   "connected": [
+    "telegram"
+   ]
+  },
+  "disconnected": {
+   "extra": {
+    "routes": {
+     "r": {
+      "prompt": "{event_type} {name}",
+      "deliver_only": true,
+      "deliver": "telegram",
+      "deliver_extra": {
+       "chat_id": "room",
+       "message_thread_id": "topic",
+       "thread_id": "ignored"
+      }
+     }
+    }
+   },
+   "steps": [
+    {}
+   ]
+  },
+  "comment": {
+   "extra": {
+    "routes": {
+     "r": {
+      "prompt": "{event_type} {name}",
+      "deliver_only": true,
+      "deliver": "github_comment",
+      "deliver_extra": {
+       "repo": "{repo}",
+       "pr_number": "{number}"
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "body": "{\"repo\":\"org/main\",\"number\":\"03\"}"
+    },
+    {
+     "id": "bad",
+     "body": "{\"repo\":\"missing\",\"number\":\"2\"}"
+    },
+    {
+     "id": "zero",
+     "body": "{\"repo\":\"org/repo\",\"number\":\"0\"}"
+    },
+    {
+     "id": "err",
+     "body": "{\"repo\":\"pair/one\",\"number\":\"3\"}",
+     "deliver": false
+    }
+   ]
+  },
+  "cron": {
+   "extra": {
+    "routes": {
+     "r": {
+      "cron_job": "triage",
+      "prompt": "Err {name}"
+     }
+    }
+   },
+   "steps": [
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {},
+     "settle": true
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {}
+    },
+    {
+     "restart": true
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {}
+    }
+   ]
+  },
+  "coalesce": {
+   "extra": {
+    "routes": {
+     "r": {
+      "prompt": "{event_type} {name}",
+      "coalesce": {
+       "key": "name"
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {}
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {}
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {},
+     "id": "new"
+    },
+    {
+     "id": "unresolved",
+     "admission": "retry"
+    },
+    {
+     "id": "unresolved"
+    }
+   ]
+  },
+  "batch": {
+   "extra": {
+    "routes": {
+     "r": {
+      "cron_job": "triage",
+      "prompt": "Err {name}",
+      "batch": {}
+     }
+    }
+   },
+   "steps": [
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {}
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {},
+     "id": "next"
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {}
+    },
+    {
+     "path": "/webhooks/r/batch",
+     "body": ""
+    },
+    {
+     "path": "/webhooks/r/batch",
+     "body": "{\"action\":\"bad\"}"
+    },
+    {
+     "path": "/webhooks/r/batch",
+     "body": "{\"action\":\"flush\"}",
+     "settle": true
+    },
+    {
+     "path": "/webhooks/r/batch",
+     "body": "{\"action\":\"flush\"}"
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {},
+     "id": "final"
+    }
+   ]
+  },
+  "unclaimed": {
+   "extra": {
+    "routes": {
+     "r": {
+      "cron_job": "triage",
+      "prompt": "Err {name}",
+      "batch": {
+       "max_events": 1
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {},
+     "claimed": false,
+     "settle": true
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {},
+     "settle": true
+    },
+    {
+     "body": "{\"event_type\":\"push\",\"name\":\"Jamie\"}",
+     "headers": {}
+    }
+   ]
+  },
+  "mcp": {
+   "extra": {
+    "routes": {
+     "r": {
+      "prompt": "Alert {data}",
+      "mcp_event": {
+       "server": "a",
+       "name": "event"
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "body": "{\"type\": \"verification\", \"challenge\": \"abc\"}"
+    },
+    {
+     "body": "{\"type\": \"verification\"}"
+    },
+    {
+     "body": "{\"type\": \"future\"}"
+    },
+    {
+     "body": "{\"type\": \"gap\"}"
+    },
+    {
+     "body": "{\"eventId\": \"e\", \"data\": {\"greeting\": \"\\u05d0\"}}"
+    },
+    {
+     "body": "{\"type\": \"terminated\", \"error\": {\"message\": \"ok\"}}"
+    }
+   ]
+  },
+  "script": {
+   "extra": {
+    "routes": {
+     "a": {
+      "script": "transform.py",
+      "prompt": "{name} {script_output}"
+     },
+     "b": {
+      "script": "plain.sh",
+      "prompt": "{name} {script_output}"
+     },
+     "c": {
+      "script": "drop.sh",
+      "prompt": "{name} {script_output}"
+     },
+     "d": {
+      "script": "failure.sh",
+      "prompt": "{name} {script_output}"
+     },
+     "e": {
+      "script": "missing",
+      "prompt": "{name} {script_output}"
+     },
+     "f": {
+      "script": "../outside",
+      "prompt": "{name} {script_output}"
+     }
+    }
+   },
+   "steps": [
+    {
+     "path": "/webhooks/a",
+     "body": "{\"x\":42}"
+    },
+    {
+     "path": "/webhooks/b",
+     "body": "{\"x\":42}"
+    },
+    {
+     "path": "/webhooks/c",
+     "body": "{\"x\":42}"
+    },
+    {
+     "path": "/webhooks/d",
+     "body": "{\"x\":42}"
+    },
+    {
+     "path": "/webhooks/e",
+     "body": "{\"x\":42}"
+    },
+    {
+     "path": "/webhooks/f",
+     "body": "{\"x\":42}"
+    }
+   ]
+  },
+  "filter_error": {
+   "extra": {
+    "routes": {
+     "r": {
+      "filters": {
+       "field": "obj",
+       "contains": []
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "body": "{\"obj\":{}}"
+    }
+   ]
+  },
+  "profile_skills": {
+   "profiles": [
+    "one"
+   ],
+   "extra": {
+    "routes": {
+     "r": {
+      "profile": "one",
+      "skills": [
+       "absent",
+       "triage",
+       "later"
+      ],
+      "prompt": "{action}"
+     }
+    }
+   },
+   "steps": [
+    {
+     "path": "/p/one/webhooks/r",
+     "body": "{\"action\":\"classify\"}"
+    }
+   ]
+  },
+  "moved_platforms": {
+   "profiles": [
+    "absent",
+    "off",
+    "enabled"
+   ],
+   "plugins": {
+    "off": "disabled",
+    "enabled": "enabled"
+   },
+   "extra": {
+    "routes": {
+     "absent": {
+      "profile": "absent",
+      "deliver": "dingtalk",
+      "deliver_only": true,
+      "deliver_extra": {
+       "chat_id": "target"
+      }
+     },
+     "off": {
+      "profile": "off",
+      "deliver": "dingtalk",
+      "deliver_only": true,
+      "deliver_extra": {
+       "chat_id": "target"
+      }
+     },
+     "enabled": {
+      "profile": "enabled",
+      "deliver": "dingtalk",
+      "deliver_only": true,
+      "deliver_extra": {
+       "chat_id": "target"
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "path": "/p/absent/webhooks/absent"
+    },
+    {
+     "path": "/p/off/webhooks/off"
+    },
+    {
+     "path": "/p/enabled/webhooks/enabled"
+    }
+   ]
+  },
+  "two_routes": {
+   "connected": [
+    "telegram"
+   ],
+   "extra": {
+    "routes": {
+     "one": {
+      "deliver": "telegram",
+      "deliver_only": true,
+      "deliver_extra": {
+       "chat_id": "c1"
+      }
+     },
+     "two": {
+      "deliver": "telegram",
+      "deliver_only": true,
+      "deliver_extra": {
+       "chat_id": "c2"
+      }
+     }
+    }
+   },
+   "steps": [
+    {
+     "path": "/webhooks/one"
+    },
+    {
+     "path": "/webhooks/two"
+    },
+    {
+     "path": "/webhooks/two"
+    },
+    {
+     "path": "/webhooks/one"
+    }
+   ]
+  },
+  "release_group": {
+   "extra": {
+    "routes": {
+     "r": {
+      "coalesce": {
+       "key": "entity"
+      },
+      "prompt": "{action}"
+     }
+    }
+   },
+   "steps": [
+    {
+     "id": "a",
+     "body": "{\"entity\":\"same\",\"action\":\"one\"}"
+    },
+    {
+     "id": "b",
+     "body": "{\"entity\":\"same\",\"action\":\"two\"}",
+     "admission": "retry"
+    },
+    {
+     "restart": true
+    },
+    {
+     "id": "a",
+     "body": "{\"entity\":\"same\",\"action\":\"one\"}"
+    },
+    {
+     "id": "b",
+     "body": "{\"entity\":\"same\",\"action\":\"two\"}"
+    }
+   ]
+  },
+  "cross_route_batch": {
+   "extra": {
+    "routes": {
+     "r": {
+      "cron_job": "job",
+      "batch": {
+       "max_events": null
+      },
+      "prompt": "one"
+     },
+     "s": {
+      "cron_job": "job",
+      "batch": {
+       "max_wait_seconds": null
+      },
+      "prompt": "two"
+     }
+    }
+   },
+   "steps": [
+    {},
+    {
+     "path": "/webhooks/s"
+    },
+    {
+     "path": "/webhooks/s/batch",
+     "body": "{\"action\":\"flush\"}",
+     "settle": true
+    }
+   ]
+  },
+  "profile_cron": {
+   "profiles": [
+    "team"
+   ],
+   "extra": {
+    "routes": {
+     "r": {
+      "profile": "team",
+      "cron_job": "id",
+      "skills": [
+       "triage"
+      ],
+      "prompt": "{name}"
+     }
+    }
+   },
+   "steps": [
+    {
+     "path": "/p/team/webhooks/r",
+     "body": "{\"name\":\"profile\"}",
+     "settle": true
+    }
+   ]
+  }
+ }
+}

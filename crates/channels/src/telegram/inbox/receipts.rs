@@ -1,0 +1,179 @@
+//! Update claims suppress simultaneous redelivery. Only a completed Telegram
+//! handler can promote a claim to a durable, per-bot receipt.
+
+use std::{
+    collections::HashSet,
+    fs,
+    io::{self, Write as _},
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, PoisonError},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use indexmap::IndexMap;
+use serde_json::{Value, json};
+use tempfile::NamedTempFile;
+use tokio::{
+    sync::mpsc,
+    task::{JoinSet, spawn_blocking},
+};
+use tracing::warn;
+
+use crate::wire_json;
+
+const LIMIT: usize = 4096;
+const TTL: f64 = 86_400.;
+
+#[derive(Default)]
+struct Entries {
+    seen: IndexMap<i64, f64>,
+    pending: HashSet<i64>,
+}
+
+#[derive(Clone)]
+pub(super) struct Receipts {
+    entries: Arc<Mutex<Entries>>,
+    dirty: mpsc::Sender<()>,
+}
+
+pub(super) struct Claim {
+    id: i64,
+    receipts: Receipts,
+}
+
+fn now() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0., |d| d.as_secs_f64())
+}
+
+fn read(path: &Path) -> io::Result<Entries> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(Entries::default()),
+        Err(err) => return Err(err),
+    };
+    let payload: Value =
+        serde_json::from_slice(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes))?;
+    let cutoff = now() - TTL;
+    let mut entries = payload["update_ids"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(key, stamp)| {
+            Some((
+                key.parse::<i64>().ok()?,
+                stamp.as_f64().filter(|&ts| ts > cutoff)?,
+            ))
+        })
+        .collect::<Vec<_>>();
+    entries.sort_by(|(a, t), (b, u)| {
+        t.total_cmp(u)
+            .then_with(|| a.to_string().cmp(&b.to_string()))
+    });
+    let extra = entries.len().saturating_sub(LIMIT);
+    let seen = entries.into_iter().skip(extra).collect();
+    Ok(Entries {
+        seen,
+        ..Entries::default()
+    })
+}
+
+fn write(path: &Path, mut data: IndexMap<i64, f64>) -> io::Result<()> {
+    let cutoff = now() - TTL;
+    data.retain(|_, stamp| *stamp > cutoff);
+    let Some(home) = path.parent() else {
+        return Err(io::ErrorKind::InvalidInput.into());
+    };
+    fs::create_dir_all(home)?;
+    let mut file = NamedTempFile::new_in(home)?;
+    let ids = data
+        .into_iter()
+        .map(|(id, time)| (id.to_string(), json!(time)))
+        .collect::<serde_json::Map<_, _>>();
+    write!(
+        file,
+        "{}",
+        wire_json::utf8(&json!({"update_ids":ids}), false)
+    )?;
+    file.persist(path)?;
+    Ok(())
+}
+
+async fn flush(path: PathBuf, entries: Arc<Mutex<Entries>>, mut dirty: mpsc::Receiver<()>) {
+    while dirty.recv().await.is_some() {
+        let mut snapshot = entries
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .seen
+            .clone();
+        let file = path.clone();
+        match spawn_blocking(move || write(&file, std::mem::take(&mut snapshot))).await {
+            Ok(Ok(())) => (),
+            Ok(Err(err)) => warn!("Failed to persist Telegram update receipts: {err}"),
+            Err(err) => warn!("Telegram receipt writer stopped: {err}"),
+        }
+    }
+}
+
+impl Receipts {
+    pub async fn open(home: &Path, bot: u64, jobs: &mut JoinSet<()>) -> Self {
+        let path = home.join(format!("telegram_update_receipts_{bot}.json"));
+        let input = path.clone();
+        let data = match spawn_blocking(move || read(&input)).await {
+            Ok(Ok(entries)) => entries,
+            Ok(Err(err)) => {
+                warn!("Ignoring unreadable Telegram update receipts: {err}");
+                Entries::default()
+            }
+            Err(err) => {
+                warn!("Could not load Telegram update receipts: {err}");
+                Entries::default()
+            }
+        };
+        let entries = Arc::new(Mutex::new(data));
+        let (dirty, changes) = mpsc::channel(1);
+        jobs.spawn(flush(path, Arc::clone(&entries), changes));
+        Self { entries, dirty }
+    }
+
+    pub fn claim(&self, id: i64) -> Option<Claim> {
+        let mut state = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        if state.seen.contains_key(&id) || !state.pending.insert(id) {
+            return None;
+        }
+        Some(Claim {
+            id,
+            receipts: self.clone(),
+        })
+    }
+}
+
+impl Claim {
+    pub fn complete(self) {
+        let mut state = self
+            .receipts
+            .entries
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if state.seen.len() >= LIMIT {
+            state.seen.shift_remove_index(0);
+        }
+        state.seen.insert(self.id, now());
+        // Full means a flush including this entry is already queued.
+        if let Err(mpsc::error::TrySendError::Closed(())) = self.receipts.dirty.try_send(()) {
+            warn!("Telegram receipt writer closed unexpectedly");
+        }
+    }
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        self.receipts
+            .entries
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .pending
+            .remove(&self.id);
+    }
+}

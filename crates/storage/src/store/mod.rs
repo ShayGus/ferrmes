@@ -20,6 +20,7 @@ use crate::{
 };
 
 use guard::Guard;
+pub use health::StorageProbe;
 
 /// An open `state.db`.
 ///

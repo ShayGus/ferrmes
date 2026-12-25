@@ -1,9 +1,11 @@
 //! The files that came with messages. A chat app deletes its own copy soon.
 
+mod download;
 mod sniff;
 #[cfg(test)]
 mod tests;
 mod types;
+pub(crate) use types::media_type;
 
 use std::{
     fs::{self, DirBuilder, OpenOptions},
@@ -25,6 +27,7 @@ use crate::{channel::LOG, python, text::first_characters};
 #[derive(Clone)]
 pub struct FileCache {
     home: PathBuf,
+    urls: crate::UrlPolicy,
     most_bytes: Option<u64>,
     close_folder: Option<CloseFolder>,
 }
@@ -95,12 +98,19 @@ impl FileKind {
 }
 
 impl FileCache {
+    /// The profile that owns the cache and the channel's other state.
+    #[must_use]
+    pub fn home(&self) -> &Path {
+        &self.home
+    }
+
     /// `most_bytes` is `gateway.max_inbound_media_bytes`. As in Hermes, 0 is no limit. Without `close_folder`, the folders get the usual rights,
     /// because a package manager owns the home.
     #[must_use]
     pub fn new(home: PathBuf, most_bytes: Option<u64>, close_folder: Option<CloseFolder>) -> Self {
         Self {
             home,
+            urls: crate::UrlPolicy::default(),
             most_bytes: most_bytes.filter(|most| *most > 0),
             close_folder,
         }
@@ -122,7 +132,7 @@ impl FileCache {
         };
         let fits = |kind: FileKind| {
             media_type.starts_with(&format!("{}/", kind.as_str()))
-                || types::media_type(kind, &extension).is_some()
+                || self::media_type(kind, &extension).is_some()
                 || hint.kind == Some(kind)
         };
         let kinds = [FileKind::Image, FileKind::Video, FileKind::Audio];
@@ -132,7 +142,7 @@ impl FileCache {
                 ("", extension) => format!("document{extension}"),
                 (name, _) => name.to_owned(),
             };
-            let known = types::media_type(FileKind::Document, &extension);
+            let known = self::media_type(FileKind::Document, &extension);
             return Ok(Some(CachedFile {
                 path: self.save_document(data, &name)?,
                 media_type: match (known, media_type.as_str()) {
@@ -144,7 +154,7 @@ impl FileCache {
                 display_name,
             }));
         };
-        let (extension, usual_type) = match types::media_type(kind, &extension) {
+        let (extension, usual_type) = match self::media_type(kind, &extension) {
             Some(media_type) => (extension.as_str(), media_type),
             None => types::usual(kind),
         };
@@ -288,7 +298,7 @@ impl FileCache {
     }
 
     /// Finds the folder, and makes it if it is missing.
-    fn folder(&self, kind: FileKind) -> io::Result<PathBuf> {
+    pub(crate) fn folder(&self, kind: FileKind) -> io::Result<PathBuf> {
         let (folder, old) = kind.folders();
         let old = self.home.join(old);
         let folder = if is_in_use(&old) {
@@ -297,7 +307,11 @@ impl FileCache {
             self.home.join(folder)
         };
         self.make_folder(&folder).inspect_err(|error| {
-            debug!(target: LOG, "media cache dir creation failed for {}: {error}", folder.display());
+            let reason = error.raw_os_error().map_or_else(
+                || error.to_string(),
+                |number| format!("{}: {}", python::os_error(number), python::str_repr(&folder.to_string_lossy())),
+            );
+            debug!(target: LOG, "media cache dir creation failed for {}: {reason}", folder.display());
         })?;
         Ok(folder)
     }
@@ -306,11 +320,19 @@ impl FileCache {
         let Some(close_folder) = &self.close_folder else {
             return fs::create_dir_all(folder);
         };
-        if let Some(parent) = folder.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        // The folder must not be open for a moment.
-        match DirBuilder::new().mode(0o700).create(folder) {
+        // Like Path.mkdir(parents=True), try the leaf first. A parent that is
+        // a file must report ENOTDIR for the leaf, not EEXIST for the parent.
+        let create = || DirBuilder::new().mode(0o700).create(folder);
+        let result = match create() {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                if let Some(parent) = folder.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                create()
+            }
+            result => result,
+        };
+        match result {
             Err(error) if !folder.is_dir() => return Err(error),
             _ => close_folder(folder),
         }

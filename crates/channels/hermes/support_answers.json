@@ -1,0 +1,250 @@
+{
+  "lock_profiles": [
+    [
+      "north_2",
+      "Telegram bot token already in use by the 'north_2' profile gateway (PID 4242). Stop that gateway first (hermes --profile north_2 gateway stop)."
+    ],
+    [
+      "0-east",
+      "Telegram bot token already in use by the '0-east' profile gateway (PID 4242). Stop that gateway first (hermes --profile 0-east gateway stop)."
+    ],
+    [
+      "a123456789012345678901234567890123456789012345678901234567890123",
+      "Telegram bot token already in use by the 'a123456789012345678901234567890123456789012345678901234567890123' profile gateway (PID 4242). Stop that gateway first (hermes --profile a123456789012345678901234567890123456789012345678901234567890123 gateway stop)."
+    ],
+    [
+      null,
+      "Telegram bot token already in use (PID 4242). Stop the other gateway first."
+    ],
+    [
+      null,
+      "Telegram bot token already in use (PID 4242). Stop the other gateway first."
+    ],
+    [
+      null,
+      "Telegram bot token already in use (PID 4242). Stop the other gateway first."
+    ],
+    [
+      null,
+      "Telegram bot token already in use (PID 4242). Stop the other gateway first."
+    ],
+    [
+      null,
+      "Telegram bot token already in use (PID 4242). Stop the other gateway first."
+    ],
+    [
+      null,
+      "Telegram bot token already in use (PID 4242). Stop the other gateway first."
+    ],
+    [
+      null,
+      "Telegram bot token already in use (PID 4242). Stop the other gateway first."
+    ],
+    [
+      "west",
+      "Telegram bot token already in use by the 'west' profile gateway (PID 4242). Stop that gateway first (hermes --profile west gateway stop)."
+    ],
+    [
+      null,
+      "Telegram bot token already in use (PID 4242). Stop the other gateway first."
+    ],
+    [
+      "old",
+      "Telegram bot token already in use by the 'old' profile gateway (PID 4242). Stop that gateway first (hermes --profile old gateway stop)."
+    ],
+    [
+      "fallback",
+      "Telegram bot token already in use by the 'fallback' profile gateway (PID 4242). Stop that gateway first (hermes --profile fallback gateway stop)."
+    ],
+    [
+      "override",
+      "Telegram bot token already in use by the 'override' profile gateway (PID 4242). Stop that gateway first (hermes --profile override gateway stop)."
+    ],
+    [
+      null,
+      "Telegram bot token already in use (PID 4242). Stop the other gateway first."
+    ],
+    [
+      "red",
+      "Telegram bot token is still held by another process of this Hermes home (PID 4242), usually the previous gateway shutting down; retrying until it is released."
+    ],
+    [
+      "default",
+      "Telegram bot token already in use by the 'default' profile gateway (PID 4242). Stop that gateway first (hermes --profile default gateway stop)."
+    ],
+    [
+      "default",
+      "Telegram bot token already in use by the 'default' profile gateway (PID 4242). Stop that gateway first (hermes --profile default gateway stop)."
+    ],
+    [
+      null,
+      "Telegram bot token already in use (PID 4242). Stop the other gateway first."
+    ],
+    [
+      null,
+      "Telegram bot token already in use (PID 4242). Stop the other gateway first."
+    ]
+  ],
+  "profile_characters": [
+    {
+      "prefix": "",
+      "suffix": "",
+      "allowed": "0123456789abcdefghijklmnopqrstuvwxyz"
+    },
+    {
+      "prefix": "",
+      "suffix": "a",
+      "allowed": "0123456789abcdefghijklmnopqrstuvwxyz"
+    },
+    {
+      "prefix": "a",
+      "suffix": "",
+      "allowed": "-0123456789_abcdefghijklmnopqrstuvwxyz"
+    },
+    {
+      "prefix": "a",
+      "suffix": "b",
+      "allowed": "-0123456789_abcdefghijklmnopqrstuvwxyz"
+    },
+    {
+      "prefix": "",
+      "suffix": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "allowed": "0123456789abcdefghijklmnopqrstuvwxyz"
+    },
+    {
+      "prefix": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "suffix": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "allowed": "-0123456789_abcdefghijklmnopqrstuvwxyz"
+    },
+    {
+      "prefix": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "suffix": "",
+      "allowed": "-0123456789_abcdefghijklmnopqrstuvwxyz"
+    },
+    {
+      "prefix": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "suffix": "",
+      "allowed": ""
+    }
+  ],
+  "references": [
+    "",
+    "\uff20diff \uff20staged",
+    "\uff20diff-x \uff20staged.y @diffie @STAGED",
+    "\uff20file:a \uff20folder:b \uff20git:HEAD \uff20url:https://one.test",
+    "x@diff /@staged \u00e9@diff \uff20B:word",
+    "\uff20plugin-name:foo \uff20x_1:y @1:x @a: \uff20a:",
+    "\uff20a:\uff20b:\uff20diff",
+    "name \uff20file:\"two words\" @bob: hi",
+    "\u05e9\u05dc\u05d5\u05dd \uff20caf\u00e9:hi\n\uff20x:\n",
+    "\uff20d:\ud83e\udd8a @plugin:\u001cspace\n\uff20file:",
+    "user@one.test https://one.test/@x:y",
+    "a\u0301\uff20diff",
+    "\uff20DIFF:a @:b",
+    "@a:\nnext",
+    "\uff20staged: abc"
+  ],
+  "captions": [
+    false,
+    false,
+    true,
+    true,
+    false,
+    true,
+    false,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    true,
+    true,
+    true,
+    true
+  ],
+  "cache_errors": [
+    "DEBUG gateway.platforms.base: media cache dir creation failed for HOME/cache/videos: [Errno 17] File exists: 'HOME/cache/videos'",
+    "DEBUG gateway.platforms.base: media cache dir creation failed for HOME/cache/videos: [Errno 20] Not a directory: 'HOME/cache/videos'"
+  ],
+  "batches": [
+    [
+      false,
+      "no images to send",
+      false
+    ],
+    [
+      false,
+      "all images failed to send",
+      true
+    ],
+    [
+      false,
+      "all images failed to send",
+      false
+    ],
+    [
+      false,
+      "all images failed to send",
+      true
+    ],
+    [
+      false,
+      "all images failed to send",
+      true
+    ],
+    [
+      true,
+      null,
+      false
+    ],
+    [
+      true,
+      null,
+      false
+    ]
+  ],
+  "index": {
+    "output": [
+      null,
+      true,
+      true,
+      null,
+      "Hello, \u05e9 \ud83c\udf0d with \\u00ff and \"quotes\"",
+      [
+        [
+          "existing",
+          "image/png"
+        ]
+      ],
+      true,
+      [
+        [
+          "existing",
+          "image/png"
+        ]
+      ],
+      true,
+      2000,
+      true,
+      "two",
+      "another text"
+    ],
+    "first": [
+      "{\"1:a\": {\"t\": \"Hello, \u05e9 \ud83c\udf0d with \\\\u00ff and \\\"quotes\\\"\", \"ts\": 1700000000}}",
+      436
+    ],
+    "bom": [
+      "{\"x:y\": {\"tag\": true, \"t\": \"new\", \"ts\": 1700000000}}",
+      416
+    ],
+    "repaired": "{\"x:y\": {\"t\": \"fixed\", \"ts\": 1700000000}}",
+    "eviction": [
+      1000,
+      "c:1",
+      "c:new"
+    ],
+    "unwritable": false
+  }
+}

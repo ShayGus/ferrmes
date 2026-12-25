@@ -12,10 +12,12 @@ use crate::{
 /// The rules of `reqwest` are others. It takes `ALL_PROXY` too, and it reads `NO_PROXY` in another way.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Proxies {
-    http: Option<String>,
-    https: Option<String>,
+    pub(crate) http: Option<String>,
+    pub(crate) https: Option<String>,
+    /// The fallback route for an httpx request.
+    pub(crate) all: Option<String>,
     /// The hosts without a proxy.
-    no: Option<String>,
+    pub(crate) no: Option<String>,
     is_empty: bool,
     /// The logins for proxies that have none in their address.
     netrc: Option<NetrcFile>,
@@ -58,6 +60,7 @@ impl Proxies {
         Self {
             http: value("http"),
             https: value("https"),
+            all: value("all"),
             no: value("no"),
             is_empty: found.iter().all(|(.., value)| value.is_empty()),
             netrc: netrc.or(home),

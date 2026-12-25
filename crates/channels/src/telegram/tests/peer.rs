@@ -1,0 +1,251 @@
+//! A loopback Telegram API. It decodes what actually reached the socket, in
+//! the same representation as the pinned python-telegram-bot `BaseRequest`.
+
+use std::{
+    collections::VecDeque,
+    fmt::Write as _,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+
+use axum::{
+    Router,
+    body::Bytes,
+    extract::State,
+    http::{HeaderMap, StatusCode, Uri},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+};
+use serde_json::{Value, json};
+use tokio::time::sleep;
+
+use super::setting;
+use crate::{FileCache, Gateway, TelegramChannel, TelegramSettings, listener::Listener};
+
+#[derive(Default)]
+pub(super) struct Script {
+    pub calls: Vec<Value>,
+    pub failures: VecDeque<Value>,
+    pub updates: VecDeque<Vec<Value>>,
+    pub files: VecDeque<Vec<u8>>,
+    pub polls: usize,
+    sent: i64,
+    topics: i64,
+    pub description: String,
+    pub username: Option<String>,
+}
+
+pub(super) struct Peer {
+    listener: Listener,
+    pub state: Arc<Mutex<Script>>,
+    pub home: tempfile::TempDir,
+}
+
+impl Peer {
+    pub async fn new(input: &Value) -> Self {
+        let script = Script {
+            description: input["description"].as_str().unwrap_or_default().to_owned(),
+            failures: input["errors"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .cloned()
+                .collect(),
+            ..Script::default()
+        };
+        let state = Arc::new(Mutex::new(script));
+        let router = Router::new()
+            .route("/file/{*name}", get(file))
+            .route("/{*operation}", post(receive))
+            .with_state(Arc::clone(&state));
+        let listener = Listener::open(router, "127.0.0.1", "0").await.unwrap();
+        Self {
+            listener,
+            state,
+            home: tempfile::tempdir().unwrap(),
+        }
+    }
+
+    pub fn channel(&self, input: &Value, gateway: Arc<dyn Gateway>) -> TelegramChannel {
+        self.channel_at(input, gateway, self.listener.base_url())
+    }
+
+    pub fn channel_at(
+        &self,
+        input: &Value,
+        gateway: Arc<dyn Gateway>,
+        base: &str,
+    ) -> TelegramChannel {
+        let mut options = TelegramSettings::read(
+            |key| match key {
+                "HERMES_TELEGRAM_DISABLE_FALLBACK_IPS" => Some("true".to_owned()),
+                "HERMES_GATEWAY_LOCK_DIR" => Some(self.home.path().to_str().unwrap().to_owned()),
+                "TELEGRAM_BOT_TOKEN" => Some(
+                    input["config"]["token"]
+                        .as_str()
+                        .unwrap_or("123456:made-up")
+                        .to_owned(),
+                ),
+                "TELEGRAM_REPLY_TO_MODE" => setting(&input["config"]["reply_to_mode"]),
+                _ => setting(&input["env"][key]),
+            },
+            |key| match key {
+                "base_url" => Some(Value::from(base)),
+                "typing_indicator" => input["config"].get(key).cloned(),
+                _ => input["extra"].get(key).cloned(),
+            },
+        );
+        if let Some(name) = input["env"]["HERMES_PROFILE"].as_str() {
+            options.set_profile_name(name);
+        }
+        TelegramChannel::new(
+            options,
+            gateway,
+            FileCache::new(self.home.path().to_owned(), None, None),
+        )
+    }
+
+    pub fn take(&self) -> Vec<Value> {
+        std::mem::take(&mut self.state.lock().unwrap().calls)
+    }
+
+    pub async fn close(self) {
+        self.listener.close().await;
+    }
+}
+
+fn decode(headers: &HeaderMap, body: &str) -> (Value, Value) {
+    let mut fields = json!({});
+    let mut files = json!({});
+    let boundary = headers
+        .get("content-type")
+        .and_then(|header| header.to_str().ok())
+        .and_then(|text| text.strip_prefix("multipart/form-data; boundary="));
+    if let Some(boundary) = boundary {
+        for part in body.split(&format!("--{boundary}")).skip(1) {
+            if part == "--\r\n" {
+                break;
+            }
+            let (info, bytes) = part
+                .strip_prefix("\r\n")
+                .unwrap()
+                .strip_suffix("\r\n")
+                .unwrap()
+                .split_once("\r\n\r\n")
+                .unwrap();
+            let key = info
+                .split_once("name=\"")
+                .unwrap()
+                .1
+                .split_once('"')
+                .unwrap()
+                .0;
+            if let Some((_, name)) = info.split_once("filename=\"") {
+                let filename = name.split_once('"').unwrap().0;
+                let mime = info.split_once("Content-Type: ").unwrap().1;
+                let mut hex = String::new();
+                for byte in bytes.as_bytes() {
+                    write!(&mut hex, "{byte:02x}").unwrap();
+                }
+                files[key] = json!([filename, mime, hex]);
+            } else {
+                fields[key] = json!(bytes);
+            }
+        }
+    } else {
+        for (key, value) in form_urlencoded::parse(body.as_bytes()) {
+            fields[key.as_ref()] = json!(value);
+        }
+    }
+    (fields, files)
+}
+
+async fn file(State(state): State<Arc<Mutex<Script>>>) -> Response {
+    let bytes = state.lock().unwrap().files.pop_front();
+    bytes.map_or_else(
+        || StatusCode::NOT_FOUND.into_response(),
+        IntoResponse::into_response,
+    )
+}
+
+async fn receive(
+    State(state): State<Arc<Mutex<Script>>>,
+    uri: Uri,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let method = uri.path().rsplit('/').next().unwrap();
+    let (fields, files) = decode(&headers, std::str::from_utf8(&body).unwrap());
+    let next = {
+        let mut state = state.lock().unwrap();
+        if method == "getUpdates" && fields["timeout"] != "0" {
+            state.polls += 1;
+            if state.polls > 1 && state.updates.is_empty() {
+                None
+            } else {
+                Some(state.response(method, &fields, &files))
+            }
+        } else {
+            Some(state.response(method, &fields, &files))
+        }
+    };
+    if let Some(response) = next {
+        return response;
+    }
+    // Empty long polls stay pending until the adapter disconnects.
+    sleep(Duration::from_millis(100)).await;
+    axum::Json(json!({"ok":true,"result":[]})).into_response()
+}
+
+impl Script {
+    fn response(&mut self, method: &str, fields: &Value, files: &Value) -> Response {
+        self.calls.push(json!([method, fields, files]));
+        if let Some(error) = self.failures.pop_front().filter(|value| !value.is_null()) {
+            let code = error[0].as_u64().unwrap();
+            let mut response = json!({"ok":false,"description":error[1],"error_code":code});
+            if !error[2].is_null() {
+                response["parameters"] = json!({"retry_after":error[2]});
+            }
+            return (
+                StatusCode::from_u16(code.try_into().unwrap()).unwrap(),
+                axum::Json(response),
+            )
+                .into_response();
+        }
+        let chat = json!({"id":-12,"type":"supergroup","title":"Sample","username":"ExampleRoom","is_forum":true});
+        let result = match method {
+            "getMe" => {
+                json!({"id":123_456,"is_bot":true,"first_name":"Example","username":self.username.as_deref().unwrap_or("ExampleBot")})
+            }
+            "getUpdates" => json!(self.updates.pop_front().unwrap_or_default()),
+            "getMyShortDescription" => json!({"short_description":self.description}),
+            "setMyShortDescription" => {
+                self.description = fields["short_description"].as_str().unwrap().to_owned();
+                json!(true)
+            }
+            "createForumTopic" => {
+                self.topics += 1;
+                json!({"message_thread_id":400+self.topics,"name":fields["name"],"icon_color":7_322_096})
+            }
+            "getChat" => chat,
+            "getFile" => {
+                json!({"file_id":fields["file_id"],"file_unique_id":"ABC","file_path":"documents/demo.txt"})
+            }
+            "sendMessageDraft"
+            | "sendRichMessageDraft"
+            | "sendChatAction"
+            | "editForumTopic"
+            | "editMessageReplyMarkup" => json!(true),
+            "sendMediaGroup" => json!([{"message_id":101},{"message_id":102}]),
+            name if name.starts_with("send") || name.starts_with("edit") => {
+                self.sent += 1;
+                let id = fields["message_id"]
+                    .as_str()
+                    .map_or(self.sent + 210, |s| s.parse().unwrap());
+                json!({"message_id":id,"chat":chat,"date":1_700_000_000,"text":fields["text"]})
+            }
+            _ => json!(true),
+        };
+        axum::Json(json!({"ok":true,"result":result})).into_response()
+    }
+}

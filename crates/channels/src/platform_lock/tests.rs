@@ -1,0 +1,188 @@
+use std::process::{Command, Stdio};
+use std::sync::atomic::AtomicUsize;
+
+use super::*;
+use crate::testing::read_json;
+
+const TOKEN: &str = "123456:made-up";
+
+fn manager(directory: &Path) -> PlatformLock {
+    PlatformLock::read(&|key| {
+        (key == "HERMES_GATEWAY_LOCK_DIR").then(|| directory.to_string_lossy().into_owned())
+    })
+}
+
+#[test]
+fn profile_characters_match_hermes_at_each_boundary() {
+    let saved = read_json::<Value>("support_answers.json");
+    let slots = saved["profile_characters"].as_array().unwrap();
+    assert_eq!(slots.len(), 8);
+    for slot in slots {
+        let prefix = slot["prefix"].as_str().unwrap();
+        let suffix = slot["suffix"].as_str().unwrap();
+        let allowed = slot["allowed"].as_str().unwrap();
+        for c in '\0'..='\u{7f}' {
+            let name = format!("{prefix}{c}{suffix}");
+            assert_eq!(valid_profile(&name), allowed.contains(c), "{name:?}");
+        }
+    }
+}
+
+fn lock_answer(profiles: &LockProfiles, root: &Path, case: &Value) -> Value {
+    let mut holder = json!({"pid":4242});
+    if let Some(profile) = case.get("profile") {
+        holder["profile"] = profile.clone();
+    }
+    if let Some(path) = case["home"].as_str() {
+        holder["hermes_home"] = json!(root.join(path));
+    }
+    let path = profiles.owner_home(&holder);
+    let label = profiles.owner(&holder, path.as_deref());
+    let (message, _) = profiles.conflict(&holder, "Telegram bot token");
+    json!([label, message])
+}
+
+#[test]
+fn conflict_names_only_the_validated_profile_or_a_recognized_home() {
+    let cases = read_json::<Value>("support_cases.json")["lock_profiles"].take();
+    let answers = read_json::<Value>("support_answers.json")["lock_profiles"].take();
+    let cases = cases.as_array().unwrap();
+    let answers = answers.as_array().unwrap();
+    assert_eq!(cases.len(), 21);
+    assert_eq!(cases.len(), answers.len());
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let home = root.join("site/profiles/red");
+    let profiles = LockProfiles::new(Some(&home), Some(root), "-fixture");
+    for (case, answer) in cases.iter().zip(answers) {
+        assert_eq!(&lock_answer(&profiles, root, case), answer, "{case}");
+    }
+}
+
+#[test]
+#[ignore = "requires the test-kit Python and Hermes pin"]
+fn generated_lock_owner_and_conflict_match_hermes() {
+    use crate::testing::{Oracle, compare_generated};
+    use proptest::prelude::*;
+
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let launch = root.join("site/profiles/red");
+    let profiles = LockProfiles::new(Some(&launch), Some(root), "-fixture");
+    let character = prop_oneof![any::<char>(), (0u8..=127).prop_map(char::from)];
+    let names = prop_oneof![
+        "[a-z0-9_-]{0,80}",
+        "[a-z0-9_-]{63,65}",
+        ("[a-z0-9]{0,64}", character, "[a-z0-9_-]{0,16}")
+            .prop_map(|(a, c, b)| format!("{a}{c}{b}")),
+        "[a-z0-9_-]{0,65}".prop_map(|s| format!("\u{1c}{s}\u{a0}")),
+    ];
+    let homes = prop::sample::select(vec![
+        None,
+        Some("site/profiles/red"),
+        Some("site/profiles/blue"),
+        Some("site/profiles/wrong.name"),
+        Some("site"),
+        Some("other"),
+    ]);
+    let cases = (names, homes).prop_map(|(name, home)| {
+        let mut case = json!({"profile":name});
+        if let Some(path) = home {
+            case["home"] = json!(path);
+        }
+        case
+    });
+    let oracle = Oracle::start("channel_support_oracle.py", &["hermes", "serve"]);
+    compare_generated(cases, oracle, |case| lock_answer(&profiles, root, case));
+}
+
+#[tokio::test]
+async fn two_gateways_need_explicit_one_time_authority_to_replace_the_bot_owner() {
+    let inputs = read_json::<Value>("telegram_cases.json")["lock"].take();
+    let answers = read_json::<Value>("telegram_answers.json")["lock"].take();
+    let inputs = inputs.as_array().unwrap();
+    let answers = answers.as_array().unwrap();
+    assert_eq!(inputs.len(), 3);
+    assert_eq!(inputs.len(), answers.len());
+    // A child with a pipe we own represents the other holder. No signal
+    // is delivered, and dropping our pipe makes it exit.
+    let mut child = Command::new("cat")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let pid = child.id();
+    for (step, expected) in inputs.iter().zip(answers) {
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path();
+        let lock = manager(home);
+        let lease = lock.acquire(Platform::Telegram, home, TOKEN).await.unwrap();
+        let path = home.join(expected["path"].as_str().unwrap());
+        let mut record = read_record(&path).unwrap();
+        assert!(!record.to_string().contains(TOKEN));
+        for (key, value) in expected["record"].as_object().unwrap() {
+            assert_eq!(&record[key], value);
+        }
+        lease.release().await;
+        assert!(!path.exists());
+        record["pid"] = json!(pid);
+        record["start_time"] = json!(process_stat(pid).unwrap().0);
+        record["metadata"]["owner_kind"] = json!("process");
+        record["profile"] = json!("blue");
+        if step["same_home"] != true {
+            record["hermes_home"] = json!(home.join("other"));
+        }
+        fs::write(&path, record.to_string()).unwrap();
+        let calls = Arc::new(AtomicUsize::new(0));
+        if step["replace"] == true {
+            let count = calls.clone();
+            lock.allow_takeover(move |owner| {
+                assert_eq!(owner.pid, pid);
+                count.fetch_add(1, Ordering::SeqCst);
+                true
+            });
+        }
+        let mut results = Vec::new();
+        for _ in 0..2 {
+            let Err(ConnectError::Fatal {
+                code,
+                text,
+                is_retryable,
+            }) = lock.acquire(Platform::Telegram, home, TOKEN).await
+            else {
+                panic!("expected conflict")
+            };
+            let text = text.replace(&format!("PID {pid}"), "PID 4242");
+            results.push(json!([
+                calls.load(Ordering::SeqCst),
+                code,
+                text,
+                is_retryable
+            ]));
+        }
+        assert_eq!(json!(results), expected["results"]);
+        assert_eq!(read_record(&path).unwrap(), record);
+    }
+    drop(child.stdin.take());
+    assert!(child.wait().unwrap().success());
+}
+
+#[tokio::test]
+async fn dead_and_malformed_holders_are_recovered_but_only_our_file_is_released() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let lock = manager(home);
+    let reserve = || lock.acquire(Platform::WhatsApp, home, "mock-session");
+    let first = reserve().await.unwrap();
+    let path = first.0.clone().unwrap();
+    let dead = json!({"pid":4_294_967_295_u32});
+    fs::write(&path, dead.to_string()).unwrap();
+    first.release().await;
+    assert_eq!(read_record(&path).unwrap(), dead);
+    let second = reserve().await.unwrap();
+    assert_eq!(read_record(&path).unwrap()["pid"], process::id());
+    second.release().await;
+    fs::write(&path, b"broken").unwrap();
+    reserve().await.unwrap().release().await;
+    assert!(!path.exists());
+}

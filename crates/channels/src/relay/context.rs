@@ -1,0 +1,296 @@
+//! Routing learnt from inbound messages belongs to the adapter, so it
+//! survives an ordinary websocket reconnect.
+
+use indexmap::{IndexMap, IndexSet};
+use serde_json::{Value, json};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
+};
+
+use super::{
+    RelayDescriptor, RelayIdentity, RelaySettings,
+    event::Incoming,
+    media::{self, Media},
+    settings::{flag, nonempty, truth},
+};
+use crate::{
+    Admission, ChatKind, Gateway, MessageEvent, Platform, SessionSource,
+    python::{parse_int, strip},
+    text::caption_is_command,
+};
+
+#[derive(Clone, Default)]
+pub(super) struct Route {
+    pub platform: Option<String>,
+    pub kind: Option<ChatKind>,
+    pub user: Option<String>,
+    pub scope: Option<String>,
+    pub profile: Option<String>,
+    pub last_inbound: Option<String>,
+}
+
+type Labels = (Option<String>, Option<String>);
+
+#[derive(Default)]
+pub(super) struct Routing {
+    chats: HashMap<String, Route>,
+    seen: IndexSet<String>,
+    admitted: IndexSet<String>,
+    labels: IndexMap<(String, String), Labels>,
+    pub threads: IndexMap<String, (String, String)>,
+}
+
+fn message_id(event: &MessageEvent) -> Option<String> {
+    nonempty(&event.message_id)
+        .or_else(|| event.source.message_id.clone().filter(|id| !id.is_empty()))
+}
+
+fn label_key(src: &SessionSource) -> (String, String) {
+    let scope = src
+        .relay
+        .as_ref()
+        .and_then(|r| r.scope_id.clone())
+        .unwrap_or_default();
+    (scope, src.chat_id.clone())
+}
+
+impl Routing {
+    pub fn capture(&mut self, event: &MessageEvent, fill_only: bool) {
+        let src = &event.source;
+        if src.chat_id.is_empty() {
+            return;
+        }
+        let route = self.chats.entry(src.chat_id.clone()).or_default();
+        if (!fill_only || route.platform.is_none()) && src.platform != Platform::Relay {
+            route.platform = Some(src.platform.as_str().to_owned());
+        }
+        if !fill_only || route.kind.is_none() {
+            route.kind = Some(src.chat_kind);
+        }
+        let relay = src.relay.as_ref();
+        for (slot, value) in [
+            (&mut route.user, src.user_id.clone()),
+            (&mut route.scope, relay.and_then(|r| r.scope_id.clone())),
+            (&mut route.profile, relay.and_then(|r| r.profile.clone())),
+            (&mut route.last_inbound, message_id(event)),
+        ] {
+            if (!fill_only || slot.is_none())
+                && value.as_ref().is_some_and(|value| !value.is_empty())
+            {
+                *slot = value;
+            }
+        }
+    }
+
+    fn remember_author(&mut self, src: &SessionSource) {
+        if src.platform != Platform::Discord {
+            return;
+        }
+        if let Some(user) = src.user_id.as_ref().filter(|u| !u.is_empty()) {
+            self.admitted.shift_remove(user);
+            self.admitted.insert(user.clone());
+            if self.admitted.len() > 4096 {
+                self.admitted.shift_remove_index(0);
+            }
+        }
+        if !src.chat_id.is_empty() {
+            self.labels.insert(
+                label_key(src),
+                (src.chat_name.clone(), src.chat_topic.clone()),
+            );
+            if self.labels.len() > 2048 {
+                self.labels.shift_remove_index(0);
+            }
+        }
+    }
+}
+
+pub(super) struct Context {
+    pub settings: RelaySettings,
+    pub gateway: Arc<dyn Gateway>,
+    pub identities: Vec<RelayIdentity>,
+    pub initial: RelayDescriptor,
+    routing: Mutex<Routing>,
+    media: OnceLock<Media>,
+}
+
+impl Context {
+    pub fn new(settings: RelaySettings, gateway: Arc<dyn Gateway>) -> Self {
+        let identities = settings.identities();
+        let initial = RelayDescriptor::initial(identities[0].platform.clone());
+        Self {
+            settings,
+            gateway,
+            identities,
+            initial,
+            routing: Mutex::default(),
+            media: OnceLock::new(),
+        }
+    }
+
+    pub fn media(&self) -> Option<&Media> {
+        if self.media.get().is_none()
+            && let Some(media) = Media::new(&self.settings)
+        {
+            drop(self.media.set(media));
+        }
+        self.media.get()
+    }
+
+    pub fn bot(&self, platform: &str) -> Option<&str> {
+        self.identities
+            .iter()
+            .find(|id| id.platform == platform)
+            .map(|id| id.bot_id.as_str())
+    }
+
+    pub fn routing(&self) -> MutexGuard<'_, Routing> {
+        self.routing.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn route(&self, chat: &str) -> Route {
+        self.routing().chats.get(chat).cloned().unwrap_or_default()
+    }
+
+    fn capture(&self, event: &mut MessageEvent) {
+        self.routing().capture(event, false);
+        if self.settings.config["multiplex_profiles"] == false
+            && let Some(source) = &mut event.source.relay
+        {
+            source.profile = None;
+        }
+    }
+
+    fn slack_thread(&self, event: &mut MessageEvent) {
+        if event.source.platform != Platform::Slack
+            || event
+                .source
+                .thread_id
+                .as_ref()
+                .is_some_and(|s| !s.is_empty())
+        {
+            return;
+        }
+        let slack = self.settings.extra("slack");
+        if flag(&slack["reply_in_thread"], true)
+            && flag(&slack["dm_top_level_threads_as_sessions"], true)
+        {
+            event.source.thread_id = message_id(event);
+        }
+    }
+
+    pub async fn inbound(&self, Incoming { mut event, prompt }: Incoming) -> bool {
+        // Only commands use this FIFO when the runner owns session admission.
+        let dedupe = !self.settings.session_authority || caption_is_command(&event.text);
+        let Some(mut receipt) = Receipt::start(self, &event, dedupe) else {
+            return true;
+        };
+        self.capture(&mut event);
+        self.routing().remember_author(&event.source);
+        self.slack_thread(&mut event);
+        if !prompt {
+            media::localize(&self.settings, self.media(), &mut event).await;
+            if self.gateway.admit_message(event) == Admission::Retry {
+                return false;
+            }
+        }
+        receipt.commit();
+        true
+    }
+
+    pub fn interaction(&self, Incoming { mut event, prompt }: Incoming) {
+        self.capture(&mut event);
+        if prompt {
+            return;
+        }
+        let sender = event.source.user_id.as_deref().unwrap_or_default();
+        let command = strip(&event.text)
+            .split(crate::python::is_whitespace)
+            .next()
+            .unwrap_or_default();
+        let admitted = self.routing().admitted.contains(sender)
+            || (!sender.is_empty() && self.settings.admins.iter().any(|id| id == sender))
+            || matches!(command, "/approve" | "/deny");
+        if !admitted {
+            return;
+        }
+        event.message_id = event.source.message_id.clone().unwrap_or_default();
+        if let Some((name, topic)) = self.routing().labels.get(&label_key(&event.source)) {
+            event.source.chat_name.clone_from(name);
+            event.source.chat_topic.clone_from(topic);
+        }
+        self.gateway.handle_message(event);
+    }
+}
+
+/// Cancellation while localizing media releases the key so replay can succeed.
+struct Receipt<'a> {
+    context: &'a Context,
+    key: Option<String>,
+}
+
+impl<'a> Receipt<'a> {
+    fn start(context: &'a Context, event: &MessageEvent, enabled: bool) -> Option<Self> {
+        let source = &event.source;
+        let mut key = None;
+        if enabled && !event.message_id.is_empty() && !source.chat_id.is_empty() {
+            let id = format!(
+                "{}:{}:{}",
+                source.platform.as_str(),
+                source.chat_id,
+                event.message_id
+            );
+            let mut state = context.routing();
+            if !state.seen.insert(id.clone()) {
+                return None;
+            }
+            if state.seen.len() > 512 {
+                state.seen.shift_remove_index(0);
+            }
+            key = Some(id);
+        }
+        Some(Self { context, key })
+    }
+    fn commit(&mut self) {
+        self.key = None;
+    }
+}
+
+impl Drop for Receipt<'_> {
+    fn drop(&mut self) {
+        if let Some(key) = &self.key {
+            self.context.routing().seen.shift_remove(key);
+        }
+    }
+}
+
+impl Route {
+    pub fn scope(&self, chat: &str, metadata: &mut Value, platform: Option<&str>) {
+        for (key, value) in [
+            ("scope_id", &self.scope),
+            ("user_id", &self.user),
+            ("profile", &self.profile),
+        ] {
+            if !truth(&metadata[key])
+                && let Some(value) = value
+            {
+                metadata[key] = json!(value);
+            }
+        }
+        if !truth(&metadata["user_id"])
+            && platform == Some("telegram")
+            && parse_int(chat).is_ok_and(|s| s != "0" && !s.starts_with('-'))
+        {
+            metadata["user_id"] = json!(chat);
+        }
+    }
+
+    pub fn is_slack(&self) -> bool {
+        self.platform.as_deref() == Some("slack")
+    }
+
+    pub fn slack_dm(&self) -> bool {
+        self.is_slack() && self.kind == Some(ChatKind::Direct)
+    }
+}

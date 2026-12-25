@@ -1,0 +1,2461 @@
+{
+  "listener": {
+    "host": "127.0.0.1",
+    "port": 0,
+    "key": "example-profile-default",
+    "cors_origins": " https://client.test, https://other.test, "
+  },
+  "secondary_key": "example-profile-secondary",
+  "settings": [
+    {},
+    {
+      "extra": {
+        "key": ""
+      }
+    },
+    {
+      "extra": {
+        "key": "example"
+      }
+    },
+    {
+      "extra": {
+        "key": "aaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "extra": {
+        "key": "aaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "extra": {
+        "key": "  aaaaaaaaaaaaaaa "
+      }
+    },
+    {
+      "extra": {
+        "key": "your_project_api_key_here"
+      }
+    },
+    {
+      "extra": {
+        "key": "sk-xxxxxxxxxxxxxxxx"
+      }
+    },
+    {
+      "extra": {
+        "key": "Xx_Xx-Xx Xx Xx Xx"
+      }
+    },
+    {
+      "extra": {
+        "key": "\u05e9\u05dc\u05d5\u05dd\u05e9\u05dc\u05d5\u05dd\u05e9\u05dc\u05d5\u05dd\u05e9\u05dc\u05d5\u05dd"
+      }
+    },
+    {
+      "extra": {
+        "key": " example-profile-default "
+      }
+    },
+    {
+      "extra": {
+        "port": " 8082 ",
+        "model_name": "example-model",
+        "cors_origins": [
+          "  ",
+          "https://app.test",
+          "*"
+        ]
+      }
+    },
+    {
+      "extra": {
+        "port": 0,
+        "host": "::1",
+        "key": "example-profile-default",
+        "cors_origins": "*"
+      }
+    },
+    {
+      "extra": {
+        "port": null,
+        "key": "example-profile-default"
+      },
+      "env": {
+        "API_SERVER_PORT": "8700",
+        "API_SERVER_HOST": "localhost"
+      }
+    },
+    {
+      "extra": {
+        "host": "original.test",
+        "port": 1888,
+        "key": "example-profile-default",
+        "cors_origins": "https://original.test"
+      },
+      "env": {
+        "API_SERVER_PORT": "2888",
+        "API_SERVER_HOST": "env.test",
+        "API_SERVER_KEY": "short",
+        "API_SERVER_CORS_ORIGINS": "https://env.test"
+      }
+    },
+    {
+      "extra": {
+        "host": "original.test",
+        "port": 1888,
+        "key": "example-profile-default",
+        "cors_origins": "https://original.test"
+      },
+      "env": {
+        "API_SERVER_PORT": "2888",
+        "API_SERVER_HOST": "env.test",
+        "API_SERVER_KEY": "example-profile-secondary",
+        "API_SERVER_CORS_ORIGINS": "https://env.test, https://also.test"
+      }
+    },
+    {
+      "extra": {
+        "port": "bad port",
+        "_enabled_explicit": true
+      },
+      "env": {
+        "API_SERVER_KEY": "example-profile-default",
+        "API_SERVER_PORT": "bad"
+      },
+      "enabled": false
+    },
+    {
+      "extra": {
+        "port": 123.9,
+        "key": "example-profile-default"
+      },
+      "env": {
+        "API_SERVER_KEY": "example-profile-default",
+        "API_SERVER_PORT": "bad"
+      }
+    },
+    {
+      "extra": {
+        "port": " 6_500 ",
+        "key": "example-profile-default"
+      }
+    },
+    {
+      "env": {
+        "API_SERVER_KEY": "example-profile-default",
+        "API_SERVER_HOST": "localhost",
+        "API_SERVER_MODEL_NAME": "model-from-env"
+      }
+    }
+  ],
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/health"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/health"
+    },
+    {
+      "method": "GET",
+      "path": "/health/"
+    },
+    {
+      "method": "GET",
+      "path": "/unknown"
+    },
+    {
+      "method": "GET",
+      "path": "/p/default/health"
+    },
+    {
+      "method": "GET",
+      "path": "/p/Hermes/health"
+    },
+    {
+      "method": "GET",
+      "path": "/p/DEFAULT/v1/health"
+    },
+    {
+      "method": "GET",
+      "path": "/p/unknown/health"
+    },
+    {
+      "method": "GET",
+      "path": "/p/default/missing"
+    },
+    {
+      "method": "GET",
+      "path": "/p/default"
+    },
+    {
+      "method": "GET",
+      "path": "/p/"
+    },
+    {
+      "method": "GET",
+      "path": "/p/DEFAULT/"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed"
+    },
+    {
+      "method": "HEAD",
+      "path": "/health"
+    },
+    {
+      "method": "POST",
+      "path": "/health"
+    },
+    {
+      "method": "OPTIONS",
+      "path": "/health"
+    },
+    {
+      "method": "HEAD",
+      "path": "/p/default/health"
+    },
+    {
+      "method": "POST",
+      "path": "/p/default/health"
+    },
+    {
+      "method": "OPTIONS",
+      "path": "/p/default/health"
+    },
+    {
+      "method": "HEAD",
+      "path": "/v1/health"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/health"
+    },
+    {
+      "method": "OPTIONS",
+      "path": "/v1/health"
+    },
+    {
+      "method": "HEAD",
+      "path": "/missing"
+    },
+    {
+      "method": "POST",
+      "path": "/missing"
+    },
+    {
+      "method": "OPTIONS",
+      "path": "/missing"
+    },
+    {
+      "method": "HEAD",
+      "path": "/health/detailed"
+    },
+    {
+      "method": "POST",
+      "path": "/health/detailed"
+    },
+    {
+      "method": "OPTIONS",
+      "path": "/health/detailed"
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "headers": {
+        "Origin": "https://client.test"
+      }
+    },
+    {
+      "method": "OPTIONS",
+      "path": "/health",
+      "headers": {
+        "Origin": "https://client.test"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "headers": {
+        "Origin": "https://elsewhere.test"
+      }
+    },
+    {
+      "method": "OPTIONS",
+      "path": "/health",
+      "headers": {
+        "Origin": "https://elsewhere.test"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/missing",
+      "headers": {
+        "Origin": "https://client.test"
+      }
+    },
+    {
+      "method": "OPTIONS",
+      "path": "/missing",
+      "headers": {
+        "Origin": "https://client.test"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/missing",
+      "headers": {
+        "Origin": "https://elsewhere.test"
+      }
+    },
+    {
+      "method": "OPTIONS",
+      "path": "/missing",
+      "headers": {
+        "Origin": "https://elsewhere.test"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/p/unknown/health",
+      "headers": {
+        "Origin": "https://client.test"
+      }
+    },
+    {
+      "method": "OPTIONS",
+      "path": "/p/unknown/health",
+      "headers": {
+        "Origin": "https://client.test"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/p/unknown/health",
+      "headers": {
+        "Origin": "https://elsewhere.test"
+      }
+    },
+    {
+      "method": "OPTIONS",
+      "path": "/p/unknown/health",
+      "headers": {
+        "Origin": "https://elsewhere.test"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/p/default/health",
+      "headers": {
+        "Origin": "https://client.test"
+      }
+    },
+    {
+      "method": "OPTIONS",
+      "path": "/p/default/health",
+      "headers": {
+        "Origin": "https://client.test"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/p/default/health",
+      "headers": {
+        "Origin": "https://elsewhere.test"
+      }
+    },
+    {
+      "method": "OPTIONS",
+      "path": "/p/default/health",
+      "headers": {
+        "Origin": "https://elsewhere.test"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Origin": "https://client.test"
+      }
+    },
+    {
+      "method": "OPTIONS",
+      "path": "/health/detailed",
+      "headers": {
+        "Origin": "https://client.test"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Origin": "https://elsewhere.test"
+      }
+    },
+    {
+      "method": "OPTIONS",
+      "path": "/health/detailed",
+      "headers": {
+        "Origin": "https://elsewhere.test"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "headers": {
+        "Origin": "https://elsewhere.test"
+      },
+      "wildcard": true
+    },
+    {
+      "method": "OPTIONS",
+      "path": "/invalid",
+      "headers": {
+        "Origin": "https://elsewhere.test"
+      },
+      "wildcard": true
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "headers": {
+        "Content-Length": "10000001",
+        "Origin": "https://client.test"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/health",
+      "headers": {
+        "Content-Length": "10000001",
+        "Origin": "https://client.test"
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/health",
+      "headers": {
+        "Content-Length": "10000001",
+        "Origin": "https://client.test"
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/health",
+      "headers": {
+        "Content-Length": "10000001",
+        "Origin": "https://client.test"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/health",
+      "headers": {
+        "Content-Length": "10000001",
+        "Origin": "https://client.test"
+      }
+    },
+    {
+      "method": "OPTIONS",
+      "path": "/health",
+      "headers": {
+        "Content-Length": "10000001",
+        "Origin": "https://client.test"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/missing",
+      "headers": {
+        "Content-Length": "10000000",
+        "Origin": "https://client.test"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/health",
+      "headers": {
+        "Content-Length": "10000001",
+        "Origin": "https://elsewhere.test"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed?test=1",
+      "headers": {
+        "Authorization": "bearer example-profile-default",
+        "User-Agent": "client's example",
+        "X-Forwarded-For": "192.0.2.14",
+        "X-Real-IP": "192.0.2.15",
+        "X-Hermes-Peer-Principal": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer incorrect"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/p/alpha/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "multiplex": true
+    },
+    {
+      "method": "GET",
+      "path": "/p/empty/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "multiplex": true
+    },
+    {
+      "method": "GET",
+      "path": "/p/alpha/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-secondary"
+      },
+      "multiplex": true
+    },
+    {
+      "method": "GET",
+      "path": "/p/alpha/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-secondary"
+      },
+      "multiplex": true,
+      "outage": true
+    },
+    {
+      "method": "GET",
+      "path": "/p/hermes/health",
+      "occupied": true
+    },
+    {
+      "method": "GET",
+      "path": "/p/HERMES/health",
+      "occupied": true,
+      "multiplex": true
+    },
+    {
+      "method": "GET",
+      "path": "/p/unknown/health",
+      "multiplex": true
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "draining",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": -5,
+        "updated_at": 1700000000.125,
+        "session_store": {
+          "status": "ok"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "degraded",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": 0,
+        "session_store": {
+          "status": "ok"
+        },
+        "exit_reason": "backoff"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "starting",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": true,
+        "updated_at": "2024-12-01",
+        "session_store": {
+          "status": "ok"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "platforms": null,
+        "updated_at": false,
+        "active_agents": "?"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "api_server": {
+            "state": "retrying",
+            "note": "\u05e9\u05dc\u05d5\u05dd"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2024-02-03 04:05:06.789-04:00",
+        "session_store": {
+          "status": "ok"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "db": "valid"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "db": "empty"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "db": "damaged"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "db": "directory"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "db": "replaced"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": ""
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "[]"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "  yaml value\n"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "model: [bad"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "model:\n  default: simulated\n"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "null"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "bad:\n    - example\n  other: value\n"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config_unavailable": true
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "disk": 90
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "disk": 89.9
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "disk": 0
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "model": "  "
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "retrying"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "unavailable"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": null
+      },
+      "db": "damaged"
+    },
+    {
+      "method": "GET",
+      "path": "/p/default/health/detailed",
+      "headers": {
+        "Origin": "https://client.test",
+        "Authorization": "Bearer    example-profile-default   "
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/p/hermes/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "multiplex": true,
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "metrics": true
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "next_day": true
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer synthetic-\u00e9"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/v1/health",
+      "db": "damaged",
+      "config": "model: [bad",
+      "model": ""
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "a: 1\nb: 2\n"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "a: {dep: 1}\na: true\n"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "a: :\n"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "a:\n\tbad: 1\n"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "a: \"bad\\q\"\n"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "a: *missing\n"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "a: !unknown value\n"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "a: &x 1\nb: &x 2\n"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "---\na: 1\n---\nb: 2\n"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "key: \"missing"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "a: 1\n  b: 2\n"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "a: 1\nb\nc: 2"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "1: [a, b]\nfalse: true\n"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "? [a,b]\n: val"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "a:\u0000b"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "!!str hello\n"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "null\n"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "---\n"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "a: \u2603\n"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "--\n: invalid"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "model: [a, b}\n"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "a: &k true\nb: *k"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "a: @value\n"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "a: &x [*x]"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "bad: !!int value\n"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "a: 2026-02-31\n"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "a: {<<: this}\n"
+    },
+    {
+      "method": "GET",
+      "path": "/health/detailed",
+      "headers": {
+        "Authorization": "Bearer example-profile-default"
+      },
+      "runtime": {
+        "gateway_state": "running",
+        "platforms": {
+          "email": {
+            "state": "connected"
+          },
+          "sms": {
+            "status": "OK"
+          },
+          "test": {
+            "state": "off"
+          }
+        },
+        "active_agents": "3",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "session_store": {
+          "status": "ok"
+        }
+      },
+      "config": "a: 'unterminated"
+    }
+  ],
+  "addresses": [
+    {
+      "host": "127.0.0.1"
+    },
+    {
+      "host": "127.0.0.2"
+    },
+    {
+      "host": "::1"
+    },
+    {
+      "host": "::ffff:127.0.0.1"
+    },
+    {
+      "host": "::ffff:192.0.2.44"
+    },
+    {
+      "host": "0.0.0.0"
+    },
+    {
+      "host": "::"
+    },
+    {
+      "host": "10.1.2.3"
+    },
+    {
+      "host": "192.0.2.1"
+    },
+    {
+      "host": "one.test",
+      "addresses": [
+        "127.0.0.1"
+      ]
+    },
+    {
+      "host": "two.test",
+      "addresses": [
+        "127.0.0.1",
+        "127.0.0.2"
+      ]
+    },
+    {
+      "host": "mixed.test",
+      "addresses": [
+        "127.0.0.1",
+        "192.0.2.3"
+      ]
+    },
+    {
+      "host": "missing.test",
+      "addresses": null
+    }
+  ],
+  "limits": [
+    {
+      "config": {},
+      "pending": 0,
+      "inflight": 0,
+      "done": [],
+      "reservation": null
+    },
+    {
+      "config": {},
+      "pending": 0,
+      "inflight": 10,
+      "done": [],
+      "reservation": null
+    },
+    {
+      "config": {},
+      "pending": 1,
+      "inflight": 9,
+      "done": [],
+      "reservation": {
+        "active": true
+      }
+    },
+    {
+      "config": {},
+      "pending": 1,
+      "inflight": 9,
+      "done": [],
+      "reservation": {
+        "active": false
+      }
+    },
+    {
+      "config": {
+        "gateway": {
+          "api_server": {
+            "max_concurrent_runs": 0
+          }
+        }
+      },
+      "pending": 10,
+      "inflight": 11,
+      "done": [
+        false,
+        false
+      ],
+      "reservation": null
+    },
+    {
+      "config": {
+        "gateway": {
+          "api_server": {
+            "max_concurrent_runs": -2
+          }
+        }
+      },
+      "pending": 1,
+      "inflight": 0,
+      "done": [
+        false
+      ],
+      "reservation": null
+    },
+    {
+      "config": {
+        "gateway": {
+          "api_server": {
+            "max_concurrent_runs": 1
+          }
+        }
+      },
+      "pending": 1,
+      "inflight": 0,
+      "done": [],
+      "reservation": {
+        "active": true
+      }
+    },
+    {
+      "config": {
+        "gateway": {
+          "api_server": {
+            "max_concurrent_runs": 1
+          }
+        }
+      },
+      "pending": 1,
+      "inflight": 0,
+      "done": [],
+      "reservation": {
+        "active": false
+      }
+    },
+    {
+      "config": {
+        "gateway": {
+          "api_server": {
+            "max_concurrent_runs": 1
+          }
+        }
+      },
+      "pending": 1,
+      "inflight": 0,
+      "done": [
+        true,
+        true
+      ],
+      "reservation": {
+        "active": true
+      }
+    },
+    {
+      "config": {
+        "gateway": {
+          "api_server": {
+            "max_concurrent_runs": 1
+          }
+        }
+      },
+      "pending": 1,
+      "inflight": 0,
+      "done": [
+        false,
+        true
+      ],
+      "reservation": {
+        "active": true
+      }
+    },
+    {
+      "config": {
+        "gateway": {
+          "api_server": {
+            "max_concurrent_runs": 2
+          }
+        }
+      },
+      "pending": 1,
+      "inflight": 1,
+      "done": [
+        false,
+        true
+      ],
+      "reservation": {
+        "active": true
+      }
+    },
+    {
+      "config": {
+        "gateway": {
+          "api_server": {
+            "max_concurrent_runs": 2
+          }
+        }
+      },
+      "pending": 1,
+      "inflight": 0,
+      "done": [
+        false,
+        true
+      ],
+      "reservation": {
+        "active": true
+      }
+    },
+    {
+      "config": {
+        "gateway": {
+          "api_server": {
+            "max_concurrent_runs": "  2\n"
+          }
+        }
+      },
+      "pending": 1,
+      "inflight": 2,
+      "done": [
+        true,
+        false
+      ],
+      "reservation": null
+    },
+    {
+      "config": {
+        "gateway": {
+          "api_server": {
+            "max_concurrent_runs": "\u0663"
+          }
+        }
+      },
+      "pending": 1,
+      "inflight": 2,
+      "done": [
+        true,
+        false
+      ],
+      "reservation": null
+    },
+    {
+      "config": {
+        "gateway": {
+          "api_server": {
+            "max_concurrent_runs": 2.6
+          }
+        }
+      },
+      "pending": 1,
+      "inflight": 2,
+      "done": [
+        true,
+        false
+      ],
+      "reservation": null
+    },
+    {
+      "config": {
+        "gateway": {
+          "api_server": {
+            "max_concurrent_runs": false
+          }
+        }
+      },
+      "pending": 1,
+      "inflight": 2,
+      "done": [
+        true,
+        false
+      ],
+      "reservation": null
+    },
+    {
+      "config": {
+        "gateway": {
+          "api_server": {
+            "max_concurrent_runs": true
+          }
+        }
+      },
+      "pending": 1,
+      "inflight": 2,
+      "done": [
+        true,
+        false
+      ],
+      "reservation": null
+    },
+    {
+      "config": {
+        "gateway": {
+          "api_server": {
+            "max_concurrent_runs": "bad"
+          }
+        }
+      },
+      "pending": 1,
+      "inflight": 2,
+      "done": [
+        true,
+        false
+      ],
+      "reservation": null
+    },
+    {
+      "config": {
+        "gateway": {
+          "api_server": {
+            "max_concurrent_runs": null
+          }
+        }
+      },
+      "pending": 1,
+      "inflight": 2,
+      "done": [
+        true,
+        false
+      ],
+      "reservation": null
+    },
+    {
+      "config": {
+        "gateway": {
+          "api_server": {
+            "max_concurrent_runs": []
+          }
+        }
+      },
+      "pending": 1,
+      "inflight": 2,
+      "done": [
+        true,
+        false
+      ],
+      "reservation": null
+    }
+  ]
+}

@@ -1,0 +1,409 @@
+//! On-disk files visible to the CLI, dashboard and standalone senders.
+//! The library's private store moves together with this session on re-pair.
+use std::{
+    collections::BTreeSet,
+    fs::{self, File, OpenOptions},
+    io::{self, Write},
+    net::{Ipv4Addr, TcpListener},
+    path::{Component, Path, PathBuf},
+    sync::Arc,
+};
+
+use base64::{Engine as _, prelude::BASE64_URL_SAFE_NO_PAD};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use tempfile::NamedTempFile;
+use tracing::{debug, warn};
+
+use super::{LOG, WhatsAppSettings};
+use crate::{ConnectError, python};
+
+const PORT_FILE: &str = "platforms/whatsapp/bridge_port";
+pub(super) const DATABASE: &str = "whatsapp.db";
+pub(super) const TOKEN_FILE: &str = ".bridge-token";
+const LOG_LIMIT: u64 = 5 * 1024 * 1024;
+
+pub(super) fn fatal(
+    code: &'static str,
+    text: impl Into<String>,
+    is_retryable: bool,
+) -> ConnectError {
+    ConnectError::Fatal {
+        code,
+        text: text.into(),
+        is_retryable,
+    }
+}
+
+pub(super) fn not_paired() -> ConnectError {
+    fatal(
+        "whatsapp_not_paired",
+        "WhatsApp enabled but not paired — pair from the dashboard or run `hermes whatsapp`.",
+        false,
+    )
+}
+
+pub(super) fn storage_error(reason: impl std::fmt::Display) -> ConnectError {
+    fatal(
+        "whatsapp_bridge_exited",
+        format!("Failed to start bridge: {reason}"),
+        true,
+    )
+}
+
+fn conflict(reason: impl std::fmt::Display) -> ConnectError {
+    fatal(
+        "whatsapp_bridge_conflict",
+        format!(
+            "{reason}. Set platforms.whatsapp.extra.bridge_port to a distinct free port; or stop the process holding it."
+        ),
+        false,
+    )
+}
+
+fn occupied(path: &Path) -> bool {
+    match fs::read_dir(path) {
+        Ok(mut entries) => entries.next().is_some(),
+        Err(error) => error.kind() != io::ErrorKind::NotFound,
+    }
+}
+
+pub(super) fn directory(
+    home: &Path,
+    custom: Option<&str>,
+    user: Option<&str>,
+) -> Result<PathBuf, ConnectError> {
+    let legacy = home.join("whatsapp/session");
+    let path = match custom {
+        Some(name) => match (name, user) {
+            ("~", Some(base)) => PathBuf::from(base),
+            (s, Some(base)) if s.starts_with("~/") => Path::new(base).join(&s[2..]),
+            ("", _) => PathBuf::from("."),
+            _ => PathBuf::from(name),
+        },
+        None if occupied(&legacy) => legacy,
+        None => home.join("platforms/whatsapp/session"),
+    };
+    // abspath removes '..' but does not resolve symlinks.
+    let mut normalized = PathBuf::new();
+    for part in std::path::absolute(path)
+        .map_err(storage_error)?
+        .components()
+    {
+        match part {
+            Component::ParentDir => {
+                normalized.pop();
+            }
+            Component::CurDir => (),
+            _ => normalized.push(part),
+        }
+    }
+    Ok(normalized)
+}
+
+fn port_value(text: &str, record: Option<&Path>) -> Result<u16, String> {
+    let text = python::strip(text.trim_start_matches('\u{feff}'));
+    let n = python::parse_int(text).map_err(|error| {
+        record.map_or(error, |path| {
+            format!(
+                "Bridge port record {} is not a port number; delete it to allocate a new port",
+                path.display()
+            )
+        })
+    })?;
+    n.parse()
+        .ok()
+        .filter(|n| *n != 0)
+        .ok_or_else(|| format!("Invalid bridge port {n}"))
+}
+
+fn recorded_port(home: &Path) -> Result<Option<u16>, String> {
+    let record = home.join(PORT_FILE);
+    match fs::read_to_string(&record) {
+        Ok(text) => port_value(&text, Some(&record)).map(Some),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+pub(super) fn standalone_port(home: &Path, explicit: Option<&Value>) -> Result<u16, String> {
+    if let Some(value) = explicit.filter(|v| !v.is_null()) {
+        return port_value(&python::json_str(value), None);
+    }
+    Ok(recorded_port(home)?.unwrap_or(3000))
+}
+
+fn allocate(home: &Path) -> Result<TcpListener, ConnectError> {
+    let mut claimed = BTreeSet::new();
+    let parent = home
+        .parent()
+        .ok_or_else(|| conflict("Missing profile directory"))?;
+    for sibling in fs::read_dir(parent).map_err(conflict)? {
+        let other = sibling.map_err(conflict)?.path();
+        if other != home
+            && let Ok(Some(port)) = recorded_port(&other)
+        {
+            claimed.insert(port);
+        }
+    }
+    for port in 3001..=3999 {
+        if !claimed.contains(&port)
+            && let Ok(listener) = TcpListener::bind((Ipv4Addr::LOCALHOST, port))
+        {
+            if !home.is_dir() {
+                return Err(conflict(format!("{} does not exist", home.display())));
+            }
+            fs::create_dir_all(home.join("platforms/whatsapp")).map_err(conflict)?;
+            atomic_file(&home.join(PORT_FILE), port.to_string().as_bytes()).map_err(conflict)?;
+            return Ok(listener);
+        }
+    }
+    Err(conflict("No free bridge port in 3001..3999"))
+}
+
+/// The listener remains bound after allocation, so a second starting
+/// profile cannot race the first one between its probe and its bind.
+pub(super) fn bind(settings: &WhatsAppSettings) -> Result<TcpListener, ConnectError> {
+    let mut port = settings.port;
+    if settings.secondary {
+        if let Some(error) = &settings.port_error {
+            return Err(conflict(error));
+        }
+        if settings.port_source == super::settings::PortSource::Profile {
+            let Some(recorded) = recorded_port(&settings.home).map_err(conflict)? else {
+                return allocate(&settings.home);
+            };
+            port = recorded;
+        }
+    }
+    TcpListener::bind((Ipv4Addr::LOCALHOST, port)).map_err(|error| {
+        if error.kind() != io::ErrorKind::AddrInUse {
+            return conflict(error);
+        }
+        if settings.secondary {
+            return conflict(format!("Bridge port {port} is bound by a process this profile does not own"));
+        }
+        fatal("whatsapp_bridge_foreign_session", format!(
+            "Port {port} is held by a WhatsApp bridge (or another process) that cannot prove this session's token, most likely another profile's bridge; nothing on port {port} was stopped. Give this profile its own port via platforms.whatsapp.extra.bridge_port (one distinct bridge_port per profile)."
+        ), false)
+    })
+}
+
+fn container() -> bool {
+    if Path::new("/.dockerenv").exists() || Path::new("/run/.containerenv").exists() {
+        return true;
+    }
+    if let Ok(cgroup) = fs::read_to_string("/proc/1/cgroup")
+        && [
+            "docker",
+            "podman",
+            "/lxc/",
+            "kubepods",
+            "containerd",
+            "crio",
+        ]
+        .iter()
+        .any(|word| cgroup.contains(word))
+    {
+        return true;
+    }
+    fs::read_to_string("/proc/self/mountinfo").is_ok_and(|info| {
+        info.lines().any(|line| {
+            line.split_whitespace().nth(4) == Some("/")
+                && ["kubepods", "containerd", "crio"]
+                    .iter()
+                    .any(|word| line.contains(word))
+        })
+    })
+}
+
+pub(super) fn private(settings: &WhatsAppSettings) -> bool {
+    let read = &settings.source.read;
+    let marker = settings.home.join(".managed");
+    let managed = read("HERMES_MANAGED")
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| {
+            marker
+                .exists()
+                .then(|| fs::read_to_string(marker).unwrap_or_else(|_| "managed".into()))
+        });
+    !managed.is_some_and(|s| {
+        !matches!(
+            s.trim().to_ascii_lowercase().as_str(),
+            "brew" | "homebrew" | "false" | "0" | "no" | "off"
+        )
+    }) && ![
+        "HERMES_CONTAINER",
+        "HERMES_SKIP_CHMOD",
+        "KUBERNETES_SERVICE_HOST",
+    ]
+    .iter()
+    .any(|name| read(name).is_some_and(|s| !s.is_empty()))
+        && !container()
+}
+
+fn append(path: &Path, private: bool) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.create(true).append(true);
+    #[cfg(unix)]
+    if private {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.mode(0o600);
+    }
+    let file = options.open(path)?;
+    #[cfg(unix)]
+    if private {
+        use std::os::unix::fs::PermissionsExt as _;
+        file.set_permissions(fs::Permissions::from_mode(0o600))?;
+    }
+    Ok(file)
+}
+
+pub(super) fn prepare(dir: &Path, private: bool) -> io::Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    if private {
+        use std::os::unix::fs::DirBuilderExt as _;
+        builder.mode(0o700);
+    }
+    builder.create(dir)?;
+    #[cfg(unix)]
+    if private {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+    }
+    // SQLite creates journal and WAL files with the mode of the database.
+    drop(append(&dir.join(DATABASE), private)?);
+    Ok(())
+}
+
+pub(super) fn atomic_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| io::Error::other("missing session path"))?;
+    let mut temp = NamedTempFile::new_in(parent)?;
+    temp.write_all(bytes)?;
+    temp.as_file().sync_all()?;
+    temp.persist(path).map_err(|e| e.error)?;
+    Ok(())
+}
+
+pub(super) fn record_account(dir: &Path, id: &str, name: &str, account: &Value) -> io::Result<()> {
+    let creds = json!({"me":{"id": id, "name":name}, "account": account});
+    atomic_file(&dir.join("creds.json"), &serde_json::to_vec(&creds)?)
+}
+
+pub(super) fn record_mapping(dir: &Path, phone: &str, lid: &str) -> io::Result<()> {
+    for value in [phone, lid] {
+        if value.is_empty() || !value.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Invalid WhatsApp identity mapping",
+            ));
+        }
+    }
+    for (name, value) in [
+        (format!("lid-mapping-{phone}.json"), lid),
+        (format!("lid-mapping-{lid}_reverse.json"), phone),
+    ] {
+        let path = dir.join(name);
+        let bytes = serde_json::to_vec(value)?;
+        if !fs::read(&path).is_ok_and(|s| s == bytes) {
+            atomic_file(&path, &bytes)?;
+        }
+    }
+    Ok(())
+}
+
+/// A legacy bridge's credentials alone cannot open the native key store.
+pub(super) fn paired(dir: &Path) -> bool {
+    if !dir.join(DATABASE).metadata().is_ok_and(|m| m.len() > 0) {
+        return false;
+    }
+    let Ok(text) = fs::read_to_string(dir.join("creds.json")) else {
+        return false;
+    };
+    serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}'))
+        .is_ok_and(|v| v["me"]["id"].as_str().is_some_and(|id| !id.is_empty()))
+}
+
+fn token(dir: &Path) -> io::Result<String> {
+    let lock = append(&dir.join(".bridge-token.lock"), true)?;
+    lock.lock()?;
+    let value = BASE64_URL_SAFE_NO_PAD.encode(rand::random::<[u8; 32]>());
+    atomic_file(&dir.join(TOKEN_FILE), value.as_bytes())?;
+    Ok(value)
+}
+
+fn log_file(dir: &Path, private: bool) -> io::Result<File> {
+    let path = dir.with_file_name("bridge.log");
+    if path.exists() && private {
+        drop(append(&path, true)?);
+    }
+    if path.metadata().is_ok_and(|m| m.len() > LOG_LIMIT)
+        && let Err(error) = fs::rename(&path, path.with_file_name("bridge.log.1"))
+    {
+        debug!(target: LOG, "WhatsApp log rotation: {error}");
+    }
+    append(&path, private)
+}
+
+fn pid(port: u16) -> String {
+    let pid = std::process::id();
+    if let Ok(stat) = fs::read_to_string("/proc/self/stat")
+        && let Some((_, fields)) = stat.rsplit_once(") ")
+        && let Some(ticks) = fields.split_whitespace().nth(19)
+    {
+        return format!("{pid}\n{ticks}\n{port}");
+    }
+    pid.to_string()
+}
+
+pub(super) fn hash(data: &[u8]) -> String {
+    base16ct::lower::encode_string(&Sha256::digest(data)[..8])
+}
+
+pub(super) struct Files {
+    pub(super) token: String,
+    pub(super) log: Arc<File>,
+    pid: PathBuf,
+}
+
+impl Files {
+    pub(super) fn start(settings: &WhatsAppSettings, port: u16) -> io::Result<Self> {
+        Self::open(settings, port, private(settings))
+    }
+
+    fn open(settings: &WhatsAppSettings, port: u16, private: bool) -> io::Result<Self> {
+        let dir = &settings.session;
+        prepare(dir, private)?;
+        let log = log_file(dir, private)?;
+        let token = token(dir)?;
+        let pid_path = dir.join("bridge.pid");
+        atomic_file(
+            &dir.join("bridge.env-fingerprint"),
+            settings.fingerprint()?.as_bytes(),
+        )?;
+        atomic_file(&pid_path, pid(port).as_bytes())?;
+        Ok(Self {
+            token,
+            log: Arc::new(log),
+            pid: pid_path,
+        })
+    }
+}
+
+impl Drop for Files {
+    fn drop(&mut self) {
+        if let Err(error) = fs::remove_file(&self.pid)
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            warn!(target: LOG, "Could not remove WhatsApp bridge.pid: {error}");
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "tests/session.rs"]
+mod tests;

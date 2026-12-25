@@ -64,8 +64,7 @@ use session::{About, Session};
 use stopping::{Asked, Signals, StopRequests};
 use tickets::Tickets;
 
-/// The version of Hermes that this gateway stands in for.
-const HERMES_VERSION: &str = "1.0.8";
+use ferrmes_channels::HERMES_VERSION;
 /// The exit code that asks a supervisor to start the gateway again.
 const RESTART_ME: u8 = 75;
 /// How long the connections have to send their last events when the gateway stops.

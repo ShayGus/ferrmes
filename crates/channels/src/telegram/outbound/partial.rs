@@ -1,0 +1,148 @@
+//! Telegram can accept the start of a split send before refusing a later
+//! part. Only parts known to have stayed local are eligible for a retry.
+
+use serde_json::{Value, json};
+
+use super::{Api, LIMIT, Landed, Outbound, Recipient, SendError, SendResult, flood, markdown};
+
+impl Landed {
+    pub(super) fn partial(
+        &self,
+        mut error: SendError,
+        remaining: &[String],
+        rich: bool,
+    ) -> SendError {
+        let delivered = self.ids.len();
+        let total = delivered + remaining.len();
+        let mut raw = error
+            .raw_response
+            .take()
+            .unwrap_or_else(|| Box::new(json!({})));
+        let uncertain = raw["delivery_uncertain"] == true
+            || !error.is_retryable && (rich || error.retry_after.is_none());
+        if uncertain && remaining.len() > 1 {
+            raw["unattempted_chunks"] = if rich {
+                json!(markdown::chunks(
+                    &markdown::format(&remaining[1..].join("\n\n")),
+                    LIMIT
+                ))
+            } else {
+                json!(remaining[1..])
+            };
+        }
+        if delivered > 0 {
+            raw["partial_overflow"] = json!(true);
+            raw["delivered_chunks"] = json!(delivered);
+            raw["total_chunks"] = json!(total);
+            raw["last_message_id"] = json!(self.ids.last());
+            raw["continuation_message_ids"] = json!(self.ids[1..]);
+            if rich {
+                error.ids = Some(Box::new(crate::DeliveryIds {
+                    message_id: self.ids.last().cloned(),
+                    continuation_message_ids: self.ids[1..].to_vec(),
+                }));
+            }
+            if !uncertain && !remaining.is_empty() {
+                let key = if rich {
+                    "undelivered_rich_parts"
+                } else {
+                    "undelivered_chunks"
+                };
+                raw[key] = json!(remaining);
+                raw["delivered_message_ids"] = json!(self.ids);
+            }
+        }
+        if raw.as_object().is_some_and(|map| !map.is_empty()) {
+            error.raw_response = Some(raw);
+        }
+        error.after_parts(delivered, total)
+    }
+}
+
+fn strings(raw: &Value, key: &str) -> Option<Vec<String>> {
+    raw[key]
+        .as_array()?
+        .iter()
+        .map(|v| v.as_str().map(str::to_owned))
+        .collect()
+}
+
+impl Outbound {
+    pub(in crate::telegram) async fn resume(
+        &self,
+        api: &Api,
+        to: &Recipient,
+        error: &SendError,
+    ) -> Option<SendResult> {
+        let raw = error.raw_response.as_deref()?;
+        let rich = raw["undelivered_rich_parts"].is_array();
+        let parts = strings(raw, "undelivered_rich_parts")
+            .or_else(|| strings(raw, "undelivered_chunks"))
+            .or_else(|| strings(raw, "unattempted_chunks"))?;
+        if parts.is_empty() {
+            return None;
+        }
+        let mut landed = Landed {
+            ids: strings(raw, "delivered_message_ids").unwrap_or_default(),
+            ..Landed::default()
+        };
+        let peer = self.traffic.chat(&to.chat_id);
+        let _budget = peer.lock().await;
+        if let Some(wait) = self.traffic.remaining(&to.chat_id).await {
+            return Some(Err(landed.partial(
+                flood::refused(wait, false),
+                &parts,
+                rich,
+            )));
+        }
+        if !rich {
+            return Some(self.legacy(api, to, &parts, landed).await);
+        }
+        match self.rich_parts_into(api, to, &parts, &mut landed).await {
+            Err(err) => Some(Err(err)),
+            Ok(count) if count == parts.len() => Some(Ok(landed.rich_sent())),
+            Ok(count) => {
+                let body = parts[count..].join("\n\n");
+                let chunks = markdown::chunks(&markdown::format(&body), LIMIT);
+                Some(self.legacy(api, to, &chunks, landed).await)
+            }
+        }
+    }
+}
+
+pub(super) fn edit_failure(
+    mut error: SendError,
+    sent: crate::Sent,
+    initial: &str,
+    remaining: &[String],
+    prefix: &str,
+) -> SendError {
+    let delivered = 1 + sent.continuation_message_ids.len();
+    let total = delivered + remaining.len();
+    let mut raw = json!({
+        "partial_overflow":true,
+        "delivered_chunks":delivered,
+        "total_chunks":total,
+        "last_message_id":sent.message_id,
+        "delivered_prefix":prefix,
+        "continuation_message_ids":sent.continuation_message_ids,
+    });
+    if error.retry_after.is_some() {
+        let body: Vec<_> = remaining
+            .iter()
+            .map(|text| markdown::edit_text(text))
+            .collect();
+        let ids: Vec<_> = std::iter::once(initial)
+            .chain(sent.continuation_message_ids.iter().map(String::as_str))
+            .collect();
+        raw["undelivered_chunks"] = json!(body);
+        raw["delivered_message_ids"] = json!(ids);
+    }
+    error.ids = Some(Box::new(crate::DeliveryIds {
+        message_id: sent.message_id,
+        continuation_message_ids: sent.continuation_message_ids,
+    }));
+    error.raw_response = Some(Box::new(raw));
+    error.is_retryable = true;
+    error.after_parts(delivered, total)
+}

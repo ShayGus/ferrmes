@@ -52,3 +52,117 @@ pub(super) fn note(path: &Path, error: &StoreError) {
         mark_damaged(path, &sqlite_message(error));
     }
 }
+
+/// The result of the bounded, read-only readiness probe. No error exposes a
+/// path, SQL text or database contents to a health endpoint.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StorageProbe {
+    Ready,
+    NotInitialized,
+    Corrupt,
+    DatabaseError,
+    OperationalError,
+}
+
+impl super::Store {
+    /// Read the schema without creating, migrating or repairing the file.
+    /// This also checks previously observed damage below the schema. As for
+    /// all store reads, call on a blocking thread.
+    #[must_use]
+    pub fn probe(path: &Path) -> StorageProbe {
+        if !path.exists() {
+            return StorageProbe::NotInitialized;
+        }
+        if known_damage(path).is_some() {
+            return StorageProbe::Corrupt;
+        }
+        if let Err(error) = read_schema(path) {
+            let schema_error = matches!(
+                sqlite_problem(&error),
+                SqliteProblem::DamagedSchema | SqliteProblem::DamagedIndex
+            );
+            note(path, &StoreError::Sqlite(error));
+            if known_damage(path).is_some() {
+                return StorageProbe::Corrupt;
+            }
+            if schema_error {
+                return StorageProbe::DatabaseError;
+            }
+            return StorageProbe::OperationalError;
+        }
+        StorageProbe::Ready
+    }
+}
+
+fn read_schema(path: &Path) -> rusqlite::Result<()> {
+    let connection = super::LiveConnection::read_only(path)?;
+    connection.busy_timeout(std::time::Duration::from_secs(1))?;
+    connection.pragma_update(None, "query_only", true)?;
+    let mut statement = connection.prepare("SELECT name FROM sqlite_master LIMIT 1")?;
+    statement.exists([])?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{super::Store, StorageProbe};
+    use crate::files::live::{self, LiveConnection};
+    use std::{fs, path::Path};
+
+    #[test]
+    fn probing_does_not_create_or_migrate_a_store() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        assert_eq!(Store::probe(&path), StorageProbe::NotInitialized);
+        assert!(!path.exists());
+        fs::write(&path, b"").unwrap();
+        assert_eq!(Store::probe(&path), StorageProbe::Ready);
+        assert_eq!(fs::metadata(&path).unwrap().len(), 0);
+        let connection = LiveConnection::read_only(&path).unwrap();
+        assert!(live::has_connection(&path));
+        assert!(connection.execute_batch("CREATE TABLE test (n)").is_err());
+        drop(connection);
+        assert!(!live::has_connection(&path));
+        assert_eq!(fs::metadata(&path).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn readiness_leaves_legacy_databases_unchanged() {
+        // Hermes v1.0.8 probe_state_db returned ("ok", None) for each file,
+        // with the same bytes and no new files in its directory.
+        let scripts = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/hermes/old_files");
+        for schema in ["first", "version_10", "version_12", "text_ids"] {
+            let home = tempfile::tempdir().unwrap();
+            let path = home.path().join("state.db");
+            let sql = fs::read_to_string(scripts.join(format!("{schema}.sql"))).unwrap();
+            rusqlite::Connection::open(&path)
+                .unwrap()
+                .execute_batch(&sql)
+                .unwrap();
+            let before = fs::read(&path).unwrap();
+            assert_eq!(Store::probe(&path), StorageProbe::Ready, "{schema}");
+            assert_eq!(fs::read(&path).unwrap(), before, "{schema}");
+            assert_eq!(fs::read_dir(home.path()).unwrap().count(), 1, "{schema}");
+            assert!(!live::has_connection(&path), "{schema}");
+        }
+    }
+
+    #[test]
+    fn a_probe_latches_damage_but_distinguishes_io_errors() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        fs::create_dir(&path).unwrap();
+        assert_eq!(Store::probe(&path), StorageProbe::OperationalError);
+        fs::remove_dir(&path).unwrap();
+        fs::write(&path, [b'?'; 1024]).unwrap();
+        assert_eq!(Store::probe(&path), StorageProbe::Corrupt);
+        fs::remove_file(&path).unwrap();
+        assert_eq!(Store::probe(&path), StorageProbe::NotInitialized);
+        LiveConnection::open(&path)
+            .unwrap()
+            .execute_batch("CREATE TABLE example(v)")
+            .unwrap();
+        assert_eq!(Store::probe(&path), StorageProbe::Corrupt);
+        assert!(!live::has_connection(&path));
+    }
+}

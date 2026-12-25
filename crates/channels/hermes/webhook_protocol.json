@@ -1,0 +1,2975 @@
+{
+ "health": {
+  "http": [
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"ok\", \"platform\": \"webhook\"}"
+   ],
+   [
+    405,
+    "text/plain; charset=utf-8",
+    "GET,HEAD",
+    "405: Method Not Allowed"
+   ],
+   [
+    405,
+    "text/plain; charset=utf-8",
+    "POST",
+    "405: Method Not Allowed"
+   ],
+   [
+    404,
+    "text/plain; charset=utf-8",
+    null,
+    "404: Not Found"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: missing\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Route r has no batch queue\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown or unconfigured profile\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"r\", \"event\": \"unknown\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown or unconfigured profile\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [
+   {
+    "text": "unknown {name}",
+    "raw": {},
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsInNhbXBsZSJd",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "sample",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "befa6c0bc66896dc9be3ce2304c8c97045a156c748214b16bc58cbae5e73328a",
+    "previous": null
+   }
+  ],
+  "effects": [],
+  "ledger": {},
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "INFO gateway.platforms.webhook: [webhook] POST event=unknown route=r prompt_len=14 delivery=sample",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "admission": {
+  "http": [
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"r\", \"event\": \"push\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    503,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Admission unavailable; retry this delivery\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"r\", \"event\": \"push\", \"delivery_id\": \"2\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"duplicate\", \"delivery_id\": \"2\"}"
+   ]
+  ],
+  "sent": [
+   [
+    true,
+    null
+   ],
+   [
+    true,
+    null
+   ],
+   [
+    true,
+    null
+   ],
+   [
+    false,
+    "Webhook destination unavailable or unauthorized"
+   ]
+  ],
+  "events": [
+   {
+    "text": "/reset Jamie",
+    "raw": {
+     "event_type": "push",
+     "name": "Jamie"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsInNhbXBsZSJd",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "sample",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [
+     "telegram"
+    ],
+    "toolsets": [
+     "python",
+     "web"
+    ],
+    "delivery": {
+     "deliver": "telegram",
+     "deliver_extra": {
+      "chat_id": "Jamie",
+      "thread_id": "2"
+     },
+     "mirror": true,
+     "route": "r"
+    },
+    "route_digest": "e2807d4783d4bfddd5e83994f90a663a2e55cf839d60bddae77fc2b718b6f5ad",
+    "previous": null
+   },
+   {
+    "text": "/reset Jamie",
+    "raw": {
+     "event_type": "push",
+     "name": "Jamie"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsIjIiXQ",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "2",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [
+     "telegram"
+    ],
+    "toolsets": [
+     "python",
+     "web"
+    ],
+    "delivery": {
+     "deliver": "telegram",
+     "deliver_extra": {
+      "chat_id": "Jamie",
+      "thread_id": "2"
+     },
+     "mirror": true,
+     "route": "r"
+    },
+    "route_digest": "e2807d4783d4bfddd5e83994f90a663a2e55cf839d60bddae77fc2b718b6f5ad",
+    "previous": null
+   },
+   {
+    "text": "/reset Jamie",
+    "raw": {
+     "event_type": "push",
+     "name": "Jamie"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsIjIiXQ",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "2",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [
+     "telegram"
+    ],
+    "toolsets": [
+     "python",
+     "web"
+    ],
+    "delivery": {
+     "deliver": "telegram",
+     "deliver_extra": {
+      "chat_id": "Jamie",
+      "thread_id": "2"
+     },
+     "mirror": true,
+     "route": "r"
+    },
+    "route_digest": "e2807d4783d4bfddd5e83994f90a663a2e55cf839d60bddae77fc2b718b6f5ad",
+    "previous": null
+   },
+   {
+    "text": "/reset Jamie",
+    "raw": {
+     "event_type": "push",
+     "name": "Jamie"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsIjIiXQ",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "2",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [
+     "telegram"
+    ],
+    "toolsets": [
+     "python",
+     "web"
+    ],
+    "delivery": {
+     "deliver": "telegram",
+     "deliver_extra": {
+      "chat_id": "Jamie",
+      "thread_id": "2"
+     },
+     "mirror": true,
+     "route": "r"
+    },
+    "route_digest": "e2807d4783d4bfddd5e83994f90a663a2e55cf839d60bddae77fc2b718b6f5ad",
+    "previous": null
+   }
+  ],
+  "effects": [
+   [
+    "send",
+    null,
+    "Jamie",
+    "reply",
+    {
+     "thread_id": "2"
+    }
+   ],
+   [
+    "mirror",
+    null,
+    "telegram",
+    "Jamie",
+    "[Webhook delivery: r]\nreply",
+    {
+     "source_label": "webhook",
+     "thread_id": "2",
+     "role": "user"
+    }
+   ],
+   [
+    "send",
+    null,
+    "Jamie",
+    "second",
+    {
+     "thread_id": "2"
+    }
+   ],
+   [
+    "mirror",
+    null,
+    "telegram",
+    "Jamie",
+    "[Webhook delivery: r]\nsecond",
+    {
+     "source_label": "webhook",
+     "thread_id": "2",
+     "role": "user"
+    }
+   ]
+  ],
+  "ledger": {},
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=r prompt_len=12 delivery=sample",
+   "INFO gateway.platforms.webhook: [webhook] Response for webhook:v2:WyJkZWZhdWx0IiwiciIsInNhbXBsZSJd is a silence marker \u2014 not delivering",
+   "INFO gateway.platforms.webhook: [webhook] Route 'r' delivery mirrored into telegram:Jamie session",
+   "INFO gateway.platforms.webhook: [webhook] Route 'r' delivery mirrored into telegram:Jamie session",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=r prompt_len=12 delivery=2",
+   "ERROR gateway.platforms.webhook: [webhook] Delivery 2 on route r refused (storage_unavailable)",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=r prompt_len=12 delivery=2",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=r prompt_len=12 delivery=2",
+   "WARNING gateway.platforms.webhook: [webhook] Destination unavailable for missing",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "json_forms": {
+  "http": [
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"r\", \"event\": \"unknown\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"r\", \"event\": \"unknown\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"r\", \"event\": \"unknown\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    500,
+    "text/plain; charset=utf-8",
+    null,
+    "500 Internal Server Error\n\nServer got itself in trouble"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"r\", \"event\": \"push\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    500,
+    "text/plain; charset=utf-8",
+    null,
+    "500 Internal Server Error\n\nServer got itself in trouble"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"ignored\", \"event\": \"tag\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"ignored\", \"event\": \"merge\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"r\", \"event\": \"push\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    500,
+    "text/plain; charset=utf-8",
+    null,
+    "500 Internal Server Error\n\nServer got itself in trouble"
+   ]
+  ],
+  "sent": [],
+  "events": [
+   {
+    "text": "Webhook event 'unknown' on route 'r':\n\n```json\n{\n  \"name\": \"\\u00c9milie\",\n  \"value\": 1e+26\n}\n```",
+    "raw": {
+     "name": "\u00c9milie",
+     "value": 1e+26
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsInNhbXBsZSJd",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "sample",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "bb88f8f3f2027c3e331b2d44ead8a3f444d21935f70120a30751d7b5659709df",
+    "previous": null
+   },
+   {
+    "text": "Webhook event 'unknown' on route 'r':\n\n```json\n{\n  \"a\": \"c\",\n  \"name\": \"Al Jones\",\n  \"n\": \"\\u2026\"\n}\n```",
+    "raw": {
+     "a": "c",
+     "name": "Al Jones",
+     "n": "\u2026"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsInNhbXBsZSJd",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "sample",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "bb88f8f3f2027c3e331b2d44ead8a3f444d21935f70120a30751d7b5659709df",
+    "previous": null
+   },
+   {
+    "text": "Webhook event 'unknown' on route 'r':\n\n```json\n{}\n```",
+    "raw": {},
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsInNhbXBsZSJd",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "sample",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "bb88f8f3f2027c3e331b2d44ead8a3f444d21935f70120a30751d7b5659709df",
+    "previous": null
+   },
+   {
+    "text": "Webhook event 'push' on route 'r':\n\n```json\n[\n  2\n]\n```",
+    "raw": [
+     2
+    ],
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsInNhbXBsZSJd",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "sample",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "bb88f8f3f2027c3e331b2d44ead8a3f444d21935f70120a30751d7b5659709df",
+    "previous": null
+   },
+   {
+    "text": "Webhook event 'push' on route 'r':\n\n```json\n{}\n```",
+    "raw": {},
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsInNhbXBsZSJd",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "sample",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "bb88f8f3f2027c3e331b2d44ead8a3f444d21935f70120a30751d7b5659709df",
+    "previous": null
+   }
+  ],
+  "effects": [],
+  "ledger": {},
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "INFO gateway.platforms.webhook: [webhook] POST event=unknown route=r prompt_len=96 delivery=sample",
+   "INFO gateway.platforms.webhook: [webhook] POST event=unknown route=r prompt_len=104 delivery=sample",
+   "INFO gateway.platforms.webhook: [webhook] POST event=unknown route=r prompt_len=53 delivery=sample",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=r prompt_len=55 delivery=sample",
+   "DEBUG gateway.platforms.webhook: [webhook] Ignoring event tag for route r (allowed: ['unknown', 'push'])",
+   "DEBUG gateway.platforms.webhook: [webhook] Ignoring event merge for route r (allowed: ['unknown', 'push'])",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=r prompt_len=50 delivery=sample",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "maximum": {
+  "http": [
+   [
+    413,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Payload too large\"}"
+   ],
+   [
+    500,
+    "text/plain; charset=utf-8",
+    null,
+    "500 Internal Server Error\n\nServer got itself in trouble"
+   ],
+   [
+    413,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Payload too large\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"r\", \"event\": \"unknown\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: other\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [
+   {
+    "text": "unknown {name}",
+    "raw": {},
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsInNhbXBsZSJd",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "sample",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "befa6c0bc66896dc9be3ce2304c8c97045a156c748214b16bc58cbae5e73328a",
+    "previous": null
+   }
+  ],
+  "effects": [],
+  "ledger": {},
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "INFO gateway.platforms.webhook: [webhook] POST event=unknown route=r prompt_len=14 delivery=sample",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "decompression": {
+  "http": [
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"r\", \"event\": \"push\", \"delivery_id\": \"sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f\"}"
+   ],
+   [
+    413,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Payload too large\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [
+   {
+    "text": "push Jamie",
+    "raw": {
+     "event_type": "push",
+     "name": "Jamie"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsInNoYTI1Njo0Yjg4YTFhYTNiYmZjODQzODVmZWVhMTg2YTBjMTdlZDU4YjExMTM5MjdkZDc1YWM3ZDE0ZTI0YTkyYjg0YTlmIl0",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "befa6c0bc66896dc9be3ce2304c8c97045a156c748214b16bc58cbae5e73328a",
+    "previous": [
+     "webhook:v2:WyJkZWZhdWx0IiwiciIsIm9sZGVyIl0",
+     "older"
+    ]
+   }
+  ],
+  "effects": [],
+  "ledger": {},
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=r prompt_len=10 delivery=sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "signatures": {
+  "http": [
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: r\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"r\", \"event\": \"push\", \"delivery_id\": \"sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"r\", \"event\": \"push\", \"delivery_id\": \"sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"r\", \"event\": \"push\", \"delivery_id\": \"sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: r\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: r\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"r\", \"event\": \"push\", \"delivery_id\": \"sha256:c1636072aacb15169d64d4bfb24b837c202439b84e657d23d9cd200d5158beac\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"r\", \"event\": \"push\", \"delivery_id\": \"web-42\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"r\", \"event\": \"push\", \"delivery_id\": \"web-42\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: r\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"r\", \"event\": \"push\", \"delivery_id\": \"sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: r\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: r\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: r\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: r\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: r\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: r\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [
+   {
+    "text": "push Jamie",
+    "raw": {
+     "event_type": "push",
+     "name": "Jamie"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsInNoYTI1Njo0Yjg4YTFhYTNiYmZjODQzODVmZWVhMTg2YTBjMTdlZDU4YjExMTM5MjdkZDc1YWM3ZDE0ZTI0YTkyYjg0YTlmIl0",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "befa6c0bc66896dc9be3ce2304c8c97045a156c748214b16bc58cbae5e73328a",
+    "previous": [
+     "webhook:v2:WyJkZWZhdWx0IiwiciIsIm9sZGVyIl0",
+     "older"
+    ]
+   },
+   {
+    "text": "push Jamie",
+    "raw": {
+     "event_type": "push",
+     "name": "Jamie"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsInNoYTI1Njo0Yjg4YTFhYTNiYmZjODQzODVmZWVhMTg2YTBjMTdlZDU4YjExMTM5MjdkZDc1YWM3ZDE0ZTI0YTkyYjg0YTlmIl0",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "befa6c0bc66896dc9be3ce2304c8c97045a156c748214b16bc58cbae5e73328a",
+    "previous": [
+     "webhook:v2:WyJkZWZhdWx0IiwiciIsInNhbXBsZSJd",
+     "sample"
+    ]
+   },
+   {
+    "text": "push Jamie",
+    "raw": {
+     "event_type": "push",
+     "name": "Jamie"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsInNoYTI1Njo0Yjg4YTFhYTNiYmZjODQzODVmZWVhMTg2YTBjMTdlZDU4YjExMTM5MjdkZDc1YWM3ZDE0ZTI0YTkyYjg0YTlmIl0",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "befa6c0bc66896dc9be3ce2304c8c97045a156c748214b16bc58cbae5e73328a",
+    "previous": [
+     "webhook:v2:WyJkZWZhdWx0IiwiciIsImxlZ2FjeSJd",
+     "legacy"
+    ]
+   },
+   {
+    "text": "push Jamie",
+    "raw": {
+     "event_type": "push",
+     "name": "Jamie"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsInNoYTI1NjpjMTYzNjA3MmFhY2IxNTE2OWQ2NGQ0YmZiMjRiODM3YzIwMjQzOWI4NGU2NTdkMjNkOWNkMjAwZDUxNThiZWFjIl0",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "sha256:c1636072aacb15169d64d4bfb24b837c202439b84e657d23d9cd200d5158beac",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "befa6c0bc66896dc9be3ce2304c8c97045a156c748214b16bc58cbae5e73328a",
+    "previous": [
+     "webhook:v2:WyJkZWZhdWx0IiwiciIsInNhbXBsZSJd",
+     "sample"
+    ]
+   },
+   {
+    "text": "push Jamie",
+    "raw": {
+     "event_type": "push",
+     "name": "Jamie"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsIndlYi00MiJd",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "web-42",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "befa6c0bc66896dc9be3ce2304c8c97045a156c748214b16bc58cbae5e73328a",
+    "previous": null
+   },
+   {
+    "text": "push Jamie",
+    "raw": {
+     "event_type": "push",
+     "name": "Jamie"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsIndlYi00MiJd",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "web-42",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "befa6c0bc66896dc9be3ce2304c8c97045a156c748214b16bc58cbae5e73328a",
+    "previous": null
+   },
+   {
+    "text": "push Jamie",
+    "raw": {
+     "event_type": "push",
+     "name": "Jamie"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsInNoYTI1Njo0Yjg4YTFhYTNiYmZjODQzODVmZWVhMTg2YTBjMTdlZDU4YjExMTM5MjdkZDc1YWM3ZDE0ZTI0YTkyYjg0YTlmIl0",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "befa6c0bc66896dc9be3ce2304c8c97045a156c748214b16bc58cbae5e73328a",
+    "previous": [
+     "webhook:v2:WyJkZWZhdWx0IiwiciIsIm9sZGVyIl0",
+     "older"
+    ]
+   }
+  ],
+  "effects": [],
+  "ledger": {},
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "DEBUG gateway.platforms.webhook: [webhook] Secret configured but no signature header found",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route r",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=r prompt_len=10 delivery=sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=r prompt_len=10 delivery=sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=r prompt_len=10 delivery=sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f",
+   "WARNING gateway.platforms.webhook: [webhook] Route 'r' sent legacy body-only HMAC, which is rejected because it is replayable. Add an 'X-Webhook-Timestamp' header and switch to 'X-Webhook-Signature-V2' (HMAC-SHA256 of '<timestamp>.<body>').",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route r",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route r",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=r prompt_len=10 delivery=sha256:c1636072aacb15169d64d4bfb24b837c202439b84e657d23d9cd200d5158beac",
+   "DEBUG gateway.platforms.webhook: [webhook] Validating Svix-style signature with raw secret",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=r prompt_len=10 delivery=web-42",
+   "DEBUG gateway.platforms.webhook: [webhook] Validating Svix-style signature with raw secret",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=r prompt_len=10 delivery=web-42",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route r",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=r prompt_len=10 delivery=sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route r",
+   "WARNING gateway.platforms.webhook: [webhook] Route 'r' sent X-Webhook-Signature-V2 with no X-Webhook-Timestamp \u2014 rejecting rather than falling back to legacy V1",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route r",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route r",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route r",
+   "WARNING gateway.platforms.webhook: [webhook] Route 'r' generic HMAC V2 timestamp outside replay window",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route r",
+   "WARNING gateway.platforms.webhook: [webhook] Svix signature timestamp outside replay window",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route r",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "pinned": {
+  "http": [
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: generic\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: generic\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: generic\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"generic\", \"event\": \"push\", \"delivery_id\": \"sha256:c1636072aacb15169d64d4bfb24b837c202439b84e657d23d9cd200d5158beac\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"generic\", \"event\": \"push\", \"delivery_id\": \"web-42\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: linear\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"linear\", \"event\": \"push\", \"delivery_id\": \"sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: linear\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: linear\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: linear\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"github\", \"event\": \"push\", \"delivery_id\": \"sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: github\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: github\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: github\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: github\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: gitlab\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: gitlab\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"gitlab\", \"event\": \"push\", \"delivery_id\": \"sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: gitlab\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"gitlab\", \"event\": \"push\", \"delivery_id\": \"web-42\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [
+   {
+    "text": "ok",
+    "raw": {
+     "event_type": "push",
+     "name": "Jamie"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiZ2VuZXJpYyIsInNoYTI1NjpjMTYzNjA3MmFhY2IxNTE2OWQ2NGQ0YmZiMjRiODM3YzIwMjQzOWI4NGU2NTdkMjNkOWNkMjAwZDUxNThiZWFjIl0",
+    "chat_name": "webhook/generic",
+    "chat_type": "webhook",
+    "user_id": "webhook:generic",
+    "user_name": "generic",
+    "profile": null,
+    "id": "sha256:c1636072aacb15169d64d4bfb24b837c202439b84e657d23d9cd200d5158beac",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "c179e022d3d6c54f18d092b87844fe6952ff8ea37657773b3e21e8ab129e7b52",
+    "previous": [
+     "webhook:v2:WyJkZWZhdWx0IiwiZ2VuZXJpYyIsInNhbXBsZSJd",
+     "sample"
+    ]
+   },
+   {
+    "text": "ok",
+    "raw": {
+     "event_type": "push",
+     "name": "Jamie"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiZ2VuZXJpYyIsIndlYi00MiJd",
+    "chat_name": "webhook/generic",
+    "chat_type": "webhook",
+    "user_id": "webhook:generic",
+    "user_name": "generic",
+    "profile": null,
+    "id": "web-42",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "c179e022d3d6c54f18d092b87844fe6952ff8ea37657773b3e21e8ab129e7b52",
+    "previous": null
+   },
+   {
+    "text": "ok",
+    "raw": {
+     "event_type": "push",
+     "name": "Jamie"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwibGluZWFyIiwic2hhMjU2OjRiODhhMWFhM2JiZmM4NDM4NWZlZWExODZhMGMxN2VkNThiMTExMzkyN2RkNzVhYzdkMTRlMjRhOTJiODRhOWYiXQ",
+    "chat_name": "webhook/linear",
+    "chat_type": "webhook",
+    "user_id": "webhook:linear",
+    "user_name": "linear",
+    "profile": null,
+    "id": "sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "31157a150236fd1ab9af22fecaa101b84f0d7a740a83e3eaf2507222cf5bd91f",
+    "previous": [
+     "webhook:v2:WyJkZWZhdWx0IiwibGluZWFyIiwic2FtcGxlIl0",
+     "sample"
+    ]
+   },
+   {
+    "text": "ok",
+    "raw": {
+     "event_type": "push",
+     "name": "Jamie"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiZ2l0aHViIiwic2hhMjU2OjRiODhhMWFhM2JiZmM4NDM4NWZlZWExODZhMGMxN2VkNThiMTExMzkyN2RkNzVhYzdkMTRlMjRhOTJiODRhOWYiXQ",
+    "chat_name": "webhook/github",
+    "chat_type": "webhook",
+    "user_id": "webhook:github",
+    "user_name": "github",
+    "profile": null,
+    "id": "sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "57aecfe0e7c4961c14c0adcc57b771739b4503d15e2e348f8eaf391029656869",
+    "previous": [
+     "webhook:v2:WyJkZWZhdWx0IiwiZ2l0aHViIiwib2xkZXIiXQ",
+     "older"
+    ]
+   },
+   {
+    "text": "ok",
+    "raw": {
+     "event_type": "push",
+     "name": "Jamie"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiZ2l0bGFiIiwic2hhMjU2OjRiODhhMWFhM2JiZmM4NDM4NWZlZWExODZhMGMxN2VkNThiMTExMzkyN2RkNzVhYzdkMTRlMjRhOTJiODRhOWYiXQ",
+    "chat_name": "webhook/gitlab",
+    "chat_type": "webhook",
+    "user_id": "webhook:gitlab",
+    "user_name": "gitlab",
+    "profile": null,
+    "id": "sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "383a49d5857a6cf715ca26749dc6ecb982697fd92940446ded6bad8b0059f814",
+    "previous": [
+     "webhook:v2:WyJkZWZhdWx0IiwiZ2l0bGFiIiwibGVnYWN5Il0",
+     "legacy"
+    ]
+   },
+   {
+    "text": "ok",
+    "raw": {
+     "event_type": "push",
+     "name": "Jamie"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiZ2l0bGFiIiwid2ViLTQyIl0",
+    "chat_name": "webhook/gitlab",
+    "chat_type": "webhook",
+    "user_id": "webhook:gitlab",
+    "user_name": "gitlab",
+    "profile": null,
+    "id": "web-42",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "383a49d5857a6cf715ca26749dc6ecb982697fd92940446ded6bad8b0059f814",
+    "previous": null
+   }
+  ],
+  "effects": [],
+  "ledger": {},
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: generic, linear, github, gitlab",
+   "WARNING gateway.platforms.webhook: [webhook] Route 'generic' is pinned to signature 'generic'; rejecting a github signature",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route generic",
+   "WARNING gateway.platforms.webhook: [webhook] Route 'generic' is pinned to signature 'generic'; rejecting a linear signature",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route generic",
+   "WARNING gateway.platforms.webhook: [webhook] Route 'generic' is pinned to signature 'generic'; rejecting a gitlab signature",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route generic",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=generic prompt_len=2 delivery=sha256:c1636072aacb15169d64d4bfb24b837c202439b84e657d23d9cd200d5158beac",
+   "DEBUG gateway.platforms.webhook: [webhook] Validating Svix-style signature with raw secret",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=generic prompt_len=2 delivery=web-42",
+   "WARNING gateway.platforms.webhook: [webhook] Route 'linear' is pinned to signature 'linear'; rejecting a github signature",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route linear",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=linear prompt_len=2 delivery=sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f",
+   "WARNING gateway.platforms.webhook: [webhook] Route 'linear' is pinned to signature 'linear'; rejecting a gitlab signature",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route linear",
+   "WARNING gateway.platforms.webhook: [webhook] Route 'linear' is pinned to signature 'linear'; rejecting a v2 signature",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route linear",
+   "WARNING gateway.platforms.webhook: [webhook] Route 'linear' is pinned to signature 'linear'; rejecting a standard signature",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route linear",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=github prompt_len=2 delivery=sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f",
+   "WARNING gateway.platforms.webhook: [webhook] Route 'github' is pinned to signature 'github'; rejecting a linear signature",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route github",
+   "WARNING gateway.platforms.webhook: [webhook] Route 'github' is pinned to signature 'github'; rejecting a gitlab signature",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route github",
+   "WARNING gateway.platforms.webhook: [webhook] Route 'github' is pinned to signature 'github'; rejecting a v2 signature",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route github",
+   "WARNING gateway.platforms.webhook: [webhook] Route 'github' is pinned to signature 'github'; rejecting a standard signature",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route github",
+   "WARNING gateway.platforms.webhook: [webhook] Route 'gitlab' is pinned to signature 'gitlab'; rejecting a github signature",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route gitlab",
+   "WARNING gateway.platforms.webhook: [webhook] Route 'gitlab' is pinned to signature 'gitlab'; rejecting a linear signature",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route gitlab",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=gitlab prompt_len=2 delivery=sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f",
+   "WARNING gateway.platforms.webhook: [webhook] Route 'gitlab' is pinned to signature 'gitlab'; rejecting a v2 signature",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route gitlab",
+   "DEBUG gateway.platforms.webhook: [webhook] Validating Svix-style signature with raw secret",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=gitlab prompt_len=2 delivery=web-42",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "standard_key": {
+  "http": [
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"good\", \"event\": \"push\", \"delivery_id\": \"web-42\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: short\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: zeros\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: invalid\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [
+   {
+    "text": "ok",
+    "raw": {
+     "event_type": "push",
+     "name": "Jamie"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiZ29vZCIsIndlYi00MiJd",
+    "chat_name": "webhook/good",
+    "chat_type": "webhook",
+    "user_id": "webhook:good",
+    "user_name": "good",
+    "profile": null,
+    "id": "web-42",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "dda8489d7bf738234c85b95fc24105a5448968cb1dcb318e3d85480158b9044b",
+    "previous": null
+   }
+  ],
+  "effects": [],
+  "ledger": {},
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: good, short, zeros, invalid",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=good prompt_len=2 delivery=web-42",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route short",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route zeros",
+   "DEBUG gateway.platforms.webhook: [webhook] Invalid whsec_ Svix signing secret",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route invalid",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "rate": {
+  "http": [
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: r\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: r\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"r\", \"event\": \"push\", \"delivery_id\": \"sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f\"}"
+   ],
+   [
+    429,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Rate limit exceeded\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"r\", \"event\": \"push\", \"delivery_id\": \"sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [
+   {
+    "text": "push Jamie",
+    "raw": {
+     "event_type": "push",
+     "name": "Jamie"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsInNoYTI1Njo0Yjg4YTFhYTNiYmZjODQzODVmZWVhMTg2YTBjMTdlZDU4YjExMTM5MjdkZDc1YWM3ZDE0ZTI0YTkyYjg0YTlmIl0",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "befa6c0bc66896dc9be3ce2304c8c97045a156c748214b16bc58cbae5e73328a",
+    "previous": [
+     "webhook:v2:WyJkZWZhdWx0IiwiciIsIm9sZGVyIl0",
+     "older"
+    ]
+   },
+   {
+    "text": "push Jamie",
+    "raw": {
+     "event_type": "push",
+     "name": "Jamie"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsInNoYTI1Njo0Yjg4YTFhYTNiYmZjODQzODVmZWVhMTg2YTBjMTdlZDU4YjExMTM5MjdkZDc1YWM3ZDE0ZTI0YTkyYjg0YTlmIl0",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "befa6c0bc66896dc9be3ce2304c8c97045a156c748214b16bc58cbae5e73328a",
+    "previous": [
+     "webhook:v2:WyJkZWZhdWx0IiwiciIsIm9sZGVyIl0",
+     "older"
+    ]
+   }
+  ],
+  "effects": [],
+  "ledger": {},
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "DEBUG gateway.platforms.webhook: [webhook] Secret configured but no signature header found",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route r",
+   "DEBUG gateway.platforms.webhook: [webhook] Secret configured but no signature header found",
+   "WARNING gateway.platforms.webhook: [webhook] Invalid signature for route r",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=r prompt_len=10 delivery=sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=r prompt_len=10 delivery=sha256:4b88a1aa3bbfc84385feea186a0c17ed58b1113927dd75ac7d14e24a92b84a9f",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "filter": {
+  "http": [
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"ignored\", \"reason\": \"filter\", \"route\": \"r\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"r\", \"event\": \"push\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"ignored\", \"reason\": \"filter\", \"route\": \"r\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [
+   {
+    "text": "push Jamie",
+    "raw": {
+     "event_type": "push",
+     "name": "Jamie"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsInNhbXBsZSJd",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "sample",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "45f3469c56798a2f3214212c31d3e4d40b92a183d7f4a14d32f447a3e1ea7817",
+    "previous": null
+   }
+  ],
+  "effects": [],
+  "ledger": {},
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "INFO gateway.platforms.webhook: [webhook] filtered event=unknown route=r",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=r prompt_len=10 delivery=sample",
+   "INFO gateway.platforms.webhook: [webhook] filtered event=pull_request route=r",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "dynamic": {
+  "http": [
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"a\", \"event\": \"unknown\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"r\", \"event\": \"unknown\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: missing\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"a\", \"event\": \"unknown\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"a\", \"event\": \"unknown\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"a\", \"event\": \"unknown\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    403,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Route disabled: a\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: a\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [
+   {
+    "text": "notice",
+    "raw": {},
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiYSIsInNhbXBsZSJd",
+    "chat_name": "webhook/a",
+    "chat_type": "webhook",
+    "user_id": "webhook:a",
+    "user_name": "a",
+    "profile": null,
+    "id": "sample",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "2fc139e06748bbe08894c10788cccaaca4ae6d65aa041fe81c74dfb1d89c4538",
+    "previous": null
+   },
+   {
+    "text": "unknown {name}",
+    "raw": {},
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsInNhbXBsZSJd",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "sample",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "befa6c0bc66896dc9be3ce2304c8c97045a156c748214b16bc58cbae5e73328a",
+    "previous": null
+   },
+   {
+    "text": "notice",
+    "raw": {},
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiYSIsInNhbXBsZSJd",
+    "chat_name": "webhook/a",
+    "chat_type": "webhook",
+    "user_id": "webhook:a",
+    "user_name": "a",
+    "profile": null,
+    "id": "sample",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "2fc139e06748bbe08894c10788cccaaca4ae6d65aa041fe81c74dfb1d89c4538",
+    "previous": null
+   },
+   {
+    "text": "notice",
+    "raw": {},
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiYSIsInNhbXBsZSJd",
+    "chat_name": "webhook/a",
+    "chat_type": "webhook",
+    "user_id": "webhook:a",
+    "user_name": "a",
+    "profile": null,
+    "id": "sample",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "2fc139e06748bbe08894c10788cccaaca4ae6d65aa041fe81c74dfb1d89c4538",
+    "previous": null
+   },
+   {
+    "text": "notice",
+    "raw": {},
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiYSIsInNhbXBsZSJd",
+    "chat_name": "webhook/a",
+    "chat_type": "webhook",
+    "user_id": "webhook:a",
+    "user_name": "a",
+    "profile": null,
+    "id": "sample",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "2fc139e06748bbe08894c10788cccaaca4ae6d65aa041fe81c74dfb1d89c4538",
+    "previous": null
+   }
+  ],
+  "effects": [],
+  "ledger": {},
+  "log": [
+   "WARNING gateway.platforms.webhook: [webhook] Dynamic route 'blank' skipped: 'secret' is missing, blank, or not a string. Set a valid HMAC secret, or use 'INSECURE_NO_AUTH' to explicitly disable auth (testing only).",
+   "WARNING gateway.platforms.webhook: [webhook] Route 'bad' has signature 'no'; expected one of generic, github, gitlab, linear (or omit it to accept every supported scheme). Dynamic route skipped.",
+   "WARNING gateway.platforms.webhook: [webhook] Dynamic route 'unknown' skipped: unknown delivery target 'something'. Run `hermes webhook list` for a repair command that keeps its settings.",
+   "WARNING gateway.platforms.webhook: [webhook] Dynamic route 'q' skipped: [webhook] Route 'q' sets batch without cron_job. Batching queues events for one cron job run; agent routes use coalesce instead.",
+   "WARNING gateway.platforms.webhook: [webhook] Dynamic route 'c' skipped: [webhook] Route 'c' has a coalesce block without a non-empty string 'key'. Set coalesce.key to a payload field (e.g. 'pull_request.number') or a template (e.g. '{repository.full_name}#{number}').",
+   "INFO gateway.platforms.webhook: [webhook] Reloaded 1 dynamic route(s): a",
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: a, r",
+   "INFO gateway.platforms.webhook: [webhook] POST event=unknown route=a prompt_len=6 delivery=sample",
+   "INFO gateway.platforms.webhook: [webhook] POST event=unknown route=r prompt_len=14 delivery=sample",
+   "ERROR gateway.platforms.webhook: [webhook] Failed to parse dynamic routes: Expecting value: line 1 column 1 (char 0)",
+   "INFO gateway.platforms.webhook: [webhook] POST event=unknown route=a prompt_len=6 delivery=sample",
+   "INFO gateway.platforms.webhook: [webhook] POST event=unknown route=a prompt_len=6 delivery=sample",
+   "INFO gateway.platforms.webhook: [webhook] POST event=unknown route=a prompt_len=6 delivery=sample",
+   "INFO gateway.platforms.webhook: [webhook] Reloaded 1 dynamic route(s): a",
+   "DEBUG gateway.platforms.webhook: [webhook] Dynamic subscriptions file removed, cleared dynamic routes",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "profiles": {
+  "http": [
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: r\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: team\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"delivered\", \"route\": \"team\", \"target\": \"telegram\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: team\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"duplicate\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    404,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Unknown route: empty\"}"
+   ],
+   [
+    403,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Route disabled: disabled\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [],
+  "effects": [
+   [
+    "send",
+    "one",
+    "home-one",
+    "unknown {name}",
+    null
+   ]
+  ],
+  "ledger": {
+   "one": [
+    "{\"4:team:sample\": 1700000000.5}",
+    384
+   ]
+  },
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r, team, empty, disabled",
+   "WARNING gateway.platforms.webhook: [webhook] Route r is not authorized for profile 'one'",
+   "WARNING gateway.platforms.webhook: [webhook] Route team is not authorized for profile 'default'",
+   "INFO gateway.platforms.webhook: [webhook] direct-deliver event=unknown route=team target=telegram msg_len=14 delivery=sample",
+   "WARNING gateway.platforms.webhook: [webhook] Route team is not authorized for profile 'two'",
+   "INFO gateway.platforms.webhook: [webhook] Skipping duplicate delivery sample on route team",
+   "WARNING gateway.platforms.webhook: [webhook] Route empty is not authorized for profile 'default'",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "direct": {
+  "http": [
+   [
+    502,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"error\", \"error\": \"Delivery failed\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"delivered\", \"route\": \"r\", \"target\": \"telegram\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"duplicate\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"duplicate\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"delivered\", \"route\": \"r\", \"target\": \"telegram\", \"delivery_id\": \"sample\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [],
+  "effects": [
+   [
+    "send",
+    null,
+    "room",
+    "push Jamie",
+    {
+     "thread_id": "topic"
+    }
+   ],
+   [
+    "send",
+    null,
+    "room",
+    "push Jamie",
+    {
+     "thread_id": "topic"
+    }
+   ],
+   [
+    "mirror",
+    null,
+    "telegram",
+    "room",
+    "[Webhook delivery: r]\npush Jamie",
+    {
+     "source_label": "webhook",
+     "thread_id": "topic",
+     "role": "user"
+    }
+   ],
+   [
+    "send",
+    null,
+    "room",
+    "push Jamie",
+    {
+     "thread_id": "topic"
+    }
+   ],
+   [
+    "mirror",
+    null,
+    "telegram",
+    "room",
+    "[Webhook delivery: r]\npush Jamie",
+    {
+     "source_label": "webhook",
+     "thread_id": "topic",
+     "role": "user"
+    }
+   ]
+  ],
+  "ledger": {
+   "default": [
+    "{\"1:r:sample\": 1700003600.5}",
+    384
+   ]
+  },
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "INFO gateway.platforms.webhook: [webhook] direct-deliver event=push route=r target=telegram msg_len=10 delivery=sample",
+   "WARNING gateway.platforms.webhook: [webhook] direct-deliver target rejected route=r target=telegram error=not delivered",
+   "INFO gateway.platforms.webhook: [webhook] direct-deliver event=push route=r target=telegram msg_len=10 delivery=sample",
+   "INFO gateway.platforms.webhook: [webhook] Route 'r' delivery mirrored into telegram:room session",
+   "INFO gateway.platforms.webhook: [webhook] Skipping duplicate delivery sample on route r",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected",
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "INFO gateway.platforms.webhook: [webhook] Skipping delivery sample on route r: receipt from before a restart",
+   "INFO gateway.platforms.webhook: [webhook] direct-deliver event=push route=r target=telegram msg_len=10 delivery=sample",
+   "INFO gateway.platforms.webhook: [webhook] Route 'r' delivery mirrored into telegram:room session",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "unavailable": {
+  "http": [
+   [
+    503,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Replay receipt unavailable; retry this delivery\"}"
+   ],
+   [
+    503,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Replay receipt unavailable; retry this delivery\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [],
+  "effects": [],
+  "ledger": {
+   "default": [
+    "not JSON",
+    436
+   ]
+  },
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "WARNING gateway.platforms.webhook_replay: [webhook] Replay receipt ledger HOME/webhook_replay_receipts.json is unreadable: Expecting value: line 1 column 1 (char 0)",
+   "ERROR gateway.platforms.webhook: [webhook] Could not persist the replay receipt for route r",
+   "WARNING gateway.platforms.webhook_replay: [webhook] Replay receipt ledger HOME/webhook_replay_receipts.json is unreadable: Expecting value: line 1 column 1 (char 0)",
+   "ERROR gateway.platforms.webhook: [webhook] Could not persist the replay receipt for route r",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "malformed": {
+  "http": [
+   [
+    503,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Replay receipt unavailable; retry this delivery\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [],
+  "effects": [],
+  "ledger": {
+   "default": [
+    "{\"1:r:old\": false}",
+    436
+   ]
+  },
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "WARNING gateway.platforms.webhook_replay: [webhook] Replay receipt ledger HOME/webhook_replay_receipts.json has non-numeric timestamp",
+   "ERROR gateway.platforms.webhook: [webhook] Could not persist the replay receipt for route r",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "blocked": {
+  "http": [
+   [
+    502,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"error\", \"error\": \"Delivery failed\", \"delivery_id\": \"sample\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [],
+  "effects": [],
+  "ledger": {
+   "default": [
+    "{}",
+    384
+   ]
+  },
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "INFO gateway.platforms.webhook: [webhook] direct-deliver event=unknown route=r target=telegram msg_len=14 delivery=sample",
+   "WARNING gateway.platforms.webhook: [webhook] direct-deliver target rejected route=r target=telegram error=telegram:blocked is not routed to profile None",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "no_home": {
+  "http": [
+   [
+    502,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"error\", \"error\": \"Delivery failed\", \"delivery_id\": \"sample\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [],
+  "effects": [],
+  "ledger": {
+   "default": [
+    "{}",
+    384
+   ]
+  },
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "INFO gateway.platforms.webhook: [webhook] direct-deliver event=unknown route=r target=telegram msg_len=14 delivery=sample",
+   "WARNING gateway.platforms.webhook: [webhook] direct-deliver target rejected route=r target=telegram error=No chat_id or home channel for telegram",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "disconnected": {
+  "http": [
+   [
+    502,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"error\", \"error\": \"Delivery failed\", \"delivery_id\": \"sample\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [],
+  "effects": [],
+  "ledger": {
+   "default": [
+    "{}",
+    384
+   ]
+  },
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "INFO gateway.platforms.webhook: [webhook] direct-deliver event=unknown route=r target=telegram msg_len=14 delivery=sample",
+   "WARNING gateway.platforms.webhook: [webhook] direct-deliver target rejected route=r target=telegram error=Platform telegram not connected",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "comment": {
+  "http": [
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"delivered\", \"route\": \"r\", \"target\": \"github_comment\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    502,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"error\", \"error\": \"Delivery failed\", \"delivery_id\": \"bad\"}"
+   ],
+   [
+    502,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"error\", \"error\": \"Delivery failed\", \"delivery_id\": \"zero\"}"
+   ],
+   [
+    502,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"error\", \"error\": \"Delivery failed\", \"delivery_id\": \"err\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [],
+  "effects": [
+   [
+    "gh",
+    null,
+    [
+     "gh",
+     "pr",
+     "comment",
+     "3",
+     "--repo",
+     "org/main",
+     "--body",
+     "unknown {name}"
+    ]
+   ],
+   [
+    "gh",
+    null,
+    [
+     "gh",
+     "pr",
+     "comment",
+     "3",
+     "--repo",
+     "pair/one",
+     "--body",
+     "unknown {name}"
+    ]
+   ]
+  ],
+  "ledger": {
+   "default": [
+    "{\"1:r:sample\": 1700000000.5}",
+    384
+   ]
+  },
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "INFO gateway.platforms.webhook: [webhook] direct-deliver event=unknown route=r target=github_comment msg_len=14 delivery=sample",
+   "INFO gateway.platforms.webhook: [webhook] Posted comment on org/main#03",
+   "INFO gateway.platforms.webhook: [webhook] direct-deliver event=unknown route=r target=github_comment msg_len=14 delivery=bad",
+   "ERROR gateway.platforms.webhook: [webhook] invalid repo format: 'missing'",
+   "WARNING gateway.platforms.webhook: [webhook] direct-deliver target rejected route=r target=github_comment error=Invalid repo format",
+   "INFO gateway.platforms.webhook: [webhook] direct-deliver event=unknown route=r target=github_comment msg_len=14 delivery=zero",
+   "ERROR gateway.platforms.webhook: [webhook] invalid pr_number: '0'",
+   "WARNING gateway.platforms.webhook: [webhook] direct-deliver target rejected route=r target=github_comment error=Invalid pr_number",
+   "INFO gateway.platforms.webhook: [webhook] direct-deliver event=unknown route=r target=github_comment msg_len=14 delivery=err",
+   "ERROR gateway.platforms.webhook: [webhook] gh pr comment failed: failed",
+   "WARNING gateway.platforms.webhook: [webhook] direct-deliver target rejected route=r target=github_comment error=failed",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "cron": {
+  "http": [
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"r\", \"cron_job\": \"triage\", \"event\": \"push\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"duplicate\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"duplicate\", \"delivery_id\": \"sample\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [],
+  "effects": [
+   [
+    "cron",
+    null,
+    "r",
+    "triage",
+    "This run was triggered by webhook event 'push' on route 'r' (not the schedule).\n\nErr Jamie"
+   ]
+  ],
+  "ledger": {
+   "default": [
+    "{\"1:r:sample\": 1700000000.5}",
+    384
+   ]
+  },
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "INFO gateway.platforms.webhook: [webhook] cron-trigger event=push route=r job=triage delivery=sample",
+   "INFO gateway.platforms.webhook: [webhook] Skipping duplicate delivery sample on route r",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected",
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "INFO gateway.platforms.webhook: [webhook] Skipping delivery sample on route r: receipt from before a restart",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "coalesce": {
+  "http": [
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"coalesced\", \"route\": \"r\", \"event\": \"push\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"duplicate\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"coalesced\", \"route\": \"r\", \"event\": \"push\", \"delivery_id\": \"new\"}"
+   ],
+   [
+    503,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Admission unavailable; retry this delivery\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"r\", \"event\": \"unknown\", \"delivery_id\": \"unresolved\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [
+   {
+    "text": "unknown {name}",
+    "raw": {},
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsInVucmVzb2x2ZWQiXQ",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "unresolved",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "680bb30cfbe3682f945252a7fbf30058523a99cf24792a5a4fc4e46a0884083b",
+    "previous": null
+   },
+   {
+    "text": "unknown {name}",
+    "raw": {},
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsInVucmVzb2x2ZWQiXQ",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "unresolved",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "680bb30cfbe3682f945252a7fbf30058523a99cf24792a5a4fc4e46a0884083b",
+    "previous": null
+   },
+   {
+    "text": "push Jamie\n\n(Note: 2 webhook events for this item arrived in quick succession and were coalesced \u2014 this is the most recent one; earlier events are superseded.)",
+    "raw": {
+     "event_type": "push",
+     "name": "Jamie"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsIm5ldyJd",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "new",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "680bb30cfbe3682f945252a7fbf30058523a99cf24792a5a4fc4e46a0884083b",
+    "previous": null
+   }
+  ],
+  "effects": [],
+  "ledger": {
+   "default": [
+    "{\"1:r:sample\": 1700000000.5, \"1:r:new\": 1700000000.5, \"1:r:unresolved\": 1700000000.5}",
+    384
+   ]
+  },
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "INFO gateway.platforms.webhook: [webhook] Skipping duplicate delivery sample on route r",
+   "INFO gateway.platforms.webhook_coalesce: [webhook] coalesced delivery sample superseded by new (group=r|Jamie, 2 events)",
+   "INFO gateway.platforms.webhook_coalesce: [webhook] coalesce key 'name' unresolved for delivery unresolved on route r \u2014 dispatching immediately",
+   "INFO gateway.platforms.webhook: [webhook] POST event=unknown route=r prompt_len=14 delivery=unresolved",
+   "ERROR gateway.platforms.webhook: [webhook] Delivery unresolved on route r refused (storage_unavailable)",
+   "INFO gateway.platforms.webhook_coalesce: [webhook] coalesce key 'name' unresolved for delivery unresolved on route r \u2014 dispatching immediately",
+   "INFO gateway.platforms.webhook: [webhook] POST event=unknown route=r prompt_len=14 delivery=unresolved",
+   "INFO gateway.platforms.webhook_coalesce: [webhook] coalesce settled group=r|Jamie events=2 delivery=new",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "batch": {
+  "http": [
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"route\": \"r\", \"cron_job\": \"triage\", \"event\": \"push\", \"delivery_id\": \"sample\", \"pending\": 1, \"running\": false, \"status\": \"queued\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"route\": \"r\", \"cron_job\": \"triage\", \"event\": \"push\", \"delivery_id\": \"next\", \"pending\": 2, \"running\": false, \"status\": \"queued\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"duplicate\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"route\": \"r\", \"cron_job\": \"triage\", \"pending\": 2, \"delivery_ids\": [\"sample\", \"next\"], \"running\": false}"
+   ],
+   [
+    400,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"action must be 'status' or 'flush'\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"route\": \"r\", \"cron_job\": \"triage\", \"pending\": 0, \"delivery_ids\": [], \"running\": true, \"flushed\": 2, \"started\": true}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"route\": \"r\", \"cron_job\": \"triage\", \"pending\": 0, \"delivery_ids\": [], \"running\": false, \"flushed\": 0, \"started\": false}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"route\": \"r\", \"cron_job\": \"triage\", \"event\": \"push\", \"delivery_id\": \"final\", \"pending\": 1, \"running\": false, \"status\": \"queued\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [],
+  "effects": [
+   [
+    "cron",
+    null,
+    "r",
+    "triage",
+    "This run was triggered by 2 webhook events (not the schedule), queued together for one run. Handle every one of them.\n\n### Event 1 of 2: 'push' on route 'r' (delivery sample)\nErr Jamie\n\n### Event 2 of 2: 'push' on route 'r' (delivery next)\nErr Jamie"
+   ],
+   [
+    "cron",
+    null,
+    "r",
+    "triage",
+    "This run was triggered by webhook event 'push' on route 'r' (not the schedule).\n\nErr Jamie"
+   ]
+  ],
+  "ledger": {
+   "default": [
+    "{\"1:r:sample\": 1700000000.5, \"1:r:next\": 1700000000.5, \"1:r:final\": 1700000000.5}",
+    384
+   ]
+  },
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "INFO gateway.platforms.webhook: [webhook] Skipping duplicate delivery sample on route r",
+   "INFO gateway.platforms.webhook_batch: [webhook] batch start job=triage profile=default events=2 deliveries=sample,next",
+   "INFO gateway.platforms.webhook_batch: [webhook] batch start job=triage profile=default events=1 deliveries=final",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "unclaimed": {
+  "http": [
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"route\": \"r\", \"cron_job\": \"triage\", \"event\": \"push\", \"delivery_id\": \"sample\", \"pending\": 0, \"running\": true, \"status\": \"queued\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"route\": \"r\", \"cron_job\": \"triage\", \"event\": \"push\", \"delivery_id\": \"sample\", \"pending\": 0, \"running\": true, \"status\": \"queued\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"duplicate\", \"delivery_id\": \"sample\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [],
+  "effects": [
+   [
+    "cron",
+    null,
+    "r",
+    "triage",
+    "This run was triggered by webhook event 'push' on route 'r' (not the schedule).\n\nErr Jamie"
+   ],
+   [
+    "cron",
+    null,
+    "r",
+    "triage",
+    "This run was triggered by webhook event 'push' on route 'r' (not the schedule).\n\nErr Jamie"
+   ]
+  ],
+  "ledger": {
+   "default": [
+    "{\"1:r:sample\": 1700000000.5}",
+    384
+   ]
+  },
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "INFO gateway.platforms.webhook_batch: [webhook] batch start job=triage profile=default events=1 deliveries=sample",
+   "INFO gateway.platforms.webhook_batch: [webhook] batch start job=triage profile=default events=1 deliveries=sample",
+   "INFO gateway.platforms.webhook: [webhook] Skipping duplicate delivery sample on route r",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "mcp": {
+  "http": [
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"challenge\": \"abc\"}"
+   ],
+   [
+    400,
+    "application/json; charset=utf-8",
+    null,
+    "{\"error\": \"Invalid verification challenge\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"ignored\", \"type\": \"future\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"gap\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"r\", \"event\": \"unknown\", \"delivery_id\": \"mcp-event:e\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"terminated\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [
+   {
+    "text": "Alert {\n  \"greeting\": \"\u05d0\"\n}",
+    "raw": {
+     "eventId": "e",
+     "data": {
+      "greeting": "\u05d0"
+     }
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsIm1jcC1ldmVudDplIl0",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "mcp-event:e",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "b1470e89aed4d495459542d1865b78725e76befb1a68fc595e556c05410be7b2",
+    "previous": null
+   }
+  ],
+  "effects": [],
+  "ledger": {},
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "INFO gateway.platforms.webhook_mcp_events: [webhook] MCP event route r answered the server's verification challenge",
+   "INFO gateway.platforms.webhook_mcp_events: [webhook] MCP event route r: ignoring a control envelope of unknown type 'future'",
+   "WARNING gateway.platforms.webhook_mcp_events: [webhook] MCP event route r: the server skipped events (gap); resuming from a fresh cursor",
+   "INFO gateway.platforms.webhook: [webhook] POST event=unknown route=r prompt_len=27 delivery=mcp-event:e",
+   "WARNING gateway.platforms.webhook_mcp_events: [webhook] MCP server 'a' ended event subscription r (event): {'message': 'ok'}",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "script": {
+  "http": [
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"a\", \"event\": \"unknown\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"b\", \"event\": \"unknown\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"ignored\", \"reason\": \"script\", \"route\": \"c\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"ignored\", \"reason\": \"script\", \"route\": \"d\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"ignored\", \"reason\": \"script\", \"route\": \"e\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"ignored\", \"reason\": \"script\", \"route\": \"f\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [
+   {
+    "text": "42 {script_output}",
+    "raw": {
+     "name": 42
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiYSIsInNhbXBsZSJd",
+    "chat_name": "webhook/a",
+    "chat_type": "webhook",
+    "user_id": "webhook:a",
+    "user_name": "a",
+    "profile": null,
+    "id": "sample",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "72ac85cc666f75acbeb61f557be82f3526d406f4e4d1cff89840bcd5c63cda0c",
+    "previous": null
+   },
+   {
+    "text": "{name} hello world",
+    "raw": {
+     "x": 42,
+     "script_output": "hello world"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiYiIsInNhbXBsZSJd",
+    "chat_name": "webhook/b",
+    "chat_type": "webhook",
+    "user_id": "webhook:b",
+    "user_name": "b",
+    "profile": null,
+    "id": "sample",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "e8e38d4b08147ea8419fdc9f4fb9073b2dac7d0315b0b841a2c9852819c2ffaa",
+    "previous": null
+   }
+  ],
+  "effects": [],
+  "ledger": {},
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: a, b, c, d, e, f",
+   "INFO gateway.platforms.webhook: [webhook] POST event=unknown route=a prompt_len=18 delivery=sample",
+   "INFO gateway.platforms.webhook: [webhook] POST event=unknown route=b prompt_len=18 delivery=sample",
+   "INFO gateway.platforms.webhook: [webhook] script ignored event=unknown route=c",
+   "WARNING gateway.platforms.webhook_filters: [webhook] script ignored webhook path=failure.sh code=2 stderr=",
+   "INFO gateway.platforms.webhook: [webhook] script ignored event=unknown route=d",
+   "WARNING gateway.platforms.webhook_filters: [webhook] script ignored webhook: script not found: HOME/scripts/missing",
+   "INFO gateway.platforms.webhook: [webhook] script ignored event=unknown route=e",
+   "WARNING gateway.platforms.webhook_filters: [webhook] script ignored webhook: script path resolves outside HOME/scripts",
+   "INFO gateway.platforms.webhook: [webhook] script ignored event=unknown route=f",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "filter_error": {
+  "http": [
+   [
+    500,
+    "text/plain; charset=utf-8",
+    null,
+    "500 Internal Server Error\n\nServer got itself in trouble"
+   ]
+  ],
+  "sent": [],
+  "events": [],
+  "effects": [],
+  "ledger": {},
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "profile_skills": {
+  "http": [
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"r\", \"event\": \"unknown\", \"delivery_id\": \"sample\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [
+   {
+    "text": "one /triage classify",
+    "raw": {
+     "action": "classify"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJvbmUiLCJyIiwic2FtcGxlIl0",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": "one",
+    "id": "sample",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {},
+     "profile": "one"
+    },
+    "route_digest": "f5f7922df5e9ea58f6173d2c7144e4ffce5761cadd541c166d400c81f3b38997",
+    "previous": null
+   }
+  ],
+  "effects": [],
+  "ledger": {},
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "WARNING gateway.platforms.webhook: [webhook] Skill 'absent' not found",
+   "INFO gateway.platforms.webhook: [webhook] POST event=unknown route=r prompt_len=20 delivery=sample",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "moved_platforms": {
+  "http": [
+   [
+    502,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"error\", \"error\": \"Delivery failed\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    502,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"error\", \"error\": \"Delivery failed\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    502,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"error\", \"error\": \"Delivery failed\", \"delivery_id\": \"sample\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [],
+  "effects": [],
+  "ledger": {
+   "absent": [
+    "{}",
+    384
+   ],
+   "off": [
+    "{}",
+    384
+   ],
+   "enabled": [
+    "{}",
+    384
+   ]
+  },
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: absent, off, enabled",
+   "INFO gateway.platforms.webhook: [webhook] direct-deliver event=unknown route=absent target=dingtalk msg_len=58 delivery=sample",
+   "WARNING gateway.platforms.webhook: [webhook] direct-deliver target rejected route=absent target=dingtalk error=Unknown platform: dingtalk. DingTalk moved out of core into the 'dingtalk' plugin: install it with `hermes -p absent plugins install dingtalk`",
+   "INFO gateway.platforms.webhook: [webhook] direct-deliver event=unknown route=off target=dingtalk msg_len=55 delivery=sample",
+   "WARNING gateway.platforms.webhook: [webhook] direct-deliver target rejected route=off target=dingtalk error=Unknown platform: dingtalk. DingTalk moved out of core into the 'dingtalk' plugin, which is installed but off: run `hermes -p off plugins enable dingtalk`",
+   "INFO gateway.platforms.webhook: [webhook] direct-deliver event=unknown route=enabled target=dingtalk msg_len=59 delivery=sample",
+   "WARNING gateway.platforms.webhook: [webhook] direct-deliver target rejected route=enabled target=dingtalk error=Unknown platform: dingtalk. DingTalk moved out of core into the 'dingtalk' plugin, which is enabled but did not load: see `hermes -p enabled logs` for the cause",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "two_routes": {
+  "http": [
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"delivered\", \"route\": \"one\", \"target\": \"telegram\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"delivered\", \"route\": \"two\", \"target\": \"telegram\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"duplicate\", \"delivery_id\": \"sample\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"duplicate\", \"delivery_id\": \"sample\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [],
+  "effects": [
+   [
+    "send",
+    null,
+    "c1",
+    "Webhook event 'unknown' on route 'one':\n\n```json\n{}\n```",
+    null
+   ],
+   [
+    "send",
+    null,
+    "c2",
+    "Webhook event 'unknown' on route 'two':\n\n```json\n{}\n```",
+    null
+   ]
+  ],
+  "ledger": {
+   "default": [
+    "{\"3:one:sample\": 1700000000.5, \"3:two:sample\": 1700000000.5}",
+    384
+   ]
+  },
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: one, two",
+   "INFO gateway.platforms.webhook: [webhook] direct-deliver event=unknown route=one target=telegram msg_len=55 delivery=sample",
+   "INFO gateway.platforms.webhook: [webhook] direct-deliver event=unknown route=two target=telegram msg_len=55 delivery=sample",
+   "INFO gateway.platforms.webhook: [webhook] Skipping duplicate delivery sample on route two",
+   "INFO gateway.platforms.webhook: [webhook] Skipping duplicate delivery sample on route one",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "release_group": {
+  "http": [
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"coalesced\", \"route\": \"r\", \"event\": \"unknown\", \"delivery_id\": \"a\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"coalesced\", \"route\": \"r\", \"event\": \"unknown\", \"delivery_id\": \"b\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"coalesced\", \"route\": \"r\", \"event\": \"unknown\", \"delivery_id\": \"a\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"coalesced\", \"route\": \"r\", \"event\": \"unknown\", \"delivery_id\": \"b\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [
+   {
+    "text": "two\n\n(Note: 2 webhook events for this item arrived in quick succession and were coalesced \u2014 this is the most recent one; earlier events are superseded.)",
+    "raw": {
+     "entity": "same",
+     "action": "two"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsImIiXQ",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "b",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "ab132b970c91d9d716c05cf576f227dc636c37864b8224c50664739a5f423fb4",
+    "previous": null
+   },
+   {
+    "text": "two\n\n(Note: 2 webhook events for this item arrived in quick succession and were coalesced \u2014 this is the most recent one; earlier events are superseded.)",
+    "raw": {
+     "entity": "same",
+     "action": "two"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiciIsImIiXQ",
+    "chat_name": "webhook/r",
+    "chat_type": "webhook",
+    "user_id": "webhook:r",
+    "user_name": "r",
+    "profile": null,
+    "id": "b",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "ab132b970c91d9d716c05cf576f227dc636c37864b8224c50664739a5f423fb4",
+    "previous": null
+   }
+  ],
+  "effects": [],
+  "ledger": {
+   "default": [
+    "{\"1:r:a\": 1700000000.5, \"1:r:b\": 1700000000.5}",
+    384
+   ]
+  },
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "INFO gateway.platforms.webhook_coalesce: [webhook] coalesced delivery a superseded by b (group=r|same, 2 events)",
+   "INFO gateway.platforms.webhook_coalesce: [webhook] coalesce settled group=r|same events=2 delivery=b",
+   "ERROR gateway.platforms.webhook: [webhook] Delivery b on route r refused (storage_unavailable)",
+   "ERROR gateway.platforms.webhook: [webhook] Coalesced delivery b on route r was not admitted",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected",
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "INFO gateway.platforms.webhook_coalesce: [webhook] coalesced delivery a superseded by b (group=r|same, 2 events)",
+   "INFO gateway.platforms.webhook_coalesce: [webhook] coalesce settled group=r|same events=2 delivery=b",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "cross_route_batch": {
+  "http": [
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"route\": \"r\", \"cron_job\": \"job\", \"event\": \"unknown\", \"delivery_id\": \"sample\", \"pending\": 1, \"running\": false, \"status\": \"queued\"}"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"route\": \"s\", \"cron_job\": \"job\", \"event\": \"unknown\", \"delivery_id\": \"sample\", \"pending\": 2, \"running\": false, \"status\": \"queued\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"route\": \"s\", \"cron_job\": \"job\", \"pending\": 0, \"delivery_ids\": [], \"running\": true, \"flushed\": 2, \"started\": true}"
+   ]
+  ],
+  "sent": [],
+  "events": [],
+  "effects": [
+   [
+    "cron",
+    null,
+    "r",
+    "job",
+    "This run was triggered by 2 webhook events (not the schedule), queued together for one run. Handle every one of them.\n\n### Event 1 of 2: 'unknown' on route 'r' (delivery sample)\none\n\n### Event 2 of 2: 'unknown' on route 's' (delivery sample)\ntwo"
+   ]
+  ],
+  "ledger": {
+   "default": [
+    "{\"1:r:sample\": 1700000000.5, \"1:s:sample\": 1700000000.5}",
+    384
+   ]
+  },
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r, s",
+   "INFO gateway.platforms.webhook_batch: [webhook] batch start job=job profile=default events=2 deliveries=sample,sample",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ },
+ "profile_cron": {
+  "http": [
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"r\", \"cron_job\": \"id\", \"event\": \"unknown\", \"delivery_id\": \"sample\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [],
+  "effects": [
+   [
+    "cron",
+    "team",
+    "r",
+    "id",
+    "This run was triggered by webhook event 'unknown' on route 'r' (not the schedule).\n\nprofile"
+   ]
+  ],
+  "ledger": {
+   "team": [
+    "{\"1:r:sample\": 1700000000.5}",
+    384
+   ]
+  },
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: r",
+   "INFO gateway.platforms.webhook: [webhook] cron-trigger event=unknown route=r job=id delivery=sample",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
+ }
+}

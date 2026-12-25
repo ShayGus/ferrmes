@@ -1,0 +1,134 @@
+use std::sync::Arc;
+
+use crate::{
+    Attachment, MessageEvent, MessageKind, Platform, RawMessage, SessionSource, TelegramSettings,
+    telegram::tests::cases,
+};
+
+use super::{Batches, Envelope, Inbox};
+
+fn event(sequence: usize, family: &str, text: &str) -> Envelope {
+    let mut event = MessageEvent::new(
+        SessionSource::new(Platform::Telegram, "42"),
+        text,
+        MessageKind::Text,
+        RawMessage::Json(serde_json::Value::Null),
+    );
+    if family != "text" {
+        event.kind = MessageKind::Photo;
+        event
+            .attachments
+            .push(Attachment::new(format!("{text}.jpg"), "image/jpeg"));
+    }
+    Envelope {
+        sequence: sequence.try_into().unwrap(),
+        event,
+    }
+}
+
+#[test]
+fn only_text_from_the_same_sender_continues_a_split_lobby_command() {
+    type Chunk = (bool, usize, i64, Option<String>);
+    let timers = TelegramSettings::read(|_| None, |_| None).batching;
+    for ((command, length, sender, text), expected) in cases::<Chunk, bool>("lobby_continuation") {
+        let mut batches = Batches::new(Arc::default());
+        let body = "a".repeat(length);
+        let mut pending = event(0, "text", &body);
+        pending.event.user_id = Some("7".into());
+        if command {
+            pending.event.kind = MessageKind::Command;
+        }
+        assert!(batches.add(pending, None, body, timers).is_none());
+        let next = serde_json::json!({"from":{"id":sender},"text":text});
+        assert_eq!(batches.continues(&next), expected, "{length} {next}");
+    }
+}
+
+#[test]
+fn delayed_text_bursts_and_albums_keep_arrival_order_during_replacement() {
+    type Step = (String, String, bool);
+    let timers = TelegramSettings::read(|_| None, |_| None).batching;
+    for (steps, expected) in cases::<Vec<Step>, Vec<String>>("held") {
+        let first = Arc::<Inbox>::default();
+        let second = Arc::<Inbox>::default();
+        let mut batches = Batches::new(Arc::clone(&first.media));
+        for (sequence, (family, text, stopped)) in steps.iter().enumerate() {
+            let album = (family == "album").then(|| "album".to_owned());
+            let incoming = event(sequence, family, text);
+            assert!(
+                first
+                    .enqueue(
+                        &mut batches,
+                        incoming,
+                        album,
+                        text.clone(),
+                        timers,
+                        *stopped
+                    )
+                    .is_none()
+            );
+            if family != "text" || *stopped {
+                assert!(first.pending());
+            }
+        }
+        // An already fenced update can be held before earlier batches drain.
+        second.take_from(&first);
+        for envelope in batches.drain() {
+            first.hold(envelope, true);
+        }
+        assert!(!first.pending());
+        assert!(second.pending());
+        // Rolling back a cutover must break the prior successor link.
+        first.take_from(&second);
+        assert!(!second.pending());
+        let held = first.held.lock().unwrap();
+        let actual: Vec<_> = held.queue.iter().map(|e| e.event.text.as_str()).collect();
+        assert_eq!(actual, expected, "{steps:?}");
+    }
+}
+
+#[test]
+fn a_threadless_opener_holds_the_chat_and_topic_until_the_handler_finishes() {
+    use super::{Roots, Routing, Update};
+    use serde_json::{Value, json};
+
+    type Lanes = Vec<(i64, Option<String>)>;
+    let settings = TelegramSettings::read(
+        |name| (name == "TELEGRAM_ALLOWED_USERS").then(|| "7".to_string()),
+        |_| None,
+    );
+    for (messages, expected) in cases::<Vec<Value>, Vec<Lanes>>("lanes") {
+        let mut routing = Routing::default();
+        let mut roots = Roots::default();
+        let mut held = Vec::new();
+        let mut actual = Vec::new();
+        for (seq, body) in messages.into_iter().enumerate() {
+            let mut input = json!({"update_id":seq,"message":body});
+            let prepared = routing
+                .prepare(&settings.gates, &mut input, &|_, _, _| None)
+                .unwrap()
+                .unwrap();
+            let lane = Update::Message(prepared).lane();
+            let mut keys = Vec::new();
+            if lane.private_root {
+                held.push(roots.register(lane.chat));
+                if lane.topic.is_some() {
+                    keys.push((lane.chat, None));
+                }
+            }
+            keys.push((lane.chat, lane.topic.map(|id| id.to_string())));
+            actual.push(keys);
+        }
+        assert_eq!(actual, expected);
+        // Release the handlers one at a time. A topic opener can be
+        // waiting for the service message and holding up a later root.
+        for pair in held.windows(2) {
+            assert!(!pair[1].previous.as_ref().unwrap().is_closed());
+        }
+        for item in held {
+            if let Some(earlier) = item.previous {
+                assert!(earlier.is_closed());
+            }
+        }
+    }
+}

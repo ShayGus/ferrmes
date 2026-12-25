@@ -1,0 +1,330 @@
+use std::{sync::Arc, time::Duration};
+
+use serde_json::{Value, json};
+use tokio::time::{sleep, timeout};
+
+use crate::telegram::{api::Api, runtime::Link};
+use crate::{
+    ApprovalAnswer, Channel, CommandApproval, ConnectError, Proxies, Question, Recipient,
+    SendResult, SlashConfirm, TelegramChannel, TelegramRoute, testing::Recorder,
+    text::first_characters,
+};
+
+use super::{cases, peer::Peer, setting};
+
+pub(super) fn recorder() -> Arc<Recorder> {
+    Arc::new(Recorder::new(
+        &json!({"gateway":{"trust_env":false}}),
+        Proxies::from_variables([]),
+    ))
+}
+
+fn recipient(input: &Value) -> Recipient {
+    let metadata = &input["metadata"];
+    Recipient {
+        chat_id: input["chat"].as_str().unwrap_or("-12").to_owned(),
+        reply_to: setting(&input["reply"]),
+        thread_id: setting(&metadata["thread_id"]),
+        notify: metadata["notify"].as_bool(),
+        telegram: Some(TelegramRoute {
+            hermes_profile: setting(&metadata["hermes_profile"]),
+            direct_messages_topic_id: setting(&metadata["direct_messages_topic_id"]),
+            reply_to_message_id: setting(&metadata["telegram_reply_to_message_id"]),
+            dm_topic_reply_fallback: metadata["telegram_dm_topic_reply_fallback"] == true,
+            dm_topic_created_for_send: metadata["telegram_dm_topic_created_for_send"] == true,
+            job_id: setting(&metadata["job_id"]),
+            expect_edits: metadata["expect_edits"] == true,
+        }),
+    }
+}
+
+fn result(result: SendResult) -> Value {
+    match result {
+        Ok(sent) => {
+            json!({"ok":true,"raw":sent.raw_response,"id":sent.message_id,"error":null,"retry":false,"after":sent.retry_after.map(|wait|wait.as_secs_f64())})
+        }
+        Err(err) => {
+            json!({"ok":false,"raw":err.raw_response,"id":err.ids.as_ref().and_then(|ids|ids.message_id.as_deref()),"error":err.text,"retry":err.is_retryable,"after":err.retry_after.map(|wait|wait.as_secs_f64())})
+        }
+    }
+}
+
+fn body(input: &Value) -> String {
+    let count = usize::try_from(input["repeat"].as_u64().unwrap_or(1)).unwrap();
+    input["text"]
+        .as_str()
+        .unwrap_or("Hello **world**!")
+        .repeat(count)
+}
+
+pub(super) async fn card(
+    channel: &TelegramChannel,
+    to: &Recipient,
+    input: &Value,
+    op: &str,
+    text: String,
+) -> SendResult {
+    let session_key = "test".to_owned();
+    match op {
+        "approval" => {
+            channel
+                .send_command_approval(
+                    to,
+                    &CommandApproval {
+                        request_id: Some("req-01".to_owned()),
+                        session_key,
+                        command: text,
+                        reason: "Check output".to_owned(),
+                        answers: vec![
+                            ApprovalAnswer::Once,
+                            ApprovalAnswer::Session,
+                            ApprovalAnswer::Always,
+                            ApprovalAnswer::Deny,
+                        ],
+                    },
+                )
+                .await
+        }
+        "confirm" => {
+            channel
+                .send_slash_confirm(
+                    to,
+                    &SlashConfirm {
+                        id: "confirm-01".to_owned(),
+                        session_key,
+                        title: "Clear <this>?".to_owned(),
+                        text,
+                    },
+                )
+                .await
+        }
+        "question" => {
+            channel
+                .send_question(
+                    to,
+                    &Question {
+                        id: "which".to_owned(),
+                        session_key,
+                        text,
+                        choices: input["choices"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .map(|v| v.as_str().unwrap().to_owned())
+                            .collect(),
+                        takes_many: input["many"] == true,
+                    },
+                )
+                .await
+        }
+        _ => panic!("invalid keyboard type {op}"),
+    }
+}
+
+pub(super) async fn operate(peer: &Peer, channel: &TelegramChannel, input: &Value) -> Value {
+    let to = &recipient(input);
+    let text = body(input);
+    let chat = &to.chat_id;
+    let name = input["name"].as_str().unwrap_or("sample.txt");
+    let file = peer.home.path().join(name);
+    std::fs::write(&file, b"sample bytes").unwrap();
+    let path = file.to_str().unwrap();
+    let caption = Some(text.as_str());
+    let url = "https://example.org/file.gif";
+    let delivery = match input["op"].as_str().unwrap() {
+        "send" => channel.send(to, &text).await,
+        "edit" => {
+            channel
+                .edit_message(chat, "45", &text, input["last"] == true)
+                .await
+        }
+        "draft" => channel.send_draft(to, 51, &text).await,
+        "delete" => return json!(channel.delete_message(chat, "45").await),
+        "typing" => {
+            channel.send_typing(to).await;
+            return Value::Null;
+        }
+        "info" => {
+            let info = channel.chat_info(chat).await;
+            return if info.error.is_some() {
+                json!({"name":info.name,"type":info.kind.as_str(),"error":info.error})
+            } else {
+                json!({"name":info.name,"type":info.kind.as_str(),"username":info.username,"is_forum":info.is_forum})
+            };
+        }
+        op @ ("approval" | "question" | "confirm") => card(channel, to, input, op, text).await,
+        // The Python oracle replaces public URL validation. Exercise exactly
+        // the subsequent API operation without real DNS or a public download.
+        "image" => {
+            channel
+                .core
+                .direct_photo(&channel.api().unwrap(), to, url, caption)
+                .await
+        }
+        "animation" => channel.send_animation(to, url, caption).await,
+        "document" => channel.send_document(to, path, None, caption).await,
+        "image_file" => channel.send_image_file(to, path, caption).await,
+        "video" => channel.send_video(to, path, caption).await,
+        "voice" => channel.send_voice(to, path, caption).await,
+        unknown => panic!("unhandled Telegram oracle step {unknown}"),
+    };
+    if input["resume"] == true {
+        let error = delivery.unwrap_err();
+        return result(channel.resume_partial_send(to, &error).await.unwrap());
+    }
+    result(delivery)
+}
+
+#[tokio::test]
+async fn recorded_ptb_requests_and_hermes_delivery_results() {
+    for (i, (input, answer)) in cases::<Value, Value>("outgoing").into_iter().enumerate() {
+        let peer = Peer::new(&input).await;
+        let channel = peer.channel(&input, recorder());
+        channel.core.controls.seed(400);
+        let api = Arc::new(Api::new(&channel.core.settings, None).await.unwrap());
+        channel.live.send_replace(Link::Live(Arc::clone(&api)));
+        let output = operate(&peer, &channel, &input).await;
+        api.close().await;
+        let calls = peer.take();
+        assert_eq!(
+            calls.len(),
+            answer["calls"].as_array().unwrap().len(),
+            "step {i} / {input}: {output}"
+        );
+        for (n, (call, expected)) in calls
+            .iter()
+            .zip(answer["calls"].as_array().unwrap())
+            .enumerate()
+        {
+            assert_eq!(call, expected, "step {i} / call {n} / {input}");
+        }
+        assert_eq!(output, answer["result"], "step {i} / {input}");
+        let expected = answer["index"].as_array().unwrap();
+        for record in expected {
+            let chat = record[0].as_str().unwrap();
+            let message = record[1].as_str().unwrap();
+            let text = record[2].as_str().unwrap();
+            let value = channel.core.output.index.lookup(chat, message).await;
+            // rich_sent_store keeps a 2,000-character prefix of each entry.
+            assert_eq!(
+                value.as_deref(),
+                Some(first_characters(text, 2000)),
+                "step {i} / {input}"
+            );
+        }
+        let index = peer.home.path().join("state/rich_sent_index.json");
+        if expected.is_empty() {
+            assert!(!index.exists(), "step {i} / {input}");
+        }
+        peer.close().await;
+    }
+}
+
+#[tokio::test]
+async fn startup_and_final_offset_ack_match_telegram() {
+    for (input, answer) in cases::<Value, Value>("connect") {
+        let peer = Peer::new(&input).await;
+        let channel = peer.channel(&input, recorder());
+        let actual = match channel.connect(input["reconnect"] == true).await {
+            Ok(connected) => {
+                if connected.listener_url.is_none() {
+                    timeout(Duration::from_secs(3), async {
+                        while peer.state.lock().unwrap().polls == 0 {
+                            sleep(Duration::from_millis(5)).await;
+                        }
+                    })
+                    .await
+                    .unwrap();
+                }
+                channel.disconnect().await;
+                json!([true, null, null, true])
+            }
+            Err(ConnectError::Fatal {
+                code,
+                text,
+                is_retryable,
+            }) => json!([false, code, text, is_retryable]),
+            Err(err) => panic!("unexpected connect error {err}"),
+        };
+        assert_eq!(actual, answer["result"], "{input}");
+        assert_eq!(json!(peer.take()), answer["calls"], "{input}");
+        peer.close().await;
+    }
+}
+
+#[tokio::test]
+async fn polling_settlement_preserves_egress_and_resume_keeps_the_server_queue() {
+    for (input, answer) in cases::<Value, Value>("settlement") {
+        let peer = Peer::new(&input).await;
+        let channel = peer.channel(&input, recorder());
+        channel.connect(false).await.unwrap();
+        let mut results = vec![json!(true), Value::Null, Value::Null, json!(true)];
+        for action in input["drain"].as_array().unwrap() {
+            results.push(match action.as_str().unwrap() {
+                "stop" => json!(channel.stop_inbound().await.unwrap()),
+                "settle" => json!(channel.settle_inbound_for_restart().await.unwrap()),
+                "resume" => json!(channel.resume_inbound_after_restart().await.unwrap()),
+                "send" => json!(
+                    channel
+                        .send(&Recipient::chat("42"), "Drain notice")
+                        .await
+                        .unwrap()
+                        .message_id
+                ),
+                action => panic!("unrecognized drain action {action}"),
+            });
+        }
+        channel.disconnect().await;
+        assert_eq!(json!(results), answer["result"], "{input}");
+        assert_eq!(json!(peer.take()), answer["calls"], "{input}");
+        peer.close().await;
+    }
+}
+
+/// Advance only the chat's outstanding penalty. Keep socket I/O on the
+/// ordinary clock so a paused timer cannot expire an in-flight request.
+async fn finish_upload(channel: &TelegramChannel, api: &Api, chat: &str) {
+    let mut done = Box::pin(api.finish_background());
+    timeout(Duration::from_secs(50), async {
+        loop {
+            tokio::select! {
+                ()=&mut done=>break,
+                ()=sleep(Duration::from_millis(5))=>{
+                    if let Some(wait)=channel.core.output.traffic.remaining(chat).await{
+                        tokio::time::pause();
+                        tokio::time::advance(wait+Duration::from_millis(5)).await;
+                        tokio::time::resume();
+                    }
+                }
+            }
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn deferred_media_keeps_the_original_bytes_and_reports_only_a_confirmed_failure() {
+    for (input, answer) in cases::<Value, Value>("deferred") {
+        let peer = Peer::new(&input).await;
+        let channel = peer.channel(&input, recorder());
+        let api = Arc::new(Api::new(&channel.core.settings, None).await.unwrap());
+        channel.live.send_replace(Link::Live(Arc::clone(&api)));
+        let output = operate(&peer, &channel, &input).await;
+        std::fs::remove_file(peer.home.path().join(input["name"].as_str().unwrap())).unwrap();
+        finish_upload(&channel, &api, &recipient(&input).chat_id).await;
+        api.close().await;
+        assert_eq!(json!(peer.take()), answer["calls"], "{input}");
+        assert_eq!(output, answer["result"], "{input}");
+        for row in answer["index"].as_array().unwrap() {
+            let saved = channel
+                .core
+                .output
+                .index
+                .lookup(row[0].as_str().unwrap(), row[1].as_str().unwrap())
+                .await;
+            assert_eq!(saved.as_deref(), row[2].as_str(), "{input}");
+        }
+        peer.close().await;
+    }
+}

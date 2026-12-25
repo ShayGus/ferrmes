@@ -1,0 +1,1345 @@
+[
+ {
+  "name": "get",
+  "server": [
+   {
+    "text": "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 12\r\n\r\n{\"ok\": true}"
+   }
+  ],
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/v1/file?a=1&b=%20x"
+   }
+  ]
+ },
+ {
+  "name": "get with own headers",
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/",
+    "headers": {
+     "Authorization": "Bearer key",
+     "User-Agent": "own program"
+    }
+   }
+  ]
+ },
+ {
+  "name": "two requests on one connection",
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/1"
+   },
+   {
+    "url": "http://one.test:$SERVER/2"
+   }
+  ]
+ },
+ {
+  "name": "json",
+  "steps": [
+   {
+    "method": "POST",
+    "url": "http://one.test:$SERVER/messages",
+    "headers": {
+     "Authorization": "Bearer key"
+    },
+    "json": {
+     "to": "15550001111",
+     "text": {
+      "body": "Hi \"you\" שלום 😀 / \u0001\n",
+      "preview_url": true
+     },
+     "list": [
+      1,
+      1.5,
+      null,
+      false,
+      {}
+     ],
+     "empty": ""
+    }
+   }
+  ]
+ },
+ {
+  "name": "form",
+  "steps": [
+   {
+    "method": "POST",
+    "url": "http://one.test:$SERVER/bot1:x/sendMessage",
+    "form": [
+     [
+      "chat_id",
+      "1"
+     ],
+     [
+      "text",
+      "a b&c=d*~+ש\n"
+     ],
+     [
+      "reply_markup",
+      "{\"a\": [1]}"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "name": "post without a body",
+  "steps": [
+   {
+    "method": "POST",
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "upload",
+  "steps": [
+   {
+    "method": "POST",
+    "url": "http://one.test:$SERVER/media",
+    "upload": [
+     {
+      "name": "file",
+      "file": "voice.ogg",
+      "text": "OggS",
+      "type": "audio/ogg; codecs=opus"
+     },
+     {
+      "name": "messaging_product",
+      "text": "whatsapp"
+     },
+     {
+      "name": "type",
+      "text": "audio/ogg; codecs=opus"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "upload from the disk",
+  "steps": [
+   {
+    "method": "POST",
+    "url": "http://one.test:$SERVER/media",
+    "upload": [
+     {
+      "name": "file",
+      "file": "a.txt",
+      "text": "abc",
+      "on_disk": true,
+      "type": "text/plain"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "upload with fields before it",
+  "steps": [
+   {
+    "method": "POST",
+    "url": "http://one.test:$SERVER/sendDocument",
+    "form": [
+     [
+      "chat_id",
+      "1"
+     ],
+     [
+      "caption",
+      "ש \"x\"\r\ny"
+     ]
+    ],
+    "upload": [
+     {
+      "name": "document",
+      "file": "a.pdf",
+      "text": "%PDF",
+      "type": "application/pdf"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "names of files",
+  "steps": [
+   {
+    "method": "POST",
+    "url": "http://one.test:$SERVER/",
+    "upload": [
+     {
+      "name": "f",
+      "file": "שלום.txt",
+      "text": "x",
+      "type": "text/plain"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "url": "http://one.test:$SERVER/",
+    "upload": [
+     {
+      "name": "f",
+      "file": "a \"b\".txt",
+      "text": "x",
+      "type": "text/plain"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "url": "http://one.test:$SERVER/",
+    "upload": [
+     {
+      "name": "f",
+      "file": "a\\b.txt",
+      "text": "x",
+      "type": "text/plain"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "url": "http://one.test:$SERVER/",
+    "upload": [
+     {
+      "name": "f",
+      "file": "a\r\nb\tc\u0000.txt",
+      "text": "x",
+      "type": "text/plain"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "url": "http://one.test:$SERVER/",
+    "upload": [
+     {
+      "name": "f",
+      "file": "50%.txt",
+      "text": "x",
+      "type": "text/plain"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "url": "http://one.test:$SERVER/",
+    "upload": [
+     {
+      "name": "f",
+      "file": "😀;=.txt",
+      "text": "x",
+      "type": "text/plain"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "url": "http://one.test:$SERVER/",
+    "upload": [
+     {
+      "name": "f",
+      "file": "a/b.txt",
+      "text": "x",
+      "type": "text/plain"
+     }
+    ]
+   },
+   {
+    "method": "POST",
+    "url": "http://one.test:$SERVER/",
+    "upload": [
+     {
+      "name": "f",
+      "file": "\u001b.txt",
+      "text": "x",
+      "type": "text/plain"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "names of fields",
+  "steps": [
+   {
+    "method": "POST",
+    "url": "http://one.test:$SERVER/",
+    "upload": [
+     {
+      "name": "a \"b\"\nש",
+      "file": "x",
+      "text": "x",
+      "type": "text/plain"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "empty upload",
+  "steps": [
+   {
+    "method": "POST",
+    "url": "http://one.test:$SERVER/",
+    "upload": [
+     {
+      "name": "f",
+      "file": "x.txt",
+      "text": "",
+      "type": "text/plain"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "answers with an error status",
+  "server": [
+   {
+    "text": "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: 29\r\n\r\n{\"error\": {\"message\": \"bad\"}}"
+   },
+   {
+    "text": "HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/html\r\nContent-Length: 13\r\n\r\n<h1>502</h1>\n"
+   },
+   {
+    "text": "HTTP/1.1 204 No Content\r\n\r\n"
+   }
+  ],
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   },
+   {
+    "url": "http://one.test:$SERVER/"
+   },
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "a redirect is an answer",
+  "server": [
+   {
+    "text": "HTTP/1.1 302 Found\r\nLocation: /other\r\nContent-Length: 0\r\n\r\n"
+   }
+  ],
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "json in other forms",
+  "server": [
+   {
+    "hex": "485454502f312e3120323030204f4b0d0a436f6e74656e742d547970653a206170706c69636174696f6e2f6a736f6e0d0a436f6e74656e742d4c656e6774683a2031310d0a0d0a7b2261223a2022d7a9227d"
+   },
+   {
+    "hex": "485454502f312e3120323030204f4b0d0a436f6e74656e742d547970653a206170706c69636174696f6e2f6a736f6e0d0a436f6e74656e742d4c656e6774683a2031310d0a0d0aefbbbf7b2261223a20317d"
+   },
+   {
+    "hex": "485454502f312e3120323030204f4b0d0a436f6e74656e742d547970653a206170706c69636174696f6e2f6a736f6e0d0a436f6e74656e742d4c656e6774683a2032320d0a0d0afffe7b002200610022003a0020002200e90522007d00"
+   },
+   {
+    "hex": "485454502f312e3120323030204f4b0d0a436f6e74656e742d547970653a206170706c69636174696f6e2f6a736f6e0d0a436f6e74656e742d4c656e6774683a2031360d0a0d0a7b002200610022003a00200031007d00"
+   },
+   {
+    "hex": "485454502f312e3120323030204f4b0d0a436f6e74656e742d547970653a206170706c69636174696f6e2f6a736f6e0d0a436f6e74656e742d4c656e6774683a2033360d0a0d0afffe00007b0000002200000061000000220000003a00000020000000310000007d000000"
+   },
+   {
+    "hex": "485454502f312e3120323030204f4b0d0a436f6e74656e742d547970653a206170706c69636174696f6e2f6a736f6e0d0a436f6e74656e742d4c656e6774683a2031300d0a0d0a7b2261223a2022ff227d"
+   },
+   {
+    "hex": "485454502f312e3120323030204f4b0d0a436f6e74656e742d547970653a206170706c69636174696f6e2f6a736f6e0d0a436f6e74656e742d4c656e6774683a20300d0a0d0a"
+   },
+   {
+    "hex": "485454502f312e3120323030204f4b0d0a436f6e74656e742d547970653a206170706c69636174696f6e2f6a736f6e0d0a436f6e74656e742d4c656e6774683a20380d0a0d0a6e6f74206a736f6e"
+   },
+   {
+    "hex": "485454502f312e3120323030204f4b0d0a436f6e74656e742d547970653a206170706c69636174696f6e2f6a736f6e0d0a436f6e74656e742d4c656e6774683a2031300d0a0d0a7b2261223a20317d2078"
+   },
+   {
+    "hex": "485454502f312e3120323030204f4b0d0a436f6e74656e742d547970653a206170706c69636174696f6e2f6a736f6e0d0a436f6e74656e742d4c656e6774683a2031300d0a0d0a7b2261223a204e614e7d"
+   },
+   {
+    "hex": "485454502f312e3120323030204f4b0d0a436f6e74656e742d547970653a206170706c69636174696f6e2f6a736f6e0d0a436f6e74656e742d4c656e6774683a2031350d0a0d0a7b2261223a20225c7564383364227d"
+   },
+   {
+    "hex": "485454502f312e3120323030204f4b0d0a436f6e74656e742d547970653a206170706c69636174696f6e2f6a736f6e0d0a436f6e74656e742d4c656e6774683a20360d0a0d0a20205b315d0a"
+   }
+  ],
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   },
+   {
+    "url": "http://one.test:$SERVER/"
+   },
+   {
+    "url": "http://one.test:$SERVER/"
+   },
+   {
+    "url": "http://one.test:$SERVER/"
+   },
+   {
+    "url": "http://one.test:$SERVER/"
+   },
+   {
+    "url": "http://one.test:$SERVER/"
+   },
+   {
+    "url": "http://one.test:$SERVER/"
+   },
+   {
+    "url": "http://one.test:$SERVER/"
+   },
+   {
+    "url": "http://one.test:$SERVER/"
+   },
+   {
+    "url": "http://one.test:$SERVER/"
+   },
+   {
+    "url": "http://one.test:$SERVER/"
+   },
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "text in other alphabets",
+  "server": [
+   {
+    "hex": "485454502f312e3120323030204f4b0d0a436f6e74656e742d547970653a20746578742f706c61696e3b20636861727365743d69736f2d383835392d310d0a436f6e74656e742d4c656e6774683a20360d0a0d0a636166e92080"
+   },
+   {
+    "hex": "485454502f312e3120323030204f4b0d0a436f6e74656e742d547970653a20746578742f706c61696e3b20636861727365743d77696e646f77732d313235350d0a436f6e74656e742d4c656e6774683a20310d0a0d0af9"
+   },
+   {
+    "hex": "485454502f312e3120323030204f4b0d0a436f6e74656e742d547970653a20746578742f706c61696e3b20636861727365743d756e6b6e6f776e0d0a436f6e74656e742d4c656e6774683a20350d0a0d0a636166c3a9"
+   },
+   {
+    "hex": "485454502f312e3120323030204f4b0d0a436f6e74656e742d547970653a20746578742f706c61696e0d0a436f6e74656e742d4c656e6774683a20340d0a0d0a636166e9"
+   },
+   {
+    "hex": "485454502f312e3120323030204f4b0d0a436f6e74656e742d547970653a20746578742f706c61696e3b20636861727365743d227574662d38220d0a436f6e74656e742d4c656e6774683a20320d0a0d0ac3a9"
+   },
+   {
+    "hex": "485454502f312e3120323030204f4b0d0a436f6e74656e742d547970653a20746578742f706c61696e3b20636861727365743d7574662d380d0a436f6e74656e742d4c656e6774683a20340d0a0d0aefbbbf78"
+   }
+  ],
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   },
+   {
+    "url": "http://one.test:$SERVER/"
+   },
+   {
+    "url": "http://one.test:$SERVER/"
+   },
+   {
+    "url": "http://one.test:$SERVER/"
+   },
+   {
+    "url": "http://one.test:$SERVER/"
+   },
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "packed answer",
+  "server": [
+   {
+    "hex": "485454502f312e3120323030204f4b0d0a436f6e74656e742d456e636f64696e673a20677a69700d0a436f6e74656e742d4c656e6774683a2032380d0a0d0a1f8b08000000000002ffab564a54b25230ac0500978ea1fb08000000"
+   }
+  ],
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "an answer that cannot be unpacked",
+  "own_words": true,
+  "server": [
+   {
+    "text": "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 2\r\n\r\n{}"
+   }
+  ],
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "answer in chunks",
+  "server": [
+   {
+    "text": "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n",
+    "pause": 0.01,
+    "parts": [
+     "2\r\n[1\r\n",
+     "1\r\n]\r\n0\r\n\r\n"
+    ]
+   }
+  ],
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "answer until the end of the connection",
+  "server": [
+   {
+    "text": "HTTP/1.1 200 OK\r\n\r\n[1]",
+    "then": "close"
+   }
+  ],
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "cookies come back",
+  "server": [
+   {
+    "text": "HTTP/1.1 200 OK\r\nSet-Cookie: a=b; Path=/\r\nContent-Length: 2\r\n\r\n{}"
+   }
+  ],
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/1"
+   },
+   {
+    "url": "http://one.test:$SERVER/2"
+   }
+  ]
+ },
+ {
+  "name": "nobody listens",
+  "steps": [
+   {
+    "url": "http://one.test:$CLOSED/"
+   },
+   {
+    "url": "http://two.test:$CLOSED/"
+   },
+   {
+    "url": "http://127.0.0.1:$CLOSED/"
+   }
+  ]
+ },
+ {
+  "name": "no such name",
+  "steps": [
+   {
+    "url": "http://nowhere.test/"
+   }
+  ]
+ },
+ {
+  "name": "the server closes at once",
+  "server": [
+   {
+    "then": "close"
+   }
+  ],
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "the server resets the connection",
+  "server": [
+   {
+    "then": "reset"
+   }
+  ],
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "the server closes in the head",
+  "server": [
+   {
+    "text": "HTTP/1.1 200 OK\r\nConte",
+    "then": "close"
+   }
+  ],
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "the server closes in the body",
+  "server": [
+   {
+    "text": "HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n12345",
+    "then": "close"
+   }
+  ],
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "the server closes between chunks",
+  "server": [
+   {
+    "text": "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n[1\r\n",
+    "then": "close"
+   }
+  ],
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "the server resets in the body",
+  "server": [
+   {
+    "text": "HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n12345",
+    "pause": 0.05,
+    "parts": [
+     ""
+    ],
+    "then": "reset"
+   }
+  ],
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "the server does not speak http",
+  "own_words": true,
+  "server": [
+   {
+    "text": "hello\r\n\r\n",
+    "then": "close"
+   }
+  ],
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "the server does not speak tls",
+  "own_words": true,
+  "server_reads": "never",
+  "time_limits": {
+   "connect": 0.3
+  },
+  "steps": [
+   {
+    "url": "https://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "another scheme",
+  "steps": [
+   {
+    "url": "ftp://one.test/"
+   },
+   {
+    "url": "/path"
+   }
+  ]
+ },
+ {
+  "name": "a closed client",
+  "steps": [
+   "close",
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "no answer in time",
+  "time_limits": {
+   "read": 0.2
+  },
+  "server": [
+   {
+    "then": "wait"
+   }
+  ],
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "no answer to a post in time",
+  "time_limits": {
+   "read": 0.2
+  },
+  "server": [
+   {
+    "then": "wait"
+   }
+  ],
+  "steps": [
+   {
+    "method": "POST",
+    "url": "http://one.test:$SERVER/",
+    "json": {
+     "a": 1
+    }
+   }
+  ]
+ },
+ {
+  "name": "the time to read counts for each part",
+  "time_limits": {
+   "read": 0.4
+  },
+  "server": [
+   {
+    "text": "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n",
+    "pause": 0.15,
+    "parts": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5"
+    ]
+   }
+  ],
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "the body stops",
+  "time_limits": {
+   "read": 0.2
+  },
+  "server": [
+   {
+    "text": "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n12",
+    "then": "wait"
+   }
+  ],
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "a slow upload is not a slow answer",
+  "time_limits": {
+   "read": 0.4,
+   "write": 0.4
+  },
+  "server_reads": "slowly",
+  "steps": [
+   {
+    "method": "POST",
+    "url": "http://one.test:$SERVER/",
+    "upload": [
+     {
+      "name": "f",
+      "file": "big.bin",
+      "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "times": 2000,
+      "type": "application/octet-stream"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "the server takes no upload",
+  "time_limits": {
+   "write": 0.3,
+   "read": 5
+  },
+  "server_reads": "never",
+  "steps": [
+   {
+    "method": "POST",
+    "url": "http://one.test:$SERVER/",
+    "upload": [
+     {
+      "name": "f",
+      "file": "big.bin",
+      "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "times": 30000,
+      "type": "application/octet-stream"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "no connection in time",
+  "time_limits": {
+   "connect": 0.2
+  },
+  "steps": [
+   {
+    "url": "http://one.test:$FULL/"
+   }
+  ]
+ },
+ {
+  "name": "no free connection in time",
+  "time_limits": {
+   "pool": 0.2,
+   "read": 0.6
+  },
+  "most_connections": 1,
+  "server": [
+   {
+    "then": "wait"
+   }
+  ],
+  "steps": [
+   [
+    {
+     "url": "http://one.test:$SERVER/1"
+    },
+    {
+     "url": "http://one.test:$SERVER/2",
+     "after": 0.05
+    }
+   ]
+  ]
+ },
+ {
+  "name": "a request waits for a free connection",
+  "time_limits": {
+   "pool": 2
+  },
+  "most_connections": 1,
+  "server": [
+   {
+    "pause": 0.2,
+    "parts": [
+     "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n[]"
+    ]
+   }
+  ],
+  "steps": [
+   [
+    {
+     "url": "http://one.test:$SERVER/1"
+    },
+    {
+     "url": "http://one.test:$SERVER/2",
+     "after": 0.05
+    }
+   ]
+  ]
+ },
+ {
+  "name": "one request has its own time limits",
+  "server": [
+   {
+    "then": "wait"
+   }
+  ],
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/",
+    "time_limits": {
+     "read": 0.2
+    }
+   },
+   {
+    "url": "http://one.test:$FULL/",
+    "time_limits": {
+     "connect": 0.2
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy for http",
+  "env": {
+   "HTTP_PROXY": "http://127.0.0.1:$SERVER"
+  },
+  "steps": [
+   {
+    "url": "http://api.test/x",
+    "headers": {
+     "Authorization": "Bearer key"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy for http with a login",
+  "env": {
+   "http_proxy": "http://us%40er:pa%3Ass@127.0.0.1:$SERVER"
+  },
+  "steps": [
+   {
+    "url": "http://api.test/x",
+    "headers": {
+     "Authorization": "Bearer key"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy without a scheme",
+  "env": {
+   "HTTP_PROXY": "127.0.0.1:$SERVER"
+  },
+  "steps": [
+   {
+    "url": "http://api.test/x",
+    "headers": {
+     "Authorization": "Bearer key"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy for all",
+  "env": {
+   "ALL_PROXY": "http://127.0.0.1:$SERVER"
+  },
+  "steps": [
+   {
+    "url": "http://api.test/x",
+    "headers": {
+     "Authorization": "Bearer key"
+    }
+   }
+  ]
+ },
+ {
+  "name": "the proxy for http wins over the one for all",
+  "env": {
+   "ALL_PROXY": "http://127.0.0.1:$CLOSED",
+   "HTTP_PROXY": "http://127.0.0.1:$SERVER"
+  },
+  "steps": [
+   {
+    "url": "http://api.test/x",
+    "headers": {
+     "Authorization": "Bearer key"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy for https",
+  "env": {
+   "HTTPS_PROXY": "http://user:pass@127.0.0.1:$SERVER"
+  },
+  "server": [
+   {
+    "text": "HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 0\r\n\r\n"
+   }
+  ],
+  "steps": [
+   {
+    "url": "https://api.test/x",
+    "headers": {
+     "Authorization": "Bearer key"
+    }
+   }
+  ]
+ },
+ {
+  "name": "the proxy refuses",
+  "env": {
+   "HTTPS_PROXY": "http://127.0.0.1:$SERVER"
+  },
+  "own_words": true,
+  "server": [
+   {
+    "text": "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n"
+   }
+  ],
+  "steps": [
+   {
+    "url": "https://api.test/x",
+    "headers": {
+     "Authorization": "Bearer key"
+    }
+   }
+  ]
+ },
+ {
+  "name": "the proxy is down",
+  "env": {
+   "ALL_PROXY": "http://127.0.0.1:$CLOSED"
+  },
+  "steps": [
+   {
+    "url": "https://api.test/x",
+    "headers": {
+     "Authorization": "Bearer key"
+    }
+   },
+   {
+    "url": "http://api.test/x",
+    "headers": {
+     "Authorization": "Bearer key"
+    }
+   }
+  ]
+ },
+ {
+  "name": "the proxy says nothing",
+  "env": {
+   "HTTPS_PROXY": "http://127.0.0.1:$SERVER"
+  },
+  "time_limits": {
+   "read": 0.2,
+   "connect": 0.6
+  },
+  "server": [
+   {
+    "then": "wait"
+   }
+  ],
+  "steps": [
+   {
+    "url": "https://api.test/x",
+    "headers": {
+     "Authorization": "Bearer key"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy with an unknown scheme",
+  "env": {
+   "HTTP_PROXY": "ftp://127.0.0.1:$SERVER"
+  },
+  "steps": [
+   {
+    "url": "http://api.test/x",
+    "headers": {
+     "Authorization": "Bearer key"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy with a wrong port",
+  "env": {
+   "HTTP_PROXY": "http://127.0.0.1:x"
+  },
+  "steps": [
+   {
+    "url": "http://api.test/x",
+    "headers": {
+     "Authorization": "Bearer key"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy from the caller",
+  "proxy": "http://127.0.0.1:$SERVER",
+  "steps": [
+   {
+    "url": "http://api.test/x",
+    "headers": {
+     "Authorization": "Bearer key"
+    }
+   }
+  ]
+ },
+ {
+  "name": "the proxy from the caller wins",
+  "proxy": "http://127.0.0.1:$SERVER",
+  "env": {
+   "HTTP_PROXY": "http://127.0.0.1:$CLOSED",
+   "NO_PROXY": "api.test"
+  },
+  "steps": [
+   {
+    "url": "http://api.test/x",
+    "headers": {
+     "Authorization": "Bearer key"
+    }
+   }
+  ]
+ },
+ {
+  "name": "socks proxy that is down",
+  "env": {
+   "ALL_PROXY": "socks5://127.0.0.1:$CLOSED"
+  },
+  "steps": [
+   {
+    "url": "http://api.test/x",
+    "headers": {
+     "Authorization": "Bearer key"
+    }
+   }
+  ]
+ },
+ {
+  "name": "no proxy for one.test: http://one.test:$SERVER/",
+  "env": {
+   "HTTP_PROXY": "http://127.0.0.1:$CLOSED",
+   "NO_PROXY": "one.test"
+  },
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for .test: http://one.test:$SERVER/",
+  "env": {
+   "HTTP_PROXY": "http://127.0.0.1:$CLOSED",
+   "NO_PROXY": ".test"
+  },
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for test: http://one.test:$SERVER/",
+  "env": {
+   "HTTP_PROXY": "http://127.0.0.1:$CLOSED",
+   "NO_PROXY": "test"
+  },
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for e.test: http://one.test:$SERVER/",
+  "env": {
+   "HTTP_PROXY": "http://127.0.0.1:$CLOSED",
+   "NO_PROXY": "e.test"
+  },
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for other.test, one.test: http://one.test:$SERVER/",
+  "env": {
+   "HTTP_PROXY": "http://127.0.0.1:$CLOSED",
+   "NO_PROXY": "other.test, one.test"
+  },
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for *: http://one.test:$SERVER/",
+  "env": {
+   "HTTP_PROXY": "http://127.0.0.1:$CLOSED",
+   "NO_PROXY": "*"
+  },
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for one.test,*: http://one.test:$SERVER/",
+  "env": {
+   "HTTP_PROXY": "http://127.0.0.1:$CLOSED",
+   "NO_PROXY": "one.test,*"
+  },
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for 127.0.0.1: http://127.0.0.1:$SERVER/",
+  "env": {
+   "HTTP_PROXY": "http://127.0.0.1:$CLOSED",
+   "NO_PROXY": "127.0.0.1"
+  },
+  "steps": [
+   {
+    "url": "http://127.0.0.1:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for 127.0.0.0/8: http://127.0.0.1:$SERVER/",
+  "env": {
+   "HTTP_PROXY": "http://127.0.0.1:$CLOSED",
+   "NO_PROXY": "127.0.0.0/8"
+  },
+  "steps": [
+   {
+    "url": "http://127.0.0.1:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for one.test:$SERVER: http://one.test:$SERVER/",
+  "env": {
+   "HTTP_PROXY": "http://127.0.0.1:$CLOSED",
+   "NO_PROXY": "one.test:$SERVER"
+  },
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for one.test:1: http://one.test:$SERVER/",
+  "env": {
+   "HTTP_PROXY": "http://127.0.0.1:$CLOSED",
+   "NO_PROXY": "one.test:1"
+  },
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for http://one.test: http://one.test:$SERVER/",
+  "env": {
+   "HTTP_PROXY": "http://127.0.0.1:$CLOSED",
+   "NO_PROXY": "http://one.test"
+  },
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for https://one.test: http://one.test:$SERVER/",
+  "env": {
+   "HTTP_PROXY": "http://127.0.0.1:$CLOSED",
+   "NO_PROXY": "https://one.test"
+  },
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for ONE.TEST: http://one.test:$SERVER/",
+  "env": {
+   "HTTP_PROXY": "http://127.0.0.1:$CLOSED",
+   "NO_PROXY": "ONE.TEST"
+  },
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for localhost: http://localhost:$SERVER/",
+  "env": {
+   "HTTP_PROXY": "http://127.0.0.1:$CLOSED",
+   "NO_PROXY": "localhost"
+  },
+  "steps": [
+   {
+    "url": "http://localhost:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "large integers and nonfinite floats",
+  "server": [
+   {
+    "text": "HTTP/1.1 200 OK\r\nContent-Length: 15\r\n\r\n{\"a\": Infinity}"
+   },
+   {
+    "text": "HTTP/1.1 200 OK\r\nContent-Length: 16\r\n\r\n{\"a\": -Infinity}"
+   },
+   {
+    "text": "HTTP/1.1 200 OK\r\nContent-Length: 27\r\n\r\n{\"a\": 18446744073709551616}"
+   },
+   {
+    "text": "HTTP/1.1 200 OK\r\nContent-Length: 27\r\n\r\n{\"a\": -9223372036854775809}"
+   },
+   {
+    "text": "HTTP/1.1 200 OK\r\nContent-Length: 12\r\n\r\n{\"a\": 1e999}"
+   },
+   {
+    "text": "HTTP/1.1 200 OK\r\nContent-Length: 15\r\n\r\n{\"a\": \"\\udc00\"}"
+   }
+  ],
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   },
+   {
+    "url": "http://one.test:$SERVER/"
+   },
+   {
+    "url": "http://one.test:$SERVER/"
+   },
+   {
+    "url": "http://one.test:$SERVER/"
+   },
+   {
+    "url": "http://one.test:$SERVER/"
+   },
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ }
+]

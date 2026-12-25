@@ -5,7 +5,7 @@ use encoding_rs::{Encoding, UTF_8};
 use crate::python;
 
 /// `body.decode(charset)`. A text that does not fit is an error, and an unknown charset is UTF-8.
-pub(super) fn decode<'a>(body: &'a [u8], charset: &str) -> Result<Cow<'a, str>, String> {
+pub(crate) fn decode<'a>(body: &'a [u8], charset: &str) -> Result<Cow<'a, str>, String> {
     // Python takes each of these marks between the parts of a name.
     let charset = &*charset.replace(['_', ' '], "-");
     match charset {

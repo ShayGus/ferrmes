@@ -2,42 +2,83 @@
 //!
 //! A channel gives each message to [`Gateway::handle_message`]. The gateway answers with the methods of [`Channel`].
 
+mod a2a;
+mod api_server;
+mod certificates;
 mod channel;
 mod connect;
+mod email;
 mod event;
 mod file_cache;
+mod httpx;
 mod listener;
+mod log;
+mod mentions;
 mod netrc;
 mod notices;
+mod platform_lock;
 mod proxies;
 mod python;
+mod relay;
 mod retry;
+mod rich_sent;
 mod seen;
 mod send;
 mod sms;
+mod telegram;
+mod telegram_onboarding;
 #[cfg(test)]
 mod testing;
 #[cfg(test)]
 mod tests;
 mod text;
 mod url;
+mod url_safety;
 mod web_client;
+mod webhooks;
+mod whatsapp;
+mod wire_json;
 
+pub use a2a::{A2aChannel, A2aForward, A2aReceipt, A2aRuntime, A2aSettings};
+pub use api_server::{
+    ApiProfile, ApiReservation, ApiRuntime, ApiServer, ApiServerSettings, ApiWork,
+};
 pub use channel::{
-    ApprovalAnswer, Channel, ChannelSettings, ChatInfo, CommandApproval, Gateway, Image, Question,
-    SlashConfirm,
+    Admission, ApprovalAnswer, Channel, ChannelSettings, ChatInfo, CommandApproval, Gateway, Image,
+    ProcessingOutcome, Question, SlashConfirm,
 };
 pub use connect::{ConnectError, Connected};
+pub use email::{EmailAccounts, EmailChannel, EmailConfig, EmailSettings};
 pub use event::{
-    Attachment, ChatKind, MessageEvent, MessageKind, Platform, RawMessage, RepliedMessage,
-    SessionSource,
+    Attachment, AutoSkill, ChatKind, MessageEvent, MessageKind, Platform, RawMessage, RelaySource,
+    RepliedMessage, SessionSource, WhatsAppMessage,
 };
 pub use file_cache::{CacheError, CachedFile, CloseFolder, FileCache, FileHint, FileKind};
 pub use listener::ListenError;
 pub use notices::Notices;
+pub use platform_lock::ScopedLockOwner;
 pub use proxies::Proxies;
+pub use relay::{
+    RelayChannel, RelayDescriptor, RelayIdentity, RelayIdentityProvider, RelayLinkError,
+    RelayProvision, RelaySettings,
+};
 pub use retry::send_with_retry;
 pub use seen::SeenMessages;
-pub use send::{Delivered, Recipient, SendError, SendErrorKind, SendResult, Sent};
+pub use send::{Delivered, DeliveryIds, Recipient, SendError, SendErrorKind, SendResult, Sent};
 pub use sms::{PortError, SmsChannel, SmsSettings};
+pub use telegram::{TelegramChannel, TelegramRoute, TelegramSettings, TelegramTarget};
+pub use telegram_onboarding::{TelegramBot, TelegramOnboarding};
 pub use text::{TextUnit, split, without_markdown};
+pub use url_safety::UrlPolicy;
+pub use webhooks::{
+    WebhookChannel, WebhookDelivery, WebhookProfile, WebhookRuntime, WebhookSettings,
+    WebhookSubscription, WebhookSubscriptions,
+};
+pub use whatsapp::{WhatsAppChannel, WhatsAppSettings, WhatsAppTranscriber};
+
+/// The gateway test bridge calls the same functions as the running channels.
+#[cfg(feature = "test-kit")]
+pub mod test_kit;
+
+/// The upstream version identified by the API and gateway wire protocols.
+pub const HERMES_VERSION: &str = "1.0.8";
