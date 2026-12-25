@@ -270,10 +270,14 @@ async fn rotation_keeps_the_session_reserved_even_when_startup_is_cancelled() {
 }
 
 #[test]
-fn profile_fingerprint_and_pin_are_scoped() {
+fn hermes_profile_fingerprint_and_pin_are_scoped() {
     let base = tempdir().unwrap();
     let home = base.path();
     let settings = read(home, &json!({}));
+    assert_eq!(
+        settings.bridge_identity(["images".into(), "audio".into(), "documents".into()]),
+        "56675cfe228d20f8"
+    );
     let expected = settings.fingerprint().unwrap();
     assert_eq!(expected.len(), 16);
     assert!(expected.bytes().all(|b| b.is_ascii_hexdigit()));

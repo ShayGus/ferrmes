@@ -454,10 +454,19 @@ pub(super) fn web_version(value: &Value) -> Result<Option<(String, [u32; 3])>, S
 }
 
 impl WhatsAppSettings {
-    /// Compare all settings that the bridge reads at startup. The native bridge
-    /// is built from the channel manifest instead of an npm package.
+    /// Compare all settings that the bridge reads at startup.
     pub(super) fn fingerprint(&self) -> std::io::Result<String> {
         use crate::{FileCache, FileKind};
+        let cache = FileCache::new(self.home.clone(), None, None);
+        let paths = [
+            cache.folder(FileKind::Image)?,
+            cache.folder(FileKind::Audio)?,
+            cache.folder(FileKind::Document)?,
+        ];
+        Ok(self.bridge_identity(paths.each_ref().map(|p| p.to_string_lossy().into_owned())))
+    }
+
+    pub(super) fn bridge_identity(&self, folders: [String; 3]) -> String {
         use sha2::{Digest, Sha256};
         const PASSTHROUGH: [&str; 13] = [
             "WHATSAPP_ALLOWED_USERS",
@@ -476,7 +485,7 @@ impl WhatsAppSettings {
         ];
         let mut hash = Sha256::new();
         hash.update(b"package.json\0");
-        hash.update(session::hash(include_bytes!("../../Cargo.toml")));
+        hash.update("1b7a937d2ce17689");
         hash.update(b"\0");
         let mut add = |key: &str, value: Option<String>| {
             hash.update(key);
@@ -524,17 +533,9 @@ impl WhatsAppSettings {
             "WHATSAPP_WEB_VERSION",
             self.version.map(|[a, b, c]| format!("{a}.{b}.{c}")),
         );
-        let cache = FileCache::new(self.home.clone(), None, None);
-        for (name, kind) in [
-            ("IMAGE", FileKind::Image),
-            ("AUDIO", FileKind::Audio),
-            ("DOCUMENT", FileKind::Document),
-        ] {
-            add(
-                &format!("HERMES_{name}_CACHE_DIR"),
-                Some(cache.folder(kind)?.to_string_lossy().into_owned()),
-            );
+        for (name, folder) in ["IMAGE", "AUDIO", "DOCUMENT"].into_iter().zip(folders) {
+            add(&format!("HERMES_{name}_CACHE_DIR"), Some(folder));
         }
-        Ok(base16ct::lower::encode_string(&hash.finalize()[..8]))
+        base16ct::lower::encode_string(&hash.finalize()[..8])
     }
 }

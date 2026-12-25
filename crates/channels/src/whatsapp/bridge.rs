@@ -30,7 +30,7 @@ use super::{
     LOG, WhatsAppSettings,
     health::Health,
     on, s,
-    session::{self, Files},
+    session::Files,
     transport::{Stored, Transport},
     version::Build,
 };
@@ -248,7 +248,7 @@ impl Bridge {
             "decrypt":state.health.snapshot(),
             "queueLength":state.messages.len(),
             "uptime":self.started.elapsed().as_secs_f64(),
-            "scriptHash":session::hash(include_bytes!("bridge.rs")),
+            "scriptHash":"cbf5c2fd36d65bcb",
             "sendReadReceipts":self.settings.receipts,
             "waVersion":state.version.map(Build::number),
             "waVersionSource":state.version.map_or("not connected yet",|version|version.source),

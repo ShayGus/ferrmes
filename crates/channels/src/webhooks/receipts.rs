@@ -7,8 +7,7 @@ use crate::{web_client::json::parse, wire_json};
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
 use std::{
-    io::{self, Write as _},
-    os::unix::fs::PermissionsExt as _,
+    io,
     path::{Path, PathBuf},
 };
 use tokio::{fs, sync::Mutex, task::spawn_blocking};
@@ -72,17 +71,7 @@ async fn read(path: &Path) -> Result<IndexMap<String, f64>, ()> {
 }
 
 pub(super) fn publish(path: &Path, data: &str) -> io::Result<()> {
-    let parent = path
-        .parent()
-        .ok_or_else(|| io::Error::other("invalid ledger path"))?;
-    let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
-    temporary
-        .as_file()
-        .set_permissions(std::fs::Permissions::from_mode(0o600))?;
-    temporary.write_all(data.as_bytes())?;
-    temporary.as_file().sync_all()?;
-    temporary.persist(path)?;
-    Ok(())
+    crate::atomic::publish(path, data.as_bytes(), true)
 }
 
 async fn save(

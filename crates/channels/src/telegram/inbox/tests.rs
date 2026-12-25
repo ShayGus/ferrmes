@@ -132,3 +132,57 @@ fn a_threadless_opener_holds_the_chat_and_topic_until_the_handler_finishes() {
         }
     }
 }
+
+#[test]
+fn hermes_photo_comment_order_and_sender() {
+    let timers = TelegramSettings::read(|_| None, |_| None).batching;
+    for (sender, caption, expected) in [
+        (Some("7"), "before", "compare\nbefore"),
+        (Some("7"), "/goal", "/goal\ncompare"),
+        (None, "before", "before"),
+    ] {
+        let mut batches = Batches::new(Arc::default());
+        let mut pending = event(0, "text", "compare");
+        pending.event.user_id = sender.map(String::from);
+        let mut photo = event(1, "photo", caption);
+        photo.event.user_id = pending.event.user_id.clone();
+        assert!(
+            batches
+                .add(pending, None, "compare".into(), timers)
+                .is_none()
+        );
+        assert_eq!(batches.absorb(&mut photo, caption.into()), expected);
+        assert_eq!(photo.event.text, expected);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn hermes_comment_hold_expires_without_stealing_a_command() {
+    let timers = TelegramSettings::read(|_| None, |_| None).batching;
+    for kind in [MessageKind::Text, MessageKind::Command] {
+        let mut batches = Batches::new(Arc::default());
+        let mut pending = event(0, "text", "compare");
+        pending.event.kind = kind;
+        pending.event.user_id = Some("7".into());
+        let mut photo = event(1, "photo", "before");
+        photo.event.user_id = pending.event.user_id.clone();
+        assert!(
+            batches
+                .add(pending, None, "compare".into(), timers)
+                .is_none()
+        );
+        let deadline = batches.due().unwrap();
+        batches.hold_comment(&photo.event);
+        assert_eq!(
+            batches.ready(deadline).len(),
+            usize::from(kind == MessageKind::Command)
+        );
+        assert_eq!(
+            batches
+                .ready(deadline + std::time::Duration::from_secs(8))
+                .len(),
+            usize::from(kind == MessageKind::Text)
+        );
+        assert_eq!(batches.absorb(&mut photo, "before".into()), "before");
+    }
+}

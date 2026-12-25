@@ -140,6 +140,15 @@ pub(super) struct Environment {
     pub(super) extra: Map<String, Value>,
 }
 
+fn managed_values(dir: &Path) -> io::Result<BTreeMap<String, String>> {
+    Ok(
+        dotenvy::from_read_iter(optional(&dir.join(".env"))?.as_bytes())
+            .flatten()
+            .filter(|(k, _)| k.starts_with("WHATSAPP_"))
+            .collect(),
+    )
+}
+
 impl Environment {
     pub(super) fn load(home: PathBuf) -> io::Result<Self> {
         let mut values = BTreeMap::new();
@@ -160,6 +169,9 @@ impl Environment {
         let managed = std::env::var_os("HERMES_MANAGED_DIR")
             .filter(|s| !s.is_empty())
             .map(PathBuf::from);
+        if let Some(dir) = &managed {
+            values.extend(managed_values(dir)?);
+        }
         let mut extra = config(&home, managed.as_deref())?;
         if let Some(Value::String(pin)) = extra.get_mut("web_version")
             && let Some(key) = pin
@@ -182,6 +194,25 @@ impl Environment {
     }
 
     pub(super) fn save(&mut self, key: &str, value: &str) -> io::Result<()> {
+        if let Some(manager) =
+            super::super::session::managed(&self.home, std::env::var("HERMES_MANAGED").ok())
+        {
+            eprintln!(
+                "Cannot set {key}: this Hermes installation is managed by {manager}.\nUse your package manager to upgrade or reinstall Hermes."
+            );
+            return Ok(());
+        }
+        if let Some(dir) = std::env::var_os("HERMES_MANAGED_DIR")
+            .filter(|d| !d.is_empty())
+            .map(PathBuf::from)
+            && managed_values(&dir)?.contains_key(key)
+        {
+            eprintln!(
+                "Cannot set {key}: it is managed by your administrator ({}) and cannot be changed.",
+                dir.join(".env").display()
+            );
+            return Ok(());
+        }
         fs::create_dir_all(&self.home)?;
         let path = self.home.join(".env");
         let target = if path.is_symlink() {

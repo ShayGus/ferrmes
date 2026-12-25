@@ -213,6 +213,7 @@ pub(super) async fn run(
         return false;
     }
     match parse(&stdout) {
+        Ok(Value::Object(data)) if data.is_empty() => return true,
         Ok(Value::Object(data)) => {
             *payload = Value::Object(data);
         }

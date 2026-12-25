@@ -24,7 +24,7 @@ fn key(chat: &str, md: &Value) -> String {
 }
 fn remember(map: &mut IndexMap<String, i64>, key: String, id: i64) {
     map.insert(key, id);
-    if map.len() > 2048 {
+    if map.len() > 512 {
         map.shift_remove_index(0);
     }
 }
@@ -40,7 +40,9 @@ impl Drop for Seal<'_> {
             let mut state = self.context.routing();
             if state.sealed.get(&self.key) == Some(&self.id) {
                 state.sealed.shift_remove(&self.key);
-                state.drafts.entry(self.key.clone()).or_insert(self.id);
+                if !state.drafts.contains_key(&self.key) {
+                    remember(&mut state.drafts, self.key.clone(), self.id);
+                }
             }
         }
     }
@@ -264,4 +266,15 @@ impl RelayChannel {
         }
         send_result(result, None, true)
     }
+}
+
+#[test]
+fn hermes_relay_draft_fifo_drops_abandoned_turn() {
+    let mut map = IndexMap::new();
+    for id in 0..513 {
+        remember(&mut map, id.to_string(), id);
+    }
+    assert_eq!(map.len(), 512);
+    assert!(!map.contains_key("0"));
+    assert_eq!(map.first().unwrap().1, &1);
 }

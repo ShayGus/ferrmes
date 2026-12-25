@@ -1,8 +1,10 @@
+use super::RelayDescriptor;
 use super::{
     RelayChannel,
     context::Context,
     outbound::{declined, recipient_metadata, send_result},
 };
+use crate::telegram::control::{deadline, tr};
 use crate::{
     ApprovalAnswer, CommandApproval, MessageEvent, Question, Recipient, SendError, SendResult,
     SlashConfirm, python::truth,
@@ -30,7 +32,12 @@ pub(super) fn unavailable() -> SendResult {
 }
 
 impl Prompt {
-    fn render(&self) -> (&'static str, String, Value) {
+    fn render(
+        &self,
+        desc: &RelayDescriptor,
+        lang: &str,
+        full: bool,
+    ) -> (&'static str, String, Value) {
         match self {
             Self::Command(r) => {
                 let options = r
@@ -49,10 +56,7 @@ impl Prompt {
                     .collect();
                 (
                     "approval",
-                    format!(
-                        "⚠️ Hermes wants to run a command that needs your OK\n\n\x60\x60\x60\n{}\n\x60\x60\x60\nWhy it was flagged: {}\n\nIf you don't answer within 5 minutes it will NOT run.",
-                        r.command, r.reason
-                    ),
+                    approval(r, desc, lang, full).0,
                     Value::Array(options),
                 )
             }
@@ -66,20 +70,54 @@ impl Prompt {
                 json!([{"id":"once","label":"Approve Once","style":"primary"},{"id":"always","label":"Always Approve"},{"id":"cancel","label":"Cancel","style":"danger"}]),
             ),
             Self::Question(q) => {
-                let mut options:Vec<_>=q.choices.iter().enumerate().map(|(i,c)|json!({"id":format!("c{i}"),"label":c.chars().take(75).collect::<String>()})).collect();
+                let (body, numbered) = clarify(q, desc);
+                let mut options:Vec<_>=q.choices.iter().enumerate().map(|(i,c)|json!({"id":format!("c{i}"),"label":if numbered{(i+1).to_string()}else{c.clone()}})).collect();
                 options.push(json!({"id":"other","label":"✏️ Other (type answer)"}));
-                ("clarify", format!("❓ {}", q.text), Value::Array(options))
+                ("clarify", body, Value::Array(options))
             }
         }
     }
 }
 impl RelayChannel {
-    pub(super) async fn prompt(&self, to: &Recipient, prompt: Prompt) -> Option<SendResult> {
+    pub(super) async fn prompt(&self, to: &Recipient, mut prompt: Prompt) -> Option<SendResult> {
         let chat = &to.chat_id;
-        if !self.descriptor_for_chat(chat).supports_op("prompt") {
+        let desc = self.descriptor_for_chat(chat);
+        if !desc.supports_op("prompt") {
             return None;
         }
-        let (kind, body, options) = prompt.render();
+        let settings = self.context.gateway.settings();
+        let lang = settings.notices.language();
+        let mut full = true;
+        if let Prompt::Command(r) = &mut prompt {
+            if r.smart_denied {
+                r.answers
+                    .retain(|a| matches!(a, ApprovalAnswer::Once | ApprovalAnswer::Deny));
+            }
+            if approval(r, &desc, lang, true).1 {
+                let block = format!("```\n{}\n```", r.command);
+                full = !r.command.contains("```")
+                    && desc.message_length(&block) <= desc.max_message_length()
+                    && self
+                        .send_with_metadata(
+                            &Recipient {
+                                reply_to: None,
+                                ..to.clone()
+                            },
+                            &block,
+                            json!({"_interim_send":true}),
+                        )
+                        .await
+                        .is_ok_and(|sent| {
+                            sent.raw_response.is_none_or(|raw| {
+                                !truth(&raw["warnings"]) && !truth(&raw["partial_overflow"])
+                            })
+                        });
+                if !full {
+                    r.answers.retain(|a| *a == ApprovalAnswer::Deny);
+                }
+            }
+        }
+        let (kind, body, options) = prompt.render(&desc, lang, full);
         let id = {
             let mut routing = self.context.routing();
             let state = &mut routing.prompts;
@@ -98,7 +136,7 @@ impl RelayChannel {
         let route = self.context.route(chat);
         let mut metadata = recipient_metadata(to, json!({}));
         route.scope(chat, &mut metadata, None);
-        let action = json!({"op":"prompt","chat_id":chat,"content":body,"prompt_kind":kind,"prompt_id":id,"options":options,"reply_to":to.reply_to,"metadata":metadata});
+        let action = json!({"op":"prompt","chat_id":chat,"content":body,"prompt_kind":kind,"prompt_id":id,"options":options,"metadata":metadata});
         let result = self.request(action, route.platform).await;
         if !truth(&result["success"]) {
             self.context.routing().prompts.pending.remove(&id);
@@ -110,10 +148,17 @@ impl RelayChannel {
     }
 }
 impl Context {
-    pub(super) fn answer(&self, event: &MessageEvent, (id, option): (String, String)) {
+    pub(super) fn answer(
+        &self,
+        event: &MessageEvent,
+        (id, option): (String, String),
+        owner: Option<String>,
+    ) {
         let src = &event.source;
         let actor = src.user_id.as_deref().unwrap_or_default();
         let mut routing = self.routing();
+        let admitted = src.platform != crate::Platform::Discord
+            || (!actor.is_empty() && routing.admitted.contains(actor));
         let prompts = &mut routing.prompts;
         if id
             .split_once('.')
@@ -122,9 +167,9 @@ impl Context {
         {
             return;
         }
-        let Some((expires, chat, prompt)) = prompts
+        let Some((_, chat, prompt)) = prompts
             .pending
-            .remove(&id)
+            .get(&id)
             .filter(|(expires, _, _)| *expires >= Instant::now())
         else {
             if !src.chat_id.is_empty() {
@@ -132,7 +177,32 @@ impl Context {
             }
             return;
         };
+        if chat != &src.chat_id {
+            return;
+        }
+        let (session, request_id) = match prompt {
+            Prompt::Command(r) => (&r.session_key, r.request_id.as_deref()),
+            Prompt::Slash(r) => (&r.session_key, Some(r.id.as_str())),
+            Prompt::Question(q) => (&q.session_key, Some(q.id.as_str())),
+        };
+        let (session, request_id) = (session.clone(), request_id.map(str::to_owned));
         drop(routing);
+        let mut source = src.clone();
+        if let Some(relay) = &mut source.relay {
+            relay.profile = owner;
+        }
+        if !self.gateway.relay_prompt_allowed(
+            &source,
+            &session,
+            request_id.as_deref(),
+            admitted,
+            &self.settings.admins,
+        ) {
+            return;
+        }
+        let Some((expires, chat, prompt)) = self.routing().prompts.pending.remove(&id) else {
+            return;
+        };
         let answer = match option.as_str() {
             "once" => ApprovalAnswer::Once,
             "session" => ApprovalAnswer::Session,
@@ -219,4 +289,206 @@ impl Context {
             }
         }
     }
+}
+
+fn clip(s: &str, limit: usize, d: &RelayDescriptor) -> String {
+    if d.message_length(s) <= limit {
+        return s.to_owned();
+    }
+    if limit == 0 {
+        return String::new();
+    }
+    let mut used = 1;
+    let mut text: String = s
+        .chars()
+        .take_while(|c| {
+            used += if d.len_unit == "utf16" {
+                c.len_utf16()
+            } else {
+                1
+            };
+            used <= limit
+        })
+        .collect();
+    text.push('…');
+    text
+}
+
+fn clarify(q: &Question, d: &RelayDescriptor) -> (String, bool) {
+    use unicode_width::UnicodeWidthChar as _;
+    let head = format!("❓ {}", q.text);
+    let limit = d.max_message_length();
+    if q.choices.iter().all(|s| {
+        s.trim()
+            .chars()
+            .map(|c| c.width().unwrap_or(1).max(1))
+            .sum::<usize>()
+            <= 48
+    }) {
+        return (clip(&head, limit, d), false);
+    }
+    let room = (limit / 2).max(limit.saturating_sub(2 + d.message_length(&head)));
+    let mut each = q
+        .choices
+        .iter()
+        .map(|s| s.chars().count())
+        .max()
+        .unwrap_or_default()
+        .min(room);
+    let list = loop {
+        let list = q
+            .choices
+            .iter()
+            .enumerate()
+            .map(|(i, c)| {
+                let s = c.trim();
+                let value = if s.chars().count() <= each {
+                    s.to_owned()
+                } else if each < 3 {
+                    clip(s, each, d)
+                } else {
+                    let left = each / 2;
+                    let right = each - left - 1;
+                    format!(
+                        "{}…{}",
+                        crate::text::first_characters(s, left),
+                        s.chars()
+                            .skip(s.chars().count() - right)
+                            .collect::<String>()
+                    )
+                };
+                format!("{}. {value}", i + 1)
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let size = d.message_length(&list);
+        if size <= room || each == 0 {
+            break list;
+        }
+        each = each.saturating_sub((size - room).div_ceil(q.choices.len()));
+    };
+    (
+        format!(
+            "{}\n\n{list}",
+            clip(&head, limit.saturating_sub(2 + d.message_length(&list)), d)
+        ),
+        true,
+    )
+}
+
+fn approval(r: &CommandApproval, d: &RelayDescriptor, lang: &str, full: bool) -> (String, bool) {
+    let reason = if r.reason.is_empty() {
+        tr(lang, "default_reason")
+    } else {
+        &r.reason
+    };
+    let header = format!("⚠️ {}\n\n", tr(lang, "header"));
+    let suffix = format!("\n{}: {reason}", tr(lang, "reason_label"));
+    let end = format!("\n\n{}", deadline(lang, r));
+    let notice = format!(
+        "\n\n{}",
+        tr(
+            lang,
+            if full {
+                "truncated_full_above"
+            } else {
+                "truncated_deny_only"
+            }
+        )
+        .replace("{total}", &r.command.chars().count().to_string())
+    );
+    let budget = d
+        .max_message_length()
+        .saturating_sub(d.message_length(&format!("{header}{suffix}{end}")) + 8)
+        .min(1500);
+    let mut fence = 3usize;
+    loop {
+        let room = budget.saturating_sub(2 * (fence - 3));
+        let cut = d.message_length(&r.command) > room;
+        let shown = if cut {
+            let n = room.saturating_sub(d.message_length(&notice) + 3);
+            let mut s = clip(&r.command, n + 1, d);
+            s.pop();
+            s.push_str("...");
+            s
+        } else {
+            r.command.clone()
+        };
+        let needed = shown.split(|c| c != '`').map(str::len).max().unwrap_or(0) + 1;
+        if needed > fence {
+            fence = needed;
+            continue;
+        }
+        let ticks = "`".repeat(needed.max(3));
+        let note = if cut { notice.as_str() } else { "" };
+        return (
+            format!("{header}{ticks}\n{shown}\n{ticks}{suffix}{note}{end}"),
+            cut,
+        );
+    }
+}
+
+#[test]
+fn hermes_long_choices_and_fenced_approval() {
+    let d = RelayDescriptor::initial("slack".into());
+    let q = Question {
+        id: "q".into(),
+        session_key: "s".into(),
+        text: "Which?".into(),
+        choices: vec!["界".repeat(25), "other".into()],
+        takes_many: false,
+    };
+    let (body, numbered) = clarify(&q, &d);
+    assert!(numbered && body.ends_with("\n2. other"));
+    let r = CommandApproval {
+        request_id: None,
+        session_key: "s".into(),
+        command: "echo ```".into(),
+        reason: "check".into(),
+        timeout_seconds: 60,
+        smart_denied: true,
+        answers: vec![ApprovalAnswer::Deny],
+    };
+    let (body, cut) = approval(&r, &d, "en", false);
+    assert!(!cut);
+    assert!(body.contains("````\necho ```\n````"));
+    assert!(body.contains("within 1 minute"));
+    assert!(body.contains("Smart DENY"));
+}
+
+#[test]
+fn hermes_unadmitted_discord_other_keeps_question_pending() {
+    let home = tempfile::tempdir().unwrap();
+    let gateway = std::sync::Arc::new(crate::testing::Recorder::new(
+        &json!({}),
+        crate::Proxies::default(),
+    ));
+    let context = Context::new(
+        super::RelaySettings::read(home.path().into(), &json!({}), |_| None),
+        gateway.clone(),
+    );
+    let q = Question {
+        id: "q".into(),
+        session_key: "s".into(),
+        text: "Which?".into(),
+        choices: vec!["yes".into()],
+        takes_many: false,
+    };
+    context.routing().prompts.pending.insert(
+        "p".into(),
+        (
+            Instant::now() + Duration::from_secs(60),
+            "c".into(),
+            Prompt::Question(q),
+        ),
+    );
+    let event = super::event::Incoming::decode(
+        &json!({"source":{"platform":"discord","chat_id":"c","user_id":"7"},"text":"button"}),
+    )
+    .event;
+    context.answer(&event, ("p".into(), "other".into()), None);
+    assert!(gateway.awaited.lock().unwrap().is_empty());
+    context.routing().admitted.insert("7".into());
+    context.answer(&event, ("p".into(), "other".into()), None);
+    assert_eq!(*gateway.awaited.lock().unwrap(), ["q"]);
 }

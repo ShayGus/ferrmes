@@ -73,6 +73,16 @@ async fn tcp(url: &Url, options: &ClientOptions, direct: bool) -> Result<TcpStre
             cause
         })?;
     socket.set_nodelay(true).map_err(connect_error)?;
+    if options.tcp_keepalive {
+        use std::time::Duration;
+        let settings = socket2::TcpKeepalive::new()
+            .with_time(Duration::from_secs(30))
+            .with_interval(Duration::from_secs(10))
+            .with_retries(3);
+        socket2::SockRef::from(&socket)
+            .set_tcp_keepalive(&settings)
+            .map_err(connect_error)?;
+    }
     Ok(socket)
 }
 

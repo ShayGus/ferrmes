@@ -428,10 +428,33 @@ fn process_stat(pid: u32) -> io::Result<(u64, bool)> {
     Ok((time, stopped))
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
+fn process_stat(pid: u32) -> io::Result<(u64, bool)> {
+    use libproc::libproc::{bsd_info::BSDInfo, proc_pid::pidinfo};
+    use rustix::process::{Pid, test_kill_process};
+    let raw = i32::try_from(pid).map_err(|_| io::ErrorKind::NotFound)?;
+    let pid = Pid::from_raw(raw).ok_or(io::ErrorKind::NotFound)?;
+    let info = pidinfo::<BSDInfo>(raw, 0).map_err(|err| {
+        if test_kill_process(pid) == Err(rustix::io::Errno::SRCH) {
+            io::ErrorKind::NotFound.into()
+        } else {
+            io::Error::other(err)
+        }
+    })?;
+    let units = info.pbi_start_tvusec;
+    let whole = info.pbi_start_tvsec * 100 + units / 10000;
+    let remainder = units % 10000;
+    Ok((
+        whole + u64::from(remainder > 5000 || (remainder == 5000 && whole % 2 != 0)),
+        matches!(info.pbi_status, 4 | 5),
+    ))
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn process_stat(pid: u32) -> io::Result<(u64, bool)> {
     let result = process::Command::new("ps")
         .env("LC_ALL", "C")
+        .env("TZ", "UTC")
         .args(["-p", &pid.to_string(), "-o", "lstart=,stat="])
         .output()?;
     if result.status.code() == Some(1) && result.stdout.is_empty() {
@@ -445,7 +468,7 @@ fn process_stat(pid: u32) -> io::Result<(u64, bool)> {
     let stamp = chrono::NaiveDateTime::parse_from_str(started.trim(), "%a %b %e %H:%M:%S %Y")
         .map_err(io::Error::other)?;
     Ok((
-        stamp.and_utc().timestamp().cast_unsigned(),
+        stamp.and_utc().timestamp().cast_unsigned() * 100,
         status.starts_with(['T', 'Z']),
     ))
 }
@@ -518,11 +541,26 @@ fn live(record: &Value, pid: u32) -> bool {
         return runtime_owner(record);
     }
     match process_stat(pid) {
-        Ok((time, stopped)) if stopped || start_conflict(record, Some(time)) => return false,
+        Ok((time, stopped)) => {
+            if stopped {
+                return false;
+            }
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            if start_conflict(record, Some(time)) {
+                return false;
+            }
+            #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+            if record["start_time"]
+                .as_u64()
+                .is_some_and(|old| !(time..=time + 100).contains(&old))
+            {
+                return false;
+            }
+        }
         Err(err) if err.kind() == io::ErrorKind::NotFound => {
             return false;
         }
-        _ => (),
+        Err(_) => return true,
     }
     if record["metadata"]["owner_kind"] == "process" {
         return true;
@@ -541,7 +579,7 @@ fn live(record: &Value, pid: u32) -> bool {
                 .into_bytes()
         });
     match args {
-        Ok(args) => gateway_command(&args),
+        Ok(args) => args.is_empty() || gateway_command(&args),
         Err(err) => err.kind() != io::ErrorKind::NotFound,
     }
 }

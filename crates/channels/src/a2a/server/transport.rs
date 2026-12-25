@@ -126,9 +126,10 @@ fn length(value: &[u8]) -> Length {
 
 async fn read_head<R: tokio::io::AsyncBufRead + Unpin>(
     read: &mut R,
-) -> io::Result<(Vec<u8>, Length)> {
+) -> io::Result<(Vec<u8>, Length, String)> {
     const MAX_LINE: u64 = 65_537;
     let mut head = Vec::new();
+    let mut original = String::new();
     let mut size = None;
     for index in 0..=100 {
         let mut line = Vec::new();
@@ -142,6 +143,7 @@ async fn read_head<R: tokio::io::AsyncBufRead + Unpin>(
         let line = line.strip_suffix(b"\n").unwrap_or(&line);
         let line = line.strip_suffix(b"\r").unwrap_or(line);
         if index == 0 {
+            original.extend(line.iter().copied().map(char::from));
             let end = line
                 .iter()
                 .rposition(|b| *b == b' ')
@@ -154,7 +156,7 @@ async fn read_head<R: tokio::io::AsyncBufRead + Unpin>(
                 head.extend_from_slice(format!("Content-Length: {n}\r\n").as_bytes());
             }
             head.extend_from_slice(b"\r\n");
-            return Ok((head, size));
+            return Ok((head, size, original));
         } else {
             let split = line
                 .iter()
@@ -182,7 +184,8 @@ async fn connection(stream: TcpStream, client: SocketAddr, app: Router, stop: Ca
     };
     let (incoming, outgoing) = stream.into_split();
     let mut reader = BufReader::new(incoming);
-    let Some(Ok((head, length))) = stop.run_until_cancelled(read_head(&mut reader)).await else {
+    let Some(Ok((head, length, original))) = stop.run_until_cancelled(read_head(&mut reader)).await
+    else {
         return;
     };
     let source = Source {
@@ -193,6 +196,7 @@ async fn connection(stream: TcpStream, client: SocketAddr, app: Router, stop: Ca
     };
     let service = service_fn(move |mut request: Request<Incoming>| {
         request.extensions_mut().insert(source);
+        request.extensions_mut().insert(original.clone());
         app.clone().oneshot(request)
     });
     let io = join(io::Cursor::new(head).chain(reader), outgoing);

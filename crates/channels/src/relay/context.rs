@@ -36,11 +36,12 @@ type Labels = (Option<String>, Option<String>);
 pub(super) struct Routing {
     chats: HashMap<String, Route>,
     seen: IndexSet<String>,
-    admitted: IndexSet<String>,
+    pub admitted: IndexSet<String>,
     labels: IndexMap<(String, String), Labels>,
     pub drafts: IndexMap<String, i64>,
     pub sealed: IndexMap<String, i64>,
     pub prompts: super::prompts::Prompts,
+    pub waiters: HashMap<String, tokio::sync::watch::Sender<Option<(String, String)>>>,
     pub threads: IndexMap<String, (String, String)>,
 }
 
@@ -158,8 +159,7 @@ impl Context {
 
     fn capture(&self, event: &mut MessageEvent) {
         self.routing().capture(event, false);
-        if (self.settings.session_authority
-            || self.settings.config.get("multiplex_profiles").is_some())
+        if self.settings.session_authority
             && !flag(&self.settings.config["multiplex_profiles"], false)
             && let Some(source) = &mut event.source.relay
         {
@@ -227,12 +227,13 @@ impl Context {
         let Some(mut receipt) = Receipt::start(self, &event, dedupe) else {
             return true;
         };
+        let owner = event.source.relay.as_ref().and_then(|r| r.profile.clone());
         self.capture(&mut event);
         self.routing().remember_author(&event.source);
         self.slack_thread(&mut event);
         drop(self.labels(&event.source, true).await);
         if let Some(answer) = prompt.filter(|(id, option)| !id.is_empty() && !option.is_empty()) {
-            self.answer(&event, answer);
+            self.answer(&event, answer, owner);
         } else {
             media::localize(&self.settings, self.media(), &mut event).await;
             if self.gateway.admit_message(event) == Admission::Retry {
@@ -244,19 +245,21 @@ impl Context {
     }
 
     pub async fn interaction(&self, Incoming { mut event, prompt }: Incoming) {
+        let owner = event.source.relay.as_ref().and_then(|r| r.profile.clone());
         self.capture(&mut event);
+        let sender = event.source.user_id.as_deref().unwrap_or_default();
+        let known = !sender.is_empty()
+            && (self.routing().admitted.contains(sender)
+                || self.settings.admins.iter().any(|id| id == sender));
         if let Some(answer) = prompt.filter(|(id, option)| !id.is_empty() && !option.is_empty()) {
-            self.answer(&event, answer);
+            self.answer(&event, answer, owner);
             return;
         }
-        let sender = event.source.user_id.as_deref().unwrap_or_default();
         let command = strip(&event.text)
             .split(crate::python::is_whitespace)
             .next()
             .unwrap_or_default();
-        let admitted = self.routing().admitted.contains(sender)
-            || (!sender.is_empty() && self.settings.admins.iter().any(|id| id == sender))
-            || matches!(command, "/approve" | "/deny");
+        let admitted = known || matches!(command, "/approve" | "/deny");
         if !admitted {
             return;
         }

@@ -4,6 +4,7 @@
 
 mod a2a;
 mod api_server;
+mod atomic;
 mod certificates;
 mod channel;
 mod connect;

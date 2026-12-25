@@ -71,6 +71,8 @@ pub(super) async fn card(
                 .send_command_approval(
                     to,
                     &CommandApproval {
+                        timeout_seconds: 300,
+                        smart_denied: false,
                         request_id: Some("req-01".to_owned()),
                         session_key,
                         command: text,

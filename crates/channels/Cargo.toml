@@ -58,7 +58,8 @@ serde-saphyr.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order", "raw_value"] }
 sha1 = "0.11.0"
 sha2.workspace = true
-socket2 = "0.6.7"
+socket2 = { version = "0.6.7", features = ["all"] }
+unicode-width = "0.2.3"
 subtle = "2.6.1"
 tempfile.workspace = true
 thiserror.workspace = true
@@ -93,3 +94,6 @@ pretty_assertions = "1.4.1"
 proptest.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "test-util"] }
 tracing-subscriber.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libproc = "0.14.10"

@@ -11,7 +11,6 @@ use std::{
 };
 
 use serde_json::{Value, json};
-use tempfile::NamedTempFile;
 use tokio::{
     sync::{Mutex as AsyncMutex, OnceCell},
     task::spawn_blocking,
@@ -150,10 +149,7 @@ fn save(path: &Path, values: &HashMap<String, f64>) -> io::Result<()> {
         return Err(io::Error::from(io::ErrorKind::InvalidInput));
     };
     fs::create_dir_all(home)?;
-    let mut file = NamedTempFile::new_in(home)?;
-    serde_json::to_writer(&mut file, &json!({"until":values}))?;
-    file.persist(path)?;
-    Ok(())
+    crate::atomic::publish(path, &serde_json::to_vec(&json!({"until":values}))?, false)
 }
 
 pub(super) fn refused(wait: Duration, edit: bool) -> SendError {

@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use crate::{ChatKind, Recipient, text::first_characters, wire_json};
 
 use super::{
-    Action, Api, ApprovalAnswer, Card, Core, Form, PoisonError, choice, deadline, html, markdown,
+    Action, Api, ApprovalAnswer, Card, Core, Form, PoisonError, choice, html, markdown,
     question_keyboard, tr,
 };
 
@@ -45,9 +45,17 @@ impl<'a> Tap<'a> {
             Some("channel") => ChatKind::Channel,
             _ => ChatKind::Direct,
         };
-        let (operation, tail) = query["data"].as_str()?.split_once(':')?;
-        let (a, b) = tail.split_once(':')?;
-        let (id, code) = if operation == "cl" { (a, b) } else { (b, a) };
+        let data = query["data"].as_str()?;
+        let (operation, tail) = data.split_once(':').unwrap_or((data, ""));
+        let (id, code) = match operation {
+            "ea" | "sc" | "gt" | "update_prompt" => {
+                let (a, b) = tail.split_once(':')?;
+                (b, a)
+            }
+            "cl" => tail.split_once(':')?,
+            "cp" => ("choice", tail),
+            _ => ("model", tail),
+        };
         Some(Self {
             query: query["id"].as_str()?,
             actor,
@@ -105,7 +113,7 @@ impl<'a> Tap<'a> {
         let prefix = if self.operation == "sc" || !self.formatted {
             html(self.body)
         } else {
-            body.replace(&format!("\n\n{}", deadline(lang)), "")
+            body.to_owned()
         };
         if !prefix.is_empty() {
             let text = format!("{prefix}\n\n— {}", html(&summary));
@@ -153,6 +161,7 @@ impl Core {
     fn resolve(&self, tap: &Tap<'_>, card: &mut Card, lang: &str) -> Resolution {
         let invalid = || Resolution::Retry(tr(lang, "prompt.invalid_choice").to_owned(), false);
         match &mut card.action {
+            Action::Picker { .. } | Action::Update { .. } => invalid(),
             Action::Approval {
                 session,
                 request,
@@ -260,9 +269,23 @@ impl Core {
     pub async fn callback(&self, api: &Api, query: &Value) {
         let lang = self.language();
         let data = query["data"].as_str().unwrap_or_default();
-        if !["ea:", "sc:", "cl:"]
-            .iter()
-            .any(|prefix| data.starts_with(prefix))
+        if ![
+            "ea:",
+            "sc:",
+            "cl:",
+            "cp:",
+            "mp:",
+            "mpg:",
+            "mpv:",
+            "mm:",
+            "mc:",
+            "mg:",
+            "update_prompt:",
+            "gt:",
+        ]
+        .iter()
+        .any(|prefix| data.starts_with(prefix))
+            && !matches!(data, "mb" | "mx")
         {
             if let Some(id) = query["id"].as_str() {
                 let mut form = Form::new();
@@ -272,9 +295,14 @@ impl Core {
             return;
         }
         let Some(tap) = Tap::read(query, lang) else {
+            if let Some(id) = query["id"].as_str() {
+                let mut form = Form::new();
+                form.set("callback_query_id", id);
+                let _answered = api.call("answerCallbackQuery", &form).await;
+            }
             return;
         };
-        if query["message"].is_null() {
+        if query["message"].is_null() && tap.operation != "gt" {
             return tap
                 .toast(api, tr(lang, "slash_confirm.already_resolved"), false)
                 .await;
@@ -293,7 +321,14 @@ impl Core {
                 )
                 .await;
         }
-        let key = format!("{}:{}", tap.operation, tap.id);
+        if tap.operation == "gt" {
+            return self.triage(api, &tap).await;
+        }
+        let key = match tap.operation {
+            "ea" | "sc" | "cl" => format!("{}:{}", tap.operation, tap.id),
+            "update_prompt" => "update".into(),
+            _ => format!("{}:{}", tap.id, tap.chat),
+        };
         let claimed = self
             .controls
             .cards
@@ -313,6 +348,9 @@ impl Core {
             return tap
                 .toast(api, tr(lang, "prompt.invalid_choice"), false)
                 .await;
+        }
+        if matches!(card.action, Action::Picker { .. } | Action::Update { .. }) {
+            return self.extra_action(api, &tap, key, card, data).await;
         }
         self.apply(api, tap, key, card, lang).await;
     }
@@ -401,5 +439,189 @@ impl Tap<'_> {
         let _edited = self
             .edit(api, &format!("❓ {}\n\n{body}", html(self.body)), "HTML")
             .await;
+    }
+}
+
+impl Core {
+    async fn extra_action(
+        &self,
+        api: &Api,
+        tap: &Tap<'_>,
+        key: String,
+        mut card: Card,
+        data: &str,
+    ) {
+        let session = match &card.action {
+            Action::Picker { session, .. } | Action::Update { session } => session,
+            _ => return,
+        };
+        if !super::has_button(&card.markup, data)
+            || !self.gateway.telegram_control_allowed(&tap.actor, session)
+        {
+            self.controls.save(key, card);
+            return tap
+                .toast(api, tr(self.language(), "prompt.invalid_choice"), true)
+                .await;
+        }
+        if matches!(card.action, Action::Update { .. }) {
+            let path = self.cache.home().join(".update_response");
+            let answer = tap.code.to_owned();
+            if !matches!(
+                tokio::task::spawn_blocking(move || crate::atomic::publish(
+                    &path,
+                    answer.as_bytes(),
+                    false
+                ))
+                .await,
+                Ok(Ok(()))
+            ) {
+                self.controls.save(key, card);
+                return tap
+                    .toast(api, "Failed to write update response", true)
+                    .await;
+            }
+            tap.toast(
+                api,
+                &format!("Sent '{}' to the update process.", tap.code),
+                false,
+            )
+            .await;
+            let word = if tap.code == "y" { "Yes" } else { "No" };
+            let _edited = tap
+                .edit(
+                    api,
+                    &markdown::format(&format!("☤ Answered: *{word}*")),
+                    "MarkdownV2",
+                )
+                .await;
+            return;
+        }
+        let Action::Picker {
+            session,
+            items,
+            provider,
+        } = &mut card.action
+        else {
+            return;
+        };
+        let index = tap.code.parse::<usize>().ok();
+        let mut page = 0;
+        let mut group = None;
+        let mut title = card.body.clone();
+        let mut result = None;
+        let mut confirm = None;
+        match tap.operation {
+            "cp" => {
+                if let Some(item) = index.and_then(|i| items.get(i)) {
+                    result = Some(self.gateway.telegram_selection(
+                        &tap.chat,
+                        session,
+                        None,
+                        item["value"].as_str().unwrap_or_default(),
+                    ));
+                }
+            }
+            "mp" => *provider = items.iter().position(|p| p["slug"] == tap.code),
+            "mpg" => group = Some(tap.code),
+            "mb" => *provider = None,
+            "mg" | "mpv" => page = index.unwrap_or_default(),
+            "mx" => result = Some(Ok("Cancelled".into())),
+            "mm" | "mc" => {
+                if let (Some(i), Some(p)) = (index, provider.and_then(|j| items.get(j)))
+                    && let (Some(model), Some(slug)) = (p["models"][i].as_str(), p["slug"].as_str())
+                {
+                    if tap.operation == "mm"
+                        && let Some(warning) = self.gateway.telegram_model_warning(slug, model)
+                    {
+                        title = markdown::format(&warning);
+                        confirm = Some(super::keyboard(&[
+                            super::button("Switch anyway", &format!("mc:{i}")),
+                            super::button("◀ Back", "mb"),
+                            super::button("Cancel", "mx"),
+                        ]));
+                    } else {
+                        result = Some(self.gateway.telegram_selection(
+                            &tap.chat,
+                            session,
+                            Some(slug),
+                            model,
+                        ));
+                    }
+                }
+            }
+            _ => (),
+        }
+        tap.toast(api, "", false).await;
+        if let Some(result) = result {
+            let text = result.unwrap_or_else(|e| e);
+            let _edited = tap.edit(api, &markdown::format(&text), "MarkdownV2").await;
+        } else {
+            if confirm.is_none()
+                && let Some(i) = *provider
+            {
+                title = markdown::format(&format!(
+                    "Select a model for {}:",
+                    items[i]["name"].as_str().unwrap_or_default()
+                ));
+            }
+            let markup =
+                confirm.unwrap_or_else(|| super::model_keyboard(items, *provider, page, group));
+            let mut form = Form::chat(&tap.chat);
+            form.set("message_id", &tap.message);
+            form.set("text", title);
+            form.set("parse_mode", "MarkdownV2");
+            form.set_json("reply_markup", &markup);
+            if api.call("editMessageText", &form).await.is_ok() {
+                card.markup = markup;
+            }
+            self.controls.save(key, card);
+        }
+    }
+
+    async fn triage(&self, api: &Api, tap: &Tap<'_>) {
+        use std::process::Stdio;
+        let verb = tap.code;
+        let script = match verb {
+            "send" => "send-draft.sh",
+            "archive" => "archive.sh",
+            "draft" => "draft-blank.sh",
+            "spam" => "spam.sh",
+            "mute" | "mute-domain" => "mute-add.sh",
+            "trust" | "trust-domain" => "trusted-ops-add.sh",
+            "vip" | "vip-domain" => "vip-add.sh",
+            _ => return tap.toast(api, "Unknown action", false).await,
+        };
+        let home = self.cache.home();
+        let mut command =
+            tokio::process::Command::new(home.join("scripts/gmail-triage").join(script));
+        command
+            .env_clear()
+            .env("HERMES_HOME", home)
+            .arg(tap.id)
+            .kill_on_drop(true)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        for key in ["PATH", "HOME", "LANG", "USER", "TMPDIR"] {
+            if let Some(value) = std::env::var_os(key) {
+                command.env(key, value);
+            }
+        }
+        let sticky = script.ends_with("-add.sh");
+        if sticky {
+            command.arg(if verb.ends_with("-domain") {
+                "domain"
+            } else {
+                "email"
+            });
+        }
+        let ok = matches!(tokio::time::timeout(std::time::Duration::from_secs(60),command.status()).await,Ok(Ok(status)) if status.success());
+        tap.toast(api, if ok { "Done" } else { "Action failed" }, false)
+            .await;
+        if ok && !sticky && !tap.message.is_empty() {
+            let mut form = Form::chat(&tap.chat);
+            form.set("message_id", &tap.message);
+            let _edited = api.call("editMessageReplyMarkup", &form).await;
+        }
     }
 }

@@ -76,6 +76,39 @@ pub trait Gateway: Send + Sync {
     /// The settings of now. The owner can change them while a channel is connected.
     fn settings(&self) -> ChannelSettings;
 
+    fn relay_prompt_allowed(
+        &self,
+        source: &crate::SessionSource,
+        _session: &str,
+        _id: Option<&str>,
+        admitted: bool,
+        admins: &[String],
+    ) -> bool {
+        admitted
+            || source
+                .user_id
+                .as_ref()
+                .is_some_and(|user| !user.is_empty() && admins.contains(user))
+    }
+
+    fn telegram_selection(
+        &self,
+        _chat: &str,
+        _session: &str,
+        _provider: Option<&str>,
+        _value: &str,
+    ) -> Result<String, String> {
+        Err("Selection expired".into())
+    }
+
+    fn telegram_model_warning(&self, _provider: &str, _model: &str) -> Option<String> {
+        None
+    }
+
+    fn telegram_control_allowed(&self, _actor: &str, _session: &str) -> bool {
+        true
+    }
+
     /// A media warning can arrive before the gateway has selected a turn.
     /// Use the receiving profile's current warning and language settings.
     fn settings_for_source(&self, _source: &crate::SessionSource) -> ChannelSettings {
@@ -385,6 +418,8 @@ pub struct CommandApproval {
     /// Why ferrmes asks.
     pub reason: String,
     pub answers: Vec<ApprovalAnswer>,
+    pub timeout_seconds: u64,
+    pub smart_denied: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

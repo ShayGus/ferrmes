@@ -132,37 +132,51 @@ pub(super) fn proxies(home: &Path) -> Proxies {
 }
 
 pub(super) fn platform(home: &Path, target: &str) -> bool {
-    let yaml = |path: &Path| {
-        fs::read_to_string(path)
-            .ok()
-            .and_then(|raw| serde_saphyr::from_str::<Value>(&raw).ok())
-    };
-    let Some(config) = yaml(&home.join("config.yaml")) else {
+    const DEFERRED: &[&str] = &[
+        "a2a",
+        "buzz",
+        "google_chat",
+        "irc",
+        "line",
+        "ntfy",
+        "photon",
+        "raft",
+        "simplex",
+        "teams",
+        "whatsapp_cloud",
+    ];
+    if !DEFERRED.contains(&target) {
         return false;
-    };
-    let plugins = &config["plugins"];
-    let Ok(entries) = fs::read_dir(home.join("plugins")) else {
-        return false;
-    };
-    entries.flatten().any(|entry| {
-        let Some(manifest) = yaml(&entry.path().join("plugin.yaml")) else {
-            return false;
-        };
-        let Some(name) = manifest["name"].as_str() else {
-            return false;
-        };
-        let dir = entry.file_name();
-        let Some(dir) = dir.to_str() else {
-            return false;
-        };
-        let listed = |list: &str| {
-            plugins[list]
-                .as_array()
-                .is_some_and(|values| values.iter().any(|v| v == name || v == dir))
-        };
-        manifest["kind"] == "platform"
-            && name.strip_suffix("-platform").unwrap_or(dir) == target
-            && listed("enabled")
-            && !listed("disabled")
-    })
+    }
+    let config = fs::read_to_string(home.join("config.yaml"))
+        .ok()
+        .and_then(|raw| serde_saphyr::from_str::<Value>(&raw).ok());
+    !config
+        .as_ref()
+        .and_then(|v| v["plugins"]["disabled"].as_array())
+        .is_some_and(|ids| {
+            ids.iter().any(|id| {
+                id == target
+                    || id.as_str().and_then(|s| s.strip_suffix("-platform")) == Some(target)
+            })
+        })
+}
+
+#[test]
+fn hermes_deferred_platform_requires_registration() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("plugins/custom_chat");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("plugin.yaml"),
+        "name: custom_chat-platform\nkind: platform\n",
+    )
+    .unwrap();
+    fs::write(
+        tmp.path().join("config.yaml"),
+        "plugins:\n  enabled: [custom_chat]\n",
+    )
+    .unwrap();
+    assert!(platform(tmp.path(), "teams"));
+    assert!(!platform(tmp.path(), "custom_chat"));
 }

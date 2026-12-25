@@ -11,7 +11,6 @@ use std::{
 
 use base64::{Engine as _, prelude::BASE64_URL_SAFE_NO_PAD};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use tempfile::NamedTempFile;
 use tracing::{debug, warn};
 
@@ -217,28 +216,31 @@ fn container() -> bool {
     })
 }
 
+pub(super) fn managed(home: &Path, setting: Option<String>) -> Option<String> {
+    let marker = home.join(".managed");
+    let managed = setting.filter(|s| !s.trim().is_empty()).or_else(|| {
+        marker
+            .exists()
+            .then(|| fs::read_to_string(marker).unwrap_or_else(|_| "managed".into()))
+    });
+    let name = managed?.trim().to_ascii_lowercase();
+    match name.as_str() {
+        "brew" | "homebrew" | "false" | "0" | "no" | "off" => None,
+        "" | "true" | "yes" | "1" => Some("nixos".into()),
+        _ => Some(name),
+    }
+}
+
 pub(super) fn private(settings: &WhatsAppSettings) -> bool {
     let read = &settings.source.read;
-    let marker = settings.home.join(".managed");
-    let managed = read("HERMES_MANAGED")
-        .filter(|s| !s.trim().is_empty())
-        .or_else(|| {
-            marker
-                .exists()
-                .then(|| fs::read_to_string(marker).unwrap_or_else(|_| "managed".into()))
-        });
-    !managed.is_some_and(|s| {
-        !matches!(
-            s.trim().to_ascii_lowercase().as_str(),
-            "brew" | "homebrew" | "false" | "0" | "no" | "off"
-        )
-    }) && ![
-        "HERMES_CONTAINER",
-        "HERMES_SKIP_CHMOD",
-        "KUBERNETES_SERVICE_HOST",
-    ]
-    .iter()
-    .any(|name| read(name).is_some_and(|s| !s.is_empty()))
+    managed(&settings.home, read("HERMES_MANAGED")).is_none()
+        && ![
+            "HERMES_CONTAINER",
+            "HERMES_SKIP_CHMOD",
+            "KUBERNETES_SERVICE_HOST",
+        ]
+        .iter()
+        .any(|name| read(name).is_some_and(|s| !s.is_empty()))
         && !container()
 }
 
@@ -363,10 +365,6 @@ fn pid(port: u16) -> String {
         return format!("{pid}\n{ticks}\n{port}");
     }
     pid.to_string()
-}
-
-pub(super) fn hash(data: &[u8]) -> String {
-    base16ct::lower::encode_string(&Sha256::digest(data)[..8])
 }
 
 pub(super) struct Files {

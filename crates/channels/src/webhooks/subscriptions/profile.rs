@@ -94,7 +94,9 @@ pub(super) fn select(home: &Path, input: &str) -> Result<String, String> {
 fn jobs(home: &Path) -> Result<Value, String> {
     let directory = home.join("cron");
     let path = directory.join("jobs.json");
-    let mut lock = None;
+    static REPAIR: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let mut guard = None;
+    let mut _lock = None;
     loop {
         let raw = match fs::read_to_string(&path) {
             Ok(raw) => raw,
@@ -174,22 +176,44 @@ fn jobs(home: &Path) -> Result<Value, String> {
             }
         }
         if repair {
-            if lock.is_none() {
-                match fs::OpenOptions::new()
+            if guard.is_none() {
+                guard = Some(
+                    REPAIR
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner),
+                );
+                _lock = fs::OpenOptions::new()
                     .create(true)
                     .append(true)
                     .open(directory.join(".jobs.lock"))
                     .and_then(|file| {
-                        file.lock()?;
-                        Ok(file)
-                    }) {
-                    Ok(file) => {
-                        lock = Some(file);
-                        continue;
-                    }
-                    Err(err) => tracing::warn!("jobs.json repair not persisted: {err}"),
-                }
+                        let start = std::time::Instant::now();
+                        loop {
+                            match file.try_lock() {
+                                Ok(()) => return Ok(file),
+                                Err(fs::TryLockError::WouldBlock)
+                                    if start.elapsed().as_secs() < 30 =>
+                                {
+                                    std::thread::sleep(std::time::Duration::from_millis(100))
+                                }
+                                Err(e) => return Err(e.into()),
+                            }
+                        }
+                    })
+                    .inspect_err(|err| {
+                        tracing::warn!(
+                            "Could not lock jobs.json, proceeding with in-process lock only: {err}"
+                        )
+                    })
+                    .ok();
+                continue;
             } else {
+                match fs::read_to_string(&path) {
+                    Ok(current) if current != raw => continue,
+                    Err(err) => return Err(format!("Failed to read cron database: {err}")),
+                    _ => (),
+                }
+                tracing::warn!("Repairing malformed jobs.json");
                 let snapshot = serde_json::json!({"jobs":jobs,"updated_at":chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Micros,false)});
                 if let Err(err) = super::super::receipts::publish(
                     &path,
@@ -238,4 +262,22 @@ pub(super) fn job_id(home: &Path, profile: &str, reference: &str) -> Result<Stri
             matches.join(", ")
         )),
     }
+}
+
+#[test]
+fn hermes_repair_publishes_to_shared_cron_database() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join("cron");
+    fs::create_dir(&dir).unwrap();
+    let path = dir.join("jobs.json");
+    let shared = home.path().join("shared");
+    fs::write(&shared, r#"[{"id":"one"},{"id":"two"}]"#).unwrap();
+    std::os::unix::fs::symlink("../shared", &path).unwrap();
+    jobs(home.path()).unwrap();
+    assert!(path.is_symlink());
+    let saved: Value = serde_json::from_slice(&fs::read(shared).unwrap()).unwrap();
+    assert_eq!(
+        saved["jobs"],
+        serde_json::json!([{"id":"one"},{"id":"two"}])
+    );
 }

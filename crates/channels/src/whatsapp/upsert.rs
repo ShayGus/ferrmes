@@ -197,9 +197,13 @@ impl Bridge {
             .unwrap_or(from.id);
         let stored = self.state().quote(id);
         let found = stored.is_some();
+        let mut decoded = false;
         let vote = if let Some(creation) = stored {
             match self.transport.vote(&creation, input).await {
-                Ok(value) => value,
+                Ok(value) => {
+                    decoded = true;
+                    value
+                }
                 Err(error) => {
                     warn!(target: LOG,"[bridge] failed to aggregate poll upsert: {error}");
                     Vote::default()
@@ -209,7 +213,7 @@ impl Bridge {
             Vote::default()
         };
         let summary:Vec<_>=vote.aggregation.iter().map(|v|json!({"name":s(&v["name"]),"voterCount":v["voters"].as_array().map_or(0,Vec::len)})).collect();
-        self.log(json!({"event":"poll_update_decode","sourcePath":"messages.upsert","pollId":id,"pollCreationFound":found,"updateKeys":update.as_object().map(|m|m.keys().collect::<Vec<_>>()),"hasVote":!update["vote"].is_null(),"selectedOptionsLength":vote.selected.len(),"aggregation":summary})).await;
+        self.log(json!({"event":"poll_update_decode","sourcePath":"messages.upsert","pollId":id,"pollCreationFound":found,"updateKeys":if decoded {json!(["pollUpdateMessageKey","vote","senderTimestampMs"])}else{json!(update.as_object().map(|m|m.keys().collect::<Vec<_>>()))},"hasVote":decoded || !update["vote"].is_null(),"selectedOptionsLength":vote.selected.len(),"aggregation":summary})).await;
         if !self.state().sent(id) {
             if self.settings.debug {
                 self.log(json!({"event":"ignored","reason":"foreign_poll_update","pollId":id}))

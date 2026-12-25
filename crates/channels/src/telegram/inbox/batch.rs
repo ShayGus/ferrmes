@@ -172,22 +172,38 @@ impl Batches {
         self.entries.into_values().map(|entry| entry.delivery)
     }
 
-    // A photo can answer the comment immediately preceding it. This is a
-    // separate operation from enqueueing an album or photo burst.
-    pub fn absorb(&mut self, incoming: &mut Envelope, mut body: String) -> String {
-        let event = &mut incoming.event;
+    fn comment_key(&self, event: &MessageEvent) -> Option<Key> {
         let key = Key {
             sender: event.user_id.clone(),
             topic: event.source.thread_id.clone(),
             family: Family::Text,
         };
-        if !matches!(event.kind, MessageKind::Text | MessageKind::Command)
+        let entry = self.entries.get(&key)?;
+        let pending = &entry.delivery.event;
+        (key.sender.as_ref().is_some_and(|s| !s.is_empty())
+            && pending.kind == MessageKind::Text
+            && pending.attachments.is_empty()
+            && !matches!(event.kind, MessageKind::Text | MessageKind::Command))
+        .then_some(key)
+    }
+
+    pub fn hold_comment(&mut self, event: &MessageEvent) {
+        if let Some(key) = self.comment_key(event)
+            && let Some(entry) = self.entries.get_mut(&key)
+        {
+            entry.deadline += Duration::from_secs(8);
+        }
+    }
+
+    pub fn absorb(&mut self, incoming: &mut Envelope, mut body: String) -> String {
+        let event = &mut incoming.event;
+        if let Some(key) = self.comment_key(event)
             && let Some(text) = self.entries.shift_remove(&key)
         {
             let comment = text.delivery.event;
             incoming.sequence = text.delivery.sequence;
-            body = caption(&body, &comment.text);
-            event.text = caption(&event.text, &comment.text);
+            body = caption(&comment.text, &body);
+            event.text = caption(&comment.text, &event.text);
             if event.reply_to.is_none() {
                 event.reply_to = comment.reply_to;
             }

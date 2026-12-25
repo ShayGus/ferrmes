@@ -218,7 +218,9 @@ impl Update {
 impl Core {
     fn prepare_update(&self, mut update: Value) -> Option<Update> {
         if update["callback_query"].is_object() {
-            return Some(Update::Callback(update["callback_query"].take()));
+            let mut query = update["callback_query"].take();
+            self.controls.restore(&mut query);
+            return Some(Update::Callback(query));
         }
         let mut routing = self
             .inbox
@@ -431,6 +433,10 @@ impl Worker {
             }
             Update::Message(prepared) => prepared,
         };
+        let sender = prepared.raw["from"]["id"].as_i64().map(|id| id.to_string());
+        let carries = ["photo", "document", "video", "video_note", "voice", "audio"]
+            .iter()
+            .any(|field| !prepared.raw[*field].is_null());
         let continues = batches.continues(&prepared.raw);
         let result = {
             let mut routing = self
@@ -472,7 +478,22 @@ impl Worker {
             }
             let caption = event.text.clone();
             if media::attachment(event.kind) {
-                self.core.attach(&self.api, event, false).await;
+                if carries && sender == event.user_id && !incoming.immediate {
+                    batches.hold_comment(event);
+                }
+                let download = self.core.attach(&self.api, event, false);
+                tokio::pin!(download);
+                loop {
+                    let Some(due) = batches.due() else {
+                        download.await;
+                        break;
+                    };
+                    tokio::select! {
+                        biased;
+                        ()=sleep_until(due)=>for envelope in batches.ready(Instant::now()){self.dispatch(envelope);},
+                        ()=&mut download=>break,
+                    }
+                }
             }
             let kind = event.kind;
             let mut envelope = Envelope {
@@ -485,7 +506,11 @@ impl Worker {
             {
                 self.dispatch(envelope);
             } else {
-                let caption = batches.absorb(&mut envelope, caption);
+                let caption = if carries && sender == envelope.event.user_id {
+                    batches.absorb(&mut envelope, caption)
+                } else {
+                    caption
+                };
                 if let Some(event) = self.core.inbox.enqueue(
                     batches,
                     envelope,

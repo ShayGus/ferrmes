@@ -2,7 +2,7 @@
 //! pending prompts, media storage and reply indexing belong to one channel.
 
 mod api;
-mod control;
+pub(crate) mod control;
 mod entities;
 mod flood;
 mod inbox;
@@ -14,6 +14,7 @@ mod outbound;
 mod route;
 mod runtime;
 mod settings;
+mod standalone;
 mod status;
 #[cfg(test)]
 mod tests;

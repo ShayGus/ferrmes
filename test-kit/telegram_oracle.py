@@ -949,6 +949,9 @@ def notices():
     for key in ("header", "reason_label", "deadline", "default_reason",
                 "truncated_deny_only", "truncated_full_above"):
         names[key] = f"gateway.exec_approval.{key}"
+    names["smart_deny_line"] = "gateway.exec_approval.smart_deny_line"
+    for key in "hour_one hour_other minute_one minute_other second_one second_other".split():
+        names[key] = f"approval.window.{key}"
     names["unauthorized"] = "gateway.unauthorized.action_notice"
     names["response_as_file"] = "platform.shared.response_as_file"
     return {language: {key: i18n.t(name, lang=language) for key, name in names.items()}

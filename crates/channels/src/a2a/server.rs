@@ -186,14 +186,12 @@ fn malformed(message: &str) -> Response {
 async fn handle(
     State(service): State<Dispatch>,
     Extension(source): Extension<Source>,
-    request: Request,
+    mut request: Request,
 ) -> Response {
-    let line = format!(
-        "{} {} {:?}",
-        request.method(),
-        request.uri(),
-        request.version()
-    );
+    let line = request
+        .extensions_mut()
+        .remove::<String>()
+        .unwrap_or_default();
     let response = respond(service, source, request).await;
     tracing::debug!(target:super::LOG,"A2A http: \"{line}\" {} -",response.status().as_u16());
     response

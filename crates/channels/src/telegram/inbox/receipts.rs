@@ -3,8 +3,7 @@
 
 use std::{
     collections::HashSet,
-    fs,
-    io::{self, Write as _},
+    fs, io,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
     time::{SystemTime, UNIX_EPOCH},
@@ -12,7 +11,6 @@ use std::{
 
 use indexmap::IndexMap;
 use serde_json::{Value, json};
-use tempfile::NamedTempFile;
 use tokio::{
     sync::mpsc,
     task::{JoinSet, spawn_blocking},
@@ -86,18 +84,15 @@ fn write(path: &Path, mut data: IndexMap<i64, f64>) -> io::Result<()> {
         return Err(io::ErrorKind::InvalidInput.into());
     };
     fs::create_dir_all(home)?;
-    let mut file = NamedTempFile::new_in(home)?;
     let ids = data
         .into_iter()
         .map(|(id, time)| (id.to_string(), json!(time)))
         .collect::<serde_json::Map<_, _>>();
-    write!(
-        file,
-        "{}",
-        wire_json::utf8(&json!({"update_ids":ids}), false)
-    )?;
-    file.persist(path)?;
-    Ok(())
+    crate::atomic::publish(
+        path,
+        wire_json::utf8(&json!({"update_ids":ids}), false).as_bytes(),
+        false,
+    )
 }
 
 async fn flush(path: PathBuf, entries: Arc<Mutex<Entries>>, mut dirty: mpsc::Receiver<()>) {

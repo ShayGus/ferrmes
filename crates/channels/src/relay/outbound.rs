@@ -165,6 +165,7 @@ impl RelayChannel {
             }
         }
         let chat = &to.chat_id;
+        let interim = truth(&metadata["_interim_send"]);
         if let Some(result) = self.absorb(chat, content, &mut metadata, None).await {
             return result;
         }
@@ -186,7 +187,93 @@ impl RelayChannel {
                 state.threads.shift_remove_index(0);
             }
         }
-        send_result(result, None, false)
+        let mut state = self.context.routing();
+        if let Some(waiter) = state.waiters.remove(chat) {
+            waiter.send_replace(state.threads.get(chat).cloned());
+        }
+        send_result(result, None, interim)
+    }
+
+    pub async fn wait_for_auto_thread_info(
+        &self,
+        chat: &str,
+        timeout: std::time::Duration,
+    ) -> Option<(String, String)> {
+        let mut receiver = {
+            let mut state = self.context.routing();
+            if let Some(info) = state.threads.get(chat) {
+                return Some(info.clone());
+            }
+            state.waiters.retain(|_, tx| tx.receiver_count() > 0);
+            state
+                .waiters
+                .entry(chat.to_owned())
+                .or_insert_with(|| tokio::sync::watch::Sender::new(None))
+                .subscribe()
+        };
+        tokio::time::timeout(timeout, receiver.changed())
+            .await
+            .ok()?
+            .ok()?;
+        receiver.borrow_and_update().clone()
+    }
+
+    pub async fn create_thread(&self, chat: &str, name: &str) -> Option<String> {
+        if !self.descriptor_for_chat(chat).supports_op("thread_create") {
+            return None;
+        }
+        let route = self.context.route(chat);
+        let mut md = json!({});
+        route.scope(chat, &mut md, None);
+        let name = if name.trim().is_empty() {
+            "handoff"
+        } else {
+            name.trim()
+        };
+        let result=self.request(json!({"op":"thread_create","chat_id":chat,"metadata":md,"thread_name":crate::text::first_characters(name,100)}),route.platform).await;
+        if !truth(&result["success"]) {
+            return None;
+        }
+        optional(&result["thread_id"])
+            .filter(|s| !s.is_empty())
+            .or_else(|| optional(&result["message_id"]))
+    }
+
+    pub async fn rename_thread(
+        &self,
+        thread: &str,
+        name: &str,
+        current: Option<&str>,
+        created: bool,
+        parent: Option<&str>,
+    ) -> bool {
+        let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+        let chat = parent.filter(|s| !s.is_empty()).unwrap_or(thread);
+        if name.is_empty()
+            || thread.is_empty()
+            || !self.descriptor_for_chat(chat).supports_op("thread_rename")
+        {
+            return false;
+        }
+        let route = self.context.route(chat);
+        let mut md = json!({});
+        route.scope(chat, &mut md, None);
+        let mut action = json!({"op":"thread_rename","chat_id":chat,"message_id":thread,"metadata":md,"thread_name":crate::text::first_characters(&name,100)});
+        if created {
+            action["only_if_connector_created"] = json!(true);
+        } else if let Some(current) = current {
+            action["only_if_current_name"] = json!(current);
+        }
+        truth(
+            &self
+                .request(
+                    action,
+                    route
+                        .platform
+                        .or_else(|| self.context.route(thread).platform),
+                )
+                .await["success"],
+        )
     }
 
     /// A replay already carries the scope captured on its original delivery.

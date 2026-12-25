@@ -491,6 +491,7 @@ async fn hermes_slack_draft_seals_once_and_cards_share_identity() {
                 }
                 result(&mut peer, &frame, &json!({"success":true})).await;
                 if *op == "prompt" {
+                    assert!(action["reply_to"].is_null());
                     let event = json!({"source":{"platform":"slack","chat_id":"C1"},"prompt_response":{"prompt_id":action["prompt_id"],"option_id":"other"}});
                     for id in ["tap", "repeat"] {
                         put(

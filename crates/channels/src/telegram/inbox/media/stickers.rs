@@ -10,7 +10,6 @@ use std::{
 };
 
 use serde_json::{Value, json};
-use tempfile::NamedTempFile;
 use tokio::task::spawn_blocking;
 use tracing::warn;
 
@@ -35,14 +34,7 @@ fn remember(path: &Path, key: &str, entry: Value) -> io::Result<()> {
     data[key] = entry;
     let home = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
     fs::create_dir_all(home)?;
-    let mut temp = NamedTempFile::new_in(home)?;
-    if let Ok(meta) = fs::metadata(path) {
-        temp.as_file().set_permissions(meta.permissions())?;
-    }
-    serde_json::to_writer_pretty(&mut temp, &data)?;
-    temp.as_file().sync_all()?;
-    temp.persist(path)?;
-    Ok(())
+    crate::atomic::publish(path, &serde_json::to_vec_pretty(&data)?, false)
 }
 
 fn quoted(text: &str) -> Value {

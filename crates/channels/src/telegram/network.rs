@@ -25,7 +25,7 @@ use super::settings::{Network, fallback_ip};
 
 pub(super) const HOST: &str = "api.telegram.org";
 const UNSET: usize = usize::MAX;
-const SEEDS: [Ipv4Addr; 2] = [
+pub(super) const SEEDS: [Ipv4Addr; 2] = [
     Ipv4Addr::new(149, 154, 166, 110),
     Ipv4Addr::new(149, 154, 167, 220),
 ];
@@ -163,6 +163,7 @@ async fn discover(
     budget: Duration,
 ) -> Vec<Ipv4Addr> {
     let options = ClientOptions {
+        tcp_keepalive: true,
         timeouts: Timeouts::all(Duration::from_secs(4)),
         proxies: proxies.cloned(),
         classic_key_exchange: settings.classic_key_exchange,
@@ -239,6 +240,7 @@ impl Paths {
                 .chain(std::iter::once(None))
                 .map(|ip| {
                     Pool::new(ClientOptions {
+                        tcp_keepalive: true,
                         timeouts: settings.timeouts,
                         max_connections,
                         max_idle,

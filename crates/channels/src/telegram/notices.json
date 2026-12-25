@@ -46,7 +46,14 @@
     "truncated_deny_only": "Preview shortened ({total} characters) and the full command could not be shown here, so only Deny is offered. Review it in the CLI or Desktop app.",
     "truncated_full_above": "Preview shortened: the full command ({total} characters) is in the message above.",
     "unauthorized": "This bot is private and you're not on its allowed list. If you own it, run `hermes pairing approve {platform} <request-id>` on the host (`hermes pairing list` shows the id).",
-    "response_as_file": "📎 Long reply: the full text is attached."
+    "response_as_file": "📎 Long reply: the full text is attached.",
+    "hour_one": "{count} hour",
+    "hour_other": "{count} hours",
+    "minute_one": "{count} minute",
+    "minute_other": "{count} minutes",
+    "second_one": "{count} second",
+    "second_other": "{count} seconds",
+    "smart_deny_line": "Smart DENY: owner override applies to this one operation only."
   },
   "zh": {
     "approval.action_once": "✅ 允许一次",
@@ -95,7 +102,14 @@
     "truncated_deny_only": "预览已截断（{total} 个字符），且无法在此显示完整命令，因此只提供拒绝。请在 CLI 或桌面应用中查看。",
     "truncated_full_above": "预览已截断：完整命令（{total} 个字符）在上面的消息中。",
     "unauthorized": "此机器人为私有，你不在其允许列表中。如果你是所有者，请在主机上运行 `hermes pairing approve {platform} <request-id>`（`hermes pairing list` 可查看 id）。",
-    "response_as_file": "📎 回复较长：完整内容已作为文件附上。"
+    "response_as_file": "📎 回复较长：完整内容已作为文件附上。",
+    "hour_one": "{count} 小时",
+    "hour_other": "{count} 小时",
+    "minute_one": "{count} 分钟",
+    "minute_other": "{count} 分钟",
+    "second_one": "{count} 秒",
+    "second_other": "{count} 秒",
+    "smart_deny_line": "智能拒绝：所有者覆盖仅对本次操作生效。"
   },
   "zh-hant": {
     "approval.action_once": "✅ 允許一次",
@@ -144,7 +158,14 @@
     "truncated_deny_only": "預覽已截斷（{total} 個字元），且無法在此顯示完整指令，因此只提供拒絕。請在 CLI 或桌面應用程式中查看。",
     "truncated_full_above": "預覽已截斷：完整指令（{total} 個字元）在上方的訊息中。",
     "unauthorized": "這個 bot 是私人的，而你不在允許清單中。如果你是擁有者，請在主機上執行 `hermes pairing approve {platform} <request-id>`（`hermes pairing list` 可查看 id）。",
-    "response_as_file": "📎 回覆較長：完整內容已附為檔案。"
+    "response_as_file": "📎 回覆較長：完整內容已附為檔案。",
+    "hour_one": "{count} 小時",
+    "hour_other": "{count} 小時",
+    "minute_one": "{count} 分鐘",
+    "minute_other": "{count} 分鐘",
+    "second_one": "{count} 秒",
+    "second_other": "{count} 秒",
+    "smart_deny_line": "智慧拒絕：擁有者覆寫僅適用於這一次操作。"
   },
   "ja": {
     "approval.action_once": "✅ 一度だけ許可",
@@ -193,7 +214,14 @@
     "truncated_deny_only": "プレビューは省略されています({total} 文字)。完全なコマンドをここに表示できなかったため、拒否のみ選択できます。CLI またはデスクトップアプリで確認してください。",
     "truncated_full_above": "プレビューは省略されています: 完全なコマンド({total} 文字)は上のメッセージにあります。",
     "unauthorized": "このボットは非公開で、あなたは許可リストに含まれていません。所有者であれば、ホストで `hermes pairing approve {platform} <request-id>` を実行してください (ID は `hermes pairing list` で確認できます)。",
-    "response_as_file": "📎 長い返信のため、全文をファイルで添付しました。"
+    "response_as_file": "📎 長い返信のため、全文をファイルで添付しました。",
+    "hour_one": "{count} 時間",
+    "hour_other": "{count} 時間",
+    "minute_one": "{count} 分",
+    "minute_other": "{count} 分",
+    "second_one": "{count} 秒",
+    "second_other": "{count} 秒",
+    "smart_deny_line": "スマート DENY: オーナーによる上書きはこの 1 回の操作にのみ適用されます。"
   },
   "de": {
     "approval.action_once": "✅ Einmalig",
@@ -242,7 +270,14 @@
     "truncated_deny_only": "Vorschau gekürzt ({total} Zeichen) und der vollständige Befehl konnte hier nicht angezeigt werden, daher ist nur Ablehnen möglich. Prüfe ihn in der CLI oder der Desktop-App.",
     "truncated_full_above": "Vorschau gekürzt: Der vollständige Befehl ({total} Zeichen) steht in der Nachricht darüber.",
     "unauthorized": "Dieser Bot ist privat und Sie stehen nicht auf seiner Erlaubnisliste. Wenn er Ihnen gehört, führen Sie `hermes pairing approve {platform} <request-id>` auf dem Host aus (`hermes pairing list` zeigt die ID).",
-    "response_as_file": "📎 Lange Antwort: Der vollständige Text ist angehängt."
+    "response_as_file": "📎 Lange Antwort: Der vollständige Text ist angehängt.",
+    "hour_one": "{count} Stunde",
+    "hour_other": "{count} Stunden",
+    "minute_one": "{count} Minute",
+    "minute_other": "{count} Minuten",
+    "second_one": "{count} Sekunde",
+    "second_other": "{count} Sekunden",
+    "smart_deny_line": "Smart DENY: Der Besitzer-Override gilt nur für diesen einen Vorgang."
   },
   "es": {
     "approval.action_once": "✅ Permitir una vez",
@@ -291,7 +326,14 @@
     "truncated_deny_only": "Vista previa acortada ({total} caracteres) y no se pudo mostrar aquí el comando completo, así que solo se ofrece Denegar. Revísalo en la CLI o en la app de escritorio.",
     "truncated_full_above": "Vista previa acortada: el comando completo ({total} caracteres) está en el mensaje de arriba.",
     "unauthorized": "Este bot es privado y no estás en su lista de permitidos. Si eres el propietario, ejecuta `hermes pairing approve {platform} <request-id>` en el host (`hermes pairing list` muestra el id).",
-    "response_as_file": "📎 Respuesta larga: el texto completo va adjunto."
+    "response_as_file": "📎 Respuesta larga: el texto completo va adjunto.",
+    "hour_one": "{count} hora",
+    "hour_other": "{count} horas",
+    "minute_one": "{count} minuto",
+    "minute_other": "{count} minutos",
+    "second_one": "{count} segundo",
+    "second_other": "{count} segundos",
+    "smart_deny_line": "DENEGACIÓN inteligente: la anulación del propietario aplica solo a esta operación."
   },
   "fr": {
     "approval.action_once": "✅ Une fois",
@@ -340,7 +382,14 @@
     "truncated_deny_only": "Aperçu raccourci ({total} caractères) et la commande complète n'a pas pu être affichée ici : seul Refuser est proposé. Vérifie-la dans la CLI ou l'app Desktop.",
     "truncated_full_above": "Aperçu raccourci : la commande complète ({total} caractères) se trouve dans le message ci-dessus.",
     "unauthorized": "Ce bot est privé et vous ne figurez pas sur sa liste d'autorisation. Si vous en êtes le propriétaire, lancez `hermes pairing approve {platform} <request-id>` sur l'hôte (`hermes pairing list` affiche l'id).",
-    "response_as_file": "📎 Réponse longue : le texte complet est en pièce jointe."
+    "response_as_file": "📎 Réponse longue : le texte complet est en pièce jointe.",
+    "hour_one": "{count} heure",
+    "hour_other": "{count} heures",
+    "minute_one": "{count} minute",
+    "minute_other": "{count} minutes",
+    "second_one": "{count} seconde",
+    "second_other": "{count} secondes",
+    "smart_deny_line": "Smart DENY : la dérogation du propriétaire ne s'applique qu'à cette seule opération."
   },
   "tr": {
     "approval.action_once": "✅ Bir Kez",
@@ -389,7 +438,14 @@
     "truncated_deny_only": "Önizleme kısaltıldı ({total} karakter) ve komutun tamamı burada gösterilemedi, bu yüzden yalnızca Reddet sunuluyor. CLI'de veya masaüstü uygulamasında inceleyin.",
     "truncated_full_above": "Önizleme kısaltıldı: komutun tamamı ({total} karakter) yukarıdaki mesajda.",
     "unauthorized": "Bu bot özeldir ve izin listesinde değilsiniz. Sahibi sizseniz ana makinede `hermes pairing approve {platform} <request-id>` çalıştırın (`hermes pairing list` kimliği gösterir).",
-    "response_as_file": "📎 Uzun yanıt: metnin tamamı ekte."
+    "response_as_file": "📎 Uzun yanıt: metnin tamamı ekte.",
+    "hour_one": "{count} saat",
+    "hour_other": "{count} saat",
+    "minute_one": "{count} dakika",
+    "minute_other": "{count} dakika",
+    "second_one": "{count} saniye",
+    "second_other": "{count} saniye",
+    "smart_deny_line": "Akıllı REDDET: sahip geçersiz kılması yalnızca bu tek işlem için geçerlidir."
   },
   "uk": {
     "approval.action_once": "✅ Один раз",
@@ -438,7 +494,14 @@
     "truncated_deny_only": "Попередній перегляд скорочено ({total} символів), і повну команду не вдалося показати тут, тому доступно лише «Відхилити». Перегляньте її в CLI або в настільному застосунку.",
     "truncated_full_above": "Попередній перегляд скорочено: повна команда ({total} символів) — у повідомленні вище.",
     "unauthorized": "Цей бот приватний, і вас немає в його списку дозволених. Якщо ви його власник, виконайте `hermes pairing approve {platform} <request-id>` на хості (`hermes pairing list` показує id).",
-    "response_as_file": "📎 Довга відповідь: повний текст у вкладенні."
+    "response_as_file": "📎 Довга відповідь: повний текст у вкладенні.",
+    "hour_one": "{count} година",
+    "hour_other": "{count} годин",
+    "minute_one": "{count} хвилина",
+    "minute_other": "{count} хвилин",
+    "second_one": "{count} секунда",
+    "second_other": "{count} секунд",
+    "smart_deny_line": "Smart DENY: перевизначення власника діє лише для цієї однієї операції."
   },
   "af": {
     "approval.action_once": "✅ Eenmalig",
@@ -487,7 +550,14 @@
     "truncated_deny_only": "Voorskou verkort ({total} karakters) en die volledige opdrag kon nie hier gewys word nie, dus is slegs Weier beskikbaar. Hersien dit in die CLI of die Desktop-toep.",
     "truncated_full_above": "Voorskou verkort: die volledige opdrag ({total} karakters) is in die boodskap hierbo.",
     "unauthorized": "Hierdie bot is privaat en jy is nie op sy toelaatlys nie. As dit joune is, voer `hermes pairing approve {platform} <request-id>` op die gasheer uit (`hermes pairing list` wys die ID).",
-    "response_as_file": "📎 Lang antwoord: die volledige teks is aangeheg."
+    "response_as_file": "📎 Lang antwoord: die volledige teks is aangeheg.",
+    "hour_one": "{count} uur",
+    "hour_other": "{count} uur",
+    "minute_one": "{count} minuut",
+    "minute_other": "{count} minute",
+    "second_one": "{count} sekonde",
+    "second_other": "{count} sekondes",
+    "smart_deny_line": "Slim WEIER: eienaar-oorskrywing geld slegs vir hierdie een bewerking."
   },
   "ko": {
     "approval.action_once": "✅ 한 번 허용",
@@ -536,7 +606,14 @@
     "truncated_deny_only": "미리보기가 줄여졌고({total}자) 전체 명령을 여기에 표시할 수 없어 거부만 선택할 수 있습니다. CLI나 데스크톱 앱에서 확인하세요.",
     "truncated_full_above": "미리보기가 줄여졌습니다: 전체 명령({total}자)은 위 메시지에 있습니다.",
     "unauthorized": "이 봇은 비공개이며 허용 목록에 포함되어 있지 않아요. 소유자라면 호스트에서 `hermes pairing approve {platform} <request-id>`를 실행하세요 (`hermes pairing list`로 ID를 확인할 수 있어요).",
-    "response_as_file": "📎 긴 답변이라 전체 내용을 파일로 첨부했습니다."
+    "response_as_file": "📎 긴 답변이라 전체 내용을 파일로 첨부했습니다.",
+    "hour_one": "{count}시간",
+    "hour_other": "{count}시간",
+    "minute_one": "{count}분",
+    "minute_other": "{count}분",
+    "second_one": "{count}초",
+    "second_other": "{count}초",
+    "smart_deny_line": "스마트 거부: 소유자 재정의는 이 작업 한 번에만 적용돼요."
   },
   "it": {
     "approval.action_once": "✅ Consenti una volta",
@@ -585,7 +662,14 @@
     "truncated_deny_only": "Anteprima abbreviata ({total} caratteri) e il comando completo non è stato mostrato qui, quindi è disponibile solo Nega. Controllalo nella CLI o nell'app Desktop.",
     "truncated_full_above": "Anteprima abbreviata: il comando completo ({total} caratteri) è nel messaggio qui sopra.",
     "unauthorized": "Questo bot è privato e non sei nella sua lista dei consentiti. Se è tuo, esegui `hermes pairing approve {platform} <request-id>` sull'host (`hermes pairing list` mostra l'id).",
-    "response_as_file": "📎 Risposta lunga: il testo completo è in allegato."
+    "response_as_file": "📎 Risposta lunga: il testo completo è in allegato.",
+    "hour_one": "{count} ora",
+    "hour_other": "{count} ore",
+    "minute_one": "{count} minuto",
+    "minute_other": "{count} minuti",
+    "second_one": "{count} secondo",
+    "second_other": "{count} secondi",
+    "smart_deny_line": "DENY intelligente: l'override del proprietario vale solo per questa singola operazione."
   },
   "ga": {
     "approval.action_once": "✅ Uair amháin",
@@ -634,7 +718,14 @@
     "truncated_deny_only": "Réamhamharc giorraithe ({total} carachtar) agus níorbh fhéidir an t-ordú iomlán a thaispeáint anseo, mar sin níl ach Diúltaigh ar fáil. Athbhreithnigh é sa CLI nó san aip Desktop.",
     "truncated_full_above": "Réamhamharc giorraithe: tá an t-ordú iomlán ({total} carachtar) sa teachtaireacht thuas.",
     "unauthorized": "Tá an bot seo príobháideach agus níl tú ar a liosta ceadaithe. Más leat é, rith `hermes pairing approve {platform} <request-id>` ar an óstach (taispeánann `hermes pairing list` an id).",
-    "response_as_file": "📎 Freagra fada: tá an téacs iomlán ceangailte."
+    "response_as_file": "📎 Freagra fada: tá an téacs iomlán ceangailte.",
+    "hour_one": "{count} uair an chloig",
+    "hour_other": "{count} uair an chloig",
+    "minute_one": "{count} nóiméad",
+    "minute_other": "{count} nóiméad",
+    "second_one": "{count} soicind",
+    "second_other": "{count} soicind",
+    "smart_deny_line": "DIÚLTÚ cliste: ní bhaineann sárú an úinéara ach leis an oibríocht amháin seo."
   },
   "pt": {
     "approval.action_once": "✅ Permitir uma vez",
@@ -683,7 +774,14 @@
     "truncated_deny_only": "Pré-visualização encurtada ({total} caracteres) e não foi possível mostrar o comando completo aqui, por isso só é oferecido Negar. Revê-o na CLI ou na app Desktop.",
     "truncated_full_above": "Pré-visualização encurtada: o comando completo ({total} caracteres) está na mensagem acima.",
     "unauthorized": "Este bot é privado e você não está na lista de permitidos. Se for o proprietário, execute `hermes pairing approve {platform} <request-id>` no host (`hermes pairing list` mostra o id).",
-    "response_as_file": "📎 Resposta longa: o texto completo está em anexo."
+    "response_as_file": "📎 Resposta longa: o texto completo está em anexo.",
+    "hour_one": "{count} hora",
+    "hour_other": "{count} horas",
+    "minute_one": "{count} minuto",
+    "minute_other": "{count} minutos",
+    "second_one": "{count} segundo",
+    "second_other": "{count} segundos",
+    "smart_deny_line": "NEGAR inteligente: a exceção do proprietário vale apenas para esta operação."
   },
   "ru": {
     "approval.action_once": "✅ Разрешить один раз",
@@ -732,7 +830,14 @@
     "truncated_deny_only": "Превью сокращено ({total} символов), и полную команду не удалось показать здесь, поэтому доступно только «Отклонить». Проверьте её в CLI или в настольном приложении.",
     "truncated_full_above": "Превью сокращено: полная команда ({total} символов) — в сообщении выше.",
     "unauthorized": "Этот бот приватный, и вас нет в его списке разрешённых. Если бот ваш, выполните `hermes pairing approve {platform} <request-id>` на хосте (`hermes pairing list` покажет id).",
-    "response_as_file": "📎 Длинный ответ: полный текст во вложении."
+    "response_as_file": "📎 Длинный ответ: полный текст во вложении.",
+    "hour_one": "{count} час",
+    "hour_other": "{count} ч",
+    "minute_one": "{count} минута",
+    "minute_other": "{count} мин",
+    "second_one": "{count} секунда",
+    "second_other": "{count} сек",
+    "smart_deny_line": "Умный DENY: переопределение владельца действует только на эту одну операцию."
   },
   "hu": {
     "approval.action_once": "✅ Egyszer",
@@ -781,7 +886,14 @@
     "truncated_deny_only": "Rövidített előnézet ({total} karakter), és a teljes parancsot nem lehetett itt megjeleníteni, ezért csak az Elutasítás érhető el. Nézd át a CLI-ben vagy az asztali alkalmazásban.",
     "truncated_full_above": "Rövidített előnézet: a teljes parancs ({total} karakter) a fenti üzenetben van.",
     "unauthorized": "Ez a bot privát, és te nem szerepelsz az engedélyezett listáján. Ha a tiéd, futtasd a gazdagépen: `hermes pairing approve {platform} <request-id>` (az azonosítót a `hermes pairing list` mutatja).",
-    "response_as_file": "📎 Hosszú válasz: a teljes szöveg csatolva."
+    "response_as_file": "📎 Hosszú válasz: a teljes szöveg csatolva.",
+    "hour_one": "{count} óra",
+    "hour_other": "{count} óra",
+    "minute_one": "{count} perc",
+    "minute_other": "{count} perc",
+    "second_one": "{count} másodperc",
+    "second_other": "{count} másodperc",
+    "smart_deny_line": "Okos ELUTASÍTÁS: a tulajdonosi felülbírálás csak erre az egy műveletre vonatkozik."
   },
   "ar": {
     "approval.action_once": "✅ السماح مرة",
@@ -830,6 +942,13 @@
     "truncated_deny_only": "المعاينة مختصرة ({total} حرفًا) وتعذّر عرض الأمر الكامل هنا، لذا يتوفر الرفض فقط. راجعه في سطر الأوامر أو تطبيق سطح المكتب.",
     "truncated_full_above": "المعاينة مختصرة: الأمر الكامل ({total} حرفًا) موجود في الرسالة أعلاه.",
     "unauthorized": "هذا البوت خاص ولستَ ضمن قائمة المسموح لهم. إن كنت مالكه، شغّل `hermes pairing approve {platform} <request-id>` على المضيف (يعرض `hermes pairing list` المعرّف).",
-    "response_as_file": "📎 ردّ طويل: النص الكامل مرفق."
+    "response_as_file": "📎 ردّ طويل: النص الكامل مرفق.",
+    "hour_one": "{count} ساعة",
+    "hour_other": "{count} ساعات",
+    "minute_one": "{count} دقيقة",
+    "minute_other": "{count} دقائق",
+    "second_one": "{count} ثانية",
+    "second_other": "{count} ثوانٍ",
+    "smart_deny_line": "رفض ذكي: تجاوز المالك ينطبق على هذه العملية وحدها."
   }
 }

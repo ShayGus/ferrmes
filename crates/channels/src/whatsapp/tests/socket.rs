@@ -233,7 +233,7 @@ async fn scenario(home: &Path, case: &Value, expected: &Value) {
         if step["route"] == "/health" && status.is_success() {
             assert!(data["uptime"].as_f64().unwrap() >= 0.);
             let hash = s(&data["scriptHash"]);
-            assert!(hash.len() == 16 && hash.bytes().all(|c| c.is_ascii_hexdigit()));
+            assert_eq!(hash, "cbf5c2fd36d65bcb");
             let map = data.as_object_mut().unwrap();
             map.remove("uptime");
             map.remove("scriptHash");

@@ -13,7 +13,6 @@ use std::{
 
 use indexmap::IndexMap;
 use serde_json::{Value, json};
-use tempfile::NamedTempFile;
 use tokio::{fs, sync::Mutex as AsyncMutex, task::spawn_blocking};
 use tracing::debug;
 
@@ -137,11 +136,7 @@ pub(super) struct Description {
 fn persist(file: &Path, entries: &Value) -> io::Result<()> {
     let home = file.parent().ok_or(io::ErrorKind::InvalidInput)?;
     std::fs::create_dir_all(home)?;
-    let mut tmp = NamedTempFile::new_in(home)?;
-    serde_json::to_writer_pretty(&mut tmp, entries)?;
-    tmp.as_file().sync_all()?;
-    tmp.persist(file)?;
-    Ok(())
+    crate::atomic::publish(file, &serde_json::to_vec_pretty(entries)?, false)
 }
 
 async fn read(file: &Path) -> Value {

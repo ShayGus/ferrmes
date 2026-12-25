@@ -107,25 +107,79 @@ fn gateway(runtime: &Value, platforms: &Map<String, Value>) -> Value {
 
 fn parsed_time(input: &str) -> Option<String> {
     let raw = python::strip(input);
-    if let Ok(time) = DateTime::parse_from_rfc3339(raw) {
-        return Some(timestamp(&time));
+    let date_len = match raw.as_bytes().get(4) {
+        Some(b'-') if raw.get(5..6) == Some("W") => {
+            if raw.get(8..9) == Some("-") {
+                10
+            } else {
+                8
+            }
+        }
+        Some(b'-') => 10,
+        Some(b'W') => {
+            if raw.as_bytes().get(7).is_some_and(u8::is_ascii_digit) {
+                8
+            } else {
+                7
+            }
+        }
+        _ => 8,
+    };
+    let date = raw.get(..date_len)?;
+    let day = if date.contains('W') {
+        let mut week = date.replace('-', "");
+        if week.len() == 7 {
+            week.push('1');
+        }
+        NaiveDate::parse_from_str(&week, "%GW%V%u").ok()?
+    } else {
+        NaiveDate::parse_from_str(date, if date_len == 8 { "%Y%m%d" } else { "%Y-%m-%d" }).ok()?
+    };
+    if date.starts_with("0000") {
+        return None;
     }
-    if let Ok(time) = DateTime::parse_from_str(raw, "%Y-%m-%d %H:%M:%S%.f%:z") {
-        return Some(timestamp(&time));
+    if raw.len() == date_len {
+        return Some(timestamp(&day.and_hms_opt(0, 0, 0)?.and_utc()));
     }
-    let local = raw.replace(' ', "T");
-    if let Ok(time) = DateTime::parse_from_str(&local, "%Y-%m-%dT%H:%M%#z") {
-        return Some(timestamp(&time));
+    let mut rest = raw[date_len..].chars();
+    rest.next()?;
+    let time = rest.as_str();
+    let (clock, zone) = time.split_at(time.find(['Z', '+', '-']).unwrap_or(time.len()));
+    let clock = clock.replace(',', ".");
+    let (whole, fraction) = clock.split_once('.').unwrap_or((&clock, ""));
+    if clock.contains('.') && (fraction.is_empty() || !fraction.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return None;
     }
-    let naive = NaiveDateTime::parse_from_str(&local, "%Y-%m-%dT%H:%M:%S%.f")
-        .ok()
-        .or_else(|| NaiveDateTime::parse_from_str(&local, "%Y-%m-%dT%H:%M").ok())
-        .or_else(|| {
-            NaiveDate::parse_from_str(raw, "%Y-%m-%d")
-                .ok()?
-                .and_hms_opt(0, 0, 0)
-        })?;
-    Some(timestamp(&naive.and_utc()))
+    let compact = whole.replace(':', "");
+    if !compact.bytes().all(|b| b.is_ascii_digit())
+        || !matches!(compact.len(), 2 | 4 | 6)
+        || (whole.contains(':') && !whole.split(':').all(|s| s.len() == 2))
+    {
+        return None;
+    }
+    let clock = format!("{compact:0<6}");
+    let naive = NaiveDateTime::parse_from_str(
+        &format!(
+            "{day}T{clock}{}{}",
+            if fraction.is_empty() { "" } else { "." },
+            fraction
+        ),
+        "%Y-%m-%dT%H%M%S%.f",
+    )
+    .ok()?;
+    if naive.and_utc().timestamp_subsec_nanos() >= 1_000_000_000 {
+        return None;
+    }
+    if zone.is_empty() || zone == "Z" {
+        return Some(timestamp(&naive.and_utc()));
+    }
+    let zoned = DateTime::parse_from_str(
+        &format!("{}{zone}", naive.format("%Y-%m-%dT%H:%M:%S%.f")),
+        "%Y-%m-%dT%H:%M:%S%.f%#z",
+    )
+    .ok()?;
+    Some(timestamp(&zoned))
 }
 
 fn updated_at(value: &Value, now: DateTime<Utc>) -> Option<String> {
@@ -213,6 +267,7 @@ pub(super) fn detailed(
 #[test]
 fn hermes_minute_offsets_keep_the_zone() {
     for (input, expected) in [
+        ("20260203T100000Z", "2026-02-03T10:00:00+00:00"),
         ("2026-02-03T10:00Z", "2026-02-03T10:00:00+00:00"),
         ("2026-02-03 10:00-05:30", "2026-02-03T10:00:00-05:30"),
     ] {
