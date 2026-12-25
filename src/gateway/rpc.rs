@@ -14,7 +14,8 @@ use super::{
     Gateway,
     config::Config,
     ids::{AdmissionId, Generation, ProfileId, SessionId, SubmissionId, SubscriptionId},
-    session::{About, MessageOptions, NewMessage, Outbox, Session},
+    outbox::Outbox,
+    session::{About, MessageOptions, NewMessage, Session},
     text::WireText,
     wire::{AUTHORITY_EPOCH, Source},
 };
@@ -234,7 +235,7 @@ impl Client {
         let ready = json!({"jsonrpc": "2.0", "method": "event", "params": {
             "type": "gateway.ready", "payload": {"session_authority": true},
         }});
-        self.outbox.send(ready.to_string().into());
+        self.outbox.answer(ready.to_string().into());
     }
 
     /// The connection has ended, so the client watches no chat.
@@ -280,9 +281,7 @@ impl Client {
             error,
         };
         match serde_json::to_string(&response) {
-            Ok(frame) => {
-                self.outbox.send(Utf8Bytes::from(frame));
-            }
+            Ok(frame) => self.outbox.answer(Utf8Bytes::from(frame)),
             Err(error) => tracing::error!(%error, "an answer could not be written as JSON"),
         }
     }
@@ -465,10 +464,7 @@ mod tests {
         http::{HeaderMap, Uri},
         routing::post,
     };
-    use tokio::{
-        net::TcpListener,
-        sync::{Notify, mpsc},
-    };
+    use tokio::{net::TcpListener, sync::Notify};
     use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
     use super::*;
@@ -496,12 +492,15 @@ mod tests {
             }),
             ownership: Ownership::claim(&home).unwrap(),
             home,
+            is_only_for_chats: false,
+            supervisor: None,
             host: String::new(),
             tickets: Tickets::default(),
             llm: Arc::new(LlmClient::new().unwrap()),
             sessions: Mutex::new(HashMap::new()),
             connections: TaskTracker::new(),
             turns: TaskTracker::new(),
+            turns_changed: Arc::default(),
             used: Notify::new(),
             ending: std::sync::OnceLock::new(),
             stop: CancellationToken::new(),
@@ -509,15 +508,29 @@ mod tests {
         })
     }
 
-    fn client(gateway: &Arc<Gateway>) -> (Client, mpsc::Receiver<Utf8Bytes>) {
-        let (frames, receiver) = mpsc::channel(64);
-        (
-            Client::new(
-                Arc::clone(gateway),
-                Outbox::new(frames, CancellationToken::new()),
-            ),
-            receiver,
-        )
+    /// `hermes gateway status` warns when the file is two minutes old.
+    #[tokio::test(start_paused = true)]
+    async fn the_state_file_is_written_each_minute() {
+        let folder = tempfile::tempdir().unwrap();
+        let gateway = gateway(folder.path());
+        let state = folder.path().join("gateway_state.json");
+        let keeper = tokio::spawn(Arc::clone(&gateway).keep_the_state());
+        for _ in 0..2 {
+            tokio::time::sleep(Duration::from_secs(59)).await;
+            assert!(!state.exists());
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            // The writer has its own thread.
+            while !state.exists() {
+                tokio::task::yield_now().await;
+            }
+            std::fs::remove_file(&state).unwrap();
+        }
+        gateway.hang_up.cancel();
+        keeper.await.unwrap();
+    }
+
+    fn client(gateway: &Arc<Gateway>) -> Client {
+        Client::new(Arc::clone(gateway), Outbox::default())
     }
 
     async fn model() -> (String, Arc<Mutex<Vec<Value>>>, tokio::task::JoinHandle<()>) {
@@ -582,8 +595,8 @@ mod tests {
             )
             .unwrap();
         };
-        let (first, _first_frames) = client(&gateway);
-        let (second, _second_frames) = client(&gateway);
+        let first = client(&gateway);
+        let second = client(&gateway);
         let mut params = json!({"request_id": "overlap", "source": "cli"});
         if let Some(model) = selected_model {
             params["model"] = model.into();

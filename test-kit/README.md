@@ -145,6 +145,34 @@ oracle scripts "$SCRIPTS"  # compare with crates/storage/src/schema/ and crates/
 oracle read HOME ID    # what Hermes reads from a Rust-created HOME/state.db
 ```
 
+## Answers for the gateway in Rust
+
+`gateway_oracle.py` runs the cases in `tests/gateway/hermes/cases.json` against Hermes v1.0.8. The answers of Hermes are in six files beside it, and `cargo test` compares ferrmes with them. The Rust tests need no Python.
+
+| Part | Answers | What it asks |
+|---|---|---|
+| `gateways` | `gateways.json` | Stop signals, a second gateway, and the rights of the home and its files |
+| `firsts` | `firsts.json` | What a gateway does when the user has another one already. The script plays that one |
+| `readers` | `readers.json` | Clients that ask a question and do not read the answer |
+| `answers` | `answers.json` | Answers of the model that end too early, with and without a person who sees the parts |
+| `notes` | `notes.json` | Notes in the home that announce a stop |
+| `records` | `records.json` | Records of the first gateway of a user: does it still run? |
+
+Run a part from the repository root after changing its cases. Use the [test environment](#make-the-test-environment-one-time). Set `part` to a name from the table. Redirect to a temporary file so a failed run leaves the saved answers intact.
+
+```sh
+part=gateways
+dir=tests/gateway/hermes
+test-kit/venv/bin/python test-kit/gateway_oracle.py test-kit/hermes "$dir/cases.json" "$part" > "$dir/$part.json.tmp" &&
+  mv "$dir/$part.json.tmp" "$dir/$part.json"
+```
+
+For `gateways`, `firsts`, `readers` and `answers`, you can pass a substring of a case name after the part name. Inspect filtered output on stdout and keep the full saved answers unchanged.
+
+The first four parts start gateways in temporary homes under `~/.cache/ferrmes-gateway-oracle`. The `answers` cases share one gateway. The other three parts start a gateway per case. A first start takes about 20 seconds. The `notes` and `records` parts call Hermes directly without starting a gateway.
+
+When a full gateway replaces one with `--sessions-only`, it can exit with 75 while the old gateway still holds the lock. The script allows up to eight attempts for this case and saves only a run in which the new gateway stays.
+
 ## Answers for JSON in Rust
 
 `json_oracle.py` writes what Python makes of each file of the public [JSONTestSuite](https://github.com/nst/JSONTestSuite) (commit `1ef36fa`, MIT licence). The files and the answers are in `crates/types/tests/json_test_suite`, and `cargo test` compares the JSON type of `crates/types` with them. Use the Python version of Hermes:

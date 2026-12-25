@@ -1,27 +1,28 @@
 //! The WebSocket `/api/ws`, where the clients open chats and send messages.
 
-use std::sync::Arc;
+use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use axum::{
     Router,
     extract::{
-        State, WebSocketUpgrade,
-        ws::{CloseFrame, Message, Utf8Bytes, WebSocket, close_code},
+        ConnectInfo, State, WebSocketUpgrade,
+        ws::{CloseCode, CloseFrame, Message, WebSocket, close_code},
     },
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
     routing::get,
 };
-use tokio::sync::mpsc;
+use futures_util::{Sink, SinkExt, StreamExt, stream::SplitStream};
+use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 
-use super::{Gateway, rpc::Client, session::Outbox, wire::PROTOCOL};
+use super::{Gateway, TIME_TO_SAY_GOODBYE, outbox::Outbox, rpc::Client, wire::PROTOCOL};
 
 const TICKET_PREFIX: &str = "hermes-gateway-ticket.";
 /// The longest message from a client, as in Hermes.
 const LONGEST_FRAME: usize = 8 * 1024 * 1024;
-/// How many events can wait for a client that reads slowly.
-const LONGEST_QUEUE: usize = 4096;
+/// A client that does not take a frame in this time gets nothing more, as in Hermes.
+const LONGEST_SEND: Duration = Duration::from_secs(30);
 
 pub(super) fn router(gateway: Arc<Gateway>) -> Router {
     Router::new()
@@ -31,6 +32,7 @@ pub(super) fn router(gateway: Arc<Gateway>) -> Router {
 
 async fn connect(
     State(gateway): State<Arc<Gateway>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     upgrade: WebSocketUpgrade,
 ) -> Response {
@@ -52,7 +54,7 @@ async fn connect(
         .max_message_size(LONGEST_FRAME)
         .max_frame_size(LONGEST_FRAME)
         .on_upgrade(async move |socket| {
-            if let Err(error) = converse(socket, &gateway).await {
+            if let Err(error) = converse(socket, &gateway, peer).await {
                 tracing::debug!(%error, "a connection broke");
             }
             drop(connection);
@@ -61,50 +63,116 @@ async fn connect(
         })
 }
 
+/// The code and the reason of the last message to the client. `None` when the client has gone.
+type Goodbye = Option<(CloseCode, &'static str)>;
+
 /// Talks to the client until one side closes the connection.
-async fn converse(mut socket: WebSocket, gateway: &Arc<Gateway>) -> Result<(), axum::Error> {
-    let (frames, waiting) = mpsc::channel(LONGEST_QUEUE);
-    let is_too_slow = CancellationToken::new();
-    let client = Client::new(
-        Arc::clone(gateway),
-        Outbox::new(frames, is_too_slow.clone()),
-    );
+async fn converse(
+    socket: WebSocket,
+    gateway: &Arc<Gateway>,
+    peer: SocketAddr,
+) -> Result<(), axum::Error> {
+    let (mut to_client, mut from_client) = socket.split();
+    let outbox = Outbox::default();
+    let client = Client::new(Arc::clone(gateway), outbox.clone());
     client.greet();
-    let result = tokio::select! {
-        result = exchange(&mut socket, &client, waiting, &gateway.hang_up) => result,
-        // The client does not read, so it cannot get a last message. The connection is dropped.
-        () = is_too_slow.cancelled() => {
-            tracing::warn!("a client reads too slowly, so its connection is closed");
-            Ok(())
-        }
+    // A client that does not read can still send requests.
+    let goodbye = tokio::select! {
+        goodbye = send_all(&outbox, &mut to_client, &gateway.hang_up, peer) => goodbye,
+        goodbye = receive_all(&client, &outbox, &mut from_client) => goodbye,
     };
     client.leave_all();
-    result
-}
-
-/// Reads requests and sends answers and events.
-async fn exchange(
-    socket: &mut WebSocket,
-    client: &Client,
-    mut waiting: mpsc::Receiver<Utf8Bytes>,
-    hang_up: &CancellationToken,
-) -> Result<(), axum::Error> {
-    let (code, reason) = loop {
-        tokio::select! {
-            // The waiting frames come first, so that a client gets all of them before the end.
-            biased;
-            Some(frame) = waiting.recv() => socket.send(Message::Text(frame)).await?,
-            () = hang_up.cancelled() => break (close_code::AWAY, "the gateway stops"),
-            message = socket.recv() => match message.transpose()? {
-                Some(Message::Text(request)) => client.handle(&request).await,
-                Some(Message::Binary(_)) => break (close_code::UNSUPPORTED, "send text"),
-                Some(Message::Ping(_) | Message::Pong(_)) => {}
-                Some(Message::Close(_)) | None => return Ok(()),
-            },
-        }
+    let Some((code, reason)) = goodbye? else {
+        return Ok(());
     };
     let reason = reason.into();
-    socket
-        .send(Message::Close(Some(CloseFrame { code, reason })))
-        .await
+    let last = to_client.send(Message::Close(Some(CloseFrame { code, reason })));
+    // A client that does not read does not take this message too.
+    timeout(TIME_TO_SAY_GOODBYE, last).await.unwrap_or(Ok(()))
+}
+
+/// Sends what waits for the client.
+async fn send_all(
+    outbox: &Outbox,
+    to_client: &mut (impl Sink<Message, Error = axum::Error> + Unpin),
+    hang_up: &CancellationToken,
+    peer: SocketAddr,
+) -> Result<Goodbye, axum::Error> {
+    loop {
+        let frames = tokio::select! {
+            // The waiting frames come first, so that a client gets all of them before the end.
+            biased;
+            frames = outbox.take() => frames,
+            () = hang_up.cancelled() => return Ok(Some((close_code::AWAY, "the gateway stops"))),
+        };
+        let mut frames = frames.into_iter();
+        while let Some(frame) = frames.next() {
+            if !outbox.is_current(&frame) {
+                continue;
+            }
+            let is_answer = frame.is_answer();
+            if let Ok(sent) = timeout(LONGEST_SEND, to_client.send(Message::Text(frame.text))).await
+            {
+                sent?;
+            } else {
+                tracing::warn!(
+                    target: "tui_gateway.ws",
+                    "ws send deadline exceeded (socket stalled, loop responsive) peer={peer} \
+                     deadline={:?}s — closing",
+                    LONGEST_SEND.as_secs_f64()
+                );
+                let mut not_sent = frames.chain(outbox.close());
+                if is_answer || not_sent.any(|frame| frame.is_answer()) {
+                    return Ok(None);
+                }
+                return give_up(to_client, hang_up).await;
+            }
+        }
+    }
+}
+
+/// Sends only the close message to a client that took no event in time.
+///
+/// As in Hermes, the client is not gone yet, so its turns go on. It is gone when it takes this message,
+/// ends the connection or asks for something, because it cannot get an answer.
+async fn give_up(
+    to_client: &mut (impl Sink<Message, Error = axum::Error> + Unpin),
+    hang_up: &CancellationToken,
+) -> Result<Goodbye, axum::Error> {
+    let close = CloseFrame {
+        code: close_code::ERROR,
+        reason: "".into(),
+    };
+    tokio::select! {
+        sent = to_client.send(Message::Close(Some(close))) => sent?,
+        () = hang_up.cancelled() => {}
+    }
+    Ok(None)
+}
+
+/// Does what the client asks for.
+async fn receive_all(
+    client: &Client,
+    outbox: &Outbox,
+    from_client: &mut SplitStream<WebSocket>,
+) -> Result<Goodbye, axum::Error> {
+    loop {
+        outbox.room_for_answers().await;
+        let Some(message) = from_client.next().await else {
+            break;
+        };
+        match message? {
+            Message::Text(request) => {
+                client.handle(&request).await;
+                // See `give_up`.
+                if outbox.is_closed() {
+                    break;
+                }
+            }
+            Message::Binary(_) => return Ok(Some((close_code::UNSUPPORTED, "send text"))),
+            Message::Ping(_) | Message::Pong(_) => {}
+            Message::Close(_) => break,
+        }
+    }
+    Ok(None)
 }

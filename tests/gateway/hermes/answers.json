@@ -1,0 +1,784 @@
+[
+  {
+    "work": [
+      {
+        "kind": "chat",
+        "session": "agent:main:local:dm:CHAT",
+        "pid": "PID",
+        "elapsed_s": "float",
+        "model": "small",
+        "current_tool": null,
+        "idle_s": "float"
+      }
+    ],
+    "name": "hermes chat: the answer stops",
+    "outcome": "interrupted",
+    "deltas": [
+      "  One\n",
+      "\nTwo ",
+      "\n\n three.",
+      " "
+    ],
+    "final_response": "One\n\nTwo \n\n three.",
+    "messages": [
+      [
+        "assistant",
+        "One\n\nTwo \n\n three."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the answer stops"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the connection breaks",
+    "outcome": "completed",
+    "deltas": [
+      "  One\n",
+      "\nTwo ",
+      "\n\n three.",
+      " ",
+      "Second."
+    ],
+    "final_response": "One\n\nTwo \n\n three.\nSecond.",
+    "messages": [
+      [
+        "assistant",
+        "One\n\nTwo \n\n three."
+      ],
+      [
+        "user",
+        "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+      ],
+      [
+        "assistant",
+        "Second."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the connection breaks"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes chat: the connection breaks"
+        ],
+        [
+          "assistant",
+          "One\n\nTwo \n\n three."
+        ],
+        [
+          "user",
+          "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the server closes the connection",
+    "outcome": "completed",
+    "deltas": [
+      "  One\n",
+      "\nTwo ",
+      "\n\n three.",
+      " ",
+      "Second."
+    ],
+    "final_response": "One\n\nTwo \n\n three. Second.",
+    "messages": [
+      [
+        "assistant",
+        "One\n\nTwo \n\n three."
+      ],
+      [
+        "user",
+        "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+      ],
+      [
+        "assistant",
+        "Second."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the server closes the connection"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes chat: the server closes the connection"
+        ],
+        [
+          "assistant",
+          "One\n\nTwo \n\n three."
+        ],
+        [
+          "user",
+          "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the answer gives no reason for its end",
+    "outcome": "completed",
+    "deltas": [
+      "  One\n",
+      "\nTwo ",
+      "\n\n three.",
+      " ",
+      "Second."
+    ],
+    "final_response": "One\n\nTwo \n\n three. Second.",
+    "messages": [
+      [
+        "assistant",
+        "One\n\nTwo \n\n three."
+      ],
+      [
+        "user",
+        "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+      ],
+      [
+        "assistant",
+        "Second."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the answer gives no reason for its end"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes chat: the answer gives no reason for its end"
+        ],
+        [
+          "assistant",
+          "One\n\nTwo \n\n three."
+        ],
+        [
+          "user",
+          "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the answer is too long",
+    "outcome": "completed",
+    "deltas": [
+      "  One\n",
+      "\nTwo ",
+      "\n\n three.",
+      " ",
+      "Second."
+    ],
+    "final_response": "One\n\nTwo \n\n three. Second.",
+    "messages": [
+      [
+        "assistant",
+        "One\n\nTwo \n\n three."
+      ],
+      [
+        "user",
+        "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+      ],
+      [
+        "assistant",
+        "Second."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the answer is too long"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes chat: the answer is too long"
+        ],
+        [
+          "assistant",
+          "One\n\nTwo \n\n three."
+        ],
+        [
+          "user",
+          "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes chat: the connection breaks two times",
+    "outcome": "completed",
+    "deltas": [
+      "One ",
+      "Two ",
+      "Three."
+    ],
+    "final_response": "One\nTwo\nThree.",
+    "messages": [
+      [
+        "assistant",
+        "One"
+      ],
+      [
+        "user",
+        "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+      ],
+      [
+        "assistant",
+        "Two"
+      ],
+      [
+        "user",
+        "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+      ],
+      [
+        "assistant",
+        "Three."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes chat: the connection breaks two times"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes chat: the connection breaks two times"
+        ],
+        [
+          "assistant",
+          "One"
+        ],
+        [
+          "user",
+          "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes chat: the connection breaks two times"
+        ],
+        [
+          "assistant",
+          "One"
+        ],
+        [
+          "user",
+          "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+        ],
+        [
+          "assistant",
+          "Two"
+        ],
+        [
+          "user",
+          "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": [
+      {
+        "kind": "chat",
+        "session": "agent:main:local:dm:CHAT",
+        "pid": "PID",
+        "elapsed_s": "float",
+        "model": "small",
+        "current_tool": null,
+        "idle_s": "float"
+      }
+    ],
+    "name": "hermes -z: the answer stops",
+    "outcome": "interrupted",
+    "deltas": [
+      "  One\n",
+      "Two ",
+      " three.",
+      " "
+    ],
+    "final_response": "Operation interrupted: waiting for model response (SECONDS elapsed).",
+    "messages": [
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes -z: the answer stops"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes -z: the connection breaks",
+    "outcome": "completed",
+    "deltas": [
+      "  One\n",
+      "Two ",
+      " three.",
+      " ",
+      "Second."
+    ],
+    "final_response": "Second.",
+    "messages": [
+      [
+        "assistant",
+        "Second."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes -z: the connection breaks"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes -z: the connection breaks"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes -z: the server closes the connection",
+    "outcome": "completed",
+    "deltas": [
+      "  One\n",
+      "Two ",
+      " three.",
+      " ",
+      "Second."
+    ],
+    "final_response": "One\n\nTwo \n\n three. Second.",
+    "messages": [
+      [
+        "assistant",
+        "One\n\nTwo \n\n three."
+      ],
+      [
+        "user",
+        "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+      ],
+      [
+        "assistant",
+        "Second."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes -z: the server closes the connection"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes -z: the server closes the connection"
+        ],
+        [
+          "assistant",
+          "One\n\nTwo \n\n three."
+        ],
+        [
+          "user",
+          "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes -z: the answer gives no reason for its end",
+    "outcome": "completed",
+    "deltas": [
+      "  One\n",
+      "Two ",
+      " three.",
+      " ",
+      "Second."
+    ],
+    "final_response": "One\n\nTwo \n\n three. Second.",
+    "messages": [
+      [
+        "assistant",
+        "One\n\nTwo \n\n three."
+      ],
+      [
+        "user",
+        "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+      ],
+      [
+        "assistant",
+        "Second."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes -z: the answer gives no reason for its end"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes -z: the answer gives no reason for its end"
+        ],
+        [
+          "assistant",
+          "One\n\nTwo \n\n three."
+        ],
+        [
+          "user",
+          "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes -z: the answer is too long",
+    "outcome": "completed",
+    "deltas": [
+      "  One\n",
+      "Two ",
+      " three.",
+      " ",
+      "Second."
+    ],
+    "final_response": "One\n\nTwo \n\n three. Second.",
+    "messages": [
+      [
+        "assistant",
+        "One\n\nTwo \n\n three."
+      ],
+      [
+        "user",
+        "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+      ],
+      [
+        "assistant",
+        "Second."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes -z: the answer is too long"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes -z: the answer is too long"
+        ],
+        [
+          "assistant",
+          "One\n\nTwo \n\n three."
+        ],
+        [
+          "user",
+          "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "hermes -z: the connection breaks two times",
+    "outcome": "completed",
+    "deltas": [
+      "One ",
+      "Two ",
+      "Three."
+    ],
+    "final_response": "Three.",
+    "messages": [
+      [
+        "assistant",
+        "Three."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "hermes -z: the connection breaks two times"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes -z: the connection breaks two times"
+        ]
+      ],
+      [
+        [
+          "user",
+          "hermes -z: the connection breaks two times"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": [
+      {
+        "kind": "chat",
+        "session": "agent:main:local:dm:CHAT",
+        "pid": "PID",
+        "elapsed_s": "float",
+        "model": "small",
+        "current_tool": null,
+        "idle_s": "float"
+      }
+    ],
+    "name": "nobody: the answer stops",
+    "outcome": "interrupted",
+    "deltas": [],
+    "final_response": "Operation interrupted: waiting for model response (SECONDS elapsed).",
+    "messages": [
+      [
+        "assistant",
+        "Your request was not processed. Send it again if you still want me to carry it out."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "nobody: the answer stops"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "nobody: the connection breaks",
+    "outcome": "completed",
+    "deltas": [],
+    "final_response": "Second.",
+    "messages": [
+      [
+        "assistant",
+        "Second."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "nobody: the connection breaks"
+        ]
+      ],
+      [
+        [
+          "user",
+          "nobody: the connection breaks"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "nobody: the server closes the connection",
+    "outcome": "completed",
+    "deltas": [],
+    "final_response": "One\n\nTwo \n\n three. Second.",
+    "messages": [
+      [
+        "assistant",
+        "One\n\nTwo \n\n three."
+      ],
+      [
+        "user",
+        "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+      ],
+      [
+        "assistant",
+        "Second."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "nobody: the server closes the connection"
+        ]
+      ],
+      [
+        [
+          "user",
+          "nobody: the server closes the connection"
+        ],
+        [
+          "assistant",
+          "One\n\nTwo \n\n three."
+        ],
+        [
+          "user",
+          "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "nobody: the answer gives no reason for its end",
+    "outcome": "completed",
+    "deltas": [],
+    "final_response": "One\n\nTwo \n\n three. Second.",
+    "messages": [
+      [
+        "assistant",
+        "One\n\nTwo \n\n three."
+      ],
+      [
+        "user",
+        "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+      ],
+      [
+        "assistant",
+        "Second."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "nobody: the answer gives no reason for its end"
+        ]
+      ],
+      [
+        [
+          "user",
+          "nobody: the answer gives no reason for its end"
+        ],
+        [
+          "assistant",
+          "One\n\nTwo \n\n three."
+        ],
+        [
+          "user",
+          "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "nobody: the answer is too long",
+    "outcome": "completed",
+    "deltas": [],
+    "final_response": "One\n\nTwo \n\n three. Second.",
+    "messages": [
+      [
+        "assistant",
+        "One\n\nTwo \n\n three."
+      ],
+      [
+        "user",
+        "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+      ],
+      [
+        "assistant",
+        "Second."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "nobody: the answer is too long"
+        ]
+      ],
+      [
+        [
+          "user",
+          "nobody: the answer is too long"
+        ],
+        [
+          "assistant",
+          "One\n\nTwo \n\n three."
+        ],
+        [
+          "user",
+          "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+        ]
+      ]
+    ]
+  },
+  {
+    "work": null,
+    "name": "nobody: the connection breaks two times",
+    "outcome": "completed",
+    "deltas": [],
+    "final_response": "Three.",
+    "messages": [
+      [
+        "assistant",
+        "Three."
+      ]
+    ],
+    "requests": [
+      [
+        [
+          "user",
+          "nobody: the connection breaks two times"
+        ]
+      ],
+      [
+        [
+          "user",
+          "nobody: the connection breaks two times"
+        ]
+      ],
+      [
+        [
+          "user",
+          "nobody: the connection breaks two times"
+        ]
+      ]
+    ]
+  }
+]

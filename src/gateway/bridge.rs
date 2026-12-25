@@ -17,6 +17,7 @@ use serde_json::{Value, value::RawValue};
 use super::{
     home::{HomeError, HomeSources, ProfileHome},
     ownership::{Ownership, OwnershipError},
+    privacy::others_can_write,
     text,
 };
 
@@ -84,10 +85,10 @@ const PORTED: &[(&str, Ported)] = &[
     }),
     (
         "hermes_cli.gateway_runtime_discovery:home_mode_unsafe",
-        |args, _| match open(args.get("path")?) {
-            Ok(_) => Some(Answer::Ok(false.into())),
-            Err(HomeError::NotPrivate(_)) => Some(Answer::Ok(true.into())),
-            Err(error) => panic!("{error}"),
+        |args, _| {
+            let HermesPath { path } = args.get("path")?;
+            let found = path.symlink_metadata().unwrap();
+            Some(Answer::Ok(others_can_write(&path, &found).into()))
         },
     ),
     (

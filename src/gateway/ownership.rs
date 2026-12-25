@@ -7,22 +7,28 @@
 use std::{
     env, fs,
     fs::{File, Metadata, OpenOptions, Permissions, TryLockError},
-    io::{self, Seek, Write},
-    os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
+    io::{self, Seek},
+    os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt, fchown},
     path::{Path, PathBuf},
     process,
+    sync::atomic::{AtomicBool, Ordering::Relaxed},
 };
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use rustix::{fs::OFlags, io::Errno, process::Pid};
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use tempfile::NamedTempFile;
 
 use super::{HERMES_VERSION, home::ProfileHome, ids::ProfileId};
 
+/// What each record says about its process.
+const KIND: &str = "hermes-gateway";
 const ONLY_OWNER: u32 = 0o600;
 const FOR_OTHERS: u32 = 0o077;
+/// The rights that Hermes asks for. The umask of the user takes some of them away.
+const FOR_A_PROCESS_FILE: u32 = 0o777;
+const FOR_A_STATE_FILE: u32 = 0o666;
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum OwnershipError {
@@ -57,21 +63,25 @@ impl ProcessRecord {
     fn of_this_process(home: &ProfileHome) -> Self {
         Self {
             pid: process::id(),
-            kind: "hermes-gateway",
+            kind: KIND,
             argv: env::args_os()
                 .map(|arg| arg.to_string_lossy().into_owned())
                 .collect(),
             start_time: process_stat("self").map(|(_, start_time)| start_time),
             hermes_home: home.id().clone(),
-            pidns: fs::metadata("/proc/self/ns/pid")
-                .ok()
-                .map(|namespace| namespace.ino().to_string()),
+            pidns: pid_namespace(),
         }
     }
 }
 
+/// The numbers of processes have a meaning only inside one namespace, such as a container.
+fn pid_namespace() -> Option<String> {
+    let namespace = fs::metadata("/proc/self/ns/pid").ok()?;
+    Some(namespace.ino().to_string())
+}
+
 /// The state letter and the start time of a process, on Linux.
-fn process_stat(process: &str) -> Option<(String, u64)> {
+pub(super) fn process_stat(process: &str) -> Option<(String, u64)> {
     const FIELDS_BETWEEN: usize = 18;
     let stat = fs::read_to_string(format!("/proc/{process}/stat")).ok()?;
     // The second field is the program name in brackets, and it can hold spaces.
@@ -90,6 +100,8 @@ pub(super) struct RuntimeStatus {
     gateway_state: &'static str,
     exit_reason: Option<String>,
     restart_requested: bool,
+    /// The number of turns that run.
+    active_agents: usize,
     platforms: serde_json::Map<String, serde_json::Value>,
     updated_at: DateTime<Utc>,
     code_sha: Option<String>,
@@ -104,6 +116,8 @@ pub(super) struct Ownership {
     process: ProcessRecord,
     pid_path: PathBuf,
     state_path: PathBuf,
+    /// The state file could not be written the last time.
+    has_failed: AtomicBool,
 }
 
 impl Ownership {
@@ -116,9 +130,9 @@ impl Ownership {
             process,
             pid_path: home.path().join("gateway.pid"),
             state_path: home.path().join("gateway_state.json"),
+            has_failed: AtomicBool::new(false),
         };
-        write_record(&owner.pid_path, &owner.process)?;
-        write_record(&owner.state_path, &owner.status())?;
+        owner.write_process()?;
         Ok(owner)
     }
 
@@ -126,12 +140,13 @@ impl Ownership {
         &self.process
     }
 
-    pub(super) fn status(&self) -> RuntimeStatus {
+    pub(super) fn status(&self, active_agents: usize) -> RuntimeStatus {
         RuntimeStatus {
             process: self.process.clone(),
             gateway_state: "running",
             exit_reason: None,
             restart_requested: false,
+            active_agents,
             platforms: serde_json::Map::new(),
             updated_at: Utc::now(),
             code_sha: None,
@@ -139,33 +154,112 @@ impl Ownership {
         }
     }
 
-    /// Writes that the gateway has stopped, and removes the process file.
-    pub(super) fn release(&self, exit_reason: Option<String>) -> Result<(), OwnershipError> {
-        let status = RuntimeStatus {
-            gateway_state: "stopped",
-            exit_reason,
-            ..self.status()
-        };
-        write_record(&self.state_path, &status)?;
-        match fs::remove_file(&self.pid_path) {
-            // `hermes gateway stop` can remove it first.
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-            removed => removed.map_err(|source| OwnershipError::Write {
-                path: self.pid_path.clone(),
-                source,
-            }),
+    /// Writes that the gateway runs, and how many turns it has.
+    pub(super) fn announce(&self, active_agents: usize) {
+        self.publish(&self.status(active_agents));
+    }
+
+    /// Writes the state file. As in Hermes, the gateway goes on when that does not work.
+    fn publish(&self, status: &RuntimeStatus) {
+        match self.write_state(status) {
+            Ok(()) => {
+                if self.has_failed.swap(false, Relaxed) {
+                    tracing::info!(target: "gateway.status", "Gateway runtime-status persistence recovered");
+                }
+            }
+            Err(error) => {
+                let error = crate::with_causes(&error);
+                if self.has_failed.swap(true, Relaxed) {
+                    tracing::debug!(target: "gateway.status", "Failed to persist gateway runtime status: {error}");
+                } else {
+                    tracing::warn!(
+                        target: "gateway.status",
+                        "Failed to persist gateway runtime status; later updates will retry: {error}"
+                    );
+                }
+            }
         }
     }
-}
 
-fn write_record(path: &Path, record: &impl Serialize) -> Result<(), OwnershipError> {
-    replace_file(path, |file| {
-        serde_json::to_writer(file, record).map_err(io::Error::from)
-    })
-    .map_err(|source| OwnershipError::Write {
-        path: path.to_owned(),
-        source,
-    })
+    /// Writes the last state of the gateway, and removes the process file.
+    ///
+    /// The last state is `running` after a signal that nobody planned: a container starts such a gateway
+    /// again.
+    pub(super) fn release(&self, gateway_state: &'static str, exit_reason: Option<String>) {
+        self.publish(&RuntimeStatus {
+            gateway_state,
+            exit_reason,
+            ..self.status(0)
+        });
+        self.remove_process();
+    }
+
+    /// Writes a new process file. One that is there is from a gateway that was killed.
+    fn write_process(&self) -> Result<(), OwnershipError> {
+        let write = || {
+            match fs::remove_file(&self.pid_path) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+                _ => {}
+            }
+            let file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(FOR_A_PROCESS_FILE)
+                .open(&self.pid_path)?;
+            serde_json::to_writer(file, &self.process).map_err(|error| {
+                // A part of a record is of no use. The first error is the one to report.
+                fs::remove_file(&self.pid_path).ok();
+                error.into()
+            })
+        };
+        write().map_err(|source| OwnershipError::Write {
+            path: self.pid_path.clone(),
+            source,
+        })
+    }
+
+    /// Removes the process file, unless it is the one of a gateway that took the place of this one.
+    pub(super) fn remove_process(&self) {
+        let pid = read_record(&self.pid_path).and_then(|record| recorded_pid(&record));
+        if pid.is_none_or(|pid| pid == i64::from(self.process.pid)) {
+            // `hermes gateway stop` can remove it first. A file that stays names a process that has ended.
+            fs::remove_file(&self.pid_path).ok();
+        }
+    }
+
+    /// Replaces the state file. The new one has the owner and the rights of the old one. A link stays,
+    /// and its file is replaced.
+    fn write_state(&self, status: &RuntimeStatus) -> Result<(), OwnershipError> {
+        let stage = |folder: &Path| {
+            tempfile::Builder::new()
+                .permissions(Permissions::from_mode(FOR_A_STATE_FILE))
+                .tempfile_in(folder)
+        };
+        let write = || {
+            let link = &self.state_path;
+            let path = behind(link)?;
+            let old = fs::metadata(&path).ok();
+            let file = match stage(folder_of(&path)?) {
+                // The file behind the link can still be one that this user may write.
+                Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+                    stage(folder_of(link)?)?
+                }
+                staged => staged?,
+            };
+            if let Some(old) = old {
+                // Only root can give a file away. For others the owner is the same already.
+                fchown(file.as_file(), Some(old.uid()), Some(old.gid())).ok();
+                file.as_file().set_permissions(old.permissions())?;
+            }
+            persist(file, &path, |file| {
+                serde_json::to_writer(file, status).map_err(io::Error::from)
+            })
+        };
+        write().map_err(|source| OwnershipError::Write {
+            path: self.state_path.clone(),
+            source,
+        })
+    }
 }
 
 fn lock(path: &Path, process: &ProcessRecord) -> Result<File, OwnershipError> {
@@ -265,17 +359,126 @@ fn is_same_file(one: &Metadata, other: &Metadata) -> bool {
     (one.dev(), one.ino()) == (other.dev(), other.ino())
 }
 
+/// The gateway that holds the lock of a home.
+pub(super) struct RunningGateway {
+    pub(super) pid: i64,
+    pub(super) start_time: Option<u64>,
+    /// A client started it with `--sessions-only`, and its record proves that it is the gateway of this
+    /// home. Another gateway may end only such a process.
+    pub(super) gives_way: bool,
+}
+
+impl RunningGateway {
+    /// Finds the gateway of this home, if it left its number.
+    pub(super) fn find(home: &ProfileHome) -> Option<Self> {
+        let in_home = |name| home.path().join(name);
+        let lock = in_home("gateway.lock");
+        let process_file = read_record(&in_home("gateway.pid"));
+        let is_held = is_locked(&lock) != Some(false);
+        let holder = process_file
+            .clone()
+            .into_iter()
+            .chain(read_record(&lock))
+            .find(|record| {
+                is_held && is_record_of_a_running_process(record) && is_of_a_gateway(record, home)
+            });
+        // Somebody can remove the lock file while a gateway runs. Then only its state file is left.
+        let record = holder.or_else(|| {
+            read_record(&in_home("gateway_state.json")).filter(|state| {
+                let has_ended = [Value::Null, "stopped".into(), "startup_failed".into()];
+                !has_ended.contains(&state["gateway_state"])
+                    && is_the_same_process(state)
+                    && is_of_a_gateway(state, home)
+            })
+        })?;
+        let pid = recorded_pid(&record)?;
+        Some(Self {
+            pid,
+            start_time: record["start_time"].as_u64(),
+            gives_way: process_file.is_some_and(|file| {
+                recorded_pid(&file) == Some(pid) && proves_a_gateway_for_chats(&file, home)
+            }),
+        })
+    }
+
+    pub(super) fn is_alive(&self) -> bool {
+        is_record_of_a_running_process(&self.record())
+    }
+
+    /// Whether the number still belongs to this gateway. Only then another gateway may kill it.
+    pub(super) fn is_the_same(&self) -> bool {
+        is_the_same_process(&self.record())
+    }
+
+    fn record(&self) -> Value {
+        json!({"pid": self.pid, "start_time": self.start_time})
+    }
+}
+
+/// The state file of a gateway that runs, if the gateway wrote it a moment ago.
+pub(super) fn fresh_state(home: &ProfileHome) -> Option<Value> {
+    const LONGEST_AGE: TimeDelta = TimeDelta::seconds(120);
+    let state = read_record(&home.path().join("gateway_state.json"))?;
+    let written = DateTime::parse_from_rfc3339(state["updated_at"].as_str()?).ok()?;
+    let is_fresh = Utc::now().signed_duration_since(written) <= LONGEST_AGE;
+    (is_fresh && is_record_of_a_running_process(&state)).then_some(state)
+}
+
+/// Whether a record names this home, or no home, as older versions did.
+fn is_of_this_home(record: &Value, home: &ProfileHome) -> bool {
+    match record["hermes_home"].as_str() {
+        None | Some("") => true,
+        Some(named) => Path::new(named)
+            .canonicalize()
+            .is_ok_and(|named| named == home.path()),
+    }
+}
+
+/// Whether the running process of a record can be the gateway of this home. Each gateway writes its own
+/// record, so the same number and the same start time are the same process.
+fn is_of_a_gateway(record: &Value, home: &ProfileHome) -> bool {
+    let is_our_number = match &record["pidns"] {
+        Value::Null => true,
+        recorded => pid_namespace().is_some_and(|ours| *recorded == ours),
+    };
+    is_our_number && is_of_this_home(record, home)
+}
+
+/// Whether a record proves that its process is the gateway of this home, and that a client started it
+/// with `--sessions-only`. Each part must be there, because another gateway may end this process.
+fn proves_a_gateway_for_chats(record: &Value, home: &ProfileHome) -> bool {
+    let has_home = record["hermes_home"]
+        .as_str()
+        .is_some_and(|home| !home.is_empty());
+    record["kind"] == KIND
+        && record["argv"]
+            .as_array()
+            .is_some_and(|argv| argv.iter().any(|word| word == "--sessions-only"))
+        && is_the_same_process(record)
+        && has_home
+        && is_of_a_gateway(record, home)
+}
+
+/// Whether a process holds this lock. `None` when nobody can say.
+pub(super) fn is_locked(path: &Path) -> Option<bool> {
+    match File::options().read(true).write(true).open(path) {
+        Ok(file) => Some(matches!(file.try_lock(), Err(TryLockError::WouldBlock))),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Some(false),
+        Err(_) => None,
+    }
+}
+
+fn read_record(path: &Path) -> Option<Value> {
+    serde_json::from_slice(&fs::read(path).ok()?).ok()
+}
+
 /// Whether the process in a `gateway.pid` file runs. A file that cannot be read names no process.
 fn is_alive(pid_file: &Path) -> bool {
-    let Some(record) = fs::read(pid_file)
-        .ok()
-        .and_then(|text| serde_json::from_slice::<Value>(&text).ok())
-    else {
-        return false;
-    };
-    // Old versions of Hermes wrote only the number.
-    let pid = record.as_i64().or_else(|| record["pid"].as_i64());
-    let Some(pid) = pid
+    read_record(pid_file).is_some_and(|record| is_record_of_a_running_process(&record))
+}
+
+fn is_record_of_a_running_process(record: &Value) -> bool {
+    let Some(pid) = recorded_pid(record)
         .and_then(|pid| i32::try_from(pid).ok())
         .and_then(Pid::from_raw)
     else {
@@ -294,17 +497,59 @@ fn is_alive(pid_file: &Path) -> bool {
             .is_none_or(|recorded| recorded == start_time)
 }
 
+/// Whether the process of a record runs, and its start time proves that it is the same one.
+fn is_the_same_process(record: &Value) -> bool {
+    recorded_pid(record)
+        .and_then(|pid| process_stat(&pid.to_string()))
+        .is_some_and(|(state, start_time)| state != "Z" && record["start_time"] == start_time)
+}
+
+/// The number of the process in a record. Old versions of Hermes wrote only the number.
+fn recorded_pid(record: &Value) -> Option<i64> {
+    record.as_i64().or_else(|| record["pid"].as_i64())
+}
+
 /// Replaces a file in one step, so that a reader never sees a part of it. Only the user can read it.
 pub(super) fn replace_file(
     path: &Path,
     write: impl FnOnce(&mut NamedTempFile) -> io::Result<()>,
 ) -> io::Result<()> {
-    let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
-    let mut file = NamedTempFile::new_in(folder)?;
+    persist(NamedTempFile::new_in(folder_of(path)?)?, path, write)
+}
+
+/// The file that a link leads to, also when it does not exist yet. Another path stays the same.
+fn behind(path: &Path) -> io::Result<PathBuf> {
+    match path.canonicalize() {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(match fs::read_link(path) {
+            Ok(target) => folder_of(path)?.join(target),
+            Err(_) => path.to_owned(),
+        }),
+        found => found,
+    }
+}
+
+fn folder_of(path: &Path) -> io::Result<&Path> {
+    path.parent().ok_or(io::ErrorKind::InvalidInput.into())
+}
+
+fn persist(
+    mut file: NamedTempFile,
+    path: &Path,
+    write: impl FnOnce(&mut NamedTempFile) -> io::Result<()>,
+) -> io::Result<()> {
     write(&mut file)?;
-    file.flush()?;
-    file.persist(path)?;
-    Ok(())
+    file.as_file().sync_all()?;
+    match file.persist(path) {
+        // A file that is a mount of its own, as in a container, or one on another disk has no such step.
+        Err(failed)
+            if [io::ErrorKind::ResourceBusy, io::ErrorKind::CrossesDevices]
+                .contains(&failed.error.kind()) =>
+        {
+            fs::copy(failed.file.path(), path)?;
+            File::open(path)?.sync_all()
+        }
+        persisted => Ok(persisted.map(drop)?),
+    }
 }
 
 #[cfg(test)]
@@ -449,5 +694,150 @@ mod tests {
         let stat = fs::read_to_string("/proc/self/stat").unwrap();
         let expected = stat.split(' ').nth(21).unwrap().parse().ok();
         assert_eq!(process_stat("self").map(|(_, time)| time), expected);
+    }
+
+    fn home_in(folder: &Path) -> ProfileHome {
+        ProfileHome::open(crate::gateway::home::HomeSources {
+            profile: None,
+            hermes_home: Some(folder.join("home")),
+            user_home: None,
+        })
+        .unwrap()
+    }
+
+    /// The cases of `test_atomic_replace_symlinks.py` in Hermes: a link stays, also when its file does not
+    /// exist yet, and a file on another disk keeps its rights.
+    #[test]
+    fn a_state_file_that_is_a_link_stays_a_link() {
+        let folder = tempfile::tempdir().unwrap();
+        // This folder is a disk of its own on Linux.
+        let other_disk = tempfile::tempdir_in("/dev/shm").ok();
+        let folders = [Some(&folder), other_disk.as_ref()].into_iter().flatten();
+        for (target, exists) in folders
+            .map(|folder| folder.path().join("target"))
+            .flat_map(|target| [(target.clone(), false), (target, true)])
+        {
+            let folder = tempfile::tempdir().unwrap();
+            let home = home_in(folder.path());
+            let link = home.path().join("gateway_state.json");
+            symlink(&target, &link).unwrap();
+            if exists {
+                fs::set_permissions(&target, Permissions::from_mode(0o640)).unwrap();
+            }
+            Ownership::claim(&home).unwrap().announce(2);
+            assert!(link.is_symlink());
+            assert_eq!(read_record(&target).unwrap()["active_agents"], 2);
+            if exists {
+                assert_eq!(fs::metadata(&target).unwrap().mode() & 0o777, 0o640);
+            }
+        }
+    }
+
+    /// As for a file that is a mount of its own in a container: it cannot be replaced.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_file_that_cannot_be_replaced_gets_the_new_text() {
+        let (here, other_disk) = (
+            tempfile::tempdir().unwrap(),
+            tempfile::tempdir_in("/dev/shm").unwrap(),
+        );
+        let path = here.path().join("file");
+        fs::write(&path, "a longer old text").unwrap();
+        let new = NamedTempFile::new_in(other_disk.path()).unwrap();
+        persist(new, &path, |file| io::Write::write_all(file, b"new")).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "new");
+        assert_eq!(fs::read_dir(other_disk.path()).unwrap().count(), 0);
+    }
+
+    /// The record of a process, as a gateway for chats writes it.
+    #[cfg(target_os = "linux")]
+    fn record_of(pid: u32, home: &ProfileHome) -> Value {
+        json!({
+            "pid": pid,
+            "start_time": process_stat(&pid.to_string()).unwrap().1,
+            "kind": KIND,
+            "argv": ["hermes", "gateway", "run", "--sessions-only"],
+            "hermes_home": home.id(),
+            "pidns": pid_namespace(),
+            "gateway_state": "running",
+        })
+    }
+
+    #[cfg(target_os = "linux")]
+    fn with(record: &Value, name: &str, value: impl Into<Value>) -> Value {
+        let mut record = record.clone();
+        record[name] = value.into();
+        record
+    }
+
+    /// Whether the gateway that `gateway.pid`, `gateway.lock` and `gateway_state.json` name gives way.
+    #[cfg(target_os = "linux")]
+    fn found(home: &ProfileHome, is_held: bool, files: [&Value; 3]) -> Option<bool> {
+        for (name, record) in ["gateway.pid", "gateway.lock", "gateway_state.json"]
+            .into_iter()
+            .zip(files)
+        {
+            fs::write(home.path().join(name), record.to_string()).unwrap();
+        }
+        let lock = File::open(home.path().join("gateway.lock")).unwrap();
+        if is_held {
+            lock.lock().unwrap();
+        }
+        let found = RunningGateway::find(home)?;
+        assert_eq!(found.pid, i64::from(process::id()));
+        Some(found.gives_way)
+    }
+
+    /// Cases of `test_replace_ownership_guard.py`, `test_status.py` and
+    /// `test_pid_namespace_lock_records.py` in Hermes.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn the_gateway_that_holds_the_lock_is_found_by_its_own_record() {
+        let folder = tempfile::tempdir().unwrap();
+        let home = home_in(folder.path());
+        let mut ended = process::Command::new("true").spawn().unwrap();
+        while process_stat(&ended.id().to_string()).unwrap().0 != "Z" {
+            std::thread::yield_now();
+        }
+        let this = record_of(process::id(), &home);
+        let full = with(&this, "argv", json!(["hermes", "gateway", "run"]));
+        let none = &Value::Null;
+        assert_eq!(found(&home, true, [&this, &full, none]), Some(true));
+        assert_eq!(found(&home, true, [&full, &full, none]), Some(false));
+        assert_eq!(found(&home, true, [none, &this, none]), Some(false));
+        // The process file is of another gateway, which has ended.
+        let old = record_of(ended.id(), &home);
+        assert_eq!(found(&home, true, [&old, &full, none]), Some(false));
+        // A number from another container means nothing here.
+        for namespace in [json!("1"), json!(1)] {
+            let elsewhere = with(&this, "pidns", namespace);
+            assert_eq!(found(&home, true, [&elsewhere, &elsewhere, none]), None);
+        }
+        ended.wait().unwrap();
+    }
+
+    /// The cases of `test_status.py` in Hermes without `gateway.lock`, which somebody can remove.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn without_the_lock_a_gateway_is_found_by_its_state() {
+        let folder = tempfile::tempdir().unwrap();
+        let home = home_in(folder.path());
+        let this = record_of(process::id(), &home);
+        let none = &Value::Null;
+        assert_eq!(found(&home, false, [&this, &this, none]), None);
+        assert_eq!(found(&home, false, [none, none, &this]), Some(false));
+        assert_eq!(found(&home, false, [&this, none, &this]), Some(true));
+        for (name, value) in [
+            ("start_time", json!(1)),
+            ("start_time", json!(null)),
+            ("gateway_state", json!("stopped")),
+            ("gateway_state", json!("startup_failed")),
+            ("hermes_home", json!("/")),
+        ] {
+            assert_eq!(
+                found(&home, false, [none, none, &with(&this, name, value)]),
+                None
+            );
+        }
     }
 }

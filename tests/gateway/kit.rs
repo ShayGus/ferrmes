@@ -23,7 +23,8 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::{TcpListener, TcpStream, UnixStream},
+    net::{TcpListener, TcpSocket, TcpStream, UnixStream},
+    sync::Notify,
     time::timeout,
 };
 use tokio_tungstenite::{
@@ -33,8 +34,8 @@ use tokio_tungstenite::{
     },
 };
 
-/// Much more than each step needs. A test that waits so long has failed.
-const PATIENCE: Duration = Duration::from_secs(20);
+/// Much more than each step needs, also on a busy computer. A test that waits so long has failed.
+const PATIENCE: Duration = Duration::from_secs(60);
 /// The time between two looks at something that gives no signal.
 pub const A_MOMENT: Duration = Duration::from_millis(5);
 
@@ -46,8 +47,8 @@ pub async fn soon<T>(work: impl Future<Output = T>) -> T {
 pub enum Reply {
     /// The parts of an answer, in the stream form.
     Text(&'static [&'static str]),
-    /// An answer in this number of parts, each with 4096 letters. The number is a multiple of 10.
-    Long(usize),
+    /// The parts of an answer that ends after [`Model::go_on`].
+    Held(Vec<String>),
     /// The start of an answer. Then the server closes the connection.
     CutOff(&'static str),
     /// The start of an answer, followed by a transport error.
@@ -56,10 +57,25 @@ pub enum Reply {
     Truncated(&'static str),
     /// The start of an answer. Then nothing more comes.
     Stuck(&'static str),
+    /// The parts of an answer, and how it ends. The first answer begins after [`Model::go_on`].
+    Parts(Vec<String>, End),
     /// These chunks of a stream. Then the server closes the connection.
     Chunks(&'static [&'static str]),
     /// No answer, but an HTTP status and a reason. The server asks for a short pause.
     Refused(StatusCode, &'static str),
+}
+
+/// How an answer ends.
+#[derive(Clone, Copy, PartialEq)]
+pub enum End {
+    /// With this `finish_reason`. It can be `null`.
+    With(Option<&'static str>),
+    /// The server closes the connection.
+    Closed,
+    /// The connection breaks.
+    Reset,
+    /// Nothing more comes.
+    Stuck,
 }
 
 /// The chunk that says that the answer is complete.
@@ -70,6 +86,7 @@ const DONE: &str = "data: [DONE]\n\n";
 struct Script {
     replies: Arc<Mutex<VecDeque<Reply>>>,
     requests: Arc<Mutex<Vec<Value>>>,
+    go_on: Arc<Notify>,
 }
 
 /// A model server that gives the replies of a script and keeps all requests.
@@ -85,12 +102,18 @@ impl Model {
         let script = Script {
             replies: Arc::new(Mutex::new(replies.into_iter().collect())),
             requests: Arc::default(),
+            go_on: Arc::default(),
         };
         let router = Router::new()
             .route("/v1/chat/completions", post(answer))
             .with_state(script.clone());
         tokio::spawn(async move { axum::serve(listener, router).await });
         Self { base_url, script }
+    }
+
+    /// Lets a [`Reply::Held`] end, or a [`Reply::Parts`] begin.
+    pub fn go_on(&self) {
+        self.script.go_on.notify_one();
     }
 
     pub fn requests(&self) -> Vec<Value> {
@@ -115,31 +138,40 @@ impl Model {
 
 async fn answer(State(script): State<Script>, request: Bytes) -> Response {
     let request = serde_json::from_slice(&request).unwrap();
-    script.requests.lock().unwrap().push(request);
+    let is_first = {
+        let mut requests = script.requests.lock().unwrap();
+        requests.push(request);
+        requests.len() == 1
+    };
     let reply = script.replies.lock().unwrap().pop_front();
     let part = |text: &str| chunk(json!({"choices": [{"index": 0, "delta": {"content": text}}]}));
-    let (parts, is_stuck) = match reply.expect("the model gets more requests than the test wants") {
+    let (parts, end) = match reply.expect("the model gets more requests than the test wants") {
         Reply::Refused(status, reason) => {
             let body = json!({"error": {"message": reason}}).to_string();
             return (status, [(header::RETRY_AFTER, "0.05")], body).into_response();
         }
-        Reply::Disconnected(text) => {
-            let parts = stream::iter([
-                Ok(part(text)),
-                Err(std::io::Error::from(std::io::ErrorKind::ConnectionReset)),
-            ])
-            .then(async |part| {
-                tokio::task::yield_now().await;
-                part
-            });
-            return (
-                [(header::CONTENT_TYPE, "text/event-stream")],
-                Body::from_stream(parts),
-            )
-                .into_response();
+        Reply::Held(texts) => {
+            // Many parts at once, because the answer is long.
+            let parts: Vec<String> = texts
+                .chunks(10)
+                .map(|texts| texts.iter().map(|text| part(text)).collect())
+                .collect();
+            let parts = stream::iter(parts).chain(stream::once(async move {
+                script.go_on.notified().await;
+                COMPLETE.to_owned() + DONE
+            }));
+            let body = Body::from_stream(parts.map(Ok::<_, Infallible>));
+            return ([(header::CONTENT_TYPE, "text/event-stream")], body).into_response();
         }
-        Reply::Chunks(chunks) => (chunks.iter().copied().map(chunk).collect(), false),
-        Reply::CutOff(text) => (vec![part(text)], false),
+        Reply::Parts(texts, end) => {
+            if is_first {
+                script.go_on.notified().await;
+            }
+            (texts.iter().map(|text| part(text)).collect(), end)
+        }
+        Reply::Disconnected(text) => (vec![part(text)], End::Reset),
+        Reply::Chunks(chunks) => (chunks.iter().copied().map(chunk).collect(), End::Closed),
+        Reply::CutOff(text) => (vec![part(text)], End::Closed),
         Reply::Truncated(text) => (
             vec![
                 chunk(
@@ -147,15 +179,9 @@ async fn answer(State(script): State<Script>, request: Bytes) -> Response {
                 ),
                 DONE.to_owned(),
             ],
-            false,
+            End::Closed,
         ),
-        Reply::Stuck(text) => (vec![part(text)], true),
-        Reply::Long(count) => {
-            let mut parts = vec![part(&"a".repeat(4096)).repeat(10); count / 10];
-            parts.push(COMPLETE.to_owned());
-            parts.push(DONE.to_owned());
-            (parts, false)
-        }
+        Reply::Stuck(text) => (vec![part(text)], End::Stuck),
         Reply::Text(texts) => {
             let usage = json!({"prompt_tokens": 100, "completion_tokens": 10,
                 "prompt_tokens_details": {"cached_tokens": 40}});
@@ -163,15 +189,24 @@ async fn answer(State(script): State<Script>, request: Bytes) -> Response {
             parts.push(COMPLETE.to_owned());
             parts.push(chunk(json!({"choices": [], "usage": usage})));
             parts.push(DONE.to_owned());
-            (parts, false)
+            (parts, End::Closed)
         }
     };
-    let parts = stream::iter(parts).then(async |part| {
+    let mut parts: Vec<_> = parts.into_iter().map(Ok).collect();
+    match end {
+        End::With(reason) => {
+            let last = json!({"choices": [{"delta": {}, "finish_reason": reason}]});
+            parts.push(Ok(chunk(last) + DONE));
+        }
+        End::Reset => parts.push(Err(std::io::ErrorKind::ConnectionReset.into())),
+        End::Closed | End::Stuck => {}
+    }
+    let parts = stream::iter(parts).then(async |part: std::io::Result<String>| {
         // A real model also needs time for its answer.
         tokio::time::sleep(Duration::from_millis(1)).await;
-        Ok::<_, Infallible>(part)
+        part
     });
-    let body = if is_stuck {
+    let body = if end == End::Stuck {
         Body::from_stream(parts.chain(stream::pending()))
     } else {
         Body::from_stream(parts)
@@ -219,6 +254,15 @@ impl Gateway {
         };
         gateway.wait_for_the_socket().await;
         gateway
+    }
+
+    /// The gateway of a test that started the program itself.
+    pub fn of(folder: TempDir, home: PathBuf, process: Child) -> Self {
+        Self {
+            _folder: folder,
+            home,
+            process,
+        }
     }
 
     /// Waits until the program takes connections. The file of the socket exists a moment before that.
@@ -321,13 +365,26 @@ impl Drop for Gateway {
 
 /// The command that starts a gateway for a home, without the settings of the person who runs the tests.
 pub fn command(home: &Path) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_ferrmes"));
+    for_home(home, Command::new(env!("CARGO_BIN_EXE_ferrmes")))
+}
+
+/// The same command, for a user whose new files have other rights.
+pub fn command_with_umask(home: &Path, umask: &str) -> Command {
+    let mut shell = Command::new("/bin/sh");
+    shell.args(["-c", r#"umask "$0" && exec "$@""#, umask]);
+    shell.arg(env!("CARGO_BIN_EXE_ferrmes"));
+    for_home(home, shell)
+}
+
+fn for_home(home: &Path, mut command: Command) -> Command {
     command
         .args(["--profile", "default", "gateway", "run", "--quiet"])
         .env_clear()
         .env("HERMES_HOME", home)
         // A home with a long path has its socket there. The folder goes away with the home.
         .env("TMPDIR", home.parent().unwrap())
+        // The record of the gateway of this user is there, and no test finds that of another one.
+        .env("HOME", home.parent().unwrap())
         .stdin(Stdio::null());
     command
 }
@@ -338,6 +395,8 @@ pub struct Client {
     last_id: u64,
     /// Events that came while the client waited for an answer.
     events: VecDeque<Value>,
+    /// The code of the last message, when the gateway closed the connection.
+    pub close_code: Option<u16>,
 }
 
 impl Client {
@@ -360,7 +419,11 @@ impl Client {
                 .headers_mut()
                 .insert(name, HeaderValue::from_str(value).unwrap());
         }
-        let stream = TcpStream::connect(host).await.unwrap();
+        // Else the system can find room for more and more text of a client that does not read. On the side of
+        // the gateway it has room for 4 MB, so the cases of 30 seconds have more text than that.
+        let socket = TcpSocket::new_v4().unwrap();
+        socket.set_recv_buffer_size(256 * 1024).unwrap();
+        let stream = socket.connect(host.parse().unwrap()).await.unwrap();
         let no_limits = WebSocketConfig::default()
             .max_message_size(None)
             .max_frame_size(None);
@@ -369,6 +432,7 @@ impl Client {
             socket,
             last_id: 0,
             events: VecDeque::new(),
+            close_code: None,
         })
     }
 
@@ -376,7 +440,11 @@ impl Client {
     async fn next(&mut self) -> Value {
         match soon(self.socket.next()).await {
             Some(Ok(Message::Text(text))) => serde_json::from_str(&text).unwrap(),
-            Some(Ok(Message::Close(_)) | Err(_)) | None => Value::Null,
+            Some(Ok(Message::Close(close))) => {
+                self.close_code = close.map(|close| close.code.into());
+                Value::Null
+            }
+            Some(Err(_)) | None => Value::Null,
             Some(Ok(other)) => panic!("not a text frame: {other:?}"),
         }
     }
@@ -390,13 +458,7 @@ impl Client {
 
     /// Sends a request as text. The text is a JSON object without an `id`.
     pub async fn call_raw(&mut self, request: &str) -> Value {
-        self.last_id += 1;
-        let request = format!(
-            r#"{{"jsonrpc":"2.0","id":{},{}"#,
-            self.last_id,
-            &request[1..]
-        );
-        self.socket.send(Message::text(request)).await.unwrap();
+        self.send(request).await;
         loop {
             let frame = self.next().await;
             if frame["id"] == self.last_id {
@@ -405,6 +467,17 @@ impl Client {
             assert_eq!(frame["method"], "event", "{frame}");
             self.events.push_back(frame);
         }
+    }
+
+    /// Sends a request like [`Client::call_raw`], and does not wait for the answer.
+    pub async fn send(&mut self, request: &str) {
+        self.last_id += 1;
+        let request = format!(
+            r#"{{"jsonrpc":"2.0","id":{},{}"#,
+            self.last_id,
+            &request[1..]
+        );
+        self.socket.send(Message::text(request)).await.unwrap();
     }
 
     /// The `params` of the next event, or `null` when the gateway closed the connection.
@@ -442,6 +515,16 @@ impl Client {
     pub async fn resume(&mut self, chat: &str) -> Value {
         let params = json!({"session_id": chat});
         self.call("session.resume", params).await["result"].take()
+    }
+
+    /// The number of events that a chat had, for a client that does not watch it.
+    pub async fn last_sequence(&mut self, chat: &str) -> usize {
+        let mut now = self.resume(chat).await;
+        let subscription = now["subscription_id"].take();
+        let leave = json!({"session_id": chat, "subscription_id": subscription});
+        let left = self.call("session.detach", leave).await;
+        assert_eq!(left["result"]["detached"], true);
+        serde_json::from_value(now["last_sequence"].take()).unwrap()
     }
 
     /// Sends a message, waits for the end of its turn, and returns the receipt with the result.

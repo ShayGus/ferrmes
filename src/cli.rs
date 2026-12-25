@@ -1,5 +1,7 @@
 //! The command line. It uses the names of the `hermes` commands and options.
 
+use std::process::ExitCode;
+
 use clap::{ArgAction, Args, Parser, Subcommand};
 use tracing::level_filters::LevelFilter;
 
@@ -40,18 +42,18 @@ struct Run {
     /// Stop when no chat used the gateway for `gateway.unmanaged_idle_exit_seconds`.
     #[arg(long, hide = true)]
     idle_exit: bool,
-    /// Serve chats only. This gateway has nothing else, so the option changes nothing.
+    /// Serve chats only. This gateway has nothing else, but one without the option can take its place.
     #[arg(long, hide = true)]
     sessions_only: bool,
 }
 
 impl Cli {
-    /// Runs the command. It returns when the command has ended.
+    /// Runs the command. It returns the exit code when the command has ended.
     ///
     /// # Errors
     ///
     /// Returns a [`GatewayError`] when the gateway cannot start.
-    pub async fn run(self) -> Result<(), GatewayError> {
+    pub async fn run(self) -> Result<ExitCode, GatewayError> {
         let Command::Gateway(Gateway::Run(options)) = self.command;
         let level = match (options.quiet, options.verbose) {
             (true, _) => LevelFilter::WARN,
@@ -63,6 +65,11 @@ impl Cli {
             .with_writer(std::io::stderr)
             .with_ansi(false)
             .init();
-        gateway::run(HomeSources::from_env(self.profile), options.idle_exit).await
+        gateway::run(
+            HomeSources::from_env(self.profile),
+            options.idle_exit,
+            options.sessions_only,
+        )
+        .await
     }
 }
