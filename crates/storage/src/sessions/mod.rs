@@ -1,10 +1,12 @@
 //! The chats. Hermes calls them sessions.
 
 mod compression;
+pub(crate) mod leases;
+pub(crate) mod older;
 mod read;
 
 use ferrmes_types::{Json, NewSession, Session, SessionId, Timestamp};
-use rusqlite::{Transaction, named_params};
+use rusqlite::{Connection, Transaction, named_params};
 use sha2::{Digest, Sha256};
 
 use crate::{
@@ -113,9 +115,9 @@ fn check_not_retired(tx: &Transaction<'_>, id: &SessionId) -> Result<(), StoreEr
 }
 
 /// Many chats have the same system prompt, so the file keeps each text one time. Returns the name of the text.
-fn save_prompt(tx: &Transaction<'_>, prompt: &str) -> rusqlite::Result<String> {
+pub(crate) fn save_prompt(conn: &Connection, prompt: &str) -> rusqlite::Result<String> {
     let hash = base16ct::lower::encode_string(&Sha256::digest(prompt));
-    tx.prepare_cached("INSERT OR IGNORE INTO system_prompts (hash, prompt) VALUES (?, ?)")?
+    conn.prepare_cached("INSERT OR IGNORE INTO system_prompts (hash, prompt) VALUES (?, ?)")?
         .execute((&hash, prompt))?;
     Ok(hash)
 }

@@ -65,6 +65,7 @@ MESSAGE_FIELDS = (
 ).split()
 TABLES = {"system_prompts": "hash", "sessions": "id", "messages": "id"}
 RANDOM_NAME = re.compile(r"\b[0-9a-f]{32}\b")
+SAVED = Path(__file__).resolve().parents[1] / "crates/storage/tests/hermes"
 
 
 def schema(folder):
@@ -82,7 +83,7 @@ def schema(folder):
 
 
 def scripts(folder):
-    """The names are those of the files in crates/storage/src/schema and crates/storage/src/search_index. The text is exact: Hermes keeps its check sum."""
+    """The names are those of files in crates/storage/src. The text is exact: Hermes keeps the check sum of a script, and the other texts are in old chats."""
     for name, script in {
         "declared": ddl.SCHEMA_SQL,
         "meta_indexes": ";\n".join([ddl.LOCAL_LINEAGE_INDEX_SQL, ddl.LOCAL_POLICY_TARGET_INDEX_SQL, ddl.LOCAL_RECEIPT_TARGET_INDEX_SQL, ""]),
@@ -94,6 +95,21 @@ def scripts(folder):
         "old_substring_index": ddl.LEGACY_FTS_TRIGRAM_SQL,
     }.items():
         Path(folder, f"{name}.sql").write_text(script)
+    from session_rules import turns
+    texts = {
+        "summary_starts": [turns.SUMMARY_PREFIX, turns.LEGACY_SUMMARY_PREFIX, *turns._HISTORICAL_SUMMARY_PREFIXES],
+        "requests": [
+            turns.COMPRESSION_CONTINUATION_USER_CONTENT, turns._LEGACY_COMPRESSION_CONTINUATION_USER_CONTENT,
+            turns.MAX_ITERATIONS_SUMMARY_REQUEST, turns._CODEX_INCOMPLETE_NUDGE, turns._CODEX_ACK_CONTINUATION_NUDGE,
+            turns._DEGENERATE_FINAL_NUDGE, turns._DROPPED_TOOLCALL_NUDGE_CONTENT, turns._EMPTY_TOOL_RESPONSE_NUDGE,
+            turns._LENGTH_CONTINUATION_NETWORK_STUB, turns._LEGACY_LENGTH_CONTINUATION_NETWORK_STUB, turns._LENGTH_CONTINUATION_OUTPUT_LIMIT,
+        ],
+        "request_starts": [
+            turns._BACKGROUND_PROCESS_NOTIFICATION_PREFIX, turns.HOOK_WAKE_PREFIX, turns.TODO_INJECTION_HEADER + "\n",
+            turns._LENGTH_CONTINUATION_DROPPED_TOOLS_PREFIX,
+        ],
+    }
+    Path(folder, "internal_texts.json").write_text(json.dumps(texts, indent=2, ensure_ascii=False) + "\n")
 
 
 class Log(logging.Handler):
@@ -104,7 +120,9 @@ class Log(logging.Handler):
         self.lines = []
 
     def emit(self, record):
-        self.lines.append(f"{record.levelname} {record.name}: {record.getMessage()}")
+        # ferrmes writes the text of the error in place of the traceback of Python.
+        reason = f"\n{record.exc_info[1]}" if record.exc_info else ""
+        self.lines.append(f"{record.levelname} {record.name}: {record.getMessage()}{reason}")
 
 
 def filled(record, names):
@@ -490,6 +508,43 @@ class FileCase:
         finally:
             base.close()
 
+    def old(self, value):
+        """Gives the file an older form, with scripts from the folder old_files."""
+        for name in value if isinstance(value, list) else [value]:
+            self.sql(["state.db", (SAVED / "old_files" / f"{name}.sql").read_text()])
+
+    def dump(self, _):
+        """Everything in the file: what is different from a new file, the rows of all tables, and the search indexes."""
+        return dump(self.home / "state.db")
+
+    def optimize_available(self, store):
+        """Whether the user can give the search indexes the present form."""
+        from persistence.sqlite.admin._maintenance import _FtsStorageOptimizer
+        return _FtsStorageOptimizer(self.stores[store]).fts_optimize_available()
+
+    def optimize(self, value):
+        """Gives the search indexes the present form, and makes the file smaller if the case says so."""
+        from persistence.sqlite.admin._maintenance import _FtsStorageOptimizer
+        store, vacuum = value
+        return _FtsStorageOptimizer(self.stores[store]).optimize_fts_storage(vacuum=vacuum)
+
+    def backfill_cwds(self, store):
+        from persistence.sqlite.conversation._store.sessions import backfill_acp_session_cwd
+        return backfill_acp_session_cwd(self.stores[store])
+
+    def retag(self, value):
+        """Marks the chats of the task board in this folder."""
+        from persistence.sqlite.conversation._store.core import retag_kanban_worker_sessions
+        store, folder = value
+        return retag_kanban_worker_sessions(self.stores[store], folder)
+
+    def health(self, _):
+        """Whether the file works, or whether nobody can know it."""
+        from persistence.core.admin import HealthCheckUnavailable
+        from persistence.sqlite._state.repair import _db_opens_cleanly
+        reason = _db_opens_cleanly(self.home / "state.db")
+        return "works" if reason is None else "unknown" if isinstance(reason, HealthCheckUnavailable) else "damaged"
+
     def query(self, value):
         file, statement = value
         base = sqlite3.connect(self.path(file))
@@ -642,7 +697,7 @@ class FileCase:
         return self.path(file).read_text()
 
     def make_folder(self, file):
-        self.path(file).mkdir(parents=True)
+        self.path(file).mkdir(parents=True, exist_ok=True)
 
     def rename(self, value):
         os.replace(*map(self.path, value))
@@ -664,6 +719,50 @@ class FileCase:
         names = [str(path.relative_to(folder)) for path in sorted(folder.rglob("*"))]
         names = [name for name in names if folder != self.home or name.startswith(("state.db", "cache"))]
         return [[name, oct((folder / name).lstat().st_mode & 0o777)] for name in names]
+
+
+def dump(path):
+    """The rows that a migration changes are in many tables, so this shows all of them. A value that is NULL is left out."""
+    inner = re.compile(r"(messages_fts|messages_fts_trigram|messages_fts_cjk)_(data|idx|content|docsize|config)|sqlite_.*")
+    waiting = "fts_v22_trash_"
+    names = "SELECT name, sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name"
+    new, base = sqlite3.connect(":memory:"), sqlite3.connect(path)
+    base.text_factory = lambda text: text.decode(errors="replace")
+    try:
+        new.executescript((SAVED / "tables.sql").read_text())
+        expected, stored = dict(new.execute(names)), dict(base.execute(names))
+        objects = {name: stored.get(name) for name in sorted(expected.keys() | stored.keys()) if stored.get(name) != expected.get(name)}
+        tables = [name for name, sql in stored.items() if sql.startswith("CREATE TABLE") and not inner.fullmatch(name) and not name.startswith(waiting)]
+        rows = {}
+        for table in tables:
+            cursor = base.execute(f'SELECT * FROM "{table}" ORDER BY rowid')
+            columns = [column[0] for column in cursor.description]
+            rows[table] = [{name: value.hex() if isinstance(value, bytes) else "now" if isinstance(value, float) and value > 1.79e9 else value for name, value in zip(columns, row) if value is not None} for row in cursor]
+        for row in rows.get("messages", []):
+            if row["timestamp"] == "now" and "display_identity" in row:
+                row["display_identity"] = "from now"
+        # Another program can still have the tokenizer of the index for Chinese text, so nobody can read that one.
+        indexes = [name for name, sql in stored.items() if sql.startswith("CREATE VIRTUAL TABLE") and name != "messages_fts_cjk"]
+        return {
+            "objects": {name: sql for name, sql in objects.items() if not inner.fullmatch(name)},
+            "rows": {table: found for table, found in rows.items() if found},
+            "indexes": {name: words_of(base, name) for name in indexes},
+        }
+    finally:
+        base.close()
+
+
+def words_of(base, index):
+    """How many words an index has, from how many messages, and if they are the words of the messages."""
+    base.execute(f"CREATE VIRTUAL TABLE temp.words USING fts5vocab(main, {index}, instance)")
+    count = list(base.execute("SELECT COUNT(*), COUNT(DISTINCT doc) FROM temp.words").fetchone())
+    base.execute("DROP TABLE temp.words")
+    try:
+        base.execute(f"INSERT INTO {index}({index}, rank) VALUES('integrity-check', 1)")
+        base.rollback()
+        return [*count, "right"]
+    except sqlite3.DatabaseError as error:
+        return [*count, str(error)]
 
 
 def file_case(case):
@@ -703,6 +802,12 @@ CHANGES = [
     (r"\d{5,} min\b", "N min"),
     (r'"holder_pids":( ?)\[\d+\]', r'"holder_pids":\1[PID]'),
     (r'"\d+:[0-9a-f]{32}"', '"SIZE:HASH"'),
+    (r"\bin \d+\.\ds\.", "in N s."),
+    (r"\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b", "RANDOM"),
+    (r"^[0-9a-f]{32}$", "RANDOM"),
+    (r"hermes-cjk-probe-\w+", "hermes-cjk-probe-RANDOM"),
+    # The text of Python says where the damage is.
+    (r"\b[A-Z][^:\n]*: line \d+ column \d+ \(char \d+\)", "NO JSON"),
 ]
 
 
@@ -742,8 +847,9 @@ def file_cases(path):
         with tempfile.TemporaryDirectory() as folder:
             home = Path(folder).resolve() / "home"
             home.mkdir()
+            (home.parent / "outside-tmp").mkdir()
             command = [sys.executable, __file__, HERMES, "file", json.dumps(case)]
-            done = subprocess.run(command, env={**os.environ, "HERMES_HOME": str(home), "HERMES_JOURNAL_MODE": "delete"}, capture_output=True, text=True)
+            done = subprocess.run(command, env={**os.environ, "HERMES_HOME": str(home), "HERMES_JOURNAL_MODE": "delete", "TMPDIR": str(home.parent / "outside-tmp")}, capture_output=True, text=True)
             if done.returncode:
                 raise RuntimeError(done.stderr)
             return json.dumps(same_in_each_run(json.loads(done.stdout), str(home.parent)))

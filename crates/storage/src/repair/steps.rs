@@ -10,7 +10,11 @@ use crate::{
     hermes_format::LOG,
 };
 
-use super::{BUSY_TIMEOUT, connect, health::is_healthy, make_durable};
+use super::{
+    BUSY_TIMEOUT, Stopped, connect,
+    health::{self, Health},
+    make_durable,
+};
 
 struct Step {
     name: &'static str,
@@ -48,23 +52,28 @@ const STEPS: [Step; 4] = [
 ];
 
 /// Changes the copy until it works. Returns the name of the step that did it.
-pub(super) fn run(copy: &Path) -> Option<&'static str> {
+pub(super) fn run(copy: &Path) -> Result<&'static str, Stopped> {
     for step in STEPS {
         let done = connect(copy, BUSY_TIMEOUT).and_then(|conn| (step.run)(&conn));
-        match done {
-            Ok(()) if is_healthy(copy) => {
-                warn!(target: LOG, "{}: {}", step.success, copy.display());
-                return Some(step.name);
+        if let Err(error) = done {
+            if let Some(failure) = step.failure {
+                warn!(target: LOG, "{failure}: {}", sqlite_message(&error));
             }
-            Ok(()) => {}
-            Err(error) => {
-                if let Some(failure) = step.failure {
-                    warn!(target: LOG, "{failure}: {}", sqlite_message(&error));
-                }
+            continue;
+        }
+        match health::check(copy) {
+            Health::Works => {
+                warn!(target: LOG, "{}: {}", step.success, copy.display());
+                return Ok(step.name);
+            }
+            Health::Damaged { .. } => {}
+            Health::Unknown(reason) => {
+                let reason = format!("could not check repaired snapshot: {reason}");
+                return Err(Stopped::new("aborted", &reason, None));
             }
         }
     }
-    None
+    Err(Stopped::Failed)
 }
 
 fn fill_search_indexes(conn: &Connection) -> rusqlite::Result<()> {

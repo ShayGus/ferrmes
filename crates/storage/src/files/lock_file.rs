@@ -216,10 +216,6 @@ fn describe(owner: Option<&Value>) -> String {
 /// Whether the program is gone for sure. A new program can have the same number, but then it started at another time.
 fn is_gone(owner: &Value) -> bool {
     let number = owner.get("pid").and_then(Value::as_i64);
-    let number = number.and_then(|number| i32::try_from(number).ok());
-    let Some(pid) = number.filter(|number| *number > 0).and_then(Pid::from_raw) else {
-        return false;
-    };
     let container = owner.get("pidns").filter(|container| !container.is_null());
     let is_same_container = match (container, own_container()) {
         // Some systems have no containers of this kind.
@@ -227,9 +223,9 @@ fn is_gone(owner: &Value) -> bool {
         (Some(container), Ok(Some(own))) => container.as_str() == Some(&own),
         (Some(_), Err(_)) => false,
     };
-    if !is_same_container {
+    let Some(pid) = number.and_then(to_pid).filter(|_| is_same_container) else {
         return false;
-    }
+    };
     match test_kill_process(pid) {
         Err(Errno::SRCH) => true,
         Err(_) => false,
@@ -241,6 +237,29 @@ fn is_gone(owner: &Value) -> bool {
             then.zip(now).is_some_and(|(then, now)| then != now)
         }
     }
+}
+
+fn to_pid(number: i64) -> Option<Pid> {
+    let number = i32::try_from(number).ok().filter(|number| *number > 0)?;
+    Pid::from_raw(number)
+}
+
+/// Whether the program that has a row in the database is gone for sure. The row has a text such as
+/// `pid=123:pidns=456:turn=1`, and it ends at a time of its own. So a text without a container is no proof.
+pub(crate) fn is_holder_gone(holder: &str) -> bool {
+    let value = |name: &str| {
+        let mut parts = holder.split(':').filter_map(|part| part.strip_prefix(name));
+        parts.find(|value| !value.is_empty() && value.chars().all(|digit| digit.is_ascii_digit()))
+    };
+    let is_same_container = match own_container() {
+        Ok(None) => true,
+        Ok(own) => own.as_deref() == value("pidns="),
+        Err(_) => false,
+    };
+    let pid = value("pid=")
+        .and_then(|pid| pid.parse().ok())
+        .and_then(to_pid);
+    is_same_container && pid.is_some_and(|pid| test_kill_process(pid) == Err(Errno::SRCH))
 }
 
 /// The number that the system gives to a container for its processes.
@@ -391,6 +410,35 @@ mod tests {
         );
         assert!(is_gone(&json!({"pid": ended.id(), "pidns": own})));
         assert!(!is_gone(&json!({"pid": ended.id(), "pidns": "1"})));
+    }
+
+    /// The rules are those of `holder_process_is_dead` in Hermes.
+    #[test]
+    fn the_holder_of_a_row_is_gone_only_if_that_is_certain() {
+        let mut ended = Command::new("true").spawn().unwrap();
+        ended.wait().unwrap();
+        let (gone, own) = (ended.id(), std::process::id());
+        let container = own_container().unwrap();
+        let here = container.map_or_else(String::new, |container| format!(":pidns={container}"));
+        for (holder, expected) in [
+            (format!("pid={gone}{here}:turn=1"), true),
+            (format!("turn=1:pid={gone}{here}"), true),
+            (format!("pid={own}{here}:turn=1"), false),
+            (format!("pid=1{here}"), false),
+            (format!("pid=0{here}"), false),
+            (format!("pid=99999999999999999999{here}"), false),
+            (format!("pid={gone}x{here}"), false),
+            (format!("pid={own}x:pid={gone}{here}"), true),
+            (format!("mypid={gone}{here}"), false),
+            // Without the number of its container, the text is a proof only where containers do not exist.
+            (format!("pid={gone}:turn=1"), here.is_empty()),
+            (format!("pid={gone}:pidns=1:turn=1"), here.is_empty()),
+            ("turn=1".to_owned(), false),
+            (here.clone(), false),
+            (String::new(), false),
+        ] {
+            assert_eq!(is_holder_gone(&holder), expected, "{holder}");
+        }
     }
 
     /// The table of `test_is_advisory_lock_contention_table` in Hermes.

@@ -18,7 +18,7 @@ pub(crate) mod writable;
 use std::{
     fs, io,
     os::unix::fs::MetadataExt,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf, absolute},
 };
 
 /// The write-ahead log.
@@ -40,25 +40,23 @@ pub(crate) fn folder_of(path: &Path) -> &Path {
         .unwrap_or(Path::new("."))
 }
 
-/// The path without links, also if the last parts of it are missing.
+/// The path without links, also if parts of it are missing.
 pub(crate) fn resolved(path: &Path) -> PathBuf {
-    let mut missing = Vec::new();
-    let mut known = path;
-    loop {
-        if let Ok(mut resolved) = known.canonicalize() {
-            resolved.extend(missing.iter().rev());
-            return resolved;
-        }
-        let (Some(folder), Some(name)) = (known.parent(), known.file_name()) else {
-            return path.to_owned();
-        };
-        missing.push(name);
-        known = if folder.as_os_str().is_empty() {
-            Path::new(".")
-        } else {
-            folder
-        };
+    if let Ok(path) = path.canonicalize() {
+        return path;
     }
+    let mut resolved = PathBuf::new();
+    for part in absolute(path).as_deref().unwrap_or(path).components() {
+        if part == Component::ParentDir {
+            resolved.pop();
+            continue;
+        }
+        resolved.push(part);
+        if let Ok(path) = resolved.canonicalize() {
+            resolved = path;
+        }
+    }
+    resolved
 }
 
 /// What makes a file the same file, also after somebody gave it another name.

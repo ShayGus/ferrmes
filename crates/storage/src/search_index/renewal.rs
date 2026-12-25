@@ -1,0 +1,545 @@
+//! Changes the indexes to their present form, step by step.
+//!
+//! In a large file this takes hours, so the user starts it. Each step is a short transaction, and a note in the file says
+//! how far the work is. So other programs can write in between, and the work goes on after a stop. The statements are those
+//! of `_maintenance.py` of Hermes (MIT, see `test-kit/HERMES-LICENSE`).
+
+use std::time::Duration;
+
+use rusqlite::{Connection, OptionalExtension, Transaction};
+use tracing::info;
+
+use crate::{
+    StoreError,
+    error::if_it_works,
+    hermes_format::LOG,
+    schema::{meta, raise_version},
+};
+
+use super::{
+    HIGH_WATER, PROGRESS, SUBSTRINGS, WORDS, drop_triggers,
+    form::{
+        Form, OLD_TABLE, VERSION, VERSION_KEY, has_old_tables, is_current, is_empty_by_mistake,
+        old_tables, waits_for_user,
+    },
+};
+
+/// In `state_meta`: the user can give the indexes the present form.
+pub(crate) const AVAILABLE: &str = "fts_optimize_available";
+
+/// The messages of one step for the word index. A tool result counts only with its start, as in the view of the index.
+const FILL_WORDS: &str =
+    "INSERT INTO messages_fts(rowid, content, tool_name, tool_calls)
+    SELECT m.id, m.content, m.tool_name, m.tool_calls FROM messages_fts_src m WHERE m.id > ?1 AND m.id <= ?2";
+const FILL_SUBSTRINGS: &str =
+    "INSERT INTO messages_fts_trigram(rowid, content, tool_name)
+    SELECT m.id, m.content, m.tool_name FROM messages_fts_trigram_src m WHERE m.id > ?1 AND m.id <= ?2";
+
+/// How the work on the search indexes ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Renewal {
+    /// Why the work is not complete. `None` if the indexes have the present form.
+    pub unfinished: Option<Unfinished>,
+    pub file: FileSize,
+}
+
+/// What happened to the size of the file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileSize {
+    /// Nobody asked for a smaller file, or the work ended before.
+    Same,
+    Smaller,
+    /// Another program uses the file. To make the file smaller would stop it for minutes.
+    InUse,
+    /// The log has the reason, for example a full disk.
+    Failed,
+}
+
+/// Why the work on the search indexes is not complete. Another call goes on with it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unfinished {
+    /// The indexes are damaged and out of use. An open repairs them when no other program uses the file.
+    OutOfUse,
+    /// Some messages are not in the indexes yet.
+    Messages,
+    /// Some tables of the old form are still there.
+    OldTables,
+    /// Another program brought the old form back.
+    OldForm,
+}
+
+/// Whether there is something to do.
+pub(crate) fn is_available(conn: &Connection) -> rusqlite::Result<bool> {
+    Ok(waits_for_user(conn)? || Leftover::find(conn)?.unfinished().is_some())
+}
+
+/// What is left to do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Leftover {
+    pub(crate) has_notes: bool,
+    pub(crate) has_old_tables: bool,
+    /// The index has no messages, but the file has some.
+    pub(crate) is_empty: bool,
+}
+
+impl Leftover {
+    pub(crate) fn find(conn: &Connection) -> rusqlite::Result<Self> {
+        Ok(Self {
+            has_notes: meta::has(conn, HIGH_WATER)?,
+            has_old_tables: has_old_tables(conn)?,
+            is_empty: is_empty_by_mistake(conn)?,
+        })
+    }
+
+    pub(crate) fn unfinished(self) -> Option<Unfinished> {
+        if self.has_notes || self.is_empty {
+            Some(Unfinished::Messages)
+        } else {
+            self.has_old_tables.then_some(Unfinished::OldTables)
+        }
+    }
+}
+
+/// Repairs the notes of a change that stopped, so that no message stays out of the index.
+pub(crate) fn repair_notes(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    if meta::has(tx, HIGH_WATER)? {
+        return add_missing_progress(tx);
+    }
+    // The change of an old form makes its own notes.
+    if Form::of(tx)? == Form::Current && is_empty_by_mistake(tx)? {
+        meta::delete(tx, VERSION_KEY)?;
+        note_start(tx)?;
+    }
+    Ok(())
+}
+
+/// Without the note, the next step would think that another program did the work. Nobody knows which messages are in the
+/// index then, so it starts empty.
+fn add_missing_progress(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    if meta::has(tx, PROGRESS)? {
+        return Ok(());
+    }
+    let count = tx.query_one("SELECT COUNT(*) FROM messages_fts_docsize", [], |row| {
+        row.get::<_, i64>(0)
+    });
+    if if_it_works(count)?.unwrap_or_default() > 0 {
+        for index in [WORDS, SUBSTRINGS] {
+            // A plain `DELETE` damages an index whose messages changed.
+            if_it_works(tx.execute_batch(&format!(
+                "INSERT INTO {index}({index}) VALUES('delete-all')"
+            )))?;
+        }
+    }
+    meta::set(tx, PROGRESS, "0")
+}
+
+/// All messages that are there now must go into the index. The triggers do it for later ones.
+fn note_start(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    let last: i64 = tx.query_one("SELECT COALESCE(MAX(id), 0) FROM messages", [], |row| {
+        row.get(0)
+    })?;
+    meta::set(tx, HIGH_WATER, &last.to_string())?;
+    meta::set(tx, PROGRESS, "0")
+}
+
+/// Whether the work must start with [`put_aside`]. If not, it goes on where it stopped.
+pub(crate) fn must_put_aside(conn: &Connection) -> rusqlite::Result<bool> {
+    Ok(waits_for_user(conn)? && !meta::has(conn, HIGH_WATER)?)
+}
+
+/// Whether the work stopped between [`put_aside`] and [`make_tables`].
+pub(crate) fn can_lack_tables(conn: &Connection) -> rusqlite::Result<bool> {
+    Ok(meta::has(conn, HIGH_WATER)? && !waits_for_user(conn)?)
+}
+
+/// Gives the tables of the old indexes other names. The notes are in the same transaction, so a stop after it loses
+/// nothing.
+pub(crate) fn put_aside(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    drop_triggers(tx)?;
+    tx.execute_batch("DROP VIEW IF EXISTS messages_fts_trigram_src")?;
+    let has_index = tx
+        .prepare(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name IN ('messages_fts', 'messages_fts_trigram')
+             AND sql LIKE 'CREATE VIRTUAL TABLE%'",
+        )?
+        .exists([])?;
+    if has_index {
+        // `DROP TABLE` would need minutes in a large file.
+        tx.execute_batch(
+            "PRAGMA writable_schema=ON;
+             DELETE FROM sqlite_master WHERE type = 'table' AND name IN ('messages_fts', 'messages_fts_trigram')
+                 AND sql LIKE 'CREATE VIRTUAL TABLE%';
+             PRAGMA writable_schema=RESET;",
+        )?;
+        let tables = tx
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'messages_fts_%'")?
+            .query_map([], |row| row.get(0))?
+            .collect::<rusqlite::Result<Vec<String>>>()?;
+        for table in tables {
+            tx.execute_batch(&format!(
+                "ALTER TABLE \"{table}\" RENAME TO \"{OLD_TABLE}{table}\""
+            ))?;
+        }
+    }
+    note_start(tx)?;
+    meta::delete(tx, AVAILABLE)
+}
+
+pub(crate) fn make_tables(conn: &Connection) -> rusqlite::Result<()> {
+    Form::Current.make(conn)
+}
+
+/// What a step did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Step {
+    /// There is more to do. The rows of two tables can need very different times.
+    More {
+        table: String,
+    },
+    Done,
+}
+
+/// Puts the next messages into the indexes. The note about the progress is in the same transaction.
+pub(crate) fn add_messages(tx: &Transaction<'_>, rows: i64) -> Result<Step, StoreError> {
+    let Some(last) = meta::integer(tx, HIGH_WATER)? else {
+        return Ok(Step::Done);
+    };
+    let Some(done) = meta::integer(tx, PROGRESS)? else {
+        return Ok(Step::Done);
+    };
+    if done >= last {
+        return Ok(Step::Done);
+    }
+    // The next messages, and not the next numbers: a deleted chat leaves a gap.
+    let upper = tx
+        .prepare_cached(
+            "SELECT id FROM messages WHERE id > ? AND id <= ? ORDER BY id LIMIT 1 OFFSET ?",
+        )?
+        .query_row((done, last, rows - 1), |row| row.get(0))
+        .optional()?
+        .unwrap_or(last);
+    for statement in [FILL_WORDS, FILL_SUBSTRINGS] {
+        tx.prepare_cached(statement)?.execute((done, upper))?;
+    }
+    tx.prepare_cached("UPDATE state_meta SET value = ? WHERE key = ?")?
+        .execute((upper.to_string(), PROGRESS))?;
+    Ok(if upper < last {
+        Step::More {
+            table: WORDS.to_owned(),
+        }
+    } else {
+        Step::Done
+    })
+}
+
+/// Whether all messages of [`note_start`] are in the indexes, so that the notes can go away.
+pub(crate) fn has_all_messages(conn: &Connection) -> Result<bool, StoreError> {
+    let Some(last) = meta::integer(conn, HIGH_WATER)? else {
+        return Ok(false);
+    };
+    Ok(meta::integer(conn, PROGRESS)?.unwrap_or_default() >= last)
+}
+
+/// Adds the messages that a program saved at the moment when the work started, and deletes the notes.
+pub(crate) fn finish_messages(tx: &Transaction<'_>) -> Result<(), StoreError> {
+    const NEAR: i64 = 1000;
+    if let Some(last) = meta::integer(tx, HIGH_WATER)? {
+        for (index, statement) in [(WORDS, FILL_WORDS), (SUBSTRINGS, FILL_SUBSTRINGS)] {
+            tx.execute(
+                &format!(
+                    "{statement} AND NOT EXISTS (SELECT 1 FROM {index}_docsize d WHERE d.id = m.id)"
+                ),
+                (last - NEAR, last + NEAR),
+            )?;
+        }
+    }
+    meta::delete(tx, HIGH_WATER)?;
+    meta::delete(tx, PROGRESS)?;
+    Ok(())
+}
+
+/// Deletes the next rows of a table of the old form, and an empty table itself.
+pub(crate) fn remove_old_rows(tx: &Transaction<'_>, rows: i64) -> Result<Step, StoreError> {
+    let Some(table) = old_tables(tx)?.into_iter().next() else {
+        return Ok(Step::Done);
+    };
+    let keys: Vec<(String, String)> = tx
+        .prepare("SELECT name, type FROM pragma_table_info(?) WHERE pk > 0 ORDER BY cid")?
+        .query_map([&table], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    let is_empty = if let [(key, kind)] = keys.as_slice()
+        && kind.eq_ignore_ascii_case("INTEGER")
+    {
+        remove_in_order(tx, &table, key, rows)?
+    } else {
+        // These tables are small, so it does not count that each step starts at the beginning.
+        let names = keys.iter().map(|(name, _)| format!("\"{name}\""));
+        let key = if keys.is_empty() {
+            "rowid".to_owned()
+        } else {
+            names.collect::<Vec<_>>().join(", ")
+        };
+        let deleted = tx.execute(
+            &format!(
+                "DELETE FROM \"{table}\" WHERE ({key}) IN (SELECT {key} FROM \"{table}\" LIMIT ?)"
+            ),
+            [rows],
+        )?;
+        deleted == 0
+    };
+    if is_empty {
+        tx.execute_batch(&format!("DROP TABLE IF EXISTS \"{table}\""))?;
+        meta::delete(tx, &place_note(&table))?;
+        info!(target: LOG, "Old FTS shadow table {table} torn down.");
+    }
+    Ok(Step::More { table })
+}
+
+fn place_note(table: &str) -> String {
+    format!("fts_teardown_{table}_progress")
+}
+
+/// A note says where the last step ended. So a step does not read the empty start of the table again. Returns `true` if
+/// nothing is left.
+fn remove_in_order(
+    tx: &Transaction<'_>,
+    table: &str,
+    key: &str,
+    rows: i64,
+) -> Result<bool, StoreError> {
+    let note = place_note(table);
+    let start = meta::integer(tx, &note)?.unwrap_or_default();
+    let end = tx
+        .query_row(
+            &format!(
+                "SELECT \"{key}\" FROM \"{table}\" WHERE \"{key}\" > ? ORDER BY \"{key}\" LIMIT 1 OFFSET ?"
+            ),
+            (start, rows - 1),
+            |row| row.get::<_, i64>(0),
+        )
+        .optional()?;
+    let end = match end {
+        Some(end) => Some(end),
+        None => tx.query_one(
+            &format!("SELECT MAX(\"{key}\") FROM \"{table}\" WHERE \"{key}\" > ?"),
+            [start],
+            |row| row.get(0),
+        )?,
+    };
+    let Some(end) = end else {
+        return Ok(true);
+    };
+    tx.execute(
+        &format!("DELETE FROM \"{table}\" WHERE \"{key}\" > ? AND \"{key}\" <= ?"),
+        (start, end),
+    )?;
+    meta::set(tx, &note, &end.to_string())?;
+    Ok(false)
+}
+
+/// Writes that the indexes have the present form, if this is true. The index of a newer Hermes keeps its version.
+pub(crate) fn settle(tx: &Transaction<'_>) -> rusqlite::Result<Option<Unfinished>> {
+    if let Some(unfinished) = Leftover::find(tx)?.unfinished() {
+        return Ok(Some(unfinished));
+    }
+    let is_current = is_current(tx)?;
+    if !is_current && waits_for_user(tx)? {
+        return Ok(Some(Unfinished::OldForm));
+    }
+    if is_current {
+        meta::set(tx, VERSION_KEY, VERSION)?;
+    }
+    meta::delete(tx, AVAILABLE)?;
+    raise_version(tx)?;
+    Ok(None)
+}
+
+/// How many rows a step takes, so that it needs about the wanted time.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RowsPerStep(f64);
+
+impl RowsPerStep {
+    /// A step while nobody else has the file open, and one that lets others write in between.
+    pub(crate) const ALONE: Duration = Duration::from_millis(250);
+    pub(crate) const SHARED: Duration = Duration::from_millis(50);
+
+    pub(crate) fn start() -> Self {
+        Self(500.0)
+    }
+
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the number is between 50 and 100,000"
+    )]
+    pub(crate) fn count(self) -> i64 {
+        self.0 as i64
+    }
+
+    /// One slow step can have another reason, so the number changes slowly.
+    pub(crate) fn adapt(&mut self, needed: Duration, wanted: Duration) {
+        let factor = wanted.as_secs_f64() / needed.as_secs_f64().max(1e-4);
+        self.0 = (self.0 * factor.clamp(0.5, 2.0)).clamp(50.0, 100_000.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Store, StoreOptions};
+
+    use super::*;
+
+    /// The numbers have gaps, because somebody deleted a chat.
+    const NUMBERS: &str = "(1), (2), (5), (6), (9)";
+
+    fn number(conn: &Connection, sql: &str) -> i64 {
+        conn.query_one(sql, [], |row| row.get(0)).unwrap()
+    }
+
+    #[test]
+    fn each_step_adds_the_next_messages() -> Result<(), Box<dyn std::error::Error>> {
+        let home = tempfile::tempdir()?;
+        let path = home.path().join("state.db");
+        drop(Store::open(&path, StoreOptions::default())?);
+        let mut conn = Connection::open(&path)?;
+        let tx = conn.transaction()?;
+        tx.execute_batch(&format!(
+            "INSERT INTO sessions (id, source, started_at) VALUES ('s', 'cli', 1);
+             WITH n(i) AS (VALUES {NUMBERS})
+             INSERT INTO messages (id, session_id, role, content, timestamp) SELECT i, 's', 'user', 'text', 1 FROM n;
+             INSERT INTO messages_fts(messages_fts) VALUES('delete-all');
+             INSERT INTO messages_fts_trigram(messages_fts_trigram) VALUES('delete-all')"
+        ))?;
+        assert_eq!(add_messages(&tx, 2)?, Step::Done);
+        note_start(&tx)?;
+        let more = || Step::More {
+            table: WORDS.to_owned(),
+        };
+        for (step, place, count) in [(more(), 2, 2), (more(), 6, 4), (Step::Done, 9, 5)] {
+            assert!(!has_all_messages(&tx)?);
+            assert_eq!(add_messages(&tx, 2)?, step);
+            assert_eq!(meta::integer(&tx, PROGRESS)?, Some(place));
+            for index in [WORDS, SUBSTRINGS] {
+                let sql = format!("SELECT COUNT(*) FROM {index}_docsize");
+                assert_eq!(number(&tx, &sql), count, "{index}");
+            }
+        }
+        assert!(has_all_messages(&tx)?);
+        assert_eq!(add_messages(&tx, 2)?, Step::Done);
+        Ok(())
+    }
+
+    /// Only a program that saved a message at the start can have one that is not in the index. So its number is near.
+    #[test]
+    fn the_end_adds_the_messages_near_the_start() -> Result<(), Box<dyn std::error::Error>> {
+        let home = tempfile::tempdir()?;
+        let path = home.path().join("state.db");
+        drop(Store::open(&path, StoreOptions::default())?);
+        let mut conn = Connection::open(&path)?;
+        let tx = conn.transaction()?;
+        tx.execute_batch(
+            "INSERT INTO sessions (id, source, started_at) VALUES ('s', 'cli', 1);
+             WITH n(i) AS (VALUES (1000), (1001), (2000), (3000), (3001))
+             INSERT INTO messages (id, session_id, role, content, timestamp) SELECT i, 's', 'user', 'text', 1 FROM n;
+             INSERT INTO messages_fts(messages_fts) VALUES('delete-all');
+             INSERT INTO messages_fts_trigram(messages_fts_trigram) VALUES('delete-all');
+             INSERT INTO messages_fts(rowid, content) VALUES (2000, 'text')",
+        )?;
+        meta::set(&tx, HIGH_WATER, "2000")?;
+        meta::set(&tx, PROGRESS, "2000")?;
+        finish_messages(&tx)?;
+        for index in [WORDS, SUBSTRINGS] {
+            let found = tx
+                .prepare(&format!(
+                    "SELECT rowid FROM {index} WHERE {index} MATCH 'text' ORDER BY rowid"
+                ))?
+                .query_map([], |row| row.get(0))?
+                .collect::<rusqlite::Result<Vec<i64>>>()?;
+            assert_eq!(found, [1001, 2000, 3000], "{index}");
+        }
+        assert!(!meta::has(&tx, HIGH_WATER)? && !meta::has(&tx, PROGRESS)?);
+        Ok(())
+    }
+
+    #[test]
+    fn each_step_deletes_the_next_old_rows() -> Result<(), Box<dyn std::error::Error>> {
+        let mut conn = Connection::open_in_memory()?;
+        let tx = conn.transaction()?;
+        tx.execute_batch("CREATE TABLE state_meta (key TEXT PRIMARY KEY, value TEXT)")?;
+        for (key, places) in [
+            ("i INTEGER PRIMARY KEY", [Some(2), Some(6), Some(9)]),
+            ("i TEXT PRIMARY KEY", [None; 3]),
+            ("i", [None; 3]),
+        ] {
+            tx.execute_batch(&format!(
+                "CREATE TABLE fts_v22_trash_x ({key}); INSERT INTO fts_v22_trash_x VALUES {NUMBERS}"
+            ))?;
+            for (place, left) in places.into_iter().zip([3, 1, 0]) {
+                assert!(
+                    matches!(remove_old_rows(&tx, 2)?, Step::More { table } if table == "fts_v22_trash_x")
+                );
+                assert_eq!(
+                    number(&tx, "SELECT COUNT(*) FROM fts_v22_trash_x"),
+                    left,
+                    "{key}"
+                );
+                assert_eq!(
+                    meta::integer(&tx, "fts_teardown_fts_v22_trash_x_progress")?,
+                    place
+                );
+            }
+            assert!(matches!(remove_old_rows(&tx, 2)?, Step::More { .. }));
+            assert!(!has_old_tables(&tx)?);
+            assert_eq!(number(&tx, "SELECT COUNT(*) FROM state_meta"), 0);
+            assert_eq!(remove_old_rows(&tx, 2)?, Step::Done);
+        }
+        Ok(())
+    }
+
+    /// Between the last step and the end, another program can change the indexes.
+    #[test]
+    fn only_the_present_form_gets_its_version() -> Result<(), Box<dyn std::error::Error>> {
+        for (form, end, version) in [
+            (None, None, VERSION),
+            (Some("content"), Some(Unfinished::OldForm), "0"),
+            (Some("content, tool_name, more"), None, "0"),
+        ] {
+            let home = tempfile::tempdir()?;
+            let path = home.path().join("state.db");
+            drop(Store::open(&path, StoreOptions::default())?);
+            let mut conn = Connection::open(&path)?;
+            if let Some(columns) = form {
+                conn.execute_batch(&format!(
+                    "DROP TABLE messages_fts; CREATE VIRTUAL TABLE messages_fts USING fts5({columns})"
+                ))?;
+            }
+            meta::set(&conn, VERSION_KEY, "0")?;
+            meta::set(&conn, AVAILABLE, "1")?;
+            let tx = conn.transaction()?;
+            assert_eq!(settle(&tx)?, end, "{form:?}");
+            assert_eq!(meta::get(&tx, VERSION_KEY)?.as_deref(), Some(version));
+            assert_eq!(meta::has(&tx, AVAILABLE)?, end.is_some());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_slow_step_makes_the_next_one_smaller() {
+        let mut rows = RowsPerStep::start();
+        let mut next = |needed, wanted| {
+            rows.adapt(Duration::from_millis(needed), wanted);
+            rows.count()
+        };
+        assert_eq!(next(1, RowsPerStep::ALONE), 1000);
+        assert_eq!(next(200, RowsPerStep::ALONE), 1250);
+        assert_eq!(next(60_000, RowsPerStep::ALONE), 625);
+        assert_eq!(next(100, RowsPerStep::SHARED), 312);
+        for _ in 0..9 {
+            next(60_000, RowsPerStep::SHARED);
+        }
+        assert_eq!(next(60_000, RowsPerStep::SHARED), 50);
+        for _ in 0..19 {
+            next(0, RowsPerStep::ALONE);
+        }
+        assert_eq!(next(0, RowsPerStep::ALONE), 100_000);
+    }
+}

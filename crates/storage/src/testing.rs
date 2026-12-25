@@ -4,7 +4,7 @@ use std::{
     env,
     io::{self, BufRead, BufReader, Read, stdin},
     path::Path,
-    process::{Child, Command, Stdio},
+    process::{Child, Command, Output, Stdio},
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -29,6 +29,20 @@ pub(crate) fn this_program(test: &str) -> Command {
     let mut command = Command::new(env::current_exe().unwrap());
     command.args(["--exact", test, "--nocapture", "--quiet"]);
     command
+}
+
+/// Runs a test in a program of its own, and returns `true` there. In the first program there is nothing left to do then.
+///
+/// A new program has the open files of the old one for a moment. If another test starts one at this time, a store sees
+/// that somebody uses its file.
+pub(crate) fn is_alone(test: &str) -> bool {
+    const ALONE: &str = "FERRMES_TEST_ALONE";
+    if env::var_os(ALONE).is_some() {
+        return true;
+    }
+    let done = this_program(test).env(ALONE, "1").status().unwrap();
+    assert!(done.success());
+    false
 }
 
 /// Waits for the name of a new program. The system can show an empty command line for a moment after the start.
@@ -71,12 +85,16 @@ pub(crate) fn open_in_other_program(database: &Path, statement: &str) -> Option<
 
 /// Another program that opens or repairs the database, and ends. It says if that worked.
 pub(crate) fn work_in_other_program(database: &Path, work: &str) -> Child {
-    this_program("testing::other_program")
-        .env(FILE, database)
-        .env(WORK, work)
+    working_program(database, work)
         .stdout(Stdio::piped())
         .spawn()
         .unwrap()
+}
+
+pub(crate) fn working_program(database: &Path, work: &str) -> Command {
+    let mut program = this_program("testing::other_program");
+    program.env(FILE, database).env(WORK, work);
+    program
 }
 
 /// Whether another program gets the lock for a write.
@@ -85,12 +103,16 @@ pub(crate) fn can_write_in_other_program(database: &Path) -> bool {
 }
 
 pub(crate) fn work_succeeded(program: Child) -> bool {
-    let output = program.wait_with_output().unwrap();
+    result_of_work(program.wait_with_output().unwrap()).is_ok()
+}
+
+/// The error is all that the program wrote.
+pub(crate) fn result_of_work(output: Output) -> Result<(), String> {
     assert!(output.status.success(), "{}", output.status);
     let text = String::from_utf8(output.stdout).unwrap();
     let success = text.contains(IT_WORKS);
     assert_ne!(success, text.contains(REFUSED), "{text}");
-    success
+    if success { Ok(()) } else { Err(text) }
 }
 
 #[test]
@@ -115,14 +137,24 @@ fn other_program() {
                     Err(error) => panic!("unexpected write error: {error}"),
                 }
             }
-            _ => Store::open(path, options).is_ok(),
+            _ => match Store::open(path, options) {
+                Ok(_) => true,
+                Err(error) => {
+                    println!("{error}");
+                    false
+                }
+            },
         };
         println!("{}", if works { IT_WORKS } else { REFUSED });
         return;
     }
     let conn = Connection::open(file).unwrap();
-    conn.query_row("SELECT COUNT(*) FROM sessions", [], |_| Ok(()))
-        .unwrap();
+    // All values, or this program does not see damage that the one of `store_oracle.py` sees.
+    let mut query = conn.prepare("SELECT * FROM sessions").unwrap();
+    let mut rows = query.query([]).unwrap();
+    while rows.next().unwrap().is_some() {}
+    drop(rows);
+    drop(query);
     conn.execute_batch(&env::var(STATEMENT).unwrap()).unwrap();
     println!("open");
     stdin().read_line(&mut String::new()).unwrap();
@@ -217,6 +249,7 @@ pub(crate) fn shown_error(error: &StoreError) -> Value {
         | StoreError::NotWritable(_)
         | StoreError::JournalUnknown
         | StoreError::JournalNotSet(_) => "OperationalError",
+        StoreError::TestRun { .. } => "RuntimeError",
         StoreError::Replaced => "StateDbReplacedError",
         StoreError::LogLost => "DeletedWalGenerationError",
         StoreError::Damaged(_) => "StateDbCorruptError",

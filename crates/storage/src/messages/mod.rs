@@ -1,11 +1,12 @@
 //! The messages of a chat.
 
+pub(crate) mod author;
 mod checkpoints;
 mod fields;
 mod identity;
 mod insert;
 mod links;
-mod read;
+pub(crate) mod read;
 
 use ferrmes_types::{
     BatchMessage, MessageId, MessageLinks, MessageUid, NewMessage, SessionId, StoredMessage,

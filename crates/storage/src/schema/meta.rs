@@ -2,11 +2,20 @@
 
 use rusqlite::{Connection, OptionalExtension};
 
+use crate::StoreError;
+
 pub(crate) fn get(conn: &Connection, key: &str) -> rusqlite::Result<Option<String>> {
     let value = conn
         .prepare_cached("SELECT value FROM state_meta WHERE key = ?")?
         .query_row([key], |row| row.get::<_, Option<String>>(0));
     Ok(value.optional()?.flatten())
+}
+
+/// A note that is a whole number.
+pub(crate) fn integer(conn: &Connection, key: &str) -> Result<Option<i64>, StoreError> {
+    get(conn, key)?
+        .map(|text| text.parse().map_err(|_| StoreError::InvalidInteger))
+        .transpose()
 }
 
 pub(crate) fn has(conn: &Connection, key: &str) -> rusqlite::Result<bool> {
@@ -27,5 +36,11 @@ pub(crate) fn set(conn: &Connection, key: &str, value: &str) -> rusqlite::Result
 pub(crate) fn set_if_missing(conn: &Connection, key: &str, value: &str) -> rusqlite::Result<()> {
     conn.prepare_cached("INSERT OR IGNORE INTO state_meta (key, value) VALUES (?, ?)")?
         .execute((key, value))?;
+    Ok(())
+}
+
+pub(crate) fn delete(conn: &Connection, key: &str) -> rusqlite::Result<()> {
+    conn.prepare_cached("DELETE FROM state_meta WHERE key = ?")?
+        .execute([key])?;
     Ok(())
 }

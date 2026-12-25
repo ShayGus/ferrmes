@@ -8,6 +8,14 @@ use rusqlite::{ErrorCode, ffi};
 /// The long texts about damage are from Hermes, and the log has the same ones.
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
+    #[error(
+        "live-system guard: test attempted to open production state.db at {} (under real Hermes root {}). Tests must run \
+         against a temporary HERMES_HOME — pass an explicit tmp db_path or let the hermetic conftest redirect HERMES_HOME. \
+         If this test genuinely needs the live database, mark it with @pytest.mark.live_system_guard_bypass — or, for a \
+         spawned child process, export HERMES_STATE_DB_GUARD_BYPASS=1 in its environment.",
+        .path.display(), .root.display()
+    )]
+    TestRun { path: PathBuf, root: PathBuf },
     #[error("{}", crate::hermes_format::os_error(source, &[path]))]
     File { path: PathBuf, source: io::Error },
     #[error(
@@ -34,10 +42,6 @@ pub enum StoreError {
     Damaged(String),
     #[error("{0}")]
     LogNotSaved(String),
-    #[error(
-        "state.db has the older form {0}. Start Hermes v1.0.8 one time with this home, and it changes the file"
-    )]
-    TooOld(i64),
     #[error("invalid literal for int() with base 16: {}", crate::hermes_format::repr::str_repr(.0.as_str()))]
     InvalidGeneration(String),
     #[error("there is no chat `{0}`")]
@@ -207,8 +211,13 @@ pub(crate) fn sqlite_message(error: &rusqlite::Error) -> String {
 /// Python maps these result codes to `OperationalError`. A read can still report damage through the error message.
 /// Hermes goes on after some of them.
 pub(crate) fn is_operational(error: &rusqlite::Error) -> bool {
+    let code = match error {
+        // For example a column that is missing. `rusqlite` knows the place in the statement, and does not give the code.
+        rusqlite::Error::SqlInputError { error, .. } => Some(error.code),
+        error => error.sqlite_error_code(),
+    };
     matches!(
-        error.sqlite_error_code(),
+        code,
         Some(
             ErrorCode::Unknown
                 | ErrorCode::PermissionDenied

@@ -64,7 +64,7 @@ The library can send SMS without starting the web hook. Sending SMS from timed j
 
 ## The database today
 
-`crates/storage` reads and writes `state.db`, the database of Hermes v1.0.8. Python Hermes can use a file that Rust made, and Rust can use a file of Hermes. The library makes a new file, saves a chat, adds messages to it one by one or as a group, and reads back the chat and its active messages in order of row ID.
+`crates/storage` reads and writes `state.db`, the database of Hermes v1.0.8. Python Hermes can use a file that Rust made, and Rust can use a file of Hermes. The library makes a new file, brings a file of an older Hermes to the present form, saves a chat, adds messages to it one by one or as a group, and reads back the chat and its active messages in order of row ID.
 
 - Saving a chat again fills missing details and can replace an unknown source. A deleted chat does not come back.
 - Messages and assistant tool calls with a provider ID get stable IDs. Within a batch, the store links tool results to matching earlier calls since the last user message. It does not look up calls from earlier writes.
@@ -73,16 +73,16 @@ The library can send SMS without starting the web hook. Sending SMS from timed j
 - JSON supports lone surrogate halves, `NaN` and thousands of nested levels. An integer with more than 4,300 digits stops the read when decoding JSON in model settings, message content, tool calls or display metadata. An integer used as the entire message content must fit in a signed 64-bit SQLite integer.
 - The [storage comparison](test-kit/README.md#answers-for-the-database-in-rust) checks log messages, levels and logger names against Hermes.
 
-The other functions of the Hermes storage are not ported: titles and lists of chats, search, repair and removal of messages, shorter copies of long chats, routes, tasks and locks. These parts of the functions above are not ported yet either:
+The other functions of the Hermes storage are not ported: titles and lists of chats, search, repair and removal of messages, shorter copies of long chats, routes, tasks and most locks. These parts of the functions above are not ported yet either:
 
 - Hermes keeps separate connections for readers and logs their statistics every minute. It warns when one program opens the same file more than four times. All long-lived parts of a Hermes program share one open store for each file, and a write after a close opens the file again. In ferrmes each open makes a store of its own.
 - Hermes shows the reason of the last failed open in other places too, and it tells its start-up watchdog about long work in the file.
 - Hermes finds the profile name from the file path. ferrmes takes it from the caller.
 - Hermes can create a chat with a parent for a branch, compression or a task.
 - Hermes can lease a turn, repair or adopt the row of a repeated message, and save a large group in chunks.
-- The store returns `StoreError::TooOld` for an older schema or two chats with the same title. Hermes upgrades the schema and resolves duplicate titles when it opens the file.
 - Two kinds of user messages are stored without `display_identity`, the check sum that finds copies of a message: a user message that starts like a summary of Hermes and has its full end mark, or has such a start after the delimiter; and a message into a running turn that has its own text for the model. Hermes adds a missing check sum itself.
-- Hermes also searches for other programs with the open file on macOS. ferrmes does it only on Linux, including systems without IPv6. On another system it does not repair a damaged table list or a damaged search index, because it cannot know if somebody uses the file.
+- Hermes also searches for other programs with the open file on macOS. ferrmes does it only on Linux, including systems without IPv6. On another system it does not repair a damaged table list or a damaged search index, because it cannot know if somebody uses the file. There it also knows a test run only by the environment, and not by its parent programs.
+- `Store::renew_search_index` shows no progress while it works. In Hermes the command `hermes sessions optimize-storage` does.
 
 ### How the file stays safe
 
@@ -90,6 +90,9 @@ The caller passes the profile, Hermes home and database settings to `Store::open
 
 - On local disks the store normally uses a write-ahead log (WAL) for recent changes. On network disks it keeps the current mode by default, but `journal_mode: wal` can enable WAL. On disks shared between a virtual machine and its host, such as a Windows disk in WSL, it refuses to enable WAL. Both kinds of shared storage can lack the shared memory WAL needs to prevent corruption. The store keeps an existing WAL even with `journal_mode: delete` because switching modes could lose another writer's changes.
 - An open makes the folder, but never the home of a deleted profile. The store can restore the owner's write access inside the supplied Hermes home. It refuses read-only files elsewhere. An empty file or a file that is no database moves aside to a name ending in `.bak`.
+- A program of a test run cannot open the real file in `~/.hermes` or in one of its profiles. The store knows a test run by `PYTEST_CURRENT_TEST`, `PYTEST_VERSION` or `HERMES_TEST_ISOLATION`, or by a parent program that is pytest. `HERMES_STATE_DB_GUARD_BYPASS=1` switches this check off.
+- An open changes a file of each older Hermes to version 35, with the same steps as Hermes. No chat or message goes away. Chats with the same title get different ones, and a chat that an old refusal of the safety filter blocks works again. As in Hermes, there is no supported way back to the older version after this.
+- An open leaves the search indexes of a much older Hermes as they are, and they still work. `Store::renew_search_index` gives them the present form, which needs less space. It can stop at any time and goes on later.
 - An open adds missing tables, columns, indexes and triggers. For a malformed schema the store backs up the file before attempting repair. If SQLite still cannot read the schema after the last repair step edits it, the store stops before running `VACUUM` on the copy. It tries once per path per process and stops after three recorded failures for the same file fingerprint.
 - The store stops writes if it detects file replacement, a deleted WAL or database damage. A deleted WAL can contain the only copy of recent messages. The store tries to save it beside the database. If that fails on `Store::close`, the caller gets the store back with the error and can retry before dropping it.
 - The store allows 60 seconds for a write lock and 20 seconds for a competing writer during open. A separate repair lock can take up to two minutes. After a disk error, a write that did not start yet is tried one time again, and a read three times.
