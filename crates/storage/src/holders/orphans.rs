@@ -26,7 +26,7 @@ mod linux {
     };
 
     use procfs::{
-        Current, ProcResult, Uptime,
+        Current, ProcError, ProcResult, Uptime,
         net::TcpState,
         process::{FDTarget, Process},
         ticks_per_second,
@@ -146,8 +146,15 @@ mod linux {
                 sockets.push(number);
             }
         }
-        let connections = process.tcp()?.into_iter().chain(process.tcp6()?);
-        Ok(connections
+        let ipv4 = process.tcp()?;
+        let ipv6 = match process.tcp6() {
+            // This system has no IPv6.
+            Err(ProcError::NotFound(_)) => Vec::new(),
+            connections => connections?,
+        };
+        Ok(ipv4
+            .into_iter()
+            .chain(ipv6)
             .filter(|connection| connection.state == TcpState::Established)
             .any(|connection| sockets.contains(&connection.inode)))
     }

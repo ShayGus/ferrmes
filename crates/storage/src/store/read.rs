@@ -4,7 +4,7 @@ use std::{thread, time::Duration};
 
 use rusqlite::Connection;
 
-use crate::{Store, StoreError, journal::is_disk_error};
+use crate::{Store, StoreError, error::is_disk_error};
 
 use super::health;
 

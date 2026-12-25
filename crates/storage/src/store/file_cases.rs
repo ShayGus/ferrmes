@@ -4,11 +4,13 @@
 //! Some lines and some repairs happen one time for each program. So each case runs in a program of its own: this test
 //! program starts itself again.
 
+mod random;
+
 use std::{
     collections::HashMap,
     env,
     fs::{self, File, OpenOptions, Permissions},
-    io::{Seek, SeekFrom, Write},
+    io::{self, Seek, SeekFrom, Write},
     os::unix::fs::{PermissionsExt, symlink},
     path::{Path, PathBuf},
     process::Child,
@@ -31,21 +33,23 @@ use super::{open::WAIT_TO_OPEN, write::WAIT_TO_WRITE};
 
 use crate::{
     DatabaseSettings, Store, StoreError, StoreOptions,
-    error::{is_file_damage, is_index_damage, is_lock, is_schema_damage},
+    error::{
+        SqliteProblem, is_file_damage, is_index_damage, is_lock, is_schema_damage, sqlite_problem,
+    },
     holders::can_be_hermes_on,
     journal::set_synchronous,
     options::{ConfiguredJournal, Setting},
     repair,
     search_index::lock_rebuild,
     testing::{
-        Log, open_in_other_program, shown_error, this_program, work_in_other_program,
-        work_succeeded,
+        Log, name_in_hermes, open_in_other_program, shown_error, this_program,
+        work_in_other_program, work_succeeded,
     },
 };
 
 const CASES: &str = include_str!("../../tests/hermes/file_cases.json");
 const ANSWERS: &str = include_str!("../../tests/hermes/file_answers.json");
-/// The number of the case for the new program.
+/// The case for the new program, as JSON.
 const CASE: &str = "FERRMES_FILE_CASE";
 
 #[test]
@@ -176,7 +180,7 @@ fn each_file_case_ends_as_in_hermes() {
                     if skipped[number] {
                         continue;
                     }
-                    let of_rust = run_in_new_program(number);
+                    let of_rust = run_in_new_program(&cases[number]);
                     let strict = Config::new(CompareMode::Strict);
                     if let Err(difference) =
                         assert_json_matches_no_panic(&of_rust, of_hermes, strict)
@@ -194,10 +198,10 @@ fn each_file_case_ends_as_in_hermes() {
     assert!(differences.is_empty(), "{}", differences.join("\n\n"));
 }
 
-fn run_in_new_program(number: usize) -> Value {
+fn run_in_new_program(case: &Value) -> Value {
     let folder = tempfile::tempdir().unwrap();
     let done = this_program("store::file_cases::one_case")
-        .env(CASE, number.to_string())
+        .env(CASE, case.to_string())
         // Hermes has no such setting, and neither has this package.
         .env("HERMES_JOURNAL_MODE", "delete")
         .current_dir(folder.path())
@@ -205,7 +209,7 @@ fn run_in_new_program(number: usize) -> Value {
         .unwrap();
     assert!(
         done.status.success(),
-        "case {number}: {}",
+        "{case}: {}",
         String::from_utf8_lossy(&done.stderr)
     );
     let answer = fs::read(folder.path().join("answer.json")).unwrap();
@@ -216,11 +220,10 @@ fn run_in_new_program(number: usize) -> Value {
 /// The work of the new program.
 #[test]
 fn one_case() {
-    let Ok(number) = env::var(CASE) else {
+    let Ok(case) = env::var(CASE) else {
         return;
     };
-    let cases: Vec<Value> = serde_json::from_str(CASES).unwrap();
-    let case = &cases[number.parse::<usize>().unwrap()];
+    let case: Value = serde_json::from_str(&case).unwrap();
     rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o022));
     let folder = env::current_dir().unwrap().canonicalize().unwrap();
     let home = folder.join("home");
@@ -295,7 +298,27 @@ impl Run {
 
     #[expect(clippy::too_many_lines, reason = "one short arm for each kind of step")]
     fn step(&mut self, verb: &str, value: &Value) -> Result<Value, StoreError> {
+        const FOR_AN_OPEN_STORE: [&str; 8] = [
+            "close",
+            "create",
+            "append",
+            "read",
+            "pragmas",
+            "merge",
+            "retry_index",
+            "write_for",
+        ];
+        if FOR_AN_OPEN_STORE.contains(&verb) {
+            let name = text(value.get(0).unwrap_or(value));
+            if !self.stores.contains_key(name) {
+                return Ok(json!({"error": "KeyError", "text": format!("'{name}'")}));
+            }
+        }
         match verb {
+            "can_fail" => {
+                let (verb, value) = value.as_object().unwrap().iter().next().unwrap();
+                return Ok(self.step(verb, value).is_ok().into());
+            }
             "open" => {
                 let name = value.get(0).unwrap_or(value);
                 let file = value.get(1).map_or("state.db", text);
@@ -442,7 +465,8 @@ impl Run {
                         is_index_damage(&error),
                         is_schema_damage(&error),
                         is_file_damage(&error),
-                        is_file_damage(&error) && !is_schema_damage(&error),
+                        sqlite_problem(&error) == SqliteProblem::Damaged,
+                        name_in_hermes(sqlite_problem(&error)),
                     ])
                 });
                 return Ok(answers.collect());
@@ -495,7 +519,10 @@ impl Run {
                     let pid = program.id().to_string();
                     script = script.replace(&format!("PID_OF_{name}"), &pid);
                 }
-                Connection::open(self.path(text(&value[0])))?.execute_batch(&script)?;
+                let conn = Connection::open(self.path(text(&value[0])))?;
+                // The usual setting of SQLite, and of Python. The one of rusqlite is the other one.
+                conn.pragma_update(None, "foreign_keys", false)?;
+                conn.execute_batch(&script)?;
             }
             "query" => {
                 let conn = Connection::open(self.path(text(&value[0])))?;
@@ -524,7 +551,9 @@ impl Run {
             }
             "program" => {
                 let statement = value.get(1).map_or("SELECT 1", text);
-                let program = open_in_other_program(&self.path("state.db"), statement);
+                let Some(program) = open_in_other_program(&self.path("state.db"), statement) else {
+                    return Ok("refused".into());
+                };
                 let name = text(value.get(0).unwrap_or(value)).to_owned();
                 self.pids.push((program.id(), name.clone()));
                 self.programs.insert(name, program);
@@ -546,10 +575,13 @@ impl Run {
                     assert!(program.wait().unwrap().success());
                 }
             }
-            "write" => fs::write(self.path(text(&value[0])), text(&value[1])).unwrap(),
+            "write" => {
+                let path = self.path(text(&value[0]));
+                in_file(&path, fs::write(&path, text(&value[1])))?;
+            }
             "write_at" => {
                 let place = value[1].as_i64().unwrap();
-                write_at(&self.path(text(&value[0])), place, text(&value[2]));
+                write_at(&self.path(text(&value[0])), place, text(&value[2]))?;
             }
             "damage" => {
                 let path = self.path("state.db");
@@ -568,16 +600,18 @@ impl Run {
                     let bytes = fs::read(&path).unwrap();
                     page = u32::from_be_bytes(*bytes[number..].first_chunk().unwrap()).into();
                 }
-                write_at(&path, (page - 1) * size + 3, "ffffffff");
+                write_at(&path, (page - 1) * size + 3, "ffffffff")?;
             }
             "text" => return Ok(fs::read_to_string(self.path(text(value))).unwrap().into()),
             "make_folder" => fs::create_dir_all(self.path(text(value))).unwrap(),
             "rename" => {
-                fs::rename(self.path(text(&value[0])), self.path(text(&value[1]))).unwrap();
+                let path = self.path(text(&value[0]));
+                in_file(&path, fs::rename(&path, self.path(text(&value[1]))))?;
             }
             "copy" => {
-                let content = fs::read(self.path(text(&value[0]))).unwrap();
-                fs::write(self.path(text(&value[1])), content).unwrap();
+                let [from, to] = [0, 1].map(|place| self.path(text(&value[place])));
+                let content = in_file(&from, fs::read(&from))?;
+                in_file(&to, fs::write(&to, content))?;
             }
             "link" => symlink(self.path(text(&value[1])), self.path(text(&value[0]))).unwrap(),
             "hard_link" => {
@@ -590,7 +624,10 @@ impl Run {
                 let names: Vec<_> = manifest.keys().cloned().collect();
                 return Ok(json!([names, shape(manifest.into())]));
             }
-            "remove" => fs::remove_file(self.path(text(value))).unwrap(),
+            "remove" => {
+                let path = self.path(text(value));
+                in_file(&path, fs::remove_file(&path))?;
+            }
             "rights" => {
                 let mode = u32::from_str_radix(text(&value[1]), 8).unwrap();
                 fs::set_permissions(self.path(text(&value[0])), Permissions::from_mode(mode))
@@ -659,12 +696,20 @@ fn shape(value: Value) -> Value {
     }
 }
 
-fn write_at(path: &Path, place: i64, digits: &str) {
-    let mut file = OpenOptions::new().write(true).open(path).unwrap();
+fn in_file<T>(path: &Path, result: io::Result<T>) -> Result<T, StoreError> {
+    result.map_err(|source| StoreError::File {
+        path: path.to_owned(),
+        source,
+    })
+}
+
+fn write_at(path: &Path, place: i64, digits: &str) -> Result<(), StoreError> {
+    let mut file = in_file(path, OpenOptions::new().write(true).open(path))?;
     let place = u64::try_from(place).map_or(SeekFrom::End(place), SeekFrom::Start);
     file.seek(place).unwrap();
     file.write_all(&base16ct::lower::decode_vec(digits).unwrap())
         .unwrap();
+    Ok(())
 }
 
 fn cell(value: ValueRef<'_>) -> Value {

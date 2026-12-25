@@ -97,6 +97,71 @@ impl From<rusqlite::Error> for StoreError {
     }
 }
 
+/// What is wrong when `SQLite` refuses the work. Hermes has an exception for each of these, and its callers act on them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SqliteProblem {
+    /// The disk is full, or this user may not store more.
+    DiskFull,
+    /// Others use the file. The same work can succeed later.
+    Busy,
+    /// The disk failed. The same work can succeed later.
+    DiskError,
+    /// A search index is damaged, and the chats are not.
+    DamagedIndex,
+    /// The list of the tables is damaged, so each statement fails.
+    DamagedSchema,
+    /// The file is damaged, or a value that the work needs.
+    Damaged,
+    CannotOpen,
+    /// The same work fails each time.
+    Permanent,
+}
+
+impl StoreError {
+    /// The problem behind [`StoreError::Sqlite`]. Each other error says what is wrong by itself.
+    #[must_use]
+    pub fn sqlite_problem(&self) -> Option<SqliteProblem> {
+        match self {
+            Self::Sqlite(error) => Some(sqlite_problem(error)),
+            _ => None,
+        }
+    }
+}
+
+/// Hermes looks into the text for most kinds, so JSON that is "malformed" is damage too.
+pub(crate) fn sqlite_problem(error: &rusqlite::Error) -> SqliteProblem {
+    let text = sqlite_message(error).to_lowercase();
+    let has = |part| text.contains(part);
+    if error.sqlite_error_code() == Some(ErrorCode::DiskFull) {
+        SqliteProblem::DiskFull
+    } else if is_lock(error) || is_out_of_rows(error) {
+        SqliteProblem::Busy
+    } else if is_disk_error(error) {
+        SqliteProblem::DiskError
+    } else if is_index_damage(error) {
+        SqliteProblem::DamagedIndex
+    } else if is_schema_damage(error) {
+        SqliteProblem::DamagedSchema
+    } else if has("malformed") || has("not a database") {
+        SqliteProblem::Damaged
+    } else if error.sqlite_error_code() == Some(ErrorCode::CannotOpen) {
+        SqliteProblem::CannotOpen
+    } else {
+        SqliteProblem::Permanent
+    }
+}
+
+pub(crate) fn is_disk_error(error: &rusqlite::Error) -> bool {
+    error.sqlite_error_code() == Some(ErrorCode::SystemIoFailure)
+}
+
+/// `SQLite` can give this error for a short time when many programs write.
+pub(crate) fn is_out_of_rows(error: &rusqlite::Error) -> bool {
+    sqlite_message(error)
+        .to_lowercase()
+        .contains("no more rows available")
+}
+
 /// Another connection holds the file. This is no damage, also if `SQLite` has another text for it.
 pub(crate) fn is_lock(error: &rusqlite::Error) -> bool {
     matches!(
@@ -165,7 +230,7 @@ pub(crate) fn is_index_damage(error: &rusqlite::Error) -> bool {
         .is_some_and(|error| error.extended_code.get() == ffi::SQLITE_CORRUPT_VTAB)
 }
 
-/// The file itself is damaged, or it is no database.
+/// The file itself is damaged, or it is no database. This ends all writes of a store.
 pub(crate) fn is_file_damage(error: &rusqlite::Error) -> bool {
     let code = error.sqlite_error_code();
     matches!(

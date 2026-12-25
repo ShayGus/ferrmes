@@ -649,5 +649,11 @@
  {"name": "data use keeps a surrogate half in display metadata", "read": ["s"], "steps": [
   {"create": {"session_id": "s", "source": "cli"}},
   {"append_batch": {"chat": "s", "messages": [{"role": "assistant", "content": "answer", "timestamp": 1.0, "data_use": {"$json": "[\"\\ud800\"]"}}]}}
+ ]},
+ {"name": "damaged settings stop a create that has some", "read": ["s"], "steps": [
+  {"create": {"session_id": "s", "source": "cli"}},
+  {"sql": "UPDATE sessions SET model_config = '{' WHERE id = 's'"},
+  {"create": {"session_id": "s", "source": "cli", "model_config": {"a": 1}}},
+  {"create": {"session_id": "s", "source": "telegram", "chat_id": "c"}}
  ]}
 ]

@@ -89,6 +89,7 @@ The caller passes the profile, Hermes home and database settings to `Store::open
 - An open adds missing tables, columns, indexes and triggers. For a malformed schema the store backs up the file before attempting repair. It tries once per path per process and stops after three recorded failures for the same file fingerprint.
 - The store stops writes if it detects file replacement, a deleted WAL or database damage. A deleted WAL can contain the only copy of recent messages. The store tries to save it beside the database. If that fails on `Store::close`, the caller gets the store back with the error and can retry before dropping it.
 - The store allows 60 seconds for a write lock and 20 seconds for a competing writer during open. A separate repair lock can take up to two minutes. After a disk error, a write that did not start yet is tried one time again, and a read three times.
+- `StoreError::sqlite_problem` tells what an error of SQLite is about, in the groups of Hermes: a full disk, others that use the file, a disk error, damage of the file, of its list of tables or of a search index, a file that does not open, and all others.
 - If the store can detach a damaged search index, it retries the write without it. The next open or a call to `Store::retry_search_index` can rebuild the index when no other program holds the file.
 - Every 50 successful writes the store tries to copy WAL pages into the database without waiting for other users. Every 1,000 successful writes it also tries to merge parts of the search index.
 

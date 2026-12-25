@@ -16,7 +16,7 @@ use tracing::debug;
 
 use crate::{
     DatabaseSettings, StoreError,
-    error::{if_it_works, is_operational, sqlite_message},
+    error::{if_it_works, is_disk_error, is_operational, sqlite_message},
     hermes_format::LOG,
     options::ConfiguredJournal,
 };
@@ -118,10 +118,6 @@ fn read_mode(conn: &impl Pragmas) -> rusqlite::Result<Option<JournalMode>> {
     let error = last_error.as_ref().map_or_else(String::new, sqlite_message);
     debug!(target: LOG, "_on_disk_journal_mode: retries exhausted on disk read ({error})");
     Ok(None)
-}
-
-pub(crate) fn is_disk_error(error: &rusqlite::Error) -> bool {
-    error.sqlite_error_code() == Some(ErrorCode::SystemIoFailure)
 }
 
 /// The disk cannot have a write-ahead log.
