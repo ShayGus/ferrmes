@@ -220,7 +220,7 @@ mod tests {
     fn keeps_log(path: &Path) -> bool {
         let mut program = open_in_other_program(path, "SELECT 1");
         drop(program.stdin.take());
-        program.wait().unwrap();
+        assert!(program.wait().unwrap().success());
         fs::exists(super::super::beside(path, SHARED_MEMORY)).unwrap()
     }
 

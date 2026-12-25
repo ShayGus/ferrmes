@@ -79,3 +79,54 @@ fn level(value: &Setting) -> Option<usize> {
     };
     number.parse().ok().filter(|level| *level < LEVELS.len())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn synchronous_from_yaml_changes_only_for_accepted_levels() -> rusqlite::Result<()> {
+        let conn = Connection::open_in_memory()?;
+        for (expected, values) in [
+            (Some(0), &["0", "'OFF'", "off", "false"][..]),
+            (Some(1), &["1", "NORMAL"][..]),
+            (
+                Some(2),
+                &["2", "'2'", "' 2 '", "FULL", "full", "Full", "'  FULL  '"][..],
+            ),
+            (Some(3), &["3", "EXTRA"][..]),
+            (
+                None,
+                &[
+                    "-1", "4", "'4'", "2.5", "'2.0'", "PARANOID", "''", "'   '", "[]", "{}",
+                    "null", "true", "on",
+                ][..],
+            ),
+        ] {
+            for value in values {
+                let yaml = format!("database: {{synchronous: {value}}}");
+                let settings = DatabaseSettings::from_config(&yaml, |text| text);
+                assert_eq!(
+                    settings.synchronous.as_ref().and_then(level),
+                    expected,
+                    "{value}"
+                );
+                conn.execute_batch("PRAGMA synchronous=0")?;
+                apply_settings(&conn, "state.db", &settings)?;
+                let actual: usize =
+                    conn.pragma_query_value(None, "synchronous", |row| row.get(0))?;
+                let applied = expected.filter(|level| !cfg!(target_os = "macos") || *level >= 2);
+                assert_eq!(actual, applied.unwrap_or(0), "{value}");
+            }
+        }
+        let settings =
+            DatabaseSettings::from_config("database: {wal_autocheckpoint: 1000}", |text| text);
+        conn.execute_batch("PRAGMA synchronous=0")?;
+        apply_settings(&conn, "state.db", &settings)?;
+        assert_eq!(
+            conn.pragma_query_value(None, "synchronous", |row| row.get::<_, usize>(0))?,
+            0
+        );
+        Ok(())
+    }
+}

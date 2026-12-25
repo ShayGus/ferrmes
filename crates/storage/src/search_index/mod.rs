@@ -95,9 +95,14 @@ impl SearchIndex {
         let has_words = has_triggers(conn, WORD_TRIGGERS)? && !repaired.contains(&WORDS);
         let has_substrings =
             has_triggers(conn, SUBSTRING_TRIGGERS)? && !repaired.contains(&SUBSTRINGS);
-        let make = || {
-            conn.execute_batch(form.words())?;
-            conn.execute_batch(form.substrings())
+        let make = || -> rusqlite::Result<()> {
+            for (table, script) in [(WORDS, form.words()), (SUBSTRINGS, form.substrings())] {
+                if stored_sql(conn, table)?.is_some() {
+                    probe(conn, table)?;
+                }
+                conn.execute_batch(script)?;
+            }
+            Ok(())
         };
         if has_words {
             make()?;
@@ -136,7 +141,7 @@ impl SearchIndex {
         }
         let mut join = || {
             for table in [WORDS, SUBSTRINGS] {
-                if !has_table(conn, table) {
+                if probe(conn, table).is_err() {
                     continue;
                 }
                 if !self.joins_small_parts {
@@ -169,10 +174,8 @@ impl SearchIndex {
 }
 
 /// Whether somebody can read the table now.
-fn has_table(conn: &Connection, table: &str) -> bool {
-    conn.prepare(&format!("SELECT 1 FROM {table} LIMIT 0"))
-        .and_then(|mut query| query.exists([]))
-        .is_ok()
+fn probe(conn: &Connection, table: &str) -> rusqlite::Result<()> {
+    conn.execute_batch(&format!("SELECT * FROM {table} LIMIT 0"))
 }
 
 fn has_triggers(conn: &Connection, names: [&str; 3]) -> rusqlite::Result<bool> {
@@ -264,4 +267,55 @@ fn stored_sql(conn: &Connection, name: &str) -> rusqlite::Result<Option<String>>
     conn.prepare("SELECT sql FROM sqlite_master WHERE type IN ('table', 'view') AND name = ?")?
         .query_row([name], |row| row.get(0))
         .optional()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Store, StoreOptions, error::is_operational};
+
+    #[test]
+    fn opening_rejects_an_invalid_fts_format() -> Result<(), Box<dyn std::error::Error>> {
+        for table in [WORDS, SUBSTRINGS] {
+            let home = tempfile::tempdir()?;
+            let path = home.path().join("state.db");
+            let open = || Store::open(&path, StoreOptions::default());
+            drop(open()?);
+            let conn = Connection::open(&path)?;
+            assert_eq!(
+                conn.execute(
+                    &format!("UPDATE {table}_config SET v = 99 WHERE k = 'version'"),
+                    []
+                )?,
+                1
+            );
+            drop(conn);
+            let error = open().unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                "invalid fts5 file format (found 99, expected 4 or 5) - run 'rebuild'",
+                "{table}"
+            );
+            assert!(matches!(error, StoreError::Sqlite(ref cause) if is_operational(cause)));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_busy_fts_constructor_keeps_its_lock_code() -> rusqlite::Result<()> {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let writer = Connection::open(&path)?;
+        writer.execute_batch(
+            "PRAGMA journal_mode=DELETE; CREATE VIRTUAL TABLE messages_fts USING fts5(content)",
+        )?;
+        let reader = Connection::open(&path)?;
+        reader.busy_timeout(Duration::ZERO)?;
+        assert!(stored_sql(&reader, WORDS)?.is_some());
+        writer.execute_batch("BEGIN EXCLUSIVE")?;
+        let error = probe(&reader, WORDS).unwrap_err();
+        assert!(matches!(StoreError::from(error), StoreError::Locked));
+        writer.execute_batch("COMMIT")?;
+        probe(&reader, WORDS)
+    }
 }

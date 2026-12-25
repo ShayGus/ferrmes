@@ -106,6 +106,38 @@ mod mounts {
     mod tests {
         use super::*;
 
+        #[test]
+        fn mount_types_choose_the_hermes_disk_class() {
+            for (expected, types) in [
+                (
+                    Disk::SharedWithHost,
+                    &["virtiofs", "9p2000", "9p2000.l", "9p2000.u"][..],
+                ),
+                (
+                    Disk::Network,
+                    &["nfs", "cifs", "smb", "smb2", "smb3", "sshfs"][..],
+                ),
+                (
+                    Disk::Local,
+                    &[
+                        "xfs",
+                        "btrfs",
+                        "zfs",
+                        "tmpfs",
+                        "overlay",
+                        "apfs",
+                        "f2fs",
+                        "fuse.rofs",
+                    ][..],
+                ),
+            ] {
+                for name in types {
+                    let mount = format!("25 1 8:1 / / rw - {name} /dev/sda1 rw");
+                    assert_eq!(kind(&mount, "/home/user/.hermes"), expected, "{name}");
+                }
+            }
+        }
+
         /// The cases of `test_cross_vm_fs_wal_refusal.py` and `test_network_fs_journal_default.py`.
         #[test]
         fn the_longest_mount_above_the_folder_counts() {

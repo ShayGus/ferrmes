@@ -38,7 +38,8 @@ use crate::{
     repair,
     search_index::lock_rebuild,
     testing::{
-        IT_WORKS, Log, open_in_other_program, shown_error, this_program, work_in_other_program,
+        Log, open_in_other_program, shown_error, this_program, work_in_other_program,
+        work_succeeded,
     },
 };
 
@@ -396,10 +397,7 @@ impl Run {
                 let programs: Vec<_> = (0..value[1].as_u64().unwrap())
                     .map(|_| work_in_other_program(&self.path("state.db"), text(&value[0])))
                     .collect();
-                let outputs = programs.into_iter().map(|program| {
-                    let output = program.wait_with_output().unwrap().stdout;
-                    String::from_utf8(output).unwrap().contains(IT_WORKS)
-                });
+                let outputs = programs.into_iter().map(work_succeeded);
                 return Ok(outputs.collect::<Vec<_>>().into());
             }
             "synchronous_on_macos" => {
@@ -545,7 +543,7 @@ impl Run {
                 self.locks.remove(text(value));
                 if let Some(mut program) = self.programs.remove(text(value)) {
                     drop(program.stdin.take());
-                    program.wait().unwrap();
+                    assert!(program.wait().unwrap().success());
                 }
             }
             "write" => fs::write(self.path(text(&value[0])), text(&value[1])).unwrap(),

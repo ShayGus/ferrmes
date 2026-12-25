@@ -17,7 +17,11 @@ use tracing::Level;
 
 #[cfg(target_os = "linux")]
 use crate::holders::command_line;
-use crate::{Store, StoreError, StoreOptions, error::is_operational, repair};
+use crate::{
+    Store, StoreError, StoreOptions,
+    error::{is_lock, is_operational},
+    repair,
+};
 
 /// This test program again, for one test only. Hermes writes some lines and tries some repairs one time for each
 /// program, so a comparison needs a new program for them.
@@ -43,7 +47,8 @@ const STATEMENT: &str = "FERRMES_STATEMENT";
 /// What the other program does with the file, in place of a connection that stays open.
 const WORK: &str = "FERRMES_WORK";
 /// What the other program says when its work is done.
-pub(crate) const IT_WORKS: &str = "it works";
+const IT_WORKS: &str = "it works";
+const REFUSED: &str = "work refused";
 
 /// Another program that has the database open until its input ends.
 pub(crate) fn open_in_other_program(database: &Path, statement: &str) -> Child {
@@ -73,9 +78,16 @@ pub(crate) fn work_in_other_program(database: &Path, work: &str) -> Child {
 
 /// Whether another program gets the lock for a write.
 pub(crate) fn can_write_in_other_program(database: &Path) -> bool {
-    let program = work_in_other_program(database, "write");
-    let output = program.wait_with_output().unwrap().stdout;
-    String::from_utf8(output).unwrap().contains(IT_WORKS)
+    work_succeeded(work_in_other_program(database, "write"))
+}
+
+pub(crate) fn work_succeeded(program: Child) -> bool {
+    let output = program.wait_with_output().unwrap();
+    assert!(output.status.success(), "{}", output.status);
+    let text = String::from_utf8(output.stdout).unwrap();
+    let success = text.contains(IT_WORKS);
+    assert_ne!(success, text.contains(REFUSED), "{text}");
+    success
 }
 
 #[test]
@@ -94,13 +106,15 @@ fn other_program() {
             "write" => {
                 let conn = Connection::open(path).unwrap();
                 conn.busy_timeout(Duration::ZERO).unwrap();
-                conn.execute_batch("BEGIN EXCLUSIVE; COMMIT").is_ok()
+                match conn.execute_batch("BEGIN EXCLUSIVE; COMMIT") {
+                    Ok(()) => true,
+                    Err(error) if is_lock(&error) => false,
+                    Err(error) => panic!("unexpected write error: {error}"),
+                }
             }
             _ => Store::open(path, options).is_ok(),
         };
-        if works {
-            println!("{IT_WORKS}");
-        }
+        println!("{}", if works { IT_WORKS } else { REFUSED });
         return;
     }
     let conn = Connection::open(file).unwrap();
