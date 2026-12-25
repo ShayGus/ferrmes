@@ -38,6 +38,9 @@ const PROTOCOL: u32 = 1;
 /// The system cuts longer paths of sockets. Hermes uses the same limit.
 const LONGEST_PATH: usize = 100;
 const LONGEST_REQUEST: u64 = 64 * 1024;
+pub(super) const LONGEST_ANSWER: usize = 512 * 1024;
+/// A longer name of a request does not come back with the news that the answer is too long.
+const LONGEST_ID: usize = 128;
 const LONGEST_POINTER: u64 = 4096;
 /// The name of a socket that is not in the home.
 const SOCKET_ELSEWHERE: &str = "control.sock";
@@ -337,7 +340,7 @@ async fn converse(mut stream: UnixStream, gateway: Arc<Gateway>) -> io::Result<(
         .await?;
     // The check of the home can ask the system about its accounts.
     let answered = tokio::task::spawn_blocking(move || answer(&gateway, &line));
-    let mut reply = answered.await?.to_string();
+    let mut reply = answered.await?;
     reply.push('\n');
     stream.write_all(reply.as_bytes()).await
 }
@@ -368,7 +371,7 @@ fn no_wait() -> String {
     "refuse".to_owned()
 }
 
-fn answer(gateway: &Gateway, line: &[u8]) -> Value {
+fn answer(gateway: &Gateway, line: &[u8]) -> String {
     let (id, answer) = match serde_json::from_slice::<Request>(line) {
         Ok(request) => (request.get("id").cloned(), handle(gateway, request)),
         Err(error) => (None, Err(json!({"error": format!("ValueError: {error}")}))),
@@ -384,7 +387,27 @@ fn answer(gateway: &Gateway, line: &[u8]) -> Value {
     if let Some(id) = id.filter(|id| !id.is_null()) {
         reply["id"] = id;
     }
-    reply
+    let text = reply.to_string();
+    if text.len() <= LONGEST_ANSWER {
+        return text;
+    }
+    let mut refusal = json!({
+        "ok": false,
+        "error": "response_too_large",
+        "code": "response_too_large",
+        "limit": LONGEST_ANSWER,
+        "protocol": PROTOCOL,
+    });
+    let id = reply["id"].take();
+    let is_short = match &id {
+        Value::String(name) => name.chars().count() <= LONGEST_ID,
+        Value::Number(number) => number.to_string().len() <= LONGEST_ID,
+        _ => false,
+    };
+    if is_short {
+        refusal["id"] = id;
+    }
+    refusal.to_string()
 }
 
 /// Returns the result, or the fields that explain the problem.
@@ -410,13 +433,12 @@ fn handle(gateway: &Gateway, request: Request) -> Result<Value, Value> {
 
 /// The program that started this gateway and starts it again when it ends. `None` means a person or
 /// a client. The names are those of Hermes.
-pub(super) fn supervisor() -> Option<&'static str> {
-    let variable = |name| env::var(name).ok().filter(|value| !value.is_empty());
+pub(super) fn supervisor(variable: impl Fn(&str) -> Option<String>) -> Option<&'static str> {
     let is_launchd_job = || {
         ["XPC_SERVICE_NAME", "HERMES_LAUNCHD_LABEL"]
             .into_iter()
-            .filter_map(variable)
-            .any(|label| label.trim().starts_with("ai.hermes"))
+            .filter_map(&variable)
+            .any(|label| label.starts_with("ai.hermes"))
             || variable("LAUNCHD_SOCKET").is_some()
     };
     // systemd sets this variable for each service that it starts.
@@ -434,7 +456,7 @@ pub(super) fn supervisor() -> Option<&'static str> {
 fn identify(gateway: &Gateway) -> Value {
     let process = gateway.ownership.process();
     let profile_id = &gateway.identity.profile_id;
-    let supervisor = supervisor();
+    let supervisor = gateway.supervisor;
     let mut identity = json!({
         "protocol": PROTOCOL,
         "kind": process.kind,
@@ -516,7 +538,7 @@ fn rescan(gateway: &Gateway) -> Value {
 }
 
 fn status(gateway: &Gateway) -> serde_json::Result<Value> {
-    let mut status = serde_json::to_value(gateway.ownership.status())?;
+    let mut status = serde_json::to_value(gateway.ownership.status(gateway.running_turns()))?;
     status["protocol"] = PROTOCOL.into();
     status["answered_at"] = super::unix_seconds().into();
     status["answering_pid"] = gateway.ownership.process().pid.into();

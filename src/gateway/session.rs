@@ -13,6 +13,7 @@ use std::{
 use axum::extract::ws::Utf8Bytes;
 use serde::Serialize;
 use serde_json::{Map, Value, value::to_raw_value};
+use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
 use super::{
@@ -79,6 +80,8 @@ pub(super) struct Session {
     started_at: f64,
     /// Ends the running turn when the gateway stops.
     stop: CancellationToken,
+    /// Tells the gateway that a turn began or ended.
+    turns_changed: Arc<Notify>,
     state: Mutex<State>,
 }
 
@@ -152,12 +155,13 @@ impl State {
 }
 
 impl Session {
-    pub(super) fn new(about: About, stop: CancellationToken) -> Self {
+    pub(super) fn new(about: About, stop: CancellationToken, turns_changed: Arc<Notify>) -> Self {
         Self {
             about,
             replay_epoch: random_hex(),
             started_at: unix_seconds(),
             stop,
+            turns_changed,
             state: Mutex::default(),
         }
     }
@@ -170,7 +174,7 @@ impl Session {
         &self.about.id
     }
 
-    /// The time since the running turn began, and the time since the model sent something.
+    /// The time since the running turn began, and the time since the model sent something or was asked.
     pub(super) fn running_for(&self) -> Option<(Duration, Duration)> {
         let state = self.state();
         let running = state.running.as_ref()?;
@@ -410,6 +414,7 @@ impl Session {
             began: Instant::now(),
             heard: Instant::now(),
         });
+        self.turns_changed.notify_one();
         self.publish_queue(&mut state, Some(place));
         Some(cancel)
     }
@@ -452,7 +457,10 @@ impl Session {
     fn next_question(&self) -> Option<Question> {
         let mut state = self.state();
         let with_usage = !state.server_counts_no_tokens;
-        let (messages, max_tokens) = state.running.as_mut()?.turn.ask(Instant::now());
+        let running = state.running.as_mut()?;
+        let now = Instant::now();
+        running.heard = now;
+        let (messages, max_tokens) = running.turn.ask(now);
         Some(Question {
             messages,
             max_tokens,
@@ -535,6 +543,7 @@ impl Session {
         else {
             return;
         };
+        self.turns_changed.notify_one();
         let end = turn.end(stop, self.about.route.as_ref().ok(), Instant::now());
         if let Some(question) = state.messages.last_mut() {
             question.message.append(&end.after_question);

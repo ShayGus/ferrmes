@@ -11,6 +11,7 @@ use std::{
 use futures_util::future::join_all;
 use rustix::process::Signal;
 use serde_json::{Map, Value, json};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 use crate::kit::{A_MOMENT, Client, End, Gateway, Model, Reply, command_with_umask, soon};
 
@@ -37,11 +38,16 @@ async fn compare(step: &str) {
     let cases = cases("gateways", include_str!("hermes/gateways.json"));
     let runs = cases.iter().filter(|(case, _)| {
         // Hermes gave its answers outside of a container. Inside of one, it leaves the home as it is.
-        let needs_no_container = case.get("home_mode").is_some() && case.get("env").is_none();
-        if needs_no_container && is_container() {
+        let has = |name: &&str| case.get(name).is_some();
+        let has_own_rule = ["env", "dotenv", "managed", "home_link"].iter().any(has);
+        if has(&"home_mode") && !has_own_rule && is_container() {
             return false;
         }
         let steps = case["do"].as_array().unwrap();
+        // Root can write to each home.
+        if steps.iter().any(|step| step["chmod"] == "500") && rustix::process::getuid().is_root() {
+            return false;
+        }
         // ferrmes ends before a second signal can come, so a test in `stopping.rs` has these cases.
         let is_stop = |step: &&Value| step["signal"] == "TERM" || step["signal"] == "INT";
         if steps.iter().filter(is_stop).count() > 1 {
@@ -59,16 +65,18 @@ async fn compare(step: &str) {
     join_all(runs.into_iter().map(async |(case, expected)| {
         let mut expected = expected.clone();
         for step in expected["steps"].as_array_mut().unwrap() {
-            if let Some((_, reason)) = step["output"]
-                .as_str()
-                .and_then(|text| text.split_once(BANNER_END))
-            {
-                step["output"] = reason.into();
-            }
+            remove_banner(step);
         }
         assert_eq!(run(case).await, expected);
     }))
     .await;
+}
+
+fn remove_banner(answer: &mut Value) {
+    let output = answer["output"].as_str();
+    if let Some((_, reason)) = output.and_then(|text| text.split_once(BANNER_END)) {
+        answer["output"] = reason.into();
+    }
 }
 
 /// Looks for the signs of a container that `privacy.rs` knows.
@@ -104,7 +112,7 @@ struct Case<'a> {
 impl<'a> Case<'a> {
     fn prepare(case: &'a Value, folder: &Path) -> Self {
         let home = folder.join("home");
-        std::fs::create_dir(&home).unwrap();
+        std::fs::create_dir_all(&home).unwrap();
         std::fs::write(home.join("config.yaml"), CONFIG).unwrap();
         if let Some(mode) = case.get("state_mode") {
             std::fs::write(home.join("gateway_state.json"), "{}").unwrap();
@@ -177,6 +185,13 @@ impl<'a> Case<'a> {
             return Some(json!({"ticket": answer["ok"], "error": answer["error"]}));
         } else if step.get("says").is_some() {
             return Some(what_it_says(gateway).await);
+        } else if let Some(question) = step.get("ask") {
+            // No model answers, so ferrmes tries it again.
+            let mut client = gateway.connect().await;
+            let chat = client.new_chat().await;
+            let question = json!({"session_id": chat, "input_id": "a", "text": question});
+            client.call("prompt.submit", question).await;
+            turns(gateway, &json!(1)).await;
         } else if let Some(text) = step.get("write") {
             std::fs::write(self.home.join("config.yaml"), as_str(text)).unwrap();
         } else if let Some(options) = step.get("beside") {
@@ -271,6 +286,8 @@ async fn run(case: &Value) -> Value {
     let state = gateway.state();
     let left = FILES.into_iter().chain(NOTES);
     let left: Vec<_> = left.filter(|name| case.home.join(name).exists()).collect();
+    // The test can remove only a home that it can write to.
+    set_mode(&case.home, &json!("700"));
     json!({
         "name": case.facts["name"],
         "modes": modes,
@@ -320,6 +337,131 @@ async fn a_home_is_closed_for_other_users_as_in_hermes() {
     compare("ticket").await;
 }
 
+/// This test as the first gateway of the user: it holds the lock, leaves a record and answers questions.
+/// Returns the folder of the lock, and the lock.
+fn be_the_first(case: &Value, folder: &Path) -> (PathBuf, std::fs::File) {
+    let (home, locks) = (folder.join("home"), folder.join("locks"));
+    // Without a name in the record, a second gateway looks in its own home.
+    let has_name = case["record"] != "no home";
+    let first_home = if has_name {
+        home.join("profiles/ops")
+    } else {
+        home.clone()
+    };
+    std::fs::create_dir_all(&first_home).unwrap();
+    std::fs::create_dir(&locks).unwrap();
+    set_mode(&locks, &json!("700"));
+    let lock = std::fs::File::create(locks.join("host-gateway.lock")).unwrap();
+    lock.lock().unwrap();
+    let pid = std::process::id();
+    let stat = std::fs::read_to_string("/proc/self/stat").unwrap();
+    let start_time: u64 = stat
+        .rsplit_once(')')
+        .unwrap()
+        .1
+        .split_whitespace()
+        .nth(19)
+        .unwrap()
+        .parse()
+        .unwrap();
+    let mut record =
+        json!({"role": "gateway", "pid": pid, "startTime": start_time, "protocolVersion": 1});
+    if has_name {
+        record["home"] = first_home.to_str().into();
+    }
+    if case["record"] != "nothing" {
+        std::fs::write(locks.join("host-gateway.json"), record.to_string()).unwrap();
+    }
+    let mut path = first_home.join("gateway.sock");
+    if let Some(text) = case["pointer"].as_str() {
+        path = folder.join("short.sock");
+        let pointer = first_home.join("gateway.sock.path");
+        if text == "pipe" {
+            let made = Command::new("mkfifo").arg(pointer).status().unwrap();
+            assert!(made.success());
+        } else {
+            std::fs::write(pointer, text.replace("PATH", path.to_str().unwrap())).unwrap();
+        }
+    }
+    let listener = tokio::net::UnixListener::bind(&path).unwrap();
+    set_mode(&path, &json!("600"));
+    let says = case["says"]
+        .to_string()
+        .replace("HOME", home.to_str().unwrap());
+    let says: Value = serde_json::from_str(&says).unwrap();
+    tokio::spawn(async move {
+        loop {
+            let (client, _) = listener.accept().await.unwrap();
+            let mut client = BufReader::new(client);
+            let mut line = String::new();
+            client.read_line(&mut line).await.unwrap();
+            let request: Value = serde_json::from_str(&line).unwrap();
+            let mut result = says[as_str(&request["verb"])].clone();
+            if request["verb"] == "identify" && result.is_object() && result["pid"].is_null() {
+                result["pid"] = pid.into();
+            }
+            let answer = json!({"ok": result.is_object(), "protocol": 1, "result": result});
+            client
+                .write_all(format!("{answer}\n").as_bytes())
+                .await
+                .unwrap();
+        }
+    });
+    (locks, lock)
+}
+
+/// Starts a gateway beside a first one, which this test plays, and stops it if it stays.
+async fn start_beside_a_first(case: &Value) -> Value {
+    let folder = tempfile::tempdir().unwrap();
+    let (locks, _lock) = be_the_first(case, folder.path());
+    let prepared = Case::prepare(case, folder.path());
+    let mut command = prepared.command(None, None);
+    command
+        .env("HERMES_GATEWAY_LOCK_DIR", locks)
+        .stdout(Stdio::piped());
+    let mut second = Gateway::of(folder, prepared.home.clone(), command.spawn().unwrap());
+    let mut stays = false;
+    soon(async {
+        while !stays && second.process.try_wait().unwrap().is_none() {
+            tokio::time::sleep(A_MOMENT).await;
+            stays = prepared.home.join("gateway.pid").exists() && is_open(&second).await;
+        }
+    })
+    .await;
+    if stays {
+        second.send_signal(Signal::INT);
+    }
+    let exit_code = second.wait().await.code();
+    let mut output = String::new();
+    let mut stdout = second.process.stdout.take().unwrap();
+    std::io::Read::read_to_string(&mut stdout, &mut output).unwrap();
+    let output = output.replace(&std::process::id().to_string(), "FIRST");
+    json!({
+        "name": case["name"],
+        "stays": stays,
+        "exit_code": exit_code,
+        "output": (!stays).then_some(output),
+    })
+}
+
+async fn is_open(gateway: &Gateway) -> bool {
+    tokio::net::UnixStream::connect(gateway.socket_path())
+        .await
+        .is_ok()
+}
+
+#[tokio::test]
+#[cfg(target_os = "linux")]
+async fn a_gateway_looks_at_the_first_one_of_the_user_as_in_hermes() {
+    let cases = cases("firsts", include_str!("hermes/firsts.json"));
+    let compared = cases.iter().map(async |(case, expected)| {
+        let mut expected = expected.clone();
+        remove_banner(&mut expected);
+        assert_eq!(start_beside_a_first(case).await, expected);
+    });
+    join_all(compared).await;
+}
+
 /// Asks questions for `hermes -z` with clients that do not read, and compares with Hermes.
 async fn compare_readers(wait_30_seconds: bool) {
     let cases = cases("readers", include_str!("hermes/readers.json"));
@@ -344,32 +486,35 @@ async fn a_client_that_does_not_read_for_30_seconds_is_treated_as_in_hermes() {
 
 async fn ask_and_do_not_read(case: &Value, expected: &Value) -> Value {
     let number = |name: &str| usize::try_from(case[name].as_u64().unwrap()).unwrap();
-    let (parts, size) = (number("parts"), number("size"));
-    let model = Model::start([Reply::Held(parts, size)]).await;
+    let count = number("parts");
+    let parts = without_a_pattern(count, number("size"));
+    let text = parts.concat();
+    let model = Model::start([Reply::Held(parts)]).await;
     let gateway = Gateway::start(&model).await;
     let (mut slow, mut other) = (gateway.connect().await, gateway.connect().await);
     let chat = slow.new_chat_of("1", "oneshot").await;
-    // The other client reads until the gateway has all parts. Then it leaves the chat.
-    let subscription = other.resume(&chat).await["subscription_id"].take();
     let question = json!({"session_id": chat, "input_id": "a", "text": "Hello?", "finite": true});
     let mut accepted = slow.call("prompt.submit", question).await;
     let admission = accepted["result"]["admission_id"].take();
-    let mut length = 0;
-    while length < parts * size {
-        length += as_str(&other.event_of_type("message.delta").await["text"]).len();
-    }
-    let leave = json!({"session_id": chat, "subscription_id": subscription});
-    let left = other.call("session.detach", leave).await;
-    assert_eq!(left["result"]["detached"], true);
+    // Three events come before the parts of the answer. Each part is one event.
+    soon(async {
+        while other.last_sequence(&chat).await < count + 3 {
+            tokio::time::sleep(A_MOMENT).await;
+        }
+    })
+    .await;
 
-    let mut found = json!({"name": case["name"]});
+    let mut found =
+        json!({"name": case["name"], "turns": [turns(&gateway, &expected["turns"][0]).await]});
     found["status_after_the_parts"] = other.receipt(&chat, &admission).await["status"].take();
     let has = |name: &str| case.get(name).is_some();
     let question = r#"{"method":"runtime.describe"}"#;
-    if has("asks_first") {
-        slow.send(question).await;
-    }
     if has("waits_30_seconds") {
+        // Some more frames find room in the network, one after the other, before the connection is full.
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        if has("asks_first") {
+            slow.send(question).await;
+        }
         tokio::time::sleep(Duration::from_secs(31)).await;
         found["status_after_30_seconds"] = other.receipt(&chat, &admission).await["status"].take();
     }
@@ -378,7 +523,7 @@ async fn ask_and_do_not_read(case: &Value, expected: &Value) -> Value {
     if has("reads_before_the_end")
         && let Some(slow) = &mut slow
     {
-        read_late(slow, &chat, parts * size, &mut found).await;
+        read_late(slow, &chat, &text, &mut found).await;
     }
     if has("goes_away") {
         slow = None;
@@ -403,17 +548,44 @@ async fn ask_and_do_not_read(case: &Value, expected: &Value) -> Value {
     model.go_on();
     let mut end = other.receipt_at_the_end(&chat, &admission).await;
     found["outcome"] = end["outcome"].take();
-    let answer = as_str(&end["result"]["final_response"]).len();
-    found["has_whole_answer"] = (answer == parts * size).into();
+    found["has_whole_answer"] = (end["result"]["final_response"] == text).into();
+    let turns = turns(&gateway, &expected["turns"][1]).await;
+    found["turns"].as_array_mut().unwrap().push(turns);
     if !acts && let Some(slow) = &mut slow {
-        read_late(slow, &chat, parts * size, &mut found).await;
+        read_late(slow, &chat, &text, &mut found).await;
     }
     found
 }
 
+/// Texts that are not the same, because Hermes stops an answer that repeats itself. The numbers are those of
+/// Knuth's MMIX.
+fn without_a_pattern(count: usize, size: usize) -> Vec<String> {
+    let mut state = 1_u64;
+    let mut letter = || {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        char::from(b"abcdefghijklmnop"[(state >> 60) as usize])
+    };
+    (0..count)
+        .map(|_| (0..size).map(|_| letter()).collect())
+        .collect()
+}
+
+/// Waits until the state file has this number of turns that run.
+async fn turns(gateway: &Gateway, expected: &Value) -> Value {
+    soon(async {
+        while gateway.state()["active_agents"] != *expected {
+            tokio::time::sleep(A_MOMENT).await;
+        }
+    })
+    .await;
+    expected.clone()
+}
+
 /// Reads what waited for the client, and writes down how it ends.
-async fn read_late(slow: &mut Client, chat: &str, whole: usize, found: &mut Value) {
-    let (mut length, mut last) = (0, Value::Null);
+async fn read_late(slow: &mut Client, chat: &str, text: &str, found: &mut Value) {
+    let (mut seen, mut last) = (String::new(), Value::Null);
     while !["message.complete", "session.replay_gap"].contains(&last["type"].as_str().unwrap_or(""))
     {
         last = slow.event().await;
@@ -422,11 +594,11 @@ async fn read_late(slow: &mut Client, chat: &str, whole: usize, found: &mut Valu
             return;
         }
         if last["type"] == "message.delta" {
-            length += as_str(&last["payload"]["text"]).len();
+            seen += as_str(&last["payload"]["text"]);
         }
     }
     found["last_event"] = last["type"].clone();
-    found["saw_whole_answer"] = (length >= whole).into();
+    found["saw_whole_answer"] = (seen == text).into();
     if last["type"] == "session.replay_gap" {
         let gap = last["payload"].as_object().unwrap();
         let nothing = tokio::time::timeout(Duration::from_millis(300), slow.event()).await;

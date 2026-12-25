@@ -16,6 +16,8 @@
     {"name": "a second gateway and no folder for the record of the first", "options": [], "env": {"HERMES_GATEWAY_LOCK_DIR": "/proc/none"}, "do": [{"second": []}, {"signal": "INT"}]},
     {"name": "a second gateway of systemd and no folder for the record of the first", "options": [], "env": {"HERMES_GATEWAY_LOCK_DIR": "/proc/none"}, "do": [{"second": [], "env": {"INVOCATION_ID": "0"}}, {"signal": "INT"}]},
     {"name": "a full gateway after one that serves only chats", "options": ["--sessions-only"], "do": [{"second": [], "stays": true}, {"signal": "INT"}]},
+    {"name": "a full gateway while one that serves only chats has work", "options": ["--sessions-only"], "do": [{"ask": "Hello?"}, {"second": []}, {"signal": "INT"}]},
+    {"name": "a full gateway while one that serves only chats has work and does not answer", "options": ["--sessions-only"], "do": [{"ask": "Hello?"}, {"signal": "STOP"}, {"second": []}, {"signal": "CONT"}, {"signal": "INT"}]},
     {"name": "a home that others can read", "home_mode": "755", "do": [{"ticket": true}, {"signal": "INT"}]},
     {"name": "a home that others can write to", "home_mode": "777", "do": [{"ticket": true}, {"chmod": "702"}, {"ticket": true}, {"chmod": "755"}, {"ticket": true}, {"signal": "INT"}]},
     {"name": "a home that others can write to, with HERMES_SKIP_CHMOD", "home_mode": "777", "env": {"HERMES_SKIP_CHMOD": "1"}, "do": [{"ticket": true}, {"signal": "INT"}]},
@@ -28,18 +30,36 @@
     {"name": "a home of a package manager", "home_mode": "777", "managed": true, "do": [{"ticket": true}, {"signal": "INT"}]},
     {"name": "what a full gateway says", "options": [], "do": [{"says": true}, {"signal": "INT"}]},
     {"name": "what a gateway for chats says", "options": ["--sessions-only"], "do": [{"says": true}, {"signal": "INT"}]},
-    {"name": "a gateway of another install", "options": [], "do": [{"beside": []}, {"signal": "INT"}]}
+    {"name": "a gateway of another install", "options": [], "do": [{"beside": []}, {"signal": "INT"}]},
+    {"name": "a second gateway with a supervisor and a folder for the record in .env", "options": [], "dotenv": "HERMES_GATEWAY_EXTERNAL_SUPERVISOR=yes\nHERMES_GATEWAY_LOCK_DIR=/proc/none\n", "do": [{"second": []}, {"signal": "INT"}]},
+    {"name": "a home that nobody can write to at the end", "do": [{"chmod": "500"}, {"signal": "INT"}]}
+  ],
+  "firsts": [
+    {"name": "it serves this profile too", "says": {"identify": {"served_profiles": ["ops", "Default"]}}},
+    {"name": "it serves this profile too, in the form of today", "says": {"identify": {"hermes_home": "HOME/profiles/ops", "served_profiles": [{"profile_id": "HOME/profiles/ops", "home": "HOME/profiles/ops"}, {"profile_id": "HOME", "home": "HOME"}]}}},
+    {"name": "it takes this profile", "says": {"identify": {"profile": "ops"}, "rescan-profiles": {"multiplex": true, "served_profiles": ["ops", "default"]}}},
+    {"name": "it takes this profile, and a supervisor asks", "env": {"INVOCATION_ID": "0"}, "says": {"identify": {"profile": "ops"}, "rescan-profiles": {"multiplex": true, "served_profiles": ["ops", "default"]}}},
+    {"name": "it does not take this profile", "says": {"identify": {"profile": "ops"}, "rescan-profiles": {"multiplex": true, "served_profiles": ["ops"]}}},
+    {"name": "it does not know how to look for profiles", "says": {"identify": {"served_profiles": ["ops", "work"]}}},
+    {"name": "it serves only its own profile", "says": {"identify": {"profile": "ops"}, "rescan-profiles": {"multiplex": false, "served_profiles": ["ops"]}}},
+    {"name": "it says nothing", "says": {}},
+    {"name": "another process answers", "says": {"identify": {"pid": 1, "served_profiles": ["default"]}}},
+    {"name": "a gateway of another home answers", "says": {"identify": {"hermes_home": "HOME", "served_profiles": ["default"]}}},
+    {"name": "its record names no home", "record": "no home", "says": {"identify": {}}},
+    {"name": "it left no record", "record": "nothing", "says": {}},
+    {"name": "a file names its socket", "pointer": "\ufeffPATH\n", "says": {"identify": {"served_profiles": ["default"]}}},
+    {"name": "a pipe is in the place of the file that names its socket", "pointer": "pipe", "says": {"identify": {"served_profiles": ["default"]}}}
   ],
   "readers": [
     {"name": "a client that reads late", "parts": 5000, "size": 20},
     {"name": "a client that reads after too much waited for it", "parts": 5000, "size": 4096, "reads_before_the_end": true},
     {"name": "a client that goes away before the end", "parts": 500, "size": 20, "goes_away": true},
     {"name": "a client that goes away after too much waited for it", "parts": 5000, "size": 4096, "goes_away": true},
-    {"name": "a client that reads nothing for 30 seconds", "parts": 900, "size": 4096, "waits_30_seconds": true},
-    {"name": "a client that reads after 30 seconds", "parts": 900, "size": 4096, "waits_30_seconds": true, "reads_before_the_end": true},
-    {"name": "a client that goes away after 30 seconds", "parts": 900, "size": 4096, "waits_30_seconds": true, "goes_away": true},
-    {"name": "a client that asks something after 30 seconds", "parts": 900, "size": 4096, "waits_30_seconds": true, "asks": true},
-    {"name": "a client that asks something and reads nothing for 30 seconds", "parts": 900, "size": 4096, "asks_first": true, "waits_30_seconds": true}
+    {"name": "a client that reads nothing for 30 seconds", "parts": 1300, "size": 4096, "waits_30_seconds": true},
+    {"name": "a client that reads after 30 seconds", "parts": 1300, "size": 4096, "waits_30_seconds": true, "reads_before_the_end": true},
+    {"name": "a client that goes away after 30 seconds", "parts": 1300, "size": 4096, "waits_30_seconds": true, "goes_away": true},
+    {"name": "a client that asks something after 30 seconds", "parts": 1300, "size": 4096, "waits_30_seconds": true, "asks": true},
+    {"name": "a client that asks something and reads nothing for 30 seconds", "parts": 1300, "size": 4096, "asks_first": true, "waits_30_seconds": true}
   ],
   "answers": [
     {"name": "hermes chat: the answer stops", "finite": false, "watched": true, "replies": [{"parts": ["\n", "\n  ", "One\n", "\nTwo ", "\n\n three.", " "], "end": "held"}]},

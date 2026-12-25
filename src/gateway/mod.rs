@@ -41,10 +41,10 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 pub(crate) use home::HomeSources;
 
-use config::{Config, ConfigError};
+use config::{Config, ConfigError, Environment};
 use control::{ControlError, ControlSocket};
 use home::{HomeError, ProfileHome};
-use host::{Declined, HostRole};
+use host::{Declined, Host, HostRole};
 use ids::{InstanceId, ProfileId, SessionId, random_hex};
 use llm::LlmClient;
 use ownership::{Ownership, OwnershipError};
@@ -57,8 +57,10 @@ use tickets::Tickets;
 const HERMES_VERSION: &str = "1.0.8";
 /// How long the connections have to send their last events when the gateway stops.
 const TIME_TO_SAY_GOODBYE: Duration = Duration::from_secs(5);
+/// How often the state file gets a new time. `hermes gateway status` warns when it is two minutes old.
+const HEARTBEAT: Duration = Duration::from_secs(60);
 
-/// The gateway could not start, or it could not write its files at the end.
+/// The gateway could not start.
 #[derive(Debug, thiserror::Error)]
 #[error(transparent)]
 pub struct GatewayError(#[from] Problem);
@@ -127,6 +129,8 @@ struct Gateway {
     home: ProfileHome,
     /// A client started it with `--sessions-only`. Hermes Desktop ends such a gateway to get a full one.
     is_only_for_chats: bool,
+    /// The program that starts this gateway again, see [`control::supervisor`].
+    supervisor: Option<&'static str>,
     identity: Arc<Identity>,
     ownership: Ownership,
     /// The address of the WebSocket, for example `127.0.0.1:50123`.
@@ -137,6 +141,8 @@ struct Gateway {
     /// The connections that are open, and the turns that run.
     connections: TaskTracker,
     turns: TaskTracker,
+    /// A turn began or ended.
+    turns_changed: Arc<Notify>,
     /// Someone came or left. The time without work begins again.
     used: Notify,
     ending: OnceLock<Ending>,
@@ -164,43 +170,51 @@ async fn serve(
     let home = tokio::task::spawn_blocking(move || ProfileHome::open(sources))
         .await
         .map_err(Problem::HomeTask)??;
-    let look = move |home: &ProfileHome| host::look_for_room(home, is_only_for_chats);
-    let old = match with_other_gateways(&home, look).await? {
-        Ok(old) => old,
+    let env = Environment::read(home.path()).await?;
+    let host = Host::new(&home, |name| env.get(name));
+    let look = {
+        let host = host.clone();
+        move |home: &ProfileHome| host.look_for_room(home, is_only_for_chats)
+    };
+    let gets_a_place = match with_other_gateways(&home, look).await? {
+        Ok(gets_a_place) => gets_a_place,
         Err(declined) => return Ok(decline(&declined)),
     };
     // A gateway that cannot start must not end another one.
     let config = Config::read(home.path()).await?;
-    if let Some(old) = old {
-        let take_place = move |home: &ProfileHome| host::take_the_place_of(&old, home);
-        if let Err(declined) = with_other_gateways(&home, take_place).await? {
+    if gets_a_place {
+        let host = host.clone();
+        let take = move |home: &ProfileHome| host.take_the_place(home);
+        if let Err(declined) = with_other_gateways(&home, take).await? {
             return Ok(decline(&declined));
         }
     }
-    home.close(|name| config.variable(name));
+    home.close(|name| env.get(name));
+    let supervisor = control::supervisor(|name| env.get(name));
     // Whoever watches this gateway starts it again when it ends, so it must stay.
     let window = config
         .idle_exit()
-        .filter(|_| idle_exit && control::supervisor().is_none());
+        .filter(|_| idle_exit && supervisor.is_none());
     let llm = Arc::new(LlmClient::new()?);
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
         .await
         .map_err(Problem::Port)?;
-    let host = listener.local_addr().map_err(Problem::Port)?.to_string();
+    let address = listener.local_addr().map_err(Problem::Port)?.to_string();
 
     let ownership = Ownership::claim(&home)?;
     let process = ownership.process().clone();
-    let claim = move |home: &ProfileHome| HostRole::claim(home, &process);
+    let claim = move |home: &ProfileHome| HostRole::claim(host, home, &process);
     let role = match with_other_gateways(&home, claim).await? {
         Ok(role) => role,
         Err(declined) => {
-            ownership.remove_process()?;
+            ownership.remove_process();
             return Ok(decline(&declined));
         }
     };
-    ownership.announce()?;
+    ownership.announce(0);
     let gateway = Arc::new(Gateway {
         is_only_for_chats,
+        supervisor,
         identity: Arc::new(Identity {
             instance_id: random_hex().into(),
             profile_id: home.id().clone(),
@@ -208,12 +222,13 @@ async fn serve(
         }),
         ownership,
         home,
-        host,
+        host: address,
         tickets: Tickets::default(),
         llm,
         sessions: Mutex::default(),
         connections: TaskTracker::new(),
         turns: TaskTracker::new(),
+        turns_changed: Arc::default(),
         used: Notify::new(),
         ending: OnceLock::new(),
         stop: CancellationToken::new(),
@@ -254,7 +269,7 @@ impl Gateway {
         let control = match ControlSocket::open(&self.home).await {
             Ok(control) => control,
             Err(error) => {
-                self.ownership.release("stopped", Some(error.to_string()))?;
+                self.ownership.release("stopped", Some(error.to_string()));
                 return Err(error.into());
             }
         };
@@ -270,6 +285,7 @@ impl Gateway {
                 tracing::error!(%error, "the network port failed");
             }
         });
+        let state = tokio::spawn(Arc::clone(&self).keep_the_state());
         tracing::info!(home = %self.home.path().display(), host = self.host, "the gateway is ready");
 
         let end = async {
@@ -292,28 +308,48 @@ impl Gateway {
             () = end => {}
         }
         drop(control);
-        self.leave(requests.was_unexpected())
+        // No older state can come after the last one.
+        if let Err(error) = state.await {
+            tracing::error!(%error, "the state file got no new time");
+        }
+        Ok(self.leave(requests.was_unexpected()))
+    }
+
+    /// Writes the state file when a turn begins or ends, and each minute, until the connections end.
+    async fn keep_the_state(self: Arc<Self>) {
+        loop {
+            tokio::select! {
+                () = self.hang_up.cancelled() => return,
+                () = self.turns_changed.notified() => {}
+                () = tokio::time::sleep(HEARTBEAT) => {}
+            }
+            let gateway = Arc::clone(&self);
+            let write = move || gateway.ownership.announce(gateway.running_turns());
+            if let Err(error) = tokio::task::spawn_blocking(write).await {
+                tracing::error!(%error, "cannot write the state file");
+            }
+        }
     }
 
     /// Writes the last state. The log lines are those of Hermes (MIT, see test-kit/HERMES-LICENSE).
-    fn leave(&self, was_unexpected: bool) -> Result<ExitCode, Problem> {
+    fn leave(&self, was_unexpected: bool) -> ExitCode {
         let exit_reason = self.ending.get().and_then(Ending::exit_reason);
         if !was_unexpected {
-            self.ownership.release("stopped", exit_reason)?;
-            return Ok(ExitCode::SUCCESS);
+            self.ownership.release("stopped", exit_reason);
+            return ExitCode::SUCCESS;
         }
         tracing::info!(
             target: "gateway.run",
             "Gateway stopped by an unexpected signal — persisting gateway_state=running so container_boot \
              auto-starts on the next boot (issue #42675)"
         );
-        self.ownership.release("running", exit_reason)?;
+        self.ownership.release("running", exit_reason);
         tracing::info!(
             target: "gateway.run",
             "Exiting with code 1 (signal-initiated shutdown without restart request) so the service \
              manager can revive the gateway."
         );
-        Ok(ExitCode::FAILURE)
+        ExitCode::FAILURE
     }
 
     fn origin(&self) -> String {
@@ -330,12 +366,23 @@ impl Gateway {
         sessions.values().cloned().collect()
     }
 
+    fn running_turns(&self) -> usize {
+        let sessions = self.sessions().into_iter();
+        sessions
+            .filter(|session| session.running_for().is_some())
+            .count()
+    }
+
     /// Adds a chat, or returns the chat that has the same name.
     fn add_session(&self, about: About) -> Arc<Session> {
         let mut sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
-        let session = sessions
-            .entry(about.id.clone())
-            .or_insert_with(|| Arc::new(Session::new(about, self.stop.clone())));
+        let session = sessions.entry(about.id.clone()).or_insert_with(|| {
+            Arc::new(Session::new(
+                about,
+                self.stop.clone(),
+                Arc::clone(&self.turns_changed),
+            ))
+        });
         Arc::clone(session)
     }
 

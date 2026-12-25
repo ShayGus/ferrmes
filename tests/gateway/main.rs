@@ -1320,6 +1320,34 @@ async fn the_control_socket_answers_and_is_private() {
     assert_eq!(found.permissions().mode() & 0o777, 0o600);
 }
 
+/// As `test_hosted_observation_bounded.py` in Hermes: a client must not take a part of an answer for all of it.
+#[tokio::test]
+async fn an_answer_that_is_too_long_for_the_control_socket_is_refused() {
+    let model = Model::start([Reply::Stuck("Well")]).await;
+    let gateway = Gateway::start(&model).await;
+    let mut client = gateway.connect().await;
+    let params = json!({
+        "request_id": "1", "source": "cli", "cwd": "/work", "model": "m".repeat(600_000),
+    });
+    let chat = client.call("session.create", params).await["result"]["session_id"].take();
+    let question = json!({"session_id": chat, "submission_id": "1", "text": "Hello?"});
+    client.call("prompt.submit", question).await;
+    client.event_of_type("message.delta").await;
+    let refusal = json!({
+        "ok": false, "error": "response_too_large", "code": "response_too_large", "limit": 524_288,
+        "protocol": 1,
+    });
+    let long = "x".repeat(200);
+    for (id, comes_back) in [("x", true), (long.as_str(), false)] {
+        let mut expected = refusal.clone();
+        if comes_back {
+            expected["id"] = id.into();
+        }
+        let request = json!({"protocol": 1, "id": id, "verb": "active-work"});
+        assert_eq!(gateway.control(&request).await, expected);
+    }
+}
+
 #[tokio::test]
 async fn a_home_with_a_long_path_has_its_socket_in_another_folder() {
     let model = Model::start([Reply::Text(&["Yes."])]).await;

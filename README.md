@@ -111,7 +111,9 @@ When a server asks for a pause, the gateway reads it as Hermes does: a number of
 
 Each continuation's token cap follows Hermes's `boosted_output_cap` rule, using the preceding request's cap or 4096 when it had none. Rate-limit and empty-answer retries carry no cap.
 
-One gateway runs for each user of the computer, as in Hermes. It has a lock and a record in `hermes/gateway-locks` below `$XDG_STATE_HOME` or `~/.local/state`, or in `$HERMES_GATEWAY_LOCK_DIR`. A second gateway, in Rust or in Python, prints who has the place and ends with one of the exit codes above. There are two exceptions. A gateway of another Hermes install starts beside the first one. A full gateway takes the place of one with `--sessions-only`, if that one has no work.
+One gateway runs for each user of the computer, as in Hermes. It has a lock and a record in `hermes/gateway-locks` below `$XDG_STATE_HOME` or `~/.local/state`, or in `$HERMES_GATEWAY_LOCK_DIR`. These variables, and those that show a supervisor, can be in `.env` too. A second gateway, in Rust or in Python, prints who has the place and ends with one of the exit codes above. There are two exceptions. A gateway of another Hermes install starts beside the first one. A full gateway takes the place of one with `--sessions-only`, if that one has no work.
+
+The gateway writes `gateway_state.json` when it starts and stops, when a turn begins or ends, and once a minute. `hermes gateway status` and the dashboard read there if it still works, and how many turns run (`active_agents`).
 
 The control socket is `gateway.sock` in the home. If the path is too long for a socket, or the file system cannot have a private one, the socket is in a private folder with a short path, and `gateway.sock.path` in the home names it. The usual fallback folder has a fixed name for each home and remains after shutdown; the socket and pointer file are removed.
 

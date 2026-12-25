@@ -214,14 +214,12 @@ mod tests {
         current.map(|frame| frame.text.to_string()).collect()
     }
 
-    /// The case of `test_overflowed_subscriber_is_detached_and_told_to_resume` in Hermes, with each limit.
+    /// The case of `test_overflowed_subscriber_is_detached_and_told_to_resume` in Hermes, with each limit of
+    /// `tui_gateway/transport.py`.
     #[tokio::test]
     async fn a_chat_that_fills_the_queue_ends_its_subscription_and_no_other() {
         let letters = |count| Utf8Bytes::from("a".repeat(count));
-        for (text, most) in [
-            (letters(1), MOST_FRAMES),
-            (letters(1024), MOST_BYTES / 1024),
-        ] {
+        for (text, most) in [(letters(1), 16_384), (letters(1024), 4096)] {
             let outbox = Outbox::default();
             let (full, other) = (chat("full"), chat("other"));
             outbox.subscribe(&full);

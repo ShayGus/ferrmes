@@ -183,7 +183,7 @@ impl Notes {
 }
 
 /// The number that `int()` of Python makes. It cuts off the part after the point.
-fn whole_number(value: &Value) -> Option<i64> {
+pub(super) fn whole_number(value: &Value) -> Option<i64> {
     match value {
         Value::Number(number) => number.to_string().split('.').next()?.parse().ok(),
         Value::String(text) => text.trim().parse().ok(),
@@ -257,6 +257,26 @@ mod tests {
             compared += 1;
         }
         assert_eq!(compared, 3);
+    }
+
+    /// The case of `test_cli_sigterm_after_watcher_consumed_the_marker_stays_planned` in Hermes. The note
+    /// can come before the signal of the same `hermes gateway stop`.
+    #[tokio::test]
+    async fn the_signal_after_a_seen_note_is_planned_too() {
+        let folder = tempfile::tempdir().unwrap();
+        let note = folder.path().join(PLANNED_STOP);
+        let text = json!({"target_pid": 4321, "written_at": Utc::now().to_rfc3339()});
+        fs::write(&note, text.to_string()).unwrap();
+        let mut requests = StopRequests {
+            signals: Signals::listen().unwrap(),
+            notes: notes(folder.path()),
+            was_planned: false,
+            was_unexpected: false,
+        };
+        requests.first().await;
+        assert!(!note.exists());
+        requests.judge(Some("SIGTERM"));
+        assert!(!requests.was_unexpected());
     }
 
     #[derive(Deserialize)]

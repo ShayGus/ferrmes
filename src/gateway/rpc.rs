@@ -493,17 +493,40 @@ mod tests {
             ownership: Ownership::claim(&home).unwrap(),
             home,
             is_only_for_chats: false,
+            supervisor: None,
             host: String::new(),
             tickets: Tickets::default(),
             llm: Arc::new(LlmClient::new().unwrap()),
             sessions: Mutex::new(HashMap::new()),
             connections: TaskTracker::new(),
             turns: TaskTracker::new(),
+            turns_changed: Arc::default(),
             used: Notify::new(),
             ending: std::sync::OnceLock::new(),
             stop: CancellationToken::new(),
             hang_up: CancellationToken::new(),
         })
+    }
+
+    /// `hermes gateway status` warns when the file is two minutes old.
+    #[tokio::test(start_paused = true)]
+    async fn the_state_file_is_written_each_minute() {
+        let folder = tempfile::tempdir().unwrap();
+        let gateway = gateway(folder.path());
+        let state = folder.path().join("gateway_state.json");
+        let keeper = tokio::spawn(Arc::clone(&gateway).keep_the_state());
+        for _ in 0..2 {
+            tokio::time::sleep(Duration::from_secs(59)).await;
+            assert!(!state.exists());
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            // The writer has its own thread.
+            while !state.exists() {
+                tokio::task::yield_now().await;
+            }
+            std::fs::remove_file(&state).unwrap();
+        }
+        gateway.hang_up.cancel();
+        keeper.await.unwrap();
     }
 
     fn client(gateway: &Arc<Gateway>) -> Client {

@@ -274,9 +274,7 @@ impl Config {
             }
             None => File::default(),
         };
-        let path = home.join(".env");
-        let env = Environment::parse(&read_if_present(&path).await?.unwrap_or_default());
-        Ok(Self::new(file, env))
+        Ok(Self::new(file, Environment::read(home).await?))
     }
 
     fn new(file: File, env: Environment) -> Self {
@@ -287,11 +285,6 @@ impl Config {
             gateway,
             env,
         }
-    }
-
-    /// The value of a variable in `.env` or in the environment.
-    pub(super) fn variable(&self, name: &str) -> Option<String> {
-        self.env.get(name)
     }
 
     /// How long a gateway that a client started stays without work. `None` means that it stays.
@@ -381,11 +374,16 @@ fn chat_completions(base_url: &str) -> Option<Url> {
 }
 
 /// The variables from `.env`, and then those of the process. Hermes uses the same order.
-struct Environment {
+pub(super) struct Environment {
     file: HashMap<String, String>,
 }
 
 impl Environment {
+    pub(super) async fn read(home: &Path) -> Result<Self, ConfigError> {
+        let text = read_if_present(&home.join(".env")).await?;
+        Ok(Self::parse(&text.unwrap_or_default()))
+    }
+
     fn parse(text: &str) -> Self {
         let mut file = HashMap::new();
         for line in dotenvy::from_read_iter(text.as_bytes()) {
@@ -399,7 +397,7 @@ impl Environment {
         Self { file }
     }
 
-    fn get(&self, name: &str) -> Option<String> {
+    pub(super) fn get(&self, name: &str) -> Option<String> {
         let value = self
             .file
             .get(name)

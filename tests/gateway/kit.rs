@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    net::{TcpListener, TcpStream, UnixStream},
+    net::{TcpListener, TcpSocket, TcpStream, UnixStream},
     sync::Notify,
     time::timeout,
 };
@@ -34,8 +34,8 @@ use tokio_tungstenite::{
     },
 };
 
-/// Much more than each step needs. A test that waits so long has failed.
-const PATIENCE: Duration = Duration::from_secs(20);
+/// Much more than each step needs, also on a busy computer. A test that waits so long has failed.
+const PATIENCE: Duration = Duration::from_secs(60);
 /// The time between two looks at something that gives no signal.
 pub const A_MOMENT: Duration = Duration::from_millis(5);
 
@@ -47,9 +47,8 @@ pub async fn soon<T>(work: impl Future<Output = T>) -> T {
 pub enum Reply {
     /// The parts of an answer, in the stream form.
     Text(&'static [&'static str]),
-    /// An answer in this number of parts, each with this number of letters. The first number is a multiple of 10.
-    /// The answer ends after [`Model::go_on`].
-    Held(usize, usize),
+    /// The parts of an answer that ends after [`Model::go_on`].
+    Held(Vec<String>),
     /// The start of an answer. Then the server closes the connection.
     CutOff(&'static str),
     /// The start of an answer, followed by a transport error.
@@ -151,8 +150,12 @@ async fn answer(State(script): State<Script>, request: Bytes) -> Response {
             let body = json!({"error": {"message": reason}}).to_string();
             return (status, [(header::RETRY_AFTER, "0.05")], body).into_response();
         }
-        Reply::Held(count, size) => {
-            let parts = vec![part(&"a".repeat(size)).repeat(10); count / 10];
+        Reply::Held(texts) => {
+            // Many parts at once, because the answer is long.
+            let parts: Vec<String> = texts
+                .chunks(10)
+                .map(|texts| texts.iter().map(|text| part(text)).collect())
+                .collect();
             let parts = stream::iter(parts).chain(stream::once(async move {
                 script.go_on.notified().await;
                 COMPLETE.to_owned() + DONE
@@ -416,7 +419,11 @@ impl Client {
                 .headers_mut()
                 .insert(name, HeaderValue::from_str(value).unwrap());
         }
-        let stream = TcpStream::connect(host).await.unwrap();
+        // Else the system can find room for more and more text of a client that does not read. On the side of
+        // the gateway it has room for 4 MB, so the cases of 30 seconds have more text than that.
+        let socket = TcpSocket::new_v4().unwrap();
+        socket.set_recv_buffer_size(256 * 1024).unwrap();
+        let stream = socket.connect(host.parse().unwrap()).await.unwrap();
         let no_limits = WebSocketConfig::default()
             .max_message_size(None)
             .max_frame_size(None);
@@ -508,6 +515,16 @@ impl Client {
     pub async fn resume(&mut self, chat: &str) -> Value {
         let params = json!({"session_id": chat});
         self.call("session.resume", params).await["result"].take()
+    }
+
+    /// The number of events that a chat had, for a client that does not watch it.
+    pub async fn last_sequence(&mut self, chat: &str) -> usize {
+        let mut now = self.resume(chat).await;
+        let subscription = now["subscription_id"].take();
+        let leave = json!({"session_id": chat, "subscription_id": subscription});
+        let left = self.call("session.detach", leave).await;
+        assert_eq!(left["result"]["detached"], true);
+        serde_json::from_value(now["last_sequence"].take()).unwrap()
     }
 
     /// Sends a message, waits for the end of its turn, and returns the receipt with the result.

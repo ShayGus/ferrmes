@@ -30,6 +30,7 @@ use super::{
     control,
     home::{self, ProfileHome},
     ownership::{self, ProcessRecord, RunningGateway, is_locked, replace_file},
+    stopping::whole_number,
     takeover,
 };
 
@@ -48,12 +49,23 @@ const RESCAN_TIME: Duration = Duration::from_secs(8);
 /// The first gateway leaves its record a moment before it opens its control socket.
 const SOCKET_TIME: Duration = Duration::from_secs(5);
 const SOCKET_POLL: Duration = Duration::from_millis(250);
-const LONGEST_ANSWER: u64 = 512 * 1024;
 
 /// The exit code that asks a supervisor to try again later.
 const TRY_AGAIN: u8 = 75;
 /// The exit code that asks a supervisor to stop trying.
 const NEVER: u8 = 78;
+
+/// What a gateway needs to find the others of this user.
+#[derive(Clone)]
+pub(super) struct Host {
+    /// The folder that all homes of the user share.
+    folder: PathBuf,
+    /// The folder that holds all homes of this install.
+    root: PathBuf,
+    /// Whether a program watches this one and starts it again. Not each program that starts a gateway
+    /// does that, see [`control::supervisor`].
+    is_supervised: bool,
+}
 
 /// Why this program does not start a gateway.
 pub(super) struct Declined {
@@ -62,38 +74,113 @@ pub(super) struct Declined {
     pub(super) exit_code: u8,
 }
 
-/// Looks if there is room for this gateway, or says why it must not start.
-///
-/// A gateway that a client started with `--sessions-only` gives its place to one that serves all, if
-/// it has no work. It is the result, and [`take_the_place_of`] ends it.
-pub(super) fn look_for_room(
-    home: &ProfileHome,
-    is_only_for_chats: bool,
-) -> Result<Option<RunningGateway>, Declined> {
-    let old = RunningGateway::find(home).filter(|old| old.gives_way && !is_only_for_chats);
-    let Some(old) = old else {
-        return look(home).map(|()| None);
-    };
-    if has_work(home).unwrap_or(true) {
-        return look(home).map(|()| None).map_err(|declined| Declined {
+impl Host {
+    pub(super) fn new(home: &ProfileHome, variable: impl Fn(&str) -> Option<String>) -> Self {
+        Self {
+            folder: folder(&variable),
+            root: home::root_of(home.path()),
+            is_supervised: is_supervised(&variable),
+        }
+    }
+
+    fn record_path(&self) -> PathBuf {
+        self.folder.join(format!("host-{ROLE}.json"))
+    }
+
+    fn lock_path(&self) -> PathBuf {
+        self.folder.join(format!("host-{ROLE}.lock"))
+    }
+
+    /// The gateway that the record names, also when it has ended.
+    fn owner(&self) -> Option<Owner> {
+        Owner::read_from(&self.record_path(), &self.root)
+    }
+
+    /// Looks if there is room for this gateway, or says why it must not start.
+    ///
+    /// A gateway that a client started with `--sessions-only` gives its place to one that serves all, if
+    /// it has no work. Returns whether there is one, and [`Self::take_the_place`] ends it.
+    pub(super) fn look_for_room(
+        &self,
+        home: &ProfileHome,
+        is_only_for_chats: bool,
+    ) -> Result<bool, Declined> {
+        if is_only_for_chats || !RunningGateway::find(home).is_some_and(|old| old.gives_way) {
+            return self.look(home).map(|()| false);
+        }
+        if !has_work(home).unwrap_or(true) {
+            return Ok(true);
+        }
+        self.look(home).map(|()| false).map_err(|declined| Declined {
             message: format!(
                 "ℹ The dashboard's sessions-only gateway has live work (a chat turn or a job), so it was left \
                  running. Start the full gateway once that work ends, or end it first: hermes gateway stop\n{}",
                 declined.message
             ),
             ..declined
-        });
+        })
     }
-    Ok(Some(old))
-}
 
-/// Ends the old gateway.
-pub(super) fn take_the_place_of(old: &RunningGateway, home: &ProfileHome) -> Result<(), Declined> {
-    if takeover::end(old, home) {
-        Ok(())
-    } else {
+    /// Ends the old gateway. Some time went by since [`Self::look_for_room`], so another one can run now.
+    pub(super) fn take_the_place(&self, home: &ProfileHome) -> Result<(), Declined> {
+        let Some(old) = RunningGateway::find(home).filter(|old| old.gives_way) else {
+            return self.look(home);
+        };
+        if takeover::end(&old, home) {
+            return Ok(());
+        }
         Err(Declined {
             message: String::new(),
+            exit_code: 1,
+        })
+    }
+
+    /// Looks for a gateway that serves this home already. Waits some seconds if there is one that does
+    /// not answer.
+    fn look(&self, home: &ProfileHome) -> Result<(), Declined> {
+        if let Some(first) = FirstGateway::find(self, Duration::ZERO)
+            && !is_of_another_install(&first.home, home.path())
+        {
+            let (message, exit_code) = match first.answer_for(self, home.name()) {
+                Answer::Serves(first) => (
+                    first.serves_already(home.name()),
+                    if self.is_supervised { TRY_AGAIN } else { 0 },
+                ),
+                Answer::DoesNotServe(first) if first.profiles.is_none() => {
+                    (first.does_not_answer(home.name()), TRY_AGAIN)
+                }
+                Answer::DoesNotServe(first) => (first.will_not_serve(home.name()), NEVER),
+                Answer::ServesOnlyItself | Answer::IsGone => return self.look_in(home),
+            };
+            return Err(Declined { message, exit_code });
+        }
+        self.look_in(home)
+    }
+
+    /// Looks for a gateway of this home that could not leave a record for the user.
+    fn look_in(&self, home: &ProfileHome) -> Result<(), Declined> {
+        let Some(RunningGateway { pid, .. }) = RunningGateway::find(home) else {
+            return Ok(());
+        };
+        let message = if self.is_supervised {
+            format!(
+                "\n❌ A gateway already owns this host (PID {pid}).\n   \
+                 One gateway per host serves every profile, so there is nothing to start here.\n   \
+                 Attach is impossible: PID {pid} published no usable host record\n   \
+                 (an older build, or an unwritable lock directory).\n   \
+                 Take the host over:  hermes gateway run --replace\n   \
+                 Or stop it first:    hermes gateway stop\n"
+            )
+        } else {
+            format!(
+                "✗ A gateway is already running (PID {pid}), so your bots are most likely online already.\n  \
+                 Check with `hermes gateway status`.\n  \
+                 To restart it: `hermes gateway restart`. To stop it: `hermes gateway stop`.\n  \
+                 To replace it from here: `hermes gateway run --replace`."
+            )
+        };
+        Err(Declined {
+            message,
             exit_code: 1,
         })
     }
@@ -103,68 +190,19 @@ pub(super) fn take_the_place_of(old: &RunningGateway, home: &ProfileHome) -> Res
 fn has_work(home: &ProfileHome) -> Option<bool> {
     let work = ask(home.path(), "active-work", ANSWER_TIME)
         .filter(|work| work["active_work"].is_array())
-        // An older gateway does not know the question. Its state file says the same.
+        // A gateway that does not answer, or an older one. Its state file says the same.
         .or_else(|| ownership::fresh_state(home))?;
-    let count = &work["active_agents"];
     let units = work["active_work"].as_array();
     Some(
-        count.as_i64().is_some_and(|count| count > 0)
+        whole_number(&work["active_agents"]).is_some_and(|count| count > 0)
             || units.is_some_and(|units| !units.is_empty()),
     )
-}
-
-/// Looks for a gateway that serves this home already. Waits some seconds if there is one that does
-/// not answer.
-fn look(home: &ProfileHome) -> Result<(), Declined> {
-    if let Some(first) = FirstGateway::find(Duration::ZERO)
-        && !is_of_another_install(&first.home, home.path())
-    {
-        let (message, exit_code) = match first.answer_for(home.name()) {
-            Answer::Serves(first) => (
-                first.serves_already(home.name()),
-                if is_supervised() { TRY_AGAIN } else { 0 },
-            ),
-            Answer::DoesNotServe(first) if first.profiles.is_none() => {
-                (first.does_not_answer(home.name()), TRY_AGAIN)
-            }
-            Answer::DoesNotServe(first) => (first.will_not_serve(home.name()), NEVER),
-            Answer::ServesOnlyItself | Answer::IsGone => return look_in(home),
-        };
-        return Err(Declined { message, exit_code });
-    }
-    look_in(home)
-}
-
-/// Looks for a gateway of this home that could not leave a record for the user.
-fn look_in(home: &ProfileHome) -> Result<(), Declined> {
-    match RunningGateway::find(home).map(|running| running.pid) {
-        Some(pid) if is_supervised() => Err(Declined {
-            message: format!(
-                "\n❌ A gateway already owns this host (PID {pid}).\n   \
-                 One gateway per host serves every profile, so there is nothing to start here.\n   \
-                 Attach is impossible: PID {pid} published no usable host record\n   \
-                 (an older build, or an unwritable lock directory).\n   \
-                 Take the host over:  hermes gateway run --replace\n   \
-                 Or stop it first:    hermes gateway stop\n"
-            ),
-            exit_code: 1,
-        }),
-        Some(pid) => Err(Declined {
-            message: format!(
-                "✗ A gateway is already running (PID {pid}), so your bots are most likely online already.\n  \
-                 Check with `hermes gateway status`.\n  \
-                 To restart it: `hermes gateway restart`. To stop it: `hermes gateway stop`.\n  \
-                 To replace it from here: `hermes gateway run --replace`."
-            ),
-            exit_code: 1,
-        }),
-        None => Ok(()),
-    }
 }
 
 /// The lock and the record of this gateway. Both go away when this value is dropped.
 pub(super) struct HostRole {
     _lock: File,
+    host: Host,
     record: HostRecord,
 }
 
@@ -172,11 +210,12 @@ impl HostRole {
     /// Makes this gateway the one of the user. Without a role, it runs and nobody finds it here:
     /// another gateway has the role and does not mind, or the folder cannot be used.
     pub(super) fn claim(
+        host: Host,
         home: &ProfileHome,
         this: &ProcessRecord,
     ) -> Result<Option<Self>, Declined> {
-        let path = lock_path();
-        let lock = make_folder().and_then(|()| {
+        let path = host.lock_path();
+        let lock = make(&host.folder).and_then(|()| {
             OpenOptions::new()
                 .read(true)
                 .append(true)
@@ -198,12 +237,13 @@ impl HostRole {
         if lock.try_lock().is_ok() {
             let role = Self {
                 _lock: lock,
+                host,
                 record: HostRecord::new(home, this),
             };
             role.publish();
             return Ok(Some(role));
         }
-        let owner = Owner::read();
+        let owner = host.owner();
         let name = || owner.as_ref().map(Owner::describe);
         if let Some(owner) = &owner
             && is_of_another_install(&owner.home, home.path())
@@ -215,7 +255,7 @@ impl HostRole {
             );
             return Ok(None);
         }
-        let first = FirstGateway::find(Duration::ZERO);
+        let first = FirstGateway::find(&host, Duration::ZERO);
         if first.is_some_and(|first| {
             matches!(first.ask_to_serve(home.name()), Answer::ServesOnlyItself)
         }) {
@@ -256,7 +296,7 @@ impl HostRole {
             updated_at: Utc::now().to_rfc3339(),
             ..self.record.clone()
         };
-        let written = replace_file(&record_path(), |file| {
+        let written = replace_file(&self.host.record_path(), |file| {
             serde_json::to_writer_pretty(file, &record).map_err(io::Error::from)
         });
         if written.is_err() {
@@ -270,9 +310,10 @@ impl HostRole {
 
 impl Drop for HostRole {
     fn drop(&mut self) {
-        if Owner::read().is_none_or(|owner| owner.pid == i64::from(self.record.pid)) {
+        let owner = self.host.owner();
+        if owner.is_none_or(|owner| owner.pid == i64::from(self.record.pid)) {
             // Without the folder there is no record.
-            fs::remove_file(record_path()).ok();
+            fs::remove_file(self.host.record_path()).ok();
         }
     }
 }
@@ -328,12 +369,9 @@ struct Owner {
 }
 
 impl Owner {
-    fn read() -> Option<Self> {
-        Self::read_from(&record_path())
-    }
-
-    /// Reads a record. One that another user made does not count.
-    fn read_from(path: &Path) -> Option<Self> {
+    /// Reads a record. One that another user made does not count. An old record without a home is of the
+    /// install in `root`.
+    fn read_from(path: &Path, root: &Path) -> Option<Self> {
         let this_user = rustix::process::getuid().as_raw();
         for part in [path, path.parent()?] {
             let owner = fs::metadata(part).ok()?.uid();
@@ -359,7 +397,7 @@ impl Owner {
         Some(Self {
             pid: record["pid"].as_i64().filter(|pid| *pid > 0)?,
             home: match text("home") {
-                "" => home::default_root()?,
+                "" => root.to_owned(),
                 home => home.into(),
             },
             create_time: record["createTime"].as_f64(),
@@ -432,8 +470,11 @@ enum Answer {
 
 impl FirstGateway {
     /// Finds the gateway of the user, and waits for its answer for this time.
-    fn find(patience: Duration) -> Option<Self> {
-        let owner = Owner::read().filter(|owner| owner.is_alive(&lock_path()))?;
+    fn find(host: &Host, patience: Duration) -> Option<Self> {
+        let owner = host.owner()?;
+        if !owner.is_alive(&host.lock_path()) {
+            return None;
+        }
         let end = Instant::now() + patience;
         let profiles = loop {
             let identity = ask(&owner.home, "identify", ANSWER_TIME)
@@ -462,14 +503,14 @@ impl FirstGateway {
             .any(|served| normal(served) == normal(profile))
     }
 
-    fn answer_for(self, profile: &str) -> Answer {
+    fn answer_for(self, host: &Host, profile: &str) -> Answer {
         if self.serves(profile) {
             return Answer::Serves(self);
         }
         if self.profiles.is_some() {
             return self.ask_to_serve(profile);
         }
-        match Self::find(SOCKET_TIME) {
+        match Self::find(host, SOCKET_TIME) {
             None => Answer::IsGone,
             Some(first) => first.ask_to_serve(profile),
         }
@@ -593,7 +634,7 @@ fn ask(home: &Path, verb: &str, patience: Duration) -> Option<Value> {
         let mut socket = UnixStream::connect(path).await?;
         socket.write_all(format!("{request}\n").as_bytes()).await?;
         let mut line = Vec::new();
-        BufReader::new(socket.take(LONGEST_ANSWER))
+        BufReader::new(socket.take(control::LONGEST_ANSWER as u64 + 1))
             .read_until(b'\n', &mut line)
             .await?;
         io::Result::Ok(line)
@@ -611,17 +652,20 @@ fn ask(home: &Path, verb: &str, patience: Duration) -> Option<Value> {
 /// The control socket of a home: in the home, or where a file in the home says.
 fn socket_of(home: &Path) -> Option<PathBuf> {
     let direct = home.join("gateway.sock");
-    let direct_mode = fs::symlink_metadata(&direct).ok().map(|found| found.mode());
-    match direct_mode {
-        Some(mode) if mode & FOR_OTHERS == 0 => Some(direct),
+    if direct.exists() {
+        let is_private = fs::symlink_metadata(&direct).ok()?.mode() & FOR_OTHERS == 0;
         // A shared folder can keep an old socket that everybody can use. Then only a private file in the
         // home may name another one.
-        Some(_) => Some(control::private_socket_elsewhere(home).unwrap_or(direct)),
-        None => fs::read_to_string(home.join("gateway.sock.path"))
-            .ok()
-            .map(|path| PathBuf::from(path.trim()))
-            .filter(|path| path.exists()),
+        let elsewhere = (!is_private).then(|| control::private_socket_elsewhere(home));
+        return Some(elsewhere.flatten().unwrap_or(direct));
     }
+    let pointer = home.join("gateway.sock.path");
+    // To read another kind of file can take for ever.
+    let text = pointer
+        .is_file()
+        .then(|| fs::read_to_string(pointer).ok())??;
+    let path = PathBuf::from(text.trim_start_matches('\u{feff}').trim());
+    path.exists().then_some(path)
 }
 
 /// Whether two homes have nothing to do with each other. Both can have a profile with one name.
@@ -634,30 +678,25 @@ fn is_same_folder(one: &Path, other: &Path) -> bool {
     real(one) == real(other)
 }
 
-/// Whether a program watches this one and starts it again. Not each program that starts a gateway
-/// does that, see `control::supervisor`.
-fn is_supervised() -> bool {
-    let variable = |name| env::var(name).unwrap_or_default();
-    let is_our_job = |name| variable(name).trim().starts_with("ai.hermes");
+fn is_supervised(variable: impl Fn(&str) -> Option<String>) -> bool {
+    let variable = |name| variable(name).unwrap_or_default();
     !variable("INVOCATION_ID").is_empty()
         || !variable("HERMES_S6_SUPERVISED_CHILD").is_empty()
         || !["", "0"].contains(&variable("XPC_SERVICE_NAME").as_str())
-        || is_our_job("HERMES_LAUNCHD_LABEL")
+        || variable("HERMES_LAUNCHD_LABEL").starts_with("ai.hermes")
         || ["1", "true", "yes", "on"].contains(
             &variable("HERMES_GATEWAY_EXTERNAL_SUPERVISOR")
-                .trim()
                 .to_lowercase()
                 .as_str(),
         )
 }
 
 /// The folder that all homes of this user share.
-fn folder() -> PathBuf {
-    let set = |name| env::var_os(name).filter(|value| !value.is_empty());
-    if let Some(folder) = set("HERMES_GATEWAY_LOCK_DIR") {
+fn folder(variable: impl Fn(&str) -> Option<String>) -> PathBuf {
+    if let Some(folder) = variable("HERMES_GATEWAY_LOCK_DIR") {
         return folder.into();
     }
-    set("XDG_STATE_HOME")
+    variable("XDG_STATE_HOME")
         .map(PathBuf::from)
         .filter(|folder| folder.is_absolute())
         .unwrap_or_else(|| {
@@ -667,28 +706,19 @@ fn folder() -> PathBuf {
         .join("hermes/gateway-locks")
 }
 
-fn record_path() -> PathBuf {
-    folder().join(format!("host-{ROLE}.json"))
-}
-
-fn lock_path() -> PathBuf {
-    folder().join(format!("host-{ROLE}.lock"))
-}
-
 /// Makes the folder, and closes it for other users. Who can write there can choose what a second
 /// gateway believes.
-fn make_folder() -> io::Result<()> {
-    let folder = folder();
+fn make(folder: &Path) -> io::Result<()> {
     if let Some(parent) = folder.parent() {
         fs::create_dir_all(parent)?;
     }
-    match DirBuilder::new().mode(ONLY_OWNER_FOLDER).create(&folder) {
+    match DirBuilder::new().mode(ONLY_OWNER_FOLDER).create(folder) {
         Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(error),
         _ => {}
     }
-    if fs::metadata(&folder)?.mode() & FOR_OTHERS != 0 {
+    if fs::metadata(folder)?.mode() & FOR_OTHERS != 0 {
         // The lock is of use without this too.
-        fs::set_permissions(&folder, Permissions::from_mode(ONLY_OWNER_FOLDER)).ok();
+        fs::set_permissions(folder, Permissions::from_mode(ONLY_OWNER_FOLDER)).ok();
     }
     Ok(())
 }
@@ -791,7 +821,8 @@ mod tests {
                 file.lock().unwrap();
                 file
             });
-            let is_alive = Owner::read_from(&path).is_some_and(|owner| owner.is_alive(&lock));
+            let is_alive =
+                Owner::read_from(&path, folder.path()).is_some_and(|owner| owner.is_alive(&lock));
             assert_eq!(
                 is_alive, answer.is_alive,
                 "{}, locked: {}",
