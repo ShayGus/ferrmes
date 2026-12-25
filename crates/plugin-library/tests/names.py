@@ -1,0 +1,131 @@
+"""Compares the modules of the library with its list of names, and prints each difference.
+
+    names.py imports    each module of the list can be imported alone
+    names.py missing    each missing name gives an error with its full name, also a function of a class
+    names.py fit        a module has exactly the names that the list says
+"""
+
+import __future__
+import importlib
+import os
+import sys
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import ferrmes_library
+
+FOLDER = Path(ferrmes_library.__file__).parent
+MODULES = ferrmes_library.name_list()["modules"]
+MOVED = ferrmes_library.name_list()["moved"]
+# Python and the script put these into each module.
+OF_PYTHON = {"__annotate__", "__annotations__", "__builtins__", "__cached__", "__conditional_annotations__", "__dir__",
+             "__doc__", "__file__", "__getattr__", "__loader__", "__name__", "__package__", "__path__", "__spec__"}
+
+
+def has(module: str) -> set[str]:
+    entry = MODULES[module]
+    return {*entry.get("copied", "").split(), *entry.get("own", "").split()}
+
+
+def file_of(module: str) -> Path | None:
+    path = FOLDER.joinpath(*module.split("."))
+    return next((file for file in (path / "__init__.py", path.with_suffix(".py")) if file.is_file()), None)
+
+
+def import_alone(module: str) -> str | None:
+    """Imports a module in a copy of this process, in which no other module of the library is loaded."""
+    read, write = os.pipe()
+    child = os.fork()
+    if child == 0:
+        os.close(read)
+        try:
+            file = getattr(importlib.import_module(module), "__file__", None)
+            text = "" if file is None or Path(file).is_relative_to(FOLDER) else f"{module} is not from the library: {file}"
+        except BaseException as error:  # the parent prints it
+            text = f"{module}: {type(error).__name__}: {error}"
+        os.write(write, text.encode()[:4000])
+        os._exit(0)
+    os.close(write)
+    with open(read, encoding="utf-8") as pipe:
+        text = pipe.read()
+    _, status = os.waitpid(child, 0)
+    return text or (f"{module}: the process ended with {status}" if status else None)
+
+
+def imports() -> list[str]:
+    with ProcessPoolExecutor() as pool:
+        return [text for text in pool.map(import_alone, [*MODULES, *MOVED], chunksize=50) if text]
+
+
+def missing() -> list[str]:
+    wrong = []
+    for module, entry in MODULES.items():
+        package, _, last = module.rpartition(".")
+        if package and last not in MODULES[package].get("missing", "").split():
+            if not found(importlib.import_module(package), last):
+                wrong.append(f"{package} does not have its module {last}")
+        loaded = importlib.import_module(module)
+        names = entry.get("missing", "").split()
+        # Python asks for `__all__` at `from module import *`. A module has it when all names in it are here.
+        if "__all__" not in vars(loaded) and any(not name.startswith("_") for name in names):
+            names.append("__all__")
+        for name in names:
+            full = f"{module}.{"*" if name == "__all__" else name}"
+            try:
+                getattr(loaded, name, None)
+            except ferrmes_library.MissingName as error:
+                if not str(error).startswith(f"ferrmes does not have {full} of Hermes v1.0.8 yet."):
+                    wrong.append(f"{full}: the error does not have the full name: {error}")
+            else:
+                wrong.append(f"{full}: no error")
+        for member in entry.get("missing_members", "").split():
+            cls, _, name = member.partition(".")
+            try:
+                getattr(getattr(loaded, cls), name, None)
+            except ferrmes_library.MissingName as error:
+                if not str(error).startswith(f"ferrmes does not have {module}.{member} of Hermes v1.0.8 yet."):
+                    wrong.append(f"{module}.{member}: the error does not have the full name: {error}")
+            else:
+                wrong.append(f"{module}.{member}: no error")
+        if hasattr(loaded, "a_name_that_hermes_does_not_have"):  # another error than AttributeError stops the script
+            wrong.append(f"{module}: a name that Hermes does not have gives no error")
+    return wrong
+
+
+def fit() -> list[str]:
+    wrong = []
+    for module in MODULES:
+        loaded, listed = importlib.import_module(module), has(module)
+        wrong += [f"{module}:{name} is in the list only" for name in sorted(listed) if not found(loaded, name)]
+        if file_of(module) is None:
+            continue
+        inside = {name for name, value in vars(loaded).items()
+                  if name not in OF_PYTHON and value is not __future__.annotations and not is_module(module, name)}
+        wrong += [f"{module}:{name} is in the library only" for name in sorted(inside - listed)]
+        members = {f"{cls.__name__}.{name}" for cls in vars(loaded).values()
+                   if isinstance(cls, type) and cls.__module__ == module
+                   for name, value in vars(cls).items() if isinstance(value, ferrmes_library.MissingMember)}
+        if members != (listed := set(MODULES[module].get("missing_members", "").split())):
+            wrong.append(f"{module}: only the list or only the library misses {sorted(members ^ listed)}")
+    files = {str(file.relative_to(FOLDER)) for file in FOLDER.rglob("*.py")} - {"ferrmes_library.py"}
+    of_modules = {str(file.relative_to(FOLDER)) for file in map(file_of, MODULES) if file}
+    return wrong + [f"{file} is not in the list" for file in sorted(files - of_modules)]
+
+
+def found(module: object, name: str) -> bool:
+    try:
+        getattr(module, name)
+    except (AttributeError, ferrmes_library.MissingName):
+        return False
+    return True
+
+
+def is_module(module: str, name: str) -> bool:
+    """Python puts each loaded module into its package."""
+    return f"{module}.{name}" in MODULES
+
+
+if __name__ == "__main__":
+    differences = {"imports": imports, "missing": missing, "fit": fit}[sys.argv[1]]()
+    print("\n".join(differences))
+    sys.exit(1 if differences else 0)

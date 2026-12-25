@@ -1,0 +1,449 @@
+# The answers for copy_library.py. It cannot see from the source text if a value is live, so it asks, and each answer
+# here has a reason. A name is `module:name`, `module:*` is a whole module, and `package.*` is a package with its modules.
+
+# ----------------------------------------------------------------------------------------------------------------------
+# lazy: names that a module makes in its own `__getattr__`, with the table that says where they are.
+
+lazy = [
+    { module = "agent.copilot_acp_client", table = "_COMPAT", values_of_the_module = true },
+    { module = "agent.copilot_acp_client", table = "_FORWARDED", home = "agent.acp_client" },
+    { module = "agent.lsp", names = "LSPService", home = "agent.lsp.manager" },
+    { module = "cron.plugin_api", names = "CronSchedulerRegistrationError", home = "cron.scheduler" },
+    { module = "gateway", table = "_EXPORTS", prefix = "gateway." },
+    { module = "hermes_cli.cloud_agents", table = "_SURFACE" },
+    { module = "hermes_cli.commands", table = "_LAZY_LOCALIZED_TABLES", values_of_the_module = true },
+    { module = "hermes_cli.config", names = "CORE_DECLARED_ENV_NAMES" },
+    { module = "hermes_cli.local_runtime", table = "_EXPORTS", prefix = "hermes_cli.local_runtime." },
+    { module = "hermes_cli.main", table = "_FROZEN_UPDATER_SURFACE" },
+    { module = "hermes_cli.observability.shared_metrics", table = "__all__", home = "hermes_cli.observability.shared_metrics.store" },
+    { module = "hermes_cli.secrets_cli", names = "bw" },
+    { module = "hermes_state", table = "_REPLACEMENTS", values_of_the_module = true },
+    { module = "persistence.sqlite", table = "__all__", home = "persistence.sqlite._backend" },
+    { module = "pm", table = "_EXPORTS" },
+    { module = "tools.builtin.files", table = "_LAZY_EXPORTS" },
+    { module = "tools.connectors", table = "_LAZY_EXPORTS" },
+    { module = "tools.mcp", table = "_EXPORTS" },
+    { module = "tools.mcp.auth", table = "_EXPORTS" },
+    { module = "tools.mcp.auth.flows", names = "DeviceOAuthMetadata" },
+    { module = "tools.mcp.connection", table = "_MCP_TYPE_EXPORTS" },
+    { module = "tools.skills_hub", names = "HERMES_HOME SKILLS_DIR HUB_DIR LOCK_FILE QUARANTINE_DIR AUDIT_LOG TAPS_FILE INDEX_CACHE_DIR" },
+]
+
+# ----------------------------------------------------------------------------------------------------------------------
+# live: Rust has the value, so a copy would give a wrong answer. The name is missing until `own/` has our own version.
+
+[[live]]
+reason = "This is the gateway or the agent itself. In ferrmes it is Rust."
+names = """
+agent.agent_init.* agent.background_review.* agent.conversation_loop.* agent.subagents.* agent.tool_executor.* cli.*
+cron.scheduler.* gateway.run.* gateway.run_api:_ACTIVE_RUNNER gateway.session_execution.* hermes_cli.main.*
+hermes_cli.oneshot.* hermes_cli.web_routers.* hermes_cli.web_server.* model_tools.* run_agent.* tui_gateway.*
+"""
+
+[[live]]
+reason = "It belongs to the turn, the chat or the timed job that runs now. The gateway or the agent sets it."
+names = """
+agent.aux_accounting:_accounting agent.auxiliary_client:_RELAY_AUX_CALL_CONTEXT
+agent.auxiliary_client:_RUNTIME_MAIN_CONTEXT agent.auxiliary_client:_aux_interrupt_protection
+agent.auxiliary_client:_aux_stream_deadline agent.conversation_compression:_COMPRESSOR_ATTEMPT_GENERATION
+agent.delegation_context:_DELEGATED_CHILD_CONTEXT agent.delegation_context:_DELEGATION_ID
+agent.delegation_context:_NON_DISPATCHER_OWNED_CONTEXT agent.portal_tags:_affinity_scope
+agent.portal_tags:_conversation_id agent.relay_runtime:_CURRENT_TURN agent.relay_runtime:_SCOPE_OP_EXECUTOR
+agent.runtime_cwd:_SESSION_CWD agent.runtime_session_store:_worker_process agent.safe_worker_policy:_policy
+agent.session_client_env:_BOUND agent.subagent_lifecycle:_ACTIVE_PARENT_AGENT agent.turn_facade:_FORK_ORIGIN
+approval.context:_approval_session_id approval.context:_approval_session_key approval.context:_approval_tool_call_id
+approval.context:_approval_turn_id approval.context:_hermes_interactive_ctx approval.notify_lease:_current
+cron.execution_identity:_CURRENT cron.jobs:_cron_store_override gateway.session_api_turn:api_execution
+
+gateway.session_context:_SESSION_ASYNC_DELIVERY
+gateway.session_context:_SESSION_HISTORY_DELIVERY gateway.session_context:_SESSION_TURN_EVENT
+gateway.session_context:_SESSION_VARS gateway.session_context:_VAR_MAP
+gateway.session_context:_session_context_engaged gateway.session_cron:_execution
+gateway.session_finite:_finite_turn gateway.session_finite:_hermes_launched_turn
+gateway.session_finite:_unattended_turn gateway.session_history_mount:LISTED_BINDINGS
+gateway.session_ingress:admission_author gateway.session_ingress:viewer_turn gateway.session_policy:_ACTIVE_POLICY
+gateway.session_retirement:LISTING_READ gateway.session_surface:_surface_turn
+hermes_cli.kanban_db:_CURRENT_BOARD_OVERRIDE hermes_cli.kanban_db:_PIN_FIRST_BOARD_RESOLUTION
+hermes_cli.plugins:_thread_tool_whitelist hermes_scope:_STATE terminal_backends.environment:_activity_callback_local
+tools.connectors.turn:_SURFACE tools.context:_interrupted_threads tools.context:_tool_loop
+tools.context:_yield_threads tools.context:acting_for_tid tools.registry:_session_tool_scope
+tools.skill_ledger:_actor_override tools.skill_provenance:_review_attended tools.skill_provenance:_write_origin
+tools.terminal_tool:_callback_tls
+"""
+
+[[live]]
+reason = "It is a queue or a list of open work in the gateway or the agent, such as a question that waits for its answer."
+names = """
+agent.completion_notices.awaiting:_in_flight approval.clarify_gateway:_entries approval.clarify_gateway:_lock
+approval.clarify_gateway:_session_index approval.gate:_gateway_notify_cbs approval.gate:_gateway_queues
+approval.gate:_lock approval.gate:_session_approved approval.gate:_session_yolo approval.slash_confirm:_lock
+approval.slash_confirm:_pending gateway.platforms.api_server:_api_agent_request_reservation
+gateway.session_ingress_media:_holds gateway.session_ingress_media:_leases gateway.session_ingress_media:_releases
+gateway.session_server_requests:_open hermes_cli.plugin_events:_session_event_forwarder
+hermes_cli.update_receipt:_current
+"""
+
+[[live]]
+reason = "It is a list that the program and its plugins fill while they start. The list of the agent is in Rust."
+names = """
+agent.context_references:_context_reference_owners
+agent.context_references:_context_reference_providers agent.delegation_registry:_registry agent.i18n_layers:_packs
+agent.redact:_PLUGIN_PREFIX_PATTERNS agent.redact:_PREFIX_RE agent.redact:_PREFIX_SUBSTRINGS
+agent.redact:_PREFIX_SUB_RE agent.relay_runtime:_PLUGIN_CONFIGURATION
+agent.secret_sources.registry:_BOOTSTRAP_DECLS agent.secret_sources.registry:_BUILTINS_LOADED
+agent.secret_sources.registry:_SOURCE_ORIGINS agent.secret_sources.registry:_registry
+agent.skill_commands:_plugin_skill_commands_by_home agent.skill_commands:_reload_generation
+agent.terminal_env_registry:_registry agent.transports:_REGISTRY hermes_cli.config_defaults:OPTIONAL_ENV_VARS
+hermes_cli.config_provider_env:_PROVIDER_NAMES hermes_cli.config_provider_env:_STATIC_NAMES
+hermes_cli.dashboard_auth.registry:_providers hermes_cli.dashboard_auth.registry:_registry
+hermes_cli.dashboard_auth.token_auth:_token_routes hermes_cli.local_runtime.catalog:CATALOG
+hermes_cli.model_switch:DIRECT_ALIASES hermes_cli.models_catalog_static:CANONICAL_PROVIDERS
+hermes_cli.models_catalog_static:PROVIDER_GROUPS hermes_cli.models_catalog_static:_PROVIDER_LABELS
+hermes_cli.models_catalog_static:_SLUG_TO_GROUP hermes_cli.observability.shared_metrics_setup:_cli
+providers:_REGISTRY_GENERATION speech.synthesis.streaming:_REGISTRY tools.registry:_NO_CACHE_CHECK_FNS
+tools.registry:_check_fn_cache tools.registry:_check_fn_epoch tools.registry:_verdict_expiry tools.registry:registry
+tools.toolsets:TOOLSETS tools.toolsets:_VIRTUAL_TOOLSET_OVERLAY
+"""
+
+[[live]]
+reason = "The list has only the parts that this process imported, and the library imports fewer parts than Hermes."
+names = "hermes_cli.config_schema:validate_registered_sections"
+
+[[live]]
+reason = "It holds keys and passwords, or it says whose keys a call may see. Rust reads them and hides them."
+names = """
+agent.redact:_CONFIG_POLICY_BY_HOME agent.redact:_ENV_POLICY_BY_HOME agent.redact_secret_sources:_VALUES_BY_HOME
+agent.redact_vault_values:_VAULT_REDACTION_VALUES agent.secret_scope:_AUTO_PINNED_HOME
+agent.secret_scope:_LAUNCH_BODY_SCOPE agent.secret_scope:_MULTIPLEX_ACTIVE agent.secret_scope:_MULTIPLEX_CONTEXT
+agent.secret_scope:_OVERRIDE_SCOPE_MEMO agent.secret_sources.base:_SOURCE_ENVIRONMENT
+agent.vault_backends.unlock:_callback_tls agent.vault_backends.unlock:_current_session_tls
+hermes_cli.config_env_refs:_env_ref_lookup hermes_cli.config_env_refs:one_override_scope_per_read
+hermes_cli.env_loader:_DOTENV_PUBLISHED hermes_cli.env_loader:_LAUNCH_ENVIRON
+hermes_cli.env_loader:_LOADED_DOTENV_KEYS hermes_cli.env_loader:_MANAGED_DOTENV_KEYS
+hermes_cli.env_loader:_SECRET_SOURCES hermes_cli.env_loader:_SECRET_SOURCE_RESTORE_BY_HOME
+hermes_cli.env_loader:_SECRET_SOURCE_VALUES_BY_HOME
+"""
+
+[[live]]
+reason = "The gateway sets it when it starts or reads its settings. In ferrmes that is Rust."
+names = """
+approval.gate:_YOLO_MODE_FROZEN gateway.config_loader:_BRIDGED_ALLOW_ALL_USERS
+gateway.platforms._shared:_LAUNCH_GATE_RELOAD gateway.platforms._shared:_YAML_ENV_LOAD
+gateway.platforms._shared:replace_bridged_env gateway.platforms.helpers:_REPLY_FILE_OFF
+gateway.whatsapp_identity:_BRIDGE_SESSION_DIRS
+"""
+
+[[live]]
+reason = "It is something that the agent or a tool learned during its work, such as an error of a model server."
+names = """
+agent.auxiliary_client:_TEMPERATURE_REJECTED_ROUTES agent.bedrock_adapter:_inference_profile_model_cache
+agent.image_token_cost:_image_cost_var agent.lsp:_service agent.lsp:_services_by_home
+agent.monitoring.emitter:_EMITTER agent.prompt_cache_boundary:_prefixes
+browser.session_cdp:_live_generations browser.session_cdp:_live_overrides browser.session_cdp:_live_overrides_lock
+browser.supervisor:SUPERVISOR_REGISTRY
+hermes_cli.curses_ui:_MENU_NAVIGATION_HANDLER hermes_cli.curses_ui:_NUMBERED_BACK_ENABLED
+hermes_cli.plugin_catalog:_update_catalog hermes_cli.plugin_choices:_ASKER session_rules.turns:_AUTO_LOAD_SCAFFOLDS
+tools.builtin.files.tracking:_read_tracker_lock
+tools.computer_use.tool:_last_screenshot_state tools.mcp.auth.flows:_oauth_interactive_forced
+tools.mcp.models:_RUNTIME_STORE tools.memory_tool_store:FAILURE_CLASS
+tools.memory_tool_store:_LAST_COMMITTED_SCOPE_VERSION tools.skills_tool_dedup:_skill_view_tracker
+tools.terminal_tool:_active_environments tools.terminal_tool:_container_aliases tools.terminal_tool:_env_lock
+tools.terminal_tool:_session_cwd tools.terminal_tool:_task_env_overrides
+"""
+
+[[live]]
+reason = "It is a random name of the running gateway, or the command line that started it. Rust has both."
+names = "cron.executions:_PROCESS_ID hermes_cli.process_identity:is_desktop_owned_backend"
+
+[[live]]
+reason = "It belongs to an open database, or it must know each open database of the process. Rust has them open."
+names = """
+hermes_cli.sqlite_safe_read:_live_connections
+hermes_cli.kanban_db_connect:_INITIALIZED_PATHS hermes_state.* persistence.sqlite.*
+storage_user_copy:_last_init_error
+"""
+
+[[live]]
+reason = "Only Rust writes auth.json, gateway.pid and gateway_state.json, and it knows if this gateway owns them."
+names = """
+gateway.host_rendezvous:_lock_handles gateway.runtime_ownership:_held_here
+gateway.runtime_ownership:process_ownership gateway.status:_runtime_status_state
+gateway.status:_runtime_status_writer gateway.status:_unlink_quietly gateway.status:_write_json_excl
+gateway.status:_write_json_file gateway.status:remove_pid_file gateway.status:write_pid_file
+hermes_cli.auth:_save_auth_store
+"""
+
+[[live]]
+reason = "It finds or changes the installation of Hermes: its folder, its Python, its commands. ferrmes has another one."
+names = """
+hermes_bootstrap.* hermes_cli._early_recovery.* hermes_cli._launchers.* hermes_cli._old_updater.*
+hermes_cli._startup_fast:project_root_str hermes_cli.managed_uv.* hermes_cli.profiles:seed_profile_skills
+hermes_cli.runtime_state.* hermes_cli.update_custody.* hermes_cli.update_lock.*
+hermes_cli.update_pause_record:install_root hermes_cli.version_info:get_version_info
+hermes_constants:project_venv_dir plugins.memory:_MEMORY_PLUGINS_DIR
+plugins.memory:_iter_entry_points pm.environments:venv_command pm.paths:repo_root
+"""
+
+[[live]]
+reason = "It looks for a module that only the gateway or the agent has loaded, and without it the answer is empty."
+names = """
+agent.prompt_builder:_current_session_platform_hint gateway.session_ancillary:subagent_records
+hermes_constants:_bound_terminal_home_mode
+"""
+
+# ----------------------------------------------------------------------------------------------------------------------
+# same: the script asked, and a copy gives the same answer as Hermes.
+
+[[same]]
+reason = "It makes a fixed value one time, at the import."
+names = """
+agent.context_compressor:_TOOL_RESULT_SUMMARIZERS agent.usage_pricing:_OFFICIAL_DOCS_PRICING
+agent.usage_pricing:_entry agent.usage_pricing:_inp agent.usage_pricing:_inp_above agent.usage_pricing:_model
+agent.usage_pricing:_models agent.usage_pricing:_out agent.usage_pricing:_out_above
+agent.usage_pricing:_provider agent.usage_pricing:_rates agent.usage_pricing:_read
+agent.usage_pricing:_read_above agent.usage_pricing:_rows agent.usage_pricing:_slug agent.usage_pricing:_url
+agent.usage_pricing:_version agent.usage_pricing:_write agent.usage_pricing:_write_above
+approval.detection.fetch_exec:_LINE_WRAPPERS_RE
+approval.detection.git_options:_GIT approval.detection.git_options:_GIT_OPTION
+approval.detection.patterns:DANGEROUS_PATTERNS_COMPILED approval.detection.patterns:HARDLINE_PATTERNS
+approval.detection.patterns:_WHATIF_STRICT approval.detection.pipe_launchers:_PIPE_WRAPPERS_RE
+approval.threat_patterns:_COMPILED gateway.platforms.base:_ROOT_CREDENTIAL_PATHS hermes_cli.auth:_REGISTRY_ROWS
+hermes_cli.config_defaults:DEFAULT_CONFIG hermes_cli.kanban_workflow:DEFAULT_WORKFLOW
+hermes_cli.managed_scope:_DEFAULT_MANAGED_DIR hermes_cli.plugin_capabilities:CAPABILITY_REGISTRY
+hermes_platform.resolver.app:LOCATION_KINDS hermes_platform.resolver.core:ABSENT hermes_scope:LOCAL_OWNER
+persistence_assembly:_FORWARDED pm.downloader:_OPENER process_identity:_UNSUPPORTED
+tools.image_generation_catalog:FAL_MODELS
+"""
+
+[[same]]
+reason = "It is a folder of a profile, and the code asks for the home at each use. A constant keeps the folder of the import, as in Hermes."
+names = """
+gateway.platforms.base:AUDIO_CACHE_DIR gateway.platforms.base:DOCUMENT_CACHE_DIR
+gateway.platforms.base:IMAGE_CACHE_DIR gateway.platforms.base:SCREENSHOT_CACHE_DIR
+gateway.platforms.base:VIDEO_CACHE_DIR gateway.platforms.base:_HERMES_HOME
+gateway.platforms.base:_cache_dir_accessors gateway.platforms.base:cleanup_audio_cache
+gateway.platforms.base:cleanup_document_cache gateway.platforms.base:cleanup_image_cache
+gateway.platforms.base:cleanup_screenshot_cache gateway.platforms.base:cleanup_video_cache
+hermes_constants:_PINNED_PROCESS_HERMES_HOME hermes_constants:_default_hermes_root_memo
+tools.skills_hub:_audit_log tools.skills_hub:_hub_dir
+tools.skills_hub:_index_cache_dir tools.skills_hub:_lock_file tools.skills_hub:_path_resolver
+tools.skills_hub:_quarantine_dir tools.skills_hub:_skills_dir tools.skills_hub:_taps_file
+"""
+
+[[same]]
+reason = "It is the platform list that is written out in the file. Hermes adds the platforms of plugins in another place."
+names = "hermes_cli.platforms:PLATFORMS"
+
+[[same]]
+reason = "It remembers what it read from a file or a program of the computer, and it looks again when that changed."
+names = """
+agent.lsp.workspace:_profile_paths agent.lsp.workspace:_workspace_cache agent.ssl_verify:_CA_CONTEXTS
+agent.ssl_verify:_STALE_BUNDLE_OUTCOMES agent.ssl_verify:_openssl_bundle_state
+gateway.platforms.base:_macos_proxy_cache hermes_cli._subprocess_compat:_safe_directory_cache
+hermes_cli.auth:_global_auth_store_cache hermes_cli.managed_scope:_ENV_CACHE hermes_cli.profile_env:_ENV_FILE_CACHE
+hermes_cli.profile_env:_ENV_FILE_GENERATION hermes_cli.profiles_cache:_PROFILE_FILE_CACHE
+hermes_cli.profiles_run_elsewhere:_HOME_ANSWERS hermes_constants:_HOME_KEY_CACHE
+hermes_platform.resolver.git:_CLT_CACHE hermes_time:_tz_cache persistence.core.context:_resolve_cache
+pm.packages:_release_digest_cache utils.files:_YAML_FILE_CACHE
+"""
+
+[[same]]
+reason = "It is a fact about this process or this computer, and this code finds it out for itself."
+names = """
+agent.ssl_verify:_installed agent.ssl_verify:_reload_certifi_bundle hermes_cli.clipboard:_ps_exe
+
+hermes_constants_scratch:_HAS_PROC hermes_constants_scratch:_launcher_lineage hermes_dir_acl:_granted
+hermes_platform.host.runtime:_container_detected hermes_platform.host.runtime:_wsl_detected
+process_identity:_LOCAL_PID_NS
+"""
+
+[[same]]
+reason = "It is the name of the Python that runs the code, and ferrmes sets `sys.executable` to the Python that it comes with."
+names = "cron.lifecycle_guard:_HOST_INTERPRETER_NAME"
+
+[[same]]
+reason = "It only keeps a warning or a clean-up from running two times in one process."
+names = """
+agent.estop:_logged_components bots.live_delivery:_warned_unhardened bots.live_delivery:_warned_unusable
+gateway.session_dm_threads:_warned_modes gateway.status_lock_dir:_warned hermes_cli.config_providers:_PROVIDER_NORMALIZE_WARNED
+hermes_cli.config_read_errors:_SECTION_WARNED hermes_cli.profiles_run_elsewhere:_logged
+hermes_cli.terminal_env:_WARNED_LEGACY_TERMINAL_KEYS hermes_constants:_profile_fallback_warned
+hermes_constants:_scratch_pruned_roots tools.mcp.schema:_clamped_names_warned
+"""
+
+[[same]]
+reason = "It is a lock for values that are copied too. Between processes, this code locks a file."
+names = """
+hermes_cli.guest_handoff:_records_lock_holder tools.mcp.auth.storage:_binding_lock_holders
+tools.mcp.auth.storage:_binding_lock_holders_guard
+hermes_cli.install_identity:_INSTALL_ID_LOCK hermes_cli.install_identity:_INSTALL_ID_PUBLICATION_LOCK
+agent.estop:_log_lock agent.plugin_live_notes:_LOCK agent.process_bootstrap:_OPENAI_INIT_LOCK
+agent.retry_utils:_jitter_lock agent.ssl_verify:_CA_CONTEXTS_LOCK agent.ssl_verify:_STALE_BUNDLE_LOCK
+approval.detection.parser_budget:_scans_lock gateway.rich_sent_store:_LOCK
+hermes_cli.auth:_auth_target_lock_holders hermes_cli.auth:_auth_target_lock_holders_guard
+hermes_cli.config:_CONFIG_LOCK hermes_cli.config_backend:_WRITE_LOCK_GUARD
+hermes_cli.config_backend:_WRITE_LOCK_HOLDERS
+hermes_cli.managed_scope:_CACHE_LOCK hermes_cli.plugins_state:_PLUGIN_STATE_LOCKS
+hermes_cli.plugins_state:_PLUGIN_STATE_LOCKS_GUARD hermes_cli.profile_env:_ENV_FILE_CACHE_LOCK
+hermes_time:_cache_lock providers.base:_RESOLVE_LOCK
+utils.files:_YAML_FILE_CACHE_LOCK
+"""
+
+[[same]]
+reason = "Its value exists only during one call, and the code that sets it is copied with the code that reads it."
+names = """
+approval.detection.fetch_exec:_CAT_WRITERS approval.detection.parser_budget:_active
+approval.detection.parser_budget:_scans hermes_constants:_RESTORING hermes_dir_acl:_walk_deadline
+pm.update:_index_responses
+"""
+
+[[same]]
+reason = "It loads another package or a copied module at the first use."
+names = """
+agent.auxiliary_client:OpenAI agent.process_bootstrap:_OPENAI_CLS_CACHE agent.skill_utils:_yaml_load_fn
+hermes_agent.compat.finder:Finder hermes_agent.compat.finder:_Alias hermes_agent.compat.moves:MOVES
+hermes_agent.compat:install pm:_EXPORTS pm:__getattr__ tools.mcp.auth.flows:_DEVICE_OAUTH_METADATA_CLS
+tools.mcp.auth.storage:_OAUTH_AVAILABLE tools.mcp.auth.storage:_SDK_CLASSES
+tools.connectors:_LAZY_EXPORTS tools.connectors:__getattr__
+"""
+
+[[same]]
+reason = "It adds a random part to a waiting time, and the number only makes two waiting times different."
+names = "agent.retry_utils:_jitter_counter"
+
+[[same]]
+reason = "It makes a value that hides names in the log. The value is in a file of the profile, so Rust and Python have the same."
+names = "gateway.platforms.helpers:_LOG_HASH_SALTS gateway.platforms.helpers:_PROCESS_LOG_HASH_SALT"
+
+[[same]]
+reason = "It looks in the modules of this process for the module of a plugin, and the plugin is in this process."
+names = "gateway.run_plugin_rewire:factory_owner_module"
+
+[[same]]
+reason = "It repairs a process that goes on after an update of Hermes replaced its files. Here it finds nothing to repair."
+names = "hermes_cli.stale_modules:drop_stale_root_modules"
+
+[[same]]
+reason = "Each class adds itself when Python makes it, and only the class itself reads the list again."
+names = "hermes_cli.config_schema:_REGISTERED_SECTIONS"
+
+[[same]]
+reason = "It is the variable HERMES_PLUGINS_DEBUG, and Python inside ferrmes has the same environment."
+names = "hermes_cli.plugins:_PLUGINS_DEBUG"
+
+[[same]]
+reason = "It reads the module that it imports itself, and `needs` below names what it takes from there."
+names = "agent.file_safety:_constants_path hermes_constants_scratch_detach:spawn_prune"
+
+[[same]]
+reason = "The class remembers a platform that it accepted before, so that the same name gives the same object."
+names = "gateway.config:Platform._add_pseudo_member"
+
+[[same]]
+reason = "It is the folder of the program, and code asks only if a file is in it. Here it is the folder of the library."
+names = "hermes_constants:_INSTALL_ROOT"
+
+[[same]]
+reason = "It stands in a file of the gateway, and it is a fixed value or works only with its parameters."
+names = """
+hermes_cli.web_routers.messaging:Any hermes_cli.web_routers.messaging:Path hermes_cli.web_routers.messaging:json
+hermes_cli.web_routers.messaging:re
+hermes_cli.web_routers.messaging:_WHATSAPP_ONBOARDING_TTL_SECONDS hermes_cli.web_routers.messaging:_first_str
+hermes_cli.web_routers.messaging:_whatsapp_linked_account_from_session
+hermes_cli.web_routers.messaging:_whatsapp_phone_from_identifier
+"""
+
+[[same]]
+reason = "Only the screen of a bot listens to it, and ferrmes does not have this screen. The answer itself is in a file."
+names = "bots.desktop.lease:_listeners bots.desktop.lease:_lock"
+
+[[same]]
+reason = "It is a file or a name of the copied module itself."
+names = "hermes_cli.oauth_callback_page:_ASSETS_DIR persistence.core.aio:_refusal"
+
+# ----------------------------------------------------------------------------------------------------------------------
+# skip and keep: a line of a copied file that does something when Python imports the module. The key has the first word.
+
+[[keep]]
+reason = "It stops the process from making the folder of a deleted profile again."
+names = "hermes_constants:if"
+
+[[skip]]
+reason = "It fills a list of the program that Rust has. No copied name reads the list."
+names = """
+agent.delegation_registry:_registry.export agent.terminal_env_registry:_registry.export
+agent.transports.chat_completions:register_transport approval.gate:load_permanent_allowlist
+hermes_cli.auth:PROVIDER_REGISTRY.sync_before_first_read hermes_cli.config:_config_provider_env.arm
+hermes_cli.models_catalog_static:sync_plugin_provider_catalog
+tools.browser_cdp_tool:registry.register tools.browser_use_cli:registry.register
+tools.builtin.files.tool:registry.register tools.clarify_tool:registry.register
+tools.code_execution_tool:registry.register tools.delegate_task_tool:registry.register
+tools.image_generation_tool:registry.register tools.memory_tool:registry.register
+tools.session_search_tool:registry.register tools.skills_tool:registry.register
+tools.toolsets:tool_registry.core_tool_names
+tools.tts_tool:registry.register tools.vision_tools:registry.register
+"""
+
+[[skip]]
+reason = "It runs only when the file is the program itself."
+names = "pm.cli:if pm.environments:if"
+
+[[skip]]
+reason = "It repairs a process that goes on after an update of Hermes replaced its files."
+names = "hermes_cli.config:drop_stale_root_modules hermes_cli.managed_scope:drop_stale_root_modules"
+
+[[skip]]
+reason = "It checks a fixed value of Hermes, and the check always passes."
+names = "hermes_cli.kanban_workflow:DEFAULT_WORKFLOW.validate"
+
+[[skip]]
+reason = "It prepares a value that is not copied, such as the log of a part that Rust has."
+names = """
+hermes_cli.plugins:_install_plugin_debug_handler hermes_cli.plugins:sys.modules terminal_backends.environment:if
+tools.context:if
+"""
+
+# ----------------------------------------------------------------------------------------------------------------------
+# split: classes that are here before all of their functions are. Each function that needs a missing name gives an error
+# with its full name, and so does each function that calls it. All other classes are complete, or they are missing.
+# When code calls a public function of such a class, and it does not name the class, add the function to `needs` below.
+
+[[split]]
+reason = "Plugins extend it, and write their own version of its private functions."
+names = """
+browser.supervisor:CDPSupervisor browser.supervisor_dialogs:DialogSupervisionMixin
+browser.supervisor_frames:FrameTrackingMixin gateway.platforms.base:BasePlatformAdapter
+"""
+
+[[split]]
+reason = "A class that plugins extend needs it. Without the part that Rust has, it still holds its values."
+names = """
+browser.supervisor:SupervisorSnapshot browser.supervisor_dialogs:DialogRecord browser.supervisor_dialogs:PendingDialog
+gateway.config:HomeChannel gateway.config:Platform gateway.config:PlatformConfig gateway.platforms.event:MessageEvent
+gateway.platforms.session_model:_SessionModelSettingsMixin gateway.session:SessionSource
+"""
+
+# ----------------------------------------------------------------------------------------------------------------------
+# needs: names that a part uses through a computed name or a value, so the script does not see them.
+
+[[needs]]
+name = "gateway.wake:admit_internal_event"
+names = ["gateway.platforms.base:BasePlatformAdapter.handle_message"]
+
+[[needs]]
+name = "agent.file_safety:_constants_path"
+names = ["hermes_constants:get_hermes_home", "hermes_constants:get_default_hermes_root"]
+
+[[needs]]
+name = "hermes_constants_scratch_detach:spawn_prune"
+names = ["hermes_constants_scratch_detach:run"]
+
+[[needs]]
+name = "tools.deferral:_config_from_loader"
+names = ["hermes_cli.config:load_config", "hermes_cli.config:load_config_readonly"]
+
+# ----------------------------------------------------------------------------------------------------------------------
+# data: files that copied code reads from the folder of its own module.
+
+[data]
+files = "hermes_cli/assets/nous-girl-black.png hermes_cli/assets/nous-girl-white.png"

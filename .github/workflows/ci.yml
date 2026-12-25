@@ -33,6 +33,9 @@ jobs:
       # Reads rust-toolchain.toml, and installs rustup on a runner that has none, such as a connected
       # computer. It also keeps the downloaded and built dependencies for the next run.
       - uses: actions-rust-lang/setup-rust-toolchain@v2
+      # The tests of crates/plugin-library run Python. uv gets it, with the packages. This action has no tag for its
+      # newest major version, so the tag names the full version.
+      - uses: astral-sh/setup-uv@v10.4.2
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Check all targets
