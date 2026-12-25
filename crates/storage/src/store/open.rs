@@ -40,7 +40,8 @@ const LABEL: &str = "state.db";
 
 impl Store {
     /// Opens the database of a home, or makes it. If the file is empty or no database, it moves aside, and a new one
-    /// takes its place.
+    /// takes its place. Opening an older database upgrades its schema in place. See
+    /// [`Self::can_renew_search_index`] for index changes that require a separate call.
     ///
     /// # Errors
     ///

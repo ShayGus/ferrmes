@@ -167,7 +167,7 @@ Set `PROPTEST_RNG_SEED=1` on consecutive runs to repeat the generated steps. Sev
 At the first difference, Proptest tries to simplify the failing case and prints it as one line of JSON.
 
 1. Fix the Rust code, or find the open task that the difference belongs to. For an open task, leave the steps out in `random.rs`, and name the task there.
-2. For a fix, add the steps to `steps.json` or `file_cases.json` with a name, and save the answer of Hermes. From then on the usual test has them.
+2. For a fix, add a named case to `steps.json`, `file_cases.json` or `upgrade_cases.json` as appropriate, and save the answer of Hermes. From then on the usual test has them.
 
 ## Answers for the gateway in Rust
 
