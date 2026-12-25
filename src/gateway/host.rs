@@ -99,40 +99,35 @@ impl Host {
     /// Looks if there is room for this gateway, or says why it must not start.
     ///
     /// A gateway that a client started with `--sessions-only` gives its place to one that serves all, if
-    /// it has no work. Returns whether there is one, and [`Self::take_the_place`] ends it.
-    pub(super) fn look_for_room(
+    /// it has no work.
+    pub(super) fn make_room(
         &self,
         home: &ProfileHome,
         is_only_for_chats: bool,
-    ) -> Result<bool, Declined> {
-        if is_only_for_chats || !RunningGateway::find(home).is_some_and(|old| old.gives_way) {
-            return self.look(home).map(|()| false);
-        }
-        if !has_work(home).unwrap_or(true) {
-            return Ok(true);
-        }
-        self.look(home).map(|()| false).map_err(|declined| Declined {
-            message: format!(
-                "ℹ The dashboard's sessions-only gateway has live work (a chat turn or a job), so it was left \
-                 running. Start the full gateway once that work ends, or end it first: hermes gateway stop\n{}",
-                declined.message
-            ),
-            ..declined
-        })
-    }
-
-    /// Ends the old gateway. Some time went by since [`Self::look_for_room`], so another one can run now.
-    pub(super) fn take_the_place(&self, home: &ProfileHome) -> Result<(), Declined> {
-        let Some(old) = RunningGateway::find(home).filter(|old| old.gives_way) else {
+    ) -> Result<(), Declined> {
+        let old = || RunningGateway::find(home).filter(|old| old.gives_way && !is_only_for_chats);
+        if old().is_none() {
             return self.look(home);
-        };
-        if takeover::end(&old, home) {
-            return Ok(());
         }
-        Err(Declined {
-            message: String::new(),
-            exit_code: 1,
-        })
+        if has_work(home).unwrap_or(true) {
+            return self.look(home).map_err(|declined| Declined {
+                message: format!(
+                    "ℹ The dashboard's sessions-only gateway has live work (a chat turn or a job), so it was left \
+                     running. Start the full gateway once that work ends, or end it first: hermes gateway stop\n{}",
+                    declined.message
+                ),
+                ..declined
+            });
+        }
+        // The question about its work can take seconds, and another gateway can have the home now.
+        match old() {
+            None => self.look(home),
+            Some(old) if takeover::end(&old, home) => Ok(()),
+            Some(_) => Err(Declined {
+                message: String::new(),
+                exit_code: 1,
+            }),
+        }
     }
 
     /// Looks for a gateway that serves this home already. Waits some seconds if there is one that does

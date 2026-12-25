@@ -4,6 +4,7 @@
     gateway_oracle.py HERMES CASES firsts [PART OF A NAME]      starts gateways while this program plays the first one
     gateway_oracle.py HERMES CASES readers [PART OF A NAME]     asks one question with a client that does not read
     gateway_oracle.py HERMES CASES answers [PART OF A NAME]     asks questions whose answer ends too early
+    gateway_oracle.py HERMES CASES settings [PART OF A NAME]    asks a question with mistakes in the settings
     gateway_oracle.py HERMES CASES notes                        reads the notes of the JSON file as a gateway does
     gateway_oracle.py HERMES CASES records                      judges the records of a first gateway in the JSON file
 
@@ -64,12 +65,12 @@ class Run:
         self.case, self.output = case, folder / "output"
         self.user.mkdir()
         self.home.mkdir(exist_ok=True)
-        (self.home / "config.yaml").write_text(CONFIG.replace("PORT", str(case.get("port", 9))))
+        self.write_settings("config.yaml", case.get("config", CONFIG), case.get("config_is"))
         if mode := case.get("state_mode"):
             (self.home / "gateway_state.json").write_text("{}")
             (self.home / "gateway_state.json").chmod(int(mode, 8))
         if text := case.get("dotenv"):
-            (self.home / ".env").write_text(text)
+            self.write_settings(".env", text, case.get("dotenv_is"))
         if case.get("managed"):
             (self.home / ".managed").touch()
             for name in ("cron", "sessions", "logs", "memories"):
@@ -86,6 +87,15 @@ class Run:
             self.shown.symlink_to(self.home)
         with self.output.open("w") as output:
             self.process = self.start(case.get("options", []), {}, output)
+
+    def write_settings(self, name, text, kind=None):
+        path = self.home / name
+        if kind == "a folder":
+            return path.mkdir()
+        end = b"# \xe9\n" if kind == "not UTF-8" else b""
+        path.write_bytes(text.replace("PORT", str(self.case.get("port", 9))).encode() + end)
+        if kind == "closed":
+            path.chmod(0)
 
     def start(self, options, env, output):
         env = {"PATH": f"{Path(COMMAND[0]).parent}:/usr/bin:/bin", "HOME": str(self.user), "TMPDIR": str(self.user),
@@ -612,6 +622,39 @@ def in_answers(cases):
             end_all(folder)
 
 
+def in_settings(cases):
+    """Asks one question with each kind of settings."""
+    WORK.mkdir(parents=True, exist_ok=True)
+
+    async def ask(run, case, script):
+        client, name = await Client.connect(run), case["name"]
+        made = await client.call("session.create", request_id="1", source="cli", cwd="/")
+        if "error" in made:
+            return {"refused": made["error"]}
+        accepted = await client.call("prompt.submit", session_id=made["session_id"], input_id="a", text=name)
+        script.may_answer[name].set()
+        while (now := await client.call("prompt.receipt", session_id=made["session_id"], include_result=True,
+                                        admission_id=accepted["admission_id"]))["status"] != "terminal":
+            await asyncio.sleep(0.1)
+        return {"outcome": now["outcome"], "requests": len(script.asked[name])}
+
+    def answer(case):
+        script = Script([{"name": case["name"], "replies": [{"parts": ["Four."], "end": "complete"}] * 3}])
+        with tempfile.TemporaryDirectory(dir=WORK) as folder:
+            run = Run(Path(folder), {**case, "options": ["--idle-exit"], "port": script.server.server_port})
+            try:
+                run.wait_until_ready()
+                if text := case.get("later"):
+                    run.write_settings("config.yaml", text)
+                return {"name": case["name"], **asyncio.run(asyncio.wait_for(ask(run, case, script), PATIENCE))}
+            except NotReady as error:
+                return {"name": case["name"], "exit_code": error.exit_code}
+            finally:
+                end_all(folder)
+
+    return at_the_same_time(answer, cases)
+
+
 def in_notes(notes):
     """Lets this process read each note as if it were the gateway."""
     with tempfile.TemporaryDirectory() as folder:
@@ -674,7 +717,7 @@ def in_records(cases):
         return [ask({"record": record, "is_locked": is_locked}) for record in cases for is_locked in (True, False)]
 
 
-PARTS = {"gateways": in_gateways, "firsts": in_firsts, "readers": in_readers, "answers": in_answers, "notes": in_notes,
+PARTS = {"gateways": in_gateways, "firsts": in_firsts, "readers": in_readers, "answers": in_answers, "settings": in_settings, "notes": in_notes,
          "records": in_records}
 cases = json.loads(Path(CASES).read_text())[PART]
 print(json.dumps(PARTS[PART](cases), indent=2, ensure_ascii=False))

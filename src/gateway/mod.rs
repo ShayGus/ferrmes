@@ -174,22 +174,13 @@ async fn serve(
         .map_err(Problem::HomeTask)??;
     let env = Environment::read(home.path()).await?;
     let host = Host::new(&home, |name| env.get(name));
-    let look = {
+    let config = Config::read_or_default(home.path()).await;
+    let make_room = {
         let host = host.clone();
-        move |home: &ProfileHome| host.look_for_room(home, is_only_for_chats)
+        move |home: &ProfileHome| host.make_room(home, is_only_for_chats)
     };
-    let gets_a_place = match with_other_gateways(&home, look).await? {
-        Ok(gets_a_place) => gets_a_place,
-        Err(declined) => return Ok(decline(&declined)),
-    };
-    // A gateway that cannot start must not end another one.
-    let config = Config::read(home.path()).await?;
-    if gets_a_place {
-        let host = host.clone();
-        let take = move |home: &ProfileHome| host.take_the_place(home);
-        if let Err(declined) = with_other_gateways(&home, take).await? {
-            return Ok(decline(&declined));
-        }
+    if let Err(declined) = with_other_gateways(&home, make_room).await? {
+        return Ok(decline(&declined));
     }
     home.close(|name| env.get(name));
     let supervisor = control::supervisor(|name| env.get(name));

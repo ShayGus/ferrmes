@@ -122,13 +122,14 @@ impl<'a> Case<'a> {
     fn prepare(case: &'a Value, folder: &Path) -> Self {
         let home = folder.join("home");
         std::fs::create_dir_all(&home).unwrap();
-        std::fs::write(home.join("config.yaml"), CONFIG).unwrap();
+        let text = case.get("config").map_or(CONFIG, as_str);
+        write_settings(&home.join("config.yaml"), text, &case["config_is"]);
         if let Some(mode) = case.get("state_mode") {
             std::fs::write(home.join("gateway_state.json"), "{}").unwrap();
             set_mode(&home.join("gateway_state.json"), mode);
         }
         if let Some(text) = case.get("dotenv") {
-            std::fs::write(home.join(".env"), text.as_str().unwrap()).unwrap();
+            write_settings(&home.join(".env"), as_str(text), &case["dotenv_is"]);
         }
         if case.get("managed").is_some() {
             std::fs::write(home.join(".managed"), "").unwrap();
@@ -259,6 +260,76 @@ impl<'a> Case<'a> {
             .replace(&gateway.process.id().to_string(), "PID");
         json!({"exit_code": exit_code, "output": output})
     }
+}
+
+fn write_settings(path: &Path, text: &str, kind: &Value) {
+    if kind == "a folder" {
+        return std::fs::create_dir(path).unwrap();
+    }
+    let end: &[u8] = if kind == "not UTF-8" {
+        b"# \xe9\n"
+    } else {
+        b""
+    };
+    std::fs::write(path, [text.as_bytes(), end].concat()).unwrap();
+    if kind == "closed" {
+        set_mode(path, &json!("0"));
+    }
+}
+
+/// Asks one question with each kind of settings.
+#[tokio::test]
+async fn a_mistake_in_the_settings_is_treated_as_in_hermes() {
+    let cases = cases("settings", include_str!("hermes/settings.json"));
+    let compared = cases
+        .iter()
+        // Root can read each file.
+        .filter(|(case, _)| {
+            let is_closed = case["config_is"] == "closed" || case["dotenv_is"] == "closed";
+            !(is_closed && rustix::process::getuid().is_root())
+        })
+        .map(async |(case, expected)| {
+            assert_eq!(ask_with_settings(case).await, *expected);
+        });
+    join_all(compared).await;
+}
+
+async fn ask_with_settings(case: &Value) -> Value {
+    let model = Model::start([Reply::Text(&["Four."])]).await;
+    let with_address = |text: &Value| -> Value {
+        let address = model.base_url();
+        as_str(text)
+            .replace("http://127.0.0.1:PORT/v1", address)
+            .into()
+    };
+    let mut case = case.clone();
+    case["config"] = with_address(&case["config"]);
+    let folder = tempfile::tempdir().unwrap();
+    let prepared = Case::prepare(&case, folder.path());
+    let process = prepared
+        .command(Some(&json!(["--idle-exit"])), None)
+        .spawn();
+    let mut gateway = Gateway::of(folder, prepared.home.clone(), process.unwrap());
+    let mut answer = json!({"name": case["name"]});
+    if !gateway.opens_its_socket().await {
+        answer["exit_code"] = gateway.wait().await.code().into();
+        return answer;
+    }
+    if let Some(text) = case.get("later") {
+        std::fs::write(prepared.home.join("config.yaml"), as_str(text)).unwrap();
+    }
+    let mut client = gateway.connect().await;
+    let request = json!({"request_id": "1", "source": "cli", "cwd": "/"});
+    let mut made = client.call("session.create", request).await;
+    if !made["error"].is_null() {
+        answer["refused"] = made["error"].take();
+        return answer;
+    }
+    let chat = made["result"]["session_id"].take();
+    let receipt = client.ask(as_str(&chat), "Hello?").await;
+    answer["outcome"] = receipt["outcome"].clone();
+    answer["requests"] = model.requests().len().into();
+    answer
 }
 
 /// What a gateway says about its kind and its work.
@@ -452,14 +523,7 @@ async fn start_beside_a_first(case: &Value) -> Value {
         .env("HERMES_GATEWAY_LOCK_DIR", locks)
         .stdout(Stdio::piped());
     let mut second = Gateway::of(folder, prepared.home.clone(), command.spawn().unwrap());
-    let mut stays = false;
-    soon(async {
-        while !stays && second.process.try_wait().unwrap().is_none() {
-            tokio::time::sleep(A_MOMENT).await;
-            stays = prepared.home.join("gateway.pid").exists() && is_open(&second).await;
-        }
-    })
-    .await;
+    let stays = second.opens_its_socket().await;
     if stays {
         second.send_signal(Signal::INT);
     }
@@ -474,12 +538,6 @@ async fn start_beside_a_first(case: &Value) -> Value {
         "exit_code": exit_code,
         "output": (!stays).then_some(output),
     })
-}
-
-async fn is_open(gateway: &Gateway) -> bool {
-    tokio::net::UnixStream::connect(gateway.socket_path())
-        .await
-        .is_ok()
 }
 
 #[tokio::test]

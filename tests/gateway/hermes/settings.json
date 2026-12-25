@@ -1,0 +1,185 @@
+[
+  {
+    "name": "a list that does not end",
+    "refused": {
+      "code": -32603,
+      "message": "internal error"
+    }
+  },
+  {
+    "name": "a tab",
+    "refused": {
+      "code": -32603,
+      "message": "internal error"
+    }
+  },
+  {
+    "name": "a list in place of the settings",
+    "refused": {
+      "code": -32603,
+      "message": "internal error"
+    }
+  },
+  {
+    "name": "a word in place of the settings",
+    "refused": {
+      "code": -32603,
+      "message": "internal error"
+    }
+  },
+  {
+    "name": "nothing",
+    "outcome": "failed",
+    "requests": 0
+  },
+  {
+    "name": "two documents",
+    "refused": {
+      "code": -32603,
+      "message": "internal error"
+    }
+  },
+  {
+    "name": "an unknown tag",
+    "refused": {
+      "code": -32603,
+      "message": "internal error"
+    }
+  },
+  {
+    "name": "an unknown anchor",
+    "refused": {
+      "code": -32603,
+      "message": "internal error"
+    }
+  },
+  {
+    "name": "an anchor",
+    "outcome": "completed",
+    "requests": 1
+  },
+  {
+    "name": "a section two times",
+    "refused": {
+      "code": -32603,
+      "message": "internal error"
+    }
+  },
+  {
+    "name": "a control character",
+    "refused": {
+      "code": -32603,
+      "message": "internal error"
+    }
+  },
+  {
+    "name": "the mark of UTF-8 at the start",
+    "outcome": "completed",
+    "requests": 1
+  },
+  {
+    "name": "a number as a name",
+    "outcome": "completed",
+    "requests": 1
+  },
+  {
+    "name": "no number",
+    "outcome": "completed",
+    "requests": 1
+  },
+  {
+    "name": "a file that is not UTF-8",
+    "refused": {
+      "code": -32603,
+      "message": "internal error"
+    }
+  },
+  {
+    "name": "a file that nobody can read",
+    "refused": {
+      "code": -32603,
+      "message": "internal error"
+    }
+  },
+  {
+    "name": "a folder in place of the file",
+    "refused": {
+      "code": -32603,
+      "message": "internal error"
+    }
+  },
+  {
+    "name": "a mistake after the start",
+    "refused": {
+      "code": -32603,
+      "message": "internal error"
+    }
+  },
+  {
+    "name": "a list as the model",
+    "refused": {
+      "code": -32603,
+      "message": "internal error"
+    }
+  },
+  {
+    "name": "a number as the agent section",
+    "outcome": "completed",
+    "requests": 1
+  },
+  {
+    "name": "a word as the number of attempts",
+    "outcome": "completed",
+    "requests": 1
+  },
+  {
+    "name": "a negative number of attempts",
+    "outcome": "completed",
+    "requests": 1
+  },
+  {
+    "name": "a word as the time without work",
+    "outcome": "completed",
+    "requests": 1
+  },
+  {
+    "name": "a number as the model",
+    "refused": {
+      "code": -32603,
+      "message": "internal error"
+    }
+  },
+  {
+    "name": "a number as the name of the model",
+    "outcome": "completed",
+    "requests": 1
+  },
+  {
+    "name": "a number as the address",
+    "outcome": "failed",
+    "requests": 0
+  },
+  {
+    "name": "a word as the size of the context",
+    "outcome": "completed",
+    "requests": 1
+  },
+  {
+    "name": "a number as the key",
+    "outcome": "completed",
+    "requests": 1
+  },
+  {
+    "name": ".env that is not UTF-8",
+    "outcome": "completed",
+    "requests": 1
+  },
+  {
+    "name": ".env that nobody can read",
+    "exit_code": 1
+  },
+  {
+    "name": "a folder in place of .env",
+    "exit_code": 1
+  }
+]

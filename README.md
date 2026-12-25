@@ -39,7 +39,6 @@ These things are not ported:
 - The use of the database. Chats live in the memory of the gateway. They end when it stops, and `hermes sessions list` and `hermes --resume` do not find them.
 - Model providers other than custom endpoints that speak the "chat completions" format. See the [supported settings](#contract-of-the-program-today) below.
 - Named profiles. ferrmes serves only the default one, or the home in `HERMES_HOME`.
-- The start with a mistake in `config.yaml`. Hermes starts with its defaults, and ferrmes does not start.
 - The long recovery when the connection to the model keeps breaking. Hermes can send a question more than 20 times, with longer and longer pauses. For the ferrmes limit, see `agent.api_max_retries` below.
 - Options such as `--toolsets` and `--reasoning`. The gateway refuses them with a clear message.
 - Windows. ferrmes is tested only on Linux, not on macOS.
@@ -120,6 +119,10 @@ The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The pa
 | `model.context_length` | The size that the command shows. The gateway stops continuations when the server's prompt token count leaves fewer than 512 tokens |
 | `agent.api_max_retries` | The attempt limit for each answer part after retryable errors or empty replies. Default: 3, including the first attempt |
 | `gateway.unmanaged_idle_exit_seconds` | When a gateway that the command started stops by itself. Default: 600 |
+
+A mistake in `config.yaml` does not stop the gateway. It writes a warning and starts with its defaults, and refuses each new chat with `internal error` until the file is correct. The file is read again for each new chat. A wrong value of `agent.api_max_retries`, `model.context_length` or `gateway.unmanaged_idle_exit_seconds` counts as no value. The gateway does not start when it cannot read `.env`.
+
+Hermes stops working in three cases in which ferrmes goes on: a date anywhere in `config.yaml`, a list as the `gateway` section, and a list as the name of the model.
 
 The older ways to write these settings work too. A model name can be `model: my-model`, or the first non-empty name in `model.default`, `model.model`, `model.name` order. Each of those three fields can also hold an object with `model` (or `default`) and `provider`. Nested providers fill an absent or `auto` section provider, in the same field order; the top-level `provider` fills an absent provider after that.
 

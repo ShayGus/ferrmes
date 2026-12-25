@@ -9,8 +9,13 @@ use std::{
 };
 
 use reqwest::Url;
-use serde::{Deserialize, Deserializer, de::IgnoredAny};
+use serde::{
+    Deserialize, Deserializer,
+    de::{DeserializeOwned, IgnoredAny},
+};
 use serde_json::Value;
+
+use super::stopping::whole_number;
 
 const DEFAULT_IDLE_EXIT: Duration = Duration::from_mins(10);
 const DEFAULT_ATTEMPTS: NonZeroU32 = NonZeroU32::new(3).unwrap();
@@ -48,51 +53,84 @@ pub(super) struct Config {
     env: Environment,
 }
 
+/// As in Hermes, a wrong value of one setting counts as no value, but a wrong `model` is a mistake.
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct File {
     model: Option<Model>,
-    agent: Option<Agent>,
-    gateway: Option<GatewaySection>,
+    #[serde(deserialize_with = "or_default")]
+    agent: Agent,
+    #[serde(deserialize_with = "or_default")]
+    gateway: GatewaySection,
     // Older files have these settings of the model here.
     #[serde(deserialize_with = "text_or_number")]
     provider: Option<String>,
+    #[serde(deserialize_with = "text_or_number")]
     base_url: Option<String>,
+    #[serde(deserialize_with = "text_or_number")]
     api_base: Option<String>,
-    context_length: Option<u64>,
+    context_length: Value,
 }
 
 #[derive(Deserialize)]
-#[serde(untagged)]
+#[serde(try_from = "Value")]
 enum Model {
     Name(String),
     Section(Box<ModelSection>),
+}
+
+impl TryFrom<Value> for Model {
+    type Error = serde_json::Error;
+
+    fn try_from(model: Value) -> Result<Self, Self::Error> {
+        // `serde` would also make a section of a list.
+        if model.is_object() {
+            serde_json::from_value(model).map(Self::Section)
+        } else {
+            serde_json::from_value(model).map(Self::Name)
+        }
+    }
 }
 
 /// The `model` section as it can be in the file. The first of the three names that has a text counts.
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct ModelSection {
-    default: Option<ModelName>,
-    model: Option<ModelName>,
-    name: Option<ModelName>,
+    default: ModelName,
+    model: ModelName,
+    name: ModelName,
     #[serde(deserialize_with = "text_or_number")]
     provider: Option<String>,
+    #[serde(deserialize_with = "text_or_number")]
     base_url: Option<String>,
     /// The name of `base_url` in other programs.
+    #[serde(deserialize_with = "text_or_number")]
     api_base: Option<String>,
+    #[serde(deserialize_with = "text_or_number")]
     api_key: Option<String>,
-    #[serde(alias = "api_key_env")]
+    #[serde(alias = "api_key_env", deserialize_with = "text_or_number")]
     key_env: Option<String>,
+    #[serde(deserialize_with = "text_or_number")]
     api_mode: Option<String>,
-    context_length: Option<u64>,
+    context_length: Value,
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
+#[derive(Default, Deserialize)]
+#[serde(from = "Value")]
 enum ModelName {
+    #[default]
+    None,
     Plain(String),
     WithProvider(Box<ModelWithProvider>),
+}
+
+impl From<Value> for ModelName {
+    fn from(name: Value) -> Self {
+        if name.is_object() {
+            return serde_json::from_value(name).map_or(Self::None, Self::WithProvider);
+        }
+        text_of(name).map_or(Self::None, Self::Plain)
+    }
 }
 
 #[derive(Default, Deserialize)]
@@ -127,13 +165,13 @@ struct ModelSettings {
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Agent {
-    api_max_retries: Option<u32>,
+    api_max_retries: Value,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct GatewaySection {
-    unmanaged_idle_exit_seconds: Option<f64>,
+    unmanaged_idle_exit_seconds: Value,
 }
 
 impl ModelSettings {
@@ -142,7 +180,7 @@ impl ModelSettings {
         let section = match file.model {
             None => ModelSection::default(),
             Some(Model::Name(name)) => ModelSection {
-                default: Some(ModelName::Plain(name)),
+                default: ModelName::Plain(name),
                 ..ModelSection::default()
             },
             Some(Model::Section(section)) => *section,
@@ -155,9 +193,9 @@ impl ModelSettings {
             ("name", section.name),
         ] {
             let name = match name {
-                None => None,
-                Some(ModelName::Plain(name)) => filled(Some(name)),
-                Some(ModelName::WithProvider(nested)) => {
+                ModelName::None => None,
+                ModelName::Plain(name) => filled(Some(name)),
+                ModelName::WithProvider(nested) => {
                     let nested = *nested;
                     for key in nested.not_used.keys() {
                         // The value can be a key for a server, so only its name goes to the log.
@@ -185,15 +223,11 @@ impl ModelSettings {
             key_env: section.key_env,
             api_mode: section.api_mode,
             context_length: [section.context_length, file.context_length]
-                .into_iter()
-                .flatten()
-                .find(|length| *length > 0),
+                .iter()
+                .filter_map(whole_number)
+                .find_map(|length| u64::try_from(length).ok().filter(|length| *length > 0)),
         };
-        (
-            settings,
-            file.agent.unwrap_or_default(),
-            file.gateway.unwrap_or_default(),
-        )
+        (settings, file.agent, file.gateway)
     }
 }
 
@@ -204,12 +238,26 @@ fn filled(text: Option<String>) -> Option<String> {
 
 /// Reads a name. A name of digits, such as `provider: 2`, is a number in YAML.
 fn text_or_number<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
-    match Value::deserialize(deserializer)? {
-        Value::Null => Ok(None),
-        Value::String(text) => Ok(Some(text)),
-        Value::Number(number) => Ok(Some(number.to_string())),
-        _ => Err(serde::de::Error::custom("this must be a text")),
+    Value::deserialize(deserializer).map(text_of)
+}
+
+fn text_of(value: Value) -> Option<String> {
+    match value {
+        Value::String(text) => Some(text),
+        Value::Number(number) => Some(number.to_string()),
+        _ => None,
     }
+}
+
+fn or_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned + Default,
+{
+    // `serde` would also make a section of a list.
+    let section = Some(Value::deserialize(deserializer)?).filter(Value::is_object);
+    let section = section.and_then(|section| serde_json::from_value(section).ok());
+    Ok(section.unwrap_or_default())
 }
 
 /// Where a chat sends its messages. It does not change during the chat.
@@ -269,12 +317,28 @@ impl Config {
     pub(super) async fn read(home: &Path) -> Result<Self, ConfigError> {
         let path = home.join("config.yaml");
         let file = match read_if_present(&path).await? {
-            Some(text) => {
-                parse_yaml(&text).map_err(|reason| ConfigError::Invalid { path, reason })?
-            }
+            Some(text) => String::from_utf8(text)
+                .map_err(|error| error.to_string())
+                .and_then(|text| parse_yaml(&text))
+                .map_err(|reason| ConfigError::Invalid { path, reason })?,
             None => File::default(),
         };
         Ok(Self::new(file, Environment::read(home).await?))
+    }
+
+    /// Reads the files for the start of the gateway. As in Hermes, a mistake in `config.yaml` does not stop it.
+    /// The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
+    pub(super) async fn read_or_default(home: &Path) -> Self {
+        Self::read(home).await.unwrap_or_else(|error| {
+            tracing::warn!(
+                target: "gateway.config",
+                "Failed to process config.yaml — falling back to .env / gateway.json values. \
+                 Check {} for syntax errors. Error: {}",
+                home.join("config.yaml").display(),
+                crate::with_causes(&error)
+            );
+            Self::new(File::default(), Environment::parse(""))
+        })
     }
 
     fn new(file: File, env: Environment) -> Self {
@@ -289,7 +353,14 @@ impl Config {
 
     /// How long a gateway that a client started stays without work. `None` means that it stays.
     pub(super) fn idle_exit(&self) -> Option<Duration> {
-        match self.gateway.unmanaged_idle_exit_seconds {
+        let seconds = match &self.gateway.unmanaged_idle_exit_seconds {
+            Value::Number(seconds) => seconds.as_f64(),
+            // JSON has no such number, so it is a text here.
+            Value::String(seconds) if seconds == ".inf" => Some(f64::INFINITY),
+            Value::String(seconds) => seconds.trim().parse().ok(),
+            _ => None,
+        };
+        match seconds {
             None => Some(DEFAULT_IDLE_EXIT),
             Some(seconds) if seconds > 0.0 => Duration::try_from_secs_f64(seconds).ok(),
             Some(_) => None,
@@ -330,18 +401,16 @@ impl Config {
             url,
             key: ApiKey(key),
             context_length: settings.context_length,
-            attempts: self
-                .agent
-                .api_max_retries
-                .map_or(DEFAULT_ATTEMPTS, |count| {
-                    NonZeroU32::new(count).unwrap_or(NonZeroU32::MIN)
-                }),
+            attempts: whole_number(&self.agent.api_max_retries).map_or(DEFAULT_ATTEMPTS, |count| {
+                let count = u32::try_from(count.max(1)).unwrap_or(u32::MAX);
+                NonZeroU32::new(count).unwrap_or(NonZeroU32::MIN)
+            }),
         })
     }
 }
 
-async fn read_if_present(path: &Path) -> Result<Option<String>, ConfigError> {
-    match tokio::fs::read_to_string(path).await {
+async fn read_if_present(path: &Path) -> Result<Option<Vec<u8>>, ConfigError> {
+    match tokio::fs::read(path).await {
         Ok(text) => Ok(Some(text)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(source) => Err(ConfigError::Read {
@@ -355,7 +424,9 @@ fn parse_yaml(text: &str) -> Result<File, String> {
     // The reason must not show the lines of the file, because one of them can hold a key.
     let options = serde_saphyr::options! {
         with_snippet: false,
-        duplicate_keys: serde_saphyr::DuplicateKeyPolicy::LastWins,
+        duplicate_keys: serde_saphyr::DuplicateKeyPolicy::Error,
+        reject_unsupported_tags: true,
+        non_finite_float_policy: serde_saphyr::NonFiniteFloatPolicy::AsString,
     };
     let file: Option<File> =
         serde_saphyr::from_str_with_options(text, options).map_err(|error| error.to_string())?;
@@ -381,7 +452,14 @@ pub(super) struct Environment {
 impl Environment {
     pub(super) async fn read(home: &Path) -> Result<Self, ConfigError> {
         let text = read_if_present(&home.join(".env")).await?;
-        Ok(Self::parse(&text.unwrap_or_default()))
+        Ok(match String::from_utf8(text.unwrap_or_default()) {
+            Ok(text) => Self::parse(&text),
+            // Hermes reads it as Latin-1 then, where each byte is one letter.
+            Err(error) => {
+                let bytes = error.into_bytes().into_iter();
+                Self::parse(&bytes.map(char::from).collect::<String>())
+            }
+        })
     }
 
     fn parse(text: &str) -> Self {
@@ -702,13 +780,51 @@ unknown_section: {a: [1, 2]}
 
     #[test]
     fn the_idle_time_has_a_default_and_zero_turns_it_off() {
-        let idle = |yaml| config(yaml, "").idle_exit();
+        let idle = |yaml: &str| config(yaml, "").idle_exit();
         assert_eq!(idle(""), Some(DEFAULT_IDLE_EXIT));
         assert_eq!(
             idle("gateway: {unmanaged_idle_exit_seconds: 1.5}"),
             Some(Duration::from_millis(1500))
         );
-        assert_eq!(idle("gateway: {unmanaged_idle_exit_seconds: 0}"), None);
+        for never in ["0", "-5", "'0'", ".inf"] {
+            let yaml = format!("gateway: {{unmanaged_idle_exit_seconds: {never}}}");
+            assert_eq!(idle(&yaml), None, "{never}");
+        }
+    }
+
+    /// The numbers are those of `int` and `float` in Python.
+    #[test]
+    fn a_number_can_have_another_form() {
+        let settings = |value: &str| {
+            let yaml = format!(
+                "model: {{provider: custom, default: m, base_url: 'http://127.0.0.1:1', context_length: {value}}}\n\
+                 agent: {{api_max_retries: {value}}}\n\
+                 gateway: {{unmanaged_idle_exit_seconds: {value}}}"
+            );
+            let config = config(&yaml, "");
+            let route = config.route(None).unwrap();
+            (
+                route.attempts.get(),
+                route.context_length,
+                config.idle_exit(),
+            )
+        };
+        let seconds = |seconds| Some(Duration::from_secs_f64(seconds));
+        assert_eq!(settings("5"), (5, Some(5), seconds(5.0)));
+        assert_eq!(settings("' 5 '"), (5, Some(5), seconds(5.0)));
+        assert_eq!(settings("5.9"), (5, Some(5), seconds(5.9)));
+        assert_eq!(settings("-5"), (1, None, None));
+        assert_eq!(
+            config("agent: [5]\ngateway: [0]", "").idle_exit(),
+            Some(DEFAULT_IDLE_EXIT)
+        );
+        for nothing in ["many", "[5]", "{a: 5}", "null"] {
+            assert_eq!(
+                settings(nothing),
+                (3, None, Some(DEFAULT_IDLE_EXIT)),
+                "{nothing}"
+            );
+        }
     }
 
     #[test]

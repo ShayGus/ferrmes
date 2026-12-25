@@ -1173,13 +1173,12 @@ async fn the_model_gets_a_message_without_the_space_around_it() {
     );
 }
 
-/// Hermes checks the settings first too, see `start_gateway` in `gateway/run_bootstrap.py`: "`--replace`
-/// must not stop a healthy gateway for a launch that cannot start".
+/// Hermes reads `.env` first too.
 #[tokio::test]
 async fn a_gateway_that_cannot_start_does_not_end_another_one() {
     let model = Model::start([Reply::Text(&["Here."])]).await;
     let gateway = Gateway::start_with(&model, "home", "", &["--sessions-only"]).await;
-    std::fs::write(gateway.home().join("config.yaml"), "model: [").unwrap();
+    std::fs::create_dir(gateway.home().join(".env")).unwrap();
     let (exit_code, _) = output_of(command_with_umask(gateway.home(), "022")).await;
     assert_eq!(exit_code, Some(1));
     assert_eq!(gateway.identity().await["state"], "ready");

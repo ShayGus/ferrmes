@@ -277,6 +277,22 @@ impl Gateway {
         .await;
     }
 
+    /// Waits until the program takes connections or ends. Returns whether it takes them.
+    pub async fn opens_its_socket(&mut self) -> bool {
+        // Another program can listen in the same home.
+        let process_file = self.home.join("gateway.pid");
+        soon(async {
+            while self.process.try_wait().unwrap().is_none() {
+                if process_file.exists() && UnixStream::connect(self.socket_path()).await.is_ok() {
+                    return true;
+                }
+                tokio::time::sleep(A_MOMENT).await;
+            }
+            false
+        })
+        .await
+    }
+
     pub fn home(&self) -> &Path {
         &self.home
     }

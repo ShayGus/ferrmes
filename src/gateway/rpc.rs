@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 
 use super::{
     Gateway,
-    config::Config,
+    config::{Config, ConfigError},
     ids::{AdmissionId, Generation, ProfileId, SessionId, SubmissionId, SubscriptionId},
     outbox::Outbox,
     session::{About, MessageOptions, NewMessage, Session},
@@ -51,12 +51,18 @@ pub(super) enum Refusal {
     StaleGeneration,
     #[error("internal_error")]
     NotWritten(#[from] serde_json::Error),
+    /// The settings have a mistake.
+    #[error("internal error")]
+    Settings(#[from] ConfigError),
 }
 
 impl Refusal {
     /// The `error` of a JSON-RPC answer. The client compares the reason and shows the detail.
     fn to_json(&self) -> Value {
         let message = self.to_string();
+        if matches!(self, Self::Settings(_)) {
+            return json!({"code": -32603, "message": message});
+        }
         let (code, reason) = match self {
             Self::NotARequest => (-32600, message.as_str()),
             Self::UnknownMethod(_) => (-32601, "unknown_method"),
@@ -391,13 +397,11 @@ impl Client {
             session.check_request(&request)?;
             return Ok(ControlFlow::Break(session));
         }
-        // The person sees a problem with the settings as the answer to the first message.
-        let route = match Config::read(self.gateway.home.path()).await {
-            Ok(config) => config
-                .route(params.model.as_deref())
-                .map_err(|error| error.to_string()),
-            Err(error) => Err(crate::with_causes(&error)),
-        };
+        let config = Config::read(self.gateway.home.path()).await?;
+        // The person sees a problem with the model server as the answer to the first message.
+        let route = config
+            .route(params.model.as_deref())
+            .map_err(|error| error.to_string());
         Ok(ControlFlow::Continue(About {
             id,
             request,

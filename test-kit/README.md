@@ -147,7 +147,7 @@ oracle read HOME ID    # what Hermes reads from a Rust-created HOME/state.db
 
 ## Answers for the gateway in Rust
 
-`gateway_oracle.py` runs the cases in `tests/gateway/hermes/cases.json` against Hermes v1.0.8. The answers of Hermes are in six files beside it, and `cargo test` compares ferrmes with them. The Rust tests need no Python.
+`gateway_oracle.py` runs the cases in `tests/gateway/hermes/cases.json` against Hermes v1.0.8. The answers of Hermes are in seven files beside it, and `cargo test` compares ferrmes with them. The Rust tests need no Python.
 
 | Part | Answers | What it asks |
 |---|---|---|
@@ -155,6 +155,7 @@ oracle read HOME ID    # what Hermes reads from a Rust-created HOME/state.db
 | `firsts` | `firsts.json` | What a gateway does when the user has another one already. The script plays that one |
 | `readers` | `readers.json` | Clients that ask a question and do not read the answer |
 | `answers` | `answers.json` | Answers of the model that end too early, with and without a person who sees the parts |
+| `settings` | `settings.json` | One question with a mistake in `config.yaml` or `.env` |
 | `notes` | `notes.json` | Notes in the home that announce a stop |
 | `records` | `records.json` | Records of the first gateway of a user: does it still run? |
 
@@ -167,9 +168,9 @@ test-kit/venv/bin/python test-kit/gateway_oracle.py test-kit/hermes "$dir/cases.
   mv "$dir/$part.json.tmp" "$dir/$part.json"
 ```
 
-For `gateways`, `firsts`, `readers` and `answers`, you can pass a substring of a case name after the part name. Inspect filtered output on stdout and keep the full saved answers unchanged.
+For each part that starts a gateway, you can pass a substring of a case name after the part name. Inspect filtered output on stdout and keep the full saved answers unchanged.
 
-The first four parts start gateways in temporary homes under `~/.cache/ferrmes-gateway-oracle`. The `answers` cases share one gateway. The other three parts start a gateway per case. A first start takes about 20 seconds. The `notes` and `records` parts call Hermes directly without starting a gateway.
+The first five parts start gateways in temporary homes under `~/.cache/ferrmes-gateway-oracle`. The `answers` cases share one gateway. The other four parts start a gateway per case. A first start takes about 20 seconds. The `notes` and `records` parts call Hermes directly without starting a gateway.
 
 When a full gateway replaces one with `--sessions-only`, it can exit with 75 while the old gateway still holds the lock. The script allows up to eight attempts for this case and saves only a run in which the new gateway stays.
 

@@ -792,6 +792,10 @@ mod tests {
                 Some(old)
             } else {
                 drop(old);
+                // Another test can start a program now. For a moment, that one has the socket too.
+                while !nobody_listens(&direct).await {
+                    tokio::task::yield_now().await;
+                }
                 None
             };
             let hidden = Cell::new(true);
