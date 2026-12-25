@@ -7,7 +7,7 @@ use reqwest::{
     Client, Response, StatusCode, Url,
     header::{self, HeaderMap},
 };
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, ser::SerializeMap};
 use serde_json::{Map, Value, json, value::RawValue};
 use sse_stream::SseByteStream;
 use tokio::time::{Instant, timeout_at};
@@ -45,16 +45,28 @@ pub(super) enum Role {
     Tool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Message {
     pub(super) role: Role,
     pub(super) content: Arc<str>,
+    /// The message has no content. This is not the same as an empty one for a model server.
+    pub(super) is_null: bool,
     /// What the message says about tools. This port has none, but a chat from Hermes can.
-    #[serde(flatten)]
     pub(super) of_tools: Map<String, Value>,
     /// The message is a summary of older messages.
-    #[serde(skip)]
     pub(super) is_summary: bool,
+}
+
+impl Serialize for Message {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut fields = serializer.serialize_map(None)?;
+        fields.serialize_entry("role", &self.role)?;
+        fields.serialize_entry("content", &(!self.is_null).then_some(&*self.content))?;
+        for (name, value) in &self.of_tools {
+            fields.serialize_entry(name, value)?;
+        }
+        fields.end()
+    }
 }
 
 impl Message {
@@ -62,6 +74,7 @@ impl Message {
         Self {
             role,
             content: content.into(),
+            is_null: false,
             of_tools: Map::new(),
             is_summary: false,
         }

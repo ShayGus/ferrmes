@@ -132,6 +132,7 @@ pub(super) fn for_model(messages: &[ShownMessage], unsaved: Vec<Placed>) -> Vec<
         (!is_nothing).then(|| Placed {
             row: shown.message.id.get(),
             message: Message {
+                is_null: *content == Content::Empty && !fields.is_empty(),
                 of_tools: fields,
                 is_summary: details.compressed_summary,
                 ..Message::new(role, text)

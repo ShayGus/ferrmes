@@ -14,7 +14,7 @@ use std::{
 
 use axum::extract::ws::Utf8Bytes;
 use chrono::Local;
-use ferrmes_storage::{Appended, Store, StoreError, TurnUsage};
+use ferrmes_storage::{Appended, Store, TurnUsage};
 use ferrmes_types::{
     BatchMessage, MessageId, Route as SavedRoute, SessionId as SavedId, Timestamp,
 };
@@ -312,11 +312,12 @@ impl Session {
                 (state.changes, state.part.id.clone())
             };
             let messages = self.storage.read(move |reader| {
-                let session = reader.session(&id)?;
-                session.ok_or(StoreError::NoSession(id.clone()))?;
-                reader.shown_messages(&id)
+                let is_there = reader.session(&id)?.is_some();
+                is_there.then(|| reader.shown_messages(&id)).transpose()
             });
-            let messages = messages.await?.iter().map(saved::shown).collect();
+            // Another program can remove a chat that the gateway has open.
+            let messages = messages.await?.ok_or(Refusal::Unavailable)?;
+            let messages = messages.iter().map(saved::shown).collect();
             let state = self.state();
             // A client gets each change in this answer or in an event after it.
             if state.changes == before {

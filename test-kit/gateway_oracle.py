@@ -940,6 +940,13 @@ def in_settings(cases):
     return at_the_same_time(answer, cases)
 
 
+def of_a_request(message):
+    """The role and the text of a message, and what it says about tools."""
+    of_tools = {name: message[name] for name in ("tool_calls", "tool_call_id") if name in message}
+    text = message.get("content")
+    return [message["role"], text if text is None else shorten(text), *([of_tools] if of_tools else [])]
+
+
 class Outage:
     """A model server with problems. It gives the replies of a case, and the last one again and again."""
 
@@ -967,8 +974,7 @@ class Outage:
                     outage.requests.append((now, "request"))
                     reply = replies.pop(0) if len(replies) > 1 else replies[0]
                     last_chat = request["messages"]
-                    outage.chats.append([[message["role"], shorten(message["content"])] for message in last_chat
-                                         if message["role"] != "system"])
+                    outage.chats.append([of_a_request(message) for message in last_chat if message["role"] != "system"])
                 elif last_chat and request.get("messages", [None])[0] == last_chat[0]:
                     outage.requests.append((now, "request for the whole answer"))
                     reply = whole.pop(0) if len(whole) > 1 else whole[0]
@@ -1309,19 +1315,20 @@ def in_records(cases):
         return [ask({"record": record, "is_locked": is_locked}) for record in cases for is_locked in (True, False)]
 
 
-# What a row or a message has from parts that ferrmes does not have yet: thoughts, titles, signs of life, the system
-# prompt, the tools, the settings of the model server, and the print of a row that one Hermes program checks.
+# What a row or a message has from parts that ferrmes does not have yet: titles, signs of life, the system prompt, the
+# names of the tools, the settings of the model server, and the print of a row that one Hermes program checks.
 OF_OTHER_PARTS = {
-    "_db_row_snapshot", "codex_message_items", "codex_reasoning_items", "display_identity", "git_metadata_generation",
-    "last_activity_at", "last_activity_description", "last_activity_provenance", "prompt_cache_clock", "reasoning",
-    "reasoning_content", "reasoning_details", "system_prompt_hash", "title", "title_source", "tool_names",
+    "_db_row_snapshot", "display_identity", "git_metadata_generation", "last_activity_at", "last_activity_description",
+    "last_activity_provenance", "prompt_cache_clock", "system_prompt_hash", "title", "title_source", "tool_names",
 }
 
 
 def settled(value, times, names):
     """Replaces what is different in each run. The names of chats and messages keep their order of appearance."""
     if isinstance(value, dict):
-        return {name: settled(value[name], times, names) for name in sorted(value) if name not in OF_OTHER_PARTS}
+        # ferrmes does not save thoughts yet, so it does not say either that a new message has none.
+        return {name: settled(value[name], times, names) for name in sorted(value)
+                if name not in OF_OTHER_PARTS and not (name == "reasoning" and value[name] is None)}
     if isinstance(value, list):
         return [settled(item, times, names) for item in value]
     if isinstance(value, float) and times[0] <= value <= time.time() + 1:
@@ -1441,8 +1448,13 @@ async def play_a_chat(run, case, outage):
             db.execute("BEGIN IMMEDIATE")
             threading.Timer(value, db.close).start()
         elif kind == "sql":
-            with contextlib.closing(sqlite3.connect(run.home / "state.db", timeout=20)) as db:
-                db.executescript(value.replace("CHAT", chat or ""))
+            def change(statements=value.replace("CHAT", chat or "")):
+                with contextlib.closing(sqlite3.connect(run.home / "state.db", timeout=20)) as db:
+                    db.executescript(statements)
+            if pause := step.get("in_seconds"):
+                threading.Timer(pause, change).start()
+            else:
+                change()
     return found
 
 

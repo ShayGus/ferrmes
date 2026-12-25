@@ -9907,6 +9907,97 @@
     ]
   },
   {
+    "name": "the same request with another folder for the list",
+    "requests": [],
+    "rows": {
+      "messages": [],
+      "sessions": [
+        {
+          "api_call_count": 0,
+          "archived": 0,
+          "auto_archived": 0,
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "chat_id": "CHAT1",
+          "chat_type": "dm",
+          "compression_fallback_streak": 0,
+          "compression_ineffective_count": 0,
+          "compression_overload_streak": 0,
+          "created_source": "cli",
+          "cwd": "/tmp",
+          "expiry_finalized": 0,
+          "hidden": 0,
+          "id": "CHAT1",
+          "input_tokens": 0,
+          "message_count": 0,
+          "model": "small",
+          "origin_json": "{\"chat_id\":\"CHAT1\",\"chat_name\":null,\"chat_topic\":null,\"chat_type\":\"dm\",\"platform\":\"local\",\"thread_id\":null,\"user_id\":\"uid:N\",\"user_name\":null}",
+          "output_tokens": 0,
+          "pinned": 0,
+          "profile_name": "default",
+          "reasoning_tokens": 0,
+          "rewind_count": 0,
+          "runtime_generation": 0,
+          "runtime_revision": 0,
+          "session_key": "agent:main:local:dm:CHAT1",
+          "source": "cli",
+          "started_at": "now",
+          "tool_call_count": 0,
+          "transcript_revision": 0,
+          "user_id": "uid:N"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "execution_generation": 0,
+        "info": {
+          "cwd": "/tmp",
+          "model": "small",
+          "provider": "custom",
+          "source": "cli",
+          "started_at": "now"
+        },
+        "message_count": 0,
+        "messages": [],
+        "revision": 0,
+        "running": false
+      },
+      {
+        "execution_generation": 0,
+        "info": {
+          "cwd": "/tmp",
+          "model": "small",
+          "provider": "custom",
+          "source": "cli",
+          "started_at": "now"
+        },
+        "message_count": 0,
+        "messages": [],
+        "revision": 0,
+        "running": false
+      },
+      {
+        "code": 4001,
+        "data": {
+          "detail": "a resumed request_id must carry the same frozen request; changed: row_cwd",
+          "field": "request_id",
+          "reason": "invalid_params"
+        },
+        "message": "invalid_params"
+      },
+      {
+        "code": 4001,
+        "data": {
+          "detail": "a resumed request_id must carry the same frozen request; changed: model",
+          "field": "request_id",
+          "reason": "invalid_params"
+        },
+        "message": "invalid_params"
+      }
+    ]
+  },
+  {
     "name": "the same request for a new chat",
     "requests": [
       [
@@ -12949,6 +13040,680 @@
     ]
   },
   {
+    "name": "a chat with tools and thoughts",
+    "requests": [
+      [
+        [
+          "user",
+          "What time is it?"
+        ],
+        [
+          "assistant",
+          null,
+          {
+            "tool_calls": [
+              {
+                "function": {
+                  "arguments": "{}",
+                  "name": "terminal"
+                },
+                "id": "call_1",
+                "type": "function"
+              }
+            ]
+          }
+        ],
+        [
+          "tool",
+          "Noon.",
+          {
+            "tool_call_id": "call_1"
+          }
+        ],
+        [
+          "assistant",
+          "",
+          {
+            "tool_calls": [
+              {
+                "function": {
+                  "arguments": "{}",
+                  "name": "terminal"
+                },
+                "id": "call_2",
+                "type": "function"
+              }
+            ]
+          }
+        ],
+        [
+          "tool",
+          "",
+          {
+            "tool_call_id": "call_2"
+          }
+        ],
+        [
+          "assistant",
+          "It is noon."
+        ],
+        [
+          "user",
+          "One?"
+        ]
+      ],
+      [
+        [
+          "user",
+          "What time is it?"
+        ],
+        [
+          "assistant",
+          null,
+          {
+            "tool_calls": [
+              {
+                "function": {
+                  "arguments": "{}",
+                  "name": "terminal"
+                },
+                "id": "call_1",
+                "type": "function"
+              }
+            ]
+          }
+        ],
+        [
+          "tool",
+          "Noon.",
+          {
+            "tool_call_id": "call_1"
+          }
+        ],
+        [
+          "assistant",
+          "",
+          {
+            "tool_calls": [
+              {
+                "function": {
+                  "arguments": "{}",
+                  "name": "terminal"
+                },
+                "id": "call_2",
+                "type": "function"
+              }
+            ]
+          }
+        ],
+        [
+          "tool",
+          "",
+          {
+            "tool_call_id": "call_2"
+          }
+        ],
+        [
+          "assistant",
+          "It is noon."
+        ],
+        [
+          "user",
+          "One?"
+        ],
+        [
+          "assistant",
+          "Hi."
+        ],
+        [
+          "user",
+          "Two?"
+        ]
+      ]
+    ],
+    "rows": {
+      "messages": [
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "What time is it?",
+          "display_order": 1,
+          "id": 1,
+          "message_uid": "ID1",
+          "observed": 0,
+          "role": "user",
+          "session_id": "CHAT1",
+          "timestamp": 1798000001.0
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "display_order": 2,
+          "finish_reason": "tool_calls",
+          "id": 2,
+          "message_uid": "ID2",
+          "observed": 0,
+          "reasoning": "Look.",
+          "reasoning_content": "Look.",
+          "reasoning_details": "[{\"type\": \"text\", \"text\": \"Look.\"}]",
+          "role": "assistant",
+          "session_id": "CHAT1",
+          "timestamp": 1798000002.0,
+          "tool_calls": "[{\"id\": \"call_1\", \"type\": \"function\", \"function\": {\"name\": \"terminal\", \"arguments\": \"{}\"}}]"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Noon.",
+          "display_order": 3,
+          "effect_disposition": "committed",
+          "id": 3,
+          "message_uid": "ID3",
+          "observed": 0,
+          "role": "tool",
+          "session_id": "CHAT1",
+          "timestamp": 1798000003.0,
+          "tool_call_id": "call_1",
+          "tool_name": "terminal"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "",
+          "display_order": 4,
+          "finish_reason": "tool_calls",
+          "id": 4,
+          "message_uid": "ID4",
+          "observed": 0,
+          "role": "assistant",
+          "session_id": "CHAT1",
+          "timestamp": 1798000003.0,
+          "tool_calls": "[{\"id\": \"call_2\", \"type\": \"function\", \"function\": {\"name\": \"terminal\", \"arguments\": \"{}\"}}]"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "",
+          "display_order": 5,
+          "id": 5,
+          "message_uid": "ID5",
+          "observed": 0,
+          "role": "tool",
+          "session_id": "CHAT1",
+          "timestamp": 1798000003.0,
+          "tool_call_id": "call_2",
+          "tool_name": "terminal"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "It is noon.",
+          "display_order": 6,
+          "finish_reason": "stop",
+          "id": 6,
+          "message_uid": "ID6",
+          "observed": 0,
+          "role": "assistant",
+          "session_id": "CHAT1",
+          "timestamp": 1798000004.0
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "One?",
+          "display_metadata": "{\"gateway_input_owner\": \"OWNER1\", \"submission_id\": \"1\"}",
+          "display_order": 7,
+          "id": 7,
+          "message_uid": "ID7",
+          "observed": 0,
+          "platform_message_id": "ID8",
+          "role": "user",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Hi.",
+          "display_order": 8,
+          "finish_reason": "stop",
+          "id": 8,
+          "message_uid": "ID9",
+          "observed": 0,
+          "role": "assistant",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Two?",
+          "display_metadata": "{\"gateway_input_owner\": \"OWNER2\", \"submission_id\": \"2\"}",
+          "display_order": 9,
+          "id": 9,
+          "message_uid": "ID10",
+          "observed": 0,
+          "platform_message_id": "ID11",
+          "role": "user",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Yes.",
+          "display_order": 10,
+          "finish_reason": "stop",
+          "id": 10,
+          "message_uid": "ID12",
+          "observed": 0,
+          "role": "assistant",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        }
+      ],
+      "sessions": [
+        {
+          "api_call_count": 2,
+          "archived": 0,
+          "auto_archived": 0,
+          "billing_base_url": "http://ADDRESS/v1",
+          "billing_provider": "custom",
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "chat_id": "CHAT1",
+          "chat_type": "dm",
+          "compression_fallback_streak": 0,
+          "compression_ineffective_count": 0,
+          "compression_overload_streak": 0,
+          "cost_source": "none",
+          "cost_status": "unknown",
+          "created_source": "cli",
+          "cwd": "/",
+          "estimated_cost_usd": 0.0,
+          "expiry_finalized": 0,
+          "hidden": 0,
+          "id": "CHAT1",
+          "input_tokens": 200,
+          "message_count": 4,
+          "model": "small",
+          "origin_json": "{\"platform\": \"local\", \"chat_id\": \"CHAT1\", \"chat_name\": null, \"chat_type\": \"dm\", \"user_id\": \"uid:N\", \"user_name\": null, \"thread_id\": null, \"chat_topic\": null}",
+          "output_tokens": 20,
+          "pinned": 0,
+          "profile_name": "default",
+          "reasoning_tokens": 0,
+          "rewind_count": 0,
+          "runtime_generation": 2,
+          "runtime_revision": 2,
+          "session_key": "agent:main:local:dm:CHAT1",
+          "source": "local",
+          "started_at": "now",
+          "tool_call_count": 0,
+          "transcript_revision": 0,
+          "user_id": "uid:N"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "execution_generation": 0,
+        "info": {
+          "cwd": "/",
+          "model": "small",
+          "provider": "custom",
+          "source": "cli",
+          "started_at": "now"
+        },
+        "message_count": 0,
+        "messages": [],
+        "revision": 0,
+        "running": false
+      },
+      {
+        "execution_generation": 0,
+        "info": {
+          "cwd": "/",
+          "model": "small",
+          "provider": "custom",
+          "source": "cli",
+          "started_at": "now"
+        },
+        "message_count": 6,
+        "messages": [
+          {
+            "_db_persisted": true,
+            "content": "What time is it?",
+            "message_uid": "ID1",
+            "role": "user",
+            "row_id": 1,
+            "timestamp": 1798000001.0
+          },
+          {
+            "_db_persisted": true,
+            "content": null,
+            "finish_reason": "tool_calls",
+            "message_uid": "ID2",
+            "reasoning": "Look.",
+            "reasoning_content": "Look.",
+            "reasoning_details": [
+              {
+                "text": "Look.",
+                "type": "text"
+              }
+            ],
+            "role": "assistant",
+            "row_id": 2,
+            "timestamp": 1798000002.0,
+            "tool_calls": [
+              {
+                "function": {
+                  "arguments": "{}",
+                  "name": "terminal"
+                },
+                "id": "call_1",
+                "type": "function"
+              }
+            ]
+          },
+          {
+            "_db_persisted": true,
+            "content": "Noon.",
+            "effect_disposition": "committed",
+            "message_uid": "ID3",
+            "role": "tool",
+            "row_id": 3,
+            "timestamp": 1798000003.0,
+            "tool_call_id": "call_1",
+            "tool_name": "terminal"
+          },
+          {
+            "_db_persisted": true,
+            "content": "",
+            "finish_reason": "tool_calls",
+            "message_uid": "ID4",
+            "role": "assistant",
+            "row_id": 4,
+            "timestamp": 1798000003.0,
+            "tool_calls": [
+              {
+                "function": {
+                  "arguments": "{}",
+                  "name": "terminal"
+                },
+                "id": "call_2",
+                "type": "function"
+              }
+            ]
+          },
+          {
+            "_db_persisted": true,
+            "content": "",
+            "message_uid": "ID5",
+            "role": "tool",
+            "row_id": 5,
+            "timestamp": 1798000003.0,
+            "tool_call_id": "call_2",
+            "tool_name": "terminal"
+          },
+          {
+            "_db_persisted": true,
+            "content": "It is noon.",
+            "finish_reason": "stop",
+            "message_uid": "ID6",
+            "role": "assistant",
+            "row_id": 6,
+            "timestamp": 1798000004.0
+          }
+        ],
+        "revision": 0,
+        "running": false
+      },
+      {
+        "event": {
+          "outcome": "completed",
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 8,
+            "row_ids": [
+              7,
+              8
+            ],
+            "submission_id": "1",
+            "user_row_id": 7,
+            "user_row_ids": [
+              7
+            ]
+          },
+          "status": "complete",
+          "text": "Hi."
+        },
+        "execution_generation": 1,
+        "outcome": "completed",
+        "result": {
+          "_messages_are_turn_suffix": true,
+          "completed": true,
+          "error": null,
+          "failed": false,
+          "failure_reason": null,
+          "final_response": "Hi.",
+          "history_offset": 6,
+          "interrupted": false,
+          "messages": [
+            {
+              "_db_persisted": true,
+              "_row_id": 8,
+              "content": "Hi.",
+              "finish_reason": "stop",
+              "message_uid": "ID9",
+              "role": "assistant",
+              "timestamp": "now"
+            }
+          ],
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 8,
+            "row_ids": [
+              7,
+              8
+            ],
+            "user_row_id": 7,
+            "user_row_ids": [
+              7
+            ]
+          },
+          "session_id": "CHAT1"
+        }
+      },
+      {
+        "execution_generation": 1,
+        "info": {
+          "cwd": "/",
+          "model": "small",
+          "provider": "custom",
+          "source": "cli",
+          "started_at": "now"
+        },
+        "message_count": 8,
+        "messages": [
+          {
+            "_db_persisted": true,
+            "content": "What time is it?",
+            "message_uid": "ID1",
+            "role": "user",
+            "row_id": 1,
+            "timestamp": 1798000001.0
+          },
+          {
+            "_db_persisted": true,
+            "content": null,
+            "finish_reason": "tool_calls",
+            "message_uid": "ID2",
+            "reasoning": "Look.",
+            "reasoning_content": "Look.",
+            "reasoning_details": [
+              {
+                "text": "Look.",
+                "type": "text"
+              }
+            ],
+            "role": "assistant",
+            "row_id": 2,
+            "timestamp": 1798000002.0,
+            "tool_calls": [
+              {
+                "function": {
+                  "arguments": "{}",
+                  "name": "terminal"
+                },
+                "id": "call_1",
+                "type": "function"
+              }
+            ]
+          },
+          {
+            "_db_persisted": true,
+            "content": "Noon.",
+            "effect_disposition": "committed",
+            "message_uid": "ID3",
+            "role": "tool",
+            "row_id": 3,
+            "timestamp": 1798000003.0,
+            "tool_call_id": "call_1",
+            "tool_name": "terminal"
+          },
+          {
+            "_db_persisted": true,
+            "content": "",
+            "finish_reason": "tool_calls",
+            "message_uid": "ID4",
+            "role": "assistant",
+            "row_id": 4,
+            "timestamp": 1798000003.0,
+            "tool_calls": [
+              {
+                "function": {
+                  "arguments": "{}",
+                  "name": "terminal"
+                },
+                "id": "call_2",
+                "type": "function"
+              }
+            ]
+          },
+          {
+            "_db_persisted": true,
+            "content": "",
+            "message_uid": "ID5",
+            "role": "tool",
+            "row_id": 5,
+            "timestamp": 1798000003.0,
+            "tool_call_id": "call_2",
+            "tool_name": "terminal"
+          },
+          {
+            "_db_persisted": true,
+            "content": "It is noon.",
+            "finish_reason": "stop",
+            "message_uid": "ID6",
+            "role": "assistant",
+            "row_id": 6,
+            "timestamp": 1798000004.0
+          },
+          {
+            "_db_persisted": true,
+            "content": "One?",
+            "display_metadata": {
+              "gateway_input_owner": "OWNER1",
+              "submission_id": "1"
+            },
+            "message_id": "ID8",
+            "message_uid": "ID7",
+            "role": "user",
+            "row_id": 7,
+            "timestamp": "now"
+          },
+          {
+            "_db_persisted": true,
+            "content": "Hi.",
+            "finish_reason": "stop",
+            "message_uid": "ID9",
+            "role": "assistant",
+            "row_id": 8,
+            "timestamp": "now"
+          }
+        ],
+        "revision": 1,
+        "running": false
+      },
+      {
+        "event": {
+          "outcome": "completed",
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 10,
+            "row_ids": [
+              9,
+              10
+            ],
+            "submission_id": "2",
+            "user_row_id": 9,
+            "user_row_ids": [
+              9
+            ]
+          },
+          "status": "complete",
+          "text": "Yes."
+        },
+        "execution_generation": 2,
+        "outcome": "completed",
+        "result": {
+          "_messages_are_turn_suffix": true,
+          "completed": true,
+          "error": null,
+          "failed": false,
+          "failure_reason": null,
+          "final_response": "Yes.",
+          "history_offset": 8,
+          "interrupted": false,
+          "messages": [
+            {
+              "_db_persisted": true,
+              "_row_id": 10,
+              "content": "Yes.",
+              "finish_reason": "stop",
+              "message_uid": "ID12",
+              "role": "assistant",
+              "timestamp": "now"
+            }
+          ],
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 10,
+            "row_ids": [
+              9,
+              10
+            ],
+            "user_row_id": 9,
+            "user_row_ids": [
+              9
+            ]
+          },
+          "session_id": "CHAT1"
+        }
+      }
+    ]
+  },
+  {
     "name": "chats that are not for this client",
     "requests": [],
     "rows": {
@@ -12963,7 +13728,7 @@
           "message_uid": "ID1",
           "observed": 0,
           "role": "user",
-          "session_id": "old1",
+          "session_id": "old4",
           "timestamp": 1798000001.0
         },
         {
@@ -12976,7 +13741,7 @@
           "message_uid": "ID2",
           "observed": 0,
           "role": "assistant",
-          "session_id": "old1",
+          "session_id": "old4",
           "timestamp": 1798000002.0
         },
         {
@@ -12989,7 +13754,7 @@
           "message_uid": "ID3",
           "observed": 0,
           "role": "user",
-          "session_id": "old2",
+          "session_id": "old5",
           "timestamp": 1798000001.0
         },
         {
@@ -13002,7 +13767,7 @@
           "message_uid": "ID4",
           "observed": 0,
           "role": "assistant",
-          "session_id": "old2",
+          "session_id": "old5",
           "timestamp": 1798000002.0
         },
         {
@@ -13015,7 +13780,7 @@
           "message_uid": "ID5",
           "observed": 0,
           "role": "user",
-          "session_id": "old3",
+          "session_id": "old6",
           "timestamp": 1798000001.0
         },
         {
@@ -13028,11 +13793,173 @@
           "message_uid": "ID6",
           "observed": 0,
           "role": "assistant",
+          "session_id": "old6",
+          "timestamp": 1798000002.0
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Old?",
+          "display_order": 7,
+          "id": 7,
+          "message_uid": "ID7",
+          "observed": 0,
+          "role": "user",
+          "session_id": "old1",
+          "timestamp": 1798000001.0
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Old.",
+          "display_order": 8,
+          "id": 8,
+          "message_uid": "ID8",
+          "observed": 0,
+          "role": "assistant",
+          "session_id": "old1",
+          "timestamp": 1798000002.0
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Old?",
+          "display_order": 9,
+          "id": 9,
+          "message_uid": "ID9",
+          "observed": 0,
+          "role": "user",
+          "session_id": "old2",
+          "timestamp": 1798000001.0
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Old.",
+          "display_order": 10,
+          "id": 10,
+          "message_uid": "ID10",
+          "observed": 0,
+          "role": "assistant",
+          "session_id": "old2",
+          "timestamp": 1798000002.0
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Old?",
+          "display_order": 11,
+          "id": 11,
+          "message_uid": "ID11",
+          "observed": 0,
+          "role": "user",
+          "session_id": "old3",
+          "timestamp": 1798000001.0
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Old.",
+          "display_order": 12,
+          "id": 12,
+          "message_uid": "ID12",
+          "observed": 0,
+          "role": "assistant",
           "session_id": "old3",
           "timestamp": 1798000002.0
         }
       ],
       "sessions": [
+        {
+          "api_call_count": 0,
+          "archived": 0,
+          "auto_archived": 0,
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "chat_id": "5",
+          "compression_fallback_streak": 0,
+          "compression_ineffective_count": 0,
+          "compression_overload_streak": 0,
+          "cwd": "/",
+          "expiry_finalized": 0,
+          "hidden": 0,
+          "id": "old4",
+          "input_tokens": 0,
+          "message_count": 2,
+          "model": "small",
+          "output_tokens": 0,
+          "pinned": 0,
+          "reasoning_tokens": 0,
+          "rewind_count": 0,
+          "runtime_generation": 0,
+          "runtime_revision": 0,
+          "source": "cli",
+          "started_at": 1798000000.0,
+          "tool_call_count": 0,
+          "transcript_revision": 0
+        },
+        {
+          "api_call_count": 0,
+          "archived": 0,
+          "auto_archived": 0,
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "compression_fallback_streak": 0,
+          "compression_ineffective_count": 0,
+          "compression_overload_streak": 0,
+          "cwd": "/",
+          "expiry_finalized": 0,
+          "hidden": 0,
+          "id": "old5",
+          "input_tokens": 0,
+          "message_count": 2,
+          "model": "small",
+          "output_tokens": 0,
+          "pinned": 0,
+          "reasoning_tokens": 0,
+          "rewind_count": 0,
+          "runtime_generation": 0,
+          "runtime_revision": 0,
+          "session_key": "x",
+          "source": "cli",
+          "started_at": 1798000000.0,
+          "tool_call_count": 0,
+          "transcript_revision": 0
+        },
+        {
+          "api_call_count": 0,
+          "archived": 0,
+          "auto_archived": 0,
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "compression_fallback_streak": 0,
+          "compression_ineffective_count": 0,
+          "compression_overload_streak": 0,
+          "cwd": "/",
+          "expiry_finalized": 0,
+          "hidden": 0,
+          "id": "old6",
+          "input_tokens": 0,
+          "message_count": 2,
+          "model": "small",
+          "origin_json": "{\"a\": 1}",
+          "output_tokens": 0,
+          "pinned": 0,
+          "reasoning_tokens": 0,
+          "rewind_count": 0,
+          "runtime_generation": 0,
+          "runtime_revision": 0,
+          "source": "cli",
+          "started_at": 1798000000.0,
+          "tool_call_count": 0,
+          "transcript_revision": 0
+        },
         {
           "api_call_count": 0,
           "archived": 0,
@@ -13119,6 +14046,27 @@
       ]
     },
     "steps": [
+      {
+        "code": 4001,
+        "data": {
+          "reason": "not_found"
+        },
+        "message": "not_found"
+      },
+      {
+        "code": 4001,
+        "data": {
+          "reason": "not_found"
+        },
+        "message": "not_found"
+      },
+      {
+        "code": 4001,
+        "data": {
+          "reason": "not_found"
+        },
+        "message": "not_found"
+      },
       {
         "code": 4001,
         "data": {
@@ -16099,6 +17047,1987 @@
             "reason": "permission_denied"
           },
           "message": "permission_denied"
+        }
+      }
+    ]
+  },
+  {
+    "name": "another program removed the chat",
+    "requests": [
+      [
+        [
+          "user",
+          "One?"
+        ]
+      ]
+    ],
+    "rows": {
+      "messages": [],
+      "sessions": []
+    },
+    "steps": [
+      {
+        "execution_generation": 0,
+        "info": {
+          "cwd": "/",
+          "model": "small",
+          "provider": "custom",
+          "source": "cli",
+          "started_at": "now"
+        },
+        "message_count": 0,
+        "messages": [],
+        "revision": 0,
+        "running": false
+      },
+      {
+        "event": {
+          "outcome": "completed",
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 2,
+            "row_ids": [
+              1,
+              2
+            ],
+            "submission_id": "1",
+            "user_row_id": 1,
+            "user_row_ids": [
+              1
+            ]
+          },
+          "status": "complete",
+          "text": "Hi."
+        },
+        "execution_generation": 1,
+        "outcome": "completed",
+        "result": {
+          "_messages_are_turn_suffix": true,
+          "completed": true,
+          "error": null,
+          "failed": false,
+          "failure_reason": null,
+          "final_response": "Hi.",
+          "history_offset": 0,
+          "interrupted": false,
+          "messages": [
+            {
+              "_db_persisted": true,
+              "_row_id": 2,
+              "content": "Hi.",
+              "finish_reason": "stop",
+              "message_uid": "ID1",
+              "role": "assistant",
+              "timestamp": "now"
+            }
+          ],
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 2,
+            "row_ids": [
+              1,
+              2
+            ],
+            "user_row_id": 1,
+            "user_row_ids": [
+              1
+            ]
+          },
+          "session_id": "CHAT1"
+        }
+      },
+      {
+        "code": 4001,
+        "data": {
+          "reason": "storage_unavailable"
+        },
+        "message": "storage_unavailable"
+      },
+      {
+        "error": {
+          "code": 4001,
+          "data": {
+            "reason": "not_found"
+          },
+          "message": "not_found"
+        }
+      }
+    ]
+  },
+  {
+    "name": "no room for the start of a turn",
+    "requests": [
+      [
+        [
+          "user",
+          "One?"
+        ]
+      ],
+      [
+        [
+          "user",
+          "One?"
+        ],
+        [
+          "assistant",
+          "Hi."
+        ],
+        [
+          "user",
+          "Two?"
+        ]
+      ]
+    ],
+    "rows": {
+      "messages": [
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "One?",
+          "display_metadata": "{\"gateway_input_owner\": \"OWNER1\", \"submission_id\": \"1\"}",
+          "display_order": 1,
+          "id": 1,
+          "message_uid": "ID1",
+          "observed": 0,
+          "platform_message_id": "ID2",
+          "role": "user",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Hi.",
+          "display_order": 2,
+          "finish_reason": "stop",
+          "id": 2,
+          "message_uid": "ID3",
+          "observed": 0,
+          "role": "assistant",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Two?",
+          "display_metadata": "{\"gateway_input_owner\": \"OWNER2\", \"submission_id\": \"2\"}",
+          "display_order": 3,
+          "id": 3,
+          "message_uid": "ID4",
+          "observed": 0,
+          "platform_message_id": "ID5",
+          "role": "user",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Yes.",
+          "display_order": 4,
+          "finish_reason": "stop",
+          "id": 4,
+          "message_uid": "ID6",
+          "observed": 0,
+          "role": "assistant",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        }
+      ],
+      "sessions": [
+        {
+          "api_call_count": 2,
+          "archived": 0,
+          "auto_archived": 0,
+          "billing_base_url": "http://ADDRESS/v1",
+          "billing_provider": "custom",
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "chat_id": "CHAT1",
+          "chat_type": "dm",
+          "compression_fallback_streak": 0,
+          "compression_ineffective_count": 0,
+          "compression_overload_streak": 0,
+          "cost_source": "none",
+          "cost_status": "unknown",
+          "created_source": "cli",
+          "cwd": "/",
+          "estimated_cost_usd": 0.0,
+          "expiry_finalized": 0,
+          "hidden": 0,
+          "id": "CHAT1",
+          "input_tokens": 200,
+          "message_count": 4,
+          "model": "small",
+          "origin_json": "{\"platform\": \"local\", \"chat_id\": \"CHAT1\", \"chat_name\": null, \"chat_type\": \"dm\", \"user_id\": \"uid:N\", \"user_name\": null, \"thread_id\": null, \"chat_topic\": null}",
+          "output_tokens": 20,
+          "pinned": 0,
+          "profile_name": "default",
+          "reasoning_tokens": 0,
+          "rewind_count": 0,
+          "runtime_generation": 2,
+          "runtime_revision": 2,
+          "session_key": "agent:main:local:dm:CHAT1",
+          "source": "local",
+          "started_at": "now",
+          "tool_call_count": 0,
+          "transcript_revision": 0,
+          "user_id": "uid:N"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "execution_generation": 0,
+        "info": {
+          "cwd": "/",
+          "model": "small",
+          "provider": "custom",
+          "source": "cli",
+          "started_at": "now"
+        },
+        "message_count": 0,
+        "messages": [],
+        "revision": 0,
+        "running": false
+      },
+      {
+        "event": {
+          "outcome": "completed",
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 2,
+            "row_ids": [
+              1,
+              2
+            ],
+            "submission_id": "1",
+            "user_row_id": 1,
+            "user_row_ids": [
+              1
+            ]
+          },
+          "status": "complete",
+          "text": "Hi."
+        },
+        "execution_generation": 1,
+        "outcome": "completed",
+        "result": {
+          "_messages_are_turn_suffix": true,
+          "completed": true,
+          "error": null,
+          "failed": false,
+          "failure_reason": null,
+          "final_response": "Hi.",
+          "history_offset": 0,
+          "interrupted": false,
+          "messages": [
+            {
+              "_db_persisted": true,
+              "_row_id": 2,
+              "content": "Hi.",
+              "finish_reason": "stop",
+              "message_uid": "ID3",
+              "role": "assistant",
+              "timestamp": "now"
+            }
+          ],
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 2,
+            "row_ids": [
+              1,
+              2
+            ],
+            "user_row_id": 1,
+            "user_row_ids": [
+              1
+            ]
+          },
+          "session_id": "CHAT1"
+        }
+      },
+      {
+        "event": {
+          "outcome": "completed",
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 4,
+            "row_ids": [
+              3,
+              4
+            ],
+            "submission_id": "2",
+            "user_row_id": 3,
+            "user_row_ids": [
+              3
+            ]
+          },
+          "status": "complete",
+          "text": "Yes."
+        },
+        "execution_generation": 2,
+        "outcome": "completed",
+        "result": {
+          "_messages_are_turn_suffix": true,
+          "completed": true,
+          "error": null,
+          "failed": false,
+          "failure_reason": null,
+          "final_response": "Yes.",
+          "history_offset": 2,
+          "interrupted": false,
+          "messages": [
+            {
+              "_db_persisted": true,
+              "_row_id": 4,
+              "content": "Yes.",
+              "finish_reason": "stop",
+              "message_uid": "ID6",
+              "role": "assistant",
+              "timestamp": "now"
+            }
+          ],
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 4,
+            "row_ids": [
+              3,
+              4
+            ],
+            "user_row_id": 3,
+            "user_row_ids": [
+              3
+            ]
+          },
+          "session_id": "CHAT1"
+        }
+      },
+      {
+        "execution_generation": 2,
+        "info": {
+          "cwd": "/",
+          "model": "small",
+          "provider": "custom",
+          "source": "cli",
+          "started_at": "now"
+        },
+        "message_count": 4,
+        "messages": [
+          {
+            "_db_persisted": true,
+            "content": "One?",
+            "display_metadata": {
+              "gateway_input_owner": "OWNER1",
+              "submission_id": "1"
+            },
+            "message_id": "ID2",
+            "message_uid": "ID1",
+            "role": "user",
+            "row_id": 1,
+            "timestamp": "now"
+          },
+          {
+            "_db_persisted": true,
+            "content": "Hi.",
+            "finish_reason": "stop",
+            "message_uid": "ID3",
+            "role": "assistant",
+            "row_id": 2,
+            "timestamp": "now"
+          },
+          {
+            "_db_persisted": true,
+            "content": "Two?",
+            "display_metadata": {
+              "gateway_input_owner": "OWNER2",
+              "submission_id": "2"
+            },
+            "message_id": "ID5",
+            "message_uid": "ID4",
+            "role": "user",
+            "row_id": 3,
+            "timestamp": "now"
+          },
+          {
+            "_db_persisted": true,
+            "content": "Yes.",
+            "finish_reason": "stop",
+            "message_uid": "ID6",
+            "role": "assistant",
+            "row_id": 4,
+            "timestamp": "now"
+          }
+        ],
+        "revision": 2,
+        "running": false
+      }
+    ]
+  },
+  {
+    "name": "a full disk at the start of a turn",
+    "requests": [
+      [
+        [
+          "user",
+          "One?"
+        ]
+      ],
+      [
+        [
+          "user",
+          "One?"
+        ],
+        [
+          "assistant",
+          "Hi."
+        ],
+        [
+          "user",
+          "Two?"
+        ]
+      ]
+    ],
+    "rows": {
+      "messages": [
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "One?",
+          "display_metadata": "{\"gateway_input_owner\": \"OWNER1\", \"submission_id\": \"1\"}",
+          "display_order": 1,
+          "id": 1,
+          "message_uid": "ID1",
+          "observed": 0,
+          "platform_message_id": "ID2",
+          "role": "user",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Hi.",
+          "display_order": 2,
+          "finish_reason": "stop",
+          "id": 2,
+          "message_uid": "ID3",
+          "observed": 0,
+          "role": "assistant",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Two?",
+          "display_metadata": "{\"gateway_input_owner\": \"OWNER2\", \"submission_id\": \"2\"}",
+          "display_order": 3,
+          "id": 3,
+          "message_uid": "ID4",
+          "observed": 0,
+          "platform_message_id": "ID5",
+          "role": "user",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Yes.",
+          "display_order": 4,
+          "finish_reason": "stop",
+          "id": 4,
+          "message_uid": "ID6",
+          "observed": 0,
+          "role": "assistant",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        }
+      ],
+      "sessions": [
+        {
+          "api_call_count": 2,
+          "archived": 0,
+          "auto_archived": 0,
+          "billing_base_url": "http://ADDRESS/v1",
+          "billing_provider": "custom",
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "chat_id": "CHAT1",
+          "chat_type": "dm",
+          "compression_fallback_streak": 0,
+          "compression_ineffective_count": 0,
+          "compression_overload_streak": 0,
+          "cost_source": "none",
+          "cost_status": "unknown",
+          "created_source": "cli",
+          "cwd": "/",
+          "estimated_cost_usd": 0.0,
+          "expiry_finalized": 0,
+          "hidden": 0,
+          "id": "CHAT1",
+          "input_tokens": 200,
+          "message_count": 4,
+          "model": "small",
+          "origin_json": "{\"platform\": \"local\", \"chat_id\": \"CHAT1\", \"chat_name\": null, \"chat_type\": \"dm\", \"user_id\": \"uid:N\", \"user_name\": null, \"thread_id\": null, \"chat_topic\": null}",
+          "output_tokens": 20,
+          "pinned": 0,
+          "profile_name": "default",
+          "reasoning_tokens": 0,
+          "rewind_count": 0,
+          "runtime_generation": 2,
+          "runtime_revision": 2,
+          "session_key": "agent:main:local:dm:CHAT1",
+          "source": "local",
+          "started_at": "now",
+          "tool_call_count": 0,
+          "transcript_revision": 0,
+          "user_id": "uid:N"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "execution_generation": 0,
+        "info": {
+          "cwd": "/",
+          "model": "small",
+          "provider": "custom",
+          "source": "cli",
+          "started_at": "now"
+        },
+        "message_count": 0,
+        "messages": [],
+        "revision": 0,
+        "running": false
+      },
+      {
+        "event": {
+          "outcome": "completed",
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 2,
+            "row_ids": [
+              1,
+              2
+            ],
+            "submission_id": "1",
+            "user_row_id": 1,
+            "user_row_ids": [
+              1
+            ]
+          },
+          "status": "complete",
+          "text": "Hi."
+        },
+        "execution_generation": 1,
+        "outcome": "completed",
+        "result": {
+          "_messages_are_turn_suffix": true,
+          "completed": true,
+          "error": null,
+          "failed": false,
+          "failure_reason": null,
+          "final_response": "Hi.",
+          "history_offset": 0,
+          "interrupted": false,
+          "messages": [
+            {
+              "_db_persisted": true,
+              "_row_id": 2,
+              "content": "Hi.",
+              "finish_reason": "stop",
+              "message_uid": "ID3",
+              "role": "assistant",
+              "timestamp": "now"
+            }
+          ],
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 2,
+            "row_ids": [
+              1,
+              2
+            ],
+            "user_row_id": 1,
+            "user_row_ids": [
+              1
+            ]
+          },
+          "session_id": "CHAT1"
+        }
+      },
+      {
+        "event": {
+          "outcome": "completed",
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 4,
+            "row_ids": [
+              3,
+              4
+            ],
+            "submission_id": "2",
+            "user_row_id": 3,
+            "user_row_ids": [
+              3
+            ]
+          },
+          "status": "complete",
+          "text": "Yes."
+        },
+        "execution_generation": 2,
+        "outcome": "completed",
+        "result": {
+          "_messages_are_turn_suffix": true,
+          "completed": true,
+          "error": null,
+          "failed": false,
+          "failure_reason": null,
+          "final_response": "Yes.",
+          "history_offset": 2,
+          "interrupted": false,
+          "messages": [
+            {
+              "_db_persisted": true,
+              "_row_id": 4,
+              "content": "Yes.",
+              "finish_reason": "stop",
+              "message_uid": "ID6",
+              "role": "assistant",
+              "timestamp": "now"
+            }
+          ],
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 4,
+            "row_ids": [
+              3,
+              4
+            ],
+            "user_row_id": 3,
+            "user_row_ids": [
+              3
+            ]
+          },
+          "session_id": "CHAT1"
+        }
+      },
+      {
+        "execution_generation": 2,
+        "info": {
+          "cwd": "/",
+          "model": "small",
+          "provider": "custom",
+          "source": "cli",
+          "started_at": "now"
+        },
+        "message_count": 4,
+        "messages": [
+          {
+            "_db_persisted": true,
+            "content": "One?",
+            "display_metadata": {
+              "gateway_input_owner": "OWNER1",
+              "submission_id": "1"
+            },
+            "message_id": "ID2",
+            "message_uid": "ID1",
+            "role": "user",
+            "row_id": 1,
+            "timestamp": "now"
+          },
+          {
+            "_db_persisted": true,
+            "content": "Hi.",
+            "finish_reason": "stop",
+            "message_uid": "ID3",
+            "role": "assistant",
+            "row_id": 2,
+            "timestamp": "now"
+          },
+          {
+            "_db_persisted": true,
+            "content": "Two?",
+            "display_metadata": {
+              "gateway_input_owner": "OWNER2",
+              "submission_id": "2"
+            },
+            "message_id": "ID5",
+            "message_uid": "ID4",
+            "role": "user",
+            "row_id": 3,
+            "timestamp": "now"
+          },
+          {
+            "_db_persisted": true,
+            "content": "Yes.",
+            "finish_reason": "stop",
+            "message_uid": "ID6",
+            "role": "assistant",
+            "row_id": 4,
+            "timestamp": "now"
+          }
+        ],
+        "revision": 2,
+        "running": false
+      }
+    ]
+  },
+  {
+    "name": "no room for the end of a turn",
+    "requests": [
+      [
+        [
+          "user",
+          "One?"
+        ]
+      ],
+      [
+        [
+          "user",
+          "One?"
+        ],
+        [
+          "assistant",
+          "Hi."
+        ],
+        [
+          "user",
+          "Two?"
+        ]
+      ]
+    ],
+    "rows": {
+      "messages": [
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "One?",
+          "display_metadata": "{\"gateway_input_owner\": \"OWNER1\", \"submission_id\": \"1\"}",
+          "display_order": 1,
+          "id": 1,
+          "message_uid": "ID1",
+          "observed": 0,
+          "platform_message_id": "ID2",
+          "role": "user",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Hi.",
+          "display_order": 2,
+          "finish_reason": "stop",
+          "id": 2,
+          "message_uid": "ID3",
+          "observed": 0,
+          "role": "assistant",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Two?",
+          "display_metadata": "{\"gateway_input_owner\": \"OWNER2\", \"submission_id\": \"2\"}",
+          "display_order": 3,
+          "id": 3,
+          "message_uid": "ID4",
+          "observed": 0,
+          "platform_message_id": "ID5",
+          "role": "user",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Yes.",
+          "display_order": 4,
+          "finish_reason": "stop",
+          "id": 4,
+          "message_uid": "ID6",
+          "observed": 0,
+          "role": "assistant",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        }
+      ],
+      "sessions": [
+        {
+          "api_call_count": 2,
+          "archived": 0,
+          "auto_archived": 0,
+          "billing_base_url": "http://ADDRESS/v1",
+          "billing_provider": "custom",
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "chat_id": "CHAT1",
+          "chat_type": "dm",
+          "compression_fallback_streak": 0,
+          "compression_ineffective_count": 0,
+          "compression_overload_streak": 0,
+          "cost_source": "none",
+          "cost_status": "unknown",
+          "created_source": "cli",
+          "cwd": "/",
+          "estimated_cost_usd": 0.0,
+          "expiry_finalized": 0,
+          "hidden": 0,
+          "id": "CHAT1",
+          "input_tokens": 200,
+          "message_count": 4,
+          "model": "small",
+          "origin_json": "{\"platform\": \"local\", \"chat_id\": \"CHAT1\", \"chat_name\": null, \"chat_type\": \"dm\", \"user_id\": \"uid:N\", \"user_name\": null, \"thread_id\": null, \"chat_topic\": null}",
+          "output_tokens": 20,
+          "pinned": 0,
+          "profile_name": "default",
+          "reasoning_tokens": 0,
+          "rewind_count": 0,
+          "runtime_generation": 2,
+          "runtime_revision": 2,
+          "session_key": "agent:main:local:dm:CHAT1",
+          "source": "local",
+          "started_at": "now",
+          "tool_call_count": 0,
+          "transcript_revision": 0,
+          "user_id": "uid:N"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "execution_generation": 0,
+        "info": {
+          "cwd": "/",
+          "model": "small",
+          "provider": "custom",
+          "source": "cli",
+          "started_at": "now"
+        },
+        "message_count": 0,
+        "messages": [],
+        "revision": 0,
+        "running": false
+      },
+      {
+        "event": {
+          "outcome": "completed",
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 2,
+            "row_ids": [
+              1,
+              2
+            ],
+            "submission_id": "1",
+            "user_row_id": 1,
+            "user_row_ids": [
+              1
+            ]
+          },
+          "status": "complete",
+          "text": "Hi."
+        },
+        "execution_generation": 1,
+        "outcome": "completed",
+        "result": {
+          "_messages_are_turn_suffix": true,
+          "completed": true,
+          "error": null,
+          "failed": false,
+          "failure_reason": null,
+          "final_response": "Hi.",
+          "history_offset": 0,
+          "interrupted": false,
+          "messages": [
+            {
+              "_db_persisted": true,
+              "_row_id": 2,
+              "content": "Hi.",
+              "finish_reason": "stop",
+              "message_uid": "ID3",
+              "role": "assistant",
+              "timestamp": "now"
+            }
+          ],
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 2,
+            "row_ids": [
+              1,
+              2
+            ],
+            "user_row_id": 1,
+            "user_row_ids": [
+              1
+            ]
+          },
+          "session_id": "CHAT1"
+        }
+      },
+      {
+        "execution_generation": 1,
+        "info": {
+          "cwd": "/",
+          "model": "small",
+          "provider": "custom",
+          "source": "cli",
+          "started_at": "now"
+        },
+        "message_count": 2,
+        "messages": [
+          {
+            "_db_persisted": true,
+            "content": "One?",
+            "display_metadata": {
+              "gateway_input_owner": "OWNER1",
+              "submission_id": "1"
+            },
+            "message_id": "ID2",
+            "message_uid": "ID1",
+            "role": "user",
+            "row_id": 1,
+            "timestamp": "now"
+          },
+          {
+            "_db_persisted": true,
+            "content": "Hi.",
+            "finish_reason": "stop",
+            "message_uid": "ID3",
+            "role": "assistant",
+            "row_id": 2,
+            "timestamp": "now"
+          }
+        ],
+        "revision": 1,
+        "running": false
+      },
+      {
+        "event": {
+          "outcome": "completed",
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 4,
+            "row_ids": [
+              3,
+              4
+            ],
+            "submission_id": "2",
+            "user_row_id": 3,
+            "user_row_ids": [
+              3
+            ]
+          },
+          "status": "complete",
+          "text": "Yes."
+        },
+        "execution_generation": 2,
+        "outcome": "completed",
+        "result": {
+          "_messages_are_turn_suffix": true,
+          "completed": true,
+          "error": null,
+          "failed": false,
+          "failure_reason": null,
+          "final_response": "Yes.",
+          "history_offset": 2,
+          "interrupted": false,
+          "messages": [
+            {
+              "_db_persisted": true,
+              "_row_id": 4,
+              "content": "Yes.",
+              "finish_reason": "stop",
+              "message_uid": "ID6",
+              "role": "assistant",
+              "timestamp": "now"
+            }
+          ],
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 4,
+            "row_ids": [
+              3,
+              4
+            ],
+            "user_row_id": 3,
+            "user_row_ids": [
+              3
+            ]
+          },
+          "session_id": "CHAT1"
+        }
+      }
+    ]
+  },
+  {
+    "name": "a stop of an answer that repeats itself",
+    "requests": [
+      [
+        [
+          "user",
+          "One?"
+        ]
+      ],
+      [
+        [
+          "user",
+          "One?"
+        ],
+        [
+          "assistant",
+          "[interrupt: no assistant output for this turn]"
+        ],
+        [
+          "user",
+          "Two?"
+        ]
+      ]
+    ],
+    "rows": {
+      "messages": [
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "One?",
+          "display_metadata": "{\"gateway_input_owner\": \"OWNER1\", \"submission_id\": \"1\"}",
+          "display_order": 1,
+          "id": 1,
+          "message_uid": "ID1",
+          "observed": 0,
+          "platform_message_id": "ID2",
+          "role": "user",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "api_content": "[interrupt: no assistant output for this turn]",
+          "compacted": 0,
+          "content": "",
+          "display_kind": "hidden",
+          "display_order": 2,
+          "finish_reason": "interrupted",
+          "id": 2,
+          "message_uid": "ID3",
+          "observed": 0,
+          "role": "assistant",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Two?",
+          "display_metadata": "{\"gateway_input_owner\": \"OWNER2\", \"submission_id\": \"2\"}",
+          "display_order": 3,
+          "id": 3,
+          "message_uid": "ID4",
+          "observed": 0,
+          "platform_message_id": "ID5",
+          "role": "user",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Yes.",
+          "display_order": 4,
+          "finish_reason": "stop",
+          "id": 4,
+          "message_uid": "ID6",
+          "observed": 0,
+          "role": "assistant",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        }
+      ],
+      "sessions": [
+        {
+          "api_call_count": 1,
+          "archived": 0,
+          "auto_archived": 0,
+          "billing_base_url": "http://ADDRESS/v1",
+          "billing_provider": "custom",
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "chat_id": "CHAT1",
+          "chat_type": "dm",
+          "compression_fallback_streak": 0,
+          "compression_ineffective_count": 0,
+          "compression_overload_streak": 0,
+          "cost_source": "none",
+          "cost_status": "unknown",
+          "created_source": "cli",
+          "cwd": "/",
+          "estimated_cost_usd": 0.0,
+          "expiry_finalized": 0,
+          "hidden": 0,
+          "id": "CHAT1",
+          "input_tokens": 100,
+          "message_count": 4,
+          "model": "small",
+          "origin_json": "{\"platform\": \"local\", \"chat_id\": \"CHAT1\", \"chat_name\": null, \"chat_type\": \"dm\", \"user_id\": \"uid:N\", \"user_name\": null, \"thread_id\": null, \"chat_topic\": null}",
+          "output_tokens": 10,
+          "pinned": 0,
+          "profile_name": "default",
+          "reasoning_tokens": 0,
+          "rewind_count": 0,
+          "runtime_generation": 2,
+          "runtime_revision": 2,
+          "session_key": "agent:main:local:dm:CHAT1",
+          "source": "local",
+          "started_at": "now",
+          "tool_call_count": 0,
+          "transcript_revision": 0,
+          "user_id": "uid:N"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "execution_generation": 0,
+        "info": {
+          "cwd": "/",
+          "model": "small",
+          "provider": "custom",
+          "source": "cli",
+          "started_at": "now"
+        },
+        "message_count": 0,
+        "messages": [],
+        "revision": 0,
+        "running": false
+      },
+      {
+        "execution_generation": 1,
+        "info": {
+          "cwd": "/",
+          "model": "small",
+          "provider": "custom",
+          "source": "cli",
+          "started_at": "now"
+        },
+        "message_count": 1,
+        "messages": [
+          {
+            "_db_persisted": true,
+            "content": "One?",
+            "display_metadata": {
+              "gateway_input_owner": "OWNER1",
+              "submission_id": "1"
+            },
+            "message_id": "ID2",
+            "message_uid": "ID1",
+            "role": "user",
+            "row_id": 1,
+            "timestamp": "now"
+          }
+        ],
+        "revision": 0,
+        "running": true
+      },
+      {
+        "event": {
+          "outcome": "cancelled",
+          "persisted_turn": {
+            "complete": false,
+            "row_ids": [
+              1,
+              2
+            ],
+            "submission_id": "1",
+            "user_row_id": 1,
+            "user_row_ids": [
+              1
+            ]
+          },
+          "status": "interrupted",
+          "text": "[the reply degenerated into a repetition loop and was interrupted]"
+        },
+        "execution_generation": 1,
+        "outcome": "interrupted",
+        "result": {
+          "_messages_are_turn_suffix": true,
+          "completed": false,
+          "error": null,
+          "failed": false,
+          "failure_reason": null,
+          "final_response": "[the reply degenerated into a repetition loop and was interrupted]",
+          "history_offset": 0,
+          "interrupted": true,
+          "messages": [
+            {
+              "_db_persisted": true,
+              "_row_id": 2,
+              "api_content": "[interrupt: no assistant output for this turn]",
+              "content": "",
+              "display_kind": "hidden",
+              "finish_reason": "interrupted",
+              "message_uid": "ID3",
+              "role": "assistant",
+              "timestamp": "now"
+            }
+          ],
+          "persisted_turn": {
+            "complete": false,
+            "row_ids": [
+              1,
+              2
+            ],
+            "user_row_id": 1,
+            "user_row_ids": [
+              1
+            ]
+          },
+          "session_id": "CHAT1"
+        }
+      },
+      {
+        "execution_generation": 1,
+        "info": {
+          "cwd": "/",
+          "model": "small",
+          "provider": "custom",
+          "source": "cli",
+          "started_at": "now"
+        },
+        "message_count": 2,
+        "messages": [
+          {
+            "_db_persisted": true,
+            "content": "One?",
+            "display_metadata": {
+              "gateway_input_owner": "OWNER1",
+              "submission_id": "1"
+            },
+            "message_id": "ID2",
+            "message_uid": "ID1",
+            "role": "user",
+            "row_id": 1,
+            "timestamp": "now"
+          },
+          {
+            "_db_persisted": true,
+            "api_content": "[interrupt: no assistant output for this turn]",
+            "content": "",
+            "display_kind": "hidden",
+            "finish_reason": "interrupted",
+            "message_uid": "ID3",
+            "role": "assistant",
+            "row_id": 2,
+            "timestamp": "now"
+          }
+        ],
+        "revision": 1,
+        "running": false
+      },
+      {
+        "event": {
+          "outcome": "completed",
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 4,
+            "row_ids": [
+              3,
+              4
+            ],
+            "submission_id": "2",
+            "user_row_id": 3,
+            "user_row_ids": [
+              3
+            ]
+          },
+          "status": "complete",
+          "text": "Yes."
+        },
+        "execution_generation": 2,
+        "outcome": "completed",
+        "result": {
+          "_messages_are_turn_suffix": true,
+          "completed": true,
+          "error": null,
+          "failed": false,
+          "failure_reason": null,
+          "final_response": "Yes.",
+          "history_offset": 2,
+          "interrupted": false,
+          "messages": [
+            {
+              "_db_persisted": true,
+              "_row_id": 4,
+              "content": "Yes.",
+              "finish_reason": "stop",
+              "message_uid": "ID6",
+              "role": "assistant",
+              "timestamp": "now"
+            }
+          ],
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 4,
+            "row_ids": [
+              3,
+              4
+            ],
+            "user_row_id": 3,
+            "user_row_ids": [
+              3
+            ]
+          },
+          "session_id": "CHAT1"
+        }
+      }
+    ]
+  },
+  {
+    "name": "a server that is too slow",
+    "requests": [
+      [
+        [
+          "user",
+          "One?"
+        ]
+      ],
+      [
+        [
+          "user",
+          "One?"
+        ],
+        [
+          "assistant",
+          "Your request was not processed. Send it again if you still want me to carry it out."
+        ],
+        [
+          "user",
+          "Two?"
+        ]
+      ]
+    ],
+    "rows": {
+      "messages": [
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "One?",
+          "display_metadata": "{\"gateway_input_owner\": \"OWNER1\", \"submission_id\": \"1\"}",
+          "display_order": 1,
+          "id": 1,
+          "message_uid": "ID1",
+          "observed": 0,
+          "platform_message_id": "ID2",
+          "role": "user",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Your request was not processed. Send it again if you still want me to carry it out.",
+          "display_kind": "failed_turn",
+          "display_metadata": "{\"error\": \"HTTP 408: slow\", \"error_surface\": {\"layer\": \"endpoint\", \"code\": \"timeout\", \"retryable\": true, \"provider\": \"custom\", \"model\": \"small\", \"provider_label\": \"custom\"}}",
+          "display_order": 2,
+          "id": 2,
+          "message_uid": "ID3",
+          "observed": 0,
+          "role": "assistant",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Two?",
+          "display_metadata": "{\"gateway_input_owner\": \"OWNER2\", \"submission_id\": \"2\"}",
+          "display_order": 3,
+          "id": 3,
+          "message_uid": "ID4",
+          "observed": 0,
+          "platform_message_id": "ID5",
+          "role": "user",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Yes.",
+          "display_order": 4,
+          "finish_reason": "stop",
+          "id": 4,
+          "message_uid": "ID6",
+          "observed": 0,
+          "role": "assistant",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        }
+      ],
+      "sessions": [
+        {
+          "api_call_count": 1,
+          "archived": 0,
+          "auto_archived": 0,
+          "billing_base_url": "http://ADDRESS/v1",
+          "billing_provider": "custom",
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "chat_id": "CHAT1",
+          "chat_type": "dm",
+          "compression_fallback_streak": 0,
+          "compression_ineffective_count": 0,
+          "compression_overload_streak": 0,
+          "cost_source": "none",
+          "cost_status": "unknown",
+          "created_source": "cli",
+          "cwd": "/",
+          "estimated_cost_usd": 0.0,
+          "expiry_finalized": 0,
+          "hidden": 0,
+          "id": "CHAT1",
+          "input_tokens": 100,
+          "message_count": 4,
+          "model": "small",
+          "origin_json": "{\"platform\": \"local\", \"chat_id\": \"CHAT1\", \"chat_name\": null, \"chat_type\": \"dm\", \"user_id\": \"uid:N\", \"user_name\": null, \"thread_id\": null, \"chat_topic\": null}",
+          "output_tokens": 10,
+          "pinned": 0,
+          "profile_name": "default",
+          "reasoning_tokens": 0,
+          "rewind_count": 0,
+          "runtime_generation": 2,
+          "runtime_revision": 2,
+          "session_key": "agent:main:local:dm:CHAT1",
+          "source": "local",
+          "started_at": "now",
+          "tool_call_count": 0,
+          "transcript_revision": 0,
+          "user_id": "uid:N"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "execution_generation": 0,
+        "info": {
+          "cwd": "/",
+          "model": "small",
+          "provider": "custom",
+          "source": "cli",
+          "started_at": "now"
+        },
+        "message_count": 0,
+        "messages": [],
+        "revision": 0,
+        "running": false
+      },
+      {
+        "event": {
+          "failure_reason": "timeout",
+          "outcome": "failed",
+          "persisted_turn": {
+            "complete": false,
+            "row_ids": [
+              1,
+              2
+            ],
+            "submission_id": "1",
+            "user_row_id": 1,
+            "user_row_ids": [
+              1
+            ]
+          },
+          "status": "error",
+          "text": "custom didn't respond in time on any of 1 attempts — it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: HTTP 408: slow\n\nYour request was not processed. Send it again if you still want me to carry it out."
+        },
+        "execution_generation": 1,
+        "outcome": "failed",
+        "result": {
+          "_messages_are_turn_suffix": true,
+          "completed": false,
+          "error": "HTTP 408: slow",
+          "failed": true,
+          "failure_reason": "timeout",
+          "final_response": "custom didn't respond in time on any of 1 attempts — it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: HTTP 408: slow",
+          "history_offset": 0,
+          "interrupted": false,
+          "messages": [
+            {
+              "_db_persisted": true,
+              "_row_id": 2,
+              "content": "Your request was not processed. Send it again if you still want me to carry it out.",
+              "display_kind": "failed_turn",
+              "display_metadata": {
+                "error": "HTTP 408: slow",
+                "error_surface": {
+                  "code": "timeout",
+                  "layer": "endpoint",
+                  "model": "small",
+                  "provider": "custom",
+                  "provider_label": "custom",
+                  "retryable": true
+                }
+              },
+              "message_uid": "ID3",
+              "role": "assistant",
+              "timestamp": "now"
+            }
+          ],
+          "persisted_turn": {
+            "complete": false,
+            "row_ids": [
+              1,
+              2
+            ],
+            "user_row_id": 1,
+            "user_row_ids": [
+              1
+            ]
+          },
+          "session_id": "CHAT1"
+        }
+      },
+      {
+        "execution_generation": 1,
+        "info": {
+          "cwd": "/",
+          "model": "small",
+          "provider": "custom",
+          "source": "cli",
+          "started_at": "now"
+        },
+        "message_count": 2,
+        "messages": [
+          {
+            "_db_persisted": true,
+            "content": "One?",
+            "display_metadata": {
+              "gateway_input_owner": "OWNER1",
+              "submission_id": "1"
+            },
+            "message_id": "ID2",
+            "message_uid": "ID1",
+            "role": "user",
+            "row_id": 1,
+            "timestamp": "now"
+          },
+          {
+            "_db_persisted": true,
+            "content": "Your request was not processed. Send it again if you still want me to carry it out.",
+            "display_kind": "failed_turn",
+            "display_metadata": {
+              "error": "HTTP 408: slow",
+              "error_surface": {
+                "code": "timeout",
+                "layer": "endpoint",
+                "model": "small",
+                "provider": "custom",
+                "provider_label": "custom",
+                "retryable": true
+              }
+            },
+            "message_uid": "ID3",
+            "role": "assistant",
+            "row_id": 2,
+            "timestamp": "now"
+          }
+        ],
+        "revision": 1,
+        "running": false
+      },
+      {
+        "event": {
+          "outcome": "completed",
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 4,
+            "row_ids": [
+              3,
+              4
+            ],
+            "submission_id": "2",
+            "user_row_id": 3,
+            "user_row_ids": [
+              3
+            ]
+          },
+          "status": "complete",
+          "text": "Yes."
+        },
+        "execution_generation": 2,
+        "outcome": "completed",
+        "result": {
+          "_messages_are_turn_suffix": true,
+          "completed": true,
+          "error": null,
+          "failed": false,
+          "failure_reason": null,
+          "final_response": "Yes.",
+          "history_offset": 2,
+          "interrupted": false,
+          "messages": [
+            {
+              "_db_persisted": true,
+              "_row_id": 4,
+              "content": "Yes.",
+              "finish_reason": "stop",
+              "message_uid": "ID6",
+              "role": "assistant",
+              "timestamp": "now"
+            }
+          ],
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 4,
+            "row_ids": [
+              3,
+              4
+            ],
+            "user_row_id": 3,
+            "user_row_ids": [
+              3
+            ]
+          },
+          "session_id": "CHAT1"
+        }
+      }
+    ]
+  },
+  {
+    "name": "a server whose stream ends",
+    "requests": [
+      [
+        [
+          "user",
+          "One?"
+        ]
+      ],
+      [
+        [
+          "user",
+          "One?"
+        ],
+        [
+          "assistant",
+          "Your request was not processed. Send it again if you still want me to carry it out."
+        ],
+        [
+          "user",
+          "Two?"
+        ]
+      ]
+    ],
+    "rows": {
+      "messages": [
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "One?",
+          "display_metadata": "{\"gateway_input_owner\": \"OWNER1\", \"submission_id\": \"1\"}",
+          "display_order": 1,
+          "id": 1,
+          "message_uid": "ID1",
+          "observed": 0,
+          "platform_message_id": "ID2",
+          "role": "user",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Your request was not processed. Send it again if you still want me to carry it out.",
+          "display_kind": "failed_turn",
+          "display_metadata": "{\"error\": \"HTTP 400: The stream ended prematurely\", \"error_surface\": {\"layer\": \"streaming\", \"code\": \"format_error\", \"retryable\": false, \"provider\": \"custom\", \"model\": \"small\", \"provider_label\": \"custom\"}}",
+          "display_order": 2,
+          "id": 2,
+          "message_uid": "ID3",
+          "observed": 0,
+          "role": "assistant",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Two?",
+          "display_metadata": "{\"gateway_input_owner\": \"OWNER2\", \"submission_id\": \"2\"}",
+          "display_order": 3,
+          "id": 3,
+          "message_uid": "ID4",
+          "observed": 0,
+          "platform_message_id": "ID5",
+          "role": "user",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Yes.",
+          "display_order": 4,
+          "finish_reason": "stop",
+          "id": 4,
+          "message_uid": "ID6",
+          "observed": 0,
+          "role": "assistant",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        }
+      ],
+      "sessions": [
+        {
+          "api_call_count": 1,
+          "archived": 0,
+          "auto_archived": 0,
+          "billing_base_url": "http://ADDRESS/v1",
+          "billing_provider": "custom",
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "chat_id": "CHAT1",
+          "chat_type": "dm",
+          "compression_fallback_streak": 0,
+          "compression_ineffective_count": 0,
+          "compression_overload_streak": 0,
+          "cost_source": "none",
+          "cost_status": "unknown",
+          "created_source": "cli",
+          "cwd": "/",
+          "estimated_cost_usd": 0.0,
+          "expiry_finalized": 0,
+          "hidden": 0,
+          "id": "CHAT1",
+          "input_tokens": 100,
+          "message_count": 4,
+          "model": "small",
+          "origin_json": "{\"platform\": \"local\", \"chat_id\": \"CHAT1\", \"chat_name\": null, \"chat_type\": \"dm\", \"user_id\": \"uid:N\", \"user_name\": null, \"thread_id\": null, \"chat_topic\": null}",
+          "output_tokens": 10,
+          "pinned": 0,
+          "profile_name": "default",
+          "reasoning_tokens": 0,
+          "rewind_count": 0,
+          "runtime_generation": 2,
+          "runtime_revision": 2,
+          "session_key": "agent:main:local:dm:CHAT1",
+          "source": "local",
+          "started_at": "now",
+          "tool_call_count": 0,
+          "transcript_revision": 0,
+          "user_id": "uid:N"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "execution_generation": 0,
+        "info": {
+          "cwd": "/",
+          "model": "small",
+          "provider": "custom",
+          "source": "cli",
+          "started_at": "now"
+        },
+        "message_count": 0,
+        "messages": [],
+        "revision": 0,
+        "running": false
+      },
+      {
+        "event": {
+          "failure_reason": "format_error",
+          "outcome": "failed",
+          "persisted_turn": {
+            "complete": false,
+            "row_ids": [
+              1,
+              2
+            ],
+            "submission_id": "1",
+            "user_row_id": 1,
+            "user_row_ids": [
+              1
+            ]
+          },
+          "status": "error",
+          "text": "custom rejected this request as malformed, so the model didn't answer. Start a clean session with /new or switch models with /model; if it keeps happening, run `hermes doctor`.\n\nProvider said: HTTP 400: The stream ended prematurely\n\nYour request was not processed. Send it again if you still want me to carry it out."
+        },
+        "execution_generation": 1,
+        "outcome": "failed",
+        "result": {
+          "_messages_are_turn_suffix": true,
+          "completed": false,
+          "error": "HTTP 400: The stream ended prematurely",
+          "failed": true,
+          "failure_reason": "format_error",
+          "final_response": "custom rejected this request as malformed, so the model didn't answer. Start a clean session with /new or switch models with /model; if it keeps happening, run `hermes doctor`.\n\nProvider said: HTTP 400: The stream ended prematurely",
+          "history_offset": 0,
+          "interrupted": false,
+          "messages": [
+            {
+              "_db_persisted": true,
+              "_row_id": 2,
+              "content": "Your request was not processed. Send it again if you still want me to carry it out.",
+              "display_kind": "failed_turn",
+              "display_metadata": {
+                "error": "HTTP 400: The stream ended prematurely",
+                "error_surface": {
+                  "code": "format_error",
+                  "layer": "streaming",
+                  "model": "small",
+                  "provider": "custom",
+                  "provider_label": "custom",
+                  "retryable": false
+                }
+              },
+              "message_uid": "ID3",
+              "role": "assistant",
+              "timestamp": "now"
+            }
+          ],
+          "persisted_turn": {
+            "complete": false,
+            "row_ids": [
+              1,
+              2
+            ],
+            "user_row_id": 1,
+            "user_row_ids": [
+              1
+            ]
+          },
+          "session_id": "CHAT1"
+        }
+      },
+      {
+        "execution_generation": 1,
+        "info": {
+          "cwd": "/",
+          "model": "small",
+          "provider": "custom",
+          "source": "cli",
+          "started_at": "now"
+        },
+        "message_count": 2,
+        "messages": [
+          {
+            "_db_persisted": true,
+            "content": "One?",
+            "display_metadata": {
+              "gateway_input_owner": "OWNER1",
+              "submission_id": "1"
+            },
+            "message_id": "ID2",
+            "message_uid": "ID1",
+            "role": "user",
+            "row_id": 1,
+            "timestamp": "now"
+          },
+          {
+            "_db_persisted": true,
+            "content": "Your request was not processed. Send it again if you still want me to carry it out.",
+            "display_kind": "failed_turn",
+            "display_metadata": {
+              "error": "HTTP 400: The stream ended prematurely",
+              "error_surface": {
+                "code": "format_error",
+                "layer": "streaming",
+                "model": "small",
+                "provider": "custom",
+                "provider_label": "custom",
+                "retryable": false
+              }
+            },
+            "message_uid": "ID3",
+            "role": "assistant",
+            "row_id": 2,
+            "timestamp": "now"
+          }
+        ],
+        "revision": 1,
+        "running": false
+      },
+      {
+        "event": {
+          "outcome": "completed",
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 4,
+            "row_ids": [
+              3,
+              4
+            ],
+            "submission_id": "2",
+            "user_row_id": 3,
+            "user_row_ids": [
+              3
+            ]
+          },
+          "status": "complete",
+          "text": "Yes."
+        },
+        "execution_generation": 2,
+        "outcome": "completed",
+        "result": {
+          "_messages_are_turn_suffix": true,
+          "completed": true,
+          "error": null,
+          "failed": false,
+          "failure_reason": null,
+          "final_response": "Yes.",
+          "history_offset": 2,
+          "interrupted": false,
+          "messages": [
+            {
+              "_db_persisted": true,
+              "_row_id": 4,
+              "content": "Yes.",
+              "finish_reason": "stop",
+              "message_uid": "ID6",
+              "role": "assistant",
+              "timestamp": "now"
+            }
+          ],
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 4,
+            "row_ids": [
+              3,
+              4
+            ],
+            "user_row_id": 3,
+            "user_row_ids": [
+              3
+            ]
+          },
+          "session_id": "CHAT1"
         }
       }
     ]

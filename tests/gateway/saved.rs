@@ -105,3 +105,48 @@ async fn a_saved_chat_opens_with_a_mistake_in_the_settings() {
         "{answer}"
     );
 }
+
+/// The lines are those of Hermes for the same steps.
+#[tokio::test]
+async fn a_problem_with_the_file_is_in_the_log() {
+    let model = Model::start([Reply::Text(&["One."]), Reply::Text(&["Two."])]).await;
+    let gateway = Gateway::start(&model).await;
+    let mut client = gateway.connect().await;
+    let chat = client.new_chat().await;
+    let file = Connection::open(gateway.home().join("state.db")).unwrap();
+    let refuse =
+        "CREATE TRIGGER bad BEFORE INSERT ON messages BEGIN SELECT RAISE(ABORT, 'no room'); END";
+    file.execute_batch(refuse).unwrap();
+    client.ask(&chat, "One?").await;
+    let damage = "DROP TRIGGER bad; ALTER TABLE messages RENAME TO messages_away";
+    file.execute_batch(damage).unwrap();
+    client.resume(&chat).await;
+    client
+        .call("session.resume", json!({"session_id": "short"}))
+        .await;
+
+    let log = std::fs::read_to_string(gateway.home().join("logs/agent.log")).unwrap();
+    let start = &chat[..47];
+    for line in [
+        format!("WARNING [{chat}] run_agent: Session DB append_message failed: no room"),
+        format!(
+            "WARNING gateway.session_controls: session.resume storage failure for profile=default \
+             session_id='{start}… (72 chars): no such table: messages"
+        ),
+    ] {
+        assert!(log.contains(&line), "{line}\n{log}");
+    }
+}
+
+/// Hermes: `database` in `config.yaml`.
+#[tokio::test]
+async fn the_file_opens_with_the_settings_of_the_person() {
+    let model = Model::start([]).await;
+    let settings = "database: {journal_mode: delete}\n";
+    let gateway = Gateway::start_with(&model, "home", settings, &[]).await;
+    let file = Connection::open(gateway.home().join("state.db")).unwrap();
+    let mode: String = file
+        .pragma_query_value(None, "journal_mode", |row| row.get(0))
+        .unwrap();
+    assert_eq!(mode, "delete");
+}

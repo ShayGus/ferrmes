@@ -20,19 +20,14 @@ use crate::{
 };
 
 /// What a row or a message has from parts that ferrmes does not have yet. The script has the same list.
-const OF_OTHER_PARTS: [&str; 16] = [
+const OF_OTHER_PARTS: [&str; 11] = [
     "_db_row_snapshot",
-    "codex_message_items",
-    "codex_reasoning_items",
     "display_identity",
     "git_metadata_generation",
     "last_activity_at",
     "last_activity_description",
     "last_activity_provenance",
     "prompt_cache_clock",
-    "reasoning",
-    "reasoning_content",
-    "reasoning_details",
     "system_prompt_hash",
     "title",
     "title_source",
@@ -135,21 +130,29 @@ fn config_for(model: &Model) -> String {
     CONFIG.replace("http://127.0.0.1:9/v1", model.base_url())
 }
 
-/// The messages of a request as pairs of role and text, without those of the system.
+/// The role and the text of each message of a request, and what it says about tools. Without those of the system.
 fn chat_of(request: &Value) -> Value {
     let messages = request["messages"].as_array().unwrap().iter();
     let messages = messages.filter(|message| message["role"] != "system");
     messages
         .map(|message| {
-            let text = as_str(&message["content"]);
-            let length = text.chars().count();
-            let text = if length < 2000 {
-                text.to_owned()
-            } else {
+            let text = message["content"].as_str().map(|text| {
+                let length = text.chars().count();
+                if length < 2000 {
+                    return text.to_owned();
+                }
                 let start: String = text.chars().take(20).collect();
                 format!("{start} and so on, {length} characters")
-            };
-            json!([message["role"], text])
+            });
+            let of_tools = ["tool_calls", "tool_call_id"].into_iter();
+            let of_tools =
+                of_tools.filter_map(|name| Some((name.to_owned(), message.get(name)?.clone())));
+            let of_tools: Map<_, _> = of_tools.collect();
+            if of_tools.is_empty() {
+                json!([message["role"], text])
+            } else {
+                json!([message["role"], text, of_tools])
+            }
         })
         .collect()
 }
@@ -201,7 +204,11 @@ impl Names {
             Value::Object(values) => {
                 let mut values: Vec<_> = values.into_iter().collect();
                 values.sort_by(|(one, _), (other, _)| one.cmp(other));
-                values.retain(|(name, _)| !OF_OTHER_PARTS.contains(&name.as_str()));
+                // ferrmes does not save thoughts yet, so it does not say either that a new message has none.
+                values.retain(|(name, value)| {
+                    let is_no_thought = name == "reasoning" && value.is_null();
+                    !OF_OTHER_PARTS.contains(&name.as_str()) && !is_no_thought
+                });
                 let settled = values
                     .into_iter()
                     .map(|(name, value)| (name, self.settle(value)));
@@ -336,7 +343,16 @@ impl Player<'_> {
             "sql" => {
                 let chat = self.chat.as_deref().unwrap_or_default();
                 let statements = as_str(value).replace("CHAT", chat);
-                self.open_the_file().execute_batch(&statements).unwrap();
+                let file = self.open_the_file();
+                let pause = Duration::from_secs(step["in_seconds"].as_u64().unwrap_or(0));
+                if pause.is_zero() {
+                    file.execute_batch(&statements).unwrap();
+                } else {
+                    tokio::spawn(async move {
+                        tokio::time::sleep(pause).await;
+                        file.execute_batch(&statements).unwrap();
+                    });
+                }
             }
             other => panic!("unknown step: {other}"),
         }
