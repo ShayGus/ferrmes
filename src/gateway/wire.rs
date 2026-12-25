@@ -193,6 +193,19 @@ impl<'a, P> From<EventParams<'a, P>> for Event<'a, P> {
     }
 }
 
+/// The last event of a subscription that ended because the client read too slowly.
+pub(super) fn replay_gap(
+    session_id: &SessionId,
+    replay_epoch: &str,
+    latest_seq: Sequence,
+) -> Value {
+    json!({"jsonrpc": "2.0", "method": "event", "params": {
+        "type": "session.replay_gap",
+        "session_id": session_id,
+        "payload": {"replay_epoch": replay_epoch, "latest_seq": latest_seq},
+    }})
+}
+
 #[derive(Serialize)]
 pub(super) struct EventSource<'a> {
     pub(super) authority_epoch: u32,

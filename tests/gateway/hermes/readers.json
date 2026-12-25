@@ -1,0 +1,80 @@
+[
+  {
+    "name": "a client that reads late",
+    "status_after_the_parts": "started",
+    "outcome": "completed",
+    "has_whole_answer": true,
+    "last_event": "message.complete",
+    "saw_whole_answer": true
+  },
+  {
+    "name": "a client that reads after too much waited for it",
+    "status_after_the_parts": "started",
+    "last_event": "session.replay_gap",
+    "saw_whole_answer": false,
+    "gap": [
+      "latest_seq",
+      "replay_epoch"
+    ],
+    "same_epoch": true,
+    "gap_is_before_the_end": true,
+    "status_after_the_client": "started",
+    "outcome": "completed",
+    "has_whole_answer": true
+  },
+  {
+    "name": "a client that goes away before the end",
+    "status_after_the_parts": "started",
+    "status_after_the_client": "terminal",
+    "outcome": "interrupted",
+    "has_whole_answer": false
+  },
+  {
+    "name": "a client that goes away after too much waited for it",
+    "status_after_the_parts": "started",
+    "status_after_the_client": "started",
+    "outcome": "completed",
+    "has_whole_answer": true
+  },
+  {
+    "name": "a client that reads nothing for 30 seconds",
+    "status_after_the_parts": "started",
+    "status_after_30_seconds": "started",
+    "outcome": "completed",
+    "has_whole_answer": true,
+    "close_code": 1011
+  },
+  {
+    "name": "a client that reads after 30 seconds",
+    "status_after_the_parts": "started",
+    "status_after_30_seconds": "started",
+    "close_code": 1011,
+    "status_after_the_client": "terminal",
+    "outcome": "interrupted",
+    "has_whole_answer": false
+  },
+  {
+    "name": "a client that goes away after 30 seconds",
+    "status_after_the_parts": "started",
+    "status_after_30_seconds": "started",
+    "status_after_the_client": "terminal",
+    "outcome": "interrupted",
+    "has_whole_answer": false
+  },
+  {
+    "name": "a client that asks something after 30 seconds",
+    "status_after_the_parts": "started",
+    "status_after_30_seconds": "started",
+    "status_after_the_client": "terminal",
+    "outcome": "interrupted",
+    "has_whole_answer": false
+  },
+  {
+    "name": "a client that asks something and reads nothing for 30 seconds",
+    "status_after_the_parts": "started",
+    "status_after_30_seconds": "terminal",
+    "outcome": "interrupted",
+    "has_whole_answer": false,
+    "close_code": null
+  }
+]

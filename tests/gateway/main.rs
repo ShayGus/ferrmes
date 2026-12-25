@@ -1174,41 +1174,6 @@ async fn the_model_gets_a_message_without_the_space_around_it() {
 }
 
 #[tokio::test]
-async fn a_client_that_does_not_read_is_dropped_and_the_others_go_on() {
-    let model = Model::start([Reply::Long(8_000)]).await;
-    let config = "gateway: {unmanaged_idle_exit_seconds: 0.3}\n";
-    let mut gateway = Gateway::start_with(&model, "home", config, &["--idle-exit"]).await;
-    let mut slow = gateway.connect().await;
-    let chat = slow.new_chat().await;
-    let mut fast = gateway.connect().await;
-    fast.call("session.resume", json!({"session_id": chat}))
-        .await;
-    let message = json!({"session_id": chat, "input_id": "a", "text": "Hello?"});
-    slow.call("prompt.submit", message).await;
-    let done = fast.event_of_type("message.complete").await;
-    assert_eq!(done["text"].as_str().unwrap().len(), 8_000 * 4096);
-    drop(fast);
-    // The slow client still has its connection, but the gateway does not wait for it.
-    assert!(gateway.wait().await.success());
-    drop(slow);
-}
-
-/// Different from Hermes on purpose, see `README.md`: Hermes takes the slow client off the chat and goes on.
-#[tokio::test]
-async fn the_turn_of_one_question_stops_when_its_client_does_not_read() {
-    let model = Model::start([Reply::Long(8_000)]).await;
-    let gateway = Gateway::start(&model).await;
-    let mut slow = gateway.connect().await;
-    let chat = slow.new_chat_of("request-1", "oneshot").await;
-    let message = json!({"session_id": chat, "input_id": "a", "text": "Hello?"});
-    let accepted = slow.call("prompt.submit", message).await;
-    let admission_id = &accepted["result"]["admission_id"];
-    let mut other = gateway.connect().await;
-    let receipt = other.receipt_at_the_end(&chat, admission_id).await;
-    assert_eq!(receipt["outcome"], "interrupted");
-}
-
-#[tokio::test]
 async fn a_request_that_is_not_ported_gets_a_clear_answer() {
     let model = Model::start([]).await;
     let gateway = Gateway::start(&model).await;

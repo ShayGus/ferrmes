@@ -11,6 +11,7 @@ mod home;
 mod host;
 mod ids;
 mod llm;
+mod outbox;
 mod ownership;
 mod privacy;
 mod repetition;
@@ -28,7 +29,7 @@ mod wire;
 use std::{
     collections::HashMap,
     io,
-    net::Ipv4Addr,
+    net::{Ipv4Addr, SocketAddr},
     pin::pin,
     process::ExitCode,
     sync::{Arc, Mutex, OnceLock, PoisonError},
@@ -249,7 +250,9 @@ impl Gateway {
         if let Some(role) = &mut role {
             role.serve(self.home.name());
         }
-        let server = axum::serve(listener, server::router(Arc::clone(&self)))
+        let clients =
+            server::router(Arc::clone(&self)).into_make_service_with_connect_info::<SocketAddr>();
+        let server = axum::serve(listener, clients)
             .with_graceful_shutdown(self.hang_up.clone().cancelled_owned());
         tokio::spawn(async move {
             if let Err(error) = server.await {

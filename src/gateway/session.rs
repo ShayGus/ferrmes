@@ -13,7 +13,6 @@ use std::{
 use axum::extract::ws::Utf8Bytes;
 use serde::Serialize;
 use serde_json::{Map, Value, value::to_raw_value};
-use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use super::{
@@ -24,6 +23,7 @@ use super::{
         random_hex,
     },
     llm::{Answered, Ending, LlmClient, LlmError, Message, Question, Role},
+    outbox::Outbox,
     rpc::{Answer, Refusal},
     text::WireText,
     turn::{Next, Stop, Turn, TurnEnd},
@@ -36,26 +36,6 @@ use super::{
         TurnStart, UsageUpdate,
     },
 };
-
-/// Sends text to one connection. A connection that does not read in time is closed.
-#[derive(Clone)]
-pub(super) struct Outbox {
-    frames: mpsc::Sender<Utf8Bytes>,
-    close: CancellationToken,
-}
-
-impl Outbox {
-    pub(super) fn new(frames: mpsc::Sender<Utf8Bytes>, close: CancellationToken) -> Self {
-        Self { frames, close }
-    }
-
-    /// Adds the text to the queue of the connection.
-    pub(super) fn send(&self, frame: Utf8Bytes) {
-        if self.frames.try_send(frame).is_err() {
-            self.close.cancel();
-        }
-    }
-}
 
 /// What does not change during a chat.
 pub(super) struct About {
@@ -164,7 +144,7 @@ impl State {
     fn watcher(&self, outbox: &Outbox) -> Option<&Watcher> {
         self.watchers
             .iter()
-            .find(|watcher| watcher.outbox.frames.same_channel(&outbox.frames))
+            .find(|watcher| watcher.outbox.is(outbox))
     }
 }
 
@@ -198,6 +178,7 @@ impl Session {
             watcher.subscription.clone()
         } else {
             let subscription = SubscriptionId::from(random_hex());
+            outbox.subscribe(&self.about.id);
             state.watchers.push(Watcher {
                 subscription: subscription.clone(),
                 outbox: outbox.clone(),
@@ -254,25 +235,26 @@ impl Session {
     /// Ends the subscription of this connection. Returns whether the connection had it.
     pub(super) fn leave(&self, outbox: &Outbox, subscription: &SubscriptionId) -> bool {
         let mut state = self.state();
-        let is_its_own = |watcher: &Watcher| {
-            watcher.subscription == *subscription
-                && watcher.outbox.frames.same_channel(&outbox.frames)
-        };
+        let is_its_own =
+            |watcher: &Watcher| watcher.subscription == *subscription && watcher.outbox.is(outbox);
         let before = state.watchers.len();
         state.watchers.retain(|watcher| !is_its_own(watcher));
-        state.watchers.len() < before
+        let has_left = state.watchers.len() < before;
+        if has_left {
+            outbox.unsubscribe(&self.about.id);
+        }
+        has_left
     }
 
     /// The connection has ended.
     ///
     /// Nobody can come back for the answer to a single question from the command line, so its turn stops when
-    /// the last client is gone.
+    /// the last client is gone. A client that lost its subscription before, because it did not read, is not
+    /// one of them: then the turn goes on, as in Hermes.
     pub(super) fn forget(&self, outbox: &Outbox) {
         let mut state = self.state();
         let before = state.watchers.len();
-        state
-            .watchers
-            .retain(|watcher| !watcher.outbox.frames.same_channel(&outbox.frames));
+        state.watchers.retain(|watcher| !watcher.outbox.is(outbox));
         if state.watchers.is_empty()
             && before > 0
             && self.about.source == Source::Oneshot
@@ -478,7 +460,13 @@ impl Session {
                 segment: 0,
                 offset,
             };
-            self.publish(&mut state, Some(running.admission), "message.delta", &delta);
+            let message = Some(running.admission);
+            let has_client = self.publish(&mut state, message, "message.delta", &delta);
+            // `hermes -z` and `hermes chat -q` show only the whole answer at the end.
+            let options = &state.admissions[running.admission].message.options;
+            if has_client && options.is_finite != Some(true) {
+                running.turn.was_seen(&text);
+            }
         }
         state.running = Some(running);
     }
@@ -617,7 +605,7 @@ impl Session {
             revision: state.revision,
         };
         let frame = self.event(state, place, sequence, "session.info", &info);
-        send_to_watchers(state, frame);
+        self.send_to_watchers(state, frame);
     }
 
     fn publish_usage(&self, state: &mut State, place: usize) {
@@ -629,17 +617,42 @@ impl Session {
         self.publish(state, Some(place), "session.usage", &update);
     }
 
-    /// Sends one event to all watchers. `place` is the message that the event is about.
+    /// Sends one event to all watchers. `place` is the message that the event is about. Returns whether
+    /// there is a client that can get it.
     fn publish(
         &self,
         state: &mut State,
         place: Option<usize>,
         kind: &'static str,
         payload: &impl Serialize,
-    ) {
+    ) -> bool {
         let sequence = state.sequence.advance();
         let frame = self.event(state, place, sequence, kind, payload);
-        send_to_watchers(state, frame);
+        self.send_to_watchers(state, frame)
+    }
+
+    fn send_to_watchers(&self, state: &mut State, frame: serde_json::Result<String>) -> bool {
+        let frame = match frame {
+            Ok(frame) => Utf8Bytes::from(frame),
+            Err(error) => {
+                tracing::error!(%error, "an event could not be written as JSON");
+                return false;
+            }
+        };
+        let chat = &self.about.id;
+        let sequence = state.sequence;
+        let gap = || {
+            let gap = wire::replay_gap(chat, &self.replay_epoch, sequence);
+            Utf8Bytes::from(gap.to_string())
+        };
+        // A connection that ends leaves the chat itself, see `Session::forget`.
+        state
+            .watchers
+            .retain(|watcher| watcher.outbox.event(chat, frame.clone(), gap));
+        state
+            .watchers
+            .iter()
+            .any(|watcher| !watcher.outbox.is_closed())
     }
 
     fn event(
@@ -695,17 +708,5 @@ impl Session {
             cost_status: "unknown",
             cost_source: "none",
         }
-    }
-}
-
-fn send_to_watchers(state: &State, frame: serde_json::Result<String>) {
-    match frame.map(Utf8Bytes::from) {
-        Ok(frame) => {
-            // A connection that ends leaves the chat itself, see `Session::forget`.
-            for watcher in &state.watchers {
-                watcher.outbox.send(frame.clone());
-            }
-        }
-        Err(error) => tracing::error!(%error, "an event could not be written as JSON"),
     }
 }

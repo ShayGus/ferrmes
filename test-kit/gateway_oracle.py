@@ -1,12 +1,15 @@
 """Asks the gateway of Hermes v1.0.8 what is right for the gateway of ferrmes.
 
     gateway_oracle.py HERMES CASES gateways [PART OF A NAME]    does the cases of a JSON file with real gateways
+    gateway_oracle.py HERMES CASES readers [PART OF A NAME]     asks one question with a client that does not read
+    gateway_oracle.py HERMES CASES answers [PART OF A NAME]     asks questions whose answer ends too early
     gateway_oracle.py HERMES CASES notes                        reads the notes of the JSON file as a gateway does
 
 HERMES is the folder with the source of Hermes. Run it with the Python of the test environment (see README.md). Each
 case starts one gateway in a new home, does its steps, and waits until the gateway ends.
 """
 
+import asyncio
 import contextlib
 import json
 import os
@@ -16,10 +19,13 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from random import Random
 
 HERMES, CASES, PART, *ARGUMENTS = sys.argv[1:]
 COMMAND = [str(Path(sys.executable).with_name("hermes")), "--profile", "default", "gateway", "run"]
@@ -29,7 +35,7 @@ PATIENCE = 120
 # Each home gets thousands of files. A small /tmp in memory cannot hold them.
 WORK = Path.home() / ".cache" / "ferrmes-gateway-oracle"
 CONFIG = """\
-model: {provider: custom, base_url: "http://127.0.0.1:9/v1", default: small, api_key: secret-1, context_length: 131072}
+model: {provider: custom, base_url: "http://127.0.0.1:PORT/v1", default: small, api_key: secret-1, context_length: 131072}
 """
 FILES = ("gateway.lock", "gateway.pid", "gateway_state.json")
 NOTES = (".gateway-planned-stop.json", ".gateway-takeover.json")
@@ -53,7 +59,7 @@ class Run:
         self.case, self.output = case, folder / "output"
         self.user.mkdir()
         self.home.mkdir()
-        (self.home / "config.yaml").write_text(CONFIG)
+        (self.home / "config.yaml").write_text(CONFIG.replace("PORT", str(case.get("port", 9))))
         if mode := case.get("state_mode"):
             (self.home / "gateway_state.json").write_text("{}")
             (self.home / "gateway_state.json").chmod(int(mode, 8))
@@ -194,6 +200,10 @@ def answer_once(case):
 
 def in_gateways(cases):
     WORK.mkdir(parents=True, exist_ok=True)
+    return at_the_same_time(answer, cases)
+
+
+def at_the_same_time(answer, cases):
     if ARGUMENTS:
         cases = [case for case in cases if ARGUMENTS[0] in case["name"]]
     with ThreadPoolExecutor(AT_THE_SAME_TIME) as pool:
@@ -201,6 +211,269 @@ def in_gateways(cases):
     failed = [f"{name}: {found.exception()}" for name, found in answers if found.exception()]
     print("\n".join(failed), file=sys.stderr)
     return [found.result() for _, found in answers if not found.exception()]
+
+
+class Model:
+    """Answers each question with many parts, and ends the answer when it is told to."""
+
+    def __init__(self, parts, size):
+        self.end, self.sent = threading.Event(), threading.Event()
+        model = self
+        # Hermes stops an answer that repeats itself.
+        random = Random(1)
+        self.texts = ["".join(random.choices("abcdefgh ", k=size)) for _ in range(parts)]
+        chunks = [b"data: " + json.dumps({"choices": [{"index": 0, "delta": {"content": text}}]}).encode() + b"\n\n"
+                  for text in self.texts]
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def do_GET(self):
+                self.send_error(404)
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                with contextlib.suppress(OSError):  # the gateway stopped the turn
+                    for chunk in chunks:
+                        self.wfile.write(chunk)
+                    model.sent.set()
+                    model.end.wait(PATIENCE)
+                    self.wfile.write(b'data: {"choices": [{"delta": {}, "finish_reason": "stop"}]}\n\ndata: [DONE]\n\n')
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+
+class Client:
+    """One WebSocket. It takes frames from the network only when somebody waits for one."""
+
+    def __init__(self, socket):
+        self.socket, self.events, self.last_id = socket, [], 0
+
+    @classmethod
+    async def connect(cls, run):
+        import websockets
+        identity = run.control("identify")["result"]
+        ticket = run.control("session-ticket", profile_id=identity["served_profiles"][0]["profile_id"],
+                             instance_id=identity["instance_id"], purpose="interactive")["result"]["ticket"]
+        return cls(await websockets.connect(
+            identity["api_origin"].replace("http", "ws") + "/api/ws", max_queue=1, max_size=None, ping_interval=None,
+            subprotocols=["hermes-gateway-v1", f"hermes-gateway-ticket.{ticket}"]))
+
+    async def next(self):
+        return json.loads(await asyncio.wait_for(self.socket.recv(), PATIENCE))
+
+    async def call(self, method, **params):
+        self.last_id += 1
+        await self.socket.send(json.dumps({"jsonrpc": "2.0", "id": self.last_id, "method": method, "params": params}))
+        while (frame := await self.next()).get("id") != self.last_id:
+            self.events.append(frame["params"])
+        return frame.get("result") or frame
+
+    async def next_event(self):
+        return self.events.pop(0) if self.events else (await self.next())["params"]
+
+
+async def ask_and_do_not_read(run, case, model):
+    slow, other = await Client.connect(run), await Client.connect(run)
+    chat = (await slow.call("session.create", request_id="1", source="oneshot", cwd="/"))["session_id"]
+    accepted = await slow.call("prompt.submit", session_id=chat, input_id="a", text="Hello?", finite=True)
+
+    async def receipt():
+        return await other.call("prompt.receipt", session_id=chat, admission_id=accepted["admission_id"],
+                                include_result=True)
+
+    await asyncio.to_thread(model.sent.wait, PATIENCE)
+    await asyncio.sleep(3)  # the gateway also needs time for the parts
+    found = {"name": case["name"], "status_after_the_parts": (await receipt())["status"]}
+    question = json.dumps({"jsonrpc": "2.0", "id": "last", "method": "runtime.describe"})
+    if case.get("asks_first"):
+        await asyncio.sleep(10)  # an answer before the connection is full would still reach the client
+        await slow.socket.send(question)
+    if case.get("waits_30_seconds"):
+        await asyncio.sleep(32)
+        found["status_after_30_seconds"] = (await receipt())["status"]
+    text = "".join(model.texts).strip()
+    if case.get("reads_before_the_end"):
+        found |= await read_late(slow, chat, text)
+    if case.get("goes_away"):
+        slow.socket.transport.abort()
+    if case.get("asks"):
+        await slow.socket.send(question)
+    if acts := any(case.get(act) for act in ("reads_before_the_end", "goes_away", "asks")):
+        await asyncio.sleep(2)
+        found["status_after_the_client"] = (await receipt())["status"]
+    model.end.set()
+    while (end := await receipt())["status"] != "terminal":
+        await asyncio.sleep(0.2)
+    if end["outcome"] == "failed":
+        raise RuntimeError(str(end)[-2000:])
+    found |= {"outcome": end["outcome"], "has_whole_answer": end["result"]["final_response"].strip() == text}
+    if not acts:
+        found |= await read_late(slow, chat, text)
+    return found
+
+
+async def read_late(slow, chat, text):
+    """Reads what waited for the client, and returns how it ends."""
+    import websockets
+    last, length = None, 0
+    try:
+        while last not in ("message.complete", "session.replay_gap"):
+            event = await slow.next_event()
+            last = event["type"]
+            length += len(event["payload"]["text"]) if last == "message.delta" else 0
+    except websockets.ConnectionClosed as closed:
+        return {"close_code": closed.rcvd and closed.rcvd.code}
+    found = {"last_event": last, "saw_whole_answer": length >= len(text)}
+    if last == "session.replay_gap":
+        with contextlib.suppress(TimeoutError):
+            found["event_after_the_gap"] = (await asyncio.wait_for(slow.next_event(), 1))["type"]
+        now = await slow.call("session.resume", session_id=chat)
+        gap = event["payload"]
+        found |= {"gap": sorted(gap), "same_epoch": gap["replay_epoch"] == now["replay_epoch"],
+                  "gap_is_before_the_end": gap["latest_seq"] < now["last_sequence"]}
+    return found
+
+
+def in_readers(cases):
+    WORK.mkdir(parents=True, exist_ok=True)
+
+    def answer(case):
+        model = Model(case["parts"], case["size"])
+        with tempfile.TemporaryDirectory(dir=WORK) as folder:
+            run = Run(Path(folder), {**case, "options": ["--sessions-only"], "port": model.server.server_port})
+            try:
+                run.wait_until_ready()
+                return asyncio.run(ask_and_do_not_read(run, case, model))
+            finally:
+                end_all(folder)
+                model.server.shutdown()
+
+    return at_the_same_time(answer, cases)
+
+
+class Script:
+    """Gives each question the replies of its case. The question is the name of the case."""
+
+    ENDS = {"complete": ["stop"], "limit": ["length"], "no reason": [], "closed": None, "reset": None, "held": None}
+
+    def __init__(self, cases):
+        self.replies = {case["name"]: list(case["replies"]) for case in cases}
+        self.asked = {case["name"]: [] for case in cases}
+        self.may_answer = {case["name"]: threading.Event() for case in cases}
+        script = self
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *_):
+                pass
+
+            def do_GET(self):
+                self.send_error(404)
+
+            def write(self, text):
+                self.wfile.write(f"{len(text.encode()):x}\r\n{text}\r\n".encode())
+                self.wfile.flush()
+
+            def do_POST(self):
+                request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                chat = [[message["role"], message["content"]] for message in request["messages"]
+                        if message["role"] != "system"]
+                name = chat[0][1]
+                if not request.get("stream") or name not in script.asked:  # Hermes looks for a title of the chat
+                    return self.send_error(404)
+                script.asked[name].append(chat)
+                script.may_answer[name].wait(PATIENCE)
+                reply = script.replies[name].pop(0)
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Transfer-Encoding", "chunked")
+                self.end_headers()
+                self.close_connection = True
+                with contextlib.suppress(OSError):  # the gateway stopped the turn
+                    for part in reply["parts"]:
+                        self.write(f'data: {json.dumps({"choices": [{"index": 0, "delta": {"content": part}}]})}\n\n')
+                    reasons = script.ENDS[reply["end"]]
+                    for reason in reasons or []:
+                        self.write(f'data: {json.dumps({"choices": [{"delta": {}, "finish_reason": reason}]})}\n\n')
+                    if reasons is not None:
+                        self.write("data: [DONE]\n\n")
+                    if reply["end"] == "held":
+                        self.connection.settimeout(PATIENCE)
+                        self.rfile.read(1)
+                    if reply["end"] == "reset":
+                        self.connection.shutdown(socket.SHUT_RDWR)
+                    else:
+                        self.write("")
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+
+async def ask_for_an_answer(run, case, script):
+    viewer, other = await Client.connect(run), await Client.connect(run)
+    made = await viewer.call("session.create", request_id=case["name"], source="cli", cwd="/")
+    chat = made["session_id"]
+    accepted = await viewer.call("prompt.submit", session_id=chat, input_id="a", text=case["name"],
+                                 finite=case["finite"])
+    if not case["watched"]:
+        await viewer.call("session.detach", session_id=chat, subscription_id=made["subscription_id"])
+    script.may_answer[case["name"]].set()
+
+    async def receipt():
+        return await other.call("prompt.receipt", session_id=chat, admission_id=accepted["admission_id"],
+                                include_result=True)
+
+    if any(reply["end"] == "held" for reply in case["replies"]):
+        while not script.asked[case["name"]]:
+            await asyncio.sleep(0.1)
+        await asyncio.sleep(2)  # the gateway needs time for the parts
+        now = await other.call("session.resume", session_id=chat)
+        await other.call("session.interrupt", session_id=chat, execution_generation=now["execution_generation"])
+    while (end := await receipt())["status"] != "terminal":
+        await asyncio.sleep(0.1)
+    deltas, event = [], {}
+    while case["watched"] and event.get("type") != "message.complete":
+        event = await viewer.next_event()
+        if event["type"] == "message.delta":
+            deltas.append(event["payload"]["text"])
+    result = end["result"]
+    return {
+        "name": case["name"], "outcome": end["outcome"], "deltas": deltas,
+        "final_response": re.sub(r"\d+\.\d+s elapsed", "SECONDS elapsed", result["final_response"]),
+        "messages": [[message["role"], message["content"]] for message in result["messages"]],
+        "requests": script.asked[case["name"]],
+    }
+
+
+def in_answers(cases):
+    WORK.mkdir(parents=True, exist_ok=True)
+    if ARGUMENTS:
+        cases = [case for case in cases if ARGUMENTS[0] in case["name"]]
+    script = Script(cases)
+
+    async def ask_all(run):
+        room = asyncio.Semaphore(AT_THE_SAME_TIME)
+
+        async def ask(case):
+            async with room:
+                return await asyncio.wait_for(ask_for_an_answer(run, case, script), PATIENCE)
+
+        return await asyncio.gather(*map(ask, cases))
+
+    with tempfile.TemporaryDirectory(dir=WORK) as folder:
+        run = Run(Path(folder), {"options": ["--sessions-only"], "port": script.server.server_port})
+        try:
+            run.wait_until_ready()
+            return asyncio.run(ask_all(run))
+        finally:
+            end_all(folder)
 
 
 def in_notes(notes):
@@ -234,5 +507,6 @@ def in_notes(notes):
                  "taken": ask(note, status.consume_planned_stop_marker_for_self)} for note in notes]
 
 
+PARTS = {"gateways": in_gateways, "readers": in_readers, "answers": in_answers, "notes": in_notes}
 cases = json.loads(Path(CASES).read_text())[PART]
-print(json.dumps({"gateways": in_gateways, "notes": in_notes}[PART](cases), indent=2, ensure_ascii=False))
+print(json.dumps(PARTS[PART](cases), indent=2, ensure_ascii=False))

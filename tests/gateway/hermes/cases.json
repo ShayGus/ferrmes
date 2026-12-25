@@ -27,6 +27,37 @@
     {"name": "a home with the rights from .env", "home_mode": "777", "dotenv": "HERMES_HOME_MODE=0711\n", "do": [{"ticket": true}, {"signal": "INT"}]},
     {"name": "a home of a package manager", "home_mode": "777", "managed": true, "do": [{"ticket": true}, {"signal": "INT"}]}
   ],
+  "readers": [
+    {"name": "a client that reads late", "parts": 5000, "size": 20},
+    {"name": "a client that reads after too much waited for it", "parts": 5000, "size": 4096, "reads_before_the_end": true},
+    {"name": "a client that goes away before the end", "parts": 500, "size": 20, "goes_away": true},
+    {"name": "a client that goes away after too much waited for it", "parts": 5000, "size": 4096, "goes_away": true},
+    {"name": "a client that reads nothing for 30 seconds", "parts": 900, "size": 4096, "waits_30_seconds": true},
+    {"name": "a client that reads after 30 seconds", "parts": 900, "size": 4096, "waits_30_seconds": true, "reads_before_the_end": true},
+    {"name": "a client that goes away after 30 seconds", "parts": 900, "size": 4096, "waits_30_seconds": true, "goes_away": true},
+    {"name": "a client that asks something after 30 seconds", "parts": 900, "size": 4096, "waits_30_seconds": true, "asks": true},
+    {"name": "a client that asks something and reads nothing for 30 seconds", "parts": 900, "size": 4096, "asks_first": true, "waits_30_seconds": true}
+  ],
+  "answers": [
+    {"name": "hermes chat: the answer stops", "finite": false, "watched": true, "replies": [{"parts": ["\n", "\n  ", "One\n", "\nTwo ", "\n\n three.", " "], "end": "held"}]},
+    {"name": "hermes chat: the connection breaks", "finite": false, "watched": true, "replies": [{"parts": ["\n", "\n  ", "One\n", "\nTwo ", "\n\n three.", " "], "end": "reset"}, {"parts": ["Second."], "end": "complete"}]},
+    {"name": "hermes chat: the server closes the connection", "finite": false, "watched": true, "replies": [{"parts": ["\n", "\n  ", "One\n", "\nTwo ", "\n\n three.", " "], "end": "closed"}, {"parts": ["Second."], "end": "complete"}]},
+    {"name": "hermes chat: the answer gives no reason for its end", "finite": false, "watched": true, "replies": [{"parts": ["\n", "\n  ", "One\n", "\nTwo ", "\n\n three.", " "], "end": "no reason"}, {"parts": ["Second."], "end": "complete"}]},
+    {"name": "hermes chat: the answer is too long", "finite": false, "watched": true, "replies": [{"parts": ["\n", "\n  ", "One\n", "\nTwo ", "\n\n three.", " "], "end": "limit"}, {"parts": ["Second."], "end": "complete"}]},
+    {"name": "hermes chat: the connection breaks two times", "finite": false, "watched": true, "replies": [{"parts": ["One "], "end": "reset"}, {"parts": ["Two "], "end": "reset"}, {"parts": ["Three."], "end": "complete"}]},
+    {"name": "hermes -z: the answer stops", "finite": true, "watched": true, "replies": [{"parts": ["\n", "\n  ", "One\n", "\nTwo ", "\n\n three.", " "], "end": "held"}]},
+    {"name": "hermes -z: the connection breaks", "finite": true, "watched": true, "replies": [{"parts": ["\n", "\n  ", "One\n", "\nTwo ", "\n\n three.", " "], "end": "reset"}, {"parts": ["Second."], "end": "complete"}]},
+    {"name": "hermes -z: the server closes the connection", "finite": true, "watched": true, "replies": [{"parts": ["\n", "\n  ", "One\n", "\nTwo ", "\n\n three.", " "], "end": "closed"}, {"parts": ["Second."], "end": "complete"}]},
+    {"name": "hermes -z: the answer gives no reason for its end", "finite": true, "watched": true, "replies": [{"parts": ["\n", "\n  ", "One\n", "\nTwo ", "\n\n three.", " "], "end": "no reason"}, {"parts": ["Second."], "end": "complete"}]},
+    {"name": "hermes -z: the answer is too long", "finite": true, "watched": true, "replies": [{"parts": ["\n", "\n  ", "One\n", "\nTwo ", "\n\n three.", " "], "end": "limit"}, {"parts": ["Second."], "end": "complete"}]},
+    {"name": "hermes -z: the connection breaks two times", "finite": true, "watched": true, "replies": [{"parts": ["One "], "end": "reset"}, {"parts": ["Two "], "end": "reset"}, {"parts": ["Three."], "end": "complete"}]},
+    {"name": "nobody: the answer stops", "finite": false, "watched": false, "replies": [{"parts": ["\n", "\n  ", "One\n", "\nTwo ", "\n\n three.", " "], "end": "held"}]},
+    {"name": "nobody: the connection breaks", "finite": false, "watched": false, "replies": [{"parts": ["\n", "\n  ", "One\n", "\nTwo ", "\n\n three.", " "], "end": "reset"}, {"parts": ["Second."], "end": "complete"}]},
+    {"name": "nobody: the server closes the connection", "finite": false, "watched": false, "replies": [{"parts": ["\n", "\n  ", "One\n", "\nTwo ", "\n\n three.", " "], "end": "closed"}, {"parts": ["Second."], "end": "complete"}]},
+    {"name": "nobody: the answer gives no reason for its end", "finite": false, "watched": false, "replies": [{"parts": ["\n", "\n  ", "One\n", "\nTwo ", "\n\n three.", " "], "end": "no reason"}, {"parts": ["Second."], "end": "complete"}]},
+    {"name": "nobody: the answer is too long", "finite": false, "watched": false, "replies": [{"parts": ["\n", "\n  ", "One\n", "\nTwo ", "\n\n three.", " "], "end": "limit"}, {"parts": ["Second."], "end": "complete"}]},
+    {"name": "nobody: the connection breaks two times", "finite": false, "watched": false, "replies": [{"parts": ["One "], "end": "reset"}, {"parts": ["Two "], "end": "reset"}, {"parts": ["Three."], "end": "complete"}]}
+  ],
   "notes": [
     "{\"target_pid\": PID, \"target_start_time\": START, \"written_at\": \"NOW\"}",
     "\ufeff {\"target_pid\": PID, \"target_start_time\": START, \"written_at\": \"NOW\"}\n",

@@ -12,7 +12,7 @@ use futures_util::future::join_all;
 use rustix::process::Signal;
 use serde_json::{Map, Value, json};
 
-use crate::kit::{Gateway, command_with_umask};
+use crate::kit::{A_MOMENT, Client, End, Gateway, Model, Reply, command_with_umask, soon};
 
 const CONFIG: &str = r#"
 model: {provider: custom, base_url: "http://127.0.0.1:9/v1", default: small, api_key: secret-1, context_length: 131072}
@@ -22,14 +22,20 @@ const NOTES: [&str; 2] = [".gateway-planned-stop.json", ".gateway-takeover.json"
 /// Hermes writes this before a gateway that a supervisor started says why it ends.
 const BANNER_END: &str = "┘\n\n";
 
-/// Does all cases with this step, and compares what happened with Hermes.
-async fn compare(step: &str) {
+/// The cases of one part, each with the answer of Hermes.
+fn cases(part: &str, answers: &str) -> Vec<(Value, Value)> {
     let mut cases: Value = serde_json::from_str(include_str!("hermes/cases.json")).unwrap();
-    let answers: Vec<Value> = serde_json::from_str(include_str!("hermes/gateways.json")).unwrap();
-    let cases: Vec<Value> = serde_json::from_value(cases["gateways"].take()).unwrap();
+    let cases: Vec<Value> = serde_json::from_value(cases[part].take()).unwrap();
+    let answers: Vec<Value> = serde_json::from_str(answers).unwrap();
     let names = |list: &[Value]| -> Vec<_> { list.iter().map(|one| one["name"].clone()).collect() };
     assert_eq!(names(&cases), names(&answers));
-    let runs = cases.iter().zip(answers).filter(|(case, _)| {
+    cases.into_iter().zip(answers).collect()
+}
+
+/// Does all cases with this step, and compares what happened with Hermes.
+async fn compare(step: &str) {
+    let cases = cases("gateways", include_str!("hermes/gateways.json"));
+    let runs = cases.iter().filter(|(case, _)| {
         let steps = case["do"].as_array().unwrap();
         // ferrmes ends before a second signal can come, so a test in `stopping.rs` has these cases.
         let is_stop = |step: &&Value| step["signal"] == "TERM" || step["signal"] == "INT";
@@ -45,7 +51,8 @@ async fn compare(step: &str) {
     });
     let runs: Vec<_> = runs.collect();
     assert!(!runs.is_empty(), "no case has the step {step}");
-    join_all(runs.into_iter().map(async |(case, mut expected)| {
+    join_all(runs.into_iter().map(async |(case, expected)| {
+        let mut expected = expected.clone();
         for step in expected["steps"].as_array_mut().unwrap() {
             if let Some((_, reason)) = step["output"]
                 .as_str()
@@ -230,4 +237,207 @@ async fn a_second_gateway_ends_as_in_hermes() {
 #[tokio::test]
 async fn a_home_is_closed_for_other_users_as_in_hermes() {
     compare("ticket").await;
+}
+
+/// Asks questions for `hermes -z` with clients that do not read, and compares with Hermes.
+async fn compare_readers(wait_30_seconds: bool) {
+    let cases = cases("readers", include_str!("hermes/readers.json"));
+    let compared = cases
+        .iter()
+        .filter(|(case, _)| case.get("waits_30_seconds").is_some() == wait_30_seconds)
+        .map(async |(case, expected)| {
+            assert_eq!(ask_and_do_not_read(case, expected).await, *expected);
+        });
+    assert_ne!(join_all(compared).await.len(), 0);
+}
+
+#[tokio::test]
+async fn a_client_that_does_not_read_is_treated_as_in_hermes() {
+    compare_readers(false).await;
+}
+
+#[tokio::test]
+async fn a_client_that_does_not_read_for_30_seconds_is_treated_as_in_hermes() {
+    compare_readers(true).await;
+}
+
+async fn ask_and_do_not_read(case: &Value, expected: &Value) -> Value {
+    let number = |name: &str| usize::try_from(case[name].as_u64().unwrap()).unwrap();
+    let (parts, size) = (number("parts"), number("size"));
+    let model = Model::start([Reply::Held(parts, size)]).await;
+    let gateway = Gateway::start(&model).await;
+    let (mut slow, mut other) = (gateway.connect().await, gateway.connect().await);
+    let chat = slow.new_chat_of("1", "oneshot").await;
+    // The other client reads until the gateway has all parts. Then it leaves the chat.
+    let subscription = other.resume(&chat).await["subscription_id"].take();
+    let question = json!({"session_id": chat, "input_id": "a", "text": "Hello?", "finite": true});
+    let mut accepted = slow.call("prompt.submit", question).await;
+    let admission = accepted["result"]["admission_id"].take();
+    let mut length = 0;
+    while length < parts * size {
+        length += as_str(&other.event_of_type("message.delta").await["text"]).len();
+    }
+    let leave = json!({"session_id": chat, "subscription_id": subscription});
+    let left = other.call("session.detach", leave).await;
+    assert_eq!(left["result"]["detached"], true);
+
+    let mut found = json!({"name": case["name"]});
+    found["status_after_the_parts"] = other.receipt(&chat, &admission).await["status"].take();
+    let has = |name: &str| case.get(name).is_some();
+    let question = r#"{"method":"runtime.describe"}"#;
+    if has("asks_first") {
+        slow.send(question).await;
+    }
+    if has("waits_30_seconds") {
+        tokio::time::sleep(Duration::from_secs(31)).await;
+        found["status_after_30_seconds"] = other.receipt(&chat, &admission).await["status"].take();
+    }
+    let mut slow = Some(slow);
+    let acts = has("reads_before_the_end") || has("goes_away") || has("asks");
+    if has("reads_before_the_end")
+        && let Some(slow) = &mut slow
+    {
+        read_late(slow, &chat, parts * size, &mut found).await;
+    }
+    if has("goes_away") {
+        slow = None;
+    }
+    if has("asks")
+        && let Some(slow) = &mut slow
+    {
+        slow.send(question).await;
+    }
+    if acts {
+        let status = &expected["status_after_the_client"];
+        // The gateway needs a moment to see it.
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        soon(async {
+            while other.receipt(&chat, &admission).await["status"] != *status {
+                tokio::time::sleep(A_MOMENT).await;
+            }
+        })
+        .await;
+        found["status_after_the_client"] = status.clone();
+    }
+    model.go_on();
+    let mut end = other.receipt_at_the_end(&chat, &admission).await;
+    found["outcome"] = end["outcome"].take();
+    let answer = as_str(&end["result"]["final_response"]).len();
+    found["has_whole_answer"] = (answer == parts * size).into();
+    if !acts && let Some(slow) = &mut slow {
+        read_late(slow, &chat, parts * size, &mut found).await;
+    }
+    found
+}
+
+/// Reads what waited for the client, and writes down how it ends.
+async fn read_late(slow: &mut Client, chat: &str, whole: usize, found: &mut Value) {
+    let (mut length, mut last) = (0, Value::Null);
+    while !["message.complete", "session.replay_gap"].contains(&last["type"].as_str().unwrap_or(""))
+    {
+        last = slow.event().await;
+        if last.is_null() {
+            found["close_code"] = slow.close_code.into();
+            return;
+        }
+        if last["type"] == "message.delta" {
+            length += as_str(&last["payload"]["text"]).len();
+        }
+    }
+    found["last_event"] = last["type"].clone();
+    found["saw_whole_answer"] = (length >= whole).into();
+    if last["type"] == "session.replay_gap" {
+        let gap = last["payload"].as_object().unwrap();
+        let nothing = tokio::time::timeout(Duration::from_millis(300), slow.event()).await;
+        assert!(nothing.is_err(), "an event after the gap: {nothing:?}");
+        let now = slow.resume(chat).await;
+        let mut names: Vec<_> = gap.keys().collect();
+        names.sort();
+        found["gap"] = json!(names);
+        found["same_epoch"] = (gap["replay_epoch"] == now["replay_epoch"]).into();
+        let (gap, end) = (gap["latest_seq"].as_u64(), now["last_sequence"].as_u64());
+        found["gap_is_before_the_end"] = (gap.unwrap() < end.unwrap()).into();
+    }
+}
+
+/// What a turn keeps when its answer breaks off depends on who saw the parts.
+#[tokio::test]
+async fn an_answer_that_ends_too_early_is_treated_as_in_hermes() {
+    let cases = cases("answers", include_str!("hermes/answers.json"));
+    let compared = cases.iter().map(async |(case, expected)| {
+        assert_eq!(ask_for_an_answer(case, expected).await, *expected);
+    });
+    join_all(compared).await;
+}
+
+async fn ask_for_an_answer(case: &Value, expected: &Value) -> Value {
+    let replies = case["replies"].as_array().unwrap();
+    let model = Model::start(replies.iter().map(|reply| {
+        let end = match as_str(&reply["end"]) {
+            "complete" => End::With(Some("stop")),
+            "limit" => End::With(Some("length")),
+            "no reason" => End::With(None),
+            "closed" => End::Closed,
+            "reset" => End::Reset,
+            "held" => End::Stuck,
+            other => panic!("no such end: {other}"),
+        };
+        Reply::Parts(serde_json::from_value(reply["parts"].clone()).unwrap(), end)
+    }))
+    .await;
+    let gateway = Gateway::start(&model).await;
+    let (mut viewer, mut other) = (gateway.connect().await, gateway.connect().await);
+    let chat = viewer.new_chat().await;
+    let subscription = viewer.resume(&chat).await["subscription_id"].take();
+    let question = json!({"session_id": chat, "input_id": "a", "text": case["name"], "finite": case["finite"]});
+    let admission = viewer.call("prompt.submit", question).await["result"]["admission_id"].take();
+    let is_watched = case["watched"] == true;
+    if !is_watched {
+        let leave = json!({"session_id": chat, "subscription_id": subscription});
+        viewer.call("session.detach", leave).await;
+    }
+    model.go_on();
+
+    let expected = expected["deltas"].as_array().unwrap().len();
+    let mut deltas = Vec::new();
+    while deltas.len() < expected {
+        deltas.push(viewer.event_of_type("message.delta").await["text"].take());
+    }
+    if replies[0]["end"] == "held" {
+        // When nobody watches, the turn has the same end before and after the parts.
+        let stop = json!({"session_id": chat, "execution_generation": 1});
+        other.call("session.interrupt", stop).await;
+    }
+    let end = other.receipt_at_the_end(&chat, &admission).await;
+    if is_watched {
+        let mut kind = Value::Null;
+        while kind != "message.complete" {
+            kind = viewer.event().await["type"].take();
+            assert_ne!(kind, "message.delta", "more parts than in Hermes");
+        }
+    }
+    let result = &end["result"];
+    let pairs = |messages: &Value| -> Vec<Value> {
+        let messages = messages.as_array().unwrap().iter();
+        messages
+            .map(|message| json!([message["role"], message["content"]]))
+            .collect()
+    };
+    let requests = model.requests();
+    json!({
+        "name": case["name"],
+        "outcome": end["outcome"],
+        "deltas": deltas,
+        "final_response": without_seconds(as_str(&result["final_response"])),
+        "messages": pairs(&result["messages"]),
+        "requests": requests.iter().map(|request| pairs(&request["messages"])).collect::<Vec<_>>(),
+    })
+}
+
+/// Replaces the time that a stopped turn took.
+fn without_seconds(text: &str) -> String {
+    match text.split_once(" (").zip(text.split_once("s elapsed")) {
+        Some(((before, _), (_, after))) => format!("{before} (SECONDS elapsed{after}"),
+        None => text.to_owned(),
+    }
 }

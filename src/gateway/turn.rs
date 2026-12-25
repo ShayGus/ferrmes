@@ -69,12 +69,14 @@ pub(super) struct Turn {
     /// The limit for the next request, after a cut.
     limit: Option<u32>,
     last_limit: Option<u32>,
-    /// The text of the running request that the clients have.
+    /// The text of the running request that a person saw, see [`Self::was_seen`].
     shown: String,
+    /// Whether the clients have a text of the running request.
+    has_begun: bool,
     /// White space at the start of an answer. The clients get it with the first word.
     unseen: String,
     /// The length of all text that the clients have, in UTF-16 units.
-    shown_utf16: usize,
+    sent_utf16: usize,
     /// When the current answer part started; request errors preserve this clock.
     asked_at: Option<Instant>,
     /// The number of requests for the same part of the answer.
@@ -170,8 +172,9 @@ impl Turn {
             limit: None,
             last_limit: None,
             shown: String::new(),
+            has_begun: false,
             unseen: String::new(),
-            shown_utf16: 0,
+            sent_utf16: 0,
             asked_at: None,
             attempts: 0,
             calls: 1,
@@ -197,6 +200,7 @@ impl Turn {
     pub(super) fn ask(&mut self, now: Instant) -> (Vec<Message>, Option<u32>) {
         self.asked_at.get_or_insert(now);
         self.shown.clear();
+        self.has_begun = false;
         self.unseen.clear();
         self.attempts += 1;
         let mut chat = self.chat.clone();
@@ -219,18 +223,27 @@ impl Turn {
     /// Hermes counts in these units because some of its clients are JavaScript programs.
     pub(super) fn add_text(&mut self, part: &str) -> Option<(String, usize)> {
         let mut text = mem::take(&mut self.unseen) + part;
+        if !self.has_begun && text.trim().is_empty() {
+            self.unseen = text;
+            return None;
+        }
+        self.has_begun = true;
         if self.shown.is_empty() {
-            if text.trim().is_empty() {
-                self.unseen = text;
-                return None;
-            }
             let lines = text.len() - text.trim_start_matches('\n').len();
             text.drain(..lines);
         }
-        let offset = self.shown_utf16;
-        self.shown += &text;
-        self.shown_utf16 += text.encode_utf16().count();
+        if text.is_empty() {
+            return None;
+        }
+        let offset = self.sent_utf16;
+        self.sent_utf16 += text.encode_utf16().count();
         Some((text, offset))
+    }
+
+    /// A person saw this text on the way. What nobody saw is not a part of the answer when the answer
+    /// breaks off: then the turn asks the same question again.
+    pub(super) fn was_seen(&mut self, text: &str) {
+        self.shown += text;
     }
 
     /// Adds what came back for a request, and decides if the turn ends or sends a new request.
@@ -686,9 +699,18 @@ mod tests {
         }
     }
 
+    /// The model sent this text, and a person saw it. Returns what the clients get.
+    fn show(turn: &mut Turn, text: &str) -> Option<(String, usize)> {
+        let sent = turn.add_text(text);
+        if let Some((text, _)) = &sent {
+            turn.was_seen(text);
+        }
+        sent
+    }
+
     /// The model sent this text, and then the answer ended.
     fn answer(turn: &mut Turn, text: &str, ending: Ending) -> ControlFlow<Stop, Next> {
-        turn.add_text(text);
+        show(turn, text);
         let answered = Answered {
             text: text.to_owned(),
             ending,
@@ -1117,7 +1139,7 @@ mod tests {
     fn a_problem_after_a_part_of_the_answer_does_not_lose_the_part() {
         let route = Route::example();
         let mut turn = turn();
-        turn.add_text("Half ");
+        show(&mut turn, "Half ");
         let next = turn.add_answer(Err(broken()), &route);
         let (chat, _) = next_part(&mut turn, &next);
         assert_eq!(texts(&chat), ["Write a report", "Half", GO_ON_AFTER_BREAK]);
@@ -1157,7 +1179,7 @@ mod tests {
     #[test]
     fn a_stopped_turn_keeps_the_text_that_the_person_saw() {
         let mut turn = turn();
-        turn.add_text("Half ");
+        show(&mut turn, "Half ");
         let end = turn.end(Stop::Interrupted, None, Instant::now());
         assert_eq!(
             (end.outcome, &*end.response),
@@ -1176,7 +1198,7 @@ mod tests {
     #[test]
     fn space_before_the_first_word_waits_for_the_word() {
         let mut turn = turn();
-        let mut add = |part: &str| turn.add_text(part);
+        let mut add = |part: &str| show(&mut turn, part);
         assert_eq!(add("\n"), None);
         assert_eq!(add(" "), None);
         assert_eq!(add("🦀 a"), Some((" 🦀 a".to_owned(), 0)));
