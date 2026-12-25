@@ -734,10 +734,6 @@ impl Session {
         self.turns_changed.notify_one();
         let (end, health) = turn.end(stop, self.about.route.as_ref().ok(), Instant::now());
         state.health = health;
-        if end.kept == Kept::Nothing {
-            state.messages.clear();
-            state.usage = ChatUsage::default();
-        }
         if let Some(question) = state.messages.last_mut() {
             question.message.append(&end.after_question);
             question.refusal = (end.kept == Kept::AllButTheQuestion).then(RefusalNote::new);
@@ -766,8 +762,13 @@ impl Session {
         // A client asks for the result as soon as it sees the last event, so the result comes first.
         let generation = state.generation;
         let tokens = state.usage.tokens();
+        let kept = end.kept;
         state.admissions[place].progress = Progress::Ended(generation, Box::new(end), tokens);
         self.publish(&mut state, Some(place), "message.complete", &complete);
+        if kept == Kept::Nothing {
+            state.messages.clear();
+            state.usage = ChatUsage::default();
+        }
         self.publish_queue(&mut state, Some(place));
     }
 

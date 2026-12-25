@@ -23,7 +23,7 @@ const MOST_SECONDS: f64 = 1_000_000_000_000.0;
 const LONGEST_ERROR: usize = 482;
 
 /// When a server takes requests again.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Limit {
     /// The pause that the server asks for.
     pub(super) pause: Option<Duration>,
