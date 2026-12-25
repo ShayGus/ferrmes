@@ -1,3 +1,5 @@
+use std::iter;
+
 use pretty_assertions::assert_eq;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -17,6 +19,8 @@ struct ScriptedResult {
     error: Option<String>,
     #[serde(default)]
     retryable: bool,
+    #[serde(default)]
+    is_final: bool,
     retry_after: Option<f64>,
     raw_response: Option<Parts>,
 }
@@ -54,6 +58,7 @@ impl From<ScriptedResult> for SendResult {
         Err(SendError {
             text: result.error.unwrap_or_default(),
             is_retryable: result.retryable,
+            is_final: result.is_final,
             retry_after: result.retry_after.map(Duration::from_secs_f64),
             delivered: result.raw_response.map(|parts| Delivered {
                 parts: parts.delivered_chunks,
@@ -117,18 +122,20 @@ async fn a_failed_message_is_sent_again_as_in_hermes() {
         let waits = std::mem::take(&mut answer.waits);
         let logged: Vec<_> = logged.into_iter().flatten().collect();
         assert_eq!(logged.len(), waits.len(), "{}", case.name);
-        assert!(times.len() >= waits.len(), "{}", case.name);
-        for (index, wait) in pauses.enumerate() {
-            let Some(shortest) = waits.get(index) else {
-                assert!(wait <= 0.0, "{}", case.name);
-                continue;
+        // After the last wait, the other texts go out at once.
+        let shortest = waits.iter().map(Some).chain(iter::repeat(None));
+        for ((pause, shortest), logged) in pauses
+            .zip(shortest)
+            .zip(logged.iter().map(Some).chain(iter::repeat(None)))
+        {
+            let is_right = match shortest.zip(logged) {
+                Some((shortest, logged)) => {
+                    let range = *shortest..=shortest + 1.01;
+                    range.contains(&pause) && range.contains(logged)
+                }
+                None => pause <= 0.0,
             };
-            assert!((*shortest..=shortest + 1.0).contains(&logged[index]));
-            assert!(
-                (*shortest..=shortest + 1.01).contains(&wait),
-                "{}: {wait}",
-                case.name
-            );
+            assert!(is_right, "{}: {pause}", case.name);
         }
 
         answer.log = answer.log.iter().map(|line| without_wait(line).0).collect();

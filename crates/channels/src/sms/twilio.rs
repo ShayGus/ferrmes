@@ -34,7 +34,10 @@ impl Twilio {
     pub(super) async fn send(&self, client: &WebClient, to: &str, text: &str) -> SendResult {
         let user = format!("{}:{}", self.account_sid, self.auth_token);
         if let Some(error) = python::ascii_error(&user) {
-            return Err(SendError::new(error));
+            return Err(SendError {
+                is_final: true,
+                ..SendError::new(error)
+            });
         }
         let answer = match self.post(client, &user, to, text).await {
             Ok(answer) => answer,

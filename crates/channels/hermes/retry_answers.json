@@ -533,5 +533,34 @@
    "WARNING gateway.platforms.base: [Sms] Send failed (attempt 1/2, retrying in 2.0s): flood control exceeded, retry in 60 seconds",
    "WARNING gateway.platforms.base: [Sms] Send failed: Bad Request: can't parse entities — trying plain-text fallback"
   ]
+ },
+ {
+  "name": "nothing can help",
+  "result": {
+   "success": false,
+   "error": "Network: no right to write"
+  },
+  "sent": [
+   "Hello"
+  ],
+  "waits": [],
+  "log": []
+ },
+ {
+  "name": "nothing can help at the second try",
+  "result": {
+   "success": false,
+   "error": "Network: no right to write"
+  },
+  "sent": [
+   "Hello",
+   "Hello"
+  ],
+  "waits": [
+   2.0
+  ],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 1/2, retrying in 2.0s): Network is unreachable"
+  ]
  }
 ]

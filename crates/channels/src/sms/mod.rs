@@ -84,7 +84,7 @@ impl Channel for SmsChannel {
             );
         }
         let app = web_hook::routes(Arc::clone(&self.web_hook));
-        let listener = Listener::open(app, &settings.host, settings.port).await?;
+        let listener = Listener::open(app, &settings.host, &settings.port).await?;
         let connected = Connected {
             listener_url: Some(listener.base_url().to_owned()),
         };

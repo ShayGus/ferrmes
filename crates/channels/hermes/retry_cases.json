@@ -460,5 +460,31 @@
     "message_id": "1"
    }
   ]
+ },
+ {
+  "name": "nothing can help",
+  "text": "Hello",
+  "results": [
+   {
+    "success": false,
+    "error": "Network: no right to write",
+    "is_final": true
+   }
+  ]
+ },
+ {
+  "name": "nothing can help at the second try",
+  "text": "Hello",
+  "results": [
+   {
+    "success": false,
+    "error": "Network is unreachable"
+   },
+   {
+    "success": false,
+    "error": "Network: no right to write",
+    "is_final": true
+   }
+  ]
  }
 ]

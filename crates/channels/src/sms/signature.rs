@@ -59,6 +59,7 @@ fn with_other_port(url: &str) -> Result<Option<String>, UrlError> {
         Some(_) => return Ok(None),
         None => format!("{}:{usual_port}", host.as_deref().unwrap_or("None")),
     };
+    // Python drops the mark of empty parameters. They are in the last part of the path.
     let file = url.path.rfind('/').map_or(0, |mark| mark + 1);
     let path = match url.path[file..].split_once(';') {
         Some((_, "")) => &url.path[..url.path.len() - 1],

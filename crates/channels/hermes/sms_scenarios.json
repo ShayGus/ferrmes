@@ -200,8 +200,8 @@
    "TWILIO_ACCOUNT_SID": "ACtest",
    "TWILIO_AUTH_TOKEN": "test_token_secret",
    "TWILIO_PHONE_NUMBER": "+15550001111",
-   "SMS_WEBHOOK_PORT": "999999999999999999999999999999",
-   "SMS_WEBHOOK_URL": "https://example.com/webhooks/twilio"
+   "SMS_WEBHOOK_PORT": "99999999999999999999999999999999999999999999999999",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
   },
   "steps": [
    {
@@ -2195,6 +2195,54 @@
   ]
  },
  {
+  "name": "a token that is not ASCII",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "toké",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send_with_retry": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "an account that is not ASCII",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACéé",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send_with_retry": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
   "name": "send an empty text",
   "env": {
    "TWILIO_ACCOUNT_SID": "ACtest",
@@ -3056,6 +3104,153 @@
   "steps": [
    {
     "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio answers in another charset",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022534d31227d",
+    "headers": {
+     "Content-Type": "application/json; charset=us-ascii"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022534dff227d",
+    "headers": {
+     "Content-Type": "application/json; charset=us-ascii"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022e9e9227d",
+    "headers": {
+     "Content-Type": "application/json; charset=ascii"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022e993227d",
+    "headers": {
+     "Content-Type": "application/json; charset=latin-1"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022e993227d",
+    "headers": {
+     "Content-Type": "application/json; charset=ISO-8859-1"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022e993227d",
+    "headers": {
+     "Content-Type": "application/json; charset=windows-1252"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a202282a0227d",
+    "headers": {
+     "Content-Type": "application/json; charset=shift_jis"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022c3a9227d",
+    "headers": {
+     "Content-Type": "application/json; charset=nothing"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022e9227d",
+    "headers": {
+     "Content-Type": "application/json; charset=nothing"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022c3a9227d",
+    "headers": {
+     "Content-Type": "application/json; charset=\"UTF-8\""
+    }
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
    },
    {
     "send": {

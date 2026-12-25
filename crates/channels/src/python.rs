@@ -1,6 +1,6 @@
 //! What Python does in another way than Rust. The rest of the package does not know these rules.
 
-use std::{fmt::Write as _, io, net::SocketAddr, num::IntErrorKind, str::Utf8Error};
+use std::{fmt::Write as _, io, net::SocketAddr, str::Utf8Error};
 
 use serde_json::Value;
 use unicode_general_category::{GeneralCategory, get_general_category};
@@ -75,30 +75,31 @@ fn is_line_end(ch: char) -> bool {
     matches!(ch, '\n'..='\r' | '\u{1c}'..='\u{1e}' | '\u{85}' | '\u{2028}' | '\u{2029}')
 }
 
-/// `int(text)`, or the text of the error.
-pub(crate) fn parse_int(text: &str) -> Result<i64, String> {
-    let digits = strip(text);
-    let digits: String = digits
+/// `int(text)`, or the text of the error. A number of Python has no limit, so it stays a text here.
+pub(crate) fn parse_int(text: &str) -> Result<String, String> {
+    let number: String = strip(text)
         .chars()
         .map(|ch| decimal_digit(ch).unwrap_or(ch))
         .collect();
-    let bare = digits.strip_prefix(['+', '-']).unwrap_or(&digits);
-    // Python takes one underscore between two digits.
-    let is_split_well = bare
-        .split('_')
-        .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()));
-    let digits = digits.replace('_', "");
-    match digits.parse::<i64>() {
-        Ok(number) if is_split_well => Ok(number),
-        Err(error) if is_split_well && *error.kind() == IntErrorKind::PosOverflow => Ok(i64::MAX),
-        Err(error) if is_split_well && *error.kind() == IntErrorKind::NegOverflow => Ok(i64::MIN),
-        _ => Err(format!(
-            "invalid literal for int() with base 10: {}",
-            str_repr(text)
-        )),
+    let (sign, digits) = match number.split_at_checked(1) {
+        Some(("-", digits)) => ("-", digits),
+        Some(("+", digits)) => ("", digits),
+        _ => ("", number.as_str()),
+    };
+    // One underscore can stand between two digits.
+    let is_right =
+        |group: &str| !group.is_empty() && group.bytes().all(|digit| digit.is_ascii_digit());
+    if !digits.split('_').all(is_right) {
+        let text = str_repr(text);
+        return Err(format!("invalid literal for int() with base 10: {text}"));
     }
+    Ok(match digits.replace('_', "").trim_start_matches('0') {
+        "" => "0".to_owned(),
+        digits => format!("{sign}{digits}"),
+    })
 }
 
+/// The digit from 0 to 9 for a digit of another script. In Unicode, the ten digits of a script always stand together.
 fn decimal_digit(ch: char) -> Option<char> {
     if ch.is_ascii_digit() {
         return Some(ch);
@@ -109,6 +110,7 @@ fn decimal_digit(ch: char) -> Option<char> {
     char::from_digit(u32::try_from(before % 10).ok()?, 10)
 }
 
+/// The text of the error of `text.encode("ascii")`, if there is one.
 pub(crate) fn ascii_error(text: &str) -> Option<String> {
     let start = text.chars().position(|ch| !ch.is_ascii())?;
     let wrong = text.chars().skip(start).take_while(|ch| !ch.is_ascii());
@@ -287,24 +289,25 @@ mod tests {
     #[test]
     fn a_number_is_read_as_in_python() {
         for (text, number) in [
-            (" +7_0000\n", Some(70000)),
-            ("-1", Some(-1)),
-            ("0080", Some(80)),
+            (" +7_0000\n", Some("70000")),
+            ("-1", Some("-1")),
+            ("0080", Some("80")),
+            ("-0", Some("0")),
             ("", None),
             ("_1", None),
             ("1_", None),
             ("1__0", None),
             ("+-1", None),
             ("8 0", None),
-            ("８_０٨०", Some(8080)),
+            ("８_０٨०", Some("8080")),
             ("²", None),
-            ("9999999999999999999", Some(i64::MAX)),
-            ("-9999999999999999999", Some(i64::MIN)),
+            ("9999999999999999999", Some("9999999999999999999")),
+            ("-9999999999999999999", Some("-9999999999999999999")),
             ("9999999999999999999_", None),
             ("99999999999999999999x", None),
             ("8.0", None),
         ] {
-            assert_eq!(parse_int(text).ok(), number, "{text:?}");
+            assert_eq!(parse_int(text).ok().as_deref(), number, "{text:?}");
         }
         assert_eq!(
             parse_int("8'0"),

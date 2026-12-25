@@ -12,7 +12,7 @@ pub struct SmsSettings {
     pub(super) phone_number: String,
     pub(super) host: String,
     /// The port of the web hook. A number that is no port stops the channel only when it connects.
-    pub(super) port: i64,
+    pub(super) port: String,
     /// The address of the web hook as Twilio knows it. Without it, nobody can check a signature.
     pub(super) web_hook_url: String,
     pub(super) allows_no_signature: bool,
@@ -28,6 +28,8 @@ pub struct PortError(String);
 impl SmsSettings {
     /// Reads the variables of the profile that the channel belongs to. `bots` is `bot_users` from `config.yaml`.
     ///
+    /// The gateway makes a new channel for each new connection, as Hermes does, so a changed setting counts then.
+    ///
     /// # Errors
     ///
     /// If the port is not a number.
@@ -36,7 +38,8 @@ impl SmsSettings {
         bots: impl IntoIterator<Item = String>,
     ) -> Result<Self, PortError> {
         let text = |name| variable(name).unwrap_or_default();
-        let port = variable("SMS_WEBHOOK_PORT").map_or(Ok(8080), |port| parse_int(&port));
+        let port = variable("SMS_WEBHOOK_PORT")
+            .map_or_else(|| Ok("8080".to_owned()), |port| parse_int(&port));
         Ok(Self {
             account_sid: text("TWILIO_ACCOUNT_SID"),
             // A token of spaces is no token.

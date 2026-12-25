@@ -1,12 +1,15 @@
 //! Sends requests as `aiohttp` does, and gives its texts to the errors.
 
+mod charset;
 mod faults;
 mod json_mistake;
 mod names;
 
-use std::{borrow::Cow, str, sync::LazyLock, time::Duration};
+use std::{
+    sync::{Arc, LazyLock, Mutex, PoisonError},
+    time::Duration,
+};
 
-use encoding_rs::{Encoding, UTF_8};
 use fancy_regex::Regex;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use reqwest::{
@@ -20,6 +23,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use self::{faults::Attempt, names::Names};
 use crate::{
     Proxies,
+    netrc::Logins,
     python::{self, WORD},
 };
 
@@ -27,8 +31,12 @@ use crate::{
 pub(crate) struct WebClient {
     client: Client,
     names: Names,
+    /// Without them, the environment does not count.
     proxies: Option<Proxies>,
+    /// The logins for the proxies, as the newest request found them.
+    logins: Arc<Mutex<Logins>>,
     closed: CancellationToken,
+    /// The requests that have no answer yet.
     open: TaskTracker,
 }
 
@@ -43,8 +51,9 @@ pub(crate) struct Answer {
 impl WebClient {
     /// `timeout` is the time for a whole request with its answer.
     pub(crate) fn new(proxies: Option<Proxies>, timeout: Duration) -> Result<Self, reqwest::Error> {
-        let names = Names::default();
-        let client = through(Client::builder(), proxies.clone())
+        let (names, logins) = (Names::default(), Arc::default());
+        let used = proxies.clone().unwrap_or_default();
+        let client = through(Client::builder(), used, Arc::clone(&logins))
             .dns_resolver(names.clone())
             // `aiohttp` stops at the tenth redirect, and it does not say where the request came from.
             .redirect(Policy::limited(9))
@@ -54,11 +63,13 @@ impl WebClient {
             client: client.build()?,
             names,
             proxies,
+            logins,
             closed: CancellationToken::new(),
             open: TaskTracker::new(),
         })
     }
 
+    /// Stops the requests of this client and of its clones, and waits for their end. New ones fail too.
     pub(crate) async fn close(&self) {
         self.closed.cancel();
         self.open.close();
@@ -92,16 +103,18 @@ impl WebClient {
         let mut proxy = None;
         if let Some(proxies) = &self.proxies {
             // `aiohttp` reads the file for the server, and again for the proxy. It refuses to choose between two logins.
-            proxies.log_netrc();
-            if proxies.has_login(&url) {
+            let logins = proxies.logins().await;
+            logins.log_mistake();
+            if url.host_str().and_then(|host| logins.of(host)).is_some() {
                 let text = "Cannot combine AUTHORIZATION header with AUTH argument or credentials encoded in URL";
                 return Err(text.to_owned());
             }
             if !proxies.is_direct(&url) {
-                proxies.log_netrc();
+                logins.log_mistake();
                 proxies.log_unsupported();
-                proxy = proxies.for_url(&url)?;
+                proxy = proxies.for_url(&url, &logins)?;
             }
+            *self.logins.lock().unwrap_or_else(PoisonError::into_inner) = logins;
         }
         let request = self
             .client
@@ -161,23 +174,25 @@ fn web_form(form: &[(&str, &str)]) -> String {
 }
 
 /// Lets a client use these proxies, and no others.
-fn through(client: ClientBuilder, proxies: Option<Proxies>) -> ClientBuilder {
-    #[cfg(test)]
-    let proxies = Some(proxies.unwrap_or_default());
-    match proxies {
-        Some(proxies) if proxies.is_empty() && cfg!(all(target_os = "macos", not(test))) => client,
-        Some(proxies) => client.no_proxy().proxy(reqwest::Proxy::custom(move |url| {
-            let proxy = proxies.for_url(url).ok().flatten();
-            #[cfg(test)]
-            if let Some(host) = proxy.as_ref().unwrap_or(url).host_str()
-                && let Ok(ip) = host.trim_matches(['[', ']']).parse::<std::net::IpAddr>()
-            {
-                assert!(ip.is_loopback());
-            }
-            proxy
-        })),
-        None => client.no_proxy(),
+fn through(client: ClientBuilder, proxies: Proxies, logins: Arc<Mutex<Logins>>) -> ClientBuilder {
+    if proxies.is_empty() && cfg!(all(target_os = "macos", not(test))) {
+        return client;
     }
+    client.proxy(reqwest::Proxy::custom(move |url| {
+        let logins = logins.lock().unwrap_or_else(PoisonError::into_inner);
+        let proxy = proxies.for_url(url, &logins).ok()?;
+        #[cfg(test)]
+        assert_on_this_computer(proxy.as_ref().unwrap_or(url));
+        proxy
+    }))
+}
+
+/// No test may send something to another computer. A name has its own guard, in `names`.
+#[cfg(test)]
+fn assert_on_this_computer(url: &Url) {
+    let host = url.host_str().unwrap_or_default().trim_matches(['[', ']']);
+    let address = host.parse::<std::net::IpAddr>();
+    assert!(address.is_err() || address.is_ok_and(|address| address.is_loopback()));
 }
 
 impl Answer {
@@ -198,23 +213,16 @@ impl Answer {
         if body.is_empty() {
             return Ok(Value::Null);
         }
-        let text = self.text(body)?;
+        let text = charset::decode(body, self.charset().unwrap_or("utf-8"))?;
         serde_json::from_str(&text)
             .map_err(|error| json_mistake::find(&text).unwrap_or_else(|| error.to_string()))
     }
 
-    fn text<'a>(&self, body: &'a [u8]) -> Result<Cow<'a, str>, String> {
-        let charset = self.content_type.split(';').skip(1).find_map(|field| {
+    fn charset(&self) -> Option<&str> {
+        self.content_type.split(';').skip(1).find_map(|field| {
             let (name, value) = field.split_once('=')?;
             (name.trim() == "charset").then(|| value.trim().trim_matches('"'))
-        });
-        let encoding = charset.and_then(|name| Encoding::for_label(name.as_bytes()));
-        match encoding {
-            Some(encoding) if encoding != UTF_8 => Ok(encoding.decode(body).0),
-            _ => str::from_utf8(body)
-                .map(Into::into)
-                .map_err(|error| python::utf8_error(body, error)),
-        }
+        })
     }
 }
 

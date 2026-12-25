@@ -29,7 +29,7 @@ pub async fn send_with_retry(channel: &dyn Channel, to: &Recipient, text: &str) 
         Err(error) => error,
         sent @ Ok(_) => return sent,
     };
-    if !can_retry(&error) && error.is_timeout() {
+    if error.is_final || (!can_retry(&error) && error.is_timeout()) {
         return Err(error);
     }
     let mut attempt = 1;
@@ -64,6 +64,7 @@ pub async fn send_with_retry(channel: &dyn Channel, to: &Recipient, text: &str) 
             return Err(error);
         }
         error = match channel.send(to, text).await {
+            Err(error) if error.is_final => return Err(error),
             Err(error) => error,
             sent @ Ok(_) => {
                 info!(target: LOG, "[{name}] Send succeeded on retry {attempt}");

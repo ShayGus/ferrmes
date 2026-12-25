@@ -20,16 +20,18 @@ import socket
 import sys
 import tempfile
 import urllib.request
-from ipaddress import ip_address
 from http import HTTPStatus
+from ipaddress import ip_address
 from pathlib import Path
 
 HERMES, WORK, *ARGUMENTS = sys.argv[1:]
 sys.path.insert(0, HERMES)
+# A proxy or a login in the environment of this computer would change the answers, and take a request away.
 for name in set(os.environ) - {"HERMES_HOME", "PATH", "TMPDIR"}:
     del os.environ[name]
 os.environ["HOME"] = os.environ["HERMES_HOME"]
 
+# On macOS, Python also asks the settings of the computer.
 urllib.request.getproxies = urllib.request.getproxies_environment
 urllib.request.proxy_bypass = urllib.request.proxy_bypass_environment
 
@@ -117,6 +119,8 @@ def cached(cache, data, **options):
     """Writes one file, and says what is on the disk."""
     before = {path for path in Path(os.environ["HERMES_HOME"]).rglob("*") if path.is_file()}
     media = cache(data, **options)
+    if media is None:
+        return None
     path = Path(media if isinstance(media, str) else media.path)
     assert path not in before
     name = re.sub(r"_[0-9a-f]{12}(?=[._])", "_RANDOM", path.name)
@@ -131,10 +135,7 @@ def cached(cache, data, **options):
 
 
 def cache_media(data, filename="", mime_type="", default_kind=None):
-    data = bytes.fromhex(data)
-    if base.cache_media_bytes(data, filename=filename, mime_type=mime_type, default_kind=default_kind) is None:
-        return None
-    return cached(base.cache_media_bytes, data, filename=filename, mime_type=mime_type, default_kind=default_kind)
+    return cached(base.cache_media_bytes, bytes.fromhex(data), filename=filename, mime_type=mime_type, default_kind=default_kind)
 
 
 CACHES = {
@@ -298,6 +299,7 @@ async def do(adapter, step, log, twilio):
     if verb == "send_with_retry":
         return result(await adapter._send_with_retry(**values))
     if verb == "send_and_disconnect":
+        # The channel disconnects while Twilio has this request and says nothing.
         request = values.pop("request")
         sending = asyncio.create_task(adapter.send(**values))
         while len(twilio.requests) < request and not sending.done():
@@ -407,18 +409,23 @@ async def sms_answers(scenarios):
 
 async def retry_answer(case, log):
     """Sends a text with results that are known before. Nobody waits here, and chance adds nothing to a wait."""
-    results, sent, waits = list(case["results"]), [], []
+    results, sent, waits, final = list(case["results"]), [], [], []
     log.lines.clear()
 
     async def send(chat_id, content, reply_to=None, metadata=None):
         sent.append(content)
-        return base.SendResult(**results.pop(0))
+        values = results.pop(0)
+        answer = base.SendResult(**{name: value for name, value in values.items() if name != "is_final"})
+        if values.get("is_final"):
+            final.append(answer)
+        return answer
 
     async def wait(seconds):
         waits.append(seconds)
 
     adapter = sys.modules[SMS_LOG].SmsAdapter(PlatformConfig())
     adapter.send = send
+    adapter._send_retry_is_final = lambda answer: any(answer is one for one in final)
     uniform, sleep = base.random.uniform, asyncio.sleep
     base.random.uniform, asyncio.sleep = lambda low, high: low, wait
     try:

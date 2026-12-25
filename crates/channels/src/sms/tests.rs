@@ -121,6 +121,7 @@ enum Step {
         chat_id: String,
         content: String,
     },
+    /// The channel disconnects while Twilio has this request and says nothing.
     SendAndDisconnect {
         chat_id: String,
         content: String,
@@ -408,6 +409,8 @@ fn shown_result(sent: SendResult) -> Value {
                     .map(|id| ("message_id".to_owned(), id.into())),
             );
         }
+        // Hermes raises an error of Python in place of an answer.
+        Err(error) if error.is_final => return json!({"raised": error.text}),
         Err(error) => {
             result.insert("error".to_owned(), error.text.into());
             result.extend(error.delivered.map(|delivered| {

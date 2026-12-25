@@ -1,0 +1,28 @@
+use std::{borrow::Cow, str};
+
+use encoding_rs::{Encoding, UTF_8};
+
+use crate::python;
+
+/// `body.decode(charset)`. A text that does not fit is an error, and an unknown charset is UTF-8.
+pub(super) fn decode<'a>(body: &'a [u8], charset: &str) -> Result<Cow<'a, str>, String> {
+    match charset {
+        // The standard of the web takes both names for Windows-1252. Python does not.
+        "ascii" | "us-ascii" => match body.iter().position(|byte| !byte.is_ascii()) {
+            Some(place) => Err(format!(
+                "'ascii' codec can't decode byte 0x{:02x} in position {place}: ordinal not in range(128)",
+                body[place],
+            )),
+            None => Ok(String::from_utf8_lossy(body)),
+        },
+        "iso-8859-1" | "latin1" | "latin-1" => Ok(body.iter().copied().map(char::from).collect()),
+        _ => match Encoding::for_label(charset.as_bytes()) {
+            Some(encoding) if encoding != UTF_8 => encoding
+                .decode_without_bom_handling_and_without_replacement(body)
+                .ok_or_else(|| format!("'{charset}' codec can't decode the text")),
+            _ => str::from_utf8(body)
+                .map(Into::into)
+                .map_err(|error| python::utf8_error(body, error)),
+        },
+    }
+}

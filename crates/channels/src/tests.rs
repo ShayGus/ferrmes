@@ -26,6 +26,27 @@ fn a_long_text_is_split() {
     }
 }
 
+/// The other texts with tables are in the saved cases. These ones only move the place of the cut.
+#[test]
+fn no_part_ends_with_the_header_of_a_table() {
+    const HEADER: [&str; 2] = ["| name | value |", "|:---|---:|"];
+    let rows: Vec<_> = (0..80)
+        .map(|row| format!("| r{row} | {} |", "v".repeat(30)))
+        .collect();
+    for words in (0..400).step_by(3) {
+        let start = format!("intro{}", " word".repeat(words));
+        let text = [&start, HEADER[0], HEADER[1], &rows.join("\n"), "end"].join("\n");
+        for most in [300, 500, 900] {
+            for part in split(&text, most, TextUnit::Character) {
+                let (body, _number) = part.rsplit_once(" (").unwrap();
+                let last = body.trim_end().lines().last().unwrap();
+                assert!(!HEADER.contains(&last), "{words} {most}");
+                assert!(part.len() <= most, "{words} {most}");
+            }
+        }
+    }
+}
+
 #[test]
 fn markdown_is_removed() {
     for ([text], plain) in cases::<[String; 1], String>("without_markdown") {

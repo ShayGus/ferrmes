@@ -72,8 +72,8 @@ pub enum ListenError {
 
 impl Listener {
     /// Opens the port on each address of the host. An empty host is each address of the computer.
-    pub(crate) async fn open(app: Router, host: &str, port: i64) -> Result<Self, ListenError> {
-        let port = u16::try_from(port).map_err(|_| ListenError::Port)?;
+    pub(crate) async fn open(app: Router, host: &str, port: &str) -> Result<Self, ListenError> {
+        let port = port.parse().map_err(|_| ListenError::Port)?;
         let sockets = bind(&addresses(host, port).await?)?;
         let bound = match sockets.first() {
             Some(socket) => socket.local_addr()?.port(),

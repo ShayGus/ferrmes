@@ -149,6 +149,7 @@ impl Gateway for Recorder {
 /// A chat app whose results are known before.
 pub(crate) struct ScriptedChannel {
     results: Mutex<VecDeque<SendResult>>,
+    /// Each text, with the time when it went out.
     pub(crate) sent: Mutex<Vec<(Instant, String)>>,
     gateway: Recorder,
 }

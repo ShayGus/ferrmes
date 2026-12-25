@@ -40,6 +40,8 @@ pub struct SendError {
     pub text: String,
     /// If a second try can help.
     pub is_retryable: bool,
+    /// If neither a second try nor a plain text can help, for example because the login is wrong.
+    pub is_final: bool,
     /// How long the chat app wants to have no message.
     pub retry_after: Option<Duration>,
     /// The parts of a long message that arrived before the error. Nobody must send them again.

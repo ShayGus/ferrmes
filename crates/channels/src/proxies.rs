@@ -1,8 +1,9 @@
 use reqwest::Url;
+use tokio::task::spawn_blocking;
 use tracing::warn;
 
 use crate::{
-    netrc::{Login, NetrcFile},
+    netrc::{Logins, NetrcFile},
     url::SplitUrl,
 };
 
@@ -69,7 +70,7 @@ impl Proxies {
     }
 
     /// The proxy for an address, or the text of the error if the proxy has no correct address.
-    pub(crate) fn for_url(&self, url: &Url) -> Result<Option<Url>, String> {
+    pub(crate) fn for_url(&self, url: &Url, logins: &Logins) -> Result<Option<Url>, String> {
         if self.is_direct(url) {
             return Ok(None);
         }
@@ -94,29 +95,22 @@ impl Proxies {
             Url::parse(&format!("http://{}", split.authority)).map_err(|_| proxy.clone())?;
         if url.username().is_empty()
             && url.password().is_none()
-            && let Some(login) = split.host().and_then(|host| self.login(&host))
+            && let Some((user, password)) = split.host().and_then(|host| logins.of(&host))
         {
-            url.set_username(&login.user)
-                .and_then(|()| url.set_password(Some(&login.password)))
+            url.set_username(user)
+                .and_then(|()| url.set_password(Some(password)))
                 .map_err(|()| proxy.clone())?;
         }
         Ok(Some(url))
     }
 
-    fn login(&self, host: &str) -> Option<Login> {
-        self.netrc.as_ref()?.login(host)
-    }
-
-    /// If `.netrc` has a login for this server.
-    pub(crate) fn has_login(&self, url: &Url) -> bool {
-        url.host_str()
-            .is_some_and(|host| self.login(host).is_some())
-    }
-
-    /// Writes a line if there is a `.netrc` that nobody can read.
-    pub(crate) fn log_netrc(&self) {
-        if let Some(mistake) = self.netrc.as_ref().and_then(NetrcFile::mistake) {
-            warn!(target: "aiohttp.client", "{mistake}");
+    /// Reads `.netrc`. The disk can be slow, so another thread does it.
+    pub(crate) async fn logins(&self) -> Logins {
+        match self.netrc.clone() {
+            Some(netrc) => spawn_blocking(move || netrc.read())
+                .await
+                .unwrap_or_default(),
+            None => Logins::default(),
         }
     }
 
