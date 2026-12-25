@@ -140,7 +140,8 @@ oracle answers "$FOLDER"/steps.json > "$FOLDER"/answers.json
 oracle files "$FOLDER"/file_cases.json > "$FOLDER"/file_answers.json
 oracle journal "$FOLDER"/journal_cases.json > "$FOLDER"/journal_answers.json
 oracle schema > "$FOLDER"/tables.sql
-oracle scripts HOME    # writes the scripts of crates/storage/src/schema and crates/storage/src/search_index
+SCRIPTS=$(mktemp -d)
+oracle scripts "$SCRIPTS"  # compare with crates/storage/src/schema/ and crates/storage/src/search_index/
 oracle read HOME ID    # what Hermes reads from a Rust-created HOME/state.db
 ```
 
