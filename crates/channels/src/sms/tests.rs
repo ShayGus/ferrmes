@@ -339,6 +339,15 @@ impl HttpAnswer {
     }
 }
 
+/// Hermes recorded localhost over IPv4. Keep the original name in the Host header.
+async fn connect_webhook(address: &str) -> TcpStream {
+    match address.strip_prefix("localhost:") {
+        Some(port) => TcpStream::connect(format!("127.0.0.1:{port}")).await,
+        None => TcpStream::connect(address).await,
+    }
+    .unwrap()
+}
+
 /// Sends a request to the web hook.
 async fn ask(address: &str, ask: &Ask) -> Value {
     let body = ask.body.bytes();
@@ -367,7 +376,7 @@ async fn ask(address: &str, ask: &Ask) -> Value {
         request.extend(format!("{head}Content-Length: {}\r\n\r\n", body.len()).bytes());
         request.extend(body);
     }
-    let mut stream = BufReader::new(TcpStream::connect(address).await.unwrap());
+    let mut stream = BufReader::new(connect_webhook(address).await);
     stream.write_all(&request).await.unwrap();
     let answer = HttpMessage::read(&mut stream, ask.method != "HEAD")
         .await
@@ -659,7 +668,7 @@ impl Step {
             }
             Self::Ask(request) => return ask(address, request).await,
             Self::AskHalf(request) => {
-                let mut stream = TcpStream::connect(&**address).await.unwrap();
+                let mut stream = connect_webhook(address).await;
                 stream.write_all(request.as_bytes()).await.unwrap();
                 drop(stream);
                 sleep(Duration::from_millis(100)).await;
