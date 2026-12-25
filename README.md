@@ -80,7 +80,7 @@ Two differences remain. Python stops at JSON with too many levels. The number de
 
 | Exit code | Meaning |
 | --- | --- |
-| 0 | The gateway ran and stopped as asked: Ctrl-C, `hermes gateway stop`, or a full gateway that took its place. Also: a gateway of this user already serves the home, so nothing had to start |
+| 0 | The gateway ran and stopped as asked: Ctrl-C, `hermes gateway stop`, a full gateway that took its place, or no work with `--idle-exit`. Also: a gateway of this user already serves the home, so nothing had to start |
 | 1 | It could not start. Or a stop signal came that nobody announced, such as a plain `kill`. Then `gateway_state.json` keeps the state `running`, and a supervisor starts the gateway again |
 | 2 | The arguments are wrong, or the command is not ported |
 | 75 | Another gateway has the place now. A supervisor can try again later |
