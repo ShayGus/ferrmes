@@ -181,5 +181,9 @@
   {
     "name": "a folder in place of .env",
     "exit_code": 1
+  },
+  {
+    "name": "a file in place of the folder of the log",
+    "exit_code": 1
   }
 ]

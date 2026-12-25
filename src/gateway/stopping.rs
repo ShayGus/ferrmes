@@ -6,7 +6,7 @@
 //! sends the signal.
 
 use std::{
-    fs, io,
+    env, fs, io,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -125,8 +125,29 @@ impl StopRequests {
             self.was_unexpected = true;
             tracing::info!(target: "gateway.run", "Received {signal} — initiating shutdown");
         }
+        tracing::warn!(target: "gateway.run", "Shutdown context: signal={signal} {}", surroundings());
         Asked::Stop
     }
+}
+
+/// Who runs this process, for a person who looks for the reason of a stop.
+fn surroundings() -> String {
+    let (is_of_systemd, supervisor) = match env::var("INVOCATION_ID") {
+        Ok(id) if !id.is_empty() => ("yes", "systemd"),
+        _ => ("no", "none"),
+    };
+    let parent = rustix::process::getppid().map(|pid| pid.as_raw_nonzero().get());
+    let name = parent.and_then(|pid| fs::read_to_string(format!("/proc/{pid}/comm")).ok());
+    let load = fs::read_to_string("/proc/loadavg").ok();
+    let unknown = || "?".to_owned();
+    format!(
+        "under_systemd={is_of_systemd} supervisor={supervisor} parent_pid={} parent_name={} loadavg_1m={}",
+        parent.map_or_else(unknown, |pid| pid.to_string()),
+        name.map_or_else(unknown, |name| name.trim().to_owned()),
+        load.as_deref()
+            .and_then(|load| load.split(' ').next())
+            .unwrap_or("?")
+    )
 }
 
 /// The notes that other programs leave in the home for this process.

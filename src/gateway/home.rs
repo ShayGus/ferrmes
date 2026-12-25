@@ -149,10 +149,13 @@ impl ProfileHome {
         })
     }
 
-    /// Closes the folder for other users. Behind a link, its rights are the choice of the person.
+    /// Closes the home and its log for other users. Behind a link, the rights are the choice of the person.
     pub(super) fn close(&self, variable: impl Fn(&str) -> Option<String>) {
-        if !self.is_link {
-            privacy::close(&self.path, variable);
+        let log = self.path.join("logs");
+        for folder in [&self.path, &log] {
+            if !self.is_link && !folder.is_symlink() {
+                privacy::close(&self.path, folder, &variable);
+            }
         }
     }
 

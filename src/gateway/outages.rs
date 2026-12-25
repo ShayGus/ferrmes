@@ -248,7 +248,7 @@ impl<'a> Run<'a> {
                 self.change_text(turn, |turn| turn.add_text(&answer.text));
             }
             self.end_text(turn, &answered);
-            return turn.add_whole_answer(answered, &route);
+            return turn.add_whole_answer(answered, &route, self.now);
         }
         if self.is_open() {
             self.write_down("request".to_owned());

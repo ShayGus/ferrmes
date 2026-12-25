@@ -2,7 +2,8 @@
 //! `test-kit/gateway_oracle.py`. The steps here are the same as there.
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
+    fs::File,
     io::{BufRead as _, Read as _, Write as _},
     os::unix::{fs::PermissionsExt, process::ExitStatusExt},
     path::{Path, PathBuf},
@@ -10,6 +11,8 @@ use std::{
     time::Duration,
 };
 
+use axum::http::StatusCode;
+use chrono::NaiveDateTime;
 use futures_util::future::join_all;
 use rustix::process::Signal;
 use serde_json::{Map, Value, json};
@@ -133,6 +136,9 @@ impl<'a> Case<'a> {
         if let Some(text) = case.get("dotenv") {
             write_settings(&home.join(".env"), as_str(text), &case["dotenv_is"]);
         }
+        if case.get("log_is_a_file").is_some() {
+            std::fs::write(home.join("logs"), "").unwrap();
+        }
         if case.get("managed").is_some() {
             std::fs::write(home.join(".managed"), "").unwrap();
         }
@@ -159,6 +165,10 @@ impl<'a> Case<'a> {
             command_with_umask(&self.shown, umask, self.facts.get("profile").is_none());
         let options = options.and_then(Value::as_array);
         command.args(options.into_iter().flatten().map(as_str));
+        // Only the cases of the log compare stderr.
+        if self.facts.get("replies").is_none() {
+            command.arg("--quiet");
+        }
         if self.facts.get("service").is_some() {
             let folder = self.home.parent().unwrap();
             command.env("XDG_CONFIG_HOME", folder.join("config"));
@@ -988,6 +998,129 @@ async fn ask_and_do_not_read(case: &Value, expected: &Value) -> Value {
             .collect();
     }
     found
+}
+
+/// The level, the name and the first words of each line, without the names and numbers of this run.
+fn events_of(text: &str) -> BTreeSet<String> {
+    let event = |line: &str| {
+        let (time, rest) = line.split_at_checked(24)?;
+        NaiveDateTime::parse_from_str(time, "%Y-%m-%d %H:%M:%S,%3f ").ok()?;
+        let (event, words) = rest.split_once(": ")?;
+        let mut parts: Vec<_> = event.split(' ').collect();
+        if parts.len() == 3 {
+            assert!(parts[1].starts_with("[local-") && parts[1].ends_with(']'));
+            parts[1] = "[chat]";
+        }
+        let end = |sign: char| "=:#(/".contains(sign) || sign.is_ascii_digit();
+        let words = words.split(end).next()?.trim();
+        Some(format!("{}: {words}", parts.join(" ")))
+    };
+    text.lines()
+        .map(|line| event(line).unwrap_or_else(|| panic!("a line has another form: {line}")))
+        .collect()
+}
+
+/// Asks a question and stops the gateway, and compares the files of the log and stderr with those of Hermes. The
+/// answers of Hermes have only the lines about the parts that ferrmes has too.
+#[tokio::test]
+async fn the_log_has_the_lines_of_hermes() {
+    let cases = cases("logs", include_str!("hermes/logs.json"));
+    let compared = cases.iter().map(async |(case, expected)| {
+        let found = write_a_log(case).await;
+        for (name, events) in expected["events"].as_object().into_iter().flatten() {
+            assert_eq!(found["events"][name], *events, "{}: {name}", case["name"]);
+        }
+        assert_eq!(found, *expected);
+    });
+    join_all(compared).await;
+}
+
+async fn write_a_log(case: &Value) -> Value {
+    let mut replies = Vec::new();
+    for reply in case["replies"].as_array().unwrap() {
+        let status = u16::try_from(reply["status"].as_u64().unwrap_or(200)).unwrap();
+        let end = if reply["breaks"] == true {
+            End::Reset
+        } else if reply["holds"] == true {
+            End::Stuck
+        } else {
+            End::Closed
+        };
+        replies.push((status, as_str(&reply["body"]).to_owned(), end));
+    }
+    // The server gives the last one again and again.
+    let last = replies.last().unwrap().clone();
+    let replies = replies.into_iter().chain(vec![last; 10]);
+    let model =
+        Model::start(replies.map(|(status, body, end)| {
+            Reply::Raw(StatusCode::from_u16(status).unwrap(), body, end)
+        }))
+        .await;
+    let folder = tempfile::tempdir().unwrap();
+    let address = model.base_url();
+    let more = case["config"].as_str().unwrap_or_default();
+    let mut settings = case.clone();
+    settings["config"] =
+        format!("{}{more}", CONFIG.replace("http://127.0.0.1:9/v1", address)).into();
+    let prepared = Case::prepare(&settings, folder.path());
+    let errors = folder.path().join("errors");
+    let process = prepared
+        .command(Some(case.get("options").unwrap_or(&json!([]))), None)
+        .stderr(File::create(&errors).unwrap())
+        .spawn();
+    let mut gateway = Gateway::of(folder, prepared.home.clone(), process.unwrap());
+    gateway.wait_for_the_socket().await;
+    ask_for_the_log(case, &gateway, &model).await;
+    if case.get("starts_a_second").is_some() {
+        gateway.send_signal(Signal::STOP);
+        output_of(prepared.command(None, None)).await;
+        gateway.send_signal(Signal::CONT);
+    }
+    gateway.send_signal(Signal::TERM);
+    gateway.wait().await;
+    let logs = prepared.home.join("logs");
+    let (mut files, mut events) = (json!({}), json!({}));
+    for file in std::fs::read_dir(&logs).unwrap().map(Result::unwrap) {
+        let name = file.file_name().into_string().unwrap();
+        files[&name] = prepared.mode(&format!("logs/{name}")).into();
+        events[&name] = json!(events_of(&std::fs::read_to_string(file.path()).unwrap()));
+    }
+    events["stderr"] = json!(events_of(&std::fs::read_to_string(errors).unwrap()));
+    let mut found = json!({"name": case["name"], "files": files, "folder": prepared.mode("logs")});
+    if case.get("only_files").is_none() {
+        found["events"] = events;
+    }
+    found
+}
+
+async fn ask_for_the_log(case: &Value, gateway: &Gateway, model: &Model) {
+    let mut client = gateway.connect().await;
+    let source = case["source"].as_str().unwrap_or("cli");
+    let request = json!({"request_id": "1", "source": source, "cwd": "/"});
+    let made = client.call("session.create", request).await;
+    if made["error"].is_null() {
+        let chat = as_str(&made["result"]["session_id"]);
+        if let Some(frame) = case.get("sends") {
+            client.send_frame(as_str(frame)).await;
+            assert_eq!(client.next().await["error"]["message"], "parse error");
+        }
+        let question = json!({"session_id": chat, "input_id": "a", "text": "Hello?"});
+        let accepted = client.call("prompt.submit", question).await["result"].take();
+        if case.get("goes_away").is_some() {
+            soon(async {
+                while model.requests().is_empty() {
+                    tokio::time::sleep(A_MOMENT).await;
+                }
+            })
+            .await;
+            client.close().await;
+            client = gateway.connect().await;
+        }
+        client
+            .receipt_at_the_end(chat, &accepted["admission_id"])
+            .await;
+    }
+    client.close().await;
 }
 
 /// Sends frames that are not all requests, and compares the answers with those of Hermes.

@@ -63,6 +63,8 @@ pub enum Reply {
     Chunks(&'static [&'static str]),
     /// No answer, but an HTTP status and a reason. The server asks for a short pause.
     Refused(StatusCode, &'static str),
+    /// Exactly this body.
+    Raw(StatusCode, String, End),
 }
 
 /// How an answer ends.
@@ -148,7 +150,12 @@ async fn answer(State(script): State<Script>, request: Bytes) -> Response {
     let reply = script.replies.lock().unwrap().pop_front();
     let delta = |delta: &Value| chunk(json!({"choices": [{"index": 0, "delta": delta}]}));
     let part = |text: &str| delta(&json!({"content": text}));
+    let mut status = StatusCode::OK;
     let (parts, end) = match reply.expect("the model gets more requests than the test wants") {
+        Reply::Raw(other, body, end) => {
+            status = other;
+            (vec![body], end)
+        }
         Reply::Refused(status, reason) => {
             let body = json!({"error": {"message": reason}}).to_string();
             return (status, [(header::RETRY_AFTER, "0.05")], body).into_response();
@@ -214,7 +221,7 @@ async fn answer(State(script): State<Script>, request: Bytes) -> Response {
     } else {
         Body::from_stream(parts)
     };
-    ([(header::CONTENT_TYPE, "text/event-stream")], body).into_response()
+    (status, [(header::CONTENT_TYPE, "text/event-stream")], body).into_response()
 }
 
 fn chunk(data: impl Display) -> String {
@@ -397,7 +404,9 @@ pub async fn output_of(command: Command) -> (Option<i32>, String) {
 
 /// The command that starts a gateway for a home, without the settings of the person who runs the tests.
 pub fn command(home: &Path) -> Command {
-    for_home(home, Command::new(env!("CARGO_BIN_EXE_ferrmes")), true)
+    let mut command = for_home(home, Command::new(env!("CARGO_BIN_EXE_ferrmes")), true);
+    command.arg("--quiet");
+    command
 }
 
 /// The same command, for a user whose new files have other rights. Hermes uses the profile of the home when the
@@ -414,7 +423,7 @@ fn for_home(home: &Path, mut command: Command, names_profile: bool) -> Command {
         command.args(["--profile", "default"]);
     }
     command
-        .args(["gateway", "run", "--quiet"])
+        .args(["gateway", "run"])
         .env_clear()
         .env("HERMES_HOME", home)
         // A home with a long path has its socket there. The folder goes away with the home.
@@ -571,6 +580,10 @@ impl Client {
     pub async fn resume(&mut self, chat: &str) -> Value {
         let params = json!({"session_id": chat});
         self.call("session.resume", params).await["result"].take()
+    }
+
+    pub async fn close(mut self) {
+        self.socket.close(None).await.unwrap();
     }
 
     /// The number of events that a chat had, for a client that does not watch it.

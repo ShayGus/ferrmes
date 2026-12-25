@@ -31,6 +31,7 @@ These things work with the `hermes` command of Hermes v1.0.8:
 - A model that does not want to answer. The person sees the reason, and the model does not get that question again.
 - The numbers of tokens after each step of an answer, which the command reads for its status bar.
 - `hermes gateway status` and `hermes gateway stop`, if ferrmes was started under the name `hermes-gateway`. Hermes knows a gateway by the name of its program.
+- `hermes logs`, with the lines about the parts that ferrmes has.
 - The same exit codes as Hermes for an answer, an error and a stop.
 
 These things are not ported:
@@ -43,6 +44,7 @@ These things are not ported:
 - A shorter copy of a chat that is too long for the model. ferrmes shows the refusal of the server.
 - The text of a refusal. Hermes also reads there that no money is left, that a firewall refused the request, or when a limit ends. ferrmes looks at the status, at `Retry-After`, and at the text only for a model that does not exist.
 - The thoughts of a model. Hermes shows them while they come. ferrmes reads them only to find repeats.
+- The search for keys in each line of the log. Until ferrmes has it, the log does not have the start of a question or a message that is not JSON, as the log of Hermes does.
 - Options such as `--toolsets` and `--reasoning`. The gateway refuses them with a clear message.
 - Windows. ferrmes is tested only on Linux, not on macOS.
 
@@ -103,7 +105,7 @@ Four differences remain:
 
 ## Contract of the program today
 
-`ferrmes --version` prints the name and the version. `ferrmes [--profile default] gateway run [--quiet | --verbose] [--replace] [--force]` runs the gateway until Ctrl-C or SIGTERM. The options `--idle-exit` and `--sessions-only` are those that the `hermes` command adds when it starts a gateway. The test kit starts ferrmes in this way.
+`ferrmes --version` prints the name and the version. `ferrmes [--profile default] gateway run [--quiet] [--verbose] [--replace] [--force]` runs the gateway until Ctrl-C or SIGTERM. The options `--idle-exit` and `--sessions-only` are those that the `hermes` command adds when it starts a gateway. The test kit starts ferrmes in this way.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -128,10 +130,12 @@ The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The pa
 | `agent.gateway_timeout` | A restart does not wait for a turn that heard nothing for so many seconds. Default: 1800, 0 for no limit |
 | `gateway.unmanaged_idle_exit_seconds` | When a gateway that the command started stops by itself. Default: 600 |
 | `gateway.standalone` | `true` lets the profile in `HERMES_HOME` run beside the gateway of the user, if no other gateway serves it |
+| `logging.level` | What `agent.log` has: `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. Default: `INFO` |
+| `logging.max_size_mb`, `logging.backup_count` | When `agent.log` is full, and how many full files stay. Default: 5 and 3 |
 
 A mistake in `config.yaml` does not stop the gateway. It writes a warning and starts with its defaults, and refuses each new chat with `internal error` until the file is correct. The file is read again for each new chat. A wrong value of `model.context_length`, `gateway.unmanaged_idle_exit_seconds` or a setting of `agent` counts as no value. The gateway reads the settings for its stop only when it starts. The gateway does not start when it cannot read `.env`.
 
-Hermes stops working in three cases in which ferrmes goes on: a date anywhere in `config.yaml`, a list as the `gateway` section, and a list as the name of the model.
+Hermes stops working in four cases in which ferrmes goes on: a date anywhere in `config.yaml`, a list as the `gateway` section, a list as the name of the model, and a value of `logging` that has the wrong type.
 
 The older ways to write these settings work too. A model name can be `model: my-model`, or the first non-empty name in `model.default`, `model.model`, `model.name` order. Each of those three fields can also hold an object with `model` (or `default`) and `provider`. Nested providers fill an absent or `auto` section provider, in the same field order; the top-level `provider` fills an absent provider after that.
 
@@ -174,13 +178,25 @@ A stop takes no more work: the gateway refuses new connections, closes a connect
 
 SIGUSR1 asks for a restart, as `hermes gateway restart` and `systemctl reload` do. The gateway still takes all work, and ends with code 75 when no turn runs. A supervisor must start it again.
 
+The gateway writes the log files of Hermes in the folder `logs` of the home:
+
+| File | Lines | Full at |
+| --- | --- | --- |
+| `agent.log` | All lines from `logging.level` on | `logging.max_size_mb`. `logging.backup_count` full files stay |
+| `errors.log` | Warnings and errors | 2 MB. Two full files stay |
+| `gateway.log` | The lines of the gateway itself, without those of the model and of the connections | 5 MB. Three full files stay |
+
+A full file gets the name `agent.log.1`, and the older ones move on. The programs of Hermes write to the same files and can rename them too. When the gateway cannot open the files, it does not start. When a file cannot be written later, the gateway says so one time on stderr and goes on.
+
+Warnings and errors also go to stderr. `-v` adds the usual lines, `-vv` adds all, and `--quiet` writes nothing there. A gateway that finds another one writes only to `agent.log` and `errors.log`.
+
 The gateway updates `gateway_state.json` at startup, shutdown and each turn boundary. After a minute without an update it refreshes `updated_at` so `hermes gateway status` and the dashboard can tell it is still running. `active_agents` counts running turns.
 
 The gateway requests mode 0777 for a new `gateway.pid` and 0666 for a new `gateway_state.json`, subject to the system's file creation rules. Updates preserve the existing state file's permissions.
 
 The control socket is `gateway.sock` in the home. If the path is too long for a socket, or the file system cannot have a private one, the socket is in a private folder with a short path, and `gateway.sock.path` in the home names it. The usual fallback folder has a fixed name for each home and remains after shutdown; the socket and pointer file are removed.
 
-At startup the gateway tries to set the home to mode 0700. In a container or with `HERMES_SKIP_CHMOD` set, it leaves the mode alone unless you specify an octal `HERMES_HOME_MODE`. It skips permission changes for a package-managed home or a home that is itself a symbolic link. The gateway can start even if another user can still write to the home. It refuses client tickets until the home passes the following check.
+At startup the gateway tries to set the home and its folder `logs` to mode 0700. In a container or with `HERMES_SKIP_CHMOD` set, it leaves the mode alone unless you specify an octal `HERMES_HOME_MODE`. It skips permission changes for a package-managed home or a home that is itself a symbolic link. The gateway can start even if another user can still write to the home. It refuses client tickets until the home passes the following check.
 
 The home must belong to the gateway user and must not be writable by others. Read and search permissions for others are allowed. Group write is allowed only for the owner's private group: the owner's primary group, with the same name and no other explicit or primary members, and no POSIX access ACL. On Linux, this exception requires `getent` to query the system account databases; missing, failed or invalid queries reject group write. The ACL check uses the existing `rustix` filesystem feature, with no new crate dependency.
 
@@ -215,4 +231,4 @@ Follow the [verification requirements](AGENTS.md#verification) and [pull request
 
 ## License
 
-The recorded sessions in the test kit, some messages in `src/gateway/`, the notices and log texts in `crates/channels/`, the log lines and errors of `crates/storage`, the scripts in `crates/storage/src/schema/` and `crates/storage/src/search_index/`, `crates/storage/src/sessions/create.sql`, and the answers in `crates/storage/tests/hermes/` are texts from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
+The recorded sessions in the test kit, some messages in `src/`, the notices and log texts in `crates/channels/`, the log lines and errors of `crates/storage`, the scripts in `crates/storage/src/schema/` and `crates/storage/src/search_index/`, `crates/storage/src/sessions/create.sql`, and the answers in `crates/storage/tests/hermes/` are texts from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).

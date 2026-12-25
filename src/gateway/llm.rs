@@ -489,7 +489,7 @@ impl LlmClient {
         let mut watches = Watches::new();
         while let Some(event) = events.next().await {
             let event = event.map_err(|error| {
-                tracing::debug!(error = with_causes(&error), "an answer broke off");
+                tracing::debug!(target: "agent.stream_diag", "Stream broke off: {}", with_causes(&error));
                 LlmError::broken(&error)
             })?;
             let Some(data) = event.data else { continue };
@@ -497,7 +497,7 @@ impl LlmClient {
                 break;
             }
             let chunk: Chunk = serde_json::from_str(&data).map_err(|error| {
-                tracing::debug!(%error, "a part of an answer is not JSON");
+                tracing::debug!(target: "agent.stream_diag", "Chunk is not JSON: {error}");
                 LlmError::NotJson(shorten(&route.key.redact(&data)))
             })?;
             if let Some(problem) = chunk.error {
@@ -508,6 +508,7 @@ impl LlmClient {
                 // The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
                 tracing::warn!(
                     target: "agent.chat_completion_helpers",
+                    parent: None,
                     "Stream cut: the {what} turned into a runaway repetition loop (model={}, provider={}).",
                     route.model,
                     route.provider
@@ -610,10 +611,7 @@ impl LlmClient {
             .await
             .map_err(|error| {
                 let error = error.without_url();
-                tracing::debug!(
-                    error = with_causes(&error),
-                    "the model server did not answer"
-                );
+                tracing::debug!(target: "agent.stream_diag", "No answer: {}", with_causes(&error));
                 LlmError::unanswered(&error)
             })?;
         if response.status().is_success() {

@@ -87,6 +87,7 @@ thiserror.workspace = true
 tokio = { version = "1.55.0", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-util = { version = "0.7.20", features = ["rt"] }
 tracing.workspace = true
+tracing-appender = "0.2.6"
 tracing-subscriber.workspace = true
 uuid.workspace = true
 

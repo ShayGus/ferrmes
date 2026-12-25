@@ -32,8 +32,8 @@ mod usage;
 mod wire;
 
 use std::{
-    collections::HashMap,
-    io,
+    collections::{HashMap, HashSet},
+    env, io,
     net::{Ipv4Addr, SocketAddr},
     pin::pin,
     process::ExitCode,
@@ -43,6 +43,9 @@ use std::{
 
 use tokio::{net::TcpListener, sync::Notify};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use tracing::level_filters::LevelFilter;
+
+use crate::logging::Log;
 
 pub(crate) use home::HomeSources;
 pub(crate) use host::Manner;
@@ -92,6 +95,8 @@ enum Problem {
     Ownership(#[from] OwnershipError),
     #[error(transparent)]
     Control(#[from] ControlError),
+    #[error("cannot open the log files")]
+    Log(#[source] io::Error),
     #[error("cannot open a network port on this computer")]
     Port(#[source] io::Error),
     #[error("cannot listen for the signals that stop a program")]
@@ -170,6 +175,8 @@ struct Gateway {
     turns_changed: Arc<Notify>,
     /// Someone came or left. The time without work begins again.
     used: Notify,
+    /// The methods that a client used without a subscription. The log has one warning for each.
+    refused: Mutex<HashSet<String>>,
     ending: OnceLock<Ending>,
     patience: Patience,
     /// The gateway takes no more work, and waits for its turns.
@@ -180,22 +187,33 @@ struct Gateway {
     hang_up: CancellationToken,
 }
 
-/// Serves one home. Returns the exit code when the gateway has stopped.
+/// Serves one home, and begins the log of the process. Returns the exit code when the gateway has stopped.
 pub(crate) async fn run(
     sources: HomeSources,
+    level_of_stderr: LevelFilter,
     idle_exit: bool,
     manner: Manner,
 ) -> Result<ExitCode, GatewayError> {
-    Ok(serve(sources, idle_exit, manner).await?)
+    Ok(serve(sources, level_of_stderr, idle_exit, manner).await?)
 }
 
-async fn serve(sources: HomeSources, idle_exit: bool, manner: Manner) -> Result<ExitCode, Problem> {
+async fn serve(
+    sources: HomeSources,
+    level_of_stderr: LevelFilter,
+    idle_exit: bool,
+    manner: Manner,
+) -> Result<ExitCode, Problem> {
     let signals = Signals::listen().map_err(Problem::Signals)?;
     let home = tokio::task::spawn_blocking(move || ProfileHome::open(sources))
         .await
         .map_err(Problem::HomeTask)??;
+    let (config, mistake) = match Config::read(home.path()).await {
+        Ok(config) => (config, None),
+        Err(mistake) => (Config::without_files(), Some(mistake)),
+    };
+    let is_managed = privacy::is_managed(home.path(), |name| env::var(name).ok());
+    let mut log = Log::start(home.path(), is_managed, config.log(), level_of_stderr);
     let env = Environment::read(home.path()).await?;
-    let config = Config::read_or_default(home.path()).await;
     let host = Host::new(&home, config.is_standalone(), |name| env.get(name));
     let make_room = {
         let host = host.clone();
@@ -227,6 +245,32 @@ async fn serve(sources: HomeSources, idle_exit: bool, manner: Manner) -> Result<
             return Ok(decline(&declined));
         }
     };
+    if let Err(error) = log.add_gateway() {
+        ownership.remove_process();
+        return Err(Problem::Log(error));
+    }
+    if let Some(mistake) = mistake {
+        tracing::warn!(
+            target: "gateway.config",
+            "Failed to process config.yaml — falling back to .env / gateway.json values. Check {} for syntax \
+             errors. Error: {}",
+            home.path().join("config.yaml").display(),
+            crate::with_causes(&mistake)
+        );
+    }
+    if idle_exit {
+        let ends = match (supervisor, window) {
+            (Some(supervisor), _) => format!(" idle exit not armed: supervised by {supervisor}"),
+            (None, None) => {
+                " idle exit disabled (gateway.unmanaged_idle_exit_seconds=0)".to_owned()
+            }
+            (None, Some(window)) => format!(
+                ": exits after {:.0}s with no clients (gateway.unmanaged_idle_exit_seconds)",
+                window.as_secs_f64()
+            ),
+        };
+        tracing::info!(target: "gateway.run", "Auto-started gateway{ends}");
+    }
     ownership.announce(0);
     let gateway = Arc::new(Gateway {
         is_only_for_chats: manner.is_only_for_chats,
@@ -246,6 +290,7 @@ async fn serve(sources: HomeSources, idle_exit: bool, manner: Manner) -> Result<
         turns: TaskTracker::new(),
         turns_changed: Arc::default(),
         used: Notify::new(),
+        refused: Mutex::default(),
         ending: OnceLock::new(),
         patience: Patience {
             drain: config.drain_time(),
@@ -306,18 +351,25 @@ impl Gateway {
             .with_graceful_shutdown(self.hang_up.clone().cancelled_owned());
         tokio::spawn(async move {
             if let Err(error) = server.await {
-                tracing::error!(%error, "the network port failed");
+                tracing::error!(target: "gateway.run", "The network port failed: {error}");
             }
         });
         let state = tokio::spawn(Arc::clone(&self).keep_the_state());
-        tracing::info!(home = %self.home.path().display(), host = self.host, "the gateway is ready");
+        if self.is_only_for_chats {
+            tracing::info!(
+                target: "gateway.run_sessions_only",
+                "Sessions-only gateway: messaging platforms and the cron ticker stay off (manual Run now still \
+                 works)"
+            );
+        }
+        tracing::info!(target: "gateway.run", "Starting Hermes Gateway...");
+        tracing::info!(target: "gateway.run", "Press Ctrl+C to stop");
 
         let end = async {
             let ending = tokio::select! {
                 ending = self.asked_to_end(&mut requests) => ending,
                 window = self.idle(window) => Ending::Idle(window),
             };
-            tracing::info!(?ending, "the gateway stops");
             let mut stopped = pin!(self.stop(ending));
             loop {
                 tokio::select! {
@@ -346,7 +398,9 @@ impl Gateway {
         };
         match tokio::time::timeout(TIME_TO_WRITE, last).await {
             Ok(Ok(())) => {}
-            Ok(Err(error)) => tracing::error!(%error, "cannot write the last state"),
+            Ok(Err(error)) => {
+                tracing::error!(target: "gateway.run", "Writing the last runtime status failed: {error}");
+            }
             Err(_) => {
                 tracing::warn!(target: "gateway.run", "Timed out flushing terminal gateway runtime status");
             }
@@ -377,7 +431,7 @@ impl Gateway {
             let gateway = Arc::clone(&self);
             let write = move || gateway.ownership.announce(gateway.running_turns());
             if let Err(error) = tokio::task::spawn_blocking(write).await {
-                tracing::error!(%error, "cannot write the state file");
+                tracing::error!(target: "gateway.run", "Writing the runtime status failed: {error}");
             }
         }
     }
@@ -405,6 +459,11 @@ impl Gateway {
     fn session(&self, id: &SessionId) -> Result<Arc<Session>, Refusal> {
         let sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
         sessions.get(id).cloned().ok_or(Refusal::NotFound)
+    }
+
+    fn is_first_refusal(&self, method: &str) -> bool {
+        let mut refused = self.refused.lock().unwrap_or_else(PoisonError::into_inner);
+        refused.insert(method.to_owned())
     }
 
     fn sessions(&self) -> Vec<Arc<Session>> {
@@ -462,8 +521,13 @@ impl Gateway {
                     }
                     Asked::Restart => {}
                 },
-                _ = looks.tick(), if began.is_some() => {
-                    if !self.has_work() {
+                _ = looks.tick() => {
+                    if let Some(began) = began && !self.has_work() {
+                        tracing::info!(
+                            target: "gateway.run",
+                            "Restart wait complete after {:.1}s: gateway idle; restarting",
+                            began.elapsed().as_secs_f64()
+                        );
                         return Ending::Restart;
                     }
                 }
@@ -530,6 +594,16 @@ impl Gateway {
 
     /// Gives the turns some time, ends them, lets the clients see how they ended, and closes the connections.
     async fn stop(&self, ending: Ending) {
+        let began = Instant::now();
+        if let Some(reason) = ending.exit_reason() {
+            tracing::info!(target: "gateway.run", "Exiting: {reason}; the next client starts a fresh gateway");
+        }
+        let what_for = if matches!(ending, Ending::Restart) {
+            " for restart"
+        } else {
+            ""
+        };
+        tracing::info!(target: "gateway.run", "Stopping gateway{what_for}...");
         self.ending.get_or_init(|| ending);
         self.drain.cancel();
         self.ownership.drain();
@@ -537,17 +611,26 @@ impl Gateway {
         self.turns.close();
         let ended = tokio::time::timeout(self.patience.drain, self.turns.wait());
         if ended.await.is_err() {
+            tracing::warn!(
+                target: "gateway.run",
+                "Gateway drain timed out after {:.1}s with {} active agent(s); interrupting remaining work.",
+                began.elapsed().as_secs_f64(),
+                self.running_turns()
+            );
             self.stop.cancel();
             self.turns.wait().await;
         }
         self.hang_up.cancel();
         self.connections.close();
-        if tokio::time::timeout(TIME_TO_SAY_GOODBYE, self.connections.wait())
+        // A client that does not close its connection does not hold up the end.
+        tokio::time::timeout(TIME_TO_SAY_GOODBYE, self.connections.wait())
             .await
-            .is_err()
-        {
-            tracing::warn!("a client did not close its connection in time");
-        }
+            .ok();
+        tracing::info!(
+            target: "gateway.run",
+            "Gateway stopped (total teardown {:.2}s)",
+            began.elapsed().as_secs_f64()
+        );
     }
 }
 

@@ -16,6 +16,7 @@ use serde::Serialize;
 use serde_json::{Map, Value, value::to_raw_value};
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
+use tracing::Instrument;
 
 use super::{
     Identity,
@@ -301,6 +302,11 @@ impl Session {
             && let Some(running) = &state.running
         {
             running.cancel.cancel();
+            tracing::info!(
+                target: "gateway.session_controls",
+                "client_gone session={} source=oneshot action=interrupt",
+                self.about.id
+            );
         }
     }
 
@@ -344,13 +350,21 @@ impl Session {
             }
             state.has_worker = true;
         }
-        while let Some(cancel) = self.start_turn() {
-            let stop = tokio::select! {
-                biased;
-                () = cancel.cancelled() => Stop::Interrupted,
-                stop = self.ask(&llm) => stop,
+        // The lines of the log about a turn have the name of the chat, see `logging`.
+        let span = tracing::error_span!("turn", chat = %self.about.id);
+        while let Some(cancel) = span.in_scope(|| self.start_turn()) {
+            let ask = async {
+                tokio::select! {
+                    biased;
+                    () = cancel.cancelled() => {
+                        tracing::info!(target: "run_agent", parent: None, "Interrupt requested (hard)");
+                        Stop::Interrupted
+                    }
+                    stop = self.ask(&llm) => stop,
+                }
             };
-            self.end_turn(stop);
+            let stop = ask.instrument(span.clone()).await;
+            span.in_scope(|| self.end_turn(stop));
         }
     }
 
@@ -426,6 +440,24 @@ impl Session {
             .map(|shown| shown.message.clone())
             .chain([asked.unwrap_or_else(|| written.clone())]);
         let turn = Turn::new(chat, health);
+        tracing::info!(
+            target: "gateway.run",
+            parent: None,
+            "inbound message: platform=local chat={} msg_len={}",
+            self.about.id,
+            written.content.chars().count()
+        );
+        if let Ok(Route {
+            provider, model, ..
+        }) = &self.about.route
+        {
+            tracing::info!(
+                target: "agent.turn_context",
+                "conversation turn: session={} model={model} provider={provider} platform=cli history={}",
+                self.about.id,
+                state.messages.len()
+            );
+        }
         state.messages.push(written.into());
         state.usage.start_turn();
         self.publish(
@@ -528,7 +560,7 @@ impl Session {
             self.add_part(Part::Text(&answer.text));
         }
         self.end_text(&answered);
-        self.of_turn(|turn| turn.add_whole_answer(answered, route))
+        self.of_turn(|turn| turn.add_whole_answer(answered, route, Instant::now()))
     }
 
     /// Changes the running turn. A turn that somebody stopped has no next step.
@@ -678,7 +710,7 @@ impl Session {
             running.turn.end_text();
         }
         self.publish_notices(&mut state, &mut running);
-        let (place, turn) = (running.admission, running.turn);
+        let (place, turn, began) = (running.admission, running.turn, running.began);
         self.turns_changed.notify_one();
         let (end, health) = turn.end(stop, self.about.route.as_ref().ok(), Instant::now());
         state.health = health;
@@ -692,6 +724,7 @@ impl Session {
         self.publish_usage(&mut state, place);
         let id = state.admissions[place].id.clone();
         let text = end.closing_text();
+        self.log_end(&end, &text, began.elapsed());
         let (outcome, status) = match end.outcome {
             Outcome::Completed => ("completed", "complete"),
             Outcome::Failed => ("failed", "error"),
@@ -712,6 +745,31 @@ impl Session {
         state.admissions[place].progress = Progress::Ended(generation, Box::new(end), tokens);
         self.publish(&mut state, Some(place), "message.complete", &complete);
         self.publish_queue(&mut state, Some(place));
+    }
+
+    fn log_end(&self, end: &TurnEnd, text: &str, time: Duration) {
+        let (chat, calls) = (&self.about.id, end.calls);
+        let length = end.response.chars().count();
+        if let (Some(reason), Ok(route)) = (end.exit_reason, &self.about.route) {
+            tracing::info!(
+                target: "agent.conversation_loop",
+                "Turn ended: reason={reason} model={} api_calls={calls} response_len={length} session={chat}",
+                route.model
+            );
+        }
+        tracing::info!(
+            target: "gateway.run",
+            parent: None,
+            "response ready: platform=local chat={chat} session=agent:main:local:dm:{chat} time={:.1}s \
+             api_calls={calls} response={length} chars",
+            time.as_secs_f64()
+        );
+        tracing::info!(
+            target: "gateway.platforms.base",
+            parent: None,
+            "[Local] Sending response ({} chars) to {chat}",
+            text.chars().count()
+        );
     }
 
     fn reference(&self) -> SessionRef<'_> {
@@ -794,7 +852,7 @@ impl Session {
         let frame = match frame {
             Ok(frame) => Utf8Bytes::from(frame),
             Err(error) => {
-                tracing::error!(%error, "an event could not be written as JSON");
+                tracing::error!(target: "tui_gateway.ws", "frame serialization failed error={error}");
                 return false;
             }
         };

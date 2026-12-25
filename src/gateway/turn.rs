@@ -363,13 +363,31 @@ impl Turn {
         now: Instant,
     ) -> ControlFlow<Stop, Step> {
         match answered {
-            Ok(answer) => self.add_good_answer(answer, sent.route),
+            Ok(answer) => self.add_good_answer(answer, sent.route, now),
             // The person already sees a part of the answer, so the question is not asked again.
-            Err(_) if self.has_shown_text() => {
+            Err(error) if self.has_shown_text() => {
                 let text = self.shown.trim().to_owned();
+                tracing::warn!(
+                    target: "agent.chat_completion_helpers",
+                    parent: None,
+                    "Streaming failed after partial delivery, not retrying: {error}"
+                );
+                tracing::warn!(
+                    target: "agent.chat_completion_helpers",
+                    "Partial stream delivered before error; returning length-truncated stub with {} chars of \
+                     recovered content so the loop can continue from where the stream died: {error}",
+                    text.chars().count()
+                );
                 self.go_on(text, true, None)
             }
             Err(error) => {
+                if error.name_of_drop().is_none() {
+                    tracing::error!(
+                        target: "agent.chat_completion_helpers",
+                        parent: None,
+                        "Streaming failed before delivery: {error}"
+                    );
+                }
                 let next = self
                     .recovery
                     .after_error(error, sent, &mut self.health, now);
@@ -384,9 +402,10 @@ impl Turn {
         &mut self,
         answered: Result<Answered, LlmError>,
         route: &Route,
+        now: Instant,
     ) -> ControlFlow<Stop, Step> {
         match answered {
-            Ok(answer) => self.add_good_answer(answer, route),
+            Ok(answer) => self.add_good_answer(answer, route, now),
             Err(error) => {
                 let next =
                     self.recovery
@@ -430,26 +449,59 @@ impl Turn {
         match next {
             Ok(step) => ControlFlow::Continue(step),
             Err(error) => {
-                let last = last_line(&error, route, self.recovery.tries());
-                self.recovery.show_trail(last);
+                let tries = self.recovery.tries();
+                let Route {
+                    provider, model, ..
+                } = route;
+                if error.reason().can_retry() {
+                    tracing::error!(
+                        target: "agent.conversation_loop",
+                        "API call failed after {tries} retries. {error} | provider={provider} model={model}"
+                    );
+                } else {
+                    tracing::error!(target: "agent.conversation_loop", "Non-retryable client error: {error}");
+                }
+                self.recovery.show_trail(last_line(&error, route, tries));
                 ControlFlow::Break(Stop::Failed(error))
             }
         }
     }
 
-    fn add_good_answer(&mut self, answer: Answered, route: &Route) -> ControlFlow<Stop, Step> {
+    fn add_good_answer(
+        &mut self,
+        answer: Answered,
+        route: &Route,
+        now: Instant,
+    ) -> ControlFlow<Stop, Step> {
         self.health.is_good();
         self.limit = None;
         self.reminds = false;
         match answer.ending {
-            Ending::Refused => ControlFlow::Break(Stop::Refused(answer.text)),
+            Ending::Refused => {
+                tracing::warn!(
+                    target: "agent.conversation_loop",
+                    "Model declined to respond (finish_reason=content_filter). model={} provider={}",
+                    route.model,
+                    route.provider
+                );
+                ControlFlow::Break(Stop::Refused(answer.text))
+            }
             Ending::RepeatedItself => repeats_itself(Found::WhileItCame),
             Ending::CutAtLimit | Ending::BrokenOff => {
                 let is_from_broken_stream = answer.ending == Ending::BrokenOff;
+                if is_from_broken_stream {
+                    tracing::warn!(
+                        target: "agent.chat_completion_helpers",
+                        parent: None,
+                        "Clean EOF, no finish_reason: server ended the stream (no transport exception) after \
+                         delivering text with no tool calls. The server or a proxy closed the stream cleanly."
+                    );
+                }
                 let context = answer.usage.zip(route.context_length);
                 self.go_on(answer.text, is_from_broken_stream, context)
             }
             Ending::Finished => {
+                self.log_answer(&answer, route, now);
                 self.usage += answer.usage.unwrap_or_default();
                 if !answer.text.trim().is_empty() {
                     return self.add_last_part(answer.text);
@@ -469,6 +521,26 @@ impl Turn {
                 ControlFlow::Continue(step)
             }
         }
+    }
+
+    fn log_answer(&self, answer: &Answered, route: &Route, now: Instant) {
+        let Route {
+            provider, model, ..
+        } = route;
+        let tokens = answer.usage.map_or_else(
+            || "in=? out=? total=?".to_owned(),
+            |usage| {
+                let (prompt, answer, all) =
+                    (usage.prompt_tokens, usage.completion_tokens, usage.total());
+                format!("in={prompt} out={answer} total={all}")
+            },
+        );
+        tracing::info!(
+            target: "agent.conversation_loop",
+            "API call #{}: model={model} provider={provider} {tokens} latency={:.1}s",
+            self.calls,
+            self.waited(now).as_secs_f64()
+        );
     }
 
     /// The next request does not only repeat a failed one.
@@ -499,6 +571,13 @@ impl Turn {
         is_from_broken_stream: bool,
         context: Option<(TokenUsage, u64)>,
     ) -> ControlFlow<Stop, Step> {
+        tracing::info!(
+            target: "agent.conversation_loop",
+            "API call #{} truncated: finish_reason=length cap={}",
+            self.calls,
+            self.last_limit
+                .map_or_else(|| "None".to_owned(), |limit| limit.to_string())
+        );
         if repetition::fills(&text) {
             return repeats_itself(Found::AfterACut);
         }
@@ -1039,7 +1118,7 @@ mod tests {
             usage: None,
             has_thoughts: false,
         };
-        turn.add_good_answer(answered, &Route::example())
+        turn.add_good_answer(answered, &Route::example(), Instant::now())
     }
 
     /// The turn asks for the next part. Returns the chat for the model and the limit.
@@ -1309,7 +1388,7 @@ mod tests {
                 usage: Some(usage(prompt_tokens)),
                 has_thoughts: false,
             };
-            let next = turn.add_good_answer(answered, &route);
+            let next = turn.add_good_answer(answered, &route, Instant::now());
             (turn, next)
         };
         let (mut turn, next) = cut(4_000);

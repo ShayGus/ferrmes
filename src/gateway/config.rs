@@ -2,20 +2,20 @@
 
 use std::{
     collections::HashMap,
-    env, fmt, io,
+    env, fmt, io, mem,
     num::NonZeroU32,
     path::{Path, PathBuf},
     time::Duration,
 };
 
 use reqwest::Url;
-use serde::{
-    Deserialize, Deserializer,
-    de::{DeserializeOwned, IgnoredAny},
-};
+use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 use serde_json::Value;
 
+use tracing::level_filters::LevelFilter;
+
 use super::stopping::whole_number;
+use crate::logging::{Limit, LogSettings};
 
 const DEFAULT_IDLE_EXIT: Duration = Duration::from_mins(10);
 const DEFAULT_ATTEMPTS: NonZeroU32 = NonZeroU32::new(3).unwrap();
@@ -55,6 +55,7 @@ pub(super) struct Config {
     model: ModelSettings,
     agent: Agent,
     gateway: GatewaySection,
+    logging: LoggingSection,
     env: Environment,
 }
 
@@ -67,6 +68,8 @@ struct File {
     agent: Agent,
     #[serde(deserialize_with = "or_default")]
     gateway: GatewaySection,
+    #[serde(deserialize_with = "or_default")]
+    logging: LoggingSection,
     // Older files have these settings of the model here.
     #[serde(deserialize_with = "text_or_number")]
     provider: Option<String>,
@@ -147,12 +150,6 @@ struct ModelWithProvider {
     default: Option<String>,
     #[serde(deserialize_with = "text_or_number")]
     provider: Option<String>,
-    #[serde(flatten)]
-    #[expect(
-        clippy::zero_sized_map_values,
-        reason = "`flatten` needs a map, and only the names are used"
-    )]
-    not_used: HashMap<String, IgnoredAny>,
 }
 
 /// The settings of the model, after each one has only one place.
@@ -185,9 +182,17 @@ struct GatewaySection {
     standalone: Value,
 }
 
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct LoggingSection {
+    level: Value,
+    max_size_mb: Value,
+    backup_count: Value,
+}
+
 impl ModelSettings {
     /// Reads the older and the other ways to write the settings, with the order of Hermes.
-    fn from_file(file: File) -> (Self, Agent, GatewaySection) {
+    fn from_file(file: File) -> Self {
         let section = match file.model {
             None => ModelSection::default(),
             Some(Model::Name(name)) => ModelSection {
@@ -198,20 +203,12 @@ impl ModelSettings {
         };
         let mut provider = filled(section.provider);
         let mut chosen = None;
-        for (place, name) in [
-            ("default", section.default),
-            ("model", section.model),
-            ("name", section.name),
-        ] {
+        for name in [section.default, section.model, section.name] {
             let name = match name {
                 ModelName::None => None,
                 ModelName::Plain(name) => filled(Some(name)),
                 ModelName::WithProvider(nested) => {
                     let nested = *nested;
-                    for key in nested.not_used.keys() {
-                        // The value can be a key for a server, so only its name goes to the log.
-                        tracing::warn!("config.yaml: model.{place}.{key} is not used");
-                    }
                     if provider
                         .as_deref()
                         .is_none_or(|provider| provider == "auto")
@@ -223,7 +220,7 @@ impl ModelSettings {
             };
             chosen = chosen.or(name);
         }
-        let settings = Self {
+        Self {
             name: chosen,
             provider: provider.or_else(|| filled(file.provider)),
             base_url: filled(section.base_url)
@@ -237,8 +234,7 @@ impl ModelSettings {
                 .iter()
                 .filter_map(whole_number)
                 .find_map(|length| u64::try_from(length).ok().filter(|length| *length > 0)),
-        };
-        (settings, file.agent, file.gateway)
+        }
     }
 }
 
@@ -346,29 +342,50 @@ impl Config {
         Ok(Self::new(file, Environment::read(home).await?))
     }
 
-    /// Reads the files for the start of the gateway. As in Hermes, a mistake in `config.yaml` does not stop it.
-    /// The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
-    pub(super) async fn read_or_default(home: &Path) -> Self {
-        Self::read(home).await.unwrap_or_else(|error| {
-            tracing::warn!(
-                target: "gateway.config",
-                "Failed to process config.yaml — falling back to .env / gateway.json values. \
-                 Check {} for syntax errors. Error: {}",
-                home.join("config.yaml").display(),
-                crate::with_causes(&error)
-            );
-            Self::new(File::default(), Environment::parse(""))
-        })
+    /// The settings of a gateway that starts with a mistake in `config.yaml`, as Hermes does.
+    pub(super) fn without_files() -> Self {
+        Self::new(File::default(), Environment::parse(""))
     }
 
-    fn new(file: File, env: Environment) -> Self {
-        let (model, agent, gateway) = ModelSettings::from_file(file);
+    fn new(mut file: File, env: Environment) -> Self {
         Self {
-            model,
-            agent,
-            gateway,
+            agent: mem::take(&mut file.agent),
+            gateway: mem::take(&mut file.gateway),
+            logging: mem::take(&mut file.logging),
+            model: ModelSettings::from_file(file),
             env,
         }
+    }
+
+    /// The settings for `agent.log`. A value that means nothing counts as no value, and so does a zero.
+    pub(super) fn log(&self) -> LogSettings {
+        let LoggingSection {
+            level,
+            max_size_mb,
+            backup_count,
+        } = &self.logging;
+        let default = LogSettings::default();
+        let level = match level.as_str().map(str::to_uppercase).as_deref() {
+            Some("DEBUG" | "NOTSET") => LevelFilter::DEBUG,
+            Some("WARNING" | "WARN") => LevelFilter::WARN,
+            Some("ERROR") => LevelFilter::ERROR,
+            Some("CRITICAL" | "FATAL") => LevelFilter::OFF,
+            _ => default.level,
+        };
+        let size = max_size_mb.as_f64().map(|size| size * 1024.0 * 1024.0);
+        let size = size.and_then(|size| format!("{size:.0}").parse().ok());
+        // A file with a negative size or number of old files is never full.
+        let limit = |number: Option<i64>, default| match number {
+            None | Some(0) => Some(default),
+            Some(number) => u64::try_from(number).ok(),
+        };
+        let limit = limit(size, Limit::default().size)
+            .zip(limit(
+                whole_number(backup_count),
+                Limit::default().old_files,
+            ))
+            .map(|(size, old_files)| Limit { size, old_files });
+        LogSettings { level, limit }
     }
 
     /// How long a gateway that a client started stays without work. `None` means that it stays.
@@ -556,11 +573,20 @@ impl Environment {
     fn parse(text: &str) -> Self {
         let mut file = HashMap::new();
         for line in dotenvy::from_read_iter(text.as_bytes()) {
-            if let Ok((name, value)) = line {
-                file.insert(name, value);
-            } else {
-                // The error itself shows the line, and the line can hold a key.
-                tracing::warn!("a line in .env has a mistake, and it is not used");
+            match line {
+                Ok((name, value)) => {
+                    file.insert(name, value);
+                }
+                // The line can hold a key, so the log has only its number.
+                Err(error) => {
+                    let is_wrong = |line| matches!(&error, dotenvy::Error::LineParse(wrong, _) if wrong == line);
+                    let number = text.lines().position(is_wrong).map(|before| before + 1);
+                    tracing::warn!(
+                        target: "dotenv.main",
+                        "python-dotenv could not parse statement starting at line {}",
+                        number.unwrap_or_default()
+                    );
+                }
             }
         }
         Self { file }
@@ -680,6 +706,41 @@ unknown_section: {a: [1, 2]}
         );
         let chosen = config(yaml, "").route(Some("large-model")).unwrap();
         assert_eq!(chosen.model, "large-model");
+    }
+
+    #[test]
+    fn the_log_uses_only_settings_that_mean_something() {
+        let log = |settings: &str| config(&format!("logging: {{{settings}}}"), "").log();
+        let default = LogSettings::default();
+        let limit = |size, old_files| Some(Limit { size, old_files });
+        for (settings, level) in [
+            ("level: debug", LevelFilter::DEBUG),
+            ("level: Warn", LevelFilter::WARN),
+            ("level: ERROR", LevelFilter::ERROR),
+            ("level: fatal", LevelFilter::OFF),
+            ("level: loud", LevelFilter::INFO),
+            ("level: ''", LevelFilter::INFO),
+        ] {
+            assert_eq!(
+                log(settings),
+                LogSettings { level, ..default },
+                "{settings}"
+            );
+        }
+        for (settings, limit) in [
+            ("max_size_mb: 1, backup_count: 7", limit(1_048_576, 7)),
+            ("max_size_mb: 0.5", limit(524_288, 3)),
+            ("max_size_mb: 0, backup_count: 0", limit(5_242_880, 3)),
+            ("max_size_mb: -1", None),
+            ("backup_count: -1", None),
+        ] {
+            assert_eq!(
+                log(settings),
+                LogSettings { limit, ..default },
+                "{settings}"
+            );
+        }
+        assert_eq!(config("logging: 5", "").log(), default);
     }
 
     #[test]

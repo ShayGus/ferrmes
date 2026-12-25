@@ -100,6 +100,15 @@ enum Decision {
     Decline(Declined),
 }
 
+impl Decision {
+    /// Nobody serves the profile now, so the log of the profile says why. The line is from Hermes (MIT, see
+    /// test-kit/HERMES-LICENSE).
+    fn refuse(message: String, exit_code: u8) -> Self {
+        tracing::warn!(target: "hermes_cli.gateway", "gateway run refused (exit {exit_code}): {message}");
+        Self::Decline(Declined { message, exit_code })
+    }
+}
+
 /// Why this program does not start a gateway.
 pub(super) struct Declined {
     /// The text for the person, on stdout. It can be empty.
@@ -282,18 +291,17 @@ impl Host {
         if let Some(decision) = self.stand_alone(home, Some(&first)) {
             return decision;
         }
-        let (message, exit_code) = match first.ask_to_serve(profile) {
-            Answer::ServesOnlyItself => return Decision::Start,
-            Answer::Serves(first) => (
-                first.serves_already(profile),
-                if self.is_supervised { TRY_AGAIN } else { 0 },
-            ),
+        match first.ask_to_serve(profile) {
+            Answer::ServesOnlyItself => Decision::Start,
+            Answer::Serves(first) => Decision::Decline(Declined {
+                message: first.serves_already(profile),
+                exit_code: if self.is_supervised { TRY_AGAIN } else { 0 },
+            }),
             Answer::DoesNotServe(first) if first.profiles.is_none() => {
-                (first.does_not_answer(profile), TRY_AGAIN)
+                Decision::refuse(first.does_not_answer(profile), TRY_AGAIN)
             }
-            Answer::DoesNotServe(first) => (first.will_not_serve(profile), NEVER),
-        };
-        Decision::Decline(Declined { message, exit_code })
+            Answer::DoesNotServe(first) => Decision::refuse(first.will_not_serve(profile), NEVER),
+        }
     }
 
     /// Whether a profile with `gateway.standalone` can start. Each other gateway of the install must say that it
@@ -325,10 +333,7 @@ impl Host {
             .and_then(ask)
             .or_else(|| others.into_iter().find_map(|other| ask(&other)));
         if let Some(message) = problem {
-            return Some(Decision::Decline(Declined {
-                message,
-                exit_code: TRY_AGAIN,
-            }));
+            return Some(Decision::refuse(message, TRY_AGAIN));
         }
         tracing::info!(
             target: "gateway.host_attach",

@@ -37,10 +37,10 @@ enum Gateway {
     reason = "each one is an option of the command line"
 )]
 struct Run {
-    /// Write only warnings and errors to the log on stderr.
-    #[arg(short, long, conflicts_with = "verbose")]
+    /// Write nothing of the log to stderr. The files of the log stay the same.
+    #[arg(short, long)]
     quiet: bool,
-    /// Write more to the log on stderr.
+    /// Write more of the log to stderr: -v also the usual events, -vv all.
     #[arg(short, long, action = ArgAction::Count)]
     verbose: u8,
     /// Stop when no chat used the gateway for `gateway.unmanaged_idle_exit_seconds`.
@@ -65,18 +65,15 @@ impl Cli {
     /// Returns a [`GatewayError`] when the gateway cannot start.
     pub async fn run(self) -> Result<ExitCode, GatewayError> {
         let Command::Gateway(Gateway::Run(options)) = self.command;
-        let level = match (options.quiet, options.verbose) {
-            (true, _) => LevelFilter::WARN,
-            (false, 0) => LevelFilter::INFO,
+        let level_of_stderr = match (options.quiet, options.verbose) {
+            (true, _) => LevelFilter::OFF,
+            (false, 0) => LevelFilter::WARN,
+            (false, 1) => LevelFilter::INFO,
             (false, _) => LevelFilter::DEBUG,
         };
-        tracing_subscriber::fmt()
-            .with_max_level(level)
-            .with_writer(std::io::stderr)
-            .with_ansi(false)
-            .init();
         gateway::run(
             HomeSources::from_env(self.profile),
+            level_of_stderr,
             options.idle_exit,
             Manner {
                 is_only_for_chats: options.sessions_only,

@@ -395,11 +395,45 @@ impl Client {
                     let llm = Arc::clone(&self.gateway.llm);
                     self.gateway.turns.spawn(session.work(llm));
                 }
-                Err(refusal) => self.answer(id, Err(refusal)),
+                Err(refusal) => {
+                    self.log(&request.method, &refusal);
+                    self.answer(id, Err(refusal));
+                }
             }
         } else {
             let answer = self.read_or_control(request).await;
+            if let Err(refusal) = &answer {
+                self.log(&request.method, refusal);
+            }
             self.answer(id, answer);
+        }
+    }
+
+    /// Writes a refusal to the log, with the levels of Hermes: a warning if it names the check that failed.
+    fn log(&self, method: &str, refusal: &Refusal) {
+        let error = refusal.to_json();
+        let part = |name: &str| {
+            let text = error["data"][name].as_str();
+            text.map_or_else(String::new, |text| format!(" {name}={text}"))
+        };
+        let line = format!(
+            "{method} refused for profile={}: {refusal}{}{}",
+            self.gateway.identity.profile_name,
+            part("field"),
+            part("detail")
+        );
+        match refusal {
+            Refusal::AdmissionConflict => {
+                tracing::info!(target: "gateway.session_controls", "{line}");
+            }
+            Refusal::InvalidValue { .. } | Refusal::ChangedRequest(_) => {
+                tracing::warn!(target: "gateway.session_controls", "{line}");
+            }
+            // A client can ask again and again, so only the first one is a warning.
+            Refusal::NotWatching if self.gateway.is_first_refusal(method) => {
+                tracing::warn!(target: "gateway.session_controls", "{line}");
+            }
+            _ => tracing::debug!(target: "gateway.session_controls", "{line}"),
         }
     }
 
@@ -411,10 +445,7 @@ impl Client {
     fn answer(&self, id: Option<&RawValue>, answer: Answer) {
         let (result, error) = match answer {
             Ok(result) => (Some(result), None),
-            Err(refusal) => {
-                tracing::debug!(?refusal, "a request was refused");
-                (None, Some(refusal.to_json()))
-            }
+            Err(refusal) => (None, Some(refusal.to_json())),
         };
         let response = Response {
             jsonrpc: "2.0",
@@ -424,7 +455,9 @@ impl Client {
         };
         match serde_json::to_string(&response) {
             Ok(frame) => self.outbox.answer(Utf8Bytes::from(frame)),
-            Err(error) => tracing::error!(%error, "an answer could not be written as JSON"),
+            Err(error) => {
+                tracing::error!(target: "tui_gateway.ws", "frame serialization failed error={error}");
+            }
         }
     }
 
@@ -676,6 +709,7 @@ mod tests {
             connections: TaskTracker::new(),
             turns: TaskTracker::new(),
             turns_changed: Arc::default(),
+            refused: Mutex::default(),
             used: Notify::new(),
             ending: std::sync::OnceLock::new(),
             patience: Patience {

@@ -279,6 +279,13 @@ impl Recovery {
             if self.part.reconnections < sent.route.reconnections {
                 self.part.reconnections += 1;
                 let number = self.part.reconnections;
+                tracing::warn!(
+                    target: "agent.stream_diag",
+                    parent: None,
+                    "Stream drop on attempt {number}/{all} — retrying. provider={} error_type={name} \
+                     error={error}",
+                    sent.route.provider
+                );
                 self.trail.push(format!(
                     "⚠️ {} stream drop ({name}) after {:.1}s — attempt {number}/{all} dropped, reconnecting",
                     sent.route.provider,
@@ -286,6 +293,12 @@ impl Recovery {
                 ));
                 return Ok(self.pause(Duration::from_secs(1 << (number - 1).min(2)), None));
             }
+            tracing::warn!(
+                target: "agent.stream_diag",
+                parent: None,
+                "Stream exhausted on attempt {all}/{all} — retrying. provider={} error_type={name} error={error}",
+                sent.route.provider
+            );
             let notice = if matches!(error, LlmError::Empty) {
                 format!(
                     "❌ Provider returned an empty response stream after {all} attempts. The provider may be \
@@ -333,7 +346,18 @@ impl Recovery {
         self.part.reconnections = 0;
         self.part.tries += 1;
         let (tries, all) = (self.part.tries, route.attempts.get());
-        if !error.reason().can_retry() {
+        let Route {
+            provider, model, ..
+        } = route;
+        let can_retry = error.reason().can_retry();
+        tracing::warn!(
+            target: "agent.conversation_loop",
+            "API call failed (attempt {tries}/{all}{}) error_type={} provider={provider} model={model} \
+             summary={error}",
+            if can_retry { "" } else { ", not retryable" },
+            error.reason().name()
+        );
+        if !can_retry {
             return Err(error);
         }
         if tries >= all {
@@ -357,6 +381,11 @@ impl Recovery {
             |pause| pause.min(LONGEST_PAUSE),
         );
         let seconds = pause.as_secs_f64();
+        tracing::warn!(
+            target: "agent.conversation_loop",
+            "Retrying API call in {seconds}s (attempt {tries}/{all}) provider={provider} model={model} \
+             error={error}"
+        );
         let reset = asked_for.filter(|_| error.reason() == Reason::RateLimit);
         let reset = reset.and_then(until_reset);
         let line = if error.reason() == Reason::RateLimit {
@@ -433,6 +462,15 @@ impl Recovery {
             |pause| pause.min(LONGEST_PAUSE_OF_A_ROUND),
         );
         let pause = pause.min(longest);
+        tracing::warn!(
+            target: "agent.conversation_loop",
+            "Provider unavailable ({}) — auto-recovery cycle {number}/{all}, retrying in {:.0}s provider={} \
+             model={}",
+            error.reason().name(),
+            pause.as_secs_f64(),
+            route.provider,
+            route.model
+        );
         let notice = format!(
             "⏳ Provider temporarily unavailable — retrying automatically in {:.0}s (cycle {number}/{all}); \
              press Esc to stop",
@@ -485,6 +523,11 @@ impl Recovery {
             // The network is good, so the server has the problem.
             true if is_first_look => self.start_round(route, health),
             true => {
+                tracing::warn!(
+                    target: "agent.conversation_loop",
+                    "Network back ({address}) after {:.0}s — resuming the API call",
+                    waited.as_secs_f64()
+                );
                 wait.waited += waited;
                 self.part.problem = None;
                 self.part.tries = 0;
@@ -504,6 +547,14 @@ impl Recovery {
             false => {
                 wait.now = Some((began, looks + 1));
                 if is_first_look {
+                    tracing::warn!(
+                        target: "agent.conversation_loop",
+                        "Network unreachable ({address}) — waiting for connectivity, budget {:.0}s left \
+                         provider={} model={}",
+                        left.as_secs_f64(),
+                        route.provider,
+                        route.model
+                    );
                     let notice = format!(
                         "🌐 Waiting for network — can't reach {address}. The turn continues by itself when it's \
                          back (up to {minutes:.0} min); press Esc to stop"
@@ -525,6 +576,11 @@ impl Recovery {
     pub(super) fn after_empty_answer(&mut self, answer: EmptyAnswer) -> Option<(Step, bool)> {
         if answer.has_thoughts && self.reminders < MAX_REMINDERS {
             self.reminders += 1;
+            tracing::info!(
+                target: "agent.conversation_loop",
+                "Thinking-only response (no visible content) — requesting completion ({}/{MAX_REMINDERS})",
+                self.reminders
+            );
             self.trail.push(format!(
                 "↻ Thinking-only response — requesting completion ({}/{MAX_REMINDERS})",
                 self.reminders
@@ -543,6 +599,16 @@ impl Recovery {
         let is_always_empty = number > 1 && answers.iter().all(is_same);
         if number <= MAX_EMPTY_ANSWERS && !is_always_empty {
             let pause = self.with_jitter(number, 5, LONG_PAUSE, 0.5);
+            tracing::warn!(
+                target: "agent.conversation_loop",
+                "Empty response ({}) — retry {number}/{MAX_EMPTY_ANSWERS} in {:.1}s",
+                if has_thoughts {
+                    "reasoning but no visible content"
+                } else {
+                    "no content or reasoning"
+                },
+                pause.as_secs_f64()
+            );
             self.trail.push(format!(
                 "⚠️ Empty response from model — retrying ({number}/{MAX_EMPTY_ANSWERS}) in {:.0}s",
                 pause.as_secs_f64()
@@ -552,10 +618,27 @@ impl Recovery {
             return Some((self.pause(pause, Some(waits_for)), false));
         }
         if is_always_empty {
+            tracing::warn!(
+                target: "agent.conversation_loop",
+                "Repeated empty response detected (finish_reason={}) — skipping remaining retries",
+                answers[0].reason
+            );
             self.trail.push(
                 "⚠️ Model is repeatedly returning empty content — skipping further retries to avoid repeat \
                  charges"
                     .to_owned(),
+            );
+        }
+        let retries = number - 1;
+        if has_thoughts {
+            tracing::warn!(
+                target: "agent.conversation_loop",
+                "Reasoning-only response after {retries} retries; keeping it out of the terminal result"
+            );
+        } else {
+            tracing::warn!(
+                target: "agent.conversation_loop",
+                "Empty response (no content or reasoning) after {retries} retries. No fallback available."
             );
         }
         let last = if has_thoughts {

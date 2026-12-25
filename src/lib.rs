@@ -6,6 +6,7 @@
 
 mod cli;
 mod gateway;
+mod logging;
 
 use std::error::Error;
 

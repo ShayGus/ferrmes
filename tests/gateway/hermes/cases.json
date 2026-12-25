@@ -283,7 +283,8 @@
     {"name": "a number as the key", "config": "model: {provider: custom, base_url: \"http://127.0.0.1:PORT/v1\", default: small, api_key: 12345, context_length: 131072}\n"},
     {"name": ".env that is not UTF-8", "config": "model: {provider: custom, base_url: \"http://127.0.0.1:PORT/v1\", default: small, api_key: secret-1, context_length: 131072}\n", "dotenv": "A=1\n", "dotenv_is": "not UTF-8"},
     {"name": ".env that nobody can read", "config": "model: {provider: custom, base_url: \"http://127.0.0.1:PORT/v1\", default: small, api_key: secret-1, context_length: 131072}\n", "dotenv": "A=1\n", "dotenv_is": "closed"},
-    {"name": "a folder in place of .env", "config": "model: {provider: custom, base_url: \"http://127.0.0.1:PORT/v1\", default: small, api_key: secret-1, context_length: 131072}\n", "dotenv": "A=1\n", "dotenv_is": "a folder"}
+    {"name": "a folder in place of .env", "config": "model: {provider: custom, base_url: \"http://127.0.0.1:PORT/v1\", default: small, api_key: secret-1, context_length: 131072}\n", "dotenv": "A=1\n", "dotenv_is": "a folder"},
+    {"name": "a file in place of the folder of the log", "config": "model: {provider: custom, base_url: \"http://127.0.0.1:PORT/v1\", default: small, api_key: secret-1, context_length: 131072}\n", "log_is_a_file": true}
   ],
   "outages": [
     {"name": "the connection breaks each time, with all the pauses", "replies": [{"body": ": wait\n\n", "breaks": true}]},
@@ -414,5 +415,39 @@
     "{}",
     "",
     "PID"
+  ],
+  "logs": [
+    {"name": "a question", "options": ["--sessions-only"], "replies": [{"body": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Four.\"}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 12, \"completion_tokens\": 3, \"total_tokens\": 15}}\n\ndata: [DONE]\n\n"}]},
+    {"name": "a message that is not JSON", "options": ["--idle-exit"], "sends": "{", "replies": [{"body": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Four.\"}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 12, \"completion_tokens\": 3, \"total_tokens\": 15}}\n\ndata: [DONE]\n\n"}]},
+    {"name": "a client that goes away", "source": "oneshot", "goes_away": true, "replies": [{"body": ": wait\n\n", "holds": true}]},
+    {"name": "a second gateway while the first does not answer", "starts_a_second": true, "replies": [{"body": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Four.\"}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 12, \"completion_tokens\": 3, \"total_tokens\": 15}}\n\ndata: [DONE]\n\n"}]},
+    {"name": "the server refuses", "replies": [{"status": 401, "type": "application/json", "body": "{\"error\": {\"message\": \"It does not work.\"}}"}]},
+    {"name": "the server has an error", "config": "agent: {api_max_retries: 2, auto_recovery_cycles: 1}\n", "replies": [{"status": 500, "type": "application/json", "body": "{\"error\": {\"message\": \"It does not work.\"}}"}]},
+    {"name": "the connection breaks", "config": "agent: {api_max_retries: 1, auto_recovery_cycles: 0}\n", "replies": [{"body": ": wait\n\n", "breaks": true}]},
+    {"name": "the connection breaks after the first text", "replies": [{"body": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"One \"}}]}\n\n", "breaks": true}, {"body": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Four.\"}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 12, \"completion_tokens\": 3, \"total_tokens\": 15}}\n\ndata: [DONE]\n\n"}]},
+    {"name": "the answer has no text", "config": "agent: {auto_recovery_cycles: 0}\n", "replies": [{"body": "data: {\"choices\": [{\"index\": 0, \"delta\": {}, \"finish_reason\": \"stop\"}]}\n\ndata: [DONE]\n\n"}]},
+    {"name": "only warnings", "config": "logging: {level: warning}\n", "replies": [{"status": 401, "type": "application/json", "body": "{\"error\": {\"message\": \"It does not work.\"}}"}]},
+    {"name": "only errors", "config": "logging: {level: ERROR}\n", "replies": [{"status": 401, "type": "application/json", "body": "{\"error\": {\"message\": \"It does not work.\"}}"}]},
+    {"name": "only errors, but more on stderr", "config": "logging: {level: ERROR}\n", "options": ["-v"], "replies": [{"status": 401, "type": "application/json", "body": "{\"error\": {\"message\": \"It does not work.\"}}"}]},
+    {"name": "an unknown level", "config": "logging: {level: loud}\n", "replies": [{"body": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Four.\"}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 12, \"completion_tokens\": 3, \"total_tokens\": 15}}\n\ndata: [DONE]\n\n"}]},
+    {"name": "small files", "only_files": true, "config": "logging: {max_size_mb: 0.001, backup_count: 2}\n", "replies": [{"body": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Four.\"}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 12, \"completion_tokens\": 3, \"total_tokens\": 15}}\n\ndata: [DONE]\n\n"}]},
+    {"name": "more on stderr", "options": ["-v"], "replies": [{"body": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Four.\"}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 12, \"completion_tokens\": 3, \"total_tokens\": 15}}\n\ndata: [DONE]\n\n"}]},
+    {"name": "all on stderr", "options": ["-vv"], "replies": [{"body": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Four.\"}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 12, \"completion_tokens\": 3, \"total_tokens\": 15}}\n\ndata: [DONE]\n\n"}]},
+    {"name": "nothing on stderr", "options": ["--quiet"], "replies": [{"status": 401, "type": "application/json", "body": "{\"error\": {\"message\": \"It does not work.\"}}"}]},
+    {"name": "a mistake in .env", "dotenv": "GOOD=1\nno value here\n'also bad\n", "replies": [{"body": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Four.\"}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 12, \"completion_tokens\": 3, \"total_tokens\": 15}}\n\ndata: [DONE]\n\n"}]},
+    {"name": "a mistake in config.yaml", "config": "agent: [\n", "replies": [{"body": "data: {\"choices\": [{\"index\": 0, \"delta\": {\"content\": \"Four.\"}, \"finish_reason\": \"stop\"}]}\n\ndata: {\"choices\": [], \"usage\": {\"prompt_tokens\": 12, \"completion_tokens\": 3, \"total_tokens\": 15}}\n\ndata: [DONE]\n\n"}]}
+  ],
+  "rotations": [
+    {"name": "a file that is full", "size": 20, "backups": 2, "do": ["one 1234", "two 1234", "three 12", "four 123", "five 123", "six 1234", "seven 12", "eight 12"]},
+    {"name": "a line that is longer than the file", "size": 10, "backups": 2, "do": ["a long line of text", "another long line of text", "short"]},
+    {"name": "no limit", "size": 0, "backups": 3, "do": ["one 1234", "two 1234", "three 12"]},
+    {"name": "a full file without old ones", "size": 10, "backups": 0, "do": ["one 1234", "two 1234", "three 12"]},
+    {"name": "exactly full", "size": 18, "backups": 1, "do": ["one 1234", "two 1234", "three 12"]},
+    {"name": "another program renames the file", "size": 100, "backups": 2, "do": ["one", {"rename": "a.log.1"}, "two"]},
+    {"name": "another program removes the file", "size": 100, "backups": 2, "do": ["one", {"remove": "a.log"}, "two"]},
+    {"name": "another program renames the file and makes a new one", "size": 100, "backups": 2, "do": ["one", {"rename": "a.log.1"}, {"write": "other\n"}, "two"]},
+    {"name": "a missing old file", "size": 10, "backups": 3, "do": ["one 1234", "two 1234", "three 12", {"remove": "a.log.1"}, "four 123"]},
+    {"name": "the rights of the file", "size": 10, "backups": 2, "do": ["one 1234", {"mode": "640"}, "two 1234"]},
+    {"name": "a home of a package manager", "managed": "nixos", "size": 10, "backups": 2, "do": ["one 1234", {"mode": "600"}, "two 1234"]}
   ]
 }

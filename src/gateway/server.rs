@@ -19,7 +19,7 @@ use tokio_util::sync::CancellationToken;
 use super::{
     Gateway, TIME_TO_SAY_GOODBYE,
     outbox::Outbox,
-    rpc::{Client, Request},
+    rpc::{Client, Refusal, Request},
     wire::PROTOCOL,
 };
 
@@ -66,13 +66,33 @@ async fn connect(
         .max_message_size(LONGEST_FRAME)
         .max_frame_size(LONGEST_FRAME)
         .on_upgrade(async move |socket| {
-            if let Err(error) = converse(socket, &gateway, peer).await {
-                tracing::debug!(%error, "a connection broke");
-            }
+            tracing::info!(target: "tui_gateway.ws", "ws accepted peer={peer}");
+            let mut seen = Seen::default();
+            let ended = converse(socket, &gateway, peer, &mut seen).await;
+            let reason = match (ended, seen.client_left) {
+                (_, Some(reason)) => reason,
+                (Err(error), None) => format!("connection_failed({error})"),
+                (Ok(()), None) => "closed_by_gateway".to_owned(),
+            };
+            tracing::info!(
+                target: "tui_gateway.ws",
+                "ws closed peer={peer} reason={reason} messages={} parse_errors={}",
+                seen.messages,
+                seen.parse_errors
+            );
             drop(connection);
             // The time without work begins again.
             gateway.used.notify_one();
         })
+}
+
+/// What the log says about a connection at its end.
+#[derive(Default)]
+struct Seen {
+    messages: usize,
+    parse_errors: usize,
+    /// How the client ended it. Without a text, the gateway did.
+    client_left: Option<String>,
 }
 
 /// The code and the reason of the last message to the client. `None` when the client has gone.
@@ -83,6 +103,7 @@ async fn converse(
     socket: WebSocket,
     gateway: &Arc<Gateway>,
     peer: SocketAddr,
+    seen: &mut Seen,
 ) -> Result<(), axum::Error> {
     let (mut to_client, mut from_client) = socket.split();
     let outbox = Outbox::default();
@@ -91,7 +112,7 @@ async fn converse(
     // A client that does not read can still send requests.
     let goodbye = tokio::select! {
         goodbye = send_all(&outbox, &mut to_client, &gateway.hang_up, peer) => goodbye,
-        goodbye = receive_all(&client, &outbox, &mut from_client, &gateway.drain) => goodbye,
+        goodbye = receive_all(&client, &outbox, &mut from_client, &gateway.drain, peer, seen) => goodbye,
     };
     client.leave_all();
     let Some((code, reason)) = goodbye? else {
@@ -174,6 +195,8 @@ async fn receive_all(
     outbox: &Outbox,
     from_client: &mut SplitStream<WebSocket>,
     drain: &CancellationToken,
+    peer: SocketAddr,
+    seen: &mut Seen,
 ) -> Result<Goodbye, axum::Error> {
     let (requests, waiting) = mpsc::channel(MOST_REQUESTS);
     let (urgent_requests, waiting_urgent) = mpsc::channel(MOST_URGENT_REQUESTS);
@@ -189,14 +212,23 @@ async fn receive_all(
                 Message::Text(text) => text,
                 // Hermes cannot read it, and ends the connection.
                 Message::Binary(_) => {
+                    tracing::error!(target: "tui_gateway.ws", "ws receive failed peer={peer}: no text");
                     return Err(Ending::With(Some((close_code::NORMAL, ""))));
                 }
                 Message::Ping(_) | Message::Pong(_) => continue,
-                Message::Close(_) => break,
+                Message::Close(frame) => {
+                    // The code of a client that gives none, as in Python.
+                    let (code, reason) =
+                        frame.map_or((1005, "".into()), |frame| (frame.code, frame.reason));
+                    seen.client_left =
+                        Some(format!("client_disconnect(code={code},reason={reason})"));
+                    break;
+                }
             };
             if text.trim().is_empty() {
                 continue;
             }
+            seen.messages += 1;
             match Request::read(&text) {
                 Ok(request) if request.is_ping() => client.handle(&request).await,
                 Ok(request) => {
@@ -209,7 +241,20 @@ async fn receive_all(
                     lane.send(request).await.ok();
                     continue;
                 }
-                Err(refusal) => client.refuse(refusal),
+                Err(refusal) => {
+                    // The text of a person can be in the message, so it is not in the log.
+                    if matches!(refusal, Refusal::NotJson) {
+                        seen.parse_errors += 1;
+                        tracing::warn!(
+                            target: "tui_gateway.ws",
+                            "ws parse error peer={peer} index={}",
+                            seen.messages
+                        );
+                    } else {
+                        tracing::error!(target: "tui_gateway.ws", "ws dispatch crash peer={peer}: not a request");
+                    }
+                    client.refuse(refusal);
+                }
             }
             wait_for_the_client(outbox).await?;
         }
