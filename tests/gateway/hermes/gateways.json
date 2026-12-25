@@ -12,7 +12,8 @@
     "state": {
       "gateway_state": "running",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -33,7 +34,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "600",
     "left": [
@@ -54,7 +56,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "664",
     "left": [
@@ -75,7 +78,8 @@
     "state": {
       "gateway_state": "running",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "640",
     "left": [
@@ -96,7 +100,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "640",
     "left": [
@@ -117,7 +122,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -138,7 +144,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -159,7 +166,8 @@
     "state": {
       "gateway_state": "running",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -185,7 +193,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -211,7 +220,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -237,7 +247,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -263,7 +274,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -289,7 +301,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -315,7 +328,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -341,7 +355,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -366,7 +381,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -392,7 +408,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -418,7 +435,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -444,7 +462,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -478,7 +497,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -504,7 +524,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -530,7 +551,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -556,7 +578,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -582,7 +605,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -608,7 +632,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -638,7 +663,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -664,7 +690,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -690,7 +717,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -737,7 +765,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -784,7 +813,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -810,7 +840,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -836,7 +867,8 @@
     "state": {
       "gateway_state": "stopped",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
@@ -857,12 +889,520 @@
     "state": {
       "gateway_state": "running",
       "exit_reason": null,
-      "restart_requested": false
+      "restart_requested": false,
+      "desired_state": null
     },
     "state_mode": "644",
     "left": [
       "gateway.lock",
       "gateway.pid",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a disk that does not answer at the end",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [],
+    "exit_code": 1,
+    "state": {
+      "gateway_state": null,
+      "exit_reason": null,
+      "restart_requested": null,
+      "desired_state": null
+    },
+    "state_mode": "600",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a gateway that a container command started",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": "running"
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a home whose ACL gives rights to the group",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "750",
+      "gateway_state.json": "600"
+    },
+    "steps": [],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    },
+    "state_mode": "600",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a second gateway with --replace",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "first_exit_code": 0
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a second gateway with --force",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "exit_code": 1,
+        "output": "✗ A gateway is already running (PID PID), so your bots are most likely online already.\n  Check with `hermes gateway status`.\n  To restart it: `hermes gateway restart`. To stop it: `hermes gateway stop`.\n  To replace it from here: `hermes gateway run --replace`.\n"
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a second gateway of systemd with --force",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "exit_code": 1,
+        "output": "┌─────────────────────────────────────────────────────────┐\n│           ☤ Hermes Gateway Starting...                 │\n├─────────────────────────────────────────────────────────┤\n│  Messaging platforms + cron scheduler                    │\n│  Press Ctrl+C to stop                                   │\n└─────────────────────────────────────────────────────────┘\n\n\n❌ A gateway already owns this host (PID PID).\n   One gateway per host serves every profile, so there is nothing to start here.\n   Attach is impossible: PID PID published no usable host record\n   (an older build, or an unwritable lock directory).\n   Take the host over:  hermes gateway run --replace\n   Or stop it first:    hermes gateway stop\n\n"
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a second gateway with --force and --replace",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "first_exit_code": 0
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a gateway of another install with --replace",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "exit_code": 0,
+        "first_runs": true
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a gateway of another install with --force",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "exit_code": 0,
+        "first_runs": true
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a second gateway on a terminal",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "output": "\u001b[31m✗ A gateway is already running (PID PID), so your bots are most likely online already.\u001b[0m\n  Check with `hermes gateway status`.\n  To restart it: `hermes gateway restart`. To stop it: `hermes gateway stop`.\n  To replace it from here: `hermes gateway run --replace`.\n"
+      },
+      {
+        "output": "✗ A gateway is already running (PID PID), so your bots are most likely online already.\n  Check with `hermes gateway status`.\n  To restart it: `hermes gateway restart`. To stop it: `hermes gateway stop`.\n  To replace it from here: `hermes gateway run --replace`.\n"
+      },
+      {
+        "output": "✗ A gateway is already running (PID PID), so your bots are most likely online already.\n  Check with `hermes gateway status`.\n  To restart it: `hermes gateway restart`. To stop it: `hermes gateway stop`.\n  To replace it from here: `hermes gateway run --replace`.\n"
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "the signal for a restart",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [],
+    "exit_code": 75,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": "Gateway restart requested",
+      "restart_requested": true,
+      "desired_state": null
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "the signal for a restart and then a stop from outside",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [],
+    "exit_code": 75,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": "Gateway restart requested",
+      "restart_requested": true,
+      "desired_state": null
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "the signal for a restart while a turn runs",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "gateway_state": "draining",
+        "exit_reason": null,
+        "restart_requested": true,
+        "desired_state": null,
+        "says": [
+          "ready",
+          null
+        ]
+      }
+    ],
+    "exit_code": 75,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": "Gateway restart requested",
+      "restart_requested": true,
+      "desired_state": null
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "the signal for a restart while a turn runs, and then a stop from outside",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "gateway_state": "draining",
+        "exit_reason": null,
+        "restart_requested": true,
+        "desired_state": null,
+        "says": [
+          "ready",
+          null
+        ]
+      }
+    ],
+    "exit_code": 75,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": "Gateway restart requested",
+      "restart_requested": true,
+      "desired_state": null
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "the signal for a restart while a turn runs, and then Ctrl-C",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "gateway_state": "draining",
+        "exit_reason": null,
+        "restart_requested": true,
+        "desired_state": null,
+        "says": [
+          "ready",
+          null
+        ]
+      }
+    ],
+    "exit_code": 75,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": "Gateway restart requested",
+      "restart_requested": true,
+      "desired_state": null
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a second gateway with --replace while the first does not answer",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "exit_code": 1,
+        "output": "┌─────────────────────────────────────────────────────────┐\n│           ☤ Hermes Gateway Starting...                 │\n├─────────────────────────────────────────────────────────┤\n│  Messaging platforms + cron scheduler                    │\n│  Press Ctrl+C to stop                                   │\n└─────────────────────────────────────────────────────────┘\n\n"
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a second gateway with --replace and no folder for the record of the first",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "exit_code": 1,
+        "output": "┌─────────────────────────────────────────────────────────┐\n│           ☤ Hermes Gateway Starting...                 │\n├─────────────────────────────────────────────────────────┤\n│  Messaging platforms + cron scheduler                    │\n│  Press Ctrl+C to stop                                   │\n└─────────────────────────────────────────────────────────┘\n\n"
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a second gateway with --replace while the first does not answer, without --profile",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "first_exit_code": -9
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a second gateway with --replace and no folder for the record of the first, without --profile",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "first_exit_code": 0
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
       "gateway_state.json"
     ]
   }

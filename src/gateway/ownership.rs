@@ -15,12 +15,20 @@ use std::{
 };
 
 use chrono::{DateTime, TimeDelta, Utc};
-use rustix::{fs::OFlags, io::Errno, process::Pid};
+use rustix::{
+    fs::{Mode, OFlags},
+    io::Errno,
+    process::Pid,
+};
 use serde::Serialize;
 use serde_json::{Value, json};
 use tempfile::NamedTempFile;
 
-use super::{HERMES_VERSION, home::ProfileHome, ids::ProfileId};
+use super::{
+    HERMES_VERSION,
+    home::{self, ProfileHome},
+    ids::ProfileId,
+};
 
 /// What each record says about its process.
 const KIND: &str = "hermes-gateway";
@@ -67,7 +75,7 @@ impl ProcessRecord {
             argv: env::args_os()
                 .map(|arg| arg.to_string_lossy().into_owned())
                 .collect(),
-            start_time: process_stat("self").map(|(_, start_time)| start_time),
+            start_time: process_stat("self").map(|stat| stat.start_time),
             hermes_home: home.id().clone(),
             pidns: pid_namespace(),
         }
@@ -80,16 +88,29 @@ fn pid_namespace() -> Option<String> {
     Some(namespace.ino().to_string())
 }
 
-/// The state letter and the start time of a process, on Linux.
-pub(super) fn process_stat(process: &str) -> Option<(String, u64)> {
-    const FIELDS_BETWEEN: usize = 18;
+/// What Linux says about a process.
+pub(super) struct ProcessStat {
+    /// `Z` is a process that has ended.
+    pub(super) state: String,
+    pub(super) parent: i64,
+    /// Clock ticks from the start of the computer.
+    pub(super) start_time: u64,
+}
+
+pub(super) fn process_stat(process: &str) -> Option<ProcessStat> {
+    const FIELDS_BETWEEN: usize = 17;
     let stat = fs::read_to_string(format!("/proc/{process}/stat")).ok()?;
     // The second field is the program name in brackets, and it can hold spaces.
     let (_, fields) = stat.rsplit_once(')')?;
     let mut fields = fields.split_whitespace();
     let state = fields.next()?.to_owned();
+    let parent = fields.next()?.parse().ok()?;
     let start_time = fields.nth(FIELDS_BETWEEN)?.parse().ok()?;
-    Some((state, start_time))
+    Some(ProcessStat {
+        state,
+        parent,
+        start_time,
+    })
 }
 
 /// The content of `gateway_state.json` and the answer to the control verb `status`.
@@ -102,22 +123,34 @@ pub(super) struct RuntimeStatus {
     restart_requested: bool,
     /// The number of turns that run.
     active_agents: usize,
+    /// The turns that a gateway waits for before it stops. `hermes update` names them.
+    pub(super) active_work: Option<Vec<Value>>,
     platforms: serde_json::Map<String, serde_json::Value>,
     updated_at: DateTime<Utc>,
     code_sha: Option<String>,
     code_version: &'static str,
+    /// What a person wants from the gateway of a container. The commands of Hermes write it into the file,
+    /// and it stays there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    desired_state: Option<Value>,
 }
 
 /// The right to serve one home. It ends when this value is dropped.
 #[derive(Debug)]
 pub(super) struct Ownership {
-    /// Holds the lock.
-    _lock: File,
+    #[expect(dead_code, reason = "the file holds the lock until it closes")]
+    lock: Option<File>,
     process: ProcessRecord,
     pid_path: PathBuf,
     state_path: PathBuf,
+    /// The rights of a new state file.
+    state_mode: u32,
     /// The state file could not be written the last time.
     has_failed: AtomicBool,
+    /// The gateway waits for its turns, and then it stops.
+    is_draining: AtomicBool,
+    /// Somebody asked for a restart. The program that watches the gateway starts it again.
+    wants_restart: AtomicBool,
 }
 
 impl Ownership {
@@ -126,14 +159,48 @@ impl Ownership {
         let process = ProcessRecord::of_this_process(home);
         let lock = lock(&lock_path, &process)?;
         let owner = Self {
-            _lock: lock,
-            process,
-            pid_path: home.path().join("gateway.pid"),
-            state_path: home.path().join("gateway_state.json"),
-            has_failed: AtomicBool::new(false),
+            lock: Some(lock),
+            ..Self::without_lock(home, process)
         };
         owner.write_process()?;
         Ok(owner)
+    }
+
+    fn without_lock(home: &ProfileHome, process: ProcessRecord) -> Self {
+        Self {
+            lock: None,
+            process,
+            pid_path: home.path().join("gateway.pid"),
+            state_path: home.path().join("gateway_state.json"),
+            state_mode: FOR_A_STATE_FILE & !umask(),
+            has_failed: AtomicBool::new(false),
+            is_draining: AtomicBool::new(false),
+            wants_restart: AtomicBool::new(false),
+        }
+    }
+
+    /// Writes the state of a gateway that did not start.
+    pub(super) fn announce_a_failed_start(home: &ProfileHome, exit_reason: &str) {
+        let process = ProcessRecord::of_this_process(home);
+        Self::without_lock(home, process)
+            .announce_the_end("startup_failed", Some(exit_reason.to_owned()));
+    }
+
+    /// The next states say that the gateway waits for its turns.
+    pub(super) fn drain(&self) {
+        self.is_draining.store(true, Relaxed);
+    }
+
+    pub(super) fn is_draining(&self) -> bool {
+        self.is_draining.load(Relaxed)
+    }
+
+    pub(super) fn request_restart(&self) {
+        self.wants_restart.store(true, Relaxed);
+    }
+
+    pub(super) fn wants_restart(&self) -> bool {
+        self.wants_restart.load(Relaxed)
     }
 
     pub(super) fn process(&self) -> &ProcessRecord {
@@ -143,24 +210,33 @@ impl Ownership {
     pub(super) fn status(&self, active_agents: usize) -> RuntimeStatus {
         RuntimeStatus {
             process: self.process.clone(),
-            gateway_state: "running",
+            gateway_state: if self.is_draining() {
+                "draining"
+            } else {
+                "running"
+            },
             exit_reason: None,
-            restart_requested: false,
+            restart_requested: self.wants_restart(),
             active_agents,
+            active_work: None,
             platforms: serde_json::Map::new(),
             updated_at: Utc::now(),
             code_sha: None,
             code_version: HERMES_VERSION,
+            desired_state: None,
         }
     }
 
-    /// Writes that the gateway runs, and how many turns it has.
-    pub(super) fn announce(&self, active_agents: usize) {
-        self.publish(&self.status(active_agents));
+    /// Writes that the gateway is not ready yet.
+    pub(super) fn announce_the_start(&self) {
+        self.publish(&RuntimeStatus {
+            gateway_state: "starting",
+            ..self.status(0)
+        });
     }
 
     /// Writes the state file. As in Hermes, the gateway goes on when that does not work.
-    fn publish(&self, status: &RuntimeStatus) {
+    pub(super) fn publish(&self, status: &RuntimeStatus) {
         match self.write_state(status) {
             Ok(()) => {
                 if self.has_failed.swap(false, Relaxed) {
@@ -181,17 +257,19 @@ impl Ownership {
         }
     }
 
-    /// Writes the last state of the gateway, and removes the process file.
+    /// Writes the last state of the gateway.
     ///
-    /// The last state is `running` after a signal that nobody planned: a container starts such a gateway
-    /// again.
-    pub(super) fn release(&self, gateway_state: &'static str, exit_reason: Option<String>) {
+    /// It is `running` after a signal that nobody planned: a container starts such a gateway again.
+    pub(super) fn announce_the_end(
+        &self,
+        gateway_state: &'static str,
+        exit_reason: Option<String>,
+    ) {
         self.publish(&RuntimeStatus {
             gateway_state,
             exit_reason,
             ..self.status(0)
         });
-        self.remove_process();
     }
 
     /// Writes a new process file. One that is there is from a gateway that was killed.
@@ -230,29 +308,32 @@ impl Ownership {
     /// Replaces the state file. The new one has the owner and the rights of the old one. A link stays,
     /// and its file is replaced.
     fn write_state(&self, status: &RuntimeStatus) -> Result<(), OwnershipError> {
-        let stage = |folder: &Path| {
-            tempfile::Builder::new()
-                .permissions(Permissions::from_mode(FOR_A_STATE_FILE))
-                .tempfile_in(folder)
-        };
         let write = || {
             let link = &self.state_path;
             let path = behind(link)?;
             let old = fs::metadata(&path).ok();
-            let file = match stage(folder_of(&path)?) {
+            let file = match NamedTempFile::new_in(folder_of(&path)?) {
                 // The file behind the link can still be one that this user may write.
                 Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
-                    stage(folder_of(link)?)?
+                    NamedTempFile::new_in(folder_of(link)?)?
                 }
                 staged => staged?,
             };
+            // The rights of a new file do not come from an ACL of the folder.
+            let mut permissions = Permissions::from_mode(self.state_mode);
             if let Some(old) = old {
                 // Only root can give a file away. For others the owner is the same already.
                 fchown(file.as_file(), Some(old.uid()), Some(old.gid())).ok();
-                file.as_file().set_permissions(old.permissions())?;
+                permissions = old.permissions();
             }
+            file.as_file().set_permissions(permissions)?;
+            let status = RuntimeStatus {
+                desired_state: read_record(&path)
+                    .and_then(|mut old| Some(old.get_mut("desired_state")?.take())),
+                ..status.clone()
+            };
             persist(file, &path, |file| {
-                serde_json::to_writer(file, status).map_err(io::Error::from)
+                serde_json::to_writer(file, &status).map_err(io::Error::from)
             })
         };
         write().map_err(|source| OwnershipError::Write {
@@ -260,6 +341,14 @@ impl Ownership {
             source,
         })
     }
+}
+
+/// The rights that the user takes away from each new file.
+fn umask() -> u32 {
+    // There is no way to only read it. A file of another thread gets less rights in between, not more.
+    let umask = rustix::process::umask(Mode::from(FOR_OTHERS));
+    rustix::process::umask(umask);
+    umask.as_raw_mode()
 }
 
 fn lock(path: &Path, process: &ProcessRecord) -> Result<File, OwnershipError> {
@@ -369,6 +458,15 @@ pub(super) struct RunningGateway {
 }
 
 impl RunningGateway {
+    /// The process with this number, now.
+    pub(super) fn of(pid: i64) -> Self {
+        Self {
+            pid,
+            start_time: process_stat(&pid.to_string()).map(|stat| stat.start_time),
+            gives_way: false,
+        }
+    }
+
     /// Finds the gateway of this home, if it left its number.
     pub(super) fn find(home: &ProfileHome) -> Option<Self> {
         let in_home = |name| home.path().join(name);
@@ -382,6 +480,12 @@ impl RunningGateway {
             .find(|record| {
                 is_held && is_record_of_a_running_process(record) && is_of_a_gateway(record, home)
             });
+        // Only a gateway that holds the lock gives way, and only its own process file proves it.
+        let gives_way = holder.is_some()
+            && process_file.is_some_and(|file| {
+                holder.as_ref().and_then(recorded_pid) == recorded_pid(&file)
+                    && proves_a_gateway_for_chats(&file, home)
+            });
         // Somebody can remove the lock file while a gateway runs. Then only its state file is left.
         let record = holder.or_else(|| {
             read_record(&in_home("gateway_state.json")).filter(|state| {
@@ -391,13 +495,10 @@ impl RunningGateway {
                     && is_of_a_gateway(state, home)
             })
         })?;
-        let pid = recorded_pid(&record)?;
         Some(Self {
-            pid,
+            pid: recorded_pid(&record)?,
             start_time: record["start_time"].as_u64(),
-            gives_way: process_file.is_some_and(|file| {
-                recorded_pid(&file) == Some(pid) && proves_a_gateway_for_chats(&file, home)
-            }),
+            gives_way,
         })
     }
 
@@ -413,6 +514,75 @@ impl RunningGateway {
     fn record(&self) -> Value {
         json!({"pid": self.pid, "start_time": self.start_time})
     }
+}
+
+/// Whether the files of this home prove that the process is the gateway of this home, so that another one may
+/// end it. Else the reason why not, from Hermes (MIT, see test-kit/HERMES-LICENSE).
+pub(super) fn prove_the_gateway(pid: i64, home: &ProfileHome) -> Result<(), String> {
+    let ours = home.path().display();
+    let record = read_record(&home.path().join("gateway.pid"))
+        .filter(says_it_is_a_gateway)
+        .ok_or_else(|| format!("no valid gateway pid record to prove ownership of PID {pid}."))?;
+    let recorded = recorded_pid(&record);
+    if recorded != Some(pid) {
+        let recorded = recorded.map_or_else(|| "None".to_owned(), |pid| pid.to_string());
+        return Err(format!("pid record names {recorded}, not target {pid}."));
+    }
+    if !is_the_same_process(&record) {
+        return Err(format!(
+            "pid record start-time does not match the live process {pid} (stale/PID-reuse record)."
+        ));
+    }
+    match record["hermes_home"].as_str().map(str::trim) {
+        None | Some("") => {
+            return Err(format!(
+                "pid record predates hermes_home stampings; ownership of PID {pid} unprovable."
+            ));
+        }
+        Some(named) if !is_of_this_home(&record, home) => {
+            return Err(format!(
+                "pid record belongs to a different HERMES_HOME ({named}, ours {ours}). Remove the stale PID \
+                 record or stop the owning profile explicitly."
+            ));
+        }
+        Some(_) => {}
+    }
+    let command = fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+    let command = String::from_utf8_lossy(&command);
+    let words: Vec<_> = command.split('\0').collect();
+    if names_another_home(&words, home) {
+        return Err(format!(
+            "target PID {pid} command line explicitly advertises a different profile than HERMES_HOME {ours}."
+        ));
+    }
+    Ok(())
+}
+
+/// Whether a command is clearly for another profile or home.
+fn names_another_home(words: &[&str], home: &ProfileHome) -> bool {
+    let value_of = |option: &str| {
+        let mut values = words.iter().enumerate().filter_map(|(place, word)| {
+            if *word == option {
+                return words.get(place + 1).copied();
+            }
+            word.strip_prefix(option)?.strip_prefix('=')
+        });
+        values.next_back()
+    };
+    let profile = home::named_profile(home.path()).map(|(_, name)| name);
+    let mut profiles = ["--profile", "-p"].into_iter().filter_map(value_of);
+    if profiles.any(|named| Some(named) != profile) {
+        return true;
+    }
+    let assigned = words.iter().rev();
+    let assigned = || {
+        assigned
+            .clone()
+            .find_map(|word| word.strip_prefix("HERMES_HOME="))
+    };
+    value_of("--hermes-home")
+        .or_else(assigned)
+        .is_some_and(|named| Path::new(named).components().ne(home.path().components()))
 }
 
 /// The state file of a gateway that runs, if the gateway wrote it a moment ago.
@@ -450,13 +620,69 @@ fn proves_a_gateway_for_chats(record: &Value, home: &ProfileHome) -> bool {
     let has_home = record["hermes_home"]
         .as_str()
         .is_some_and(|home| !home.is_empty());
-    record["kind"] == KIND
+    says_it_is_a_gateway(record)
         && record["argv"]
             .as_array()
             .is_some_and(|argv| argv.iter().any(|word| word == "--sessions-only"))
         && is_the_same_process(record)
         && has_home
         && is_of_a_gateway(record, home)
+}
+
+/// Whether a record is of a gateway, and its command starts one.
+fn says_it_is_a_gateway(record: &Value) -> bool {
+    let words = record["argv"].as_array().into_iter().flatten();
+    let words: Vec<_> = words.filter_map(Value::as_str).collect();
+    record["kind"] == KIND && starts_a_gateway(&words.join(" "))
+}
+
+/// Whether a command starts a gateway of Hermes or of ferrmes, as `_gateway_command_subcommand` in Hermes
+/// reads it.
+fn starts_a_gateway(command: &str) -> bool {
+    const PROGRAMS_OF_A_GATEWAY: [&str; 2] = ["hermes-gateway", "desktop-gateway.py"];
+    const PROGRAMS: [&str; 2] = ["hermes", env!("CARGO_PKG_NAME")];
+    let command = command.to_lowercase();
+    let words: Vec<_> = command
+        .split_whitespace()
+        .map(|word| word.trim_matches(['"', '\'']))
+        .collect();
+    let names_one_of = |programs: [&str; 2]| {
+        let mut names = words.iter().map(|word| word.rsplit('/').next());
+        names.any(|name| programs.map(Some).contains(&name))
+    };
+    if names_one_of(PROGRAMS_OF_A_GATEWAY)
+        || words.windows(2).any(|pair| pair == ["-m", "gateway.run"])
+        || words
+            .iter()
+            .any(|word| *word == "gateway/run.py" || word.ends_with("/gateway/run.py"))
+    {
+        return true;
+    }
+    if !names_one_of(PROGRAMS)
+        && !["hermes_cli.main", "hermes_cli/main.py"]
+            .iter()
+            .any(|module| command.contains(module))
+    {
+        return false;
+    }
+    let is_profile = |word: &str| ["--profile", "-p"].contains(&word);
+    let mut before = "";
+    let mut words = words.into_iter().filter(|word| {
+        let is_value = is_profile(std::mem::replace(&mut before, *word));
+        !is_value
+            && !is_profile(word)
+            && !["--profile=", "-p="]
+                .iter()
+                .any(|option| word.starts_with(option))
+    });
+    if !words.any(|word| word == "gateway") {
+        return false;
+    }
+    let words: Vec<_> = words.collect();
+    let asks_for_help = words.iter().any(|word| ["-h", "--help"].contains(word));
+    let action = words.iter().find(|word| !word.starts_with('-'));
+    // Without a service manager, `restart` is the gateway itself.
+    !asks_for_help && action.is_none_or(|action| ["run", "restart"].contains(action))
 }
 
 /// Whether a process holds this lock. `None` when nobody can say.
@@ -487,21 +713,21 @@ fn is_record_of_a_running_process(record: &Value) -> bool {
     if rustix::process::test_kill_process(pid) == Err(Errno::SRCH) {
         return false;
     }
-    let Some((state, start_time)) = process_stat(&pid.to_string()) else {
+    let Some(stat) = process_stat(&pid.to_string()) else {
         return true;
     };
-    // `Z` is a process that has ended. Another start time is a new process with an old number.
-    state != "Z"
+    // Another start time is a new process with an old number.
+    stat.state != "Z"
         && record["start_time"]
             .as_u64()
-            .is_none_or(|recorded| recorded == start_time)
+            .is_none_or(|recorded| recorded == stat.start_time)
 }
 
 /// Whether the process of a record runs, and its start time proves that it is the same one.
 fn is_the_same_process(record: &Value) -> bool {
     recorded_pid(record)
         .and_then(|pid| process_stat(&pid.to_string()))
-        .is_some_and(|(state, start_time)| state != "Z" && record["start_time"] == start_time)
+        .is_some_and(|stat| stat.state != "Z" && record["start_time"] == stat.start_time)
 }
 
 /// The number of the process in a record. Old versions of Hermes wrote only the number.
@@ -517,15 +743,19 @@ pub(super) fn replace_file(
     persist(NamedTempFile::new_in(folder_of(path)?)?, path, write)
 }
 
-/// The file that a link leads to, also when it does not exist yet. Another path stays the same.
+/// The file that a link leads to, also through other links and when it does not exist yet. Another path stays
+/// the same.
 fn behind(path: &Path) -> io::Result<PathBuf> {
-    match path.canonicalize() {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(match fs::read_link(path) {
-            Ok(target) => folder_of(path)?.join(target),
-            Err(_) => path.to_owned(),
-        }),
-        found => found,
+    /// As many as the system follows.
+    const MOST_LINKS: usize = 40;
+    let mut path = path.to_owned();
+    for _ in 0..MOST_LINKS {
+        let Ok(target) = fs::read_link(&path) else {
+            return Ok(path);
+        };
+        path = folder_of(&path)?.join(target);
     }
+    Err(io::Error::other("too many links"))
 }
 
 fn folder_of(path: &Path) -> io::Result<&Path> {
@@ -680,7 +910,7 @@ mod tests {
         }
         #[cfg(target_os = "linux")]
         {
-            let (_, start_time) = process_stat("self").unwrap();
+            let start_time = process_stat("self").unwrap().start_time;
             let record = |time| format!(r#"{{"pid": {pid}, "start_time": {time}}}"#);
             assert!(is_alive(&record(start_time)));
             assert!(!is_alive(&record(start_time + 1)));
@@ -693,7 +923,7 @@ mod tests {
         // Field 22 of /proc/self/stat. The name of the test program has no spaces.
         let stat = fs::read_to_string("/proc/self/stat").unwrap();
         let expected = stat.split(' ').nth(21).unwrap().parse().ok();
-        assert_eq!(process_stat("self").map(|(_, time)| time), expected);
+        assert_eq!(process_stat("self").map(|stat| stat.start_time), expected);
     }
 
     fn home_in(folder: &Path) -> ProfileHome {
@@ -720,12 +950,15 @@ mod tests {
             let folder = tempfile::tempdir().unwrap();
             let home = home_in(folder.path());
             let link = home.path().join("gateway_state.json");
-            symlink(&target, &link).unwrap();
+            let second_link = home.path().join("current.json");
+            symlink("current.json", &link).unwrap();
+            symlink(&target, &second_link).unwrap();
             if exists {
                 fs::set_permissions(&target, Permissions::from_mode(0o640)).unwrap();
             }
-            Ownership::claim(&home).unwrap().announce(2);
-            assert!(link.is_symlink());
+            let owner = Ownership::claim(&home).unwrap();
+            owner.publish(&owner.status(2));
+            assert!(link.is_symlink() && second_link.is_symlink());
             assert_eq!(read_record(&target).unwrap()["active_agents"], 2);
             if exists {
                 assert_eq!(fs::metadata(&target).unwrap().mode() & 0o777, 0o640);
@@ -754,7 +987,7 @@ mod tests {
     fn record_of(pid: u32, home: &ProfileHome) -> Value {
         json!({
             "pid": pid,
-            "start_time": process_stat(&pid.to_string()).unwrap().1,
+            "start_time": process_stat(&pid.to_string()).unwrap().start_time,
             "kind": KIND,
             "argv": ["hermes", "gateway", "run", "--sessions-only"],
             "hermes_home": home.id(),
@@ -788,6 +1021,35 @@ mod tests {
         Some(found.gives_way)
     }
 
+    /// Cases of `test_status.py` and `test_replace_ownership_guard.py` in Hermes.
+    #[test]
+    fn a_command_of_a_gateway_is_known() {
+        for command in [
+            "hermes gateway",
+            "hermes --profile ops gateway run --replace",
+            "hermes -p gateway gateway run",
+            "/usr/bin/python3 -m hermes_cli.main --profile=ops gateway --accept-hooks run",
+            "/opt/hermes/hermes_cli/main.py gateway restart",
+            "/opt/hermes/gateway/run.py",
+            "python -m gateway.run",
+            "/usr/local/bin/hermes-gateway",
+            "/opt/ferrmes gateway run --sessions-only",
+        ] {
+            assert!(starts_a_gateway(command), "{command}");
+        }
+        for command in [
+            "",
+            "hermes gateway status",
+            "hermes gateway run --help",
+            "hermes -p gateway chat",
+            "hermes chat",
+            "vim gateway run",
+            "-c gateway run",
+        ] {
+            assert!(!starts_a_gateway(command), "{command}");
+        }
+    }
+
     /// Cases of `test_replace_ownership_guard.py`, `test_status.py` and
     /// `test_pid_namespace_lock_records.py` in Hermes.
     #[test]
@@ -796,7 +1058,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let home = home_in(folder.path());
         let mut ended = process::Command::new("true").spawn().unwrap();
-        while process_stat(&ended.id().to_string()).unwrap().0 != "Z" {
+        while process_stat(&ended.id().to_string()).unwrap().state != "Z" {
             std::thread::yield_now();
         }
         let this = record_of(process::id(), &home);
@@ -826,7 +1088,8 @@ mod tests {
         let none = &Value::Null;
         assert_eq!(found(&home, false, [&this, &this, none]), None);
         assert_eq!(found(&home, false, [none, none, &this]), Some(false));
-        assert_eq!(found(&home, false, [&this, none, &this]), Some(true));
+        // Hermes ends only a gateway that holds its lock.
+        assert_eq!(found(&home, false, [&this, none, &this]), Some(false));
         for (name, value) in [
             ("start_time", json!(1)),
             ("start_time", json!(null)),

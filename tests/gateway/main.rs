@@ -6,7 +6,9 @@ mod kit;
 use std::{os::unix::fs::PermissionsExt, time::Duration};
 
 use axum::http::StatusCode;
-use kit::{A_MOMENT, Client, Gateway, Model, Reply, command, command_with_umask, soon};
+use kit::{
+    A_MOMENT, Client, End, Gateway, Model, Reply, command, command_with_umask, output_of, soon,
+};
 use rustix::process::Signal;
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite;
@@ -145,9 +147,13 @@ async fn a_question_goes_to_the_model_and_the_answer_comes_back_in_parts() {
             "session.info",
             "message.start",
             "session.info",
+            // The line that says that the model works comes and goes.
+            "thinking.delta",
+            "thinking.delta",
             "message.delta",
             "message.delta",
             "message.delta",
+            "thinking.delta",
             "session.usage",
             "message.complete",
         ]
@@ -155,12 +161,12 @@ async fn a_question_goes_to_the_model_and_the_answer_comes_back_in_parts() {
     assert_eq!(events[0].1["pending"][0]["status"], "queued");
     assert_eq!(events[2].1["pending"][0]["status"], "started");
     // The offsets count UTF-16 units, and the smiley has two.
-    let offsets: Vec<_> = events[3..6]
+    let offsets: Vec<_> = events[5..8]
         .iter()
         .map(|(_, part)| part["offset"].clone())
         .collect();
     assert_eq!(offsets, [0, 7, 10]);
-    assert_eq!(events[7].1["text"], "Grün 😀 is a color.");
+    assert_eq!(events[10].1["text"], "Grün 😀 is a color.");
     let done = client.event().await;
     assert_eq!(done["type"], "session.info");
     assert_eq!(done["payload"]["pending"], json!([]));
@@ -256,16 +262,28 @@ async fn half_a_surrogate_pair_is_replaced_for_the_clients_and_the_model() {
 
 #[tokio::test]
 async fn a_refused_key_ends_the_turn_and_the_key_is_not_shown() {
-    let model = Model::start([Reply::Refused(StatusCode::UNAUTHORIZED, "bad key secret-1")]).await;
-    let gateway = Gateway::start(&model).await;
-    let mut client = gateway.connect().await;
-    let chat = client.new_chat().await;
-    let receipt = client.ask(&chat, "Hello?").await;
-    assert_eq!(receipt["outcome"], "failed");
-    assert_eq!(receipt["result"]["failure_reason"], "auth");
-    assert_eq!(receipt["result"]["error"], "HTTP 401: bad key [key]");
-    assert!(!receipt.to_string().contains("secret-1"));
-    assert_eq!(model.requests().len(), 1);
+    let page = "<html><head><title>bad key secret-1</title></head></html>";
+    for (reply, error) in [
+        (
+            Reply::Refused(StatusCode::UNAUTHORIZED, "bad key secret-1"),
+            "HTTP 401: bad key [key]",
+        ),
+        (
+            Reply::Raw(StatusCode::UNAUTHORIZED, page.to_owned(), End::Closed),
+            "HTTP 401 — bad key [key]",
+        ),
+    ] {
+        let model = Model::start([reply]).await;
+        let gateway = Gateway::start(&model).await;
+        let mut client = gateway.connect().await;
+        let chat = client.new_chat().await;
+        let receipt = client.ask(&chat, "Hello?").await;
+        assert_eq!(receipt["outcome"], "failed");
+        assert_eq!(receipt["result"]["failure_reason"], "auth");
+        assert_eq!(receipt["result"]["error"], error);
+        assert!(!receipt.to_string().contains("secret-1"));
+        assert_eq!(model.requests().len(), 1);
+    }
 }
 
 /// Hermes `test_zero_char_partial_stream_retries_instead_of_empty_stub`,
@@ -1077,7 +1095,7 @@ async fn a_request_for_a_chat_that_is_sent_again_must_be_the_same() {
         (json!({"source": "cli"}), None),
         (json!({"model": "small"}), Some("model")),
         (
-            json!({"source": "oneshot", "cwd": "/work"}),
+            json!({"source": "oneshot", "cwd": "/"}),
             Some("cwd, source"),
         ),
     ] {
@@ -1173,16 +1191,14 @@ async fn the_model_gets_a_message_without_the_space_around_it() {
     );
 }
 
-/// Hermes checks the settings first too, see `start_gateway` in `gateway/run_bootstrap.py`: "`--replace`
-/// must not stop a healthy gateway for a launch that cannot start".
+/// Hermes reads `.env` first too.
 #[tokio::test]
 async fn a_gateway_that_cannot_start_does_not_end_another_one() {
     let model = Model::start([Reply::Text(&["Here."])]).await;
     let gateway = Gateway::start_with(&model, "home", "", &["--sessions-only"]).await;
-    std::fs::write(gateway.home().join("config.yaml"), "model: [").unwrap();
-    let mut second = command_with_umask(gateway.home(), "022");
-    let ended = tokio::task::spawn_blocking(move || second.output().unwrap());
-    assert_eq!(ended.await.unwrap().status.code(), Some(1));
+    std::fs::create_dir(gateway.home().join(".env")).unwrap();
+    let (exit_code, _) = output_of(command_with_umask(gateway.home(), "022", true)).await;
+    assert_eq!(exit_code, Some(1));
     assert_eq!(gateway.identity().await["state"], "ready");
 }
 
@@ -1202,12 +1218,7 @@ async fn a_request_that_is_not_ported_gets_a_clear_answer() {
     let refused = client.call("session.create", tools).await;
     assert_eq!(refused["error"]["code"], 4001);
     assert_eq!(refused["error"]["message"], "invalid_params");
-    assert!(
-        refused["error"]["data"]["detail"]
-            .as_str()
-            .unwrap()
-            .contains("`toolsets`")
-    );
+    assert_eq!(refused["error"]["data"]["fields"], json!(["toolsets"]));
     let missing = client
         .call("session.resume", json!({"session_id": "local-0"}))
         .await;
@@ -1320,6 +1331,30 @@ async fn the_control_socket_answers_and_is_private() {
     assert_eq!(found.permissions().mode() & 0o777, 0o600);
 }
 
+/// Hermes goes through its chats in the order in which they began.
+#[tokio::test]
+async fn the_running_work_has_the_order_of_the_chats() {
+    const CHATS: usize = 6;
+    let model = Model::start((0..CHATS).map(|_| Reply::Stuck("Well"))).await;
+    let gateway = Gateway::start(&model).await;
+    let mut client = gateway.connect().await;
+    let mut names = Vec::new();
+    for number in 0..CHATS {
+        let chat = client.new_chat_of(&number.to_string(), "cli").await;
+        let question = json!({"session_id": chat, "submission_id": "1", "text": "Hello?"});
+        client.call("prompt.submit", question).await;
+        client.event_of_type("message.delta").await;
+        names.push(json!(format!("agent:main:local:dm:{chat}")));
+    }
+    let request = json!({"protocol": 1, "verb": "active-work"});
+    let work = gateway.control(&request).await["result"]["active_work"].take();
+    let work = work.as_array().unwrap().iter();
+    assert_eq!(
+        work.map(|unit| unit["session"].clone()).collect::<Vec<_>>(),
+        names
+    );
+}
+
 /// As `test_hosted_observation_bounded.py` in Hermes: a client must not take a part of an answer for all of it.
 #[tokio::test]
 async fn an_answer_that_is_too_long_for_the_control_socket_is_refused() {
@@ -1327,7 +1362,7 @@ async fn an_answer_that_is_too_long_for_the_control_socket_is_refused() {
     let gateway = Gateway::start(&model).await;
     let mut client = gateway.connect().await;
     let params = json!({
-        "request_id": "1", "source": "cli", "cwd": "/work", "model": "m".repeat(600_000),
+        "request_id": "1", "source": "cli", "cwd": "/", "model": "m".repeat(600_000),
     });
     let chat = client.call("session.create", params).await["result"]["session_id"].take();
     let question = json!({"session_id": chat, "submission_id": "1", "text": "Hello?"});

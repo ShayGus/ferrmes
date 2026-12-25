@@ -1,6 +1,10 @@
 //! The WebSocket `/api/ws`, where the clients open chats and send messages.
 
-use std::{net::SocketAddr, sync::Arc, time::Duration};
+use std::{
+    net::SocketAddr,
+    sync::{Arc, Mutex, PoisonError},
+    time::{Duration, Instant},
+};
 
 use axum::{
     Router,
@@ -13,16 +17,26 @@ use axum::{
     routing::get,
 };
 use futures_util::{Sink, SinkExt, StreamExt, stream::SplitStream};
-use tokio::time::timeout;
+use tokio::{sync::mpsc, time::timeout};
 use tokio_util::sync::CancellationToken;
 
-use super::{Gateway, TIME_TO_SAY_GOODBYE, outbox::Outbox, rpc::Client, wire::PROTOCOL};
+use super::{
+    Gateway, TIME_TO_SAY_GOODBYE,
+    outbox::Outbox,
+    rpc::{Client, Refusal, Request},
+    wire::PROTOCOL,
+};
 
 const TICKET_PREFIX: &str = "hermes-gateway-ticket.";
 /// The longest message from a client, as in Hermes.
 const LONGEST_FRAME: usize = 8 * 1024 * 1024;
 /// A client that does not take a frame in this time gets nothing more, as in Hermes.
 const LONGEST_SEND: Duration = Duration::from_secs(30);
+/// How many requests can wait for the ones before them, as in Hermes. Then the gateway reads no more of them.
+const MOST_REQUESTS: usize = 256;
+const MOST_URGENT_REQUESTS: usize = 8;
+/// When there is no room for a request in this time, the gateway ends the connection, as Hermes does.
+const LONGEST_WAIT_FOR_ROOM: Duration = Duration::from_secs(60);
 
 pub(super) fn router(gateway: Arc<Gateway>) -> Router {
     Router::new()
@@ -46,7 +60,11 @@ async fn connect(
     let ticket = upgrade
         .requested_protocols()
         .find_map(|protocol| protocol.to_str().ok()?.strip_prefix(TICKET_PREFIX));
-    if is_browser || !is_for_us || !ticket.is_some_and(|ticket| gateway.tickets.redeem(ticket)) {
+    if gateway.drain.is_cancelled()
+        || is_browser
+        || !is_for_us
+        || !ticket.is_some_and(|ticket| gateway.tickets.redeem(ticket))
+    {
         return StatusCode::FORBIDDEN.into_response();
     }
     upgrade
@@ -54,13 +72,33 @@ async fn connect(
         .max_message_size(LONGEST_FRAME)
         .max_frame_size(LONGEST_FRAME)
         .on_upgrade(async move |socket| {
-            if let Err(error) = converse(socket, &gateway, peer).await {
-                tracing::debug!(%error, "a connection broke");
-            }
+            tracing::info!(target: "tui_gateway.ws", "ws accepted peer={peer}");
+            let mut seen = Seen::default();
+            let ended = converse(socket, &gateway, peer, &mut seen).await;
+            let reason = match (ended, seen.reason) {
+                (_, Some(reason)) => reason,
+                (Err(error), None) => format!("connection_failed({error})"),
+                (Ok(()), None) => "closed_by_gateway".to_owned(),
+            };
+            tracing::info!(
+                target: "tui_gateway.ws",
+                "ws closed peer={peer} reason={reason} messages={} parse_errors={}",
+                seen.messages,
+                seen.parse_errors
+            );
             drop(connection);
             // The time without work begins again.
             gateway.used.notify_one();
         })
+}
+
+/// What the log says about a connection at its end.
+#[derive(Default)]
+struct Seen {
+    messages: usize,
+    parse_errors: usize,
+    /// Why it ended, if there is more to say than that the gateway ended it.
+    reason: Option<String>,
 }
 
 /// The code and the reason of the last message to the client. `None` when the client has gone.
@@ -71,6 +109,7 @@ async fn converse(
     socket: WebSocket,
     gateway: &Arc<Gateway>,
     peer: SocketAddr,
+    seen: &mut Seen,
 ) -> Result<(), axum::Error> {
     let (mut to_client, mut from_client) = socket.split();
     let outbox = Outbox::default();
@@ -79,7 +118,7 @@ async fn converse(
     // A client that does not read can still send requests.
     let goodbye = tokio::select! {
         goodbye = send_all(&outbox, &mut to_client, &gateway.hang_up, peer) => goodbye,
-        goodbye = receive_all(&client, &outbox, &mut from_client) => goodbye,
+        goodbye = receive_all(&client, &outbox, &mut from_client, &gateway.drain, peer, seen) => goodbye,
     };
     client.leave_all();
     let Some((code, reason)) = goodbye? else {
@@ -103,7 +142,7 @@ async fn send_all(
             // The waiting frames come first, so that a client gets all of them before the end.
             biased;
             frames = outbox.take() => frames,
-            () = hang_up.cancelled() => return Ok(Some((close_code::AWAY, "the gateway stops"))),
+            () = hang_up.cancelled() => return Ok(Some((close_code::RESTART, ""))),
         };
         let mut frames = frames.into_iter();
         while let Some(frame) = frames.next() {
@@ -126,6 +165,9 @@ async fn send_all(
                     return Ok(None);
                 }
                 return give_up(to_client, hang_up).await;
+            }
+            if is_answer {
+                outbox.answer_is_sent();
             }
         }
     }
@@ -151,28 +193,213 @@ async fn give_up(
 }
 
 /// Does what the client asks for.
+///
+/// Keep interrupts independent of ordinary requests while preserving reply order within each queue.
+/// Handle pings in the reader so they can bypass both queues.
 async fn receive_all(
     client: &Client,
     outbox: &Outbox,
     from_client: &mut SplitStream<WebSocket>,
+    drain: &CancellationToken,
+    peer: SocketAddr,
+    seen: &mut Seen,
 ) -> Result<Goodbye, axum::Error> {
-    loop {
-        outbox.room_for_answers().await;
-        let Some(message) = from_client.next().await else {
-            break;
-        };
-        match message? {
-            Message::Text(request) => {
-                client.handle(&request).await;
-                // See `give_up`.
-                if outbox.is_closed() {
+    let (current, current_urgent) = (Mutex::default(), Mutex::default());
+    let (requests, waiting) = Lane::new("pending.put", MOST_REQUESTS, &current, peer);
+    let (urgent_requests, waiting_urgent) = Lane::new(
+        "control_pending.put",
+        MOST_URGENT_REQUESTS,
+        &current_urgent,
+        peer,
+    );
+    let read = async {
+        // When this ends, the requests that wait are still done.
+        let (requests, urgent_requests) = (requests, urgent_requests);
+        while let Some(message) = from_client.next().await {
+            // A client that only listens still sees the end of its turn.
+            if drain.is_cancelled() {
+                return Err(Ending::With(Some((close_code::NORMAL, ""))));
+            }
+            let text = match message.map_err(Ending::Broken)? {
+                Message::Text(text) => text,
+                // Hermes cannot read it, and ends the connection.
+                Message::Binary(_) => {
+                    tracing::error!(target: "tui_gateway.ws", "ws receive failed peer={peer}: no text");
+                    return Err(Ending::With(Some((close_code::NORMAL, ""))));
+                }
+                Message::Ping(_) | Message::Pong(_) => continue,
+                Message::Close(frame) => {
+                    // The code of a client that gives none, as in Python.
+                    let (code, reason) =
+                        frame.map_or((1005, "".into()), |frame| (frame.code, frame.reason));
+                    seen.reason = Some(format!("client_disconnect(code={code},reason={reason})"));
                     break;
                 }
+            };
+            if text.trim().is_empty() {
+                continue;
             }
-            Message::Binary(_) => return Ok(Some((close_code::UNSUPPORTED, "send text"))),
-            Message::Ping(_) | Message::Pong(_) => {}
-            Message::Close(_) => break,
+            seen.messages += 1;
+            match Request::read(&text) {
+                Err(refusal @ Refusal::NotJson) => {
+                    // The text of a person can be in the message, so it is not in the log.
+                    seen.parse_errors += 1;
+                    tracing::warn!(
+                        target: "tui_gateway.ws",
+                        "ws parse error peer={peer} index={}",
+                        seen.messages
+                    );
+                    client.refuse(refusal);
+                }
+                Ok(request) if request.is_for_a_question() => continue,
+                Ok(request) if request.is_done_at_once() => client.handle(&request).await,
+                request => {
+                    let is_urgent = request.as_ref().is_ok_and(Request::is_urgent);
+                    let lane = if is_urgent {
+                        &urgent_requests
+                    } else {
+                        &requests
+                    };
+                    if let Err(ending) = lane.put(request).await {
+                        seen.reason = Some("dispatch_lane_stalled".to_owned());
+                        return Err(ending);
+                    }
+                    continue;
+                }
+            }
+            wait_for_the_client(outbox).await?;
         }
+        Ok(())
+    };
+    let done = tokio::try_join!(
+        read,
+        do_in_order(client, outbox, waiting, &current, peer),
+        do_in_order(client, outbox, waiting_urgent, &current_urgent, peer),
+    );
+    match done {
+        Ok(_) => Ok(None),
+        Err(Ending::With(goodbye)) => Ok(goodbye),
+        Err(Ending::Broken(error)) => Err(error),
     }
-    Ok(None)
+}
+
+/// Why no more requests of a client are done.
+enum Ending {
+    With(Goodbye),
+    Broken(axum::Error),
+}
+
+/// A request, or JSON that is none. That one waits too, so that the answers have the order of the frames.
+type Frame = Result<Request, Refusal>;
+/// What the log says about the request that is done now.
+type Current = Mutex<Option<String>>;
+
+/// The requests that wait for the ones before them.
+struct Lane<'a> {
+    /// The name in the log.
+    name: &'static str,
+    frames: mpsc::Sender<Frame>,
+    current: &'a Current,
+    peer: SocketAddr,
+}
+
+impl<'a> Lane<'a> {
+    fn new(
+        name: &'static str,
+        size: usize,
+        current: &'a Current,
+        peer: SocketAddr,
+    ) -> (Self, mpsc::Receiver<Frame>) {
+        let (frames, waiting) = mpsc::channel(size);
+        let lane = Self {
+            name,
+            frames,
+            current,
+            peer,
+        };
+        (lane, waiting)
+    }
+
+    /// Adds a frame when there is room. If the request at the front does not end, the client must connect again.
+    async fn put(&self, frame: Frame) -> Result<(), Ending> {
+        let start = Instant::now();
+        if timeout(LONGEST_WAIT_FOR_ROOM, self.frames.send(frame))
+            .await
+            .is_ok()
+        {
+            // The other side ends only together with this one.
+            return Ok(());
+        }
+        let current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
+        tracing::warn!(
+            target: "tui_gateway.ws",
+            "ws dispatch lane stalled peer={} stage={} elapsed={:.2}s queue_depth={} {} — closing",
+            self.peer,
+            self.name,
+            start.elapsed().as_secs_f64(),
+            self.frames.max_capacity(),
+            current.as_deref().unwrap_or("head_method=None head_id=None")
+        );
+        let goodbye = (close_code::ERROR, "dispatch lane stalled");
+        Err(Ending::With(Some(goodbye)))
+    }
+}
+
+/// Does requests one after the other.
+async fn do_in_order(
+    client: &Client,
+    outbox: &Outbox,
+    mut frames: mpsc::Receiver<Frame>,
+    current: &Current,
+    peer: SocketAddr,
+) -> Result<(), Ending> {
+    let set_current = |label| *current.lock().unwrap_or_else(PoisonError::into_inner) = label;
+    while let Some(frame) = frames.recv().await {
+        match frame {
+            Ok(request) => {
+                set_current(Some(request.label()));
+                client.handle(&request).await;
+            }
+            Err(refusal) => {
+                tracing::error!(target: "tui_gateway.ws", "ws dispatch crash peer={peer}: not a request");
+                client.refuse(refusal);
+            }
+        }
+        wait_for_the_client(outbox).await?;
+        set_current(None);
+    }
+    Ok(())
+}
+
+/// Waits until the client has the answers. One that cannot get them is gone, see `give_up`.
+async fn wait_for_the_client(outbox: &Outbox) -> Result<(), Ending> {
+    outbox.answers_are_sent().await;
+    if outbox.is_closed() {
+        Err(Ending::With(None))
+    } else {
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The case of `test_ws_lane_watchdog.py` in Hermes.
+    #[tokio::test(start_paused = true)]
+    async fn a_client_is_sent_away_when_its_requests_get_no_room() {
+        let current = Mutex::default();
+        let peer = SocketAddr::from(([127, 0, 0, 1], 1));
+        let (lane, mut waiting) = Lane::new("pending.put", 1, &current, peer);
+        let request = || Request::read(r#"{"id": 1, "method": "session.stats"}"#);
+        assert!(lane.put(request()).await.is_ok());
+        let start = tokio::time::Instant::now();
+        let Err(Ending::With(goodbye)) = lane.put(request()).await else {
+            panic!("there was room");
+        };
+        assert_eq!(goodbye, Some((1011, "dispatch lane stalled")));
+        assert_eq!(start.elapsed().as_secs(), 60);
+        waiting.recv().await.unwrap().unwrap();
+        assert!(lane.put(request()).await.is_ok());
+    }
 }

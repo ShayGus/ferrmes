@@ -2,18 +2,28 @@
 
 use std::{
     collections::HashMap,
-    env, fmt, io,
+    env, fmt, io, mem,
     num::NonZeroU32,
     path::{Path, PathBuf},
     time::Duration,
 };
 
 use reqwest::Url;
-use serde::{Deserialize, Deserializer, de::IgnoredAny};
+use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 use serde_json::Value;
+
+use tracing::level_filters::LevelFilter;
+
+use super::stopping::whole_number;
+use crate::logging::{Limit, LogSettings};
 
 const DEFAULT_IDLE_EXIT: Duration = Duration::from_mins(10);
 const DEFAULT_ATTEMPTS: NonZeroU32 = NonZeroU32::new(3).unwrap();
+const DEFAULT_RECONNECTIONS: u32 = 2;
+const DEFAULT_ROUNDS: u32 = 5;
+const DEFAULT_NETWORK_WAIT: Duration = Duration::from_hours(6);
+const DEFAULT_RESTART_WARNING: Duration = Duration::from_mins(30);
+const DEFAULT_SILENCE: Duration = Duration::from_mins(30);
 /// Hermes sends this text to a server that needs no key.
 const NO_KEY: &str = "no-key-required";
 
@@ -45,54 +55,90 @@ pub(super) struct Config {
     model: ModelSettings,
     agent: Agent,
     gateway: GatewaySection,
+    logging: LoggingSection,
     env: Environment,
 }
 
+/// As in Hermes, a wrong value of one setting counts as no value, but a wrong `model` is a mistake.
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct File {
     model: Option<Model>,
-    agent: Option<Agent>,
-    gateway: Option<GatewaySection>,
+    #[serde(deserialize_with = "or_default")]
+    agent: Agent,
+    #[serde(deserialize_with = "or_default")]
+    gateway: GatewaySection,
+    #[serde(deserialize_with = "or_default")]
+    logging: LoggingSection,
     // Older files have these settings of the model here.
     #[serde(deserialize_with = "text_or_number")]
     provider: Option<String>,
+    #[serde(deserialize_with = "text_or_number")]
     base_url: Option<String>,
+    #[serde(deserialize_with = "text_or_number")]
     api_base: Option<String>,
-    context_length: Option<u64>,
+    context_length: Value,
 }
 
 #[derive(Deserialize)]
-#[serde(untagged)]
+#[serde(try_from = "Value")]
 enum Model {
     Name(String),
     Section(Box<ModelSection>),
+}
+
+impl TryFrom<Value> for Model {
+    type Error = serde_json::Error;
+
+    fn try_from(model: Value) -> Result<Self, Self::Error> {
+        // `serde` would also make a section of a list.
+        if model.is_object() {
+            serde_json::from_value(model).map(Self::Section)
+        } else {
+            serde_json::from_value(model).map(Self::Name)
+        }
+    }
 }
 
 /// The `model` section as it can be in the file. The first of the three names that has a text counts.
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct ModelSection {
-    default: Option<ModelName>,
-    model: Option<ModelName>,
-    name: Option<ModelName>,
+    default: ModelName,
+    model: ModelName,
+    name: ModelName,
     #[serde(deserialize_with = "text_or_number")]
     provider: Option<String>,
+    #[serde(deserialize_with = "text_or_number")]
     base_url: Option<String>,
     /// The name of `base_url` in other programs.
+    #[serde(deserialize_with = "text_or_number")]
     api_base: Option<String>,
+    #[serde(deserialize_with = "text_or_number")]
     api_key: Option<String>,
-    #[serde(alias = "api_key_env")]
+    #[serde(alias = "api_key_env", deserialize_with = "text_or_number")]
     key_env: Option<String>,
+    #[serde(deserialize_with = "text_or_number")]
     api_mode: Option<String>,
-    context_length: Option<u64>,
+    context_length: Value,
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
+#[derive(Default, Deserialize)]
+#[serde(from = "Value")]
 enum ModelName {
+    #[default]
+    None,
     Plain(String),
     WithProvider(Box<ModelWithProvider>),
+}
+
+impl From<Value> for ModelName {
+    fn from(name: Value) -> Self {
+        if name.is_object() {
+            return serde_json::from_value(name).map_or(Self::None, Self::WithProvider);
+        }
+        text_of(name).map_or(Self::None, Self::Plain)
+    }
 }
 
 #[derive(Default, Deserialize)]
@@ -104,12 +150,6 @@ struct ModelWithProvider {
     default: Option<String>,
     #[serde(deserialize_with = "text_or_number")]
     provider: Option<String>,
-    #[serde(flatten)]
-    #[expect(
-        clippy::zero_sized_map_values,
-        reason = "`flatten` needs a map, and only the names are used"
-    )]
-    not_used: HashMap<String, IgnoredAny>,
 }
 
 /// The settings of the model, after each one has only one place.
@@ -127,42 +167,51 @@ struct ModelSettings {
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Agent {
-    api_max_retries: Option<u32>,
+    api_max_retries: Value,
+    auto_recovery_cycles: Value,
+    offline_wait_minutes: Value,
+    #[serde(deserialize_with = "present")]
+    restart_drain_timeout: Option<Value>,
+    restart_after_turn_timeout: Value,
+    #[serde(deserialize_with = "present")]
+    gateway_timeout: Option<Value>,
+    empty_response_guard: Value,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct GatewaySection {
-    unmanaged_idle_exit_seconds: Option<f64>,
+    unmanaged_idle_exit_seconds: Value,
+    standalone: Value,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct LoggingSection {
+    level: Value,
+    max_size_mb: Value,
+    backup_count: Value,
 }
 
 impl ModelSettings {
     /// Reads the older and the other ways to write the settings, with the order of Hermes.
-    fn from_file(file: File) -> (Self, Agent, GatewaySection) {
+    fn from_file(file: File) -> Self {
         let section = match file.model {
             None => ModelSection::default(),
             Some(Model::Name(name)) => ModelSection {
-                default: Some(ModelName::Plain(name)),
+                default: ModelName::Plain(name),
                 ..ModelSection::default()
             },
             Some(Model::Section(section)) => *section,
         };
         let mut provider = filled(section.provider);
         let mut chosen = None;
-        for (place, name) in [
-            ("default", section.default),
-            ("model", section.model),
-            ("name", section.name),
-        ] {
+        for name in [section.default, section.model, section.name] {
             let name = match name {
-                None => None,
-                Some(ModelName::Plain(name)) => filled(Some(name)),
-                Some(ModelName::WithProvider(nested)) => {
+                ModelName::None => None,
+                ModelName::Plain(name) => filled(Some(name)),
+                ModelName::WithProvider(nested) => {
                     let nested = *nested;
-                    for key in nested.not_used.keys() {
-                        // The value can be a key for a server, so only its name goes to the log.
-                        tracing::warn!("config.yaml: model.{place}.{key} is not used");
-                    }
                     if provider
                         .as_deref()
                         .is_none_or(|provider| provider == "auto")
@@ -174,7 +223,7 @@ impl ModelSettings {
             };
             chosen = chosen.or(name);
         }
-        let settings = Self {
+        Self {
             name: chosen,
             provider: provider.or_else(|| filled(file.provider)),
             base_url: filled(section.base_url)
@@ -185,15 +234,10 @@ impl ModelSettings {
             key_env: section.key_env,
             api_mode: section.api_mode,
             context_length: [section.context_length, file.context_length]
-                .into_iter()
-                .flatten()
-                .find(|length| *length > 0),
-        };
-        (
-            settings,
-            file.agent.unwrap_or_default(),
-            file.gateway.unwrap_or_default(),
-        )
+                .iter()
+                .filter_map(whole_number)
+                .find_map(|length| u64::try_from(length).ok().filter(|length| *length > 0)),
+        }
     }
 }
 
@@ -204,12 +248,33 @@ fn filled(text: Option<String>) -> Option<String> {
 
 /// Reads a name. A name of digits, such as `provider: 2`, is a number in YAML.
 fn text_or_number<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
-    match Value::deserialize(deserializer)? {
-        Value::Null => Ok(None),
-        Value::String(text) => Ok(Some(text)),
-        Value::Number(number) => Ok(Some(number.to_string())),
-        _ => Err(serde::de::Error::custom("this must be a text")),
+    Value::deserialize(deserializer).map(text_of)
+}
+
+fn text_of(value: Value) -> Option<String> {
+    match value {
+        Value::String(text) => Some(text),
+        Value::Number(number) => Some(number.to_string()),
+        _ => None,
     }
+}
+
+/// Reads a value that can be left out. One that is `null` was not left out.
+pub(super) fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    value: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(value).map(Some)
+}
+
+fn or_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned + Default,
+{
+    // `serde` would also make a section of a list.
+    let section = Some(Value::deserialize(deserializer)?).filter(Value::is_object);
+    let section = section.and_then(|section| serde_json::from_value(section).ok());
+    Ok(section.unwrap_or_default())
 }
 
 /// Where a chat sends its messages. It does not change during the chat.
@@ -220,8 +285,16 @@ pub(super) struct Route {
     pub(super) url: Url,
     pub(super) key: ApiKey,
     pub(super) context_length: Option<u64>,
-    /// How many times the gateway sends one message before it gives up.
+    /// How many times the gateway opens a broken connection again at once.
+    pub(super) reconnections: u32,
+    /// How many times the gateway sends one message before it gives up or starts a round.
     pub(super) attempts: NonZeroU32,
+    /// How many times it starts again after a longer pause, when the server should be back soon.
+    pub(super) recovery_rounds: u32,
+    /// How long it waits for a network.
+    pub(super) network_wait: Duration,
+    /// Whether two equal answers without text end the tries.
+    pub(super) guards_empty_answers: bool,
 }
 
 /// A key for a model server. Its `Debug` text does not show the key.
@@ -254,6 +327,10 @@ impl Route {
             key: ApiKey(NO_KEY.to_owned()),
             context_length: None,
             attempts: DEFAULT_ATTEMPTS,
+            reconnections: DEFAULT_RECONNECTIONS,
+            recovery_rounds: DEFAULT_ROUNDS,
+            network_wait: DEFAULT_NETWORK_WAIT,
+            guards_empty_answers: true,
         }
     }
 }
@@ -269,31 +346,114 @@ impl Config {
     pub(super) async fn read(home: &Path) -> Result<Self, ConfigError> {
         let path = home.join("config.yaml");
         let file = match read_if_present(&path).await? {
-            Some(text) => {
-                parse_yaml(&text).map_err(|reason| ConfigError::Invalid { path, reason })?
-            }
+            Some(text) => String::from_utf8(text)
+                .map_err(|error| error.to_string())
+                .and_then(|text| parse_yaml(&text))
+                .map_err(|reason| ConfigError::Invalid { path, reason })?,
             None => File::default(),
         };
         Ok(Self::new(file, Environment::read(home).await?))
     }
 
-    fn new(file: File, env: Environment) -> Self {
-        let (model, agent, gateway) = ModelSettings::from_file(file);
+    /// The settings of a gateway that starts with a mistake in `config.yaml`, as Hermes does.
+    pub(super) fn without_files() -> Self {
+        Self::new(File::default(), Environment::parse(""))
+    }
+
+    fn new(mut file: File, env: Environment) -> Self {
         Self {
-            model,
-            agent,
-            gateway,
+            agent: mem::take(&mut file.agent),
+            gateway: mem::take(&mut file.gateway),
+            logging: mem::take(&mut file.logging),
+            model: ModelSettings::from_file(file),
             env,
         }
     }
 
+    /// The settings for `agent.log`. A value that means nothing counts as no value, and so does a zero.
+    pub(super) fn log(&self) -> LogSettings {
+        let LoggingSection {
+            level,
+            max_size_mb,
+            backup_count,
+        } = &self.logging;
+        let default = LogSettings::default();
+        let level = match level.as_str().map(str::to_uppercase).as_deref() {
+            Some("DEBUG" | "NOTSET") => LevelFilter::DEBUG,
+            Some("WARNING" | "WARN") => LevelFilter::WARN,
+            Some("ERROR") => LevelFilter::ERROR,
+            Some("CRITICAL" | "FATAL") => LevelFilter::OFF,
+            _ => default.level,
+        };
+        let size = max_size_mb.as_f64().map(|size| size * 1024.0 * 1024.0);
+        let size = size.and_then(|size| format!("{size:.0}").parse().ok());
+        // A file with a negative size or number of old files is never full.
+        let limit = |number: Option<i64>, default| match number {
+            None | Some(0) => Some(default),
+            Some(number) => u64::try_from(number).ok(),
+        };
+        let limit = limit(size, Limit::default().size)
+            .zip(limit(
+                whole_number(backup_count),
+                Limit::default().old_files,
+            ))
+            .map(|(size, old_files)| Limit { size, old_files });
+        LogSettings { level, limit }
+    }
+
     /// How long a gateway that a client started stays without work. `None` means that it stays.
     pub(super) fn idle_exit(&self) -> Option<Duration> {
-        match self.gateway.unmanaged_idle_exit_seconds {
+        match any_number(&self.gateway.unmanaged_idle_exit_seconds) {
             None => Some(DEFAULT_IDLE_EXIT),
             Some(seconds) if seconds > 0.0 => Duration::try_from_secs_f64(seconds).ok(),
             Some(_) => None,
         }
+    }
+
+    /// Whether this profile runs its own gateway beside the one of the user.
+    pub(super) fn is_standalone(&self) -> bool {
+        match &self.gateway.standalone {
+            Value::Bool(is_standalone) => *is_standalone,
+            Value::Number(number) => number.as_f64() != Some(0.0),
+            Value::String(text) => is_yes(text),
+            Value::Null => false,
+            Value::Array(list) => !list.is_empty(),
+            Value::Object(map) => !map.is_empty(),
+        }
+    }
+
+    /// How long a stop waits for the turns that run.
+    pub(super) fn drain_time(&self) -> Duration {
+        let setting = self.agent.restart_drain_timeout.as_ref();
+        self.copied_time(setting, "HERMES_RESTART_DRAIN_TIMEOUT")
+            .unwrap_or_default()
+    }
+
+    /// How long a restart waits for the turns before the log names them. Here the environment comes first.
+    pub(super) fn restart_warning_time(&self) -> Duration {
+        let variable = self.env.get("HERMES_RESTART_AFTER_TURN_TIMEOUT");
+        let variable = variable.filter(|text| !text.trim().is_empty());
+        let setting = self.agent.restart_after_turn_timeout.clone();
+        any_number(&variable.map_or(setting, Value::from)).map_or(DEFAULT_RESTART_WARNING, seconds)
+    }
+
+    /// A restart does not wait for a turn that heard nothing for this time. `None` means that it does.
+    pub(super) fn longest_silence(&self) -> Option<Duration> {
+        self.copied_time(self.agent.gateway_timeout.as_ref(), "HERMES_AGENT_TIMEOUT")
+            .map_or(Some(DEFAULT_SILENCE), |time| {
+                Some(time).filter(|time| !time.is_zero())
+            })
+    }
+
+    /// A number of seconds in `config.yaml`, or in the environment if it is not there. Hermes copies the setting
+    /// into the environment as a text, also when it is empty, and there `True` and `None` are no numbers.
+    fn copied_time(&self, setting: Option<&Value>, variable: &str) -> Option<Duration> {
+        let number = match setting {
+            None => any_number(&self.env.get(variable)?.into()),
+            Some(Value::Bool(_)) => None,
+            Some(setting) => any_number(setting),
+        };
+        number.map(seconds)
     }
 
     /// Finds the model server for a new chat. `model` is the choice of the client, if it made one.
@@ -330,18 +490,66 @@ impl Config {
             url,
             key: ApiKey(key),
             context_length: settings.context_length,
-            attempts: self
-                .agent
-                .api_max_retries
-                .map_or(DEFAULT_ATTEMPTS, |count| {
-                    NonZeroU32::new(count).unwrap_or(NonZeroU32::MIN)
-                }),
+            reconnections: self
+                .env
+                .get("HERMES_STREAM_RETRIES")
+                .and_then(|count| count.trim().parse().ok())
+                .unwrap_or(DEFAULT_RECONNECTIONS),
+            attempts: count(&self.agent.api_max_retries).map_or(DEFAULT_ATTEMPTS, |count| {
+                NonZeroU32::new(count).unwrap_or(NonZeroU32::MIN)
+            }),
+            recovery_rounds: count(&self.agent.auto_recovery_cycles).unwrap_or(DEFAULT_ROUNDS),
+            network_wait: any_number(&self.agent.offline_wait_minutes).map_or(
+                DEFAULT_NETWORK_WAIT,
+                |minutes| {
+                    Duration::try_from_secs_f64(minutes.max(0.0) * 60.0).unwrap_or(Duration::MAX)
+                },
+            ),
+            guards_empty_answers: is_on(&self.agent.empty_response_guard),
         })
     }
 }
 
-async fn read_if_present(path: &Path) -> Result<Option<String>, ConfigError> {
-    match tokio::fs::read_to_string(path).await {
+/// Whether Hermes takes the text for a yes.
+pub(super) fn is_yes(text: &str) -> bool {
+    ["1", "true", "yes", "on"].contains(&text.trim().to_lowercase().as_str())
+}
+
+/// A time below zero is zero.
+fn seconds(number: f64) -> Duration {
+    Duration::try_from_secs_f64(number.max(0.0)).unwrap_or(Duration::MAX)
+}
+
+/// Whether a guard is on. Only a clear no turns it off.
+fn is_on(guard: &Value) -> bool {
+    match &guard["enabled"] {
+        Value::Bool(is_on) => *is_on,
+        Value::String(text) => {
+            !["0", "false", "no", "off"].contains(&text.trim().to_lowercase().as_str())
+        }
+        _ => true,
+    }
+}
+
+fn count(value: &Value) -> Option<u32> {
+    let count = whole_number(value)?.max(0);
+    Some(u32::try_from(count).unwrap_or(u32::MAX))
+}
+
+/// The number that `float()` of Python makes.
+fn any_number(value: &Value) -> Option<f64> {
+    match value {
+        Value::Bool(is_one) => Some(f64::from(u8::from(*is_one))),
+        Value::Number(number) => number.as_f64(),
+        // JSON has no such number, so it is a text here.
+        Value::String(text) if text == ".inf" => Some(f64::INFINITY),
+        Value::String(text) => text.trim().parse().ok(),
+        _ => None,
+    }
+}
+
+async fn read_if_present(path: &Path) -> Result<Option<Vec<u8>>, ConfigError> {
+    match tokio::fs::read(path).await {
         Ok(text) => Ok(Some(text)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(source) => Err(ConfigError::Read {
@@ -355,7 +563,9 @@ fn parse_yaml(text: &str) -> Result<File, String> {
     // The reason must not show the lines of the file, because one of them can hold a key.
     let options = serde_saphyr::options! {
         with_snippet: false,
-        duplicate_keys: serde_saphyr::DuplicateKeyPolicy::LastWins,
+        duplicate_keys: serde_saphyr::DuplicateKeyPolicy::Error,
+        reject_unsupported_tags: true,
+        non_finite_float_policy: serde_saphyr::NonFiniteFloatPolicy::AsString,
     };
     let file: Option<File> =
         serde_saphyr::from_str_with_options(text, options).map_err(|error| error.to_string())?;
@@ -381,17 +591,33 @@ pub(super) struct Environment {
 impl Environment {
     pub(super) async fn read(home: &Path) -> Result<Self, ConfigError> {
         let text = read_if_present(&home.join(".env")).await?;
-        Ok(Self::parse(&text.unwrap_or_default()))
+        Ok(match String::from_utf8(text.unwrap_or_default()) {
+            Ok(text) => Self::parse(&text),
+            // Hermes reads it as Latin-1 then, where each byte is one letter.
+            Err(error) => {
+                let bytes = error.into_bytes().into_iter();
+                Self::parse(&bytes.map(char::from).collect::<String>())
+            }
+        })
     }
 
     fn parse(text: &str) -> Self {
         let mut file = HashMap::new();
         for line in dotenvy::from_read_iter(text.as_bytes()) {
-            if let Ok((name, value)) = line {
-                file.insert(name, value);
-            } else {
-                // The error itself shows the line, and the line can hold a key.
-                tracing::warn!("a line in .env has a mistake, and it is not used");
+            match line {
+                Ok((name, value)) => {
+                    file.insert(name, value);
+                }
+                // The line can hold a key, so the log has only its number.
+                Err(error) => {
+                    let is_wrong = |line| matches!(&error, dotenvy::Error::LineParse(wrong, _) if wrong == line);
+                    let number = text.lines().position(is_wrong).map(|before| before + 1);
+                    tracing::warn!(
+                        target: "dotenv.main",
+                        "python-dotenv could not parse statement starting at line {}",
+                        number.unwrap_or_default()
+                    );
+                }
             }
         }
         Self { file }
@@ -498,6 +724,10 @@ unknown_section: {a: [1, 2]}
         assert_eq!(
             route(yaml, ""),
             Route {
+                reconnections: DEFAULT_RECONNECTIONS,
+                recovery_rounds: DEFAULT_ROUNDS,
+                network_wait: DEFAULT_NETWORK_WAIT,
+                guards_empty_answers: true,
                 provider: "custom".to_owned(),
                 model: "small-model".to_owned(),
                 url: Url::parse("http://127.0.0.1:8080/v1/chat/completions").unwrap(),
@@ -508,6 +738,41 @@ unknown_section: {a: [1, 2]}
         );
         let chosen = config(yaml, "").route(Some("large-model")).unwrap();
         assert_eq!(chosen.model, "large-model");
+    }
+
+    #[test]
+    fn the_log_uses_only_settings_that_mean_something() {
+        let log = |settings: &str| config(&format!("logging: {{{settings}}}"), "").log();
+        let default = LogSettings::default();
+        let limit = |size, old_files| Some(Limit { size, old_files });
+        for (settings, level) in [
+            ("level: debug", LevelFilter::DEBUG),
+            ("level: Warn", LevelFilter::WARN),
+            ("level: ERROR", LevelFilter::ERROR),
+            ("level: fatal", LevelFilter::OFF),
+            ("level: loud", LevelFilter::INFO),
+            ("level: ''", LevelFilter::INFO),
+        ] {
+            assert_eq!(
+                log(settings),
+                LogSettings { level, ..default },
+                "{settings}"
+            );
+        }
+        for (settings, limit) in [
+            ("max_size_mb: 1, backup_count: 7", limit(1_048_576, 7)),
+            ("max_size_mb: 0.5", limit(524_288, 3)),
+            ("max_size_mb: 0, backup_count: 0", limit(5_242_880, 3)),
+            ("max_size_mb: -1", None),
+            ("backup_count: -1", None),
+        ] {
+            assert_eq!(
+                log(settings),
+                LogSettings { limit, ..default },
+                "{settings}"
+            );
+        }
+        assert_eq!(config("logging: 5", "").log(), default);
     }
 
     #[test]
@@ -702,13 +967,110 @@ unknown_section: {a: [1, 2]}
 
     #[test]
     fn the_idle_time_has_a_default_and_zero_turns_it_off() {
-        let idle = |yaml| config(yaml, "").idle_exit();
+        let idle = |yaml: &str| config(yaml, "").idle_exit();
         assert_eq!(idle(""), Some(DEFAULT_IDLE_EXIT));
         assert_eq!(
             idle("gateway: {unmanaged_idle_exit_seconds: 1.5}"),
             Some(Duration::from_millis(1500))
         );
-        assert_eq!(idle("gateway: {unmanaged_idle_exit_seconds: 0}"), None);
+        for never in ["0", "-5", "'0'", ".inf", "false"] {
+            let yaml = format!("gateway: {{unmanaged_idle_exit_seconds: {never}}}");
+            assert_eq!(idle(&yaml), None, "{never}");
+        }
+    }
+
+    /// `true` is 1 for `float` in Python. Hermes makes a text of the times for a stop first, and `True` is no
+    /// number.
+    #[test]
+    fn true_is_a_number_only_where_hermes_takes_it_for_one() {
+        let yes = config(
+            "model: {provider: custom, default: m, base_url: 'http://127.0.0.1:1'}\n\
+             agent: {offline_wait_minutes: true, restart_drain_timeout: true, gateway_timeout: true, \
+             restart_after_turn_timeout: true}\n\
+             gateway: {unmanaged_idle_exit_seconds: true}",
+            "",
+        );
+        assert_eq!(yes.idle_exit(), Some(Duration::from_secs(1)));
+        let route = yes.route(None).unwrap();
+        assert_eq!(route.network_wait, Duration::from_mins(1));
+        assert_eq!(yes.drain_time(), Duration::ZERO);
+        assert_eq!(yes.longest_silence(), Some(DEFAULT_SILENCE));
+        assert_eq!(yes.restart_warning_time(), Duration::from_secs(1));
+    }
+
+    /// `_bridge_section_to_env` and `_load_env_or_agent_cfg_timeout` in Hermes.
+    #[test]
+    fn each_time_for_a_stop_has_its_own_order_of_settings() {
+        let env = "HERMES_RESTART_DRAIN_TIMEOUT=30\nHERMES_RESTART_AFTER_TURN_TIMEOUT=0\nHERMES_AGENT_TIMEOUT=40\n";
+        let times = |yaml: &str| {
+            let config = config(yaml, env);
+            let silence = config.longest_silence().unwrap().as_secs();
+            let times = [config.drain_time(), config.restart_warning_time()];
+            (times.map(|time| time.as_secs()), silence)
+        };
+        assert_eq!(times(""), ([30, 0], 40));
+        let in_file =
+            "agent: {restart_drain_timeout: 5, restart_after_turn_timeout: 6, gateway_timeout: 7}";
+        assert_eq!(times(in_file), ([5, 0], 7));
+        let nothing = "agent: {restart_drain_timeout: null, restart_after_turn_timeout: null, gateway_timeout: null}";
+        assert_eq!(times(nothing), ([0, 0], DEFAULT_SILENCE.as_secs()));
+    }
+
+    /// Cases of `test_empty_response_guard.py` in Hermes.
+    #[test]
+    fn only_a_clear_no_turns_a_guard_off() {
+        for no in ["false", "'false'", "' Off '", "'0'", "no"] {
+            let guard = config(
+                &format!("agent: {{empty_response_guard: {{enabled: {no}}}}}"),
+                "",
+            );
+            assert!(!is_on(&guard.agent.empty_response_guard), "{no}");
+        }
+        for yes in [
+            "{}",
+            "{enabled: true}",
+            "{enabled: 0}",
+            "{enabled: null}",
+            "false",
+        ] {
+            let guard = config(&format!("agent: {{empty_response_guard: {yes}}}"), "");
+            assert!(is_on(&guard.agent.empty_response_guard), "{yes}");
+        }
+    }
+
+    /// The numbers are those of `int` and `float` in Python.
+    #[test]
+    fn a_number_can_have_another_form() {
+        let settings = |value: &str| {
+            let yaml = format!(
+                "model: {{provider: custom, default: m, base_url: 'http://127.0.0.1:1', context_length: {value}}}\n\
+                 agent: {{api_max_retries: {value}}}\n\
+                 gateway: {{unmanaged_idle_exit_seconds: {value}}}"
+            );
+            let config = config(&yaml, "");
+            let route = config.route(None).unwrap();
+            (
+                route.attempts.get(),
+                route.context_length,
+                config.idle_exit(),
+            )
+        };
+        let seconds = |seconds| Some(Duration::from_secs_f64(seconds));
+        assert_eq!(settings("5"), (5, Some(5), seconds(5.0)));
+        assert_eq!(settings("' 5 '"), (5, Some(5), seconds(5.0)));
+        assert_eq!(settings("5.9"), (5, Some(5), seconds(5.9)));
+        assert_eq!(settings("-5"), (1, None, None));
+        assert_eq!(
+            config("agent: [5]\ngateway: [0]", "").idle_exit(),
+            Some(DEFAULT_IDLE_EXIT)
+        );
+        for nothing in ["many", "[5]", "{a: 5}", "null"] {
+            assert_eq!(
+                settings(nothing),
+                (3, None, Some(DEFAULT_IDLE_EXIT)),
+                "{nothing}"
+            );
+        }
     }
 
     #[test]

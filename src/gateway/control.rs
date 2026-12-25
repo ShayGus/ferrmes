@@ -81,6 +81,7 @@ impl ControlSocket {
         if fits(&direct) {
             match listen(&direct).await {
                 Ok(listener) => {
+                    say_where(&direct);
                     return Ok(Self {
                         listener,
                         files: vec![direct],
@@ -88,7 +89,11 @@ impl ControlSocket {
                     });
                 }
                 Err(error) if is_not_supported(&error) => {
-                    tracing::warn!(%error, "the home cannot hold the control socket, so a short folder gets it");
+                    tracing::warn!(
+                        target: "gateway.control_socket",
+                        "Control socket cannot be used in {} ({error}); listening in a private temp directory",
+                        home.path().display()
+                    );
                 }
                 Err(source) => {
                     return Err(ControlError {
@@ -134,8 +139,10 @@ impl ControlSocket {
         if !fits(&path) {
             return Err(io::ErrorKind::InvalidFilename.into());
         }
+        let listener = listen(&path).await?;
+        say_where(&path);
         let mut socket = Self {
-            listener: listen(&path).await?,
+            listener,
             files: vec![path.clone()],
             _folder: new_folder,
         };
@@ -152,16 +159,15 @@ impl ControlSocket {
                     let gateway = Arc::clone(gateway);
                     // The task ends by itself after the timeout.
                     tokio::spawn(async move {
-                        match tokio::time::timeout(TIMEOUT, converse(stream, gateway)).await {
-                            Ok(Ok(())) => {}
-                            Ok(Err(error)) => tracing::debug!(%error, "a control request failed"),
-                            Err(_) => tracing::debug!("a control request was too slow"),
-                        }
+                        // As in Hermes, a client that is slow or goes away gets no line in the log.
+                        tokio::time::timeout(TIMEOUT, converse(stream, gateway))
+                            .await
+                            .ok();
                     });
                 }
                 Err(error) => {
                     // For example, too many files are open. That can pass.
-                    tracing::warn!(%error, "the control socket cannot take a connection");
+                    tracing::error!(target: "asyncio", "socket.accept() out of system resource: {error}");
                     tokio::time::sleep(TIMEOUT).await;
                 }
             }
@@ -172,9 +178,8 @@ impl ControlSocket {
 impl Drop for ControlSocket {
     fn drop(&mut self) {
         for path in &self.files {
-            if let Err(error) = fs::remove_file(path) {
-                tracing::warn!(%error, path = %path.display(), "cannot remove a file");
-            }
+            // As in Hermes, a file that stays is no problem: the next gateway puts its own file there.
+            fs::remove_file(path).ok();
         }
     }
 }
@@ -256,6 +261,11 @@ fn is_mine(found: &fs::Metadata) -> bool {
     found.uid() == rustix::process::getuid().as_raw()
 }
 
+fn say_where(path: &Path) {
+    let path = path.display();
+    tracing::info!(target: "gateway.control_socket", "Gateway control socket listening at {path}");
+}
+
 /// Opens a socket that only this user can use, in the place of an old one.
 async fn listen(path: &Path) -> io::Result<UnixListener> {
     listen_with(
@@ -295,14 +305,10 @@ async fn listen_with(
     };
     // `converse` checks the user too, so nobody can use the moment before this line. Some file
     // systems refuse this or ignore it. `check_private` finds both.
-    if let Err(error) = chmod(path) {
-        tracing::debug!(%error, "cannot set the permissions of the control socket");
-    }
+    chmod(path).ok();
     if let Err(problem) = check_private(path) {
         drop(listener);
-        if let Err(error) = remove(path) {
-            tracing::warn!(%error, path = %path.display(), "cannot remove a file");
-        }
+        remove(path).ok();
         return Err(problem);
     }
     Ok(listener)
@@ -335,9 +341,13 @@ async fn converse(mut stream: UnixStream, gateway: Arc<Gateway>) -> io::Result<(
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     let mut line = Vec::new();
-    BufReader::new((&mut stream).take(LONGEST_REQUEST))
+    BufReader::new((&mut stream).take(LONGEST_REQUEST + 1))
         .read_until(b'\n', &mut line)
         .await?;
+    // As in Hermes, such a client gets no answer.
+    if line.is_empty() || line.len() as u64 > LONGEST_REQUEST {
+        return Ok(());
+    }
     // The check of the home can ask the system about its accounts.
     let answered = tokio::task::spawn_blocking(move || answer(&gateway, &line));
     let mut reply = answered.await?;
@@ -497,8 +507,25 @@ fn identify(gateway: &Gateway) -> Value {
 fn active_work(gateway: &Gateway, profile: Option<&str>) -> Value {
     let pid = gateway.ownership.process().pid;
     let is_ours = profile.is_none_or(|profile| profile == gateway.identity.profile_name);
-    let sessions = gateway.sessions().into_iter().filter(|_| is_ours);
-    let units: Vec<_> = sessions
+    let turns = if is_ours {
+        turns_of(gateway)
+    } else {
+        Vec::new()
+    };
+    let mut work = json!({"active_agents": turns.len(), "active_work": turns, "pid": pid});
+    if let Some(profile) = profile {
+        work["profile"] = profile.into();
+    }
+    work
+}
+
+/// The turns that run, the ones of the oldest chats first.
+pub(super) fn turns_of(gateway: &Gateway) -> Vec<Value> {
+    let pid = gateway.ownership.process().pid;
+    let mut sessions = gateway.sessions();
+    sessions.sort_by(|one, other| one.started_at().total_cmp(&other.started_at()));
+    sessions
+        .into_iter()
         .filter_map(|session| {
             let (elapsed, idle) = session.running_for()?;
             Some(json!({
@@ -511,12 +538,7 @@ fn active_work(gateway: &Gateway, profile: Option<&str>) -> Value {
                 "idle_s": in_tenths(idle),
             }))
         })
-        .collect();
-    let mut work = json!({"active_agents": units.len(), "active_work": units, "pid": pid});
-    if let Some(profile) = profile {
-        work["profile"] = profile.into();
-    }
-    work
+        .collect()
 }
 
 fn in_tenths(time: Duration) -> f64 {
@@ -538,7 +560,7 @@ fn rescan(gateway: &Gateway) -> Value {
 }
 
 fn status(gateway: &Gateway) -> serde_json::Result<Value> {
-    let mut status = serde_json::to_value(gateway.ownership.status(gateway.running_turns()))?;
+    let mut status = serde_json::to_value(gateway.status())?;
     status["protocol"] = PROTOCOL.into();
     status["answered_at"] = super::unix_seconds().into();
     status["answering_pid"] = gateway.ownership.process().pid.into();
@@ -789,6 +811,10 @@ mod tests {
                 Some(old)
             } else {
                 drop(old);
+                // Another test can start a program now. For a moment, that one has the socket too.
+                while !nobody_listens(&direct).await {
+                    tokio::task::yield_now().await;
+                }
                 None
             };
             let hidden = Cell::new(true);

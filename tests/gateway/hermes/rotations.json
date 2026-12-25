@@ -1,0 +1,145 @@
+[
+  {
+    "name": "a file that is full",
+    "files": {
+      "a.log": [
+        "seven 12\neight 12\n",
+        "644"
+      ],
+      "a.log.1": [
+        "five 123\nsix 1234\n",
+        "644"
+      ],
+      "a.log.2": [
+        "three 12\nfour 123\n",
+        "644"
+      ]
+    }
+  },
+  {
+    "name": "a line that is longer than the file",
+    "files": {
+      "a.log": [
+        "short\n",
+        "644"
+      ],
+      "a.log.1": [
+        "another long line of text\n",
+        "644"
+      ],
+      "a.log.2": [
+        "a long line of text\n",
+        "644"
+      ]
+    }
+  },
+  {
+    "name": "no limit",
+    "files": {
+      "a.log": [
+        "one 1234\ntwo 1234\nthree 12\n",
+        "644"
+      ]
+    }
+  },
+  {
+    "name": "a full file without old ones",
+    "files": {
+      "a.log": [
+        "one 1234\ntwo 1234\nthree 12\n",
+        "644"
+      ]
+    }
+  },
+  {
+    "name": "exactly full",
+    "files": {
+      "a.log": [
+        "three 12\n",
+        "644"
+      ],
+      "a.log.1": [
+        "two 1234\n",
+        "644"
+      ]
+    }
+  },
+  {
+    "name": "another program renames the file",
+    "files": {
+      "a.log": [
+        "two\n",
+        "644"
+      ],
+      "a.log.1": [
+        "one\n",
+        "644"
+      ]
+    }
+  },
+  {
+    "name": "another program removes the file",
+    "files": {
+      "a.log": [
+        "two\n",
+        "644"
+      ]
+    }
+  },
+  {
+    "name": "another program renames the file and makes a new one",
+    "files": {
+      "a.log": [
+        "other\ntwo\n",
+        "644"
+      ],
+      "a.log.1": [
+        "one\n",
+        "644"
+      ]
+    }
+  },
+  {
+    "name": "a missing old file",
+    "files": {
+      "a.log": [
+        "four 123\n",
+        "644"
+      ],
+      "a.log.1": [
+        "three 12\n",
+        "644"
+      ],
+      "a.log.3": [
+        "one 1234\n",
+        "644"
+      ]
+    }
+  },
+  {
+    "name": "the rights of the file",
+    "files": {
+      "a.log": [
+        "two 1234\n",
+        "640"
+      ],
+      "a.log.1": [
+        "one 1234\n",
+        "640"
+      ]
+    }
+  },
+  {
+    "name": "a home of a package manager",
+    "files": {
+      "a.log": [
+        "two 1234\n",
+        "660"
+      ],
+      "a.log.1": [
+        "one 1234\n",
+        "600"
+      ]
+    }
+  }
+]

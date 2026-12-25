@@ -7,13 +7,13 @@ use std::{
     path::{Path, PathBuf},
     process::{Child, Command, ExitStatus, Stdio},
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use axum::{
     Router,
     body::{Body, Bytes},
-    extract::State,
+    extract::{DefaultBodyLimit, State},
     http::{StatusCode, header},
     response::{IntoResponse, Response},
     routing::post,
@@ -57,12 +57,14 @@ pub enum Reply {
     Truncated(&'static str),
     /// The start of an answer. Then nothing more comes.
     Stuck(&'static str),
-    /// The parts of an answer, and how it ends. The first answer begins after [`Model::go_on`].
-    Parts(Vec<String>, End),
+    /// The `delta` of each chunk of an answer, and how it ends. The first answer begins after [`Model::go_on`].
+    Deltas(Vec<Value>, End),
     /// These chunks of a stream. Then the server closes the connection.
     Chunks(&'static [&'static str]),
     /// No answer, but an HTTP status and a reason. The server asks for a short pause.
     Refused(StatusCode, &'static str),
+    /// Exactly this body.
+    Raw(StatusCode, String, End),
 }
 
 /// How an answer ends.
@@ -106,12 +108,14 @@ impl Model {
         };
         let router = Router::new()
             .route("/v1/chat/completions", post(answer))
+            // A chat can be long.
+            .layer(DefaultBodyLimit::disable())
             .with_state(script.clone());
         tokio::spawn(async move { axum::serve(listener, router).await });
         Self { base_url, script }
     }
 
-    /// Lets a [`Reply::Held`] end, or a [`Reply::Parts`] begin.
+    /// Lets a [`Reply::Held`] end, or a [`Reply::Deltas`] begin.
     pub fn go_on(&self) {
         self.script.go_on.notify_one();
     }
@@ -144,8 +148,14 @@ async fn answer(State(script): State<Script>, request: Bytes) -> Response {
         requests.len() == 1
     };
     let reply = script.replies.lock().unwrap().pop_front();
-    let part = |text: &str| chunk(json!({"choices": [{"index": 0, "delta": {"content": text}}]}));
+    let delta = |delta: &Value| chunk(json!({"choices": [{"index": 0, "delta": delta}]}));
+    let part = |text: &str| delta(&json!({"content": text}));
+    let mut status = StatusCode::OK;
     let (parts, end) = match reply.expect("the model gets more requests than the test wants") {
+        Reply::Raw(other, body, end) => {
+            status = other;
+            (vec![body], end)
+        }
         Reply::Refused(status, reason) => {
             let body = json!({"error": {"message": reason}}).to_string();
             return (status, [(header::RETRY_AFTER, "0.05")], body).into_response();
@@ -163,11 +173,11 @@ async fn answer(State(script): State<Script>, request: Bytes) -> Response {
             let body = Body::from_stream(parts.map(Ok::<_, Infallible>));
             return ([(header::CONTENT_TYPE, "text/event-stream")], body).into_response();
         }
-        Reply::Parts(texts, end) => {
+        Reply::Deltas(deltas, end) => {
             if is_first {
                 script.go_on.notified().await;
             }
-            (texts.iter().map(|text| part(text)).collect(), end)
+            (deltas.iter().map(delta).collect(), end)
         }
         Reply::Disconnected(text) => (vec![part(text)], End::Reset),
         Reply::Chunks(chunks) => (chunks.iter().copied().map(chunk).collect(), End::Closed),
@@ -211,7 +221,7 @@ async fn answer(State(script): State<Script>, request: Bytes) -> Response {
     } else {
         Body::from_stream(parts)
     };
-    ([(header::CONTENT_TYPE, "text/event-stream")], body).into_response()
+    (status, [(header::CONTENT_TYPE, "text/event-stream")], body).into_response()
 }
 
 fn chunk(data: impl Display) -> String {
@@ -273,6 +283,22 @@ impl Gateway {
             }
         })
         .await;
+    }
+
+    /// Waits until the program takes connections or ends. Returns whether it takes them.
+    pub async fn opens_its_socket(&mut self) -> bool {
+        // Another program can listen in the same home.
+        let process_file = self.home.join("gateway.pid");
+        soon(async {
+            while self.process.try_wait().unwrap().is_none() {
+                if process_file.exists() && UnixStream::connect(self.socket_path()).await.is_ok() {
+                    return true;
+                }
+                tokio::time::sleep(A_MOMENT).await;
+            }
+            false
+        })
+        .await
     }
 
     pub fn home(&self) -> &Path {
@@ -337,15 +363,7 @@ impl Gateway {
 
     /// Waits until the program ends.
     pub async fn wait(&mut self) -> ExitStatus {
-        soon(async {
-            loop {
-                if let Some(status) = self.process.try_wait().unwrap() {
-                    return status;
-                }
-                tokio::time::sleep(A_MOMENT).await;
-            }
-        })
-        .await
+        end_of(&mut self.process).await
     }
 
     /// The content of `gateway_state.json`.
@@ -363,29 +381,57 @@ impl Drop for Gateway {
     }
 }
 
-/// The command that starts a gateway for a home, without the settings of the person who runs the tests.
-pub fn command(home: &Path) -> Command {
-    for_home(home, Command::new(env!("CARGO_BIN_EXE_ferrmes")))
+/// Waits until a program ends. Kills it when that takes too long.
+pub async fn end_of(process: &mut Child) -> ExitStatus {
+    let end = Instant::now() + PATIENCE;
+    while Instant::now() < end {
+        if let Some(status) = process.try_wait().unwrap() {
+            return status;
+        }
+        tokio::time::sleep(A_MOMENT).await;
+    }
+    process.kill().unwrap();
+    panic!("the program does not end");
 }
 
-/// The same command, for a user whose new files have other rights.
-pub fn command_with_umask(home: &Path, umask: &str) -> Command {
+/// Runs a program until it ends, and returns its exit code and its text. Kills it when that takes too long.
+pub async fn output_of(command: Command) -> (Option<i32>, String) {
+    let mut command = tokio::process::Command::from(command);
+    let output = soon(command.kill_on_drop(true).output()).await.unwrap();
+    let text = String::from_utf8(output.stdout).unwrap();
+    (output.status.code(), text)
+}
+
+/// The command that starts a gateway for a home, without the settings of the person who runs the tests.
+pub fn command(home: &Path) -> Command {
+    let mut command = for_home(home, Command::new(env!("CARGO_BIN_EXE_ferrmes")), true);
+    command.arg("--quiet");
+    command
+}
+
+/// The same command, for a user whose new files have other rights. Hermes uses the profile of the home when the
+/// command names none.
+pub fn command_with_umask(home: &Path, umask: &str, names_profile: bool) -> Command {
     let mut shell = Command::new("/bin/sh");
     shell.args(["-c", r#"umask "$0" && exec "$@""#, umask]);
     shell.arg(env!("CARGO_BIN_EXE_ferrmes"));
-    for_home(home, shell)
+    for_home(home, shell, names_profile)
 }
 
-fn for_home(home: &Path, mut command: Command) -> Command {
+fn for_home(home: &Path, mut command: Command, names_profile: bool) -> Command {
+    if names_profile {
+        command.args(["--profile", "default"]);
+    }
     command
-        .args(["--profile", "default", "gateway", "run", "--quiet"])
+        .args(["gateway", "run"])
         .env_clear()
         .env("HERMES_HOME", home)
         // A home with a long path has its socket there. The folder goes away with the home.
         .env("TMPDIR", home.parent().unwrap())
         // The record of the gateway of this user is there, and no test finds that of another one.
         .env("HOME", home.parent().unwrap())
-        .stdin(Stdio::null());
+        .stdin(Stdio::null())
+        .stdout(Stdio::null());
     command
 }
 
@@ -437,7 +483,7 @@ impl Client {
     }
 
     /// The next frame, or `null` when the gateway closed the connection.
-    async fn next(&mut self) -> Value {
+    pub async fn next(&mut self) -> Value {
         match soon(self.socket.next()).await {
             Some(Ok(Message::Text(text))) => serde_json::from_str(&text).unwrap(),
             Some(Ok(Message::Close(close))) => {
@@ -469,6 +515,20 @@ impl Client {
         }
     }
 
+    /// Sends a request like [`Client::call_raw`]. The gateway can close the connection.
+    pub async fn try_call(&mut self, request: &str) -> Option<Value> {
+        self.send(request).await;
+        loop {
+            let frame = self.next().await;
+            if frame.is_null() {
+                return None;
+            }
+            if frame["id"] == self.last_id {
+                return Some(frame);
+            }
+        }
+    }
+
     /// Sends a request like [`Client::call_raw`], and does not wait for the answer.
     pub async fn send(&mut self, request: &str) {
         self.last_id += 1;
@@ -478,6 +538,11 @@ impl Client {
             &request[1..]
         );
         self.socket.send(Message::text(request)).await.unwrap();
+    }
+
+    /// Sends a frame that is perhaps no request.
+    pub async fn send_frame(&mut self, frame: impl Into<Message>) {
+        self.socket.send(frame.into()).await.unwrap();
     }
 
     /// The `params` of the next event, or `null` when the gateway closed the connection.
@@ -506,7 +571,7 @@ impl Client {
 
     /// Opens a chat for one kind of `hermes` command and returns its name.
     pub async fn new_chat_of(&mut self, request_id: &str, source: &str) -> String {
-        let params = json!({"request_id": request_id, "source": source, "cwd": "/work"});
+        let params = json!({"request_id": request_id, "source": source, "cwd": "/"});
         let answer = self.call("session.create", params).await;
         answer["result"]["session_id"].as_str().unwrap().to_owned()
     }
@@ -515,6 +580,10 @@ impl Client {
     pub async fn resume(&mut self, chat: &str) -> Value {
         let params = json!({"session_id": chat});
         self.call("session.resume", params).await["result"].take()
+    }
+
+    pub async fn close(mut self) {
+        self.socket.close(None).await.unwrap();
     }
 
     /// The number of events that a chat had, for a client that does not watch it.

@@ -3,7 +3,13 @@
     gateway_oracle.py HERMES CASES gateways [PART OF A NAME]    does the cases of a JSON file with real gateways
     gateway_oracle.py HERMES CASES firsts [PART OF A NAME]      starts gateways while this program plays the first one
     gateway_oracle.py HERMES CASES readers [PART OF A NAME]     asks one question with a client that does not read
+    gateway_oracle.py HERMES CASES frames [PART OF A NAME]      sends frames that are not all requests
+    gateway_oracle.py HERMES CASES stops [PART OF A NAME]       stops a gateway while a turn runs
     gateway_oracle.py HERMES CASES answers [PART OF A NAME]     asks questions whose answer ends too early
+    gateway_oracle.py HERMES CASES settings [PART OF A NAME]    asks a question with mistakes in the settings
+    gateway_oracle.py HERMES CASES outages [PART OF A NAME]     asks questions while the model server has problems
+    gateway_oracle.py HERMES CASES logs [PART OF A NAME]        reads what a gateway writes to its log
+    gateway_oracle.py HERMES CASES rotations                    writes to a log file that other programs change too
     gateway_oracle.py HERMES CASES notes                        reads the notes of the JSON file as a gateway does
     gateway_oracle.py HERMES CASES records                      judges the records of a first gateway in the JSON file
 
@@ -14,11 +20,13 @@ for the test environment and how to save a complete set of answers.
 import asyncio
 import contextlib
 import fcntl
+import hashlib
 import json
 import os
 import re
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -41,7 +49,49 @@ CONFIG = """\
 model: {provider: custom, base_url: "http://127.0.0.1:PORT/v1", default: small, api_key: secret-1, context_length: 131072}
 """
 FILES = ("gateway.lock", "gateway.pid", "gateway_state.json")
+STATE = ("gateway_state", "exit_reason", "restart_requested", "desired_state")
 NOTES = (".gateway-planned-stop.json", ".gateway-takeover.json")
+# The lines of the log of Hermes for the parts that ferrmes has: the name of the logger, and the first words.
+EVENTS = {
+    ("agent.chat_completion_helpers", "Partial stream delivered before error; returning length-truncated stub with"),
+    ("agent.chat_completion_helpers", "Streaming failed after partial delivery, not retrying"),
+    ("agent.chat_completion_helpers", "Streaming failed before delivery"),
+    ("agent.conversation_loop", "API call"),
+    ("agent.conversation_loop", "API call failed"),
+    ("agent.conversation_loop", "API call failed after"),
+    ("agent.conversation_loop", "Empty response"),
+    ("agent.conversation_loop", "Non-retryable client error"),
+    ("agent.conversation_loop", "Provider unavailable"),
+    ("agent.conversation_loop", "Repeated empty response detected"),
+    ("agent.conversation_loop", "Retrying API call in"),
+    ("agent.conversation_loop", "Turn ended"),
+    ("agent.stream_diag", "Stream drop on attempt"),
+    ("agent.stream_diag", "Stream exhausted on attempt"),
+    ("agent.turn_context", "conversation turn"),
+    ("dotenv.main", "python-dotenv could not parse statement starting at line"),
+    ("gateway.config", "Failed to process config.yaml — falling back to .env"),
+    ("gateway.control_socket", "Gateway control socket listening at"),
+    ("gateway.platforms.base", "[Local] Sending response"),
+    ("gateway.run", "Auto-started gateway"),
+    ("gateway.run", "Exiting with code"),
+    ("gateway.run", "Gateway stopped"),
+    ("gateway.run", "Gateway stopped by an unexpected signal — persisting gateway_state"),
+    ("gateway.run", "Press Ctrl+C to stop"),
+    ("gateway.run", "Received SIGTERM — initiating shutdown"),
+    ("gateway.run", "Refusing to start a second gateway on this host"),
+    ("gateway.run", "Shutdown context"),
+    ("gateway.run", "Starting Hermes Gateway..."),
+    ("gateway.run", "Stopping gateway..."),
+    ("gateway.run", "inbound message"),
+    ("gateway.run", "response ready"),
+    ("gateway.run_sessions_only", "Sessions-only gateway"),
+    ("gateway.session_controls", "client_gone session"),
+    ("hermes_cli.gateway", "gateway run refused"),
+    ("run_agent", "Interrupt requested"),
+    ("tui_gateway.ws", "ws accepted peer"),
+    ("tui_gateway.ws", "ws closed peer"),
+    ("tui_gateway.ws", "ws parse error peer"),
+}
 
 
 def start_time(pid):
@@ -58,34 +108,64 @@ class Run:
     """One gateway in its own home. No setting of the person who runs this reaches it."""
 
     def __init__(self, folder, case):
-        self.user, self.home = folder / "user", folder / "home"
+        self.user, self.home = folder / "user", folder / "home" / case.get("profile", "")
         self.case, self.output = case, folder / "output"
         self.user.mkdir()
-        self.home.mkdir(exist_ok=True)
-        (self.home / "config.yaml").write_text(CONFIG.replace("PORT", str(case.get("port", 9))))
+        self.home.mkdir(parents=True, exist_ok=True)
+        self.write_settings("config.yaml", case.get("config", CONFIG), case.get("config_is"))
         if mode := case.get("state_mode"):
             (self.home / "gateway_state.json").write_text("{}")
             (self.home / "gateway_state.json").chmod(int(mode, 8))
         if text := case.get("dotenv"):
-            (self.home / ".env").write_text(text)
+            self.write_settings(".env", text, case.get("dotenv_is"))
+        if case.get("log_is_a_file"):
+            (self.home / "logs").touch()
         if case.get("managed"):
             (self.home / ".managed").touch()
             for name in ("cron", "sessions", "logs", "memories"):
                 (self.home / name).mkdir()
         self.home.chmod(int(case.get("home_mode", "700"), 8))
+        if case.get("group_acl"):
+            # Each new file gets rights for the group from the folder, whatever the umask is.
+            entries = [(1, 7, 2**32 - 1), (4, 5, 2**32 - 1), (32, 0, 2**32 - 1)]
+            acl = struct.pack("<I", 2) + b"".join(struct.pack("<HHI", *entry) for entry in entries)
+            os.setxattr(self.home, "system.posix_acl_default", acl)
+        self.bin = folder / "bin"
+        self.bin.mkdir()
+        if state := case.get("service"):
+            # A service of systemd for this home. Its name comes from the path of the home.
+            name = f"hermes-gateway-{hashlib.sha256(str(self.home.resolve()).encode()).hexdigest()[:8]}.service"
+            units = self.user / "config" / "systemd" / "user"
+            units.mkdir(parents=True)
+            (units / name).write_text("[Service]\nExecStart=/bin/true\n")
+            systemctl = self.bin / "systemctl"
+            systemctl.write_text(f"#!/bin/sh\ncase \"$*\" in *is-active*) echo {state};; *) echo running;; esac\n")
+            systemctl.chmod(0o755)
         self.shown = self.home
         if case.get("home_link"):
             self.shown = folder / "link"
             self.shown.symlink_to(self.home)
-        with self.output.open("w") as output:
-            self.process = self.start(case.get("options", []), {}, output)
+        self.errors = folder / "errors"
+        with self.output.open("w") as output, self.errors.open("w") as errors:
+            self.process = self.start(case.get("options", []), {}, output, errors)
 
-    def start(self, options, env, output):
-        env = {"PATH": f"{Path(COMMAND[0]).parent}:/usr/bin:/bin", "HOME": str(self.user), "TMPDIR": str(self.user),
+    def write_settings(self, name, text, kind=None):
+        path = self.home / name
+        if kind == "a folder":
+            return path.mkdir()
+        end = b"# \xe9\n" if kind == "not UTF-8" else b""
+        path.write_bytes(text.replace("PORT", str(self.case.get("port", 9))).encode() + end)
+        if kind == "closed":
+            path.chmod(0)
+
+    def start(self, options, env, output, errors=subprocess.DEVNULL):
+        env = {"PATH": f"{self.bin}:{Path(COMMAND[0]).parent}:/usr/bin:/bin", "HOME": str(self.user),
+               "TMPDIR": str(self.user), "XDG_CONFIG_HOME": str(self.user / "config"),
                "HERMES_HOME": str(self.shown), "LANG": "C.UTF-8", "HERMES_DISABLE_LAZY_INSTALLS": "1",
                **self.case.get("env", {}), **env}
-        return subprocess.Popen([*COMMAND, *options], env=env, stdin=subprocess.DEVNULL, stdout=output,
-                                stderr=subprocess.DEVNULL, umask=int(self.case.get("umask", "022"), 8))
+        command = [COMMAND[0], *COMMAND[3:]] if "profile" in self.case else COMMAND
+        return subprocess.Popen([*command, *options], env=env, stdin=subprocess.DEVNULL, stdout=output,
+                                stderr=errors, umask=int(self.case.get("umask", "022"), 8))
 
     def control(self, verb, **params):
         """Sends one request to the control socket. Returns nothing if the gateway does not listen yet."""
@@ -131,6 +211,12 @@ class Run:
         while self.turns() != 1:
             await asyncio.sleep(0.1)
 
+    async def interrupt(self):
+        client = await Client.connect(self)
+        chat = (await client.call("session.create", request_id="1", source="cli", cwd="/"))
+        await client.call("session.interrupt", session_id=chat["session_id"],
+                          execution_generation=chat["execution_generation"])
+
     def do(self, step):
         match step:
             case {"signal": name}:
@@ -138,6 +224,10 @@ class Run:
                 time.sleep(0.02)
             case {"note": name}:
                 self.write_note(name)
+            case {"desired_state": wanted}:
+                # As the start and stop commands in a container do.
+                path = self.home / "gateway_state.json"
+                path.write_text(json.dumps(json.loads(path.read_text()) | {"desired_state": wanted}))
             case {"chmod": mode}:
                 self.home.chmod(int(mode, 8))
             case {"ticket": _}:
@@ -153,8 +243,11 @@ class Run:
                 return {"sessions_only": kinds, "work": [found | {"pid": "PID"} for found in work]}
             case {"ask": question}:
                 asyncio.run(asyncio.wait_for(self.ask(question), PATIENCE))
-            case {"write": text}:
-                (self.home / "config.yaml").write_text(text)
+            case {"pipe": name}:
+                # Who reads or writes it waits, as with a disk that does not answer.
+                time.sleep(3)  # Hermes writes it some more times after its start
+                (self.home / name).unlink()
+                os.mkfifo(self.home / name, 0o600)
             case {"beside": options}:
                 # The gateway of another install of Hermes. It ends before the next step.
                 folder = self.home.parent / "beside"
@@ -167,6 +260,24 @@ class Run:
                 except NotReady as error:
                     code = f"not ready: {error.exit_code}"
                 return {"exit_code": code, "first_runs": self.process.poll() is None}
+            case {"interrupt": _}:
+                asyncio.run(asyncio.wait_for(self.interrupt(), PATIENCE))
+            case {"looks": seconds}:
+                """What others see after some time."""
+                time.sleep(seconds)
+                state = json.loads((self.home / "gateway_state.json").read_text())
+                identity = self.control("identify")["result"]
+                return {name: state.get(name) for name in STATE} | {
+                    "says": [identity.get("state"), identity.get("drain_reason")]}
+            case {"on_a_terminal": env}:
+                """A second gateway whose stdout is a terminal."""
+                ours, theirs = os.openpty()
+                second = self.start([], {"TERM": "xterm", **env}, theirs)
+                os.close(theirs)
+                second.wait(PATIENCE)
+                output = os.read(ours, 100_000).decode().replace("\r\n", "\n")
+                os.close(ours)
+                return {"output": output.replace(str(self.process.pid), "PID")}
             case {"second": options}:
                 begin = time.monotonic()
                 second = self.start(options, step.get("env", {}), subprocess.PIPE)
@@ -225,10 +336,11 @@ def answer_once(case):
             exit_code = run.process.wait(PATIENCE)
         finally:
             end_all(folder)
-        state = json.loads((run.home / "gateway_state.json").read_text())
+        is_there = (run.home / "gateway_state.json").is_file()
+        state = json.loads((run.home / "gateway_state.json").read_text()) if is_there else {}
         return {
             "name": case["name"], "modes": modes, "steps": steps, "exit_code": exit_code,
-            "state": {name: state[name] for name in ("gateway_state", "exit_reason", "restart_requested")},
+            "state": {name: state.get(name) for name in STATE},
             "state_mode": f"{(run.home / 'gateway_state.json').stat().st_mode & 0o777:o}",
             "left": [name for name in (*FILES, *NOTES) if (run.home / name).exists()],
         }
@@ -250,7 +362,18 @@ class First:
         self.locks.mkdir(mode=0o700)
         self.lock = (self.locks / "host-gateway.lock").open("w")
         fcntl.flock(self.lock, fcntl.LOCK_EX)
-        record = {"role": "gateway", "pid": os.getpid(), "startTime": start_time(os.getpid()), "protocolVersion": 1}
+        self.process, self.pid = None, os.getpid()
+        if command := case.get("process"):
+            # A process that a gateway can end. It has the lock as its stdin.
+            self.process = subprocess.Popen(["/bin/sh", "-c", command], stdin=self.lock, stdout=subprocess.PIPE)
+            self.lock.close()
+            self.pid = self.process.pid
+            self.child = int(self.process.stdout.readline())
+        record = {"role": "gateway", "pid": self.pid, "startTime": start_time(self.pid), "protocolVersion": 1}
+        if of_home := case.get("process_file"):
+            (self.home / "gateway.pid").write_text(json.dumps({
+                "pid": self.pid, "kind": "hermes-gateway", "argv": ["hermes", "gateway", "run"],
+                "start_time": start_time(self.pid), "hermes_home": of_home.replace("HOME", str(self.home))}))
         if case.get("record") != "no home":
             record["home"] = str(first_home)
         if case.get("record") != "nothing":
@@ -276,7 +399,7 @@ class First:
                 verb = json.loads(lines.readline())["verb"]
                 result = json.loads(json.dumps(self.case["says"].get(verb)).replace("HOME", str(self.home)))
                 if result is not None and verb == "identify":
-                    result.setdefault("pid", os.getpid())
+                    result.setdefault("pid", self.pid)
                 lines.write(json.dumps({"ok": result is not None, "protocol": 1, "result": result}).encode() + b"\n")
 
     def __enter__(self):
@@ -286,6 +409,18 @@ class First:
         self.listener.shutdown(socket.SHUT_RDWR)
         self.listener.close()
         self.lock.close()
+        if self.process:
+            for pid in (self.child, self.pid):
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(pid, signal.SIGKILL)
+            self.process.wait()
+
+    def left(self):
+        """Which of its processes still run."""
+        if not self.process:
+            return {}
+        states = [read(Path(f"/proc/{pid}/stat")).decode().rpartition(") ")[2][:1] for pid in (self.pid, self.child)]
+        return {"first_runs": [state not in ("", "Z") for state in states]}
 
 
 def in_firsts(cases):
@@ -298,11 +433,18 @@ def in_firsts(cases):
             run = Run(Path(folder), case | {"env": env})
             try:
                 run.wait_until_ready()
+                found = {"stays": True} | first.left()
                 run.process.send_signal(signal.SIGINT)
-                return {"name": case["name"], "stays": True, "exit_code": run.process.wait(PATIENCE), "output": None}
+                return {"name": case["name"], **found, "exit_code": run.process.wait(PATIENCE), "output": None}
             except NotReady as error:
-                output = run.without_names(run.output.read_text()).replace(str(os.getpid()), "FIRST")
-                return {"name": case["name"], "stays": False, "exit_code": error.exit_code, "output": output}
+                output = run.without_names(run.output.read_text()).replace(str(first.pid), "FIRST")
+                state = json.loads(read(run.home / "gateway_state.json") or "{}")
+                if state:
+                    first_state = {"state": {name: state.get(name) for name in STATE}}
+                else:
+                    first_state = {}
+                return {"name": case["name"], "stays": False, **first.left(), "exit_code": error.exit_code,
+                        "output": output, **first_state}
             finally:
                 end_all(folder)
 
@@ -403,10 +545,21 @@ async def ask_and_do_not_read(run, case, model):
         raise RuntimeError("the gateway did not take all parts")
     await asyncio.sleep(3)  # the gateway also needs time for the parts
     found = {"name": case["name"], "status_after_the_parts": (await receipt())["status"], "turns": [run.turns()]}
-    question = json.dumps({"jsonrpc": "2.0", "id": "last", "method": "runtime.describe"})
+    generation = (await other.call("session.resume", session_id=chat))["execution_generation"]
+    requests = {
+        "question": ("runtime.describe", {}),
+        "message": ("prompt.submit", {"session_id": chat, "input_id": "b", "text": "And now?", "finite": True}),
+        "stop": ("session.interrupt", {"session_id": chat, "execution_generation": generation}),
+        "wrong stop": ("session.interrupt", {"session_id": chat, "execution_generation": 7}),
+    }
+
+    async def send(name):
+        method, params = requests[name]
+        await slow.socket.send(json.dumps({"jsonrpc": "2.0", "id": name, "method": method, "params": params}))
+
     if case.get("asks_first"):
         await asyncio.sleep(10)  # an answer before the connection is full would still reach the client
-        await slow.socket.send(question)
+        await send("question")
     if case.get("waits_30_seconds"):
         await asyncio.sleep(32)
         found["status_after_30_seconds"] = (await receipt())["status"]
@@ -416,8 +569,13 @@ async def ask_and_do_not_read(run, case, model):
     if case.get("goes_away"):
         slow.socket.transport.abort()
     if case.get("asks"):
-        await slow.socket.send(question)
-    if acts := any(case.get(act) for act in ("reads_before_the_end", "goes_away", "asks")):
+        await send("question")
+    if case.get("sends"):
+        await asyncio.sleep(10)  # as above
+        for request in case["sends"]:
+            for _ in range(request.get("times", 1)):
+                await send(request["name"])
+    if acts := any(case.get(act) for act in ("reads_before_the_end", "goes_away", "asks", "sends")):
         await asyncio.sleep(2)
         found["status_after_the_client"] = (await receipt())["status"]
     model.end.set()
@@ -430,6 +588,9 @@ async def ask_and_do_not_read(run, case, model):
     found |= {"outcome": end["outcome"], "has_whole_answer": end["result"]["final_response"].strip() == text}
     if not acts:
         found |= await read_late(slow, chat, text)
+    if case.get("sends"):
+        messages = (await other.call("session.resume", session_id=chat))["messages"]
+        found["questions"] = [message["content"] for message in messages if message["role"] == "user"]
     return found
 
 
@@ -455,6 +616,39 @@ async def read_late(slow, chat, text):
     return found
 
 
+async def send_frames(run, case):
+    """Sends each frame of the case, and returns the answers before the one to one more request."""
+    import websockets
+    client = await Client.connect(run)
+    await client.next()  # the greeting
+    chat = (await client.call("session.create", request_id=case["name"]))["session_id"] if case.get("in_a_chat") else ""
+    found = {"name": case["name"], "answers": []}
+    try:
+        for frame in case["sends"]:
+            await client.socket.send(bytes(frame["bytes"]) if isinstance(frame, dict) else frame.replace("CHAT", chat))
+        await asyncio.sleep(1)  # the answer to a stop does not wait for the others
+        await client.socket.send(json.dumps({"jsonrpc": "2.0", "id": "end", "method": "session.stats"}))
+        while (frame := await client.next()).get("id") != "end":
+            if frame.get("method") != "event":
+                if len(str(frame.get("result"))) > 50:
+                    frame["result"] = "a long one"
+                found["answers"].append(frame)
+    except websockets.ConnectionClosed as closed:
+        found["close"] = closed.rcvd and [closed.rcvd.code, closed.rcvd.reason]
+    return found
+
+
+def in_frames(cases):
+    WORK.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=WORK) as folder:
+        run = Run(Path(folder), {"options": ["--sessions-only"]})
+        try:
+            run.wait_until_ready()
+            return at_the_same_time(lambda case: asyncio.run(asyncio.wait_for(send_frames(run, case), PATIENCE)), cases)
+        finally:
+            end_all(folder)
+
+
 def in_readers(cases):
     WORK.mkdir(parents=True, exist_ok=True)
 
@@ -472,10 +666,109 @@ def in_readers(cases):
     return at_the_same_time(answer, cases)
 
 
+async def stop_during_a_turn(run, case, model):
+    """Sends a signal while a turn runs, and writes down what its client and the other clients see."""
+    import websockets
+    client, other = await Client.connect(run), await Client.connect(run)
+    chat = (await client.call("session.create", request_id="1", source="cli", cwd="/"))["session_id"]
+    await client.call("prompt.submit", session_id=chat, input_id="a", text="Hello?")
+    if not await asyncio.to_thread(model.sent.wait, PATIENCE):
+        raise RuntimeError("the gateway asked no question")
+    if case.get("has_a_waiting_message"):
+        await client.call("prompt.submit", session_id=chat, input_id="b", text="And now?")
+    await asyncio.sleep(0.5)
+    begin = time.monotonic()
+    run.process.send_signal(getattr(signal, f"SIG{case['signal']}"))
+    found = {"name": case["name"]}
+
+    async def look():
+        """What a gateway that waits for its turn still does."""
+        if not case.get("looks"):
+            return
+        await asyncio.sleep(1)
+        state = json.loads((run.home / "gateway_state.json").read_text())
+        identity = run.control("identify")["result"]
+        found["state"] = {name: state.get(name) for name in STATE}
+        found["work"] = [{**unit, "session": unit["session"].replace(chat, "CHAT"), "pid": unit["pid"] == run.process.pid,
+                          **{name: isinstance(unit[name], float) for name in ("elapsed_s", "idle_s")}}
+                         for unit in state["active_work"]]
+        found["says"] = {name: identity.get(name) for name in ("state", "drain_reason")}
+        found["capabilities"] = len(identity.get("capabilities") or []) > 0
+        ticket = run.control("session-ticket", profile_id=identity["served_profiles"][0]["profile_id"],
+                             instance_id=identity["instance_id"], purpose="interactive")
+        found["ticket"] = ticket["ok"] or ticket
+        for name, method, params in (
+                ("describe", "runtime.describe", {}),
+                ("resume", "session.resume", {"session_id": chat}),
+                ("new_chat", "session.create", {"request_id": "2", "source": "cli", "cwd": "/"}),
+                ("same_message", "prompt.submit", {"session_id": chat, "input_id": "a", "text": "Hello?"}),
+                ("message", "prompt.submit", {"session_id": chat, "input_id": "b", "text": "And now?"})):
+            try:
+                answer = await other.call(method, **params)
+                found[name] = answer.get("error", "good")
+            except websockets.ConnectionClosed as closed:
+                found[name] = f"closed with {closed.rcvd and closed.rcvd.code}"
+
+    async def answer():
+        if seconds := case.get("answers_after"):
+            await asyncio.sleep(seconds)
+            model.end.set()
+
+    async def watch():
+        last = {}
+        try:
+            while True:
+                event = await client.next_event()
+                if event["type"] == "message.complete":
+                    last = {name: event["payload"].get(name) for name in ("status", "text")}
+                    found.setdefault("ends", []).append(last)
+        except websockets.ConnectionClosed as closed:
+            found["close"] = closed.rcvd and [closed.rcvd.code, closed.rcvd.reason]
+
+    await asyncio.gather(look(), answer(), watch())
+    found["exit_code"] = await asyncio.to_thread(run.process.wait, PATIENCE)
+    found["seconds"] = int(time.monotonic() - begin)
+    state = json.loads((run.home / "gateway_state.json").read_text())
+    found["last_state"] = {name: state.get(name) for name in STATE}
+    return found
+
+
+def in_stops(cases):
+    WORK.mkdir(parents=True, exist_ok=True)
+
+    def answer(case):
+        model = Model(2, 5)
+        with tempfile.TemporaryDirectory(dir=WORK) as folder:
+            run = Run(Path(folder), {**case, "config": CONFIG + case.get("config", ""), "options": ["--sessions-only"],
+                                     "port": model.server.server_port})
+            try:
+                run.wait_until_ready()
+                return asyncio.run(asyncio.wait_for(stop_during_a_turn(run, case, model), PATIENCE))
+            finally:
+                end_all(folder)
+                model.server.shutdown()
+
+    return at_the_same_time(answer, cases)
+
+
+def all_parts(parts):
+    """A part can stand for many: `times` parts with their number in place of `#`."""
+    for part in parts:
+        if isinstance(part, str):
+            yield part
+        else:
+            yield from (part["text"].replace("#", str(number)) for number in range(part["times"]))
+
+
+def shorten(text):
+    return text if len(text) < 2000 else f"{text[:20]} and so on, {len(text)} characters"
+
+
 class Script:
     """Gives each question the replies of its case. The question is the name of the case."""
 
-    ENDS = {"complete": ["stop"], "limit": ["length"], "no reason": [], "closed": None, "reset": None, "held": None}
+    ENDS = {"complete": ["stop"], "limit": ["length"], "no reason": [], "closed": None, "reset": None, "held": None,
+            "silent": None}
 
     def __init__(self, cases):
         self.replies = {case["name"]: list(case["replies"]) for case in cases}
@@ -512,14 +805,17 @@ class Script:
                 self.end_headers()
                 self.close_connection = True
                 with contextlib.suppress(OSError):  # the gateway stopped the turn
-                    for part in reply["parts"]:
-                        self.write(f'data: {json.dumps({"choices": [{"index": 0, "delta": {"content": part}}]})}\n\n')
+                    for part in all_parts(reply["parts"]):
+                        kind = reply.get("as", "content")
+                        if kind == "reasoning_details":
+                            part = [{"type": "reasoning.text", "text": part}]
+                        self.write(f'data: {json.dumps({"choices": [{"index": 0, "delta": {kind: part}}]})}\n\n')
                     reasons = script.ENDS[reply["end"]]
                     for reason in reasons or []:
                         self.write(f'data: {json.dumps({"choices": [{"delta": {}, "finish_reason": reason}]})}\n\n')
                     if reasons is not None:
                         self.write("data: [DONE]\n\n")
-                    if reply["end"] == "held":
+                    if reply["end"] in ("held", "silent"):
                         self.connection.settimeout(PATIENCE)
                         self.rfile.read(1)
                     if reply["end"] == "reset":
@@ -564,12 +860,21 @@ async def ask_for_an_answer(run, case, script):
         if event["type"] == "message.delta":
             deltas.append(event["payload"]["text"])
     result = end["result"]
+    shown = (await other.call("session.resume", session_id=chat))["messages"]
+    shown = [[row["role"], shorten(row["content"])] for row in shown if row.get("display_kind") != "hidden"]
+    if case.get("asks_again"):
+        accepted = await other.call("prompt.submit", session_id=chat, input_id="b", text="And now?")
+        while (await receipt())["status"] != "terminal":
+            await asyncio.sleep(0.1)
+    if len(deltas) > 40:
+        deltas = {"count": len(deltas), "characters": len("".join(deltas))}
     return {
         "work": work,
         "name": case["name"], "outcome": end["outcome"], "deltas": deltas,
-        "final_response": re.sub(r"\d+\.\d+s elapsed", "SECONDS elapsed", result["final_response"]),
-        "messages": [[message["role"], message["content"]] for message in result["messages"]],
-        "requests": script.asked[case["name"]],
+        "final_response": shorten(re.sub(r"\d+\.\d+s elapsed", "SECONDS elapsed", result["final_response"])),
+        "error": result.get("error"), "shown": shown,
+        "messages": [[message["role"], shorten(message["content"])] for message in result["messages"]],
+        "requests": [[[role, shorten(text)] for role, text in chat] for chat in script.asked[case["name"]]],
     }
 
 
@@ -595,6 +900,280 @@ def in_answers(cases):
             return asyncio.run(ask_all(run))
         finally:
             end_all(folder)
+
+
+def in_settings(cases):
+    """Asks one question with each kind of settings."""
+    WORK.mkdir(parents=True, exist_ok=True)
+
+    async def ask(run, case, script):
+        client, name = await Client.connect(run), case["name"]
+        made = await client.call("session.create", request_id="1", source="cli", cwd="/")
+        if "error" in made:
+            return {"refused": made["error"]}
+        accepted = await client.call("prompt.submit", session_id=made["session_id"], input_id="a", text=name)
+        script.may_answer[name].set()
+        while (now := await client.call("prompt.receipt", session_id=made["session_id"], include_result=True,
+                                        admission_id=accepted["admission_id"]))["status"] != "terminal":
+            await asyncio.sleep(0.1)
+        return {"outcome": now["outcome"], "requests": len(script.asked[name])}
+
+    def answer(case):
+        script = Script([{"name": case["name"], "replies": [{"parts": ["Four."], "end": "complete"}] * 3}])
+        with tempfile.TemporaryDirectory(dir=WORK) as folder:
+            run = Run(Path(folder), {**case, "options": ["--idle-exit"], "port": script.server.server_port})
+            try:
+                run.wait_until_ready()
+                if text := case.get("later"):
+                    run.write_settings("config.yaml", text)
+                return {"name": case["name"], **asyncio.run(asyncio.wait_for(ask(run, case, script), PATIENCE))}
+            except NotReady as error:
+                return {"name": case["name"], "exit_code": error.exit_code}
+            finally:
+                end_all(folder)
+
+    return at_the_same_time(answer, cases)
+
+
+class Outage:
+    """A model server with problems. It gives the replies of a case, and the last one again and again."""
+
+    def __init__(self, case):
+        self.requests, self.asked = [], threading.Event()
+        replies = [reply for reply in case["replies"] for _ in range(reply.get("times", 1))]
+        outage, last_chat = self, None
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *_):
+                pass
+
+            def do_GET(self):
+                self.send_error(404)
+
+            def do_POST(self):
+                nonlocal last_chat
+                now = time.monotonic()
+                request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if request.get("stream"):
+                    outage.requests.append((now, "request"))
+                    reply = replies.pop(0) if len(replies) > 1 else replies[0]
+                    last_chat = request["messages"]
+                elif last_chat and request["messages"][0] == last_chat[0]:
+                    outage.requests.append((now, "request for the whole answer"))
+                    reply = case.get("whole", {"status": 500})
+                else:  # Hermes looks for a title of the chat
+                    return self.send_error(404)
+                outage.asked.set()
+                body, breaks = reply.get("body", "").encode(), reply.get("breaks")
+                self.close_connection = True
+                self.send_response(reply.get("status", 200))
+                self.send_header("Content-Type", reply.get("type", "text/event-stream"))
+                if pause := reply.get("retry_after"):
+                    self.send_header("Retry-After", pause)
+                self.send_header(*(("Transfer-Encoding", "chunked") if breaks else ("Connection", "close")))
+                self.end_headers()
+                # After its only part, the client waits for the next one.
+                self.wfile.write(b"%x\r\n%s\r\n" % (len(body), body) if breaks else body)
+                if reply.get("holds"):
+                    time.sleep(PATIENCE)
+                if breaks == "reset":
+                    time.sleep(0.2)  # else the client does not get the part
+                    self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+                    self.connection.close()
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler, bind_and_activate=False)
+        self.server.server_bind()
+        if "comes_back_after" not in case:
+            self.listen()
+
+    def listen(self):
+        self.server.server_activate()
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+
+async def ask_in_an_outage(run, case, outage):
+    client, other = await Client.connect(run), await Client.connect(run)
+    chat = (await client.call("session.create", request_id="1", source="cli", cwd="/"))["session_id"]
+    start, trace = time.monotonic(), []
+    if after := case.get("comes_back_after"):
+        asyncio.get_running_loop().call_later(after, outage.listen)
+
+    async def stop():
+        await asyncio.sleep(0.5)
+        now = await other.call("session.resume", session_id=chat)
+        await other.call("session.interrupt", session_id=chat, execution_generation=now["execution_generation"])
+
+    async def stop_after_a_request():
+        await asyncio.to_thread(outage.asked.wait, PATIENCE)
+        await stop()
+
+    async def ask(text, stop_at):
+        accepted = await client.call("prompt.submit", session_id=chat, input_id=text, text=text)
+        stopping = asyncio.create_task(stop_after_a_request()) if stop_at == "request" else None
+        kind = None
+        while kind != "message.complete":
+            event = client.events.pop(0) if client.events else json.loads(await client.socket.recv())["params"]
+            kind, payload = event["type"], event["payload"]
+            if kind in ("message.delta", "status.update", "thinking.delta"):
+                trace.append((time.monotonic(), f"{kind}: {payload['text']}"))
+                if stop_at and stop_at in payload["text"]:
+                    await stop()
+                    stop_at = None
+        if stopping:
+            await stopping
+        end = await other.call("prompt.receipt", session_id=chat, admission_id=accepted["admission_id"], include_result=True)
+        names = ("final_response", "error", "failure_reason", "failure_retryable", "partial", "api_calls", "turn_exit_reason")
+        return {"outcome": end["outcome"], **{name: end["result"].get(name) for name in names}, "shown": payload["text"],
+                "messages": [[message["role"], message["content"]] for message in end["result"]["messages"]]}
+
+    turns = [await ask(case["name"], case.get("stop_at"))]
+    if case.get("asks_again"):
+        trace.append((time.monotonic(), "question"))
+        turns.append(await ask("And now?", None))
+    trace = sorted(trace + outage.requests, key=lambda step: step[0])
+    times = [now for now, _ in trace]
+    # The time since the step before, and the step.
+    trace = [[round(now - before, 1), what] for now, before, (_, what) in zip(times, times[:1] + times, trace)]
+
+    def without_chance(text):
+        for pattern, name in ((r"thinking.delta: .* [a-z]+ing\.\.\.$", "thinking.delta: FACE"), (r"\b\d\d:\d\d\b", "TIME"),
+                              (r"127\.0\.0\.1:\d+", "ADDRESS"), (r"request \d+ KB", "request SIZE")):
+            text = re.sub(pattern, name, text)
+        return text
+
+    return {"name": case["name"], "turns": walk(turns, without_chance), "trace": walk(trace, without_chance)}
+
+
+def walk(value, change):
+    """Changes each text in a value."""
+    if isinstance(value, dict):
+        return {name: walk(part, change) for name, part in value.items()}
+    if isinstance(value, list):
+        return [walk(part, change) for part in value]
+    return change(value) if isinstance(value, str) else value
+
+
+def in_outages(cases):
+    """Asks a question while the model server has problems, and writes down each request and each notice."""
+    WORK.mkdir(parents=True, exist_ok=True)
+    if ARGUMENTS:
+        cases = [case for case in cases if ARGUMENTS[0] in case["name"]]
+    starts = threading.Semaphore(AT_THE_SAME_TIME)
+
+    def answer(case):
+        outage = Outage(case)
+        config = CONFIG + f"agent: {json.dumps(case.get('agent', {}))}\n"
+        with tempfile.TemporaryDirectory(dir=WORK) as folder:
+            with starts:
+                run = Run(Path(folder), {**case, "config": config, "options": ["--idle-exit"], "port": outage.server.server_port})
+                run.wait_until_ready()
+            try:
+                return asyncio.run(asyncio.wait_for(ask_in_an_outage(run, case, outage), 1000))
+            except Exception as error:
+                return {"name": case["name"], "problem": repr(error)}
+            finally:
+                end_all(folder)
+
+    with ThreadPoolExecutor(16) as threads:
+        return list(threads.map(answer, cases))
+
+
+def events_of(text):
+    """The level, the name and the first words of each line, without the names and numbers of this run."""
+    line = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} ([A-Z]+)( \[[^]]+\])? ([^ :]+): (.*)")
+    found = [line.fullmatch(one) for one in text.splitlines()]
+    found = [(level, " [chat]" if chat else "", name, re.split(r"[=:#(0-9/]", words)[0].strip())
+             for level, chat, name, words in (match.groups() for match in found if match)]
+    return sorted({f"{level}{chat} {name}: {words}" for level, chat, name, words in found if (name, words) in EVENTS})
+
+
+async def ask_for_the_log(run, case, outage):
+    client = await Client.connect(run)
+    made = await client.call("session.create", request_id="1", source=case.get("source", "cli"), cwd="/")
+    if "error" in made:  # with these settings
+        return await client.socket.close()
+    chat = made["session_id"]
+    if frame := case.get("sends"):
+        await client.socket.send(frame)
+        while "error" not in await client.next():
+            pass
+    accepted = await client.call("prompt.submit", session_id=chat, input_id="a", text="Hello?")
+    if case.get("goes_away"):
+        await asyncio.to_thread(outage.asked.wait, PATIENCE)
+        await client.socket.close()
+        client = await Client.connect(run)
+    while (await client.call("prompt.receipt", session_id=chat, admission_id=accepted["admission_id"]))["status"] != "terminal":
+        await asyncio.sleep(0.1)
+    await client.socket.close()
+
+
+def in_logs(cases):
+    """Asks a question and stops the gateway. Returns the events in each log file and on stderr."""
+    WORK.mkdir(parents=True, exist_ok=True)
+
+    def answer(case):
+        outage = Outage(case)
+        with tempfile.TemporaryDirectory(dir=WORK) as folder:
+            run = Run(Path(folder), {**case, "config": CONFIG + case.get("config", ""), "port": outage.server.server_port})
+            try:
+                run.wait_until_ready()
+                asyncio.run(asyncio.wait_for(ask_for_the_log(run, case, outage), PATIENCE))
+                if case.get("starts_a_second"):
+                    # The first one does not answer.
+                    run.process.send_signal(signal.SIGSTOP)
+                    run.start([], {}, subprocess.DEVNULL).wait(PATIENCE)
+                    run.process.send_signal(signal.SIGCONT)
+                time.sleep(1)  # the last lines of the turn
+                run.process.send_signal(signal.SIGTERM)
+                run.process.wait(PATIENCE)
+            finally:
+                end_all(folder)
+            logs = run.home / "logs"
+            files = sorted(path.name for path in logs.iterdir() if path.name.split(".")[0] in ("agent", "errors", "gateway"))
+            found = {"name": case["name"], "files": {name: f"{(logs / name).stat().st_mode & 0o777:o}" for name in files},
+                     "folder": f"{logs.stat().st_mode & 0o777:o}"}
+            if case.get("only_files"):  # which lines are left depends on the size of all others
+                return found
+            texts = {name: (logs / name).read_text() for name in files} | {"stderr": run.errors.read_text()}
+            return found | {"events": {name: events_of(text) for name, text in texts.items()}}
+
+    return at_the_same_time(answer, cases)
+
+
+def in_rotations(cases):
+    """Writes to a log file with the code of Hermes, and returns all files and their rights."""
+    sys.path.insert(0, HERMES)
+    import logging
+
+    from hermes_logging import _ManagedRotatingFileHandler
+
+    def answer(case):
+        with tempfile.TemporaryDirectory() as folder:
+            os.environ["HERMES_HOME"], os.environ["HERMES_MANAGED"] = folder, case.get("managed", "")
+            folder = Path(folder) / "logs"
+            folder.mkdir()
+            path = folder / "a.log"
+            handler = _ManagedRotatingFileHandler(str(path), maxBytes=case["size"], backupCount=case["backups"])
+            for step in case["do"]:
+                match step:
+                    case str():
+                        handler.handle(logging.makeLogRecord({"msg": step}))
+                    case {"rename": name}:
+                        path.rename(folder / name)
+                    case {"remove": name}:
+                        (folder / name).unlink()
+                    case {"write": text}:
+                        path.write_text(text)
+                    case {"mode": mode}:
+                        path.chmod(int(mode, 8))
+            handler.close()
+            files = {found.name: [found.read_text(), f"{found.stat().st_mode & 0o777:o}"] for found in sorted(folder.iterdir())}
+            return {"name": case["name"], "files": files}
+
+    os.umask(0o022)
+    return [answer(case) for case in cases]
 
 
 def in_notes(notes):
@@ -659,7 +1238,19 @@ def in_records(cases):
         return [ask({"record": record, "is_locked": is_locked}) for record in cases for is_locked in (True, False)]
 
 
-PARTS = {"gateways": in_gateways, "firsts": in_firsts, "readers": in_readers, "answers": in_answers, "notes": in_notes,
-         "records": in_records}
+PARTS = {
+    "gateways": in_gateways,
+    "firsts": in_firsts,
+    "readers": in_readers,
+    "frames": in_frames,
+    "stops": in_stops,
+    "answers": in_answers,
+    "settings": in_settings,
+    "outages": in_outages,
+    "logs": in_logs,
+    "rotations": in_rotations,
+    "notes": in_notes,
+    "records": in_records,
+}
 cases = json.loads(Path(CASES).read_text())[PART]
 print(json.dumps(PARTS[PART](cases), indent=2, ensure_ascii=False))

@@ -44,7 +44,7 @@ impl HomeSources {
 ///
 /// Not every shell does this, for example when the value has quotes. As in Python, a name that
 /// nobody knows stays as it is.
-fn expand(
+pub(super) fn expand(
     path: &str,
     user_home: Option<&Path>,
     variable: impl Fn(&str) -> Option<String>,
@@ -82,7 +82,8 @@ fn expand(
     home.unwrap_or_else(|| expanded.into())
 }
 
-fn home_of(user: &str) -> Option<PathBuf> {
+/// The home folder of an account, by its name or number.
+pub(super) fn home_of(user: &str) -> Option<PathBuf> {
     let record = getent("passwd", Some(user)).ok()?;
     record.trim_end().split(':').nth(5).map(PathBuf::from)
 }
@@ -149,11 +150,26 @@ impl ProfileHome {
         })
     }
 
-    /// Closes the folder for other users. Behind a link, its rights are the choice of the person.
+    /// Closes the home and its log for other users. Behind a link, the rights are the choice of the person.
     pub(super) fn close(&self, variable: impl Fn(&str) -> Option<String>) {
-        if !self.is_link {
-            privacy::close(&self.path, variable);
+        let log = self.path.join("logs");
+        for folder in [&self.path, &log] {
+            // A file with this name is not ours.
+            if folder.is_dir() && !self.is_link && !folder.is_symlink() {
+                privacy::close(&self.path, folder, &variable);
+            }
         }
+    }
+
+    /// Another home that exists.
+    pub(super) fn existing(path: &Path) -> Option<Self> {
+        let path = path.canonicalize().ok()?;
+        Some(Self {
+            id: path.to_str()?.to_owned().into(),
+            name: profile_name(&path).to_owned(),
+            is_link: false,
+            path,
+        })
     }
 
     pub(super) fn path(&self) -> &Path {
@@ -213,7 +229,7 @@ pub(super) fn root_of(home: &Path) -> PathBuf {
 }
 
 /// Splits `<root>/profiles/<name>`.
-fn named_profile(home: &Path) -> Option<(&Path, &str)> {
+pub(super) fn named_profile(home: &Path) -> Option<(&Path, &str)> {
     let profiles = home
         .parent()
         .filter(|parent| parent.ends_with("profiles"))?;
@@ -316,5 +332,21 @@ mod tests {
         let path = root.path().join("new/home");
         let home = ProfileHome::open(sources(Some("default"), Some(&path))).unwrap();
         assert_eq!(home.path(), path.canonicalize().unwrap());
+    }
+
+    /// `_ensure_directory` in Hermes refuses such a file before it changes any rights.
+    #[test]
+    fn a_file_with_the_name_of_the_log_folder_keeps_its_rights() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let folder = tempfile::tempdir().unwrap();
+        let home = ProfileHome::existing(folder.path()).unwrap();
+        let log = home.path().join("logs");
+        fs::write(&log, "").unwrap();
+        fs::set_permissions(&log, fs::Permissions::from_mode(0o600)).unwrap();
+        home.close(|name| (name == "HERMES_HOME_MODE").then(|| "0755".to_owned()));
+        let mode_of = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode_of(home.path()), 0o755);
+        assert_eq!(mode_of(&log), 0o600);
     }
 }

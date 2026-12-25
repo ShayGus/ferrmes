@@ -11,12 +11,11 @@ use std::{
 };
 
 use axum::extract::ws::Utf8Bytes;
-use tokio::sync::Notify;
+use tokio::sync::{Notify, watch};
 
 use super::ids::SessionId;
 
-/// How much of one chat can wait, as in Hermes. What the connection sends now does not count. The second
-/// limit is for the answers too.
+/// How much of one chat can wait, as in Hermes. What the connection sends now does not count.
 const MOST_FRAMES: usize = 16_384;
 const MOST_BYTES: usize = 4 * 1024 * 1024;
 
@@ -41,16 +40,14 @@ pub(super) struct Outbox(Arc<Shared>);
 struct Shared {
     waiting: Mutex<Waiting>,
     arrived: Notify,
-    /// The connection took all that waited.
-    taken: Notify,
+    /// How many answers the client did not get yet.
+    answers: watch::Sender<usize>,
 }
 
 #[derive(Default)]
 struct Waiting {
     frames: Vec<Frame>,
     chats: HashMap<SessionId, Share>,
-    /// The answers that wait, in bytes.
-    answers: usize,
     /// The connection sends nothing any more.
     is_closed: bool,
 }
@@ -96,7 +93,7 @@ impl Outbox {
     pub(super) fn close(&self) -> Vec<Frame> {
         let mut waiting = self.waiting();
         waiting.is_closed = true;
-        waiting.answers = 0;
+        self.0.answers.send_replace(0);
         mem::take(&mut waiting.frames)
     }
 
@@ -104,21 +101,28 @@ impl Outbox {
         self.waiting().is_closed
     }
 
-    /// Waits until the connection can take the answers that wait. A client that does not read cannot make
-    /// more and more of them.
-    pub(super) async fn room_for_answers(&self) {
-        while self.waiting().answers > MOST_BYTES {
-            self.0.taken.notified().await;
-        }
+    /// Waits until the client has all answers, or until the queue is closed.
+    pub(super) async fn answers_are_sent(&self) {
+        let mut answers = self.0.answers.subscribe();
+        // The sender is in `self`, so it cannot be gone.
+        answers.wait_for(|answers| *answers == 0).await.ok();
     }
 
-    /// Adds the answer to a request. It always finds room, see [`Self::room_for_answers`].
+    /// The client got one of the answers.
+    pub(super) fn answer_is_sent(&self) {
+        self.0
+            .answers
+            .send_modify(|answers| *answers = answers.saturating_sub(1));
+    }
+
+    /// Adds the answer to a request. It always finds room, because the next request waits for
+    /// [`Self::answers_are_sent`].
     pub(super) fn answer(&self, text: Utf8Bytes) {
         let mut waiting = self.waiting();
         if waiting.is_closed {
             return;
         }
-        waiting.answers += text.len();
+        self.0.answers.send_modify(|answers| *answers += 1);
         waiting.frames.push(Frame {
             text,
             of_chat: None,
@@ -175,8 +179,6 @@ impl Outbox {
                     for share in waiting.chats.values_mut() {
                         (share.frames, share.bytes) = (0, 0);
                     }
-                    waiting.answers = 0;
-                    self.0.taken.notify_one();
                     return mem::take(&mut waiting.frames);
                 }
             }
@@ -255,18 +257,22 @@ mod tests {
         outbox.event(&chat, "new".into(), || GAP);
         assert_eq!(sent(&outbox).await, ["new"]);
     }
-    /// Hermes sends one answer before it takes the next request, so its answers cannot fill the memory.
+
     #[tokio::test]
-    async fn a_client_that_does_not_read_cannot_ask_for_ever() {
+    async fn the_next_request_waits_until_the_client_has_the_answers() {
         let outbox = Outbox::default();
-        outbox.answer("a".repeat(MOST_BYTES).into());
-        assert!(outbox.room_for_answers().now_or_never().is_some());
+        let is_sent = || outbox.answers_are_sent().now_or_never().is_some();
+        assert!(is_sent());
         outbox.answer("a".into());
-        assert!(outbox.room_for_answers().now_or_never().is_none());
+        outbox.answer("b".into());
         outbox.take().await;
-        assert!(outbox.room_for_answers().now_or_never().is_some());
-        outbox.answer("a".repeat(MOST_BYTES + 1).into());
+        outbox.answer_is_sent();
+        assert!(!is_sent());
+        outbox.answer_is_sent();
+        assert!(is_sent());
+        outbox.answer("c".into());
+        assert!(!is_sent());
         outbox.close();
-        assert!(outbox.room_for_answers().now_or_never().is_some());
+        assert!(is_sent());
     }
 }

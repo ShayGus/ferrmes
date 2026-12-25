@@ -1,9 +1,14 @@
 //! The requests of a connected client: JSON-RPC 2.0, with the method names of Hermes.
 
-use std::{borrow::Cow, ops::ControlFlow, sync::Arc};
+use std::{collections::HashMap, ops::ControlFlow, path::Path, sync::Arc};
 
 use axum::extract::ws::Utf8Bytes;
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use indexmap::IndexMap;
+use serde::{
+    Deserialize, Deserializer, Serialize,
+    de::{DeserializeOwned, IgnoredAny},
+};
+use serde_aux::prelude::serde_introspect;
 use serde_json::{
     Map, Value, json,
     value::{RawValue, to_raw_value},
@@ -12,10 +17,11 @@ use sha2::{Digest, Sha256};
 
 use super::{
     Gateway,
-    config::Config,
-    ids::{AdmissionId, Generation, ProfileId, SessionId, SubmissionId, SubscriptionId},
+    config::{Config, ConfigError, present},
+    ids::{AdmissionId, Generation, ProfileId, SessionId, SubscriptionId, random_hex},
     outbox::Outbox,
     session::{About, MessageOptions, NewMessage, Session},
+    stopping::whole_number,
     text::WireText,
     wire::{AUTHORITY_EPOCH, Source},
 };
@@ -25,17 +31,24 @@ pub(super) type Answer = Result<Box<RawValue>, Refusal>;
 
 #[derive(Debug, thiserror::Error)]
 pub(super) enum Refusal {
-    #[error("invalid_request")]
+    #[error("parse error")]
+    NotJson,
+    /// JSON that is not a request, for example a list.
+    #[error("internal error")]
     NotARequest,
     #[error("unknown method: {0} — not available on this Hermes backend")]
     UnknownMethod(String),
+    /// Parameters that are missing, unknown or of a wrong type.
     #[error("invalid_params")]
-    InvalidParams(String),
+    WrongParams(Vec<String>),
     /// Each parameter has the right type, but the values do not go together.
     #[error("invalid_params")]
     InvalidValues,
     #[error("invalid_params")]
-    InvalidRequestId,
+    InvalidValue {
+        parameter: &'static str,
+        rule: &'static str,
+    },
     /// A second request for a chat has the name of another request. The text names what is not the same.
     #[error("invalid_params")]
     ChangedRequest(String),
@@ -51,6 +64,9 @@ pub(super) enum Refusal {
     StaleGeneration,
     #[error("internal_error")]
     NotWritten(#[from] serde_json::Error),
+    /// The settings have a mistake.
+    #[error("internal error")]
+    Settings(#[from] ConfigError),
 }
 
 impl Refusal {
@@ -58,20 +74,20 @@ impl Refusal {
     fn to_json(&self) -> Value {
         let message = self.to_string();
         let (code, reason) = match self {
-            Self::NotARequest => (-32600, message.as_str()),
+            Self::NotJson => return json!({"code": -32700, "message": message}),
+            Self::NotARequest | Self::Settings(_) => {
+                return json!({"code": -32603, "message": message});
+            }
             Self::UnknownMethod(_) => (-32601, "unknown_method"),
             Self::NotWritten(_) => (-32603, message.as_str()),
             _ => (4001, message.as_str()),
         };
         let mut data = json!({"reason": reason});
         match self {
-            Self::InvalidParams(detail) => {
-                data["field"] = "parameters".into();
-                data["detail"] = detail.as_str().into();
-            }
-            Self::InvalidRequestId => {
-                data["field"] = "request_id".into();
-                data["detail"] = "must be a non-empty string of at most 256 characters".into();
+            Self::WrongParams(names) => data["fields"] = json!(names),
+            Self::InvalidValue { parameter, rule } => {
+                data["field"] = (*parameter).into();
+                data["detail"] = (*rule).into();
             }
             Self::ChangedRequest(changed) => {
                 data["field"] = "request_id".into();
@@ -94,20 +110,111 @@ impl Refusal {
     }
 }
 
-#[derive(Deserialize)]
-struct Request<'a> {
-    #[serde(borrow)]
-    id: Option<&'a RawValue>,
-    #[serde(borrow)]
-    method: Cow<'a, str>,
-    #[serde(borrow)]
-    params: Option<&'a RawValue>,
+/// One request of a client.
+pub(super) struct Request {
+    id: Option<Box<RawValue>>,
+    method: String,
+    params: Option<Box<RawValue>>,
+    /// The client answers a question of the gateway, and asks for nothing.
+    is_response: bool,
 }
 
-impl Request<'_> {
-    fn params<T: DeserializeOwned>(&self) -> Result<T, Refusal> {
-        let params = self.params.map_or("{}", RawValue::get);
-        serde_json::from_str(params).map_err(|error| Refusal::InvalidParams(error.to_string()))
+impl Request {
+    /// Reads the text of a frame. For the same name two times, the last value counts, as in Python.
+    pub(super) fn read(frame: &str) -> Result<Self, Refusal> {
+        let mut parts: HashMap<String, Box<RawValue>> =
+            serde_json::from_str(frame).map_err(|_| {
+                let is_json = serde_json::from_str::<IgnoredAny>(frame).is_ok();
+                if is_json {
+                    Refusal::NotARequest
+                } else {
+                    Refusal::NotJson
+                }
+            })?;
+        let method = parts.remove("method");
+        let has = |name| parts.contains_key(name);
+        let is_response = method.is_none() && has("id") && (has("result") || has("error"));
+        let method = method.map_or(Ok(Value::Null), |method| serde_json::from_str(method.get()));
+        Ok(Self {
+            id: parts.remove("id"),
+            // An unknown method is named as Python writes it.
+            method: match method.map_err(|_| Refusal::NotARequest)? {
+                Value::String(name) => name,
+                Value::Null => "None".to_owned(),
+                Value::Bool(true) => "True".to_owned(),
+                Value::Bool(false) => "False".to_owned(),
+                Value::Number(number) => number.to_string(),
+                Value::Array(_) | Value::Object(_) => return Err(Refusal::NotARequest),
+            },
+            params: parts.remove("params"),
+            is_response,
+        })
+    }
+
+    /// Whether it does not wait for the requests before it.
+    pub(super) fn is_done_at_once(&self) -> bool {
+        self.method == "gateway.ping" || self.is_response
+    }
+
+    /// Whether it gets no answer. The names of the questions of Hermes start with `srq-`.
+    pub(super) fn is_for_a_question(&self) -> bool {
+        let id = self.id.as_deref().map(RawValue::get);
+        let id = id.and_then(|id| serde_json::from_str::<String>(id).ok());
+        self.is_response && id.is_some_and(|id| id.starts_with("srq-"))
+    }
+
+    /// The method and the name of the request, for the log.
+    pub(super) fn label(&self) -> String {
+        let id = self.id.as_deref().map_or("None", RawValue::get);
+        format!(
+            "head_method={} head_id={}",
+            self.method,
+            id.trim_matches('"')
+        )
+    }
+
+    /// Whether a person sends it while a turn runs. Such a request does not wait for the others.
+    pub(super) fn is_urgent(&self) -> bool {
+        self.method == "session.interrupt"
+    }
+
+    /// The parameters. The refusal names the `required` ones that are not there and those of a wrong type, in
+    /// the order of `T`, and then the unknown ones, in the order of the client.
+    fn params<T: DeserializeOwned>(&self, required: &[&str]) -> Result<T, Refusal> {
+        let text = self.params.as_deref().map_or("{}", RawValue::get);
+        let text = if is_nothing(text) { "{}" } else { text };
+        let given: IndexMap<String, &RawValue> =
+            serde_json::from_str(text).map_err(|_| Refusal::InvalidValues)?;
+        // Not `text`, because it can have the same name two times.
+        let params = serde_json::from_str(&serde_json::to_string(&given)?);
+        if let Ok(params) = params
+            && required.iter().all(|name| given.contains_key(*name))
+        {
+            return Ok(params);
+        }
+        let is_wrong = |name: &&str| match given.get(*name) {
+            Some(value) => {
+                let alone = serde_json::to_string(&HashMap::from([(name, value)]));
+                alone.is_ok_and(|alone| serde_json::from_str::<T>(&alone).is_err())
+            }
+            None => required.contains(name),
+        };
+        let known = serde_introspect::<T>();
+        let given_names = given.keys().map(String::as_str);
+        let unknown = given_names.filter(|name| !known.contains(name));
+        let wrong = known.iter().copied().chain(unknown).filter(is_wrong);
+        Err(Refusal::WrongParams(wrong.map(str::to_owned).collect()))
+    }
+}
+
+/// Whether Python takes the value as `False`. Hermes reads such parameters as none.
+fn is_nothing(value: &str) -> bool {
+    match serde_json::from_str(value) {
+        Ok(Value::Null | Value::Bool(false)) => true,
+        Ok(Value::Number(number)) => number.as_f64() == Some(0.0),
+        Ok(Value::String(text)) => text.is_empty(),
+        Ok(Value::Array(list)) => list.is_empty(),
+        _ => false,
     }
 }
 
@@ -121,22 +228,29 @@ struct Response<'a> {
     error: Option<Value>,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+/// Reads a name. A value that is no text is the name of nothing.
+fn name<'de, D: Deserializer<'de>, T: From<String>>(value: D) -> Result<T, D::Error> {
+    let name = match Value::deserialize(value)? {
+        Value::String(name) => name,
+        _ => String::new(),
+    };
+    Ok(name.into())
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 struct NoParams {}
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+// Each structure takes a request without parameters. The methods say what must be there. The fields have the
+// order of Hermes, because a refusal names them in this order.
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 struct CreateParams {
-    request_id: String,
-    #[serde(default)]
+    request_id: Option<String>,
     source: Source,
     cwd: Option<String>,
     /// The folder for the row in the database. This gateway does not use storage yet.
-    #[expect(
-        dead_code,
-        reason = "`hermes chat` always sends it, so it must not be refused"
-    )]
     row_cwd: Option<String>,
     model: Option<String>,
 }
@@ -144,74 +258,124 @@ struct CreateParams {
 /// The options of a new chat that this gateway follows. The client refuses all others.
 const CREATE_PARAMETERS: [&str; 5] = ["cwd", "model", "request_id", "row_cwd", "source"];
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ChatParams {
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct ResumeParams {
     session_id: SessionId,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct DetachParams {
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct StatsParams {
+    #[serde(deserialize_with = "name")]
     session_id: SessionId,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct DetachParams {
+    #[serde(deserialize_with = "name")]
+    session_id: SessionId,
+    #[serde(deserialize_with = "name")]
     subscription_id: SubscriptionId,
     /// Why the person left. Hermes writes it in the database. This gateway does not use storage yet.
-    end_reason: Option<String>,
+    end_reason: Value,
     /// The new chat of the person, if they left for a new one.
-    reset_to_session_id: Option<SessionId>,
+    reset_to_session_id: Value,
 }
 
 impl DetachParams {
     /// Whether the reason has the form that Hermes accepts, and stands with a new chat.
     fn has_good_reason(&self) -> bool {
         const LONGEST_REASON: usize = 32;
-        let Some(reason) = &self.end_reason else {
-            return self.reset_to_session_id.is_none();
-        };
-        reason.len() <= LONGEST_REASON
-            && reason.starts_with(|letter: char| letter.is_ascii_lowercase())
-            && reason
-                .chars()
-                .all(|letter| letter.is_ascii_lowercase() || letter == '_')
+        match &self.end_reason {
+            Value::Null => self.reset_to_session_id.is_null(),
+            Value::String(reason) => {
+                reason.len() <= LONGEST_REASON
+                    && reason.starts_with(|letter: char| letter.is_ascii_lowercase())
+                    && reason
+                        .chars()
+                        .all(|letter| letter.is_ascii_lowercase() || letter == '_')
+            }
+            _ => false,
+        }
+    }
+
+    /// The new chat, or a refusal if it is no name of another chat.
+    fn new_chat(&self) -> Result<Option<SessionId>, Refusal> {
+        match &self.reset_to_session_id {
+            Value::Null => Ok(None),
+            Value::String(new) => {
+                let new = SessionId::from(new.clone());
+                (new != self.session_id)
+                    .then_some(Some(new))
+                    .ok_or(Refusal::InvalidValues)
+            }
+            _ => Err(Refusal::InvalidValues),
+        }
     }
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 struct InterruptParams {
     session_id: SessionId,
-    execution_generation: Generation,
+    execution_generation: TurnNumber,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+/// The number of a turn. In Python, `1.0` and `true` are the same number as 1. No turn has a text or a negative
+/// number, but Hermes accepts them.
+#[derive(Default, Deserialize)]
+#[serde(try_from = "Value")]
+struct TurnNumber(Option<Generation>);
+
+impl TryFrom<Value> for TurnNumber {
+    type Error = &'static str;
+
+    fn try_from(value: Value) -> Result<Self, Self::Error> {
+        let number = match &value {
+            Value::Number(number)
+                if number.as_f64().is_some_and(|number| number.fract() == 0.0) =>
+            {
+                whole_number(&value)
+            }
+            Value::Bool(is_one) => Some(i64::from(*is_one)),
+            Value::String(_) if whole_number(&value).is_some() => None,
+            _ => return Err("this is no whole number"),
+        };
+        Ok(Self(serde_json::from_value(number.into()).ok()))
+    }
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 struct ReceiptParams {
+    #[serde(deserialize_with = "name")]
     session_id: SessionId,
+    #[serde(deserialize_with = "name")]
     admission_id: AdmissionId,
-    #[serde(default)]
-    include_result: bool,
+    include_result: Value,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 struct SubmitParams {
     session_id: SessionId,
+    #[serde(deserialize_with = "present")]
+    text: Option<WireText>,
+    submission_id: Option<String>,
     /// The two clients of Hermes use different names for it.
-    #[serde(alias = "input_id")]
-    submission_id: SubmissionId,
-    text: WireText,
+    input_id: Option<String>,
+    /// Whether the message waits for the running turn. In this port, each message waits.
+    #[serde(deserialize_with = "present")]
+    queued: Option<bool>,
+    #[serde(deserialize_with = "present")]
+    finite: Option<bool>,
+    unattended: bool,
+    hermes_launched: bool,
     /// The text for the model, if it is not the text of the person.
     api_text: Option<WireText>,
-    finite: Option<bool>,
-    #[serde(default)]
-    unattended: bool,
-    #[serde(default)]
-    hermes_launched: bool,
-    #[serde(default)]
     clarify_batch: bool,
-    /// Whether the message waits for the running turn. In this port, each message waits.
-    #[expect(dead_code, reason = "the client sends it, so it must not be refused")]
-    queued: Option<bool>,
 }
 
 /// The longest text for the model, in characters, as in Hermes.
@@ -246,33 +410,66 @@ impl Client {
     }
 
     /// Does what one request asks for, and sends the answer.
-    pub(super) async fn handle(&self, frame: &str) {
-        let Ok(request) = serde_json::from_str::<Request<'_>>(frame) else {
-            self.answer(None, Err(Refusal::NotARequest));
-            return;
-        };
+    pub(super) async fn handle(&self, request: &Request) {
+        let id = request.id.as_deref();
         if request.method == "prompt.submit" {
-            match self.submit(&request) {
+            match self.submit(request) {
                 Ok((session, receipt)) => {
-                    self.answer(request.id, Ok(receipt));
+                    self.answer(id, Ok(receipt));
                     let llm = Arc::clone(&self.gateway.llm);
                     self.gateway.turns.spawn(session.work(llm));
                 }
-                Err(refusal) => self.answer(request.id, Err(refusal)),
+                Err(refusal) => {
+                    self.log(&request.method, &refusal);
+                    self.answer(id, Err(refusal));
+                }
             }
         } else {
-            let answer = self.read_or_control(&request).await;
-            self.answer(request.id, answer);
+            let answer = self.read_or_control(request).await;
+            if let Err(refusal) = &answer {
+                self.log(&request.method, refusal);
+            }
+            self.answer(id, answer);
         }
+    }
+
+    /// Writes a refusal to the log, with the levels of Hermes: a warning if it names the check that failed.
+    fn log(&self, method: &str, refusal: &Refusal) {
+        let error = refusal.to_json();
+        let part = |name: &str| {
+            let text = error["data"][name].as_str();
+            text.map_or_else(String::new, |text| format!(" {name}={text}"))
+        };
+        let line = format!(
+            "{method} refused for profile={}: {refusal}{}{}",
+            self.gateway.identity.profile_name,
+            part("field"),
+            part("detail")
+        );
+        match refusal {
+            Refusal::AdmissionConflict => {
+                tracing::info!(target: "gateway.session_controls", "{line}");
+            }
+            Refusal::InvalidValue { .. } | Refusal::ChangedRequest(_) => {
+                tracing::warn!(target: "gateway.session_controls", "{line}");
+            }
+            // A client can ask again and again, so only the first one is a warning.
+            Refusal::NotWatching if self.gateway.is_first_refusal(method) => {
+                tracing::warn!(target: "gateway.session_controls", "{line}");
+            }
+            _ => tracing::debug!(target: "gateway.session_controls", "{line}"),
+        }
+    }
+
+    /// Answers a frame that is not a request.
+    pub(super) fn refuse(&self, refusal: Refusal) {
+        self.answer(None, Err(refusal));
     }
 
     fn answer(&self, id: Option<&RawValue>, answer: Answer) {
         let (result, error) = match answer {
             Ok(result) => (Some(result), None),
-            Err(refusal) => {
-                tracing::debug!(?refusal, "a request was refused");
-                (None, Some(refusal.to_json()))
-            }
+            Err(refusal) => (None, Some(refusal.to_json())),
         };
         let response = Response {
             jsonrpc: "2.0",
@@ -282,32 +479,35 @@ impl Client {
         };
         match serde_json::to_string(&response) {
             Ok(frame) => self.outbox.answer(Utf8Bytes::from(frame)),
-            Err(error) => tracing::error!(%error, "an answer could not be written as JSON"),
+            Err(error) => {
+                tracing::error!(target: "tui_gateway.ws", "frame serialization failed error={error}");
+            }
         }
     }
 
-    async fn read_or_control(&self, request: &Request<'_>) -> Answer {
-        match &*request.method {
+    async fn read_or_control(&self, request: &Request) -> Answer {
+        match request.method.as_str() {
+            "gateway.ping" => Ok(to_raw_value(&json!({"ok": true}))?),
             "runtime.describe" => {
-                let NoParams {} = request.params()?;
+                let NoParams {} = request.params(&[])?;
                 self.describe()
             }
             "session.create" => self.create(request).await?.watch(&self.outbox),
             "session.resume" => {
-                let ChatParams { session_id } = request.params()?;
+                let ResumeParams { session_id } = request.params(&[])?;
                 self.gateway.session(&session_id)?.watch(&self.outbox)
             }
             "session.detach" => {
-                let params: DetachParams = request.params()?;
-                let is_good_new_chat = params.reset_to_session_id.as_ref().is_none_or(|new| {
-                    *new != params.session_id
-                        && self
-                            .gateway
-                            .session(new)
-                            .is_ok_and(|session| session.is_watched_by(&self.outbox))
-                });
-                let has_no_name = params.subscription_id == String::new().into();
-                if has_no_name || !params.has_good_reason() || !is_good_new_chat {
+                let params: DetachParams = request.params(&["session_id", "subscription_id"])?;
+                let is_watching = |chat: &SessionId| {
+                    let chat = self.gateway.session(chat);
+                    chat.is_ok_and(|chat| chat.is_watched_by(&self.outbox))
+                };
+                if params.session_id == SessionId::default()
+                    || params.subscription_id == SubscriptionId::default()
+                    || !params.has_good_reason()
+                    || params.new_chat()?.is_some_and(|new| !is_watching(&new))
+                {
                     return Err(Refusal::InvalidValues);
                 }
                 let DetachParams {
@@ -324,29 +524,26 @@ impl Client {
                 }))?)
             }
             "session.stats" => {
-                let ChatParams { session_id } = request.params()?;
+                let StatsParams { session_id } = request.params(&["session_id"])?;
                 self.gateway.session(&session_id)?.stats()
             }
             "session.interrupt" => {
-                let InterruptParams {
-                    session_id,
-                    execution_generation,
-                } = request.params()?;
-                self.gateway
-                    .session(&session_id)?
-                    .interrupt(execution_generation)
+                let params: InterruptParams = request.params(&[])?;
+                let session = self.gateway.session(&params.session_id)?;
+                let TurnNumber(generation) = params.execution_generation;
+                session.interrupt(generation.ok_or(Refusal::StaleGeneration)?)
             }
             "prompt.receipt" => {
-                let ReceiptParams {
-                    session_id,
-                    admission_id,
-                    include_result,
-                } = request.params()?;
+                let params: ReceiptParams = request.params(&["session_id", "admission_id"])?;
                 self.gateway
-                    .session(&session_id)?
-                    .receipt_of(&admission_id, include_result)
+                    .session(&params.session_id)?
+                    .receipt_of(&params.admission_id, params.include_result == true)
             }
-            method => Err(Refusal::UnknownMethod(method.to_owned())),
+            method => {
+                // Parameters that are no object come first.
+                let _: Map<String, Value> = request.params(&[])?;
+                Err(Refusal::UnknownMethod(method.to_owned()))
+            }
         }
     }
 
@@ -365,7 +562,7 @@ impl Client {
     }
 
     /// Makes a chat. The same request a second time gives the same chat.
-    async fn create(&self, request: &Request<'_>) -> Result<Arc<Session>, Refusal> {
+    async fn create(&self, request: &Request) -> Result<Arc<Session>, Refusal> {
         match self.stage_create(request).await? {
             ControlFlow::Break(session) => Ok(session),
             ControlFlow::Continue(about) => self.commit_create(about),
@@ -374,30 +571,57 @@ impl Client {
 
     async fn stage_create(
         &self,
-        request: &Request<'_>,
+        request: &Request,
     ) -> Result<ControlFlow<Arc<Session>, About>, Refusal> {
-        let params: CreateParams = request.params()?;
-        if !(1..=LONGEST_REQUEST_ID).contains(&params.request_id.chars().count()) {
-            return Err(Refusal::InvalidRequestId);
-        }
-        let mut request: Map<String, Value> = request.params()?;
+        let params: CreateParams = request.params(&[])?;
+        // A parameter that is `null` is not one that was left out.
+        let mut request: Map<String, Value> = request.params(&[])?;
+        let check = |parameter, rule, is_good: bool| {
+            (is_good || !request.contains_key(parameter))
+                .then_some(())
+                .ok_or(Refusal::InvalidValue { parameter, rule })
+        };
+        let is_absolute = |path: &String| Path::new(path).is_absolute();
+        let has_model = params
+            .model
+            .as_ref()
+            .is_some_and(|model| !model.trim().is_empty());
+        check("model", "must be a non-empty string", has_model)?;
+        let has_folder = match params.cwd.as_ref().filter(|cwd| is_absolute(cwd)) {
+            Some(cwd) => tokio::fs::metadata(cwd).await.is_ok_and(|cwd| cwd.is_dir()),
+            None => false,
+        };
+        check(
+            "cwd",
+            "must be an absolute path to an existing directory",
+            has_folder,
+        )?;
+        let is_folder = |cwd: &String| cwd.is_empty() || is_absolute(cwd);
+        let has_folder = params.row_cwd.as_ref().is_some_and(is_folder);
+        check("row_cwd", "must be an absolute path when set", has_folder)?;
+        let is_name = |id: &String| (1..=LONGEST_REQUEST_ID).contains(&id.chars().count());
+        let has_name = params.request_id.as_ref().is_some_and(is_name);
+        check(
+            "request_id",
+            "must be a non-empty string of at most 256 characters",
+            has_name,
+        )?;
+        let request_id = params.request_id.unwrap_or_else(random_hex);
         request.remove("request_id");
         request
             .entry("source")
             .or_insert(serde_json::to_value(Source::default())?);
         let identity = &self.gateway.identity;
-        let id = session_id(&identity.profile_id, &params.request_id)?;
+        let id = session_id(&identity.profile_id, &request_id)?;
         if let Ok(session) = self.gateway.session(&id) {
             session.check_request(&request)?;
             return Ok(ControlFlow::Break(session));
         }
-        // The person sees a problem with the settings as the answer to the first message.
-        let route = match Config::read(self.gateway.home.path()).await {
-            Ok(config) => config
-                .route(params.model.as_deref())
-                .map_err(|error| error.to_string()),
-            Err(error) => Err(crate::with_causes(&error)),
-        };
+        let config = Config::read(self.gateway.home.path()).await?;
+        // The person sees a problem with the model server as the answer to the first message.
+        let route = config
+            .route(params.model.as_deref())
+            .map_err(|error| error.to_string());
         Ok(ControlFlow::Continue(About {
             id,
             request,
@@ -416,8 +640,21 @@ impl Client {
         Ok(session)
     }
 
-    fn submit(&self, request: &Request<'_>) -> Result<(Arc<Session>, Box<RawValue>), Refusal> {
-        let params: SubmitParams = request.params()?;
+    fn submit(&self, request: &Request) -> Result<(Arc<Session>, Box<RawValue>), Refusal> {
+        let params: SubmitParams = request.params(&[])?;
+        let session = self
+            .gateway
+            .session(&params.session_id)
+            .ok()
+            .filter(|session| session.is_watched_by(&self.outbox))
+            .ok_or(Refusal::NotWatching)?;
+        let mut names = [params.submission_id, params.input_id]
+            .into_iter()
+            .flatten();
+        let submission_id = names.find(|name| !name.is_empty());
+        let (Some(submission_id), Some(text)) = (submission_id, params.text) else {
+            return Err(Refusal::InvalidValues);
+        };
         let is_finite = params.finite == Some(true);
         let api_text = params.api_text.filter(|text| !text.readable().is_empty());
         let api_length = api_text
@@ -428,10 +665,9 @@ impl Client {
         {
             return Err(Refusal::InvalidValues);
         }
-        let session = self.gateway.session(&params.session_id)?;
         let message = NewMessage {
-            submission_id: params.submission_id,
-            text: params.text,
+            submission_id: submission_id.into(),
+            text,
             text_for_model: api_text,
             options: MessageOptions {
                 is_finite: params.finite,
@@ -469,7 +705,7 @@ mod tests {
 
     use super::*;
     use crate::gateway::{
-        Identity,
+        Identity, Patience,
         home::{HomeSources, ProfileHome},
         ids::random_hex,
         llm::LlmClient,
@@ -501,8 +737,15 @@ mod tests {
             connections: TaskTracker::new(),
             turns: TaskTracker::new(),
             turns_changed: Arc::default(),
+            refused: Mutex::default(),
             used: Notify::new(),
             ending: std::sync::OnceLock::new(),
+            patience: Patience {
+                drain: Duration::ZERO,
+                restart_warning: Duration::ZERO,
+                longest_silence: None,
+            },
+            drain: CancellationToken::new(),
             stop: CancellationToken::new(),
             hang_up: CancellationToken::new(),
         })
@@ -531,6 +774,34 @@ mod tests {
 
     fn client(gateway: &Arc<Gateway>) -> Client {
         Client::new(Arc::clone(gateway), Outbox::default())
+    }
+
+    /// `interruptible_backoff_sleep` in Hermes: a pause is a sign of life, so a restart waits for the turn.
+    #[tokio::test(start_paused = true)]
+    async fn a_turn_that_waits_for_the_network_does_not_hang() {
+        let folder = tempfile::tempdir().unwrap();
+        let settings =
+            "model: {provider: custom, default: small, base_url: 'http://127.0.0.1:1/v1'}";
+        std::fs::write(folder.path().join("config.yaml"), settings).unwrap();
+        let gateway = gateway(folder.path());
+        let client = client(&gateway);
+        let read = |request: Value| Request::read(&request.to_string()).unwrap();
+        let create = read(json!({"method": "session.create", "params": {"request_id": "1"}}));
+        let session = client.create(&create).await.unwrap();
+        session.watch(&client.outbox).unwrap();
+        let question = json!({"session_id": session.id(), "input_id": "a", "text": "Hello?"});
+        client
+            .submit(&read(
+                json!({"method": "prompt.submit", "params": question}),
+            ))
+            .unwrap();
+        let work = tokio::spawn(Arc::clone(&session).work(Arc::clone(&gateway.llm)));
+        for _ in 0..60 {
+            tokio::time::sleep(Duration::from_secs(10)).await;
+            assert!(session.has_work(|silence| silence > Duration::from_secs(40)));
+            assert!(session.running_for().is_some());
+        }
+        work.abort();
     }
 
     async fn model() -> (String, Arc<Mutex<Vec<Value>>>, tokio::task::JoinHandle<()>) {
@@ -562,7 +833,7 @@ mod tests {
         }})
         .to_string();
         let (session, receipt) = client
-            .submit(&serde_json::from_str(&submit_json).unwrap())
+            .submit(&Request::read(&submit_json).unwrap())
             .unwrap();
         let receipt: Value = serde_json::from_str(receipt.get()).unwrap();
         tokio::time::timeout(
@@ -606,8 +877,8 @@ mod tests {
             params["model"] = "other".into();
         }
         let second_json = json!({"method": "session.create", "params": params}).to_string();
-        let first_request = serde_json::from_str(&first_json).unwrap();
-        let second_request = serde_json::from_str(&second_json).unwrap();
+        let first_request = Request::read(&first_json).unwrap();
+        let second_request = Request::read(&second_json).unwrap();
         rotate("old");
         let ControlFlow::Continue(first_staged) = first.stage_create(&first_request).await.unwrap()
         else {

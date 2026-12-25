@@ -18,12 +18,12 @@ const ALL_RIGHTS: u32 = 0o7777;
 const WRITABLE_BY_OTHERS: u32 = 0o002;
 const WRITABLE_BY_GROUP: u32 = 0o020;
 
-/// Closes a folder for other users, or gives it the rights in `HERMES_HOME_MODE`.
+/// Closes a folder of a home for other users, or gives it the rights in `HERMES_HOME_MODE`.
 ///
 /// A package manager and the owner of a container choose the rights themselves. As in Hermes, a
 /// change that the system refuses is not an error: [`is_private`] looks at the result.
-pub(super) fn close(folder: &Path, variable: impl Fn(&str) -> Option<String>) {
-    if is_managed(folder, &variable) {
+pub(super) fn close(home: &Path, folder: &Path, variable: impl Fn(&str) -> Option<String>) {
+    if is_managed(home, &variable) {
         return;
     }
     let number = |name| variable(name).and_then(|value| value.parse().ok());
@@ -185,7 +185,7 @@ mod tests {
         let folder = folder.path().canonicalize().unwrap();
         fs::create_dir_all(folder.join("above/home")).unwrap();
         let home = folder.join("above/home");
-        close(&home, |name| {
+        close(&home, &home, |name| {
             (name == "HERMES_HOME_MODE").then(|| "700".to_owned())
         });
         assert!(is_private(&home));

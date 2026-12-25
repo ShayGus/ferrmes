@@ -1,0 +1,965 @@
+[
+  {
+    "name": "a question",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "events": {
+      "agent.log": [
+        "INFO [chat] agent.conversation_loop: API call",
+        "INFO [chat] agent.conversation_loop: Turn ended",
+        "INFO [chat] agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO gateway.run_sessions_only: Sessions-only gateway",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "errors.log": [
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO gateway.run_sessions_only: Sessions-only gateway",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": [
+        "WARNING gateway.run: Shutdown context"
+      ]
+    }
+  },
+  {
+    "name": "a message that is not JSON",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "events": {
+      "agent.log": [
+        "INFO [chat] agent.conversation_loop: API call",
+        "INFO [chat] agent.conversation_loop: Turn ended",
+        "INFO [chat] agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Auto-started gateway",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING gateway.run: Shutdown context",
+        "WARNING tui_gateway.ws: ws parse error peer"
+      ],
+      "errors.log": [
+        "WARNING gateway.run: Shutdown context",
+        "WARNING tui_gateway.ws: ws parse error peer"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Auto-started gateway",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": [
+        "WARNING gateway.run: Shutdown context",
+        "WARNING tui_gateway.ws: ws parse error peer"
+      ]
+    }
+  },
+  {
+    "name": "a client that goes away",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "events": {
+      "agent.log": [
+        "INFO [chat] agent.conversation_loop: Turn ended",
+        "INFO [chat] agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO gateway.session_controls: client_gone session",
+        "INFO run_agent: Interrupt requested",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "errors.log": [
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO gateway.session_controls: client_gone session",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": [
+        "WARNING gateway.run: Shutdown context"
+      ]
+    }
+  },
+  {
+    "name": "a second gateway while the first does not answer",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "events": {
+      "agent.log": [
+        "INFO [chat] agent.conversation_loop: API call",
+        "INFO [chat] agent.conversation_loop: Turn ended",
+        "INFO [chat] agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING gateway.run: Shutdown context",
+        "WARNING hermes_cli.gateway: gateway run refused"
+      ],
+      "errors.log": [
+        "WARNING gateway.run: Shutdown context",
+        "WARNING hermes_cli.gateway: gateway run refused"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": [
+        "WARNING gateway.run: Shutdown context"
+      ]
+    }
+  },
+  {
+    "name": "the server refuses",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "events": {
+      "agent.log": [
+        "ERROR [chat] agent.conversation_loop: Non-retryable client error",
+        "ERROR agent.chat_completion_helpers: Streaming failed before delivery",
+        "INFO [chat] agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING [chat] agent.conversation_loop: API call failed",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "errors.log": [
+        "ERROR [chat] agent.conversation_loop: Non-retryable client error",
+        "ERROR agent.chat_completion_helpers: Streaming failed before delivery",
+        "WARNING [chat] agent.conversation_loop: API call failed",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": [
+        "ERROR agent.chat_completion_helpers: Streaming failed before delivery",
+        "ERROR agent.conversation_loop: Non-retryable client error",
+        "WARNING agent.conversation_loop: API call failed",
+        "WARNING gateway.run: Shutdown context"
+      ]
+    }
+  },
+  {
+    "name": "the server has an error",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "events": {
+      "agent.log": [
+        "ERROR [chat] agent.conversation_loop: API call failed after",
+        "ERROR agent.chat_completion_helpers: Streaming failed before delivery",
+        "INFO [chat] agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING [chat] agent.conversation_loop: API call failed",
+        "WARNING [chat] agent.conversation_loop: Provider unavailable",
+        "WARNING [chat] agent.conversation_loop: Retrying API call in",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "errors.log": [
+        "ERROR [chat] agent.conversation_loop: API call failed after",
+        "ERROR agent.chat_completion_helpers: Streaming failed before delivery",
+        "WARNING [chat] agent.conversation_loop: API call failed",
+        "WARNING [chat] agent.conversation_loop: Provider unavailable",
+        "WARNING [chat] agent.conversation_loop: Retrying API call in",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": [
+        "ERROR agent.chat_completion_helpers: Streaming failed before delivery",
+        "ERROR agent.conversation_loop: API call failed after",
+        "WARNING agent.conversation_loop: API call failed",
+        "WARNING agent.conversation_loop: Provider unavailable",
+        "WARNING agent.conversation_loop: Retrying API call in",
+        "WARNING gateway.run: Shutdown context"
+      ]
+    }
+  },
+  {
+    "name": "the connection breaks",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "events": {
+      "agent.log": [
+        "ERROR [chat] agent.conversation_loop: API call failed after",
+        "INFO [chat] agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING [chat] agent.conversation_loop: API call failed",
+        "WARNING agent.stream_diag: Stream drop on attempt",
+        "WARNING agent.stream_diag: Stream exhausted on attempt",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "errors.log": [
+        "ERROR [chat] agent.conversation_loop: API call failed after",
+        "WARNING [chat] agent.conversation_loop: API call failed",
+        "WARNING agent.stream_diag: Stream drop on attempt",
+        "WARNING agent.stream_diag: Stream exhausted on attempt",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": [
+        "ERROR agent.conversation_loop: API call failed after",
+        "WARNING agent.conversation_loop: API call failed",
+        "WARNING agent.stream_diag: Stream drop on attempt",
+        "WARNING agent.stream_diag: Stream exhausted on attempt",
+        "WARNING gateway.run: Shutdown context"
+      ]
+    }
+  },
+  {
+    "name": "the connection breaks after the first text",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "events": {
+      "agent.log": [
+        "INFO [chat] agent.conversation_loop: API call",
+        "INFO [chat] agent.conversation_loop: Turn ended",
+        "INFO [chat] agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING [chat] agent.chat_completion_helpers: Partial stream delivered before error; returning length-truncated stub with",
+        "WARNING agent.chat_completion_helpers: Streaming failed after partial delivery, not retrying",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "errors.log": [
+        "WARNING [chat] agent.chat_completion_helpers: Partial stream delivered before error; returning length-truncated stub with",
+        "WARNING agent.chat_completion_helpers: Streaming failed after partial delivery, not retrying",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": [
+        "WARNING agent.chat_completion_helpers: Partial stream delivered before error; returning length-truncated stub with",
+        "WARNING agent.chat_completion_helpers: Streaming failed after partial delivery, not retrying",
+        "WARNING gateway.run: Shutdown context"
+      ]
+    }
+  },
+  {
+    "name": "the answer has no text",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "events": {
+      "agent.log": [
+        "INFO [chat] agent.conversation_loop: API call",
+        "INFO [chat] agent.conversation_loop: Turn ended",
+        "INFO [chat] agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING [chat] agent.conversation_loop: Empty response",
+        "WARNING [chat] agent.conversation_loop: Repeated empty response detected",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "errors.log": [
+        "WARNING [chat] agent.conversation_loop: Empty response",
+        "WARNING [chat] agent.conversation_loop: Repeated empty response detected",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": [
+        "WARNING agent.conversation_loop: Empty response",
+        "WARNING agent.conversation_loop: Repeated empty response detected",
+        "WARNING gateway.run: Shutdown context"
+      ]
+    }
+  },
+  {
+    "name": "only warnings",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "events": {
+      "agent.log": [
+        "ERROR [chat] agent.conversation_loop: Non-retryable client error",
+        "ERROR agent.chat_completion_helpers: Streaming failed before delivery",
+        "WARNING [chat] agent.conversation_loop: API call failed",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "errors.log": [
+        "ERROR [chat] agent.conversation_loop: Non-retryable client error",
+        "ERROR agent.chat_completion_helpers: Streaming failed before delivery",
+        "WARNING [chat] agent.conversation_loop: API call failed",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "gateway.log": [
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": [
+        "ERROR agent.chat_completion_helpers: Streaming failed before delivery",
+        "ERROR agent.conversation_loop: Non-retryable client error",
+        "WARNING agent.conversation_loop: API call failed",
+        "WARNING gateway.run: Shutdown context"
+      ]
+    }
+  },
+  {
+    "name": "only errors",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "events": {
+      "agent.log": [
+        "ERROR [chat] agent.conversation_loop: Non-retryable client error",
+        "ERROR agent.chat_completion_helpers: Streaming failed before delivery"
+      ],
+      "errors.log": [
+        "ERROR [chat] agent.conversation_loop: Non-retryable client error",
+        "ERROR agent.chat_completion_helpers: Streaming failed before delivery",
+        "WARNING [chat] agent.conversation_loop: API call failed",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "gateway.log": [
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": [
+        "ERROR agent.chat_completion_helpers: Streaming failed before delivery",
+        "ERROR agent.conversation_loop: Non-retryable client error",
+        "WARNING agent.conversation_loop: API call failed",
+        "WARNING gateway.run: Shutdown context"
+      ]
+    }
+  },
+  {
+    "name": "only errors, but more on stderr",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "events": {
+      "agent.log": [
+        "ERROR [chat] agent.conversation_loop: Non-retryable client error",
+        "ERROR agent.chat_completion_helpers: Streaming failed before delivery"
+      ],
+      "errors.log": [
+        "ERROR [chat] agent.conversation_loop: Non-retryable client error",
+        "ERROR agent.chat_completion_helpers: Streaming failed before delivery",
+        "WARNING [chat] agent.conversation_loop: API call failed",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": [
+        "ERROR agent.chat_completion_helpers: Streaming failed before delivery",
+        "ERROR agent.conversation_loop: Non-retryable client error",
+        "INFO agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING agent.conversation_loop: API call failed",
+        "WARNING gateway.run: Shutdown context"
+      ]
+    }
+  },
+  {
+    "name": "an unknown level",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "events": {
+      "agent.log": [
+        "INFO [chat] agent.conversation_loop: API call",
+        "INFO [chat] agent.conversation_loop: Turn ended",
+        "INFO [chat] agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "errors.log": [
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": [
+        "WARNING gateway.run: Shutdown context"
+      ]
+    }
+  },
+  {
+    "name": "small files",
+    "files": {
+      "agent.log": "644",
+      "agent.log.1": "644",
+      "agent.log.2": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700"
+  },
+  {
+    "name": "more on stderr",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "events": {
+      "agent.log": [
+        "INFO [chat] agent.conversation_loop: API call",
+        "INFO [chat] agent.conversation_loop: Turn ended",
+        "INFO [chat] agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "errors.log": [
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": [
+        "INFO agent.conversation_loop: API call",
+        "INFO agent.conversation_loop: Turn ended",
+        "INFO agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING gateway.run: Shutdown context"
+      ]
+    }
+  },
+  {
+    "name": "all on stderr",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "events": {
+      "agent.log": [
+        "INFO [chat] agent.conversation_loop: API call",
+        "INFO [chat] agent.conversation_loop: Turn ended",
+        "INFO [chat] agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "errors.log": [
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": [
+        "INFO agent.conversation_loop: API call",
+        "INFO agent.conversation_loop: Turn ended",
+        "INFO agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING gateway.run: Shutdown context"
+      ]
+    }
+  },
+  {
+    "name": "nothing on stderr",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "events": {
+      "agent.log": [
+        "ERROR [chat] agent.conversation_loop: Non-retryable client error",
+        "ERROR agent.chat_completion_helpers: Streaming failed before delivery",
+        "INFO [chat] agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING [chat] agent.conversation_loop: API call failed",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "errors.log": [
+        "ERROR [chat] agent.conversation_loop: Non-retryable client error",
+        "ERROR agent.chat_completion_helpers: Streaming failed before delivery",
+        "WARNING [chat] agent.conversation_loop: API call failed",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": []
+    }
+  },
+  {
+    "name": "a mistake in .env",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "events": {
+      "agent.log": [
+        "INFO [chat] agent.conversation_loop: API call",
+        "INFO [chat] agent.conversation_loop: Turn ended",
+        "INFO [chat] agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING dotenv.main: python-dotenv could not parse statement starting at line",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "errors.log": [
+        "WARNING dotenv.main: python-dotenv could not parse statement starting at line",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": [
+        "WARNING dotenv.main: python-dotenv could not parse statement starting at line",
+        "WARNING gateway.run: Shutdown context"
+      ]
+    }
+  },
+  {
+    "name": "a mistake in config.yaml",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "events": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING gateway.config: Failed to process config.yaml — falling back to .env",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "errors.log": [
+        "WARNING gateway.config: Failed to process config.yaml — falling back to .env",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "WARNING gateway.config: Failed to process config.yaml — falling back to .env",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": [
+        "WARNING gateway.config: Failed to process config.yaml — falling back to .env",
+        "WARNING gateway.run: Shutdown context"
+      ]
+    }
+  }
+]

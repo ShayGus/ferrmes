@@ -2,7 +2,11 @@
 //!
 //! The log lines are texts from Hermes (MIT, see test-kit/HERMES-LICENSE).
 
-use std::{thread, time::Duration};
+use std::{
+    collections::HashMap,
+    fs, thread,
+    time::{Duration, Instant},
+};
 
 use chrono::Utc;
 use rustix::process::{Pid, Signal, kill_process};
@@ -10,13 +14,15 @@ use serde_json::json;
 
 use super::{
     home::ProfileHome,
-    ownership::{RunningGateway, replace_file},
+    ownership::{ProcessStat, RunningGateway, process_stat, replace_file},
     stopping::TAKEOVER,
 };
 
 /// How often to look if the old gateway has ended, and the time between two looks.
 const AFTER_A_REQUEST: (u32, Duration) = (20, Duration::from_millis(500));
 const AFTER_A_KILL: (u32, Duration) = (20, Duration::from_millis(250));
+/// How long the programs that the old gateway started have to end.
+const FOR_THE_CHILDREN: Duration = Duration::from_secs(5);
 
 /// Asks the old gateway to stop, and kills it if it does not. Returns whether it is gone.
 pub(super) fn end(old: &RunningGateway, home: &ProfileHome) -> bool {
@@ -38,10 +44,90 @@ pub(super) fn end(old: &RunningGateway, home: &ProfileHome) -> bool {
     if let Err(error) = written {
         tracing::debug!(target: "gateway.run", "Could not write takeover marker: {error}");
     }
+    // Nobody can find them after the end of the old gateway.
+    let children = Child::all_of(pid);
     let is_gone = end_process(old);
     // An old gateway that was killed did not take its note.
-    std::fs::remove_file(note).ok();
+    fs::remove_file(note).ok();
+    if is_gone {
+        end_children(children, pid);
+    }
     is_gone
+}
+
+/// A program that the old gateway started, or that such a program started.
+struct Child {
+    pid: i32,
+    start_time: u64,
+}
+
+impl Child {
+    fn all_of(gateway: i64) -> Vec<Self> {
+        let mut children: HashMap<i64, Vec<Self>> = HashMap::new();
+        for process in fs::read_dir("/proc").into_iter().flatten().flatten() {
+            let name = process.file_name();
+            let Some(pid) = name.to_str().and_then(|name| name.parse().ok()) else {
+                continue;
+            };
+            if let Some(ProcessStat {
+                parent, start_time, ..
+            }) = process_stat(&format!("{pid}"))
+            {
+                children
+                    .entry(parent)
+                    .or_default()
+                    .push(Self { pid, start_time });
+            }
+        }
+        let mut found = children.remove(&gateway).unwrap_or_default();
+        let mut next = 0;
+        while let Some(child) = found.get(next) {
+            let more = children.remove(&child.pid.into());
+            found.extend(more.unwrap_or_default());
+            next += 1;
+        }
+        found
+    }
+
+    /// Its number can belong to a new process.
+    fn stat(&self) -> Option<ProcessStat> {
+        process_stat(&self.pid.to_string())
+            .filter(|now| now.start_time == self.start_time && now.state != "Z")
+    }
+
+    fn send(&self, signal: Signal) {
+        if let Some(pid) = Pid::from_raw(self.pid) {
+            // The next look shows if this worked.
+            kill_process(pid, signal).ok();
+        }
+    }
+}
+
+/// Ends the programs that the old gateway left behind.
+fn end_children(mut children: Vec<Child>, gateway: i64) {
+    children.retain(|child| child.stat().is_some_and(|now| now.parent != gateway));
+    let count = children.len();
+    if count == 0 {
+        return;
+    }
+    for child in &children {
+        child.send(Signal::TERM);
+    }
+    let end = Instant::now() + FOR_THE_CHILDREN;
+    loop {
+        children.retain(|child| child.stat().is_some());
+        if children.is_empty() || Instant::now() >= end {
+            break;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    for child in &children {
+        child.send(Signal::KILL);
+    }
+    tracing::info!(
+        target: "gateway.status",
+        "Reaped {count} orphaned child process(es) of replaced gateway PID {gateway}."
+    );
 }
 
 fn end_process(old: &RunningGateway) -> bool {

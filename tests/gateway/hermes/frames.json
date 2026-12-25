@@ -1,0 +1,1617 @@
+[
+  {
+    "name": "nothing",
+    "answers": []
+  },
+  {
+    "name": "only spaces",
+    "answers": []
+  },
+  {
+    "name": "no JSON",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32700,
+          "message": "parse error"
+        },
+        "id": null
+      }
+    ]
+  },
+  {
+    "name": "a list",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32603,
+          "message": "internal error"
+        },
+        "id": null
+      }
+    ]
+  },
+  {
+    "name": "a list of requests",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32603,
+          "message": "internal error"
+        },
+        "id": null
+      }
+    ]
+  },
+  {
+    "name": "null",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32603,
+          "message": "internal error"
+        },
+        "id": null
+      }
+    ]
+  },
+  {
+    "name": "a number",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32603,
+          "message": "internal error"
+        },
+        "id": null
+      }
+    ]
+  },
+  {
+    "name": "a text",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32603,
+          "message": "internal error"
+        },
+        "id": null
+      }
+    ]
+  },
+  {
+    "name": "no method",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": -32601,
+          "message": "unknown method: None — not available on this Hermes backend",
+          "data": {
+            "reason": "unknown_method"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a method that is a number",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": -32601,
+          "message": "unknown method: 5 — not available on this Hermes backend",
+          "data": {
+            "reason": "unknown_method"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a method that is null",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": -32601,
+          "message": "unknown method: None — not available on this Hermes backend",
+          "data": {
+            "reason": "unknown_method"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an answer",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": -32601,
+          "message": "unknown method: None — not available on this Hermes backend",
+          "data": {
+            "reason": "unknown_method"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a ping",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "result": {
+          "ok": true
+        },
+        "id": 1
+      }
+    ]
+  },
+  {
+    "name": "a ping with a list as id",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "result": {
+          "ok": true
+        },
+        "id": [
+          1,
+          "a"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a ping without id",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "result": {
+          "ok": true
+        },
+        "id": null
+      }
+    ]
+  },
+  {
+    "name": "a request without id",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": null,
+        "error": {
+          "code": -32601,
+          "message": "unknown method: session.nothing — not available on this Hermes backend",
+          "data": {
+            "reason": "unknown_method"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an id that is an object",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": {
+          "a": 1.0
+        },
+        "error": {
+          "code": -32601,
+          "message": "unknown method: session.nothing — not available on this Hermes backend",
+          "data": {
+            "reason": "unknown_method"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "parameters that are a list",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "fields": [
+              "session_id"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "parameters that are a list with something",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "parameters that are null",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "fields": [
+              "session_id"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "parameters that are a text",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "spaces around a request",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "result": {
+          "ok": true
+        },
+        "id": 1
+      }
+    ]
+  },
+  {
+    "name": "two requests in one frame",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32700,
+          "message": "parse error"
+        },
+        "id": null
+      }
+    ]
+  },
+  {
+    "name": "the same key two times",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "result": {
+          "ok": true
+        },
+        "id": 2
+      }
+    ]
+  },
+  {
+    "name": "bytes",
+    "answers": [],
+    "close": [
+      1000,
+      ""
+    ]
+  },
+  {
+    "name": "an answer to a question that nobody asked",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": "srv-1",
+        "error": {
+          "code": -32601,
+          "message": "unknown method: None — not available on this Hermes backend",
+          "data": {
+            "reason": "unknown_method"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a method that is true",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": -32601,
+          "message": "unknown method: True — not available on this Hermes backend",
+          "data": {
+            "reason": "unknown_method"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a list that does not end",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32700,
+          "message": "parse error"
+        },
+        "id": null
+      }
+    ]
+  },
+  {
+    "name": "runtime.describe with a parameter",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "fields": [
+              "a"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.create without a name",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": "a long one"
+      }
+    ]
+  },
+  {
+    "name": "session.create with two unknown parameters",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "fields": [
+              "b",
+              "a"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.create with a number as name",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "fields": [
+              "request_id"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.create with an unknown source",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "fields": [
+              "source"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.create with two wrong types",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "fields": [
+              "cwd",
+              "model"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.resume without a chat",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "not_found",
+          "data": {
+            "reason": "not_found"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.resume of an unknown chat",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "not_found",
+          "data": {
+            "reason": "not_found"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.resume with a number as chat",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "fields": [
+              "session_id"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.resume with an unknown parameter",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "fields": [
+              "a"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.detach without parameters",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "fields": [
+              "session_id",
+              "subscription_id"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.detach with numbers",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.stats with a number as chat",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "not_found",
+          "data": {
+            "reason": "not_found"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.stats of an unknown chat",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "not_found",
+          "data": {
+            "reason": "not_found"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.interrupt without parameters",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "not_found",
+          "data": {
+            "reason": "not_found"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.interrupt of an unknown chat",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "not_found",
+          "data": {
+            "reason": "not_found"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.interrupt with a text as number",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "not_found",
+          "data": {
+            "reason": "not_found"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.interrupt with an unknown parameter and without a chat",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "fields": [
+              "a"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "prompt.submit without parameters",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "permission_denied",
+          "data": {
+            "reason": "permission_denied",
+            "field": "subscription",
+            "detail": "resume required"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "prompt.submit without a name",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "permission_denied",
+          "data": {
+            "reason": "permission_denied",
+            "field": "subscription",
+            "detail": "resume required"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "prompt.submit with a number as text",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "fields": [
+              "text"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "prompt.submit with a wrong and an unknown parameter",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "fields": [
+              "finite",
+              "a"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "prompt.submit to an unknown chat",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "permission_denied",
+          "data": {
+            "reason": "permission_denied",
+            "field": "subscription",
+            "detail": "resume required"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "prompt.receipt without parameters",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "fields": [
+              "session_id",
+              "admission_id"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "prompt.receipt with numbers",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "not_found",
+          "data": {
+            "reason": "not_found"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "prompt.receipt of an unknown chat",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "not_found",
+          "data": {
+            "reason": "not_found"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a message without a name",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a message with an empty name",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a message with an empty and a good name",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": "a long one"
+      }
+    ]
+  },
+  {
+    "name": "a message without a text",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a message with an empty text",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": "a long one"
+      }
+    ]
+  },
+  {
+    "name": "a message with nothing as a yes or no",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "fields": [
+              "finite"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a message with nothing as text for the model",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": "a long one"
+      }
+    ]
+  },
+  {
+    "name": "an unattended message that is not finite",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a stop without a number",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "stale_generation",
+          "data": {
+            "reason": "stale_generation"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a stop with a text as number",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "stale_generation",
+          "data": {
+            "reason": "stale_generation"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a stop with a text that is no number",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "fields": [
+              "execution_generation"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a stop with a broken number",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "fields": [
+              "execution_generation"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a stop with a negative number",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "stale_generation",
+          "data": {
+            "reason": "stale_generation"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a stop with nothing to stop",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": "a long one"
+      }
+    ]
+  },
+  {
+    "name": "a receipt of an unknown message",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "not_found",
+          "data": {
+            "reason": "not_found"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a receipt with a number as a yes or no",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "not_found",
+          "data": {
+            "reason": "not_found"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a detach with an unknown subscription",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": "a long one"
+      }
+    ]
+  },
+  {
+    "name": "a detach without a chat",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a detach with a number as reason",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.create with nothing as name",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "field": "request_id",
+            "detail": "must be a non-empty string of at most 256 characters"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.create with an empty name",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "field": "request_id",
+            "detail": "must be a non-empty string of at most 256 characters"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.create with a long name",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "field": "request_id",
+            "detail": "must be a non-empty string of at most 256 characters"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.create with nothing as source",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "fields": [
+              "source"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.create with nothing as folder and model",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "field": "model",
+            "detail": "must be a non-empty string"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.create with an empty folder and model",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "field": "model",
+            "detail": "must be a non-empty string"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.create with nothing as folder",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "field": "cwd",
+            "detail": "must be an absolute path to an existing directory"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.create with an empty folder",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "field": "cwd",
+            "detail": "must be an absolute path to an existing directory"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.create with a folder without a root",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "field": "cwd",
+            "detail": "must be an absolute path to an existing directory"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.create with a folder that does not exist",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "field": "cwd",
+            "detail": "must be an absolute path to an existing directory"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.create with nothing as folder of the row",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "field": "row_cwd",
+            "detail": "must be an absolute path when set"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.create with an empty folder of the row",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": "a long one"
+      }
+    ]
+  },
+  {
+    "name": "session.create with a folder of the row without a root",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "field": "row_cwd",
+            "detail": "must be an absolute path when set"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.create with nothing as model",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "field": "model",
+            "detail": "must be a non-empty string"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.create with an empty model",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "field": "model",
+            "detail": "must be a non-empty string"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.create with a model of spaces",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "field": "model",
+            "detail": "must be a non-empty string"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a message with nothing as text",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "fields": [
+              "text"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an answer to a question of the gateway",
+    "answers": []
+  },
+  {
+    "name": "a refusal of a question of the gateway",
+    "answers": []
+  },
+  {
+    "name": "an answer with a method",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": "srq-1",
+        "error": {
+          "code": -32601,
+          "message": "unknown method: None — not available on this Hermes backend",
+          "data": {
+            "reason": "unknown_method"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an answer to a question without a result",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": "srq-1",
+        "error": {
+          "code": -32601,
+          "message": "unknown method: None — not available on this Hermes backend",
+          "data": {
+            "reason": "unknown_method"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "parameters that are a text for an unknown method",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "parameters that are a list for no method",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a list between two requests",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": -32601,
+          "message": "unknown method: session.nothing — not available on this Hermes backend",
+          "data": {
+            "reason": "unknown_method"
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "error": {
+          "code": -32603,
+          "message": "internal error"
+        },
+        "id": null
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "error": {
+          "code": -32601,
+          "message": "unknown method: session.nothing — not available on this Hermes backend",
+          "data": {
+            "reason": "unknown_method"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "prompt.submit with four wrong parameters",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "fields": [
+              "text",
+              "finite",
+              "b",
+              "a"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "session.create with wrong and unknown parameters",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "fields": [
+              "cwd",
+              "model",
+              "b",
+              "a"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "prompt.receipt with unknown parameters and without a chat",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": 4001,
+          "message": "invalid_params",
+          "data": {
+            "reason": "invalid_params",
+            "fields": [
+              "session_id",
+              "b",
+              "a"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a stop with a point in the number",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": "a long one"
+      }
+    ]
+  },
+  {
+    "name": "a stop with false as number",
+    "answers": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": "a long one"
+      }
+    ]
+  }
+]

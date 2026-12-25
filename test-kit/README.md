@@ -169,14 +169,20 @@ At the first difference, Proptest tries to simplify the failing case and prints 
 
 ## Answers for the gateway in Rust
 
-`gateway_oracle.py` runs the cases in `tests/gateway/hermes/cases.json` against Hermes v1.0.8. The answers of Hermes are in six files beside it, and `cargo test` compares ferrmes with them. The Rust tests need no Python.
+`gateway_oracle.py` runs the cases in `tests/gateway/hermes/cases.json` against Hermes v1.0.8. The answers of Hermes are in twelve files beside it, and `cargo test` compares ferrmes with them. The Rust tests need no Python.
 
 | Part | Answers | What it asks |
 |---|---|---|
 | `gateways` | `gateways.json` | Stop signals, a second gateway, and the rights of the home and its files |
-| `firsts` | `firsts.json` | What a gateway does when the user has another one already. The script plays that one |
-| `readers` | `readers.json` | Clients that ask a question and do not read the answer |
-| `answers` | `answers.json` | Answers of the model that end too early, with and without a person who sees the parts |
+| `firsts` | `firsts.json` | What a gateway does when the user has another one already, also with `--replace`, `--force`, `gateway.standalone` and a service. The script plays the other one |
+| `readers` | `readers.json` | Clients that ask a question and do not read the answer, and what else they can ask then |
+| `stops` | `stops.json` | A stop and a restart while a turn runs |
+| `frames` | `frames.json` | Requests with mistakes, and frames that are no requests |
+| `answers` | `answers.json` | Answers of the model that end too early, with and without a person who sees the parts, and answers that repeat themselves |
+| `settings` | `settings.json` | One question with a mistake in `config.yaml` or `.env` |
+| `outages` | `outages.json` | A model server with problems: each request, each notice, and the time between them |
+| `logs` | `logs.json` | The files of the log and stderr after one question, with different settings and options. The list `EVENTS` in the script has the lines for the parts that ferrmes has. The answers have only these lines, and ferrmes must write no other line |
+| `rotations` | `rotations.json` | A log file that is full, or that another program renames or removes |
 | `notes` | `notes.json` | Notes in the home that announce a stop |
 | `records` | `records.json` | Records of the first gateway of a user: does it still run? |
 
@@ -189,9 +195,11 @@ test-kit/venv/bin/python test-kit/gateway_oracle.py test-kit/hermes "$dir/cases.
   mv "$dir/$part.json.tmp" "$dir/$part.json"
 ```
 
-For `gateways`, `firsts`, `readers` and `answers`, you can pass a substring of a case name after the part name. Inspect filtered output on stdout and keep the full saved answers unchanged.
+For each part that starts a gateway, you can pass a substring of a case name after the part name. Inspect filtered output on stdout and keep the full saved answers unchanged.
 
-The first four parts start gateways in temporary homes under `~/.cache/ferrmes-gateway-oracle`. The `answers` cases share one gateway. The other three parts start a gateway per case. A first start takes about 20 seconds. The `notes` and `records` parts call Hermes directly without starting a gateway.
+The first nine parts start gateways in temporary homes under `~/.cache/ferrmes-gateway-oracle`. The `frames` cases share one gateway, and the `answers` cases too. The other seven parts start a gateway per case. A first start takes about 20 seconds. The `rotations`, `notes` and `records` parts call Hermes directly without starting a gateway.
+
+The `outages` part takes about 8 minutes, because Hermes waits up to one minute between its tries. The Rust test in `src/gateway/outages.rs` jumps over these pauses. It plays each case with the shortest and with the longest pauses, and the times and numbers of Hermes must be between them.
 
 When a full gateway replaces one with `--sessions-only`, it can exit with 75 while the old gateway still holds the lock. The script allows up to eight attempts for this case and saves only a run in which the new gateway stays.
 

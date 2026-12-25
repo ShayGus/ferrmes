@@ -10,7 +10,7 @@ use std::{
     env,
     fmt::{self, Write as _},
     fs::{self, DirBuilder, File, OpenOptions, Permissions},
-    io,
+    io::{self, IsTerminal as _, Write as _},
     os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
     thread,
@@ -27,9 +27,13 @@ use tokio::{
 };
 
 use super::{
+    config::is_yes,
     control,
     home::{self, ProfileHome},
-    ownership::{self, ProcessRecord, RunningGateway, is_locked, replace_file},
+    ownership::{
+        self, Ownership, ProcessRecord, ProcessStat, RunningGateway, is_locked, replace_file,
+    },
+    service::Service,
     stopping::whole_number,
     takeover,
 };
@@ -55,6 +59,14 @@ const TRY_AGAIN: u8 = 75;
 /// The exit code that asks a supervisor to stop trying.
 const NEVER: u8 = 78;
 
+const BOX: &str = "\
+┌─────────────────────────────────────────────────────────┐
+│           ☤ Hermes Gateway Starting...                 │
+├─────────────────────────────────────────────────────────┤
+│  Messaging platforms + cron scheduler                    │
+│  Press Ctrl+C to stop                                   │
+└─────────────────────────────────────────────────────────┘";
+
 /// What a gateway needs to find the others of this user.
 #[derive(Clone)]
 pub(super) struct Host {
@@ -65,6 +77,36 @@ pub(super) struct Host {
     /// Whether a program watches this one and starts it again. Not each program that starts a gateway
     /// does that, see [`control::supervisor`].
     is_supervised: bool,
+    /// The settings of this profile say that it runs beside the gateway of the user.
+    is_standalone: bool,
+    service: Option<Service>,
+}
+
+/// How a person started this gateway.
+#[derive(Clone, Copy)]
+pub(crate) struct Manner {
+    /// `--sessions-only`: it serves chats and nothing else.
+    pub(crate) is_only_for_chats: bool,
+    /// `--replace`: it takes the place of the gateway that runs.
+    pub(crate) replaces: bool,
+    /// `--force`: it does not ask the gateway of the user.
+    pub(crate) is_forced: bool,
+}
+
+/// What to do about the gateway of the user.
+enum Decision {
+    Start,
+    Replace(FirstGateway),
+    Decline(Declined),
+}
+
+impl Decision {
+    /// Nobody serves the profile now, so the log of the profile says why. The line is from Hermes (MIT, see
+    /// test-kit/HERMES-LICENSE).
+    fn refuse(message: String, exit_code: u8) -> Self {
+        tracing::warn!(target: "hermes_cli.gateway", "gateway run refused (exit {exit_code}): {message}");
+        Self::Decline(Declined { message, exit_code })
+    }
 }
 
 /// Why this program does not start a gateway.
@@ -74,12 +116,36 @@ pub(super) struct Declined {
     pub(super) exit_code: u8,
 }
 
+impl Declined {
+    /// The reason is in the log.
+    fn without_text(exit_code: u8) -> Self {
+        Self {
+            message: String::new(),
+            exit_code,
+        }
+    }
+}
+
 impl Host {
-    pub(super) fn new(home: &ProfileHome, variable: impl Fn(&str) -> Option<String>) -> Self {
+    pub(super) fn new(
+        home: &ProfileHome,
+        is_standalone: bool,
+        variable: impl Fn(&str) -> Option<String>,
+    ) -> Self {
+        let root = home::root_of(home.path());
+        let is_default = is_same_folder(home.path(), &root);
+        if is_standalone && is_default {
+            tracing::warn!(
+                target: "hermes_cli.profiles",
+                "gateway.standalone is ignored on the default profile: it is the host gateway"
+            );
+        }
         Self {
             folder: folder(&variable),
-            root: home::root_of(home.path()),
+            root,
             is_supervised: is_supervised(&variable),
+            is_standalone: is_standalone && !is_default,
+            service: Service::find(home.path(), &variable),
         }
     }
 
@@ -96,93 +162,216 @@ impl Host {
         Owner::read_from(&self.record_path(), &self.root)
     }
 
-    /// Looks if there is room for this gateway, or says why it must not start.
+    /// Makes room for this gateway, or says why it must not start. Tells the person what happens.
     ///
     /// A gateway that a client started with `--sessions-only` gives its place to one that serves all, if
-    /// it has no work. Returns whether there is one, and [`Self::take_the_place`] ends it.
-    pub(super) fn look_for_room(
-        &self,
-        home: &ProfileHome,
-        is_only_for_chats: bool,
-    ) -> Result<bool, Declined> {
-        if is_only_for_chats || !RunningGateway::find(home).is_some_and(|old| old.gives_way) {
-            return self.look(home).map(|()| false);
-        }
-        if !has_work(home).unwrap_or(true) {
-            return Ok(true);
-        }
-        self.look(home).map(|()| false).map_err(|declined| Declined {
-            message: format!(
-                "ℹ The dashboard's sessions-only gateway has live work (a chat turn or a job), so it was left \
-                 running. Start the full gateway once that work ends, or end it first: hermes gateway stop\n{}",
-                declined.message
-            ),
-            ..declined
-        })
-    }
-
-    /// Ends the old gateway. Some time went by since [`Self::look_for_room`], so another one can run now.
-    pub(super) fn take_the_place(&self, home: &ProfileHome) -> Result<(), Declined> {
-        let Some(old) = RunningGateway::find(home).filter(|old| old.gives_way) else {
-            return self.look(home);
-        };
-        if takeover::end(&old, home) {
-            return Ok(());
-        }
-        Err(Declined {
-            message: String::new(),
-            exit_code: 1,
-        })
-    }
-
-    /// Looks for a gateway that serves this home already. Waits some seconds if there is one that does
-    /// not answer.
-    fn look(&self, home: &ProfileHome) -> Result<(), Declined> {
-        if let Some(first) = FirstGateway::find(self, Duration::ZERO)
-            && !is_of_another_install(&first.home, home.path())
+    /// it has no work.
+    pub(super) fn make_room(&self, home: &ProfileHome, manner: Manner) -> Result<(), Declined> {
+        let mut replaces = manner.replaces;
+        if !manner.replaces
+            && !manner.is_only_for_chats
+            && RunningGateway::find(home).is_some_and(|old| old.gives_way)
         {
-            let (message, exit_code) = match first.answer_for(self, home.name()) {
-                Answer::Serves(first) => (
-                    first.serves_already(home.name()),
-                    if self.is_supervised { TRY_AGAIN } else { 0 },
-                ),
-                Answer::DoesNotServe(first) if first.profiles.is_none() => {
-                    (first.does_not_answer(home.name()), TRY_AGAIN)
-                }
-                Answer::DoesNotServe(first) => (first.will_not_serve(home.name()), NEVER),
-                Answer::ServesOnlyItself | Answer::IsGone => return self.look_in(home),
-            };
-            return Err(Declined { message, exit_code });
+            if has_work(home).unwrap_or(true) {
+                say(
+                    "ℹ The dashboard's sessions-only gateway has live work (a chat turn or a job), so it was left \
+                     running. Start the full gateway once that work ends, or end it first: hermes gateway stop",
+                );
+            } else {
+                replaces = true;
+            }
         }
-        self.look_in(home)
+        let mut first = None;
+        if !manner.is_forced {
+            match self.decide(home, replaces) {
+                Decision::Start => {}
+                Decision::Replace(found) => first = Some(found),
+                Decision::Decline(declined) => return Err(declined),
+            }
+            let service = self.service.as_ref().filter(|_| !self.is_supervised);
+            if let Some(service) = service.filter(|service| service.is_running()) {
+                return Err(Declined {
+                    message: with_red_sign(&service.refusal()),
+                    exit_code: 1,
+                });
+            }
+        }
+        if !replaces
+            && !self.is_supervised
+            && let Some(RunningGateway { pid, .. }) = RunningGateway::find(home)
+        {
+            return Err(Declined {
+                message: with_red_sign(&format!(
+                    "A gateway is already running (PID {pid}), so your bots are most likely online already.\n  \
+                     Check with `hermes gateway status`.\n  \
+                     To restart it: `hermes gateway restart`. To stop it: `hermes gateway stop`.\n  \
+                     To replace it from here: `hermes gateway run --replace`."
+                )),
+                exit_code: 1,
+            });
+        }
+        say(&format!("{BOX}\n"));
+        if manner.is_forced {
+            tracing::warn!(target: "gateway.run", "--force: starting a gateway without asking the host owner.");
+        }
+        if let Some(first) = first {
+            self.replace(&RunningGateway::of(first.pid), home)?;
+        }
+        match RunningGateway::find(home) {
+            None => Ok(()),
+            Some(old) if replaces => self.replace(&old, home),
+            Some(RunningGateway { pid, .. }) => {
+                tracing::error!(
+                    target: "gateway.run",
+                    "Another gateway instance is already running (PID {pid}, HERMES_HOME={}) and did not publish \
+                     a host record this process could attach to.",
+                    home.path().display()
+                );
+                Err(Declined {
+                    message: format!(
+                        "\n❌ A gateway already owns this host (PID {pid}).\n   \
+                         One gateway per host serves every profile, so there is nothing to start here.\n   \
+                         Attach is impossible: PID {pid} published no usable host record\n   \
+                         (an older build, or an unwritable lock directory).\n   \
+                         Take the host over:  hermes gateway run --replace\n   \
+                         Or stop it first:    hermes gateway stop\n"
+                    ),
+                    exit_code: 1,
+                })
+            }
+        }
     }
 
-    /// Looks for a gateway of this home that could not leave a record for the user.
-    fn look_in(&self, home: &ProfileHome) -> Result<(), Declined> {
-        let Some(RunningGateway { pid, .. }) = RunningGateway::find(home) else {
-            return Ok(());
+    /// Ends another gateway, if something proves that it is the one of this profile.
+    fn replace(&self, old: &RunningGateway, home: &ProfileHome) -> Result<(), Declined> {
+        let pid = old.pid;
+        let first = FirstGateway::find(self, Duration::ZERO);
+        if let Some(first) = first.filter(|first| first.pid == pid && first.serves(home.name())) {
+            let profiles = first.profiles.unwrap_or_default();
+            tracing::warn!(
+                target: "gateway.run",
+                "--replace target PID {pid} is the host gateway serving {} profile(s) ({}); replacing it restarts \
+                 the host process for all of them.",
+                profiles.len(),
+                profiles.join(", ")
+            );
+        } else if let Err(reason) = ownership::prove_the_gateway(pid, home) {
+            tracing::warn!(target: "gateway.run", "Refusing --replace: {reason}");
+            tracing::error!(
+                target: "gateway.run",
+                "Refusing --replace: PID {pid} cannot be proven to belong to this profile's gateway \
+                 (HERMES_HOME {}). Remove the stale PID record or stop the owning profile explicitly.",
+                home.path().display()
+            );
+            Ownership::announce_a_failed_start(home, "gateway_replace_ownership_unproven");
+            return Err(Declined::without_text(1));
+        }
+        takeover::end(old, home)
+            .then_some(())
+            .ok_or_else(|| Declined::without_text(1))
+    }
+
+    /// Looks for the gateway of the user, and asks it about this profile. Waits some seconds if it does not
+    /// answer.
+    fn decide(&self, home: &ProfileHome, replaces: bool) -> Decision {
+        let profile = home.name();
+        let first = FirstGateway::find(self, Duration::ZERO)
+            .filter(|first| !is_of_another_install(&first.home, home.path()));
+        let Some(mut first) = first else {
+            return self.stand_alone(home, None).unwrap_or(Decision::Start);
         };
-        let message = if self.is_supervised {
-            format!(
-                "\n❌ A gateway already owns this host (PID {pid}).\n   \
-                 One gateway per host serves every profile, so there is nothing to start here.\n   \
-                 Attach is impossible: PID {pid} published no usable host record\n   \
-                 (an older build, or an unwritable lock directory).\n   \
-                 Take the host over:  hermes gateway run --replace\n   \
-                 Or stop it first:    hermes gateway stop\n"
-            )
-        } else {
-            format!(
-                "✗ A gateway is already running (PID {pid}), so your bots are most likely online already.\n  \
-                 Check with `hermes gateway status`.\n  \
-                 To restart it: `hermes gateway restart`. To stop it: `hermes gateway stop`.\n  \
-                 To replace it from here: `hermes gateway run --replace`."
-            )
+        // Another gateway may end only one that serves this profile. `replace` looks again.
+        if replaces && (first.serves(profile) || first.profiles.is_none()) {
+            return Decision::Replace(first);
+        }
+        if first.profiles.is_none() {
+            match FirstGateway::find(self, SOCKET_TIME) {
+                Some(now) => first = now,
+                None => return Decision::Start,
+            }
+        }
+        if let Some(decision) = self.stand_alone(home, Some(&first)) {
+            return decision;
+        }
+        match first.ask_to_serve(profile) {
+            Answer::ServesOnlyItself => Decision::Start,
+            Answer::Serves(first) => Decision::Decline(Declined {
+                message: first.serves_already(profile),
+                exit_code: if self.is_supervised { TRY_AGAIN } else { 0 },
+            }),
+            Answer::DoesNotServe(first) if first.profiles.is_none() => {
+                Decision::refuse(first.does_not_answer(profile), TRY_AGAIN)
+            }
+            Answer::DoesNotServe(first) => Decision::refuse(first.will_not_serve(profile), NEVER),
+        }
+    }
+
+    /// Whether a profile with `gateway.standalone` can start. Each other gateway of the install must say that it
+    /// does not serve the profile. `None` when the profile has no such setting.
+    fn stand_alone(&self, home: &ProfileHome, first: Option<&FirstGateway>) -> Option<Decision> {
+        if !self.is_standalone {
+            return None;
+        }
+        let profile = home.name();
+        let this = i64::from(std::process::id());
+        let others = homes_in(&self.root).into_iter().filter_map(|home| {
+            let pid = RunningGateway::find(&home)?.pid;
+            let is_new = pid != this && first.is_none_or(|first| first.pid != pid);
+            is_new.then(|| FirstGateway::of_home(pid, home.path()))
+        });
+        let ask = |other: &FirstGateway| {
+            if other.profiles.is_none() {
+                return Some(other.does_not_answer(profile));
+            }
+            other.serves(profile).then(|| {
+                format!(
+                    "The host gateway still serves profile '{profile}'; gateway.standalone is not live yet. Wait \
+                     for the host gateway to rescan (<=30s), or send the rescan-profiles control verb to the host \
+                     gateway before starting this profile's gateway."
+                )
+            })
         };
-        Err(Declined {
-            message,
-            exit_code: 1,
-        })
+        let problem = first
+            .and_then(ask)
+            .or_else(|| others.into_iter().find_map(|other| ask(&other)));
+        if let Some(message) = problem {
+            return Some(Decision::refuse(message, TRY_AGAIN));
+        }
+        tracing::info!(
+            target: "gateway.host_attach",
+            "Profile '{profile}' is standalone by config; starting beside the host multiplexer"
+        );
+        Some(Decision::Start)
+    }
+}
+
+/// Tells something to the person, on stdout as in Hermes. The gateway also works when nobody reads it.
+pub(super) fn say(text: &str) {
+    writeln!(io::stdout(), "{text}").ok();
+}
+
+/// All homes of an install that exist.
+fn homes_in(root: &Path) -> Vec<ProfileHome> {
+    let profiles = fs::read_dir(root.join("profiles"));
+    let profiles = profiles.into_iter().flatten().flatten();
+    [root.to_owned()]
+        .into_iter()
+        .chain(profiles.map(|entry| entry.path()))
+        .filter(|path| path.is_dir())
+        .filter_map(|path| ProfileHome::existing(&path))
+        .collect()
+}
+
+/// Adds the sign of an error. It and the first line are red on a terminal, as in Hermes.
+fn with_red_sign(text: &str) -> String {
+    let (first, rest) = text.split_at(text.find('\n').unwrap_or(text.len()));
+    let has_colors = env::var_os("NO_COLOR").is_none()
+        && env::var_os("TERM").is_none_or(|terminal| terminal != "dumb")
+        && io::stdout().is_terminal();
+    if has_colors {
+        format!("\x1b[31m✗ {first}\x1b[0m{rest}")
+    } else {
+        format!("✗ {text}")
     }
 }
 
@@ -213,7 +402,12 @@ impl HostRole {
         host: Host,
         home: &ProfileHome,
         this: &ProcessRecord,
+        is_forced: bool,
     ) -> Result<Option<Self>, Declined> {
+        // Another gateway can still serve this profile when nobody holds the lock.
+        if !is_forced && let Some(Decision::Decline(declined)) = host.stand_alone(home, None) {
+            return Err(declined);
+        }
         let path = host.lock_path();
         let lock = make(&host.folder).and_then(|()| {
             OpenOptions::new()
@@ -245,6 +439,14 @@ impl HostRole {
         }
         let owner = host.owner();
         let name = || owner.as_ref().map(Owner::describe);
+        if is_forced {
+            tracing::warn!(
+                target: "gateway.run",
+                "--force: starting a second gateway although {} owns this host.",
+                name().unwrap_or_else(|| "another process".to_owned())
+            );
+            return Ok(None);
+        }
         if let Some(owner) = &owner
             && is_of_another_install(&owner.home, home.path())
         {
@@ -254,6 +456,13 @@ impl HostRole {
                 owner.describe()
             );
             return Ok(None);
+        }
+        if host.is_standalone {
+            let first = FirstGateway::find(&host, SOCKET_TIME);
+            match host.stand_alone(home, first.as_ref()) {
+                Some(Decision::Decline(declined)) => return Err(declined),
+                _ => return Ok(None),
+            }
         }
         let first = FirstGateway::find(&host, Duration::ZERO);
         if first.is_some_and(|first| {
@@ -428,7 +637,10 @@ impl Owner {
         {
             return false;
         }
-        let Some((state, start_time)) = ownership::process_stat(&self.pid.to_string()) else {
+        let Some(ProcessStat {
+            state, start_time, ..
+        }) = ownership::process_stat(&self.pid.to_string())
+        else {
             return false;
         };
         let is_same = match (self.start_time, self.create_time) {
@@ -465,7 +677,6 @@ enum Answer {
     /// It never serves another profile, so another gateway can run beside it.
     ServesOnlyItself,
     DoesNotServe(FirstGateway),
-    IsGone,
 }
 
 impl FirstGateway {
@@ -478,7 +689,7 @@ impl FirstGateway {
         let end = Instant::now() + patience;
         let profiles = loop {
             let identity = ask(&owner.home, "identify", ANSWER_TIME)
-                .filter(|identity| is_from(identity, &owner));
+                .filter(|identity| is_from(identity, owner.pid, &owner.home));
             if let Some(identity) = identity {
                 break Some(served_profiles(&identity));
             }
@@ -503,16 +714,14 @@ impl FirstGateway {
             .any(|served| normal(served) == normal(profile))
     }
 
-    fn answer_for(self, host: &Host, profile: &str) -> Answer {
-        if self.serves(profile) {
-            return Answer::Serves(self);
-        }
-        if self.profiles.is_some() {
-            return self.ask_to_serve(profile);
-        }
-        match Self::find(host, SOCKET_TIME) {
-            None => Answer::IsGone,
-            Some(first) => first.ask_to_serve(profile),
+    /// Asks the gateway of one home which profiles it serves.
+    fn of_home(pid: i64, home: &Path) -> Self {
+        let identity =
+            ask(home, "identify", ANSWER_TIME).filter(|identity| is_from(identity, pid, home));
+        Self {
+            pid,
+            home: home.to_owned(),
+            profiles: identity.map(|identity| served_profiles(&identity)),
         }
     }
 
@@ -588,12 +797,12 @@ impl FirstGateway {
     }
 }
 
-/// Whether the answer comes from the gateway that the record names.
-fn is_from(identity: &Value, owner: &Owner) -> bool {
-    identity["pid"] == owner.pid
+/// Whether the answer comes from the gateway with this number and home.
+fn is_from(identity: &Value, pid: i64, home: &Path) -> bool {
+    identity["pid"] == pid
         && match identity["hermes_home"].as_str() {
             None | Some("") => true,
-            Some(home) => is_same_folder(Path::new(home), &owner.home),
+            Some(named) => is_same_folder(Path::new(named), home),
         }
 }
 
@@ -684,11 +893,7 @@ fn is_supervised(variable: impl Fn(&str) -> Option<String>) -> bool {
         || !variable("HERMES_S6_SUPERVISED_CHILD").is_empty()
         || !["", "0"].contains(&variable("XPC_SERVICE_NAME").as_str())
         || variable("HERMES_LAUNCHD_LABEL").starts_with("ai.hermes")
-        || ["1", "true", "yes", "on"].contains(
-            &variable("HERMES_GATEWAY_EXTERNAL_SUPERVISOR")
-                .to_lowercase()
-                .as_str(),
-        )
+        || is_yes(&variable("HERMES_GATEWAY_EXTERNAL_SUPERVISOR"))
 }
 
 /// The folder that all homes of this user share.
@@ -716,7 +921,11 @@ fn make(folder: &Path) -> io::Result<()> {
         Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(error),
         _ => {}
     }
-    if fs::metadata(folder)?.mode() & FOR_OTHERS != 0 {
+    let found = fs::metadata(folder)?;
+    if !found.is_dir() {
+        return Err(io::ErrorKind::NotADirectory.into());
+    }
+    if found.mode() & FOR_OTHERS != 0 {
         // The lock is of use without this too.
         fs::set_permissions(folder, Permissions::from_mode(ONLY_OWNER_FOLDER)).ok();
     }
@@ -726,7 +935,7 @@ fn make(folder: &Path) -> io::Result<()> {
 /// The name of this run of the computer, or of the container.
 fn boot_epoch() -> String {
     let boot = fs::read_to_string("/proc/sys/kernel/random/boot_id").unwrap_or_default();
-    let first_process = ownership::process_stat("1").map(|(_, start_time)| start_time);
+    let first_process = ownership::process_stat("1").map(|stat| stat.start_time);
     match (boot.trim(), first_process) {
         ("", None) => String::new(),
         (boot, None) => format!("{boot}:"),
@@ -793,12 +1002,23 @@ mod tests {
         is_alive: bool,
     }
 
+    #[test]
+    fn a_normal_file_in_the_place_of_the_folder_keeps_its_rights() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let mode = || file.as_file().metadata().unwrap().mode() & 0o777;
+        file.as_file()
+            .set_permissions(Permissions::from_mode(0o644))
+            .unwrap();
+        assert!(make(file.path()).is_err());
+        assert_eq!(mode(), 0o644);
+    }
+
     /// The answers come from Hermes, see `test-kit/gateway_oracle.py`.
     #[test]
     fn a_record_names_a_gateway_that_runs_as_in_hermes() {
         let folder = tempfile::tempdir().unwrap();
         let (path, lock) = (folder.path().join("record"), folder.path().join("lock"));
-        let (_, start) = ownership::process_stat("self").unwrap();
+        let start = ownership::process_stat("self").unwrap().start_time;
         let created = seconds_from_1970(start).unwrap();
         let answers: Vec<Answer> =
             serde_json::from_str(include_str!("../../tests/gateway/hermes/records.json")).unwrap();
