@@ -808,7 +808,7 @@ fn reported(route: &Route, problem: &Value) -> LlmError {
     let Some(status) = status else {
         return LlmError::Reported(summary);
     };
-    let words = Words::new(outer, Some(&message));
+    let words = Words::new(outer, problem);
     LlmError::Refused {
         status,
         reason: Reason::new(status, &summary, &words.all),

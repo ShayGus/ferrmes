@@ -2,11 +2,9 @@
 //!
 //! Hermes replaces each half in what it sends to a client or a model, and in the messages of a chat.
 
-use std::{
-    collections::{BTreeMap, HashMap},
-    fmt,
-};
+use std::{collections::HashMap, fmt};
 
+use indexmap::IndexMap;
 use regex::{Regex, RegexBuilder};
 use serde::{
     Deserialize, Deserializer, Serialize,
@@ -91,7 +89,7 @@ fn read_parts(text: &str, deepest: u32) -> serde_json::Result<Value> {
     let part = |part: &RawValue| read_value(part.get(), deepest);
     Ok(match text.trim_start().chars().next() {
         Some('{') => {
-            let fields: BTreeMap<String, &RawValue> = serde_json::from_str(text)?;
+            let fields: IndexMap<String, &RawValue> = serde_json::from_str(text)?;
             let fields = fields.into_iter();
             fields.map(|(name, value)| (name, part(value))).collect()
         }

@@ -83,7 +83,7 @@ rustix = { workspace = true, features = ["fs", "param", "process"] }
 serde = { workspace = true, features = ["rc"] }
 serde-aux = { version = "4.7.0", default-features = false }
 serde-saphyr.workspace = true
-serde_json = { workspace = true, features = ["raw_value"] }
+serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 sha2.workspace = true
 sse-stream = "0.3.0"
 tempfile.workspace = true

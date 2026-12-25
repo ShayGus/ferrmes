@@ -3,7 +3,7 @@
 //! The fields, the words and their order are from Hermes (MIT, see test-kit/HERMES-LICENSE):
 //! `agent/provider_error_resets.py`, `agent/retry_utils.py` and `agent/error_classifier.py`.
 
-use std::{sync::LazyLock, time::Duration};
+use std::{borrow::Cow, sync::LazyLock, time::Duration};
 
 use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeDelta, TimeZone, Utc};
 use regex::{Captures, Regex};
@@ -11,9 +11,12 @@ use reqwest::{
     StatusCode,
     header::{HeaderMap, RETRY_AFTER},
 };
-use serde_json::Value;
+use serde_json::{Map, Value};
 
-use super::{llm::Reason, text::pattern};
+use super::{
+    llm::Reason,
+    text::{pattern, read_json},
+};
 
 /// A larger number is a time in milliseconds.
 const MOST_SECONDS: f64 = 1_000_000_000_000.0;
@@ -35,15 +38,9 @@ pub(super) struct Limit {
 impl Limit {
     /// Reads an error. `words` is all that the server says, see [`Words`].
     pub(super) fn read(status: StatusCode, head: &HeaderMap, body: &Value, words: &str) -> Self {
-        const FIELDS: [&str; 4] = ["retry_after", "reset_at", "resets_at", "resets_in_seconds"];
         let is_limit = status == StatusCode::TOO_MANY_REQUESTS;
-        let has_field = FIELDS.iter().any(|name| body.get(name).is_some());
-        // The library of Hermes gives only the error. For a limit, Hermes also looks at what stands beside it.
-        let error = match body.get("error") {
-            Some(error) if !(is_limit && has_field) => error,
-            _ => body,
-        };
-        let places = [details(error), error];
+        let error = error_in(body, is_limit);
+        let places = [details(&error), &error];
         let pause = field(head, RETRY_AFTER.as_str())
             .and_then(pause_of)
             .or_else(|| {
@@ -116,6 +113,22 @@ fn field<'a>(head: &'a HeaderMap, name: &str) -> Option<&'a str> {
     (!value.is_empty()).then_some(value)
 }
 
+/// The library of Hermes gives only the error of a body. For a limit, Hermes also takes some fields that stand beside it.
+fn error_in(body: &Value, is_limit: bool) -> Cow<'_, Value> {
+    const FIELDS: [&str; 4] = ["retry_after", "reset_at", "resets_at", "resets_in_seconds"];
+    let Some(error) = body.get("error") else {
+        return Cow::Borrowed(body);
+    };
+    let fields = FIELDS.iter().filter(|_| is_limit);
+    let fields = fields.filter_map(|name| Some(((*name).to_owned(), body.get(name)?.clone())));
+    let mut fields: Map<_, _> = fields.collect();
+    if fields.is_empty() {
+        return Cow::Borrowed(error);
+    }
+    fields.insert("error".to_owned(), error.clone());
+    Cow::Owned(fields.into())
+}
+
 /// The part of an error with the details. A server between Hermes and the model can put another error into its own.
 pub(super) fn details(error: &Value) -> &Value {
     let inner = error.get("error").filter(|error| error.is_object());
@@ -126,23 +139,31 @@ pub(super) fn details(error: &Value) -> &Value {
 pub(super) struct Words {
     /// The text of the error.
     pub(super) error: String,
-    /// The same with the message, which can be missing there or have other letters.
+    /// The same with the messages in the error, which can be missing there or have other letters.
     pub(super) all: String,
 }
 
 impl Words {
-    pub(super) fn new(error: String, message: Option<&str>) -> Self {
-        let all = message.map_or_else(|| error.clone(), |message| format!("{error} {message}"));
-        Self { error, all }
+    /// `error` is the error, and `text` is the text that Hermes makes of it.
+    pub(super) fn new(text: String, error: &Value) -> Self {
+        // A company between Hermes and the model puts the body of the other company here.
+        let other = error["error"]["metadata"]["raw"].as_str().map(read_json);
+        let other = other.unwrap_or_default();
+        let messages = [&details(error)["message"], &other["error"]["message"]];
+        let messages = messages.into_iter().filter_map(Value::as_str);
+        let all: Vec<_> = [&*text].into_iter().chain(messages).collect();
+        Self {
+            all: all.join(" "),
+            error: text,
+        }
     }
 
     /// Reads the body of an error, which is `text`, and as JSON `body` or null.
     pub(super) fn of_body(body: &Value, text: &str) -> Self {
         if body.is_null() {
-            return Self::new(text.to_owned(), None);
+            return Self::new(text.to_owned(), body);
         }
-        let error = body.get("error").unwrap_or(body);
-        Self::new(as_python(body), details(error)["message"].as_str())
+        Self::new(as_python(body), body.get("error").unwrap_or(body))
     }
 }
 
@@ -228,47 +249,47 @@ fn moment(value: &Value) -> Option<DateTime<Utc>> {
 fn iso_time(text: &str) -> Option<DateTime<Utc>> {
     static FORM: LazyLock<Regex> = LazyLock::new(|| {
         const DATE: &str = r"\d{4}-\d\d-\d\d|\d{8}|\d{4}-W\d\d(?:-\d)?|\d{4}W\d\d\d?";
-        const TIME: &str = r"(\d\d)(?::?(\d\d)(?::?(\d\d(?:[.,]\d+)?))?)?";
-        const ZONE: &str = r"Z|([+-])(\d\d)(?::?(\d\d)(?::?(\d\d))?)?";
-        pattern(&format!("(?-i)^({DATE})(?:.{TIME}(?: ?({ZONE}))?)?$"))
+        const TIME: &str = r"\d\d(?::\d\d(?::\d\d(?:[.,]\d+)?)?)?|\d{4}(?:\d\d(?:[.,]\d+)?)?";
+        const ZONE: &str = r"Z|[+-](?:\d\d(?::\d\d(?::\d\d)?)?|\d{4}(?:\d\d)?)";
+        pattern(&format!("(?-i)^({DATE})(?:.({TIME})(?:(.?)({ZONE}))?)?$"))
     });
     let found = FORM.captures(text)?;
-    let part = |number| found.get(number).map(|part| part.as_str());
-    let number = |place| part(place).map_or(Some(0), |digits| digits.parse().ok());
-    let mut date = part(1)?.replace('-', "");
+    let part = |number| found.get(number).map_or("", |part| part.as_str());
+    // Without the signs between its numbers, each of the three parts has one form.
+    let mut date = part(1).replace('-', "");
+    if date.len() == "2030W01".len() {
+        // A week begins on Monday.
+        date.push('1');
+    }
     let form = if date.contains('W') {
         "%GW%V%u"
     } else {
         "%Y%m%d"
     };
-    if date.len() == "2030W01".len() {
-        // A week begins on Monday.
-        date.push('1');
-    }
-    let date = NaiveDate::parse_from_str(&date, form).ok()?;
-    let second = part(4).unwrap_or("00").replace(',', ".");
-    let (hour, minute) = (part(2).unwrap_or("00"), part(3).unwrap_or("00"));
-    let is_end_of_day = (hour, minute, &*second) == ("24", "00", "00");
-    let (date, hour) = if is_end_of_day {
-        (date.succ_opt()?, "00")
-    } else {
-        (date, hour)
-    };
-    let time = format!("{hour}:{minute}:{second}");
-    let time = date.and_time(NaiveTime::parse_from_str(&time, "%H:%M:%S%.f").ok()?);
-    if part(5).is_none() {
-        return Some(Local.from_local_datetime(&time).earliest()?.to_utc());
-    }
-    let offset = TimeDelta::seconds(number(7)? * 3600 + number(8)? * 60 + number(9)?);
-    if offset >= TimeDelta::days(1) {
+    let mut date = NaiveDate::parse_from_str(&date, form).ok()?;
+    let time = part(2).replace(':', "").replace(',', ".");
+    let (time, fraction) = time.split_once('.').unwrap_or((&time, ""));
+    // Python takes a sign before the zone, but not after a short fraction.
+    if !part(3).is_empty() && (1..6).contains(&fraction.len()) {
         return None;
     }
-    let time = time.and_utc();
-    Some(if part(6) == Some("-") {
-        time + offset
-    } else {
-        time - offset
-    })
+    let mut time = format!("{time:0<6}");
+    if time == "240000" && fraction.trim_end_matches('0').is_empty() {
+        date = date.succ_opt()?;
+        "000000".clone_into(&mut time);
+    }
+    let time = NaiveTime::parse_from_str(&format!("{time}.{fraction:0<1}"), "%H%M%S%.f").ok()?;
+    let time = date.and_time(time);
+    let zone = part(4).replace(':', "");
+    let sign = match zone.chars().next() {
+        None => return Some(Local.from_local_datetime(&time).earliest()?.to_utc()),
+        Some('-') => -1,
+        Some(_) => 1,
+    };
+    let zone = format!("{:0<6}", zone.trim_start_matches(['Z', '+', '-']));
+    let number = |start: usize| zone[start..start + 2].parse::<i64>().ok();
+    let offset = TimeDelta::seconds(number(0)? * 3600 + number(2)? * 60 + number(4)?);
+    (offset < TimeDelta::days(1)).then(|| time.and_utc() - offset * sign)
 }
 
 /// The time in the field of an error.
@@ -414,16 +435,18 @@ fn time_in_text(text: &str) -> Option<Duration> {
 /// Reads units such as `6 days, 4 hours`, with the largest one first.
 fn sum_of_units(text: &str) -> Option<Duration> {
     static PART: LazyLock<Regex> =
-        LazyLock::new(|| pattern(r"^(\d+(?:\.\d+)?)\s*([a-z]+)\s*,?\s*"));
+        LazyLock::new(|| pattern(r"^(\d+(?:\.\d+)?)\s*([a-z]+)(\s*,?\s*)"));
     let (mut rest, mut sum, mut last) = (text, None, f64::INFINITY);
     while let Some(found) = PART.captures(rest) {
-        let (part, [number, unit]) = found.extract();
+        let (part, [number, unit, space]) = found.extract();
         let unit = seconds_of(&unit.to_lowercase()).filter(|unit| *unit < last);
         let Some((unit, number)) = unit.zip(number.parse::<f64>().ok()) else {
             break;
         };
         sum = Some(sum.unwrap_or(0.0) + number * unit);
-        (rest, last) = (&rest[part.len()..], unit);
+        // Nothing can stand between the seconds and the milliseconds.
+        let length = part.len() - if unit > 1.0 { 0 } else { space.len() };
+        (rest, last) = (&rest[length..], unit);
     }
     seconds(sum?)
 }
@@ -508,7 +531,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::gateway::{outages::with_times, text::read_json};
+    use crate::gateway::outages::with_times;
 
     /// Reads an error with this head and this body.
     fn read(status: StatusCode, head: &[(&str, &str)], body: &str) -> Limit {
@@ -711,6 +734,12 @@ mod tests {
             ("2030-01-02T10:20:30+02", "2030-01-02T08:20:30Z"),
             ("2030-01-02T10:20:30.5+0230", "2030-01-02T07:50:30.5Z"),
             ("2030-01-02 10:20:30 -02:30", "2030-01-02T12:50:30Z"),
+            ("2030-01-02T1020x+02", "2030-01-02T08:20:00Z"),
+            (
+                "2030-01-02T10:20:30.123456 Z",
+                "2030-01-02T10:20:30.123456Z",
+            ),
+            ("2030-01-02T102030.5-02:30", "2030-01-02T12:50:30.5Z"),
             ("2030-01-02T10:20:30+02:30:10", "2030-01-02T07:50:20Z"),
             ("2030-01-02T10:20:30-023010", "2030-01-02T12:50:40Z"),
             ("2030-01-02T10:20Z", "2030-01-02T10:20:00Z"),
@@ -723,6 +752,11 @@ mod tests {
             "2030-01-02Z",
             "2030-01-02T1:20",
             "2030-01-02T10:20:3",
+            "2030-01-02T10:2030",
+            "2030-01-02T1020:30",
+            "2030-01-02T10:20.5",
+            "2030-01-02T10:20:30.5 Z",
+            "2030-01-02T10:20:30+0230:10",
             "2030-01-02T10:20:30.",
             "2030-01-02T10:20:30z",
             "2030-01-02T24:01",

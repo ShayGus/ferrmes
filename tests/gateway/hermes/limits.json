@@ -982,5 +982,77 @@
     "pause": null,
     "ends_in": null,
     "usage_ends_in": null
+  },
+  {
+    "name": "an error that is a text, another text and an empty pause",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "two times in two texts",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "a time that is no time, and seconds",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "a time that has no end, and a pause",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": 300.0,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "the limit for tokens of Anthropic is over",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "milliseconds between quotes in the text",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 1.5,
+    "usage_ends_in": 1.5
+  },
+  {
+    "name": "the text: Try again in 1s 500ms",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 1.0,
+    "usage_ends_in": 1.0
+  },
+  {
+    "name": "the text: Try again in 1s500ms",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 1.5,
+    "usage_ends_in": 1.5
+  },
+  {
+    "name": "the text: Try again in 2 minutes, 3 seconds, 500 ms",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 123.0,
+    "usage_ends_in": 123.0
   }
 ]
