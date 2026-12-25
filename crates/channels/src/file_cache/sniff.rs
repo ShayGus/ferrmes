@@ -23,11 +23,11 @@ pub(super) fn is_image(data: &[u8]) -> bool {
         [b'\xff', b'\xd8', b'\xff', ..] | [b'B', b'M', ..] => data.len() >= 4,
         // A photo of a phone. The first number is the length of this part, and it must be possible.
         [a, b, c, d, b'f', b't', b'y', b'p', brand @ ..] => {
-            let length = u32::from_be_bytes([*a, *b, *c, *d]);
             const BRANDS: [&[u8]; 10] = [
                 b"avif", b"avis", b"heic", b"heix", b"hevc", b"hevx", b"mif1", b"msf1", b"heim",
                 b"heis",
             ];
+            let length = u32::from_be_bytes([*a, *b, *c, *d]);
             length >= 16
                 && data.len() as u64 >= length.into()
                 && BRANDS.iter().any(|name| brand.starts_with(name))

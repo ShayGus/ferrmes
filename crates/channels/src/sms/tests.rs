@@ -7,17 +7,23 @@ use std::{
     collections::{HashMap, VecDeque},
     io,
     net::TcpListener as StdListener,
-    str,
-    sync::Mutex as StdMutex,
+    process, str,
+    sync::{
+        Mutex as StdMutex,
+        atomic::{AtomicU16, Ordering},
+    },
+    thread,
     time::Duration,
 };
 
 use pretty_assertions::assert_eq;
+use reqwest::StatusCode;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::{
     io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader},
     net::{TcpListener, TcpStream},
+    runtime,
     task::JoinHandle,
     time::sleep,
 };
@@ -76,13 +82,14 @@ struct HttpAnswer {
     headers: HashMap<String, Option<String>>,
     #[serde(flatten)]
     body: Body,
+    then: Option<Fault>,
 }
 
 #[derive(Default, Deserialize)]
 struct Body {
     hex: Option<String>,
-    #[serde(default)]
-    body: String,
+    #[serde(default, rename = "body")]
+    text: String,
     #[serde(default)]
     more: usize,
 }
@@ -91,7 +98,7 @@ impl Body {
     fn bytes(&self) -> Vec<u8> {
         match &self.hex {
             Some(digits) => base16ct::lower::decode_vec(digits).unwrap(),
-            None => format!("{}{}", self.body, "x".repeat(self.more)).into_bytes(),
+            None => format!("{}{}", self.text, "x".repeat(self.more)).into_bytes(),
         }
     }
 }
@@ -270,16 +277,20 @@ impl FalseTwilio {
         while let Ok((stream, _)) = listener.accept().await {
             let mut stream = BufReader::new(stream);
             while let Ok(request) = HttpMessage::read(&mut stream, true).await {
-                let form: Vec<_> = form_urlencoded::parse(&request.body).collect();
                 requests.lock().unwrap().push(json!({
                     "line": request.first_line,
                     "headers": request.kept_headers(&["authorization", "content-type", "proxy-authorization"]),
-                    "form": form,
+                    "body": str::from_utf8(&request.body).unwrap(),
                 }));
                 match answers.pop_front().unwrap() {
                     TwilioAnswer::Fault(Fault::HangUp) => break,
                     TwilioAnswer::Fault(Fault::SayNothing) => sleep(Duration::from_hours(1)).await,
-                    TwilioAnswer::Http(answer) => stream.write_all(&answer.bytes()).await.unwrap(),
+                    TwilioAnswer::Http(answer) => {
+                        stream.write_all(&answer.bytes()).await.unwrap();
+                        if let Some(Fault::HangUp) = answer.then {
+                            break;
+                        }
+                    }
                 }
             }
         }
@@ -288,6 +299,7 @@ impl FalseTwilio {
 
 impl HttpAnswer {
     fn bytes(&self) -> Vec<u8> {
+        let status = StatusCode::from_u16(self.status).unwrap();
         let body = self.body.bytes();
         let length = body.len().to_string();
         let usual = [
@@ -301,12 +313,13 @@ impl HttpAnswer {
             .headers
             .iter()
             .filter_map(|(name, value)| Some((name.as_str(), value.as_deref()?)));
-        let headers: String = usual
+        let headers: Vec<_> = usual
             .chain(own)
             .map(|(name, value)| format!("{name}: {value}\r\n"))
             .collect();
+        let headers = headers.concat();
         [
-            format!("HTTP/1.1 {} Answer\r\n{headers}\r\n", self.status).into_bytes(),
+            format!("HTTP/1.1 {status}\r\n{headers}\r\n").into_bytes(),
             body,
         ]
         .concat()
@@ -324,7 +337,7 @@ async fn ask(address: &str, ask: &Ask) -> Value {
         head += "User-Agent: oracle\r\n";
     }
     for (name, value) in &ask.headers {
-        head += &format!("{name}: {value}\r\n");
+        head.extend([name, ": ", value, "\r\n"]);
     }
     let mut request = Vec::new();
     if ask.chunked {
@@ -421,6 +434,21 @@ fn shown_event(event: &MessageEvent) -> Value {
     shown
 }
 
+/// A port that no program uses, and that no other scenario gets. The system gives higher numbers to a program that asks
+/// for any port, so nobody takes it before the scenario needs it.
+fn free_port() -> u16 {
+    static NEXT: AtomicU16 = AtomicU16::new(0);
+    loop {
+        // Two runs of this test at the same time start at different numbers.
+        let number =
+            (process::id() * 500 + u32::from(NEXT.fetch_add(1, Ordering::Relaxed))) % 12_000;
+        let port = 20_000 + u16::try_from(number).unwrap();
+        if StdListener::bind(("0.0.0.0", port)).is_ok() {
+            return port;
+        }
+    }
+}
+
 impl Scenario {
     fn bots(&self) -> Vec<String> {
         match &self.extra.bot_users {
@@ -434,15 +462,8 @@ impl Scenario {
     }
 
     async fn run(mut self) -> Outcome {
-        let log = Log::start();
+        Log::start();
         let twilio = FalseTwilio::start(std::mem::take(&mut self.twilio)).await;
-        let free_port = || {
-            StdListener::bind("127.0.0.1:0")
-                .unwrap()
-                .local_addr()
-                .unwrap()
-                .port()
-        };
         let (port, closed) = (free_port(), free_port());
         let ports = [
             ("$PORT", port),
@@ -522,7 +543,7 @@ impl Scenario {
             .map(shown_event)
             .collect();
         outcome.requests = twilio.requests.lock().unwrap().clone();
-        outcome.log = log.lines();
+        outcome.log = Log::lines();
         outcome.shown(hidden)
     }
 }
@@ -558,6 +579,10 @@ impl Outcome {
 }
 
 impl Step {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "it is a list with an entry for each kind of step"
+    )]
     async fn run(&self, channel: &SmsChannel, recorder: &Recorder, address: &mut String) -> Value {
         let to = |chat_id: &str| Recipient::chat(chat_id);
         let sent = match self {
@@ -751,38 +776,26 @@ fn expected(mut answer: Outcome) -> Outcome {
             *line = format!("{start}\" {}", words.join(" "));
         }
     }
-    // The reason comes from the system, and Python puts the address into it.
-    answer.shown(|text| {
-        text.replace(
-            "Connect call failed ('127.0.0.1', $CLOSED)",
-            "Connection refused",
-        )
-    })
+    answer
 }
 
-/// The reader of JSON in Rust has other words for a mistake. Each mistake must still be one.
-fn without_reasons(outcome: Outcome) -> Outcome {
-    const START: &str = "[sms] send error to +155****4567: ";
-    let is_reason = |text: &str| text.contains(": line 1 column ") || text.contains(" at line ");
-    outcome.shown(|text| match text.split_once(START) {
-        Some((log, reason)) if is_reason(reason) => format!("{log}{START}REASON"),
-        None if is_reason(&text) => "REASON".to_owned(),
-        _ => text,
-    })
-}
-
-#[tokio::test]
-async fn the_channel_does_what_hermes_does() {
+#[test]
+fn the_channel_does_what_hermes_does() {
     let scenarios: Vec<Scenario> = read_json("sms_scenarios.json");
     let answers: Vec<Outcome> = read_json("sms_answers.json");
     assert_eq!(scenarios.len(), answers.len());
-    for (scenario, answer) in scenarios.into_iter().zip(answers) {
-        let mut outcome = scenario.run().await;
-        let mut answer = expected(answer);
-        if answer.name == "Twilio answers broken JSON" {
-            outcome = without_reasons(outcome);
-            answer = without_reasons(answer);
+    let pairs = StdMutex::new(scenarios.into_iter().zip(answers));
+    let next = || pairs.lock().unwrap().next();
+    // Each thread has its own log.
+    thread::scope(|scope| {
+        for _ in 0..8 {
+            scope.spawn(|| {
+                let runtime = runtime::Builder::new_current_thread().enable_all().build();
+                let runtime = runtime.unwrap();
+                while let Some((scenario, answer)) = next() {
+                    assert_eq!(runtime.block_on(scenario.run()), expected(answer));
+                }
+            });
         }
-        assert_eq!(outcome, answer);
-    }
+    });
 }

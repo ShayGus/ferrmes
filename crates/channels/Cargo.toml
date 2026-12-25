@@ -19,10 +19,12 @@ fancy-regex = "0.22.0"
 form_urlencoded = "1.2.3"
 hmac = "0.13.0"
 http-body-util = "0.1.5"
+hyper = { version = "1.13.1", features = ["http1", "server"] }
+hyper-util = { version = "0.1.22", features = ["tokio"] }
 indexmap = "2.15.0"
 percent-encoding = "2.3.2"
 rand = "0.10.5"
-reqwest = { version = "0.13.5", default-features = false, features = ["form", "rustls", "system-proxy"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "system-proxy"] }
 serde.workspace = true
 serde_json = { workspace = true, features = ["preserve_order"] }
 sha1 = "0.11.0"
@@ -30,6 +32,7 @@ socket2 = "0.6.7"
 thiserror.workspace = true
 tokio = { version = "1.55.0", features = ["macros", "net", "rt", "sync", "time"] }
 tokio-util = { version = "0.7.20", features = ["rt"] }
+tower = { version = "0.5.3", default-features = false, features = ["util"] }
 tracing.workspace = true
 unicode-general-category = "1.1.0"
 uuid.workspace = true
@@ -38,4 +41,5 @@ uuid.workspace = true
 base16ct.workspace = true
 pretty_assertions = "1.4.1"
 tempfile.workspace = true
+tokio = { version = "1.55.0", features = ["test-util", "io-util"] }
 tracing-subscriber.workspace = true

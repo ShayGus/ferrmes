@@ -19,8 +19,8 @@ import re
 import socket
 import sys
 import tempfile
+from http import HTTPStatus
 from pathlib import Path
-from urllib.parse import parse_qsl
 
 HERMES, WORK, *ARGUMENTS = sys.argv[1:]
 sys.path.insert(0, HERMES)
@@ -46,6 +46,7 @@ NOTICES = (
 SMS_LOG = "hermes_plugins.platforms__sms.adapter"
 OWN_LOGS = (SMS_LOG, "gateway.platforms", "aiohttp")
 OWN_COMPUTER = ("127.0.0.1", "0.0.0.0", "::1", "localhost", "192.0.2.1", "", None)
+TEST_NAMES = {"one.test": ["127.0.0.1"], "two.test": ["127.0.0.1", "127.0.0.2"]}
 TIME_OF_REQUEST = re.compile(r"\[\d\d/\w{3}/\d{4}:\d\d:\d\d:\d\d [+-]\d{4}\]")
 
 
@@ -70,6 +71,8 @@ def stay_on_this_computer():
     look_up = socket.getaddrinfo
 
     def look_up_here(host, *arguments, **options):
+        if host in TEST_NAMES:
+            return [found for address in TEST_NAMES[host] for found in look_up(address, *arguments, **options)]
         if host not in OWN_COMPUTER:
             raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
         return look_up(host, *arguments, **options)
@@ -138,12 +141,20 @@ def seen(size, ttl, steps):
     return answers
 
 
+def json_mistake(text):
+    try:
+        json.loads(text)
+    except json.JSONDecodeError as error:
+        return str(error)
+
+
 FUNCTIONS = {
     "split": lambda text, limit, unit="characters": base.BasePlatformAdapter.truncate_message(text, limit, units(unit)),
     "without_markdown": helpers.strip_markdown,
     "hide_phone": helpers.redact_phone,
     "url_for_log": base_log_safety.safe_url_for_log,
     "error_kind": lambda text: base.classify_send_error(None, text),
+    "json_mistake": json_mistake,
     "seen": seen,
     "cache_media": cache_media,
     "cache_document": lambda data, name: cached(lambda data: base.cache_document_from_bytes(data, name), bytes.fromhex(data)),
@@ -183,7 +194,7 @@ class Twilio:
                 headers = {name.lower(): value for name, value in (header.split(": ", 1) for header in headers)}
                 body = await reader.readexactly(int(headers.get("content-length", 0)))
                 kept = {name: headers[name] for name in ("authorization", "content-type", "proxy-authorization") if name in headers}
-                self.requests.append({"line": line, "headers": kept, "form": parse_qsl(body.decode(), True)})
+                self.requests.append({"line": line, "headers": kept, "body": body.decode()})
                 answer = self.answers.pop(0)
                 if answer == "hang up":
                     break
@@ -191,6 +202,8 @@ class Twilio:
                     await asyncio.sleep(3600)
                 writer.write(answer_bytes(answer))
                 await writer.drain()
+                if answer.get("then") == "hang up":
+                    break
         except (asyncio.IncompleteReadError, ConnectionError):
             pass
         finally:
@@ -203,7 +216,7 @@ class Twilio:
 def answer_bytes(answer):
     body = bytes.fromhex(answer["hex"]) if "hex" in answer else answer.get("body", "").encode()
     headers = {"Content-Type": "application/json", "Content-Length": str(len(body)), **answer.get("headers", {})}
-    lines = [f"HTTP/1.1 {answer['status']} Answer", *(f"{name}: {value}" for name, value in headers.items() if value is not None)]
+    lines = [f"HTTP/1.1 {answer['status']} {HTTPStatus(answer['status']).phrase}", *(f"{name}: {value}" for name, value in headers.items() if value is not None)]
     return "\r\n".join(lines).encode() + b"\r\n\r\n" + body
 
 

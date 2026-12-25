@@ -38,11 +38,12 @@ thread_local! {
     static LINES: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
 }
 
-/// The log of one test. Each test has its own thread, and all its tasks run there.
+/// The log of this thread. Each test has its own thread, and all its tasks run there.
 pub(crate) struct Log;
 
 impl Log {
-    pub(crate) fn start() -> Self {
+    /// Forgets all lines.
+    pub(crate) fn start() {
         static START: Once = Once::new();
         START.call_once(|| {
             tracing_subscriber::fmt()
@@ -53,11 +54,10 @@ impl Log {
                 .init();
         });
         LINES.take();
-        Self
     }
 
     /// The lines of this package so far, in the form of Hermes: `WARNING gateway.platforms.base: text`.
-    pub(crate) fn lines(&self) -> Vec<String> {
+    pub(crate) fn lines() -> Vec<String> {
         const OWN: [&str; 3] = ["hermes_plugins", "gateway", "aiohttp"];
         let text = LINES.with_borrow(|lines| String::from_utf8(lines.clone()).unwrap());
         let mut lines = Vec::<String>::new();
@@ -68,7 +68,7 @@ impl Log {
                 "WARN" => lines.push(format!("WARNING {rest}")),
                 level @ ("DEBUG" | "INFO" | "ERROR") => lines.push(format!("{level} {rest}")),
                 // The second line of a text.
-                _ => *lines.last_mut().unwrap() += &format!("\n{line}"),
+                _ => lines.last_mut().unwrap().extend(["\n", line]),
             }
         }
         lines.retain(|line| {

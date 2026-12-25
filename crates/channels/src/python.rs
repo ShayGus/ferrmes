@@ -1,6 +1,6 @@
 //! What Python does in another way than Rust. The rest of the package does not know these rules.
 
-use std::{fmt::Write as _, io, str::Utf8Error};
+use std::{fmt::Write as _, io, net::SocketAddr, str::Utf8Error};
 
 use serde_json::Value;
 use unicode_general_category::{GeneralCategory, get_general_category};
@@ -38,6 +38,14 @@ pub(crate) fn is_word(ch: char) -> bool {
 /// `text.strip()`.
 pub(crate) fn strip(text: &str) -> &str {
     text.trim_matches(is_whitespace)
+}
+
+/// `data.strip()` for bytes.
+pub(crate) fn strip_bytes(mut data: &[u8]) -> &[u8] {
+    while let [b' ' | b'\t'..=b'\r', rest @ ..] | [rest @ .., b' ' | b'\t'..=b'\r'] = data {
+        data = rest;
+    }
+    data
 }
 
 /// `text.lstrip()`.
@@ -80,6 +88,18 @@ pub(crate) fn parse_int(text: &str) -> Result<i64, String> {
         "invalid literal for int() with base 10: {}",
         str_repr(text)
     ))
+}
+
+/// `repr` of the tuple that Python has for an address.
+pub(crate) fn address_repr(address: SocketAddr) -> String {
+    let (ip, port) = (address.ip(), address.port());
+    match address {
+        SocketAddr::V4(_) => format!("('{ip}', {port})"),
+        SocketAddr::V6(address) => {
+            let (flow, scope) = (address.flowinfo(), address.scope_id());
+            format!("('{ip}', {port}, {flow}, {scope})")
+        }
+    }
 }
 
 /// `os.strerror(number)`.

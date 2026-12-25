@@ -2846,6 +2846,254 @@
   ]
  },
  {
+  "name": "Twilio answers the start of a text",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 200,
+    "body": "{\"sid\":",
+    "headers": {
+     "Content-Length": "100"
+    },
+    "then": "hang up"
+   },
+   {
+    "status": 200,
+    "body": "20\r\n{\"sid\":",
+    "headers": {
+     "Content-Length": null,
+     "Transfer-Encoding": "chunked"
+    },
+    "then": "hang up"
+   },
+   {
+    "status": 200,
+    "body": "2\r\n{}\r\n",
+    "headers": {
+     "Content-Length": null,
+     "Transfer-Encoding": "chunked"
+    },
+    "then": "hang up"
+   },
+   {
+    "status": 200,
+    "body": "",
+    "headers": {
+     "Content-Length": null,
+     "Transfer-Encoding": "chunked"
+    },
+    "then": "hang up"
+   },
+   {
+    "status": 200,
+    "body": "{\"sid\":\"SM1\"}",
+    "headers": {
+     "Content-Length": null
+    },
+    "then": "hang up"
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio answers with too many addresses",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   }
+  ],
+  "steps": [
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio answers with nearly too many addresses",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "steps": [
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
   "name": "Twilio answers with another address",
   "env": {
    "TWILIO_ACCOUNT_SID": "ACtest",
@@ -2933,6 +3181,88 @@
    {
     "connect": {}
    },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio is down at one address",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio_url": "http://one.test:$CLOSED/x",
+  "steps": [
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio is down at two addresses",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio_url": "http://two.test:$CLOSED/x",
+  "steps": [
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio is down at an IPv6 address",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio_url": "http://[::1]:$CLOSED/x",
+  "steps": [
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio has a name",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://two.test:$TWILIO/x",
+  "steps": [
    {
     "send": {
      "chat_id": "+15551234567",
@@ -3186,6 +3516,119 @@
    }
   ],
   "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: a proxy with a name is down",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://two.test:$CLOSED"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: the proxy wants a password",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 407
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: the proxy for https wants a password",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "https_proxy": "http://127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 407
+   }
+  ],
+  "twilio_url": "https://twilio.invalid/x",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: the proxy for https wants another password",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "https_proxy": "http://us%40er:secret@127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 407
+   }
+  ],
+  "twilio_url": "https://twilio.invalid/x",
   "steps": [
    {
     "connect": {}

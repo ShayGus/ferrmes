@@ -1,15 +1,22 @@
 //! Sends requests as `aiohttp` does, and gives its texts to the errors.
 
-use std::{borrow::Cow, error::Error as _, io, iter, str, sync::LazyLock, time::Duration};
+mod faults;
+mod json_mistake;
+mod names;
+
+use std::{borrow::Cow, str, sync::LazyLock, time::Duration};
 
 use encoding_rs::{Encoding, UTF_8};
 use fancy_regex::Regex;
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use reqwest::{
     Client, ClientBuilder, Url,
     header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue},
+    redirect::Policy,
 };
 use serde_json::Value;
 
+use self::{faults::Attempt, names::Names};
 use crate::{
     Proxies,
     python::{self, WORD},
@@ -18,6 +25,7 @@ use crate::{
 #[derive(Clone)]
 pub(crate) struct WebClient {
     client: Client,
+    names: Names,
     proxies: Option<Proxies>,
 }
 
@@ -32,11 +40,16 @@ pub(crate) struct Answer {
 impl WebClient {
     /// `timeout` is the time for a whole request with its answer.
     pub(crate) fn new(proxies: Option<Proxies>, timeout: Duration) -> Result<Self, reqwest::Error> {
-        let client = through(Client::builder(), proxies.clone()).timeout(timeout);
-        #[cfg(test)]
-        let client = client.dns_resolver(NoNames);
+        let names = Names::default();
+        let client = through(Client::builder(), proxies.clone())
+            .dns_resolver(names.clone())
+            // `aiohttp` stops at the tenth redirect, and it does not say where the request came from.
+            .redirect(Policy::limited(9))
+            .referer(false)
+            .timeout(timeout);
         Ok(Self {
             client: client.build()?,
+            names,
             proxies,
         })
     }
@@ -57,21 +70,59 @@ impl WebClient {
         };
         let request = self
             .client
-            .post(url)
+            .post(url.clone())
             .header(AUTHORIZATION, authorization)
-            .form(form);
-        let describe = |error| error_text(&error, proxy.as_ref());
-        let response = request.send().await.map_err(describe)?;
+            .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(web_form(form));
+        let attempt = Attempt {
+            url: &url,
+            proxy: proxy.as_ref(),
+            names: &self.names,
+        };
+        let mut response = request
+            .send()
+            .await
+            .map_err(|error| attempt.describe(&error))?;
         let content_type = response.headers().get(CONTENT_TYPE);
+        let content_type = content_type.map_or_else(String::new, |value| {
+            String::from_utf8_lossy(value.as_bytes()).to_lowercase()
+        });
+        let length = response.content_length();
+        let mut body = Vec::new();
+        while let Some(part) = response
+            .chunk()
+            .await
+            .map_err(|error| faults::describe_answer(&error, body.len(), length))?
+        {
+            body.extend(part);
+        }
         Ok(Answer {
             status: response.status().as_u16(),
             url: response.url().clone(),
-            content_type: content_type.map_or_else(String::new, |value| {
-                String::from_utf8_lossy(value.as_bytes()).to_lowercase()
-            }),
-            body: response.bytes().await.map_err(describe)?.into(),
+            content_type,
+            body,
         })
     }
+}
+
+/// `urllib.parse.urlencode`. The standard of the web has other rules for `*` and `~`, and `form_urlencoded` has those.
+fn web_form(form: &[(&str, &str)]) -> String {
+    const ENCODED: &AsciiSet = &NON_ALPHANUMERIC
+        .remove(b'_')
+        .remove(b'.')
+        .remove(b'-')
+        .remove(b'~')
+        .remove(b' ');
+    let encoded = |text| {
+        utf8_percent_encode(text, ENCODED)
+            .to_string()
+            .replace(' ', "+")
+    };
+    let fields: Vec<_> = form
+        .iter()
+        .map(|(name, value)| format!("{}={}", encoded(name), encoded(value)))
+        .collect();
+    fields.join("&")
 }
 
 /// Lets a client use these proxies, and no others.
@@ -99,12 +150,13 @@ impl Answer {
                 python::str_repr(self.url.as_str()),
             ));
         }
-        let body = self.body.trim_ascii();
+        let body = python::strip_bytes(&self.body);
         if body.is_empty() {
             return Ok(Value::Null);
         }
         let text = self.text(body)?;
-        serde_json::from_str(&text).map_err(|error| error.to_string())
+        serde_json::from_str(&text)
+            .map_err(|error| json_mistake::find(&text).unwrap_or_else(|| error.to_string()))
     }
 
     fn text<'a>(&self, body: &'a [u8]) -> Result<Cow<'a, str>, String> {
@@ -133,57 +185,4 @@ fn is_json(content_type: &str) -> bool {
         Regex::new(&format!(r"^application/(?:{name}.+-]+\+)?json")).expect("the pattern is wrong")
     });
     JSON.is_match(content_type).unwrap_or_default()
-}
-
-/// The text of the error in `aiohttp`. The reasons that come from a library have the words of the Rust library.
-fn error_text(error: &reqwest::Error, proxy: Option<&Url>) -> String {
-    // Python gives no text to a `TimeoutError`.
-    if error.is_timeout() {
-        return String::new();
-    }
-    let causes: Vec<_> = iter::successors(error.source(), |cause| (*cause).source()).collect();
-    let Some(cause) = causes.last() else {
-        return error.to_string();
-    };
-    let system = causes
-        .iter()
-        .find_map(|cause| cause.downcast_ref::<io::Error>());
-    let reason = match system.and_then(io::Error::raw_os_error) {
-        Some(number) => python::os_error_text(number),
-        None => cause.to_string(),
-    };
-    if error.is_connect() {
-        let Some(url) = proxy.or(error.url()) else {
-            return reason;
-        };
-        // The text that Rust puts before the reason of the system.
-        let reason = reason
-            .strip_prefix("failed to lookup address information: ")
-            .unwrap_or(&reason);
-        return format!(
-            "Cannot connect to host {}:{} ssl:default [{reason}]",
-            url.host_str().unwrap_or_default(),
-            url.port_or_known_default().unwrap_or_default(),
-        );
-    }
-    match system.and_then(io::Error::raw_os_error) {
-        Some(number) => format!("[Errno {number}] {reason}"),
-        None if reason == "connection closed before message completed" => {
-            "Server disconnected".to_owned()
-        }
-        None => reason,
-    }
-}
-
-/// No test asks a name server. Some of them have an answer for each name, and then a test talks to a stranger.
-#[cfg(test)]
-struct NoNames;
-
-#[cfg(test)]
-impl reqwest::dns::Resolve for NoNames {
-    fn resolve(&self, _name: reqwest::dns::Name) -> reqwest::dns::Resolving {
-        // The text of the standard library for a name that does not exist.
-        let text = "failed to lookup address information: Name or service not known";
-        Box::pin(std::future::ready(Err(io::Error::other(text).into())))
-    }
 }

@@ -2957,20 +2957,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello & good-bye ~*'\"\n+ 100% é 👋"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello+%26+good-bye+~%2A%27%22%0A%2B+100%25+%C3%A9+%F0%9F%91%8B"
    }
   ],
   "log": [
@@ -3003,20 +2990,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "one"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=one"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -3024,20 +2998,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "two"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=two"
    }
   ],
   "log": [
@@ -3062,20 +3023,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "Title\n\nbold and it with code and a link\nx = 1"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=Title%0A%0Abold+and+it+with+code+and+a+link%0Ax+%3D+1"
    }
   ],
   "log": []
@@ -3100,20 +3048,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      ""
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body="
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -3121,20 +3056,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      ""
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body="
    }
   ],
   "log": []
@@ -3155,20 +3077,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "line 0 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 1 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 2 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 3 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 4 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 5 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 6 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n (1/2)"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=line+0+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+1+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+2+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+3+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+4+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+5+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+6+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A+%281%2F2%29"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -3176,20 +3085,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "line 7 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 8 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 9 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 10 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 11 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx (2/2)"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=line+7+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+8+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+9+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+10+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+11+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx+%282%2F2%29"
    }
   ],
   "log": []
@@ -3215,20 +3111,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "para 00 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 01 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 02 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 03 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 04 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n (1/4)"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=para+00+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+01+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+02+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+03+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+04+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A+%281%2F4%29"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -3236,20 +3119,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "para 05 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 06 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 07 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 08 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 09 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n (2/4)"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=para+05+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+06+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+07+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+08+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+09+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A+%282%2F4%29"
    }
   ],
   "log": [
@@ -3272,20 +3142,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz (1/2)"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz+%281%2F2%29"
    }
   ],
   "log": [
@@ -3320,20 +3177,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -3341,20 +3185,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -3362,20 +3193,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
   ],
   "log": [
@@ -3430,20 +3248,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -3451,20 +3256,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -3472,20 +3264,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -3493,20 +3272,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -3514,20 +3280,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -3535,20 +3288,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -3556,20 +3296,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
   ],
   "log": [
@@ -3615,20 +3342,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -3636,20 +3350,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -3657,20 +3358,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -3678,20 +3366,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
   ],
   "log": [
@@ -3751,20 +3426,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -3772,20 +3434,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -3793,20 +3442,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -3814,20 +3450,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -3835,20 +3458,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -3856,20 +3466,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -3877,20 +3474,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -3898,20 +3482,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -3919,20 +3490,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
   ],
   "log": [
@@ -3981,20 +3539,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -4002,20 +3547,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -4023,20 +3555,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -4044,20 +3563,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
   ],
   "log": [
@@ -4109,20 +3615,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -4130,20 +3623,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -4151,20 +3631,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -4172,20 +3639,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -4193,20 +3647,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -4214,20 +3655,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
   ],
   "log": [
@@ -4300,20 +3728,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -4321,20 +3736,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -4342,20 +3744,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -4363,20 +3752,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -4384,20 +3760,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -4405,20 +3768,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -4426,20 +3776,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -4447,20 +3784,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -4468,20 +3792,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -4489,20 +3800,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -4510,20 +3808,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -4531,20 +3816,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
   ],
   "log": [
@@ -4588,20 +3860,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -4609,20 +3868,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
   ],
   "log": [
@@ -4651,20 +3897,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
   ],
   "log": [
@@ -4672,6 +3905,274 @@
    "INFO hermes_plugins.platforms__sms.adapter: [sms] Twilio webhook server listening on 127.0.0.1:$PORT, from: +155****1111",
    "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Server disconnected"
   ]
+ },
+ {
+  "name": "Twilio answers the start of a text",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": false,
+    "error": "Response payload is not completed: <ContentLengthError: 400, message='Not enough data to satisfy content length header (received 7 of 100 bytes).'>"
+   },
+   {
+    "success": false,
+    "error": "Response payload is not completed: <TransferEncodingError: 400, message='Not enough data to satisfy transfer length header.'>"
+   },
+   {
+    "success": false,
+    "error": "Response payload is not completed: <TransferEncodingError: 400, message='Not enough data to satisfy transfer length header.'>"
+   },
+   {
+    "success": false,
+    "error": "Response payload is not completed: <TransferEncodingError: 400, message='Not enough data to satisfy transfer length header.'>"
+   },
+   {
+    "success": true,
+    "message_id": "SM1"
+   }
+  ],
+  "events": [],
+  "requests": [
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   }
+  ],
+  "log": [
+   "WARNING hermes_plugins.platforms__sms.adapter: [sms] SMS_INSECURE_NO_SIGNATURE=true — Twilio signature validation is DISABLED. Any client that can reach port $PORT can inject messages. Do NOT use this in production.",
+   "INFO hermes_plugins.platforms__sms.adapter: [sms] Twilio webhook server listening on 127.0.0.1:$PORT, from: +155****1111",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Response payload is not completed: <ContentLengthError: 400, message='Not enough data to satisfy content length header (received 7 of 100 bytes).'>",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Response payload is not completed: <TransferEncodingError: 400, message='Not enough data to satisfy transfer length header.'>",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Response payload is not completed: <TransferEncodingError: 400, message='Not enough data to satisfy transfer length header.'>",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Response payload is not completed: <TransferEncodingError: 400, message='Not enough data to satisfy transfer length header.'>"
+  ]
+ },
+ {
+  "name": "Twilio answers with too many addresses",
+  "steps": [
+   {
+    "success": false,
+    "error": "0, message='', url='http://127.0.0.1:$TWILIO/2010-04-01/Accounts/ACtest/Messages.json'"
+   }
+  ],
+  "events": [],
+  "requests": [
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /elsewhere HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /elsewhere HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /elsewhere HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /elsewhere HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /elsewhere HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /elsewhere HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /elsewhere HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /elsewhere HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /elsewhere HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   }
+  ],
+  "log": [
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 0, message='', url='http://127.0.0.1:$TWILIO/2010-04-01/Accounts/ACtest/Messages.json'"
+  ]
+ },
+ {
+  "name": "Twilio answers with nearly too many addresses",
+  "steps": [
+   {
+    "success": true,
+    "message_id": "SMout1"
+   }
+  ],
+  "events": [],
+  "requests": [
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /elsewhere HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /elsewhere HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /elsewhere HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /elsewhere HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /elsewhere HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /elsewhere HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /elsewhere HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /elsewhere HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /elsewhere HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   }
+  ],
+  "log": []
  },
  {
   "name": "Twilio answers with another address",
@@ -4697,20 +4198,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "one"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=one"
    },
    {
     "line": "POST /elsewhere HTTP/1.1",
@@ -4718,20 +4206,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "one"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=one"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -4739,27 +4214,14 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "two"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=two"
    },
    {
     "line": "GET /elsewhere HTTP/1.1",
     "headers": {
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0"
     },
-    "form": []
+    "body": ""
    }
   ],
   "log": [
@@ -4787,20 +4249,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
   ],
   "log": [
@@ -4828,6 +4277,69 @@
    "INFO hermes_plugins.platforms__sms.adapter: [sms] Twilio webhook server listening on 127.0.0.1:$PORT, from: +155****1111",
    "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Cannot connect to host 127.0.0.1:$CLOSED ssl:default [Connect call failed ('127.0.0.1', $CLOSED)]"
   ]
+ },
+ {
+  "name": "Twilio is down at one address",
+  "steps": [
+   {
+    "success": false,
+    "error": "Cannot connect to host one.test:$CLOSED ssl:default [Connect call failed ('127.0.0.1', $CLOSED)]"
+   }
+  ],
+  "events": [],
+  "requests": [],
+  "log": [
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Cannot connect to host one.test:$CLOSED ssl:default [Connect call failed ('127.0.0.1', $CLOSED)]"
+  ]
+ },
+ {
+  "name": "Twilio is down at two addresses",
+  "steps": [
+   {
+    "success": false,
+    "error": "Cannot connect to host two.test:$CLOSED ssl:default [Connect call failed ('127.0.0.2', $CLOSED)]"
+   }
+  ],
+  "events": [],
+  "requests": [],
+  "log": [
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Cannot connect to host two.test:$CLOSED ssl:default [Connect call failed ('127.0.0.2', $CLOSED)]"
+  ]
+ },
+ {
+  "name": "Twilio is down at an IPv6 address",
+  "steps": [
+   {
+    "success": false,
+    "error": "Cannot connect to host ::1:$CLOSED ssl:default [Connect call failed ('::1', $CLOSED, 0, 0)]"
+   }
+  ],
+  "events": [],
+  "requests": [],
+  "log": [
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Cannot connect to host ::1:$CLOSED ssl:default [Connect call failed ('::1', $CLOSED, 0, 0)]"
+  ]
+ },
+ {
+  "name": "Twilio has a name",
+  "steps": [
+   {
+    "success": true,
+    "message_id": "SMout1"
+   }
+  ],
+  "events": [],
+  "requests": [
+   {
+    "line": "POST /x/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   }
+  ],
+  "log": []
  },
  {
   "name": "Twilio has no address",
@@ -4869,20 +4381,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
   ],
   "log": [
@@ -4910,20 +4409,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
   ],
   "log": [
@@ -4951,20 +4437,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
   ],
   "log": [
@@ -5053,20 +4526,7 @@
      "content-type": "application/x-www-form-urlencoded",
      "proxy-authorization": "Basic dXNAZXI6cGE6c3M="
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
   ],
   "log": [
@@ -5092,6 +4552,109 @@
    "WARNING hermes_plugins.platforms__sms.adapter: [sms] SMS_INSECURE_NO_SIGNATURE=true — Twilio signature validation is DISABLED. Any client that can reach port $PORT can inject messages. Do NOT use this in production.",
    "INFO hermes_plugins.platforms__sms.adapter: [sms] Twilio webhook server listening on 127.0.0.1:$PORT, from: +155****1111",
    "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Cannot connect to host 127.0.0.1:$CLOSED ssl:default [Connect call failed ('127.0.0.1', $CLOSED)]"
+  ]
+ },
+ {
+  "name": "proxy: a proxy with a name is down",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": false,
+    "error": "Cannot connect to host two.test:$CLOSED ssl:default [Connect call failed ('127.0.0.2', $CLOSED)]"
+   }
+  ],
+  "events": [],
+  "requests": [],
+  "log": [
+   "WARNING hermes_plugins.platforms__sms.adapter: [sms] SMS_INSECURE_NO_SIGNATURE=true — Twilio signature validation is DISABLED. Any client that can reach port $PORT can inject messages. Do NOT use this in production.",
+   "INFO hermes_plugins.platforms__sms.adapter: [sms] Twilio webhook server listening on 127.0.0.1:$PORT, from: +155****1111",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Cannot connect to host two.test:$CLOSED ssl:default [Connect call failed ('127.0.0.2', $CLOSED)]"
+  ]
+ },
+ {
+  "name": "proxy: the proxy wants a password",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": false,
+    "error": "'NoneType' object has no attribute 'get'"
+   }
+  ],
+  "events": [],
+  "requests": [
+   {
+    "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   }
+  ],
+  "log": [
+   "WARNING hermes_plugins.platforms__sms.adapter: [sms] SMS_INSECURE_NO_SIGNATURE=true — Twilio signature validation is DISABLED. Any client that can reach port $PORT can inject messages. Do NOT use this in production.",
+   "INFO hermes_plugins.platforms__sms.adapter: [sms] Twilio webhook server listening on 127.0.0.1:$PORT, from: +155****1111",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 'NoneType' object has no attribute 'get'"
+  ]
+ },
+ {
+  "name": "proxy: the proxy for https wants a password",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": false,
+    "error": "407, message='Proxy Authentication Required', url='http://127.0.0.1:$TWILIO'"
+   }
+  ],
+  "events": [],
+  "requests": [
+   {
+    "line": "CONNECT twilio.invalid:443 HTTP/1.1",
+    "headers": {},
+    "body": ""
+   }
+  ],
+  "log": [
+   "WARNING hermes_plugins.platforms__sms.adapter: [sms] SMS_INSECURE_NO_SIGNATURE=true — Twilio signature validation is DISABLED. Any client that can reach port $PORT can inject messages. Do NOT use this in production.",
+   "INFO hermes_plugins.platforms__sms.adapter: [sms] Twilio webhook server listening on 127.0.0.1:$PORT, from: +155****1111",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 407, message='Proxy Authentication Required', url='http://127.0.0.1:$TWILIO'"
+  ]
+ },
+ {
+  "name": "proxy: the proxy for https wants another password",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": false,
+    "error": "407, message='Proxy Authentication Required', url='http://127.0.0.1:$TWILIO'"
+   }
+  ],
+  "events": [],
+  "requests": [
+   {
+    "line": "CONNECT twilio.invalid:443 HTTP/1.1",
+    "headers": {
+     "proxy-authorization": "Basic dXNAZXI6c2VjcmV0"
+    },
+    "body": ""
+   }
+  ],
+  "log": [
+   "WARNING hermes_plugins.platforms__sms.adapter: [sms] SMS_INSECURE_NO_SIGNATURE=true — Twilio signature validation is DISABLED. Any client that can reach port $PORT can inject messages. Do NOT use this in production.",
+   "INFO hermes_plugins.platforms__sms.adapter: [sms] Twilio webhook server listening on 127.0.0.1:$PORT, from: +155****1111",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 407, message='Proxy Authentication Required', url='http://127.0.0.1:$TWILIO'"
   ]
  },
  {
@@ -5135,20 +4698,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
   ],
   "log": [
@@ -5216,20 +4766,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
   ],
   "log": [
@@ -5257,20 +4794,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
   ],
   "log": [
@@ -5299,20 +4823,7 @@
      "content-type": "application/x-www-form-urlencoded",
      "proxy-authorization": "Basic dXNlcjo="
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
   ],
   "log": [
@@ -5380,20 +4891,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
   ],
   "log": [
@@ -5561,20 +5059,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
   ],
   "log": [
@@ -5602,20 +5087,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
   ],
   "log": [
@@ -5643,20 +5115,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
   ],
   "log": [
@@ -5684,20 +5143,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
   ],
   "log": [
@@ -5725,20 +5171,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
   ],
   "log": [
@@ -5786,20 +5219,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "hello"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
   ],
   "log": [
@@ -5878,20 +5298,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "https://example.com/cat.png?token=secret"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=https%3A%2F%2Fexample.com%2Fcat.png%3Ftoken%3Dsecret"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -5899,20 +5306,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "A cat\nhttps://example.com/cat.png?token=secret"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=A+cat%0Ahttps%3A%2F%2Fexample.com%2Fcat.png%3Ftoken%3Dsecret"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -5920,20 +5314,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "Fun\nhttps://example.com/a.gif"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=Fun%0Ahttps%3A%2F%2Fexample.com%2Fa.gif"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -5941,20 +5322,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "⚠️ Couldn't deliver the audio attachment."
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=%E2%9A%A0%EF%B8%8F+Couldn%27t+deliver+the+audio+attachment."
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -5962,20 +5330,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "Listen\n⚠️ Couldn't deliver the audio attachment."
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=Listen%0A%E2%9A%A0%EF%B8%8F+Couldn%27t+deliver+the+audio+attachment."
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -5983,20 +5338,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "⚠️ Couldn't deliver the video attachment."
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=%E2%9A%A0%EF%B8%8F+Couldn%27t+deliver+the+video+attachment."
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -6004,20 +5346,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "⚠️ Couldn't deliver the file attachment."
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=%E2%9A%A0%EF%B8%8F+Couldn%27t+deliver+the+file+attachment."
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -6025,20 +5354,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "Read\n⚠️ Couldn't deliver the file attachment (report_{a}.pdf)."
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=Read%0A%E2%9A%A0%EF%B8%8F+Couldn%27t+deliver+the+file+attachment+%28report_%7Ba%7D.pdf%29."
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -6046,20 +5362,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "Look\n⚠️ Couldn't deliver the image attachment."
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=Look%0A%E2%9A%A0%EF%B8%8F+Couldn%27t+deliver+the+image+attachment."
    }
   ],
   "log": [
@@ -6119,20 +5422,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "https://example.com/cat.png?token=secret"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=https%3A%2F%2Fexample.com%2Fcat.png%3Ftoken%3Dsecret"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -6140,20 +5430,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "A cat\nhttps://example.com/cat.png?token=secret"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=A+cat%0Ahttps%3A%2F%2Fexample.com%2Fcat.png%3Ftoken%3Dsecret"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -6161,20 +5438,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "Fun\nhttps://example.com/a.gif"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=Fun%0Ahttps%3A%2F%2Fexample.com%2Fa.gif"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -6182,20 +5446,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "Listen"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=Listen"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -6203,20 +5454,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "Read"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=Read"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -6224,20 +5462,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "Look"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=Look"
    }
   ],
   "log": [
@@ -6297,20 +5522,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "https://example.com/cat.png?token=secret"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=https%3A%2F%2Fexample.com%2Fcat.png%3Ftoken%3Dsecret"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -6318,20 +5530,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "A cat\nhttps://example.com/cat.png?token=secret"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=A+cat%0Ahttps%3A%2F%2Fexample.com%2Fcat.png%3Ftoken%3Dsecret"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -6339,20 +5538,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "Fun\nhttps://example.com/a.gif"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=Fun%0Ahttps%3A%2F%2Fexample.com%2Fa.gif"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -6360,20 +5546,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "⚠️ Der Audio-Anhang konnte nicht zugestellt werden."
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=%E2%9A%A0%EF%B8%8F+Der+Audio-Anhang+konnte+nicht+zugestellt+werden."
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -6381,20 +5554,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "Listen\n⚠️ Der Audio-Anhang konnte nicht zugestellt werden."
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=Listen%0A%E2%9A%A0%EF%B8%8F+Der+Audio-Anhang+konnte+nicht+zugestellt+werden."
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -6402,20 +5562,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "⚠️ Der Video-Anhang konnte nicht zugestellt werden."
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=%E2%9A%A0%EF%B8%8F+Der+Video-Anhang+konnte+nicht+zugestellt+werden."
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -6423,20 +5570,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "⚠️ Der Datei-Anhang konnte nicht zugestellt werden."
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=%E2%9A%A0%EF%B8%8F+Der+Datei-Anhang+konnte+nicht+zugestellt+werden."
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -6444,20 +5578,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "Read\n⚠️ Der Datei-Anhang (report_{a}.pdf) konnte nicht zugestellt werden."
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=Read%0A%E2%9A%A0%EF%B8%8F+Der+Datei-Anhang+%28report_%7Ba%7D.pdf%29+konnte+nicht+zugestellt+werden."
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -6465,20 +5586,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "Look\n⚠️ Der Bild-Anhang konnte nicht zugestellt werden."
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=Look%0A%E2%9A%A0%EF%B8%8F+Der+Bild-Anhang+konnte+nicht+zugestellt+werden."
    }
   ],
   "log": [
@@ -6506,20 +5614,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "⚠️ Couldn't deliver the audio attachment."
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=%E2%9A%A0%EF%B8%8F+Couldn%27t+deliver+the+audio+attachment."
    }
   ],
   "log": [
@@ -6542,20 +5637,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "https://example.com/cat.png?token=secret"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=https%3A%2F%2Fexample.com%2Fcat.png%3Ftoken%3Dsecret"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -6563,20 +5645,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "A é\nhttps://example.com/a.GIF?x=1"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=A+%C3%A9%0Ahttps%3A%2F%2Fexample.com%2Fa.GIF%3Fx%3D1"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -6584,20 +5653,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "cat\n⚠️ Couldn't deliver the image attachment."
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=cat%0A%E2%9A%A0%EF%B8%8F+Couldn%27t+deliver+the+image+attachment."
    }
   ],
   "log": [
@@ -6622,20 +5678,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "a\nhttps://example.com/cat.png?token=secret"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=a%0Ahttps%3A%2F%2Fexample.com%2Fcat.png%3Ftoken%3Dsecret"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -6643,20 +5686,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "b\nhttps://example.com/cat.png?token=secret"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=b%0Ahttps%3A%2F%2Fexample.com%2Fcat.png%3Ftoken%3Dsecret"
    }
   ],
   "log": [
@@ -6682,20 +5712,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "a\nhttps://example.com/cat.png?token=secret"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=a%0Ahttps%3A%2F%2Fexample.com%2Fcat.png%3Ftoken%3Dsecret"
    }
   ],
   "log": [
@@ -6748,20 +5765,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "❓ Which one?\n\n  1. red\n  2. {blue}\n\nReply with the number, the option text, or your own answer."
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=%E2%9D%93+Which+one%3F%0A%0A++1.+red%0A++2.+%7Bblue%7D%0A%0AReply+with+the+number%2C+the+option+text%2C+or+your+own+answer."
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -6769,20 +5773,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "❓ Which?\n\n  1. red\n  2. blue\n\nMultiple selections allowed — reply with the numbers separated by commas or spaces (e.g. \"1, 3\"), the option text, or your own answer."
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=%E2%9D%93+Which%3F%0A%0A++1.+red%0A++2.+blue%0A%0AMultiple+selections+allowed+%E2%80%94+reply+with+the+numbers+separated+by+commas+or+spaces+%28e.g.+%221%2C+3%22%29%2C+the+option+text%2C+or+your+own+answer."
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -6790,20 +5781,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "❓ Why?"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=%E2%9D%93+Why%3F"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
@@ -6811,20 +5789,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "❓ Why?"
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=%E2%9D%93+Why%3F"
    }
   ],
   "log": []
@@ -6846,20 +5811,7 @@
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded"
     },
-    "form": [
-     [
-      "From",
-      "+15550001111"
-     ],
-     [
-      "To",
-      "+15551234567"
-     ],
-     [
-      "Body",
-      "❓ Which?\n\n  1. red\n  2. blue\n\nRépondez avec le numéro, le texte de l'option ou votre propre réponse."
-     ]
-    ]
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=%E2%9D%93+Which%3F%0A%0A++1.+red%0A++2.+blue%0A%0AR%C3%A9pondez+avec+le+num%C3%A9ro%2C+le+texte+de+l%27option+ou+votre+propre+r%C3%A9ponse."
    }
   ],
   "log": []

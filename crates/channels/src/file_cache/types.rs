@@ -94,8 +94,7 @@ pub(super) fn extension(name: &str, media_type: &str) -> String {
         .into_iter()
         .flat_map(table)
         .find(|(_, known)| *known == media_type)
-        .map(|(extension, _)| (*extension).to_owned())
-        .unwrap_or_default()
+        .map_or_else(String::new, |(extension, _)| (*extension).to_owned())
 }
 
 /// `os.path.splitext(name)[1]`. A name such as `.hidden` has no extension.

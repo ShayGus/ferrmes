@@ -1,7 +1,12 @@
+#[cfg(test)]
+mod tests;
+
 use std::{
     error::Error,
     io,
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
+    pin::pin,
+    sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
 
@@ -17,13 +22,15 @@ use axum::{
     response::{IntoResponse as _, Response},
 };
 use chrono::Local;
+use hyper::{body::Incoming, server::conn::http1, service::service_fn};
+use hyper_util::rt::TokioIo;
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::{
-    net::{TcpListener, lookup_host},
-    task::JoinSet,
+    net::{TcpListener, TcpStream, lookup_host},
     time::timeout,
 };
-use tokio_util::sync::CancellationToken;
+use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use tower::ServiceExt as _;
 use tracing::{error, info};
 
 use crate::python;
@@ -38,7 +45,8 @@ const LAST_REQUESTS: Duration = Duration::from_mins(1);
 pub(crate) struct Listener {
     base_url: String,
     stop: CancellationToken,
-    servers: JoinSet<io::Result<()>>,
+    /// Each open port, and each open connection.
+    tasks: TaskTracker,
 }
 
 /// The listener cannot open. The texts are the ones of Python.
@@ -77,21 +85,16 @@ impl Listener {
         // Around the whole router, so that the log sees each header of the answer.
         let app = Router::new()
             .fallback_service(app)
-            .layer(middleware::from_fn(log_access))
-            .into_make_service_with_connect_info::<SocketAddr>();
+            .layer(middleware::from_fn(log_access));
         let stop = CancellationToken::new();
-        let mut servers = JoinSet::new();
+        let tasks = TaskTracker::new();
         for socket in sockets {
-            servers.spawn(
-                axum::serve(socket, app.clone())
-                    .with_graceful_shutdown(stop.clone().cancelled_owned())
-                    .into_future(),
-            );
+            tasks.spawn(serve(socket, app.clone(), stop.clone(), tasks.clone()));
         }
         Ok(Self {
             base_url: base_url(host, bound),
             stop,
-            servers,
+            tasks,
         })
     }
 
@@ -101,12 +104,47 @@ impl Listener {
     }
 
     /// Closes the port, and waits for the open requests.
-    pub(crate) async fn close(mut self) {
+    pub(crate) async fn close(self) {
         self.stop.cancel();
-        let rest = async { while self.servers.join_next().await.is_some() {} };
-        if timeout(LAST_REQUESTS, rest).await.is_err() {
-            self.servers.shutdown().await;
-        }
+        self.tasks.close();
+        self.tasks.wait().await;
+    }
+}
+
+/// Takes the connections of one port. `axum::serve` does this too, but when it stops it waits for each connection that
+/// has not sent a request yet, and a client can keep such a connection open for hours.
+async fn serve(mut port: TcpListener, app: Router, stop: CancellationToken, tasks: TaskTracker) {
+    while let Some((stream, client)) = stop
+        .run_until_cancelled(axum::serve::Listener::accept(&mut port))
+        .await
+    {
+        tasks.spawn(serve_connection(stream, client, app.clone(), stop.clone()));
+    }
+}
+
+async fn serve_connection(
+    stream: TcpStream,
+    client: SocketAddr,
+    app: Router,
+    stop: CancellationToken,
+) {
+    let had_request = AtomicBool::new(false);
+    let service = service_fn(|mut request: hyper::Request<Incoming>| {
+        had_request.store(true, Ordering::Relaxed);
+        request.extensions_mut().insert(ConnectInfo(client));
+        app.clone().oneshot(request)
+    });
+    let connection = http1::Builder::new().serve_connection(TokioIo::new(stream), service);
+    let mut connection = pin!(connection);
+    // A connection that fails has no one who can hear about it. `aiohttp` is silent too.
+    if stop
+        .run_until_cancelled(connection.as_mut())
+        .await
+        .is_none()
+        && had_request.load(Ordering::Relaxed)
+    {
+        connection.as_mut().graceful_shutdown();
+        timeout(LAST_REQUESTS, connection).await.ok();
     }
 }
 
@@ -170,7 +208,7 @@ fn bind(addresses: &[SocketAddr]) -> Result<Vec<TcpListener>, ListenError> {
                 return Err(match error.raw_os_error() {
                     Some(number) => ListenError::Address {
                         number,
-                        address: address_repr(*address),
+                        address: python::address_repr(*address),
                     },
                     None => error.into(),
                 });
@@ -179,7 +217,11 @@ fn bind(addresses: &[SocketAddr]) -> Result<Vec<TcpListener>, ListenError> {
         listeners.push(socket);
     }
     if listeners.is_empty() {
-        let addresses: Vec<_> = addresses.iter().copied().map(address_repr).collect();
+        let addresses: Vec<_> = addresses
+            .iter()
+            .copied()
+            .map(python::address_repr)
+            .collect();
         return Err(ListenError::NoAddress(addresses.join(", ")));
     }
     let open = |socket: Socket| {
@@ -188,18 +230,6 @@ fn bind(addresses: &[SocketAddr]) -> Result<Vec<TcpListener>, ListenError> {
         TcpListener::from_std(socket.into())
     };
     Ok(listeners.into_iter().map(open).collect::<io::Result<_>>()?)
-}
-
-/// The tuple of Python for an address.
-fn address_repr(address: SocketAddr) -> String {
-    let (ip, port) = (address.ip(), address.port());
-    match address {
-        SocketAddr::V4(_) => format!("('{ip}', {port})"),
-        SocketAddr::V6(address) => {
-            let (flow, scope) = (address.flowinfo(), address.scope_id());
-            format!("('{ip}', {port}, {flow}, {scope})")
-        }
-    }
 }
 
 /// Marks an answer to a client that is gone.
