@@ -595,10 +595,14 @@ impl Run {
                 let size: i64 = conn.pragma_query_value(None, "page_size", |row| row.get(0))?;
                 drop(conn);
                 if value[1] == "last" {
-                    // The first page of a large table has the numbers of the others.
-                    let number = usize::try_from((page - 1) * size + 8).unwrap();
+                    // The first page of a large table has the numbers of the others. Its first byte is 5. A small table
+                    // has only one page.
+                    let start = usize::try_from((page - 1) * size).unwrap();
                     let bytes = fs::read(&path).unwrap();
-                    page = u32::from_be_bytes(*bytes[number..].first_chunk().unwrap()).into();
+                    if bytes[start] == 5 {
+                        let number = bytes[start + 8..].first_chunk().unwrap();
+                        page = u32::from_be_bytes(*number).into();
+                    }
                 }
                 write_at(&path, (page - 1) * size + 3, "ffffffff")?;
             }

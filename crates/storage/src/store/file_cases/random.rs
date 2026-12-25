@@ -192,15 +192,22 @@ fn of_others() -> impl Strategy<Value = Value> {
         "old.db",
         "old.db-wal",
     ]);
-    let away = vec![
+    let copies = vec![
         ("state.db", "old.db"),
         ("state.db-wal", "old.db-wal"),
         ("state.db-shm", "old.db-shm"),
     ];
-    let back = away.iter().map(|(from, to)| (*to, *from));
-    let moves: Vec<_> = away.iter().copied().chain(back).collect();
-    // Not into the file, its log and the index of the log. What SQLite does with another content under an open store
-    // depends on the length of the log, and a shorter index kills the program. A new file in their place is another matter.
+    // Another name than for a copy: an open store can still have this file, and a copy writes into the old one.
+    let away = [
+        ("state.db", "moved.db"),
+        ("state.db-wal", "moved.db-wal"),
+        ("state.db-shm", "moved.db-shm"),
+    ];
+    let back = copies.iter().chain(&away).map(|(from, to)| (*to, *from));
+    let moves: Vec<_> = away.into_iter().chain(back).collect();
+    // Not all of the file, its log or the index of the log. What SQLite does with another content under an open store
+    // depends on the length of the log, and a shorter index kills the program. A new file in their place is another matter,
+    // and so is one wrong value in the header.
     let new_content = select(vec!["state.db-journal", "old.db", "old.db-wal"]);
     // Not `state_meta`: an open that fails there made other parts before, and their order is free. Not `sessions`: an open
     // reads all of it only with ferrmes-7th.1.
@@ -217,7 +224,7 @@ fn of_others() -> impl Strategy<Value = Value> {
         8 => select(CHANGES.to_vec()).prop_map(|change| json!({"sql": [FILE, change]})),
         2 => file.prop_map(|file| json!({"remove": file})),
         2 => select(moves).prop_map(|(from, to)| json!({"rename": [from, to]})),
-        1 => select(away).prop_map(|(from, to)| json!({"copy": [from, to]})),
+        1 => select(copies).prop_map(|(from, to)| json!({"copy": [from, to]})),
         1 => (new_content, select(vec!["", "no database"])).prop_map(|(file, text)| json!({"write": [file, text]})),
         2 => (place, any::<u8>()).prop_map(|((file, place), byte)| json!({"write_at": [file, place, format!("{byte:02x}")]})),
         1 => (table, select(vec!["first", "last"])).prop_map(|(table, page)| json!({"damage": [table, page]})),

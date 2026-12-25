@@ -631,9 +631,11 @@ class FileCase:
             raise sqlite3.OperationalError(f"no such table: {table}")
         page, = row
         if place == "last":
-            # The first page of a large table has the numbers of the others.
-            number = (page - 1) * size + 8
-            page = int.from_bytes(self.path("state.db").read_bytes()[number:number + 4], "big")
+            # The first page of a large table has the numbers of the others. Its first byte is 5. A small table has only one page.
+            start = (page - 1) * size
+            content = self.path("state.db").read_bytes()
+            if content[start] == 5:
+                page = int.from_bytes(content[start + 8:start + 12], "big")
         self.write_at(["state.db", (page - 1) * size + 3, "ffffffff"])
 
     def text(self, file):

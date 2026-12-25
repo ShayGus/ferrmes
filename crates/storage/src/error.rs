@@ -128,23 +128,34 @@ impl StoreError {
     }
 }
 
-/// Hermes looks into the text for most kinds, so JSON that is "malformed" is damage too.
+/// Hermes looks into the text for most kinds, so JSON that is "malformed" is damage too, and a trigger can give each text.
 pub(crate) fn sqlite_problem(error: &rusqlite::Error) -> SqliteProblem {
+    const DISK_FULL: [&str; 7] = [
+        "no space left on device",
+        "not enough space",
+        "database or disk is full",
+        "disk full",
+        "full disk",
+        "enospc",
+        "disk quota exceeded",
+    ];
+    const DAMAGED: [&str; 3] = ["malformed", "not a database", "database corruption"];
+
     let text = sqlite_message(error).to_lowercase();
-    let has = |part| text.contains(part);
-    if error.sqlite_error_code() == Some(ErrorCode::DiskFull) {
+    let has = |part: &&str| text.contains(*part);
+    if DISK_FULL.iter().any(has) {
         SqliteProblem::DiskFull
     } else if is_lock(error) || is_out_of_rows(error) {
         SqliteProblem::Busy
-    } else if is_disk_error(error) {
+    } else if has(&"disk i/o error") {
         SqliteProblem::DiskError
     } else if is_index_damage(error) {
         SqliteProblem::DamagedIndex
     } else if is_schema_damage(error) {
         SqliteProblem::DamagedSchema
-    } else if has("malformed") || has("not a database") {
+    } else if DAMAGED.iter().any(has) {
         SqliteProblem::Damaged
-    } else if error.sqlite_error_code() == Some(ErrorCode::CannotOpen) {
+    } else if has(&"unable to open database file") {
         SqliteProblem::CannotOpen
     } else {
         SqliteProblem::Permanent
