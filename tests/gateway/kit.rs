@@ -35,7 +35,7 @@ use tokio_tungstenite::{
 };
 
 /// Much more than each step needs, also on a busy computer. A test that waits so long has failed.
-const PATIENCE: Duration = Duration::from_secs(60);
+pub const PATIENCE: Duration = Duration::from_secs(60);
 /// The time between two looks at something that gives no signal.
 pub const A_MOMENT: Duration = Duration::from_millis(5);
 

@@ -5,7 +5,7 @@
 
 use std::{path::PathBuf, sync::Arc};
 
-use ferrmes_storage::{Reader, SqliteProblem, Store, StoreError, StoreOptions};
+use ferrmes_storage::{Reader, SqliteProblem, Store, StoreError, StoreOptions, str_repr};
 use tokio::{sync::Mutex, task::spawn_blocking};
 
 const READERS: usize = 4;
@@ -34,22 +34,50 @@ impl StorageError {
         )
     }
 
-    /// Whether the same work can succeed later without a restart.
+    /// Whether a turn waits until the file takes its start.
     pub(super) fn can_pass(&self) -> bool {
-        match self {
-            Self::Store(StoreError::Locked | StoreError::WriteLocked { .. }) => true,
-            Self::Store(error) => matches!(
-                error.sqlite_problem(),
-                Some(
-                    SqliteProblem::DiskFull
-                        | SqliteProblem::Busy
-                        | SqliteProblem::DiskError
-                        | SqliteProblem::CannotOpen
-                        | SqliteProblem::Permanent
-                )
-            ),
-            Self::Closed | Self::Task(_) => false,
-        }
+        matches!(
+            self.exception(),
+            Some(
+                "DiskFull"
+                    | "PermanentStoreError"
+                    | "StoreContention"
+                    | "StoreUnavailable"
+                    | "TransientStoreError"
+            )
+        )
+    }
+
+    /// The error of Hermes for a file that does not work, as Python writes it into a log. `None` if the file works, and
+    /// the chat does not take the change.
+    pub(super) fn repr(&self) -> Option<String> {
+        let text = str_repr(self.to_string().as_str());
+        self.exception().map(|name| format!("{name}({text})"))
+    }
+
+    fn exception(&self) -> Option<&'static str> {
+        let error = match self {
+            Self::Store(error) => error,
+            Self::Closed => return Some("PermanentStoreError"),
+            Self::Task(_) => return None,
+        };
+        let name = match error {
+            StoreError::Locked | StoreError::WriteLocked { .. } => "StoreContention",
+            StoreError::Damaged(_) => "StoreQuarantined",
+            StoreError::Replaced => "StoreReplaced",
+            StoreError::LogLost => "DeletedWalGeneration",
+            error => match error.sqlite_problem()? {
+                SqliteProblem::DiskFull => "DiskFull",
+                SqliteProblem::Busy => "StoreContention",
+                SqliteProblem::DiskError => "TransientStoreError",
+                SqliteProblem::DamagedIndex => "SearchIndexCorrupt",
+                SqliteProblem::DamagedSchema => "MalformedSchema",
+                SqliteProblem::Damaged => "CorruptStoreError",
+                SqliteProblem::CannotOpen => "StoreUnavailable",
+                SqliteProblem::Permanent => "PermanentStoreError",
+            },
+        };
+        Some(name)
     }
 
     /// The name of Hermes for the reason why it could not save an answer (`classify_persistence_error`).
@@ -156,30 +184,93 @@ mod tests {
 
     use super::*;
 
-    /// The causes come from `classify_persistence_error` of Hermes, for the errors of Python with these codes and texts.
+    /// The answers come from `_store_error` and `classify_persistence_error` of Hermes, for the errors of Python with
+    /// these codes and texts.
     #[test]
-    fn an_error_has_the_cause_of_hermes() {
-        for (code, text, cause) in [
-            (13, "database or disk is full", "disk"),
-            (10, "disk I/O error", "disk"),
-            (5, "database is locked", "locked"),
-            (8, "attempt to write a readonly database", "disk"),
-            (11, "database disk image is malformed", "corrupt"),
-            (26, "file is not a database", "corrupt"),
-            (267, "database disk image is malformed", "fts_index"),
-            (14, "unable to open database file", "unknown"),
-            (787, "FOREIGN KEY constraint failed", "session_row_missing"),
-            (1, "no such table: messages", "unknown"),
-            (1811, "no room", "unknown"),
-            (1, "malformed JSON", "corrupt"),
-            (101, "no more rows available", "unknown"),
+    fn an_error_is_the_one_of_hermes() {
+        for (code, name, text, cause) in [
+            (13, "DiskFull", "database or disk is full", "disk"),
+            (10, "TransientStoreError", "disk I/O error", "disk"),
+            (5, "StoreContention", "database is locked", "locked"),
+            (
+                8,
+                "PermanentStoreError",
+                "attempt to write a readonly database",
+                "disk",
+            ),
+            (
+                11,
+                "CorruptStoreError",
+                "database disk image is malformed",
+                "corrupt",
+            ),
+            (
+                11,
+                "MalformedSchema",
+                "malformed database schema (x)",
+                "corrupt",
+            ),
+            (26, "CorruptStoreError", "file is not a database", "corrupt"),
+            (
+                267,
+                "SearchIndexCorrupt",
+                "database disk image is malformed",
+                "fts_index",
+            ),
+            (
+                14,
+                "StoreUnavailable",
+                "unable to open database file",
+                "unknown",
+            ),
+            (
+                787,
+                "PermanentStoreError",
+                "FOREIGN KEY constraint failed",
+                "session_row_missing",
+            ),
+            (
+                1,
+                "PermanentStoreError",
+                "no such table: messages",
+                "unknown",
+            ),
+            (1811, "PermanentStoreError", "no room", "unknown"),
+            (1, "CorruptStoreError", "malformed JSON", "corrupt"),
+            (101, "StoreContention", "no more rows available", "unknown"),
         ] {
             let error = ffi::Error::new(code);
             let error = rusqlite::Error::SqliteFailure(error, Some(text.to_owned()));
             let error = StorageError::from(StoreError::from(error));
+            assert_eq!(error.repr().unwrap(), format!("{name}('{text}')"));
             assert_eq!(error.cause(), cause, "{code} {text}");
             assert_eq!(error.is_disk_full(), code == 13, "{text}");
+            let is_damage = ["corrupt", "fts_index"].contains(&cause);
+            assert_eq!(error.can_pass(), !is_damage, "{text}");
         }
+    }
+
+    /// The names come from `translated` of Hermes.
+    #[test]
+    fn a_turn_does_not_wait_for_a_file_that_is_lost() {
+        for (error, name) in [
+            (StoreError::Damaged(String::new()), "StoreQuarantined('"),
+            (StoreError::Replaced, "StoreReplaced('"),
+            (StoreError::LogLost, "DeletedWalGeneration('"),
+        ] {
+            let error = StorageError::from(error);
+            assert!(error.repr().unwrap().starts_with(name), "{error}");
+            assert!(!error.can_pass(), "{error}");
+        }
+    }
+
+    /// Then the gateway has another reason to stop the chat.
+    #[test]
+    fn a_chat_that_is_away_is_no_problem_of_the_file() {
+        let chat = "a".to_owned().try_into().unwrap();
+        let error = StorageError::from(StoreError::NoSession(chat));
+        assert_eq!(error.repr(), None);
+        assert!(!error.can_pass());
     }
 
     #[tokio::test]
@@ -192,7 +283,7 @@ mod tests {
         let write = storage.write(|_| Ok(())).await.unwrap_err();
         for error in [read, write] {
             assert_eq!(error.to_string(), "Cannot operate on a closed database.");
-            assert!(!error.can_pass());
+            assert_eq!(error.exception(), Some("PermanentStoreError"));
         }
     }
 }

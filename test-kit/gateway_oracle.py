@@ -1448,13 +1448,18 @@ async def play_a_chat(run, case, outage):
             db.execute("BEGIN IMMEDIATE")
             threading.Timer(value, db.close).start()
         elif kind == "sql":
-            def change(statements=value.replace("CHAT", chat or "")):
+            def change(statements=value.replace("CHAT", chat or ""), after=step.get("after_log")):
+                while after and after not in (run.home / "logs/agent.log").read_text():
+                    time.sleep(0.05)
                 with contextlib.closing(sqlite3.connect(run.home / "state.db", timeout=20)) as db:
                     db.executescript(statements)
-            if pause := step.get("in_seconds"):
-                threading.Timer(pause, change).start()
+            if "in_seconds" in step or "after_log" in step:
+                threading.Timer(step.get("in_seconds", 0), change).start()
             else:
                 change()
+        elif kind == "log":  # the first line with this text, without its time
+            lines = (run.home / "logs/agent.log").read_text().splitlines()
+            found.append(next((line[24:] for line in lines if value in line), None))
     return found
 
 

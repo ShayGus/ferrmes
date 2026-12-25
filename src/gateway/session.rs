@@ -662,8 +662,11 @@ impl Session {
                 Ok(generation) => return Some(generation),
                 Err(problem) => problem,
             };
-            if !problem.can_pass() {
+            let Some(error) = problem.repr().filter(|_| problem.can_pass()) else {
                 tracing::warn!(target: "gateway.session_authority", parent: None, "Session {chat} paused: {problem}");
+                return None;
+            };
+            if self.drain.is_cancelled() {
                 return None;
             }
             if problem.is_disk_full() {
@@ -683,7 +686,7 @@ impl Session {
                 tracing::warn!(
                     target: "gateway.session_authority",
                     parent: None,
-                    "Session {chat} claim deferred by storage ({problem}); retrying in {:.1}s",
+                    "Session {chat} claim deferred by storage ({error}); retrying in {:.1}s",
                     pause.as_secs_f64()
                 );
             }
@@ -1175,7 +1178,7 @@ impl Session {
                 Ok(revision) => return Some(revision),
                 Err(problem) => problem,
             };
-            let Some(pause) = pauses.next().filter(|_| problem.can_pass()) else {
+            let Some((error, pause)) = problem.repr().zip(pauses.next()) else {
                 tracing::error!(
                     target: "gateway.session_settlement_recovery",
                     parent: None,
@@ -1186,7 +1189,7 @@ impl Session {
             tracing::warn!(
                 target: "gateway.session_settlement_recovery",
                 parent: None,
-                "Settlement of admission {admission} deferred by storage ({problem}); retrying in {:.1}s",
+                "Settlement of admission {admission} deferred by storage ({error}); retrying in {:.1}s",
                 pause.as_secs_f64()
             );
             tokio::time::sleep(pause).await;

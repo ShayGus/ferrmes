@@ -3,9 +3,9 @@
 
 use std::{
     collections::HashMap,
-    path::Path,
+    path::{Path, PathBuf},
     thread::sleep,
-    time::{Duration, SystemTime},
+    time::{Duration, Instant, SystemTime},
 };
 
 use assert_json_diff::{CompareMode, Config, assert_json_matches_no_panic};
@@ -18,7 +18,7 @@ use tokio::task::spawn_blocking;
 
 use crate::{
     hermes::{CONFIG, Case, as_str, cases, model_of},
-    kit::{A_MOMENT, Client, Gateway, Model, soon},
+    kit::{A_MOMENT, Client, Gateway, Model, PATIENCE, soon},
 };
 
 /// What a row or a message has from parts that ferrmes does not have yet. The script has the same list.
@@ -346,19 +346,39 @@ impl Player<'_> {
                 let chat = self.chat.as_deref().unwrap_or_default();
                 let statements = as_str(value).replace("CHAT", chat);
                 let file = self.open_the_file();
-                let pause = Duration::from_secs(step["in_seconds"].as_u64().unwrap_or(0));
-                if pause.is_zero() {
-                    file.execute_batch(&statements).unwrap();
-                } else {
+                let is_later = ["in_seconds", "after_log"]
+                    .iter()
+                    .any(|name| step.get(name).is_some());
+                if is_later {
+                    let pause = Duration::from_secs(step["in_seconds"].as_u64().unwrap_or(0));
+                    let after = step["after_log"].as_str().unwrap_or_default().to_owned();
+                    let log = self.log();
                     // A thread of its own is on time, also while the other chats keep this one busy.
                     spawn_blocking(move || {
                         sleep(pause);
+                        let end = Instant::now() + PATIENCE;
+                        while !std::fs::read_to_string(&log).unwrap().contains(&after) {
+                            assert!(Instant::now() < end, "the log does not say: {after}");
+                            sleep(A_MOMENT);
+                        }
                         file.execute_batch(&statements).unwrap();
                     });
+                } else {
+                    file.execute_batch(&statements).unwrap();
                 }
+            }
+            // The first line with this text, without its time.
+            "log" => {
+                let log = std::fs::read_to_string(self.log()).unwrap();
+                let line = log.lines().find(|line| line.contains(as_str(value)));
+                self.found.push(line.map(|line| &line[24..]).into());
             }
             other => panic!("unknown step: {other}"),
         }
+    }
+
+    fn log(&self) -> PathBuf {
+        self.prepared.home.join("logs/agent.log")
     }
 
     fn open_the_file(&self) -> Connection {

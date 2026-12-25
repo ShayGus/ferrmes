@@ -14717,6 +14717,7 @@
           "session_id": null
         }
       },
+      "ERROR gateway.session: Transcript read failed for session CHAT1; refusing to treat the conversation as empty: Could not decode to UTF-8 column 'content' with text '�A'",
       {
         "event": {
           "outcome": "completed",
@@ -17408,6 +17409,7 @@
           "session_id": "CHAT1"
         }
       },
+      "WARNING gateway.session_authority: Session CHAT1 claim deferred by storage (PermanentStoreError('no room')); retrying in 0.2s",
       {
         "execution_generation": 2,
         "info": {
@@ -17723,6 +17725,7 @@
           "session_id": "CHAT1"
         }
       },
+      "WARNING gateway.session_authority: Session CHAT1 cannot start a turn: the state volume is full; retrying in 2.0s (backing off to 30s)",
       {
         "execution_generation": 2,
         "info": {
@@ -17982,6 +17985,7 @@
           "session_id": "CHAT1"
         }
       },
+      "WARNING gateway.session_settlement_recovery: Settlement of admission ID2 deferred by storage (PermanentStoreError('no room')); retrying in 0.5s",
       {
         "execution_generation": 1,
         "info": {
