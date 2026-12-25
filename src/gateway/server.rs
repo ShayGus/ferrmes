@@ -13,16 +13,24 @@ use axum::{
     routing::get,
 };
 use futures_util::{Sink, SinkExt, StreamExt, stream::SplitStream};
-use tokio::time::timeout;
+use tokio::{sync::mpsc, time::timeout};
 use tokio_util::sync::CancellationToken;
 
-use super::{Gateway, TIME_TO_SAY_GOODBYE, outbox::Outbox, rpc::Client, wire::PROTOCOL};
+use super::{
+    Gateway, TIME_TO_SAY_GOODBYE,
+    outbox::Outbox,
+    rpc::{Client, Request},
+    wire::PROTOCOL,
+};
 
 const TICKET_PREFIX: &str = "hermes-gateway-ticket.";
 /// The longest message from a client, as in Hermes.
 const LONGEST_FRAME: usize = 8 * 1024 * 1024;
 /// A client that does not take a frame in this time gets nothing more, as in Hermes.
 const LONGEST_SEND: Duration = Duration::from_secs(30);
+/// How many requests can wait for the ones before them, as in Hermes. Then the gateway reads no more of them.
+const MOST_REQUESTS: usize = 256;
+const MOST_URGENT_REQUESTS: usize = 8;
 
 pub(super) fn router(gateway: Arc<Gateway>) -> Router {
     Router::new()
@@ -127,6 +135,9 @@ async fn send_all(
                 }
                 return give_up(to_client, hang_up).await;
             }
+            if is_answer {
+                outbox.answer_is_sent();
+            }
         }
     }
 }
@@ -151,28 +162,87 @@ async fn give_up(
 }
 
 /// Does what the client asks for.
+///
+/// Each request waits until the client has the answer to the one before it. A stop does not wait for the other
+/// requests, only for the stop before it.
 async fn receive_all(
     client: &Client,
     outbox: &Outbox,
     from_client: &mut SplitStream<WebSocket>,
 ) -> Result<Goodbye, axum::Error> {
-    loop {
-        outbox.room_for_answers().await;
-        let Some(message) = from_client.next().await else {
-            break;
-        };
-        match message? {
-            Message::Text(request) => {
-                client.handle(&request).await;
-                // See `give_up`.
-                if outbox.is_closed() {
-                    break;
+    let (requests, waiting) = mpsc::channel(MOST_REQUESTS);
+    let (urgent_requests, waiting_urgent) = mpsc::channel(MOST_URGENT_REQUESTS);
+    let read = async {
+        // When this ends, the requests that wait are still done.
+        let (requests, urgent_requests) = (requests, urgent_requests);
+        while let Some(message) = from_client.next().await {
+            let text = match message.map_err(Ending::Broken)? {
+                Message::Text(text) => text,
+                // Hermes cannot read it, and ends the connection.
+                Message::Binary(_) => {
+                    return Err(Ending::With(Some((close_code::NORMAL, ""))));
                 }
+                Message::Ping(_) | Message::Pong(_) => continue,
+                Message::Close(_) => break,
+            };
+            if text.trim().is_empty() {
+                continue;
             }
-            Message::Binary(_) => return Ok(Some((close_code::UNSUPPORTED, "send text"))),
-            Message::Ping(_) | Message::Pong(_) => {}
-            Message::Close(_) => break,
+            match Request::read(&text) {
+                Ok(request) if request.is_ping() => client.handle(&request).await,
+                Ok(request) => {
+                    let lane = if request.is_urgent() {
+                        &urgent_requests
+                    } else {
+                        &requests
+                    };
+                    // The other side ends only together with this one.
+                    lane.send(request).await.ok();
+                    continue;
+                }
+                Err(refusal) => client.refuse(refusal),
+            }
+            wait_for_the_client(outbox).await?;
         }
+        Ok(())
+    };
+    let done = tokio::try_join!(
+        read,
+        do_in_order(client, outbox, waiting),
+        do_in_order(client, outbox, waiting_urgent),
+    );
+    match done {
+        Ok(_) => Ok(None),
+        Err(Ending::With(goodbye)) => Ok(goodbye),
+        Err(Ending::Broken(error)) => Err(error),
     }
-    Ok(None)
+}
+
+/// Why no more requests of a client are done.
+enum Ending {
+    With(Goodbye),
+    Broken(axum::Error),
+}
+
+/// Does requests one after the other.
+async fn do_in_order(
+    client: &Client,
+    outbox: &Outbox,
+    mut requests: mpsc::Receiver<Request>,
+) -> Result<(), Ending> {
+    while let Some(request) = requests.recv().await {
+        client.handle(&request).await;
+        wait_for_the_client(outbox).await?;
+    }
+    Ok(())
+}
+
+/// Waits until the client has the answers. One that cannot get them is gone, see `give_up`.
+async fn wait_for_the_client(outbox: &Outbox) -> Result<(), Ending> {
+    outbox.answers_are_sent().await;
+    if outbox.is_closed() {
+        Err(Ending::With(None))
+    } else {
+        Ok(())
+    }
 }

@@ -469,7 +469,7 @@ impl Client {
     }
 
     /// The next frame, or `null` when the gateway closed the connection.
-    async fn next(&mut self) -> Value {
+    pub async fn next(&mut self) -> Value {
         match soon(self.socket.next()).await {
             Some(Ok(Message::Text(text))) => serde_json::from_str(&text).unwrap(),
             Some(Ok(Message::Close(close))) => {
@@ -512,6 +512,11 @@ impl Client {
         self.socket.send(Message::text(request)).await.unwrap();
     }
 
+    /// Sends a frame that is perhaps no request.
+    pub async fn send_frame(&mut self, frame: impl Into<Message>) {
+        self.socket.send(frame.into()).await.unwrap();
+    }
+
     /// The `params` of the next event, or `null` when the gateway closed the connection.
     pub async fn event(&mut self) -> Value {
         match self.events.pop_front() {
@@ -538,7 +543,7 @@ impl Client {
 
     /// Opens a chat for one kind of `hermes` command and returns its name.
     pub async fn new_chat_of(&mut self, request_id: &str, source: &str) -> String {
-        let params = json!({"request_id": request_id, "source": source, "cwd": "/work"});
+        let params = json!({"request_id": request_id, "source": source, "cwd": "/"});
         let answer = self.call("session.create", params).await;
         answer["result"]["session_id"].as_str().unwrap().to_owned()
     }

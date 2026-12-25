@@ -139,6 +139,8 @@ A single question (`hermes -z`) stops when the last subscribed client disconnect
 
 If sending a frame stalls for 30 seconds, the gateway stops sending data. If a reply to a request is still pending, it drops the connection without a close code. Otherwise it tries to send close code 1011. The turn can continue while that close is blocked.
 
+The requests of one connection wait for each other: the next one starts when the client has the answer to the one before it. A stop does not wait for the other requests. When 256 requests wait, the gateway reads no more of them.
+
 A gateway that a supervisor started, such as systemd, does not stop by itself when nobody uses it.
 
 A request that gives no answer is sent again as in Hermes:

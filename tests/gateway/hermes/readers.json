@@ -112,5 +112,75 @@
     "outcome": "interrupted",
     "has_whole_answer": false,
     "close_code": null
+  },
+  {
+    "name": "a client that does not read asks something and then sends a message",
+    "status_after_the_parts": "started",
+    "turns": [
+      1,
+      0
+    ],
+    "status_after_the_client": "started",
+    "outcome": "completed",
+    "has_whole_answer": true,
+    "questions": [
+      "Hello?"
+    ]
+  },
+  {
+    "name": "a client that does not read asks something and then stops the turn",
+    "status_after_the_parts": "started",
+    "turns": [
+      1,
+      0
+    ],
+    "status_after_the_client": "terminal",
+    "outcome": "interrupted",
+    "has_whole_answer": false,
+    "questions": [
+      "Hello?"
+    ]
+  },
+  {
+    "name": "a client that does not read stops the turn a second time",
+    "status_after_the_parts": "started",
+    "turns": [
+      1,
+      0
+    ],
+    "status_after_the_client": "started",
+    "outcome": "completed",
+    "has_whole_answer": true,
+    "questions": [
+      "Hello?"
+    ]
+  },
+  {
+    "name": "a client that does not read asks 257 times and then stops the turn",
+    "status_after_the_parts": "started",
+    "turns": [
+      1,
+      0
+    ],
+    "status_after_the_client": "terminal",
+    "outcome": "interrupted",
+    "has_whole_answer": false,
+    "questions": [
+      "Hello?"
+    ]
+  },
+  {
+    "name": "a client that does not read asks 258 times and then stops the turn",
+    "status_after_the_parts": "started",
+    "turns": [
+      1,
+      0
+    ],
+    "status_after_the_client": "started",
+    "outcome": "completed",
+    "has_whole_answer": true,
+    "questions": [
+      "Hello?"
+    ]
   }
 ]

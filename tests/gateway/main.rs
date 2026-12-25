@@ -1081,7 +1081,7 @@ async fn a_request_for_a_chat_that_is_sent_again_must_be_the_same() {
         (json!({"source": "cli"}), None),
         (json!({"model": "small"}), Some("model")),
         (
-            json!({"source": "oneshot", "cwd": "/work"}),
+            json!({"source": "oneshot", "cwd": "/"}),
             Some("cwd, source"),
         ),
     ] {
@@ -1204,12 +1204,7 @@ async fn a_request_that_is_not_ported_gets_a_clear_answer() {
     let refused = client.call("session.create", tools).await;
     assert_eq!(refused["error"]["code"], 4001);
     assert_eq!(refused["error"]["message"], "invalid_params");
-    assert!(
-        refused["error"]["data"]["detail"]
-            .as_str()
-            .unwrap()
-            .contains("`toolsets`")
-    );
+    assert_eq!(refused["error"]["data"]["fields"], json!(["toolsets"]));
     let missing = client
         .call("session.resume", json!({"session_id": "local-0"}))
         .await;
@@ -1353,7 +1348,7 @@ async fn an_answer_that_is_too_long_for_the_control_socket_is_refused() {
     let gateway = Gateway::start(&model).await;
     let mut client = gateway.connect().await;
     let params = json!({
-        "request_id": "1", "source": "cli", "cwd": "/work", "model": "m".repeat(600_000),
+        "request_id": "1", "source": "cli", "cwd": "/", "model": "m".repeat(600_000),
     });
     let chat = client.call("session.create", params).await["result"]["session_id"].take();
     let question = json!({"session_id": chat, "submission_id": "1", "text": "Hello?"});

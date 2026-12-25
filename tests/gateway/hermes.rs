@@ -623,7 +623,8 @@ async fn ask_and_do_not_read(case: &Value, expected: &Value) -> Value {
     let count = number("parts");
     let parts = without_a_pattern(count, number("size"));
     let text = parts.concat();
-    let model = Model::start([Reply::Held(parts)]).await;
+    // No client gets the second answer, because its question comes too late.
+    let model = Model::start([Reply::Held(parts), Reply::Text(&["Yes."])]).await;
     let gateway = Gateway::start(&model).await;
     let (mut slow, mut other) = (gateway.connect().await, gateway.connect().await);
     let chat = slow.new_chat_of("1", "oneshot").await;
@@ -653,7 +654,9 @@ async fn ask_and_do_not_read(case: &Value, expected: &Value) -> Value {
         found["status_after_30_seconds"] = other.receipt(&chat, &admission).await["status"].take();
     }
     let mut slow = Some(slow);
-    let acts = has("reads_before_the_end") || has("goes_away") || has("asks");
+    let acts = ["reads_before_the_end", "goes_away", "asks", "sends"]
+        .into_iter()
+        .any(has);
     if has("reads_before_the_end")
         && let Some(slow) = &mut slow
     {
@@ -666,6 +669,28 @@ async fn ask_and_do_not_read(case: &Value, expected: &Value) -> Value {
         && let Some(slow) = &mut slow
     {
         slow.send(question).await;
+    }
+    if has("sends")
+        && let Some(slow) = &mut slow
+    {
+        // As above.
+        tokio::time::sleep(Duration::from_secs(4)).await;
+        let message =
+            json!({"session_id": chat, "input_id": "b", "text": "And now?", "finite": true});
+        let stop = |turn| json!({"session_id": chat, "execution_generation": turn});
+        for sent in case["sends"].as_array().unwrap() {
+            let request = match as_str(&sent["name"]) {
+                "message" => json!({"method": "prompt.submit", "params": message}).to_string(),
+                "stop" => json!({"method": "session.interrupt", "params": stop(1)}).to_string(),
+                "wrong stop" => {
+                    json!({"method": "session.interrupt", "params": stop(7)}).to_string()
+                }
+                _ => question.to_owned(),
+            };
+            for _ in 0..sent["times"].as_u64().unwrap_or(1) {
+                slow.send(&request).await;
+            }
+        }
     }
     if acts {
         let status = &expected["status_after_the_client"];
@@ -688,7 +713,75 @@ async fn ask_and_do_not_read(case: &Value, expected: &Value) -> Value {
     if !acts && let Some(slow) = &mut slow {
         read_late(slow, &chat, &text, &mut found).await;
     }
+    if has("sends") {
+        let now = other.resume(&chat).await;
+        let messages = now["messages"].as_array().unwrap().iter();
+        let questions = messages.filter(|message| message["role"] == "user");
+        found["questions"] = questions
+            .map(|question| question["content"].clone())
+            .collect();
+    }
     found
+}
+
+/// Sends frames that are not all requests, and compares the answers with those of Hermes.
+#[tokio::test]
+async fn a_wrong_request_is_answered_as_in_hermes() {
+    let cases = cases("frames", include_str!("hermes/frames.json"));
+    // Three of the messages are good.
+    let model = Model::start([const { Reply::Text(&["Yes."]) }; 3]).await;
+    let gateway = Gateway::start(&model).await;
+    let compared = cases.iter().map(async |(case, expected)| {
+        let mut client = gateway.connect().await;
+        let chat = if case.get("in_a_chat").is_some() {
+            client.new_chat_of(as_str(&case["name"]), "cli").await
+        } else {
+            String::new()
+        };
+        for frame in case["sends"].as_array().unwrap() {
+            if let Some(text) = frame.as_str() {
+                client.send_frame(text.replace("CHAT", &chat)).await;
+            } else {
+                let bytes: Vec<u8> = serde_json::from_value(frame["bytes"].clone()).unwrap();
+                client.send_frame(bytes).await;
+            }
+        }
+        let last = json!({"id": "end", "method": "session.stats"});
+        client.send_frame(last.to_string()).await;
+        let mut found = json!({"name": case["name"], "answers": []});
+        let (mut is_last, mut answers) = (false, Vec::new());
+        // The answer to a stop can come after the last one.
+        while !is_last || answers.len() < expected["answers"].as_array().unwrap().len() {
+            let mut frame = client.next().await;
+            if frame.is_null() {
+                found["close"] = json!([client.close_code, ""]);
+                break;
+            }
+            if frame["result"].to_string().len() > 50 {
+                frame["result"] = "a long one".into();
+            }
+            if frame["id"] == "end" {
+                is_last = true;
+            } else if frame["method"] != "event" {
+                answers.push(frame);
+            }
+        }
+        found["answers"] = answers.into();
+        let mut expected = expected.clone();
+        // The order of the names has no meaning.
+        for found in [&mut found, &mut expected] {
+            for answer in found["answers"].as_array_mut().unwrap() {
+                if let Some(names) = answer.pointer_mut("/error/data/fields") {
+                    names
+                        .as_array_mut()
+                        .unwrap()
+                        .sort_by_key(ToString::to_string);
+                }
+            }
+        }
+        assert_eq!(found, expected);
+    });
+    join_all(compared).await;
 }
 
 /// Texts that are not the same, because Hermes stops an answer that repeats itself. The numbers are those of

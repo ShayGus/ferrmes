@@ -3,6 +3,7 @@
     gateway_oracle.py HERMES CASES gateways [PART OF A NAME]    does the cases of a JSON file with real gateways
     gateway_oracle.py HERMES CASES firsts [PART OF A NAME]      starts gateways while this program plays the first one
     gateway_oracle.py HERMES CASES readers [PART OF A NAME]     asks one question with a client that does not read
+    gateway_oracle.py HERMES CASES frames [PART OF A NAME]      sends frames that are not all requests
     gateway_oracle.py HERMES CASES answers [PART OF A NAME]     asks questions whose answer ends too early
     gateway_oracle.py HERMES CASES settings [PART OF A NAME]    asks a question with mistakes in the settings
     gateway_oracle.py HERMES CASES outages [PART OF A NAME]     asks questions while the model server has problems
@@ -429,10 +430,21 @@ async def ask_and_do_not_read(run, case, model):
         raise RuntimeError("the gateway did not take all parts")
     await asyncio.sleep(3)  # the gateway also needs time for the parts
     found = {"name": case["name"], "status_after_the_parts": (await receipt())["status"], "turns": [run.turns()]}
-    question = json.dumps({"jsonrpc": "2.0", "id": "last", "method": "runtime.describe"})
+    generation = (await other.call("session.resume", session_id=chat))["execution_generation"]
+    requests = {
+        "question": ("runtime.describe", {}),
+        "message": ("prompt.submit", {"session_id": chat, "input_id": "b", "text": "And now?", "finite": True}),
+        "stop": ("session.interrupt", {"session_id": chat, "execution_generation": generation}),
+        "wrong stop": ("session.interrupt", {"session_id": chat, "execution_generation": 7}),
+    }
+
+    async def send(name):
+        method, params = requests[name]
+        await slow.socket.send(json.dumps({"jsonrpc": "2.0", "id": name, "method": method, "params": params}))
+
     if case.get("asks_first"):
         await asyncio.sleep(10)  # an answer before the connection is full would still reach the client
-        await slow.socket.send(question)
+        await send("question")
     if case.get("waits_30_seconds"):
         await asyncio.sleep(32)
         found["status_after_30_seconds"] = (await receipt())["status"]
@@ -442,8 +454,13 @@ async def ask_and_do_not_read(run, case, model):
     if case.get("goes_away"):
         slow.socket.transport.abort()
     if case.get("asks"):
-        await slow.socket.send(question)
-    if acts := any(case.get(act) for act in ("reads_before_the_end", "goes_away", "asks")):
+        await send("question")
+    if case.get("sends"):
+        await asyncio.sleep(10)  # as above
+        for request in case["sends"]:
+            for _ in range(request.get("times", 1)):
+                await send(request["name"])
+    if acts := any(case.get(act) for act in ("reads_before_the_end", "goes_away", "asks", "sends")):
         await asyncio.sleep(2)
         found["status_after_the_client"] = (await receipt())["status"]
     model.end.set()
@@ -456,6 +473,9 @@ async def ask_and_do_not_read(run, case, model):
     found |= {"outcome": end["outcome"], "has_whole_answer": end["result"]["final_response"].strip() == text}
     if not acts:
         found |= await read_late(slow, chat, text)
+    if case.get("sends"):
+        messages = (await other.call("session.resume", session_id=chat))["messages"]
+        found["questions"] = [message["content"] for message in messages if message["role"] == "user"]
     return found
 
 
@@ -479,6 +499,39 @@ async def read_late(slow, chat, text):
         found |= {"gap": sorted(gap), "same_epoch": gap["replay_epoch"] == now["replay_epoch"],
                   "gap_is_before_the_end": gap["latest_seq"] < now["last_sequence"]}
     return found
+
+
+async def send_frames(run, case):
+    """Sends each frame of the case, and returns the answers before the one to one more request."""
+    import websockets
+    client = await Client.connect(run)
+    await client.next()  # the greeting
+    chat = (await client.call("session.create", request_id=case["name"]))["session_id"] if case.get("in_a_chat") else ""
+    found = {"name": case["name"], "answers": []}
+    try:
+        for frame in case["sends"]:
+            await client.socket.send(bytes(frame["bytes"]) if isinstance(frame, dict) else frame.replace("CHAT", chat))
+        await asyncio.sleep(1)  # the answer to a stop does not wait for the others
+        await client.socket.send(json.dumps({"jsonrpc": "2.0", "id": "end", "method": "session.stats"}))
+        while (frame := await client.next()).get("id") != "end":
+            if frame.get("method") != "event":
+                if len(str(frame.get("result"))) > 50:
+                    frame["result"] = "a long one"
+                found["answers"].append(frame)
+    except websockets.ConnectionClosed as closed:
+        found["close"] = closed.rcvd and [closed.rcvd.code, closed.rcvd.reason]
+    return found
+
+
+def in_frames(cases):
+    WORK.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=WORK) as folder:
+        run = Run(Path(folder), {"options": ["--sessions-only"]})
+        try:
+            run.wait_until_ready()
+            return at_the_same_time(lambda case: asyncio.run(asyncio.wait_for(send_frames(run, case), PATIENCE)), cases)
+        finally:
+            end_all(folder)
 
 
 def in_readers(cases):
@@ -891,6 +944,7 @@ PARTS = {
     "gateways": in_gateways,
     "firsts": in_firsts,
     "readers": in_readers,
+    "frames": in_frames,
     "answers": in_answers,
     "settings": in_settings,
     "outages": in_outages,
