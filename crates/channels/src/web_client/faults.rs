@@ -39,7 +39,7 @@ impl Attempt<'_> {
             return self.describe_connection(number, &reason);
         }
         match number {
-            Some(number) => os_error(number),
+            Some(number) => python::os_error(number),
             None if reason == "connection closed before message completed" => {
                 "Server disconnected".to_owned()
             }
@@ -85,7 +85,7 @@ pub(super) fn describe_answer(
         return String::new();
     }
     if let Some(number) = system_error(&causes(error)) {
-        return os_error(number);
+        return python::os_error(number);
     }
     let (kind, what) = match length {
         Some(length) => (
@@ -108,11 +108,6 @@ fn system_error(causes: &[&(dyn Error + 'static)]) -> Option<i32> {
     causes
         .iter()
         .find_map(|cause| cause.downcast_ref::<io::Error>()?.raw_os_error())
-}
-
-/// `str(OSError)`.
-fn os_error(number: i32) -> String {
-    format!("[Errno {number}] {}", python::os_error_text(number))
 }
 
 /// The reason why no address of a host answers. `reqwest` has only the last error, so this is right when all addresses

@@ -4658,6 +4658,315 @@
   ]
  },
  {
+  "name": "proxy: the login is in .netrc",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": true,
+    "message_id": "SMout1"
+   }
+  ],
+  "events": [],
+  "requests": [
+   {
+    "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "proxy-authorization": "Basic dXNAZXI6cGE6c3M="
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   }
+  ],
+  "log": [
+   "WARNING hermes_plugins.platforms__sms.adapter: [sms] SMS_INSECURE_NO_SIGNATURE=true — Twilio signature validation is DISABLED. Any client that can reach port $PORT can inject messages. Do NOT use this in production.",
+   "INFO hermes_plugins.platforms__sms.adapter: [sms] Twilio webhook server listening on 127.0.0.1:$PORT, from: +155****1111"
+  ]
+ },
+ {
+  "name": "proxy: the login for https is in .netrc",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": false,
+    "error": "407, message='Proxy Authentication Required', url='http://127.0.0.1:$TWILIO'"
+   }
+  ],
+  "events": [],
+  "requests": [
+   {
+    "line": "CONNECT twilio.invalid:443 HTTP/1.1",
+    "headers": {
+     "proxy-authorization": "Basic dXNAZXI6cGE6c3M="
+    },
+    "body": ""
+   }
+  ],
+  "log": [
+   "WARNING hermes_plugins.platforms__sms.adapter: [sms] SMS_INSECURE_NO_SIGNATURE=true — Twilio signature validation is DISABLED. Any client that can reach port $PORT can inject messages. Do NOT use this in production.",
+   "INFO hermes_plugins.platforms__sms.adapter: [sms] Twilio webhook server listening on 127.0.0.1:$PORT, from: +155****1111",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 407, message='Proxy Authentication Required', url='http://127.0.0.1:$TWILIO'"
+  ]
+ },
+ {
+  "name": "proxy: the login in .netrc is for another computer",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": true,
+    "message_id": "SMout1"
+   }
+  ],
+  "events": [],
+  "requests": [
+   {
+    "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   }
+  ],
+  "log": [
+   "WARNING hermes_plugins.platforms__sms.adapter: [sms] SMS_INSECURE_NO_SIGNATURE=true — Twilio signature validation is DISABLED. Any client that can reach port $PORT can inject messages. Do NOT use this in production.",
+   "INFO hermes_plugins.platforms__sms.adapter: [sms] Twilio webhook server listening on 127.0.0.1:$PORT, from: +155****1111"
+  ]
+ },
+ {
+  "name": "proxy: the login in .netrc has only an account",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": true,
+    "message_id": "SMout1"
+   }
+  ],
+  "events": [],
+  "requests": [
+   {
+    "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "proxy-authorization": "Basic YWNjOg=="
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   }
+  ],
+  "log": [
+   "WARNING hermes_plugins.platforms__sms.adapter: [sms] SMS_INSECURE_NO_SIGNATURE=true — Twilio signature validation is DISABLED. Any client that can reach port $PORT can inject messages. Do NOT use this in production.",
+   "INFO hermes_plugins.platforms__sms.adapter: [sms] Twilio webhook server listening on 127.0.0.1:$PORT, from: +155****1111"
+  ]
+ },
+ {
+  "name": "proxy: the address has a login too",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": true,
+    "message_id": "SMout1"
+   }
+  ],
+  "events": [],
+  "requests": [
+   {
+    "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "proxy-authorization": "Basic b3duOg=="
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   }
+  ],
+  "log": [
+   "WARNING hermes_plugins.platforms__sms.adapter: [sms] SMS_INSECURE_NO_SIGNATURE=true — Twilio signature validation is DISABLED. Any client that can reach port $PORT can inject messages. Do NOT use this in production.",
+   "INFO hermes_plugins.platforms__sms.adapter: [sms] Twilio webhook server listening on 127.0.0.1:$PORT, from: +155****1111"
+  ]
+ },
+ {
+  "name": "proxy: the settings of the computer do not count for .netrc",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": false,
+    "error": "Cannot connect to host twilio.invalid:80 ssl:default [Name or service not known]"
+   }
+  ],
+  "events": [],
+  "requests": [],
+  "log": [
+   "WARNING hermes_plugins.platforms__sms.adapter: [sms] SMS_INSECURE_NO_SIGNATURE=true — Twilio signature validation is DISABLED. Any client that can reach port $PORT can inject messages. Do NOT use this in production.",
+   "INFO hermes_plugins.platforms__sms.adapter: [sms] Twilio webhook server listening on 127.0.0.1:$PORT, from: +155****1111",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Cannot connect to host twilio.invalid:80 ssl:default [Name or service not known]"
+  ]
+ },
+ {
+  "name": "proxy: a mistake in .netrc",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": true,
+    "message_id": "SMout1"
+   }
+  ],
+  "events": [],
+  "requests": [
+   {
+    "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   }
+  ],
+  "log": [
+   "WARNING hermes_plugins.platforms__sms.adapter: [sms] SMS_INSECURE_NO_SIGNATURE=true — Twilio signature validation is DISABLED. Any client that can reach port $PORT can inject messages. Do NOT use this in production.",
+   "INFO hermes_plugins.platforms__sms.adapter: [sms] Twilio webhook server listening on 127.0.0.1:$PORT, from: +155****1111",
+   "WARNING aiohttp.client: Could not parse .netrc file: bad follower token 'logon' ($HOME/.netrc, line 2)",
+   "WARNING aiohttp.client: Could not parse .netrc file: bad follower token 'logon' ($HOME/.netrc, line 2)"
+  ]
+ },
+ {
+  "name": "proxy: a mistake in .netrc, without a proxy",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": true,
+    "message_id": "SMout1"
+   }
+  ],
+  "events": [],
+  "requests": [
+   {
+    "line": "POST /x/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   }
+  ],
+  "log": [
+   "WARNING hermes_plugins.platforms__sms.adapter: [sms] SMS_INSECURE_NO_SIGNATURE=true — Twilio signature validation is DISABLED. Any client that can reach port $PORT can inject messages. Do NOT use this in production.",
+   "INFO hermes_plugins.platforms__sms.adapter: [sms] Twilio webhook server listening on 127.0.0.1:$PORT, from: +155****1111",
+   "WARNING aiohttp.client: Could not parse .netrc file: missing 'machine' name ($HOME/.netrc, line 1)"
+  ]
+ },
+ {
+  "name": "proxy: NETRC names a file",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": true,
+    "message_id": "SMout1"
+   }
+  ],
+  "events": [],
+  "requests": [
+   {
+    "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "proxy-authorization": "Basic dXNAZXI6cGE6c3M="
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   }
+  ],
+  "log": [
+   "WARNING hermes_plugins.platforms__sms.adapter: [sms] SMS_INSECURE_NO_SIGNATURE=true — Twilio signature validation is DISABLED. Any client that can reach port $PORT can inject messages. Do NOT use this in production.",
+   "INFO hermes_plugins.platforms__sms.adapter: [sms] Twilio webhook server listening on 127.0.0.1:$PORT, from: +155****1111"
+  ]
+ },
+ {
+  "name": "proxy: NETRC names a file that is not there",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": true,
+    "message_id": "SMout1"
+   }
+  ],
+  "events": [],
+  "requests": [
+   {
+    "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   }
+  ],
+  "log": [
+   "WARNING hermes_plugins.platforms__sms.adapter: [sms] SMS_INSECURE_NO_SIGNATURE=true — Twilio signature validation is DISABLED. Any client that can reach port $PORT can inject messages. Do NOT use this in production.",
+   "INFO hermes_plugins.platforms__sms.adapter: [sms] Twilio webhook server listening on 127.0.0.1:$PORT, from: +155****1111",
+   "WARNING aiohttp.client: Could not read .netrc file: [Errno 2] No such file or directory: '$HOME/logins'",
+   "WARNING aiohttp.client: Could not read .netrc file: [Errno 2] No such file or directory: '$HOME/logins'"
+  ]
+ },
+ {
+  "name": "proxy: NETRC is empty",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": true,
+    "message_id": "SMout1"
+   }
+  ],
+  "events": [],
+  "requests": [
+   {
+    "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   }
+  ],
+  "log": [
+   "WARNING hermes_plugins.platforms__sms.adapter: [sms] SMS_INSECURE_NO_SIGNATURE=true — Twilio signature validation is DISABLED. Any client that can reach port $PORT can inject messages. Do NOT use this in production.",
+   "INFO hermes_plugins.platforms__sms.adapter: [sms] Twilio webhook server listening on 127.0.0.1:$PORT, from: +155****1111"
+  ]
+ },
+ {
   "name": "proxy: the proxy speaks https",
   "steps": [
    {

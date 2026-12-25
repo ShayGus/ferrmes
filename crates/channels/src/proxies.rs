@@ -3,7 +3,7 @@ use std::fmt;
 use reqwest::Url;
 use tracing::warn;
 
-use crate::url::SplitUrl;
+use crate::{netrc::NetrcFile, url::SplitUrl};
 
 /// The proxies in the environment, with the rules of Python and of `aiohttp`.
 ///
@@ -15,6 +15,8 @@ pub struct Proxies {
     /// The hosts without a proxy.
     no: Option<String>,
     is_empty: bool,
+    /// The logins for proxies that have none in their address.
+    netrc: Option<NetrcFile>,
 }
 
 /// The address of a proxy can hold a password.
@@ -29,9 +31,15 @@ impl Proxies {
     #[must_use]
     pub fn from_variables(variables: impl IntoIterator<Item = (String, String)>) -> Self {
         let mut is_web_program = false;
+        let (mut netrc, mut home) = (None, None);
         let mut found: Vec<_> = variables
             .into_iter()
-            .inspect(|(name, _)| is_web_program |= name == "REQUEST_METHOD")
+            .inspect(|(name, value)| match name.as_str() {
+                "REQUEST_METHOD" => is_web_program = true,
+                "NETRC" => netrc = Some(NetrcFile::named(value)),
+                "HOME" => home = Some(NetrcFile::of_home(value)),
+                _ => {}
+            })
             .filter_map(|(name, value)| {
                 let (scheme, end) = name.rsplit_once('_')?;
                 let is_proxy = !scheme.is_empty() && end.eq_ignore_ascii_case("proxy");
@@ -57,6 +65,7 @@ impl Proxies {
             https: value("https"),
             no: value("no"),
             is_empty: found.iter().all(|(.., value)| value.is_empty()),
+            netrc: netrc.or(home),
         }
     }
 
@@ -87,9 +96,25 @@ impl Proxies {
             return Ok(None);
         }
         // `aiohttp` speaks HTTP with each other kind of proxy.
-        Url::parse(&format!("http://{}", split.authority))
-            .map(Some)
-            .map_err(|_| proxy.clone())
+        let mut url =
+            Url::parse(&format!("http://{}", split.authority)).map_err(|_| proxy.clone())?;
+        if url.username().is_empty()
+            && url.password().is_none()
+            && let Some(netrc) = &self.netrc
+            && let Some(login) = split.host().and_then(|host| netrc.login(&host))
+        {
+            url.set_username(&login.user)
+                .and_then(|()| url.set_password(Some(&login.password)))
+                .map_err(|()| proxy.clone())?;
+        }
+        Ok(Some(url))
+    }
+
+    /// Writes a line if there is a `.netrc` that nobody can read.
+    pub(crate) fn log_netrc(&self) {
+        if let Some(mistake) = self.netrc.as_ref().and_then(NetrcFile::mistake) {
+            warn!(target: "aiohttp.client", "{mistake}");
+        }
     }
 
     /// Writes a line for each proxy that [`for_url`](Self::for_url) leaves out because of its kind.

@@ -109,6 +109,11 @@ pub(crate) fn os_error_text(number: i32) -> String {
     text.strip_suffix(&end).unwrap_or(&text).to_owned()
 }
 
+/// `str(OSError(number, os.strerror(number)))`.
+pub(crate) fn os_error(number: i32) -> String {
+    format!("[Errno {number}] {}", os_error_text(number))
+}
+
 /// The text of a `UnicodeDecodeError`.
 pub(crate) fn utf8_error(bytes: &[u8], error: Utf8Error) -> String {
     let start = error.valid_up_to();

@@ -61,13 +61,16 @@ impl WebClient {
         authorization: HeaderValue,
         form: &[(&str, &str)],
     ) -> Result<Answer, String> {
-        let proxy = match &self.proxies {
-            Some(proxies) if !proxies.is_direct(&url) => {
+        let mut proxy = None;
+        if let Some(proxies) = &self.proxies {
+            // `aiohttp` reads the file for the server, and again for the proxy.
+            proxies.log_netrc();
+            if !proxies.is_direct(&url) {
+                proxies.log_netrc();
                 proxies.log_unsupported();
-                proxies.for_url(&url)?
+                proxy = proxies.for_url(&url)?;
             }
-            _ => None,
-        };
+        }
         let request = self
             .client
             .post(url.clone())

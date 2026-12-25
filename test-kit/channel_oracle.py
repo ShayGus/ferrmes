@@ -319,18 +319,20 @@ async def scenario_answer(scenario, log):
     def filled(value):
         for name, port in ports.items():
             value = value.replace(f"${name}", str(port))
-        return value
+        return value.replace("$HOME", home)
 
     def hidden(text):
         for name, port in ports.items():
             # The digits of a port can stand in a phone number too.
             text = re.sub(rf"(?<!\d){port}(?!\d)", f"${name}", text)
-        return text
+        return text.replace(home, "$HOME")
 
     environment = dict(os.environ)
     seen_events, steps, taken = [], [], None
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home:
-        os.environ.update({"HERMES_HOME": home, **{name: filled(value) for name, value in scenario["env"].items()}})
+        os.environ.update({"HERMES_HOME": home, "HOME": home, **{name: filled(value) for name, value in scenario["env"].items()}})
+        for name, text in scenario.get("files", {}).items():
+            (Path(home) / name).write_text(text)
         if "config" in scenario:
             (Path(home) / "config.yaml").write_text(json.dumps(scenario["config"]))
         i18n.reset_language_cache()

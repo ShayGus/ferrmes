@@ -5,7 +5,7 @@
 
 use std::{
     collections::{HashMap, VecDeque},
-    io,
+    fs, io,
     net::TcpListener as StdListener,
     process, str,
     sync::{
@@ -43,6 +43,9 @@ struct Scenario {
     config: Value,
     #[serde(default)]
     extra: Extra,
+    /// The files in the home of the user.
+    #[serde(default)]
+    files: HashMap<String, String>,
     #[serde(default)]
     port_is_taken: bool,
     #[serde(default)]
@@ -470,8 +473,14 @@ impl Scenario {
             ("$TWILIO", twilio.port),
             ("$CLOSED", closed),
         ];
+        let home = tempfile::tempdir().unwrap();
+        for (name, text) in &self.files {
+            fs::write(home.path().join(name), text).unwrap();
+        }
+        let home = home.path().to_str().unwrap();
         let filled = |text: &str| {
-            ports.iter().fold(text.to_owned(), |text, (name, port)| {
+            let text = text.replace("$HOME", home);
+            ports.iter().fold(text, |text, (name, port)| {
                 text.replace(name, &port.to_string())
             })
         };
@@ -492,7 +501,9 @@ impl Scenario {
         let hidden = |text: String| {
             ports
                 .iter()
-                .fold(text, |text, (name, port)| hide(text, name, *port))
+                .fold(text.replace(home, "$HOME"), |text, (name, port)| {
+                    hide(text, name, *port)
+                })
         };
         let taken = self
             .port_is_taken
@@ -502,6 +513,7 @@ impl Scenario {
             .env
             .iter()
             .map(|(name, value)| (name.clone(), filled(value)))
+            .chain([("HOME".to_owned(), home.to_owned())])
             .collect();
         let recorder = Arc::new(Recorder::new(
             &self.config,

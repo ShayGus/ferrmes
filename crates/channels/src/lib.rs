@@ -7,6 +7,7 @@ mod connect;
 mod event;
 mod file_cache;
 mod listener;
+mod netrc;
 mod notices;
 mod proxies;
 mod python;

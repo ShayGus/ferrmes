@@ -35,6 +35,7 @@ tokio-util = { version = "0.7.20", features = ["rt"] }
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
 tracing.workspace = true
 unicode-general-category = "1.1.0"
+uv-netrc = "0.0.110"
 uuid.workspace = true
 
 [dev-dependencies]
