@@ -1,8 +1,12 @@
 """Asks the storage of Hermes v1.0.8 what is right for the Rust package `ferrmes-storage`.
 
     store_oracle.py HERMES schema              prints the statements that make the tables of a new state.db
+    store_oracle.py HERMES scripts FOLDER      writes the scripts that Hermes runs at each open, one file for each
     store_oracle.py HERMES answers STEPS       does the steps of a JSON file, and prints what is stored and read
     store_oracle.py HERMES read HOME ID        prints a chat from HOME/state.db
+    store_oracle.py HERMES journal CASES       lets Hermes choose the journal on disks that fail, and prints the choices
+    store_oracle.py HERMES files CASES         does the cases of a JSON file, each in its own process, and prints the
+                                               results, the log and the files. Some cases wait for a time limit.
 
 HERMES is the folder with the source of Hermes. Run it with the Python of the test environment (see README.md) and with
 HERMES_HOME set to an empty folder.
@@ -12,21 +16,28 @@ The steps and the answers are JSON that each program can read. Three kinds of va
 place of a read that Hermes refuses.
 """
 
+import fcntl
 import json
 import logging
 import math
 import os
 import re
+import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import fields
 from pathlib import Path
+from types import SimpleNamespace
 
 HERMES, WORK, *ARGUMENTS = sys.argv[1:]
 sys.path.insert(0, HERMES)
 
+from persistence.sqlite import _schema_ddl as ddl
 from persistence.conversation.messages import NewMessage
 from persistence.conversation.sessions import NewSession
 from persistence.sqlite._holder import StoreHolder
@@ -65,6 +76,21 @@ def schema(folder):
     for _, name, sql in rows:
         if name not in own and not name.startswith("sqlite_"):
             print(f"{sql};")
+
+
+def scripts(folder):
+    """The names are those of the files in crates/storage/src/schema and crates/storage/src/search_index. The text is exact: Hermes keeps its check sum."""
+    for name, script in {
+        "declared": ddl.SCHEMA_SQL,
+        "meta_indexes": ";\n".join([ddl.LOCAL_LINEAGE_INDEX_SQL, ddl.LOCAL_POLICY_TARGET_INDEX_SQL, ddl.LOCAL_RECEIPT_TARGET_INDEX_SQL, ""]),
+        "later_objects": ddl.DEFERRED_INDEX_SQL,
+        "list_revision": ddl.SESSIONS_LIST_REVISION_SQL,
+        "word_index": ddl.FTS_SQL,
+        "substring_index": ddl.FTS_TRIGRAM_SQL,
+        "old_word_index": ddl.LEGACY_FTS_SQL,
+        "old_substring_index": ddl.LEGACY_FTS_TRIGRAM_SQL,
+    }.items():
+        Path(folder, f"{name}.sql").write_text(script)
 
 
 class Log(logging.Handler):
@@ -210,11 +236,469 @@ def settled(answer, start, end):
     return settle(answer)
 
 
+class PreparedConnection:
+    """Gives the answers of the case to the statements, and an empty answer when none is left."""
+
+    def __init__(self, file, answers):
+        self.file, self.answers, self.statements = file, answers, []
+
+    def execute(self, statement):
+        if statement == "PRAGMA database_list":
+            return iter_rows([0, "main", self.file])
+        self.statements.append(statement)
+        answers = self.answers.get(statement, [])
+        answer = answers.pop(0) if answers else None
+        if isinstance(answer, dict):
+            text, code = answer["error"]
+            error = (sqlite3.DatabaseError if code in (sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB) else sqlite3.OperationalError)(text)
+            error.sqlite_errorcode = code
+            raise error
+        return iter_rows(None if answer is None else [answer])
+
+
+def iter_rows(row):
+    class Rows:
+        def fetchone(self):
+            return row
+    return Rows()
+
+
+def journal_case(case):
+    import sqlite_support as support
+    log = Log()
+    logging.basicConfig(handlers=[log], level=logging.NOTSET, force=True)
+    support.path_on_cross_vm_fs = lambda _path: case["disk"] == "shared"
+    support._path_on_network_fs = lambda _path: case["disk"] == "network"
+    support._journal_mode_explicitly_configured = lambda: case["configured"] is not None
+    support.resolve_journal_mode = lambda: case["configured"] or "wal"
+    # The name is new in each case, because Hermes writes some lines one time for each database.
+    conn = PreparedConnection(f"/disk/{case['name']}/state.db", case["answers"])
+    try:
+        result = support.apply_wal_with_fallback(conn, db_label=case["name"])
+    except sqlite3.Error as error:
+        result = {"error": type(error).__name__, "text": str(error)}
+    return {"name": case["name"], "result": result, "statements": conn.statements, "log": log.lines}
+
+
+class FileCase:
+    """One case about the file itself. The Rust side is crates/storage/src/store/file_cases.rs."""
+
+    def __init__(self, home):
+        self.home, self.stores, self.others, self.pids, self.last_backup = home, {}, {}, {}, None
+
+    def path(self, name):
+        """A name in the home, or `outside/...` for a folder beside it."""
+        return self.home / name if not name.startswith("outside") else self.home.parent / name
+
+    def do(self, verb, value):
+        return getattr(self, verb)(value)
+
+    def open(self, value):
+        name, file = value if isinstance(value, list) else (value, "state.db")
+        self.stores[name] = StoreHolder(self.path(file))
+
+    def close(self, name):
+        self.stores[name].close()
+        del self.stores[name]
+
+    def create(self, value):
+        from persistence.sqlite.conversation._store.sessions import create_session
+        store, chat = value
+        create_session(self.stores[store], chat, "cli")
+
+    def append(self, value):
+        from persistence.sqlite.conversation._store.messages import append_message
+        store, chat, text, *count = value
+        for _ in range(*count or [1]):
+            append_message(self.stores[store], chat, "user", text)
+
+    def read(self, value):
+        store, chat = value
+        rows = self.stores[store]._read_all("SELECT content FROM messages WHERE session_id = ? ORDER BY id", (chat,))
+        return [row[0] for row in rows]
+
+    def pragmas(self, value):
+        store, *names = value
+        return [self.stores[store]._conn.execute(f"PRAGMA {name}").fetchone()[0] for name in names]
+
+    def merge(self, store):
+        """Joins parts of the search indexes, and says how many rows that changed. Each statement counts too."""
+        from persistence.sqlite._schema import _try_incremental_merge_fts
+        holder = self.stores[store]
+        before = holder._conn.total_changes
+        _try_incremental_merge_fts(holder)
+        return holder._conn.total_changes - before
+
+    def mark(self, file):
+        """What tells a damaged file from another one, in the note about the tries."""
+        from persistence.sqlite._state import repair
+        return repair._db_fingerprint(self.path(file))
+
+    def is_journal_chosen(self, _):
+        """Whether the owner chose the journal. Without a choice, a new file on a network disk gets no log."""
+        from sqlite_support import _journal_mode_explicitly_configured
+        return _journal_mode_explicitly_configured()
+
+    def retry_index(self, store):
+        from persistence.sqlite._schema import retry_deferred_fts_recovery
+        return retry_deferred_fts_recovery(self.stores[store])
+
+    def repair(self, _):
+        from persistence.sqlite._state.repair import repair_state_db_schema
+        return repair_state_db_schema(self.home / "state.db")["repaired"]
+
+    def repair_for(self, seconds):
+        """A repair that waits for a shorter time for another program that repairs the file."""
+        from persistence.sqlite._state import repair
+        repair._REPAIR_LOCK_TIMEOUT_SECONDS = seconds
+        return self.repair(None)
+
+    def backup(self, _):
+        """Returns if this is the backup of the last time, or why there is none."""
+        from persistence.sqlite._state.repair import _backup_db_file
+        path, reason = _backup_db_file(self.home / "state.db")
+        is_same, self.last_backup = path and path == self.last_backup, path
+        return [is_same, reason]
+
+    def space(self, value):
+        """Why a disk of this size with so much free space is too small for a backup and for a repair."""
+        from persistence.sqlite._state import repair
+        total, free = value
+        usage, shutil.disk_usage = shutil.disk_usage, lambda _: SimpleNamespace(total=total, free=free)
+        try:
+            return [repair._backup_free_space_error(self.home / "state.db"), repair._repair_scratch_space_error(self.home / "state.db")]
+        finally:
+            shutil.disk_usage = usage
+
+    def lock_index(self, seconds):
+        """Whether this program may make the search index again."""
+        from persistence.sqlite._state.common import fts_rebuild_admission
+        with fts_rebuild_admission(self.home / "state.db", timeout_seconds=seconds) as is_admitted:
+            return is_admitted
+
+    def programs(self, value):
+        """Several other programs that do the same at the same time."""
+        verb, count = value
+        code = {
+            "open": "from persistence.sqlite._holder import StoreHolder; StoreHolder(path).close(); print(True)",
+            "repair": "from persistence.sqlite._state.repair import repair_state_db_schema; print(repair_state_db_schema(path)['repaired'])",
+            "write": "import sqlite3; sqlite3.connect(path, timeout=0).executescript('BEGIN EXCLUSIVE; COMMIT'); print(True)",
+        }[verb]
+        command = [sys.executable, "-c", f"import sys; from pathlib import Path; sys.path.insert(0, {HERMES!r}); path = Path(sys.argv[1]); {code}", self.home / "state.db"]
+        programs = [subprocess.Popen(command, stdout=subprocess.PIPE, text=True) for _ in range(count)]
+        return [program.communicate()[0].splitlines()[-1] == "True" for program in programs]
+
+    def synchronous_on_macos(self, value):
+        from sqlite_support import _apply_synchronous_pragma
+        conn = sqlite3.connect(":memory:")
+        platform, sys.platform = sys.platform, "darwin"
+        try:
+            _apply_synchronous_pragma(conn, value, db_label="state.db")
+        finally:
+            sys.platform = platform
+        return conn.execute("PRAGMA synchronous").fetchone()[0]
+
+    def restore_journal(self, _):
+        """The last step of a repair, with a new connection."""
+        from persistence.sqlite._state.repair import _restore_journal_mode_after_repair
+        conn = sqlite3.connect(self.home / "state.db", timeout=0, isolation_level=None)
+        _restore_journal_mode_after_repair(self.home / "state.db", None, conn=conn)
+        conn.close()
+
+    def saved_messages(self, _):
+        """The messages in the folder where a store put its lost log."""
+        folder, = self.home.glob("state.db.retired-wal-*")
+        conn = sqlite3.connect(folder / "state.db")
+        rows = conn.execute("SELECT content FROM messages ORDER BY id").fetchall()
+        conn.close()
+        return [row[0] for row in rows]
+
+    def in_transaction(self, value):
+        """Copies the log, or closes the store, while its connection has a transaction. Then the copy fails."""
+        name, verb = value
+        conn = self.stores[name]._conn
+        conn.execute("BEGIN IMMEDIATE")
+        if verb == "close":
+            self.close(name)
+        else:
+            self.stores[name]._try_wal_checkpoint()
+            conn.execute("ROLLBACK")
+
+    def kinds(self, errors):
+        """What an error of SQLite is about: another program, a search index, the list of tables, the file. The last answer is for a read."""
+        from persistence.sqlite import _holder
+        from persistence.sqlite._schema import _is_fts_write_corruption_error
+        from persistence.sqlite._state.health import is_structural_corruption_error
+        operational = {getattr(sqlite3, f"SQLITE_{name}") for name in "ERROR PERM ABORT BUSY LOCKED READONLY INTERRUPT IOERR FULL CANTOPEN PROTOCOL SCHEMA".split()}
+        answers = []
+        for code, text in errors:
+            kind = sqlite3.OperationalError if code & 0xFF in operational else sqlite3.IntegrityError if code & 0xFF == sqlite3.SQLITE_CONSTRAINT else sqlite3.DatabaseError
+            error = kind(text)
+            error.sqlite_errorcode = code
+            tests = [_holder.is_sqlite_lock_error, _is_fts_write_corruption_error, _holder.is_malformed_schema_error, StoreHolder._is_structural_corruption_error, is_structural_corruption_error]
+            answers.append([test(error) for test in tests])
+        return answers
+
+    def read_errors(self, value):
+        """A read whose first tries fail. Returns how often it ran."""
+        (store, count), runs = value, []
+
+        def work(_conn):
+            runs.append(1)
+            if len(runs) <= count:
+                error = sqlite3.OperationalError("disk I/O error")
+                error.sqlite_errorcode = sqlite3.SQLITE_IOERR
+                raise error
+
+        try:
+            self.stores[store]._read_retrying_ioerr(work)
+        except sqlite3.OperationalError as error:
+            return [len(runs), str(error)]
+        return [len(runs), None]
+
+    def umask(self, mask):
+        os.umask(int(mask, 8))
+
+    def config(self, text):
+        (self.home / "config.yaml").write_text(text)
+
+    def sql(self, value):
+        """Another connection of this program."""
+        file, script = value
+        for name, other in self.others.items():
+            if isinstance(other, subprocess.Popen):
+                script = script.replace(f"PID_OF_{name}", str(other.pid))
+        base = sqlite3.connect(self.path(file), isolation_level=None)
+        try:
+            base.executescript(script)
+        finally:
+            base.close()
+
+    def query(self, value):
+        file, statement = value
+        base = sqlite3.connect(self.path(file))
+        try:
+            return [list(row) for row in base.execute(statement)]
+        finally:
+            base.close()
+
+    def hold(self, value):
+        """Another connection that stays open, with a transaction. A number of seconds ends it later."""
+        name, script, *seconds = value
+        base = sqlite3.connect(self.home / "state.db", isolation_level=None, check_same_thread=False)
+        base.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()
+        base.execute(script)
+        if seconds:
+            threading.Timer(seconds[0], base.close).start()
+        else:
+            self.others[name] = base
+
+    def program(self, value):
+        """Another program that has the file open, and that can hold a lock."""
+        name, statement = value if isinstance(value, list) else (value, "SELECT 1")
+        code = "import sqlite3, sys; c = sqlite3.connect(sys.argv[1], isolation_level=None); c.execute('SELECT * FROM sessions').fetchall(); c.execute(sys.argv[2]); print(flush=True); input()"
+        self.others[name] = subprocess.Popen([sys.executable, "-c", code, self.home / "state.db", statement], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.pids[str(self.others[name].pid)] = name
+        self.others[name].stdout.readline()
+
+    def end(self, name):
+        other = self.others.pop(name)
+        if isinstance(other, subprocess.Popen):
+            other.communicate(b"\n")
+        else:
+            other.close()
+
+    def write(self, value):
+        file, text = value
+        self.path(file).write_text(text)
+
+    def link(self, value):
+        """The first name becomes a link to the second one."""
+        name, target = map(self.path, value)
+        name.symlink_to(target)
+
+    def hard_link(self, value):
+        """The first name becomes another name of the second file."""
+        name, target = map(self.path, value)
+        name.hardlink_to(target)
+
+    def pipe(self, name):
+        os.mkfifo(self.path(name))
+
+    def open_here(self, name):
+        """An open with only the name of the file."""
+        os.chdir(self.home)
+        self.stores[name] = StoreHolder(Path("state.db"))
+
+    def open_for(self, value):
+        """An open that waits for a shorter time."""
+        name, seconds = value
+        StoreHolder._WRITE_PATIENCE_S = seconds
+        try:
+            self.open(name)
+        finally:
+            StoreHolder._WRITE_PATIENCE_S = 20.0
+
+    def write_for(self, value):
+        """A write that waits for a shorter time."""
+        name, seconds = value
+        self.stores[name]._execute_write(lambda conn: conn.execute("UPDATE sessions SET title = NULL"), patience_s=seconds)
+
+    def waits(self, _):
+        """How long an open, and the write of a chat or a message wait."""
+        return [StoreHolder._WRITE_PATIENCE_S, StoreHolder._TRANSCRIPT_WRITE_PATIENCE_S]
+
+    def lock_file(self, value):
+        """Holds the lock file of another program, with a text about its owner."""
+        name, file, owner = value
+        self.others[name] = open(self.path(file), "a+")
+        self.others[name].truncate(0)
+        self.others[name].write(owner)
+        self.others[name].flush()
+        fcntl.flock(self.others[name], fcntl.LOCK_EX)
+
+    def manifest(self, _):
+        """The text about a saved log, with the type in place of each value that is different in each run."""
+        def shape(value):
+            if isinstance(value, dict):
+                return {name: name if name in ("sha256", "python", "sqlite", "captured_at") else shape(item) for name, item in value.items()}
+            if isinstance(value, list):
+                return [shape(item) for item in value]
+            return "number" if type(value) is int else value
+
+        path, = self.home.glob("state.db.retired-wal-*/manifest.json")
+        manifest = json.loads(path.read_text())
+        return [list(manifest), shape(manifest)]
+
+    def is_suspect(self, value):
+        """Whether a program with this command line can be a Hermes that has the file open."""
+        from persistence.sqlite._state.holders import _argv_scoped_to_other_home, _looks_like_hermes
+        file, *lines = value
+        lines = [[word.replace("FOLDER", str(self.home.parent)) for word in line.split(" ")] for line in lines]
+        return [_looks_like_hermes(line) and not _argv_scoped_to_other_home(line, self.path(file)) for line in lines]
+
+    def write_at(self, value):
+        """Changes some bytes. A negative place counts from the end."""
+        file, place, digits = value
+        with open(self.path(file), "r+b") as file:
+            file.seek(place, os.SEEK_SET if place >= 0 else os.SEEK_END)
+            file.write(bytes.fromhex(digits))
+
+    def damage(self, value):
+        """Destroys the first or the last page of a table, as a bad disk does."""
+        table, place = value
+        base = sqlite3.connect(self.home / "state.db")
+        base.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        (page,), (size,) = base.execute("SELECT rootpage FROM sqlite_master WHERE name = ?", (table,)).fetchone(), base.execute("PRAGMA page_size").fetchone()
+        base.close()
+        if place == "last":
+            # The first page of a large table has the numbers of the others.
+            number = (page - 1) * size + 8
+            page = int.from_bytes(self.path("state.db").read_bytes()[number:number + 4], "big")
+        self.write_at(["state.db", (page - 1) * size + 3, "ffffffff"])
+
+    def text(self, file):
+        return self.path(file).read_text()
+
+    def make_folder(self, file):
+        self.path(file).mkdir(parents=True)
+
+    def rename(self, value):
+        os.replace(*map(self.path, value))
+
+    def copy(self, value):
+        """Writes into the old file, so it stays the same file for the system."""
+        shutil.copyfile(*map(self.path, value))
+
+    def remove(self, file):
+        self.path(file).unlink()
+
+    def rights(self, value):
+        file, mode = value
+        self.path(file).chmod(int(mode, 8))
+
+    def files(self, folder):
+        """Other parts of Hermes make files in the home too, so there only the files of the store count."""
+        folder = self.path(folder)
+        names = [str(path.relative_to(folder)) for path in sorted(folder.rglob("*"))]
+        names = [name for name in names if folder != self.home or name.startswith(("state.db", "cache"))]
+        return [[name, oct((folder / name).lstat().st_mode & 0o777)] for name in names]
+
+
+def file_case(case):
+    """Runs in a process of its own, because Hermes writes some lines and tries some repairs one time for each process."""
+    os.umask(0o022)
+    log = Log()
+    home = Path(os.environ["HERMES_HOME"])
+    logging.basicConfig(handlers=[log], level=logging.NOTSET, force=True)
+    run, results = FileCase(home), []
+    for step in case["steps"]:
+        (verb, value), = step.items()
+        try:
+            results.append(run.do(verb, value))
+        except Exception as error:
+            results.append({"error": type(error).__name__, "text": str(error)})
+    # Other parts of Hermes write to the log too, for example about config.yaml.
+    lines = [line for line in log.lines if line.split()[1].startswith("hermes_state")]
+    for pid, name in run.pids.items():
+        lines = [re.sub(rf"\b{pid}\b", f"PID_OF_{name}", line) for line in lines]
+    for name in list(run.others):
+        run.end(name)
+    return {"name": case["name"], "results": results, "log": lines}
+
+
+# What is different in each run, and what stands in its place.
+CHANGES = [
+    (r"\d{8}[-_]\d{6}(-\d+)?Z?([-_]\d+)?", "TIME"),
+    (r"\d{4}-\d\d-\d\dT[\d:.]+(\+00:00|Z)?", "TIME"),
+    (r"\b1[789]\d{8}\.\d+", "SECONDS"),
+    (r"\d+/\d+ pages", "N/N pages"),
+    (r"\((\d+), '", "(PID, '"),
+    (r"\bpid \d+(: [^)]*| \([^)]*\))?", "pid PID"),
+    (r"\bpid (PID_OF_\w+): [^)]*", r"pid \1: COMMAND"),
+    (r"\bPID (\w+) \([^)]*\)", r"PID \1 (COMMAND)"),
+    (r"\bPID \d+", "PID N"),
+    (r"acquired \d+s ago", "acquired Ns ago"),
+    (r"\d{5,} min\b", "N min"),
+    (r'"holder_pids":( ?)\[\d+\]', r'"holder_pids":\1[PID]'),
+    (r'"\d+:[0-9a-f]{32}"', '"SIZE:HASH"'),
+]
+
+
+def same_in_each_run(value, folder):
+    if isinstance(value, dict):
+        return {name: same_in_each_run(item, folder) for name, item in value.items()}
+    if isinstance(value, list):
+        return [same_in_each_run(item, folder) for item in value]
+    if isinstance(value, str):
+        value = value.replace(folder, "FOLDER")
+        for pattern, name in CHANGES:
+            value = re.sub(pattern, name, value)
+    return value
+
+
+def file_cases(path):
+    def run(case):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder).resolve() / "home"
+            home.mkdir()
+            command = [sys.executable, __file__, HERMES, "file", json.dumps(case)]
+            done = subprocess.run(command, env={**os.environ, "HERMES_HOME": str(home), "HERMES_JOURNAL_MODE": "delete"}, capture_output=True, text=True)
+            if done.returncode:
+                raise RuntimeError(done.stderr)
+            return json.dumps(same_in_each_run(json.loads(done.stdout), str(home.parent)))
+
+    with ThreadPoolExecutor(8) as pool:
+        print("[", ",\n".join(pool.map(run, json.loads(Path(path).read_text()))), "]", sep="\n")
+
+
 if not os.environ.get("HERMES_HOME"):
     sys.exit("Set HERMES_HOME to an empty folder.")
 if WORK == "schema":
     with tempfile.TemporaryDirectory() as folder:
         schema(folder)
+elif WORK == "scripts":
+    scripts(ARGUMENTS[0])
 elif WORK == "answers":
     scenarios = json.loads(Path(ARGUMENTS[0]).read_text())
     print("[", ",\n".join(json.dumps(answer(scenario)) for scenario in scenarios), "]", sep="\n")
@@ -223,5 +707,12 @@ elif WORK == "read":
     store = open_persistence(profile_scope(home=home), eager=True)
     print(json.dumps({"stored": stored(home / "state.db"), "read": read(store, [chat])}, indent=1))
     store.close()
+elif WORK == "journal":
+    cases = json.loads(Path(ARGUMENTS[0]).read_text())
+    print("[", ",\n".join(json.dumps(journal_case(case)) for case in cases), "]", sep="\n")
+elif WORK == "files":
+    file_cases(ARGUMENTS[0])
+elif WORK == "file":
+    print(json.dumps(file_case(json.loads(ARGUMENTS[0]))))
 else:
     sys.exit(__doc__)

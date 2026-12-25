@@ -58,20 +58,33 @@ The [gateway and storage test tool](test-kit/README.md#parity-of-the-gateway-and
 
 The other functions of the Hermes storage are not ported: titles and lists of chats, search, repair and removal of messages, shorter copies of long chats, routes, tasks and locks. These parts of the functions above are not ported yet either:
 
-- A new file always gets a write-ahead log, a second file for the newest changes. Hermes does not use one on a network disk, or on a Windows disk in WSL, because it can damage the file there. ferrmes does not check the disk yet, and does not read the `database` settings of `config.yaml`.
-- Hermes also switches existing files to a write-ahead log on supported disks. ferrmes keeps their journal mode.
-- Hermes keeps separate connections for readers and logs their statistics every minute. It warns when one program opens the same file more than four times.
-- Hermes lists the table columns in `cache/schema_columns.json` in the home folder.
+- Hermes keeps separate connections for readers and logs their statistics every minute. It warns when one program opens the same file more than four times. All long-lived parts of a Hermes program share one open store for each file, and a write after a close opens the file again. In ferrmes each open makes a store of its own.
+- Hermes shows the reason of the last failed open in other places too, and it tells its start-up watchdog about long work in the file.
 - Hermes finds the profile name from the file path. ferrmes takes it from the caller.
 - Hermes can create a chat with a parent for a branch, compression or a task.
 - Hermes can lease a turn, repair or adopt the row of a repeated message, and save a large group in chunks.
-- Hermes retries a write after a brief disk error. It guards against a damaged search index, a damaged database file and a lost write-ahead log.
 - A file of an older Hermes is refused with a clear message. Hermes itself changes such a file to the new form at its next start.
 - Two kinds of user messages are stored without `display_identity`, the check sum that finds copies of a message: a user message that starts like a summary of Hermes and has its full end mark, or has such a start after the delimiter; and a message into a running turn that has its own text for the model. Hermes adds a missing check sum itself.
-- Hermes does more when it opens a file. It makes the folder, moves a file aside that is empty or no database, repairs a damaged one, and sees when another program replaces the file. ferrmes needs the folder and refuses a file that it cannot use.
-- Hermes does maintenance while it writes: after each 50 writes it copies the write-ahead log into the file, and after each 1000 writes it joins parts of the search index.
+- Hermes also searches for other programs with the open file on macOS. ferrmes does it only on Linux. On another system it does not repair a damaged table list or a damaged search index, because it cannot know if somebody uses the file.
 
-Two differences remain. Python stops at JSON with too many levels. The number depends on the size of its stack, and it was about 65,000 in a test. ferrmes reads any number of levels. In JSON encoded twice, Python can keep the two halves of a surrogate pair as separate characters. ferrmes joins them into one.
+### How the file stays safe
+
+The store does this as Hermes does it, with the same lines in the log:
+
+- It uses a write-ahead log, a second file for the newest changes. It does not start one on a network disk, or on a disk that a virtual machine shares with its host, such as a Windows disk in WSL, because it can damage the file there. The caller gives it the section `database` of `config.yaml`: `journal_mode`, `cache_size`, `mmap_size`, `temp_store`, `wal_autocheckpoint`, `journal_size_limit` and `synchronous`.
+- An open makes the folder, but never the home of a deleted profile. It gives the owner the right to write to a file in the Hermes home, and it refuses a read-only file in another place. An empty file, or a file that is no database, moves aside to a name that ends with `.bak`.
+- An open adds missing tables, columns, indexes and triggers. It repairs a damaged table list after a backup, at most three times for the same file.
+- When another file takes the place of the open one, when somebody deletes the write-ahead log, or when a table is damaged, the store stops all writes. A deleted log can have messages that are nowhere else, so the store saves it in a folder beside the file.
+- A write waits for up to 60 seconds for another program, and an open for 20 seconds. After a disk error, a write that did not start yet is tried one time again, and a read three times.
+- A damaged search index does not stop a message. The store takes the index out of use, and makes it again at the next open, or when the program calls `Store::retry_search_index`.
+- After each 50 writes the store copies the log into the file, and after each 1000 writes it joins parts of the search index.
+
+Four differences remain:
+
+- Python stops at JSON with too many levels. The number depends on the size of its stack, and it was about 65,000 in a test. ferrmes reads any number of levels.
+- In JSON encoded twice, Python can keep the two halves of a surrogate pair as separate characters. ferrmes joins them into one.
+- In the section `database` of `config.yaml`, five rare forms of a value give another result: `0o10`, `1__0`, a number with colons such as `1:30`, a date, and a whole number with more than 128 bits.
+- The manifest beside a saved log has `null` in place of the version of Python.
 
 ## Contract of the program today
 
@@ -143,4 +156,4 @@ Follow the [verification requirements](AGENTS.md#verification) and [pull request
 
 ## License
 
-The recorded sessions in the test kit, some messages in `src/gateway/`, and `schema/tables.sql` and `sessions/create.sql` in `crates/storage/src/` are texts from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
+The recorded sessions in the test kit, some messages in `src/gateway/`, the log lines and errors of `crates/storage`, the scripts in `crates/storage/src/schema/` and `crates/storage/src/search_index/`, `crates/storage/src/sessions/create.sql`, and the answers in `crates/storage/tests/hermes/` are texts from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
