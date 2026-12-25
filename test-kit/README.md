@@ -134,14 +134,14 @@ Run it from the root of the repository after a change of the steps or the cases,
 
 ```
 export HERMES_HOME=$(mktemp -d)
-ORACLE="test-kit/venv/bin/python test-kit/store_oracle.py test-kit/hermes"
+oracle() { test-kit/venv/bin/python test-kit/store_oracle.py test-kit/hermes "$@"; }
 FOLDER=crates/storage/tests/hermes
-$ORACLE answers $FOLDER/steps.json > $FOLDER/answers.json
-$ORACLE files $FOLDER/file_cases.json > $FOLDER/file_answers.json
-$ORACLE journal $FOLDER/journal_cases.json > $FOLDER/journal_answers.json
-$ORACLE schema > $FOLDER/tables.sql
-$ORACLE scripts HOME    # writes the scripts of crates/storage/src/schema and crates/storage/src/search_index
-$ORACLE read HOME ID    # what Hermes reads from a Rust-created HOME/state.db
+oracle answers "$FOLDER"/steps.json > "$FOLDER"/answers.json
+oracle files "$FOLDER"/file_cases.json > "$FOLDER"/file_answers.json
+oracle journal "$FOLDER"/journal_cases.json > "$FOLDER"/journal_answers.json
+oracle schema > "$FOLDER"/tables.sql
+oracle scripts HOME    # writes the scripts of crates/storage/src/schema and crates/storage/src/search_index
+oracle read HOME ID    # what Hermes reads from a Rust-created HOME/state.db
 ```
 
 ## Answers for JSON in Rust

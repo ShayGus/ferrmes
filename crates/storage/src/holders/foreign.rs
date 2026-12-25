@@ -3,9 +3,9 @@
 //! `SQLite` cannot say it. So this looks at the open files of each program, and only Linux shows them. The rules are
 //! those of `holders.py` and `dbfile.py` of Hermes.
 
-use std::fmt;
 #[cfg(not(target_os = "linux"))]
 use std::path::Path;
+use std::{ffi::OsString, fmt};
 
 use crate::hermes_format::repr::str_repr;
 
@@ -15,14 +15,14 @@ pub(crate) struct Holder {
     /// `None` if the search failed, so that nobody knows if there is a program.
     pub(crate) pid: Option<u32>,
     /// The file, or what is known instead of it.
-    pub(crate) file: String,
+    pub(crate) file: OsString,
 }
 
 /// As Python prints a tuple.
 impl fmt::Display for Holder {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let pid = self.pid.map_or(-1, i64::from);
-        write!(f, "({pid}, {})", str_repr(self.file.as_str()))
+        write!(f, "({pid}, {})", str_repr(&*self.file.to_string_lossy()))
     }
 }
 
@@ -32,7 +32,7 @@ impl fmt::Display for Holder {
 pub(crate) fn foreign_holders(_database: &Path, _hermes_home: Option<&Path>) -> Vec<Holder> {
     vec![Holder {
         pid: None,
-        file: "open-file scan unavailable".to_owned(),
+        file: "open-file scan unavailable".into(),
     }]
 }
 
@@ -49,7 +49,7 @@ pub(crate) fn holds_deleted_log(_database: &Path) -> bool {
 }
 
 #[cfg(target_os = "linux")]
-pub(crate) use linux::{foreign_holders, holds_deleted_log, uses_deleted_log};
+pub(crate) use linux::{deleted_path, foreign_holders, holds_deleted_log, uses_deleted_log};
 
 #[cfg(target_os = "linux")]
 mod linux {
@@ -72,8 +72,11 @@ mod linux {
         Holder,
     };
 
-    /// What the system adds to the name of a file that is deleted.
-    const DELETED: &str = " (deleted)";
+    pub(crate) fn deleted_path(name: &Path) -> Option<&Path> {
+        use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+        let bytes = name.as_os_str().as_bytes().strip_suffix(b" (deleted)")?;
+        Some(Path::new(OsStr::from_bytes(bytes)))
+    }
 
     pub(crate) fn foreign_holders(database: &Path, hermes_home: Option<&Path>) -> Vec<Holder> {
         let files = resolved(database);
@@ -105,7 +108,8 @@ mod linux {
                         "watched-file stat failed: {}: {}",
                         file.display(),
                         os_error(&error, &[file])
-                    ),
+                    )
+                    .into(),
                 }),
             }
         }
@@ -134,7 +138,7 @@ mod linux {
                     );
                     self.found.push(Holder {
                         pid: None,
-                        file: format!("open-file scan failed: {error}"),
+                        file: format!("open-file scan failed: {error}").into(),
                     });
                     return;
                 }
@@ -163,14 +167,14 @@ mod linux {
             {
                 self.found.push(Holder {
                     pid: Some(pid),
-                    file: file(&arguments),
+                    file: file(&arguments).into(),
                 });
             }
         }
 
         fn look_at(&mut self, pid: u32, open_file: &Path) {
             let name = match fs::read_link(open_file) {
-                Ok(name) => name.to_string_lossy().into_owned(),
+                Ok(name) => name,
                 Err(error) if is_gone(&error) => return,
                 Err(error) => {
                     let error = os_error(&error, &[open_file]);
@@ -179,37 +183,36 @@ mod linux {
                     return self.suspect(pid, |_| file);
                 }
             };
-            let has_name = self.has_name(&name);
+            let deleted = deleted_path(&name);
+            let has_name = self
+                .files
+                .iter()
+                .any(|file| file == deleted.unwrap_or(&name));
             match FileId::read(open_file) {
                 Ok(id) => {
                     let is_old_log =
-                        has_name && name.ends_with(DELETED) && self.device == Some(id.device);
+                        has_name && deleted.is_some() && self.device == Some(id.device);
                     if self.ids.contains(&id) || is_old_log {
                         self.found.push(Holder {
                             pid: Some(pid),
-                            file: name,
+                            file: name.into_os_string(),
                         });
                     }
                 }
                 Err(error) if is_gone(&error) => {}
                 Err(error) => {
                     let error = os_error(&error, &[open_file]);
-                    let file = format!("uninspectable descriptor: {name}: {error}");
+                    let file = format!("uninspectable descriptor: {}: {error}", name.display());
                     if has_name {
                         self.found.push(Holder {
                             pid: Some(pid),
-                            file,
+                            file: file.into(),
                         });
                     } else {
                         self.suspect(pid, |_| file);
                     }
                 }
             }
-        }
-
-        fn has_name(&self, name: &str) -> bool {
-            let name = Path::new(name.strip_suffix(DELETED).unwrap_or(name));
-            self.files.iter().any(|file| file == name)
         }
     }
 
@@ -289,9 +292,8 @@ mod linux {
             let Ok(name) = fs::read_link(open_file) else {
                 return false;
             };
-            let name = name.to_string_lossy();
-            name.strip_suffix(DELETED).is_some_and(|name| {
-                let file = files.iter().find(|file| *file == Path::new(name));
+            deleted_path(&name).is_some_and(|name| {
+                let file = files.iter().find(|file| *file == name);
                 file.is_some_and(|file| is_other_file(open_file, file))
             })
         })
@@ -415,7 +417,12 @@ mod linux {
                 assert_eq!(found.len(), usize::from(is_found), "{pid} {open_file:?}");
                 for holder in found {
                     assert_eq!(holder.pid, Some(pid));
-                    assert!(holder.file.starts_with("uninspectable descriptor: "));
+                    assert!(
+                        holder
+                            .file
+                            .to_string_lossy()
+                            .starts_with("uninspectable descriptor: ")
+                    );
                 }
             }
             let unknown = foreign_holders(&database, None);
@@ -425,6 +432,26 @@ mod linux {
             }));
             drop(hermes.stdin.take());
             hermes.wait().unwrap();
+        }
+
+        #[test]
+        fn deleted_sidecars_keep_non_utf8_names() -> io::Result<()> {
+            use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+            let home = tempfile::tempdir()?;
+            let folder = home.path().join(OsStr::from_bytes(b"home\xff"));
+            fs::create_dir(&folder)?;
+            let database = folder.join("state.db");
+            fs::write(&database, "")?;
+            for suffix in [LOG, SHARED_MEMORY] {
+                let path = beside(&database, suffix);
+                let file = fs::File::create(&path)?;
+                fs::remove_file(&path)?;
+                assert!(holds_deleted_log(&database));
+                assert!(uses_deleted_log(&database));
+                assert!(!holds_deleted_log(Path::new(&*database.to_string_lossy())));
+                drop(file);
+            }
+            Ok(())
         }
 
         #[test]

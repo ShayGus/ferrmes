@@ -8,7 +8,10 @@ pub(crate) mod meta;
 use std::{collections::HashMap, path::Path};
 
 use chrono::{DateTime, SecondsFormat, Utc};
-use rusqlite::{Batch, Connection, ErrorCode, fallible_iterator::FallibleIterator};
+use rusqlite::{
+    Batch, Connection, ErrorCode, OptionalExtension, fallible_iterator::FallibleIterator,
+    types::ValueRef,
+};
 use tracing::debug;
 use uuid::Uuid;
 
@@ -115,14 +118,24 @@ pub(crate) fn make_titles_unique(conn: &Connection) -> Result<(), StoreError> {
 /// somebody put another file in this place.
 pub(crate) fn name_file(conn: &Connection) -> Result<u32, StoreError> {
     // First a read: also a write that changes nothing waits for other programs.
-    let mut name = meta::get(conn, GENERATION)?.unwrap_or_default();
+    let generation = || {
+        conn.prepare_cached("SELECT value FROM state_meta WHERE key = ?")?
+            .query_row([GENERATION], |row| match row.get_ref(0)? {
+                ValueRef::Null
+                | ValueRef::Blob([])
+                | ValueRef::Integer(0)
+                | ValueRef::Real(0.0) => Ok(String::new()),
+                ValueRef::Text(_) => row.get(0),
+                cell => Ok(crate::hermes_format::repr::cell_repr(cell)),
+            })
+            .optional()
+    };
+    let mut name = generation()?.unwrap_or_default();
     if name.is_empty() {
         let new = Uuid::new_v4().simple().to_string();
         meta::set_if_missing(conn, GENERATION, &new)?;
         // Another program can have been faster. A row without a name stays as it is.
-        name = meta::get(conn, GENERATION)?
-            .filter(|name| !name.is_empty())
-            .unwrap_or(new);
+        name = generation()?.filter(|name| !name.is_empty()).unwrap_or(new);
     }
     let number = application_id(conn)?;
     if number != 0 {

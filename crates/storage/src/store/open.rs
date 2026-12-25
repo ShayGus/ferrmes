@@ -266,6 +266,29 @@ mod tests {
     }
 
     #[test]
+    fn generation_blobs_follow_python_truth_and_bytes_repr()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let home = tempfile::tempdir()?;
+        let path = home.path().join("state.db");
+        let open = || Store::open(&path, StoreOptions::default());
+        let store = open()?;
+        let set = |bytes: &[u8]| -> rusqlite::Result<()> {
+            store.conn.pragma_update(None, "application_id", 0)?;
+            store.conn.execute(
+                "UPDATE state_meta SET value = ? WHERE key = 'db_file_generation'",
+                [bytes],
+            )?;
+            Ok(())
+        };
+        set(b"")?;
+        assert_ne!(schema::application_id(&open()?.conn)?, 0);
+        set(b"abc")?;
+        assert!(matches!(open(), Err(StoreError::InvalidGeneration(prefix)) if prefix == "b'abc'"));
+        assert_eq!(schema::application_id(&store.conn)?, 0);
+        Ok(())
+    }
+
+    #[test]
     fn a_failed_stamp_still_finds_the_number_in_the_log() -> Result<(), Box<dyn std::error::Error>>
     {
         let home = tempfile::tempdir()?;

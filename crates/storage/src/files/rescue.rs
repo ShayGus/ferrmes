@@ -7,6 +7,7 @@
 use std::{
     fs::{self, File},
     io::{self, Write},
+    os::unix::fs::FileExt,
     path::{Path, PathBuf},
     process,
 };
@@ -50,17 +51,22 @@ pub(crate) fn save(path: &Path, lost: SideFiles, moment: Moment) -> Result<PathB
             "no recorded WAL generation identity for {shown}; refusing to guess it by pathname"
         ));
     };
-    let Some(open_log) = OpenFile::of(log) else {
-        return Err(format!(
+    let missing = || {
+        format!(
             "this process no longer holds the retired WAL inode ({}, {}) of {shown}",
             log.device, log.inode
-        ));
+        )
     };
-    let log_size = open_log.size().map_err(|error| {
+    let open_log = open_log(log).ok_or_else(missing)?;
+    let metadata = open_log.metadata().map_err(|error| {
         let error = os_error(&error, &[]);
         format!("cannot stat the retired WAL of {shown}: {error}")
     })?;
 
+    if FileId::from(&metadata) != log {
+        return Err(missing());
+    }
+    let log_size = metadata.len();
     let (folder, unfinished) = reserve(path, Utc::now())?;
     let saved = (|| {
         let rescue = Rescue {
@@ -142,60 +148,22 @@ fn sync(path: &Path) -> Result<(), Fault> {
     Ok(File::open(path).map_err(Fault::of(&[path]))?.sync_all()?)
 }
 
-/// A file that `SQLite` has open, also if it has no name any more.
 #[cfg(target_os = "linux")]
-struct OpenFile(std::os::fd::RawFd);
+fn descriptor(id: FileId) -> Option<std::os::fd::RawFd> {
+    super::range_locks::own_files()
+        .into_iter()
+        .find_map(|(number, own)| (own == id).then_some(number))
+}
+
+#[cfg(target_os = "linux")]
+fn open_log(id: FileId) -> Option<File> {
+    let number = descriptor(id)?;
+    File::open(format!("/proc/self/fd/{number}")).ok()
+}
 
 #[cfg(not(target_os = "linux"))]
-struct OpenFile(File);
-
-impl OpenFile {
-    #[cfg(target_os = "linux")]
-    fn of(id: FileId) -> Option<Self> {
-        let files = super::range_locks::own_files();
-        let (number, _) = files.into_iter().find(|(_, own)| *own == id)?;
-        Some(Self(number))
-    }
-
-    #[cfg(not(target_os = "linux"))]
-    fn of(_id: FileId) -> Option<Self> {
-        None
-    }
-
-    #[cfg(target_os = "linux")]
-    fn size(&self) -> io::Result<u64> {
-        u64::try_from(nix::sys::stat::fstat(self.0)?.st_size).map_err(io::Error::other)
-    }
-
-    #[cfg(target_os = "linux")]
-    fn read(&self, start: u64, length: usize) -> io::Result<Vec<u8>> {
-        use nix::unistd::{Whence, lseek, read};
-
-        let mut bytes = vec![0; length];
-        lseek(
-            self.0,
-            start.try_into().map_err(io::Error::other)?,
-            Whence::SeekSet,
-        )?;
-        let count = read(self.0, &mut bytes)?;
-        bytes.truncate(count);
-        Ok(bytes)
-    }
-
-    #[cfg(not(target_os = "linux"))]
-    fn size(&self) -> io::Result<u64> {
-        Ok(self.0.metadata()?.len())
-    }
-
-    #[cfg(not(target_os = "linux"))]
-    fn read(&self, start: u64, length: usize) -> io::Result<Vec<u8>> {
-        use std::os::unix::fs::FileExt;
-
-        let mut bytes = vec![0; length];
-        let count = self.0.read_at(&mut bytes, start)?;
-        bytes.truncate(count);
-        Ok(bytes)
-    }
+fn open_log(_id: FileId) -> Option<File> {
+    None
 }
 
 struct Rescue<'a> {
@@ -208,20 +176,24 @@ impl Rescue<'_> {
     fn save(
         &self,
         lost: SideFiles,
-        (log_id, log, log_size): (FileId, &OpenFile, u64),
+        (log_id, log, log_size): (FileId, &File, u64),
         moment: Moment,
     ) -> Result<(), Fault> {
         let captured_at = Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
         let log_name = format!("{}{LOG}", self.name);
-        let mut of_log =
-            self.write(&log_name, log_size, |start, length| log.read(start, length))?;
+        let mut of_log = self.write(&log_name, log_size, |start, length| {
+            let mut bytes = vec![0; length];
+            let count = log.read_at(&mut bytes, start)?;
+            bytes.truncate(count);
+            Ok(bytes)
+        })?;
         of_log["identity"] = numbers(log_id);
+        let now = SideFiles::of(self.path);
         // SQLite can make this file again from the log.
         let of_memory = lost
             .shared_memory
             .map(|id| self.save_shared_memory(id))
             .transpose()?;
-        let now = SideFiles::of(self.path);
         let at_path = [(LOG, now.log), (SHARED_MEMORY, now.shared_memory)]
             .into_iter()
             .filter_map(|(suffix, id)| Some((suffix.to_owned(), numbers(id?))));
@@ -251,15 +223,51 @@ impl Rescue<'_> {
         Ok(())
     }
 
+    #[cfg(not(target_os = "linux"))]
+    fn save_shared_memory(&self, _id: FileId) -> Result<Value, Fault> {
+        Ok(Value::Null)
+    }
+
+    #[cfg(target_os = "linux")]
     fn save_shared_memory(&self, id: FileId) -> Result<Value, Fault> {
-        let Some(file) = OpenFile::of(id) else {
+        use nix::{
+            sys::stat::fstat,
+            unistd::{Whence, lseek, read},
+        };
+        use std::sync::{Mutex, PoisonError};
+
+        static COPYING: Mutex<()> = Mutex::new(());
+        let _guard = COPYING.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(fd) = descriptor(id) else {
             return Ok(Value::Null);
         };
-        let Ok(size) = file.size() else {
+        let stat = || {
+            fstat(fd)
+                .ok()
+                .filter(|info| info.st_dev == id.device && info.st_ino == id.inode)
+        };
+        let Some(size) = stat().and_then(|info| u64::try_from(info.st_size).ok()) else {
             return Ok(Value::Null);
         };
         let name = format!("{}{SHARED_MEMORY}", self.name);
-        match self.write(&name, size, |start, length| file.read(start, length)) {
+        let result = self.write(&name, size, |start, length| {
+            let mut bytes = vec![0; length];
+            lseek(
+                fd,
+                start.try_into().map_err(io::Error::other)?,
+                Whence::SeekSet,
+            )?;
+            let count = read(fd, &mut bytes)?;
+            bytes.truncate(count);
+            Ok(bytes)
+        });
+        if stat().is_none() {
+            if result.is_ok() {
+                fs::remove_file(self.folder.join(name))?;
+            }
+            return Ok(Value::Null);
+        }
+        match result {
             Ok(mut copy) => {
                 copy["identity"] = numbers(id);
                 Ok(copy)
@@ -278,6 +286,7 @@ impl Rescue<'_> {
         };
         let metadata = fs::metadata(self.path).map_err(Fault::of(&[self.path]))?;
         let size = metadata.len();
+        let identity = FileId::of(self.path);
         let mut database = if size <= LARGEST_COPY {
             let mut copy = self.write(&self.name, size, |start, length| {
                 read_open_file(self.path, start, length)
@@ -291,7 +300,7 @@ impl Rescue<'_> {
             sync(&path)?;
             json!({"mode": "header_only", "file": name, "bytes": header.len()})
         };
-        database["identity"] = FileId::of(self.path).map_or(Value::Null, numbers);
+        database["identity"] = identity.map_or(Value::Null, numbers);
         database["size"] = size.into();
         database["header"] = header_values(&header);
         Ok(database)
@@ -406,6 +415,47 @@ mod tests {
         let text: String = saved.query_one("SELECT b FROM a", [], |row| row.get(0))?;
         assert_eq!(text, "own");
         assert_ne!(save(&path, lost, Moment::Close)?, folder);
+        Ok(())
+    }
+
+    #[test]
+    fn two_stores_capture_the_same_multi_chunk_log() -> Result<(), Box<dyn std::error::Error>> {
+        use crate::{Store, StoreOptions};
+        use std::{sync::Barrier, thread};
+
+        let home = tempfile::tempdir()?;
+        let path = home.path().join("state.db");
+        let stores = [
+            Store::open(&path, StoreOptions::default())?,
+            Store::open(&path, StoreOptions::default())?,
+        ];
+        let writer = Connection::open(&path)?;
+        writer.execute_batch("PRAGMA wal_autocheckpoint=0; CREATE TABLE payload (data); INSERT INTO payload VALUES (zeroblob(9000000))")?;
+        drop(writer);
+        let log = beside(&path, LOG);
+        let bytes = fs::read(&log)?;
+        assert!(bytes.len() > CHUNK);
+        fs::remove_file(log)?;
+        fs::remove_file(beside(&path, SHARED_MEMORY))?;
+        let start = Barrier::new(2);
+        thread::scope(|scope| {
+            for store in stores {
+                let start = &start;
+                scope.spawn(move || {
+                    start.wait();
+                    store.close().unwrap();
+                });
+            }
+        });
+        let mut copies = 0;
+        for entry in fs::read_dir(home.path())? {
+            let folder = entry?.path();
+            if folder.join("manifest.json").exists() {
+                assert_eq!(fs::read(folder.join("state.db-wal"))?, bytes);
+                copies += 1;
+            }
+        }
+        assert_eq!(copies, 2);
         Ok(())
     }
 

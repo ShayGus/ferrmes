@@ -362,6 +362,37 @@ mod tests {
         Ok(())
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn failed_repair_preserves_a_wal_only_row() -> Result<(), Box<dyn std::error::Error>> {
+        use rusqlite::config::DbConfig;
+
+        let home = tempfile::tempdir()?;
+        let path = home.path().join("state.db");
+        let open = || crate::Store::open(&path, StoreOptions::default());
+        drop(open()?);
+        let conn = Connection::open(&path)?;
+        conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
+        conn.execute_batch("PRAGMA journal_mode=WAL; CREATE TABLE marker(value);
+            PRAGMA wal_checkpoint(TRUNCATE); PRAGMA writable_schema=ON;
+            BEGIN; INSERT INTO marker VALUES ('committed');
+            UPDATE sqlite_master SET sql = 'CREATE TABLE sessions (' WHERE name = 'sessions'; COMMIT")?;
+        drop(conn);
+        let main = home.path().join("main.db");
+        fs::copy(&path, &main)?;
+        let count: i64 =
+            Connection::open(main)?
+                .query_one("SELECT count(*) FROM marker", [], |row| row.get(0))?;
+        assert_eq!(count, 0);
+        assert!(matches!(open(), Err(crate::StoreError::Sqlite(_))));
+        assert!(beside(&path, ".repair-attempts.json").exists());
+        let conn = Connection::open(&path)?;
+        conn.execute_batch("PRAGMA writable_schema=ON")?;
+        let value: String = conn.query_one("SELECT value FROM marker", [], |row| row.get(0))?;
+        assert_eq!(value, "committed");
+        Ok(())
+    }
+
     #[test]
     fn only_damage_counts_as_a_try() {
         let error = |code| rusqlite::Error::SqliteFailure(ffi::Error::new(code), None);

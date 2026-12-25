@@ -35,7 +35,7 @@ mod linux {
 
     use crate::files::{LOG, SHARED_MEMORY, beside};
 
-    use super::super::{Holder, commands::command_line};
+    use super::super::{Holder, commands::command_line, foreign::deleted_path};
 
     const TIME_TO_END: Duration = Duration::from_millis(1500);
 
@@ -69,12 +69,10 @@ mod linux {
         ];
         let mut pids = Vec::new();
         for holder in holders {
-            let file = holder
-                .file
-                .strip_suffix(" (deleted)")
-                .unwrap_or(&holder.file);
+            let file = Path::new(&holder.file);
+            let file = deleted_path(file).unwrap_or(file);
             if let Some(pid) = holder.pid
-                && files.iter().any(|known| known == Path::new(file))
+                && files.iter().any(|known| known == file)
                 && !pids.contains(&pid)
             {
                 pids.push(pid);
@@ -242,7 +240,7 @@ mod linux {
         fn only_a_program_with_a_file_of_the_database_is_ended() {
             let holder = |pid, file: &str| Holder {
                 pid,
-                file: file.to_owned(),
+                file: file.into(),
             };
             let holders = [
                 holder(Some(3), "/home/state.db-wal (deleted)"),
@@ -254,6 +252,19 @@ mod linux {
             ];
             let database = Path::new("/home/state.db");
             assert_eq!(certain_holders(database, &holders), [3, 2]);
+        }
+
+        #[test]
+        fn only_the_exact_native_path_counts_as_a_holder() {
+            use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+
+            let path = Path::new(OsStr::from_bytes(b"/home/\xff/state.db"));
+            let holders = [Holder {
+                pid: Some(42),
+                file: beside(path, "-shm (deleted)").into_os_string(),
+            }];
+            assert_eq!(certain_holders(path, &holders), [42]);
+            assert!(certain_holders(Path::new(&*path.to_string_lossy()), &holders).is_empty());
         }
 
         #[test]

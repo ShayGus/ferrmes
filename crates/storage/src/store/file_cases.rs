@@ -48,6 +48,84 @@ const ANSWERS: &str = include_str!("../../tests/hermes/file_answers.json");
 const CASE: &str = "FERRMES_FILE_CASE";
 
 #[test]
+fn both_generations_survive_writer_exit() -> Result<(), Box<dyn std::error::Error>> {
+    use std::{
+        io::{BufRead, BufReader, stdin},
+        process::Stdio,
+    };
+
+    const LOSS: &str = "FERRMES_SIDECAR_LOSS";
+    if let Ok(loss) = env::var(LOSS) {
+        let mut store = Store::open(Path::new("state.db"), StoreOptions::default())?;
+        let session = |name: &str| {
+            NewSession::new(SessionId::new(name).unwrap(), Source::new("cli").unwrap())
+        };
+        store.create_session(&session("base"))?;
+        store
+            .conn
+            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")?;
+        store.create_session(&session("retired"))?;
+        for name in ["state.db-wal", "state.db-shm"] {
+            if loss == "rename" {
+                fs::rename(name, format!("{name}.old"))?;
+            } else {
+                fs::remove_file(name)?;
+            }
+        }
+        assert!(matches!(
+            store.create_session(&session("refused")),
+            Err(StoreError::LogLost)
+        ));
+        println!("captured");
+        stdin().read_line(&mut String::new())?;
+        store.close().unwrap();
+        return Ok(());
+    }
+
+    for loss in ["unlink", "rename"] {
+        let home = tempfile::tempdir()?;
+        let path = home.path().join("state.db");
+        let mut writer = this_program("store::file_cases::both_generations_survive_writer_exit")
+            .env(LOSS, loss)
+            .current_dir(home.path())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        let mut output = BufReader::new(writer.stdout.take().unwrap());
+        assert!(
+            (&mut output)
+                .lines()
+                .any(|line| line.unwrap().ends_with("captured"))
+        );
+        let saved = saved_log(home.path());
+        let manifest: Value = serde_json::from_slice(&fs::read(saved.join("manifest.json"))?)?;
+        assert_eq!(manifest["trigger"], "halt");
+        let live = Connection::open(&path)?;
+        live.execute_batch(
+            "INSERT INTO sessions (id, source, started_at) VALUES ('new', 'cli', 1)",
+        )?;
+        let busy: i64 = live.query_one("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))?;
+        assert_eq!(busy, 0);
+        drop(live);
+        drop(writer.stdin.take());
+        assert!(writer.wait()?.success());
+
+        for (database, expected) in [(saved.join("state.db"), "retired"), (path, "new")] {
+            let conn = Connection::open(database)?;
+            let integrity: String =
+                conn.query_one("PRAGMA integrity_check", [], |row| row.get(0))?;
+            assert_eq!(integrity, "ok");
+            let rows = conn
+                .prepare("SELECT id FROM sessions ORDER BY id")?
+                .query_map([], |row| row.get::<_, String>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            assert_eq!(rows, ["base", expected]);
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn each_file_case_ends_as_in_hermes() {
     if env::var_os(CASE).is_some() {
         return;
