@@ -1,0 +1,31 @@
+//! `state_meta`: the notes of Hermes about the file.
+
+use rusqlite::{Connection, OptionalExtension};
+
+pub(crate) fn get(conn: &Connection, key: &str) -> rusqlite::Result<Option<String>> {
+    let value = conn
+        .prepare_cached("SELECT value FROM state_meta WHERE key = ?")?
+        .query_row([key], |row| row.get::<_, Option<String>>(0));
+    Ok(value.optional()?.flatten())
+}
+
+pub(crate) fn has(conn: &Connection, key: &str) -> rusqlite::Result<bool> {
+    conn.prepare_cached("SELECT 1 FROM state_meta WHERE key = ?")?
+        .exists([key])
+}
+
+pub(crate) fn set(conn: &Connection, key: &str, value: &str) -> rusqlite::Result<()> {
+    conn.prepare_cached(
+        "INSERT INTO state_meta (key, value) VALUES (?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    )?
+    .execute((key, value))?;
+    Ok(())
+}
+
+/// Two programs can do this at the same time. The first one wins.
+pub(crate) fn set_if_missing(conn: &Connection, key: &str, value: &str) -> rusqlite::Result<()> {
+    conn.prepare_cached("INSERT OR IGNORE INTO state_meta (key, value) VALUES (?, ?)")?
+        .execute((key, value))?;
+    Ok(())
+}

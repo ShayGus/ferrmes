@@ -1,0 +1,160 @@
+//! The open file.
+
+#[cfg(test)]
+mod file_cases;
+mod guard;
+mod health;
+mod open;
+mod patience;
+mod read;
+mod write;
+
+use std::path::PathBuf;
+
+use crate::{
+    StoreError,
+    files::live::LiveConnection,
+    search_index::{Place, SearchIndex},
+};
+
+use guard::Guard;
+
+/// An open `state.db`.
+///
+/// Each call waits for the file, so an async program must call it on a thread for blocking work.
+#[derive(Debug)]
+pub struct Store {
+    conn: LiveConnection,
+    guard: Guard,
+    index: SearchIndex,
+    /// How many writes this store did.
+    writes: u64,
+    /// The profile that this home belongs to, if it is one.
+    pub(crate) profile: Option<String>,
+    hermes_home: Option<PathBuf>,
+    is_closed: bool,
+}
+
+impl Store {
+    /// Makes damaged search indexes again. Call it from time to time in a program that runs for days: the store takes a
+    /// damaged index out of use, and an open repairs it only when no other program uses the file.
+    ///
+    /// Most calls do nothing, because the store waits between two tries. Returns `true` if the indexes work again.
+    pub fn retry_search_index(&mut self) -> bool {
+        let place = Place {
+            database: self.guard.path(),
+            hermes_home: self.hermes_home.as_deref(),
+        };
+        let is_safe = self.guard.problem().is_none();
+        self.index.retry(&self.conn, place, is_safe)
+    }
+
+    /// Closes the file. A drop does the same, but it cannot return the error.
+    ///
+    /// # Errors
+    ///
+    /// If somebody deleted the write-ahead log while the store had it open, and the store cannot save it. The log has
+    /// messages that are nowhere else, and it goes away with the store. So the store comes back, for another try.
+    pub fn close(mut self) -> Result<(), (Box<Self>, StoreError)> {
+        self.finish().map_err(|error| (Box::new(self), error))
+    }
+
+    fn finish(&mut self) -> Result<(), StoreError> {
+        if self.is_closed {
+            return Ok(());
+        }
+        if self.guard.settle(&self.conn)? {
+            self.copy_log_at_close();
+        }
+        self.guard.release_locks();
+        self.is_closed = true;
+        Ok(())
+    }
+}
+
+impl Drop for Store {
+    fn drop(&mut self) {
+        // The log has the reason, and nobody is left who could try again.
+        self.finish().ok();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use ferrmes_types::{NewSession, SessionId, Source};
+    use rusqlite::Connection;
+
+    use crate::StoreOptions;
+
+    use super::*;
+
+    fn pragma(store: &Store, name: &str) -> i64 {
+        store
+            .conn
+            .pragma_query_value(None, name, |row| row.get(0))
+            .unwrap()
+    }
+
+    #[test]
+    fn new_and_reopened_connections_have_the_hermes_wal_settings() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let open = || Store::open(&path, StoreOptions::default()).unwrap();
+        // The first one stays open. A close deletes the log, and a program that another test starts at this moment has a
+        // copy of the open files. So the next open would see a deleted log that is in use.
+        for store in [open(), open()] {
+            assert_eq!(pragma(&store, "journal_size_limit"), 67_108_864);
+            assert_eq!(
+                pragma(&store, "checkpoint_fullfsync"),
+                i64::from(cfg!(target_os = "macos"))
+            );
+            assert_eq!(pragma(&store, "synchronous"), 2);
+        }
+    }
+
+    #[test]
+    fn reads_time_out_under_an_exclusive_lock_and_recover() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let options = StoreOptions {
+            database: crate::DatabaseSettings::from_config(
+                "database: {journal_mode: delete}",
+                |text| text,
+            ),
+            ..StoreOptions::default()
+        };
+        let mut store = Store::open(&path, options).unwrap();
+        let id = SessionId::new("s").unwrap();
+        let session = NewSession::new(id.clone(), Source::new("cli").unwrap());
+        store.create_session(&session).unwrap();
+        let other = Connection::open(&path).unwrap();
+        other.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        assert!(matches!(store.session(&id), Err(StoreError::Locked)));
+        other.execute_batch("COMMIT").unwrap();
+        assert!(store.session(&id).unwrap().is_some());
+
+        assert_eq!(pragma(&store, "busy_timeout"), 5_000);
+        store.create_session(&session).unwrap();
+        assert_eq!(pragma(&store, "busy_timeout"), 1_000);
+        assert_eq!(store.messages(&id).unwrap(), []);
+        assert_eq!(pragma(&store, "busy_timeout"), 5_000);
+    }
+
+    #[test]
+    fn a_write_that_cannot_get_the_file_says_so() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let mut store = Store::open(&path, StoreOptions::default()).unwrap();
+        let session = NewSession::new(SessionId::new("s").unwrap(), Source::new("cli").unwrap());
+        let other = Connection::open(&path).unwrap();
+        other.execute_batch("BEGIN IMMEDIATE").unwrap();
+        assert!(matches!(
+            store.write_for(Duration::ZERO, |_| Ok(())),
+            Err(StoreError::WriteLocked { .. })
+        ));
+        other.execute_batch("COMMIT").unwrap();
+        store.create_session(&session).unwrap();
+    }
+}

@@ -6,11 +6,11 @@
 //! Today the package saves a chat with its messages, and reads it back:
 //!
 //! ```
-//! use ferrmes_storage::Store;
+//! use ferrmes_storage::{Store, StoreOptions};
 //! use ferrmes_types::{NewSession, SessionId, Source, UserMessage};
 //!
 //! # let home = tempfile::tempdir()?;
-//! let mut store = Store::open(&home.path().join("state.db"), Some("default"))?;
+//! let mut store = Store::open(&home.path().join("state.db"), StoreOptions::default())?;
 //! let id = SessionId::new("chat-1")?;
 //! store.create_session(&NewSession::new(id.clone(), Source::new("cli")?))?;
 //! store.append(&id, &UserMessage::new("Hello").into())?;
@@ -20,14 +20,21 @@
 
 mod columns;
 mod error;
+mod files;
 mod hermes_format;
-mod lock_holders;
+mod holders;
+mod journal;
 mod messages;
-mod private_file;
+mod options;
+mod repair;
 mod schema;
+mod search_index;
 mod sessions;
 mod store;
+#[cfg(test)]
+mod testing;
 
 pub use error::StoreError;
 pub use messages::Appended;
+pub use options::{DatabaseSettings, StoreOptions};
 pub use store::Store;

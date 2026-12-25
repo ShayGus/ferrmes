@@ -1,0 +1,407 @@
+//! Which programs have the database open.
+//!
+//! `SQLite` cannot say it. So this looks at the open files of each program, and only Linux shows them. The rules are
+//! those of `holders.py` and `dbfile.py` of Hermes.
+
+use std::fmt;
+#[cfg(not(target_os = "linux"))]
+use std::path::Path;
+
+use crate::hermes_format::repr::str_repr;
+
+/// A program that has a file of the database open, or that can have one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Holder {
+    /// `None` if the search failed, so that nobody knows if there is a program.
+    pub(crate) pid: Option<u32>,
+    /// The file, or what is known instead of it.
+    pub(crate) file: String,
+}
+
+/// As Python prints a tuple.
+impl fmt::Display for Holder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let pid = self.pid.map_or(-1, i64::from);
+        write!(f, "({pid}, {})", str_repr(self.file.as_str()))
+    }
+}
+
+/// The other programs that have a file of the database open. An error in the search counts as a program: nobody may
+/// rebuild a part of the file then.
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn foreign_holders(_database: &Path, _hermes_home: Option<&Path>) -> Vec<Holder> {
+    vec![Holder {
+        pid: None,
+        file: "open-file scan unavailable".to_owned(),
+    }]
+}
+
+/// Whether a program has a deleted log of this database open. A second log beside it would damage the database.
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn uses_deleted_log(_database: &Path) -> bool {
+    false
+}
+
+/// The same for this program only.
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn holds_deleted_log(_database: &Path) -> bool {
+    false
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) use linux::{foreign_holders, holds_deleted_log, uses_deleted_log};
+
+#[cfg(target_os = "linux")]
+mod linux {
+    use std::{
+        fs, io,
+        path::{Path, PathBuf},
+        process,
+    };
+
+    use rustix::io::Errno;
+    use tracing::{debug, warn};
+
+    use crate::{
+        files::{FileId, LOG, SHARED_MEMORY, beside, resolved},
+        hermes_format::{LOG as HERMES_LOG, os_error},
+    };
+
+    use super::{
+        super::commands::{can_be_hermes_on, command_line},
+        Holder,
+    };
+
+    /// What the system adds to the name of a file that is deleted.
+    const DELETED: &str = " (deleted)";
+
+    pub(crate) fn foreign_holders(database: &Path, hermes_home: Option<&Path>) -> Vec<Holder> {
+        let files = resolved(database);
+        let files = [
+            files.clone(),
+            beside(&files, LOG),
+            beside(&files, SHARED_MEMORY),
+        ];
+        let mut search = Search {
+            database,
+            hermes_home,
+            files: &files,
+            ids: Vec::new(),
+            device: None,
+            found: Vec::new(),
+        };
+        for (place, file) in files.iter().enumerate() {
+            match FileId::read(file) {
+                Ok(id) => {
+                    search.ids.push(id);
+                    if place == 0 {
+                        search.device = Some(id.device);
+                    }
+                }
+                Err(error) if is_gone(&error) => {}
+                Err(error) => search.found.push(Holder {
+                    pid: None,
+                    file: format!(
+                        "watched-file stat failed: {}: {}",
+                        file.display(),
+                        os_error(&error, &[file])
+                    ),
+                }),
+            }
+        }
+        if let Err(error) = search.run() {
+            let error = os_error(&error, &[Path::new("/proc")]);
+            warn!(
+                target: "hermes_state_holders",
+                "Could not prove state.db has no foreign holders; deferring structural maintenance: {error}",
+            );
+            search.found.push(Holder {
+                pid: None,
+                file: format!("open-file scan failed: {error}"),
+            });
+        }
+        search.found
+    }
+
+    struct Search<'a> {
+        database: &'a Path,
+        hermes_home: Option<&'a Path>,
+        files: &'a [PathBuf],
+        ids: Vec<FileId>,
+        device: Option<u64>,
+        found: Vec<Holder>,
+    }
+
+    impl Search<'_> {
+        fn run(&mut self) -> io::Result<()> {
+            for pid in processes()? {
+                if pid == process::id() {
+                    continue;
+                }
+                let Ok(open_files) = open_files(pid) else {
+                    self.suspect(pid, |arguments| {
+                        let line: String = arguments.join(" ").chars().take(80).collect();
+                        format!("uninspectable holder: {line}")
+                    });
+                    continue;
+                };
+                for open_file in open_files {
+                    self.look_at(pid, &open_file);
+                }
+            }
+            Ok(())
+        }
+
+        /// A program of another user does not show its files. It counts if it is a Hermes for this home.
+        fn suspect(&mut self, pid: u32, file: impl FnOnce(&[String]) -> String) {
+            if let Some(arguments) = command_line(pid)
+                && can_be_hermes_on(&arguments, self.database, self.hermes_home)
+            {
+                self.found.push(Holder {
+                    pid: Some(pid),
+                    file: file(&arguments),
+                });
+            }
+        }
+
+        fn look_at(&mut self, pid: u32, open_file: &Path) {
+            let name = match fs::read_link(open_file) {
+                Ok(name) => name.to_string_lossy().into_owned(),
+                Err(error) if is_gone(&error) => return,
+                Err(error) => {
+                    let error = os_error(&error, &[open_file]);
+                    let file =
+                        format!("uninspectable descriptor: {}: {error}", open_file.display());
+                    return self.suspect(pid, |_| file);
+                }
+            };
+            let has_name = self.has_name(&name);
+            match FileId::read(open_file) {
+                Ok(id) => {
+                    let is_old_log =
+                        has_name && name.ends_with(DELETED) && self.device == Some(id.device);
+                    if self.ids.contains(&id) || is_old_log {
+                        self.found.push(Holder {
+                            pid: Some(pid),
+                            file: name,
+                        });
+                    }
+                }
+                Err(error) if is_gone(&error) => {}
+                Err(error) => {
+                    let error = os_error(&error, &[open_file]);
+                    let file = format!("uninspectable descriptor: {name}: {error}");
+                    if has_name {
+                        self.found.push(Holder {
+                            pid: Some(pid),
+                            file,
+                        });
+                    } else {
+                        self.suspect(pid, |_| file);
+                    }
+                }
+            }
+        }
+
+        fn has_name(&self, name: &str) -> bool {
+            let name = Path::new(name.strip_suffix(DELETED).unwrap_or(name));
+            self.files.iter().any(|file| file == name)
+        }
+    }
+
+    fn processes() -> io::Result<Vec<u32>> {
+        let entries = fs::read_dir("/proc")?;
+        let numbers = entries.filter_map(|entry| entry.ok()?.file_name().to_str()?.parse().ok());
+        Ok(numbers.collect())
+    }
+
+    fn open_files(pid: u32) -> io::Result<Vec<PathBuf>> {
+        fs::read_dir(format!("/proc/{pid}/fd"))?
+            .map(|entry| Ok(entry?.path()))
+            .collect()
+    }
+
+    /// A file or a program can go away during the search.
+    fn is_gone(error: &io::Error) -> bool {
+        [Errno::NOENT, Errno::SRCH]
+            .iter()
+            .any(|gone| error.raw_os_error() == Some(gone.raw_os_error()))
+    }
+
+    pub(crate) fn uses_deleted_log(database: &Path) -> bool {
+        match processes() {
+            Ok(pids) => {
+                let files = log_files(database);
+                pids.into_iter().any(|pid| has_deleted(pid, &files))
+            }
+            Err(error) => {
+                debug!(
+                    target: HERMES_LOG,
+                    "deleted-WAL holder scan failed for {}: {}",
+                    database.display(),
+                    os_error(&error, &[Path::new("/proc")]),
+                );
+                false
+            }
+        }
+    }
+
+    pub(crate) fn holds_deleted_log(database: &Path) -> bool {
+        has_deleted(process::id(), &log_files(database))
+    }
+
+    /// The two files of the log, with each name that `SQLite` can give them when the path has a link.
+    fn log_files(database: &Path) -> Vec<PathBuf> {
+        let database = std::path::absolute(database).unwrap_or_else(|_| database.to_owned());
+        let folder = database.parent().map(resolved);
+        let in_folder = folder
+            .zip(database.file_name())
+            .map(|(folder, name)| folder.join(name));
+        let names = [Some(database.clone()), in_folder, Some(resolved(&database))];
+        names
+            .into_iter()
+            .flatten()
+            .flat_map(|name| [beside(&name, LOG), beside(&name, SHARED_MEMORY)])
+            .collect()
+    }
+
+    fn has_deleted(pid: u32, files: &[PathBuf]) -> bool {
+        let open_files = open_files(pid).unwrap_or_default();
+        open_files.iter().any(|open_file| {
+            let Ok(name) = fs::read_link(open_file) else {
+                return false;
+            };
+            let name = name.to_string_lossy();
+            name.strip_suffix(DELETED).is_some_and(|name| {
+                let file = files.iter().find(|file| *file == Path::new(name));
+                file.is_some_and(|file| is_other_file(open_file, file))
+            })
+        })
+    }
+
+    /// Some disks say `(deleted)` for a file that is there. So only the numbers of the two files count.
+    fn is_other_file(open_file: &Path, file: &Path) -> bool {
+        match FileId::read(open_file) {
+            Err(error) => !is_gone(&error),
+            Ok(id) => FileId::read(file).ok() != Some(id),
+        }
+    }
+
+    /// The cases of `test_state_db_repair_live_writer_guard.py`, `test_state_db_holders.py` and
+    /// `test_deleted_wal_generation_guard.py`. A link in a test folder stands for an open file in `/proc`.
+    #[cfg(test)]
+    mod tests {
+        use std::{
+            os::unix::{fs::symlink, process::CommandExt},
+            process::{Child, Command, Stdio},
+        };
+
+        use crate::testing::wait_for_name;
+
+        use super::*;
+
+        fn look_at(pid: u32, open_file: &Path, database: &Path) -> Vec<Holder> {
+            let files = [
+                database.to_owned(),
+                beside(database, LOG),
+                beside(database, SHARED_MEMORY),
+            ];
+            let mut search = Search {
+                database,
+                hermes_home: database.parent(),
+                files: &files,
+                ids: files
+                    .iter()
+                    .filter_map(|file| FileId::read(file).ok())
+                    .collect(),
+                device: FileId::read(database).ok().map(|id| id.device),
+                found: Vec::new(),
+            };
+            search.look_at(pid, open_file);
+            search.found
+        }
+
+        /// A program with the name `hermes` that lives until its input ends.
+        fn hermes() -> Child {
+            let child = Command::new("cat")
+                .arg0("hermes")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .spawn()
+                .unwrap();
+            wait_for_name(child.id(), "hermes");
+            child
+        }
+
+        #[test]
+        fn the_number_of_an_open_file_counts_and_not_its_name() {
+            let home = tempfile::tempdir().unwrap();
+            let [database, other, alias, open_file] =
+                ["state.db", "other", "alias", "7"].map(|name| home.path().join(name));
+            fs::write(&database, "").unwrap();
+            fs::write(&other, "").unwrap();
+            fs::hard_link(&database, &alias).unwrap();
+            symlink(&alias, &open_file).unwrap();
+            let found = look_at(7, &open_file, &database);
+            assert_eq!(found.len(), 1);
+            assert_eq!(found[0].pid, Some(7));
+            assert_eq!(Path::new(&found[0].file), alias);
+            fs::remove_file(&open_file).unwrap();
+            symlink(&other, &open_file).unwrap();
+            assert_eq!(look_at(7, &open_file, &database), []);
+            // The file ended in the middle of the search.
+            fs::remove_file(&other).unwrap();
+            assert_eq!(look_at(7, &open_file, &database), []);
+            fs::remove_file(&open_file).unwrap();
+            assert_eq!(look_at(7, &open_file, &database), []);
+        }
+
+        #[test]
+        fn an_open_file_that_nobody_can_inspect_counts_with_a_known_name_or_a_hermes() {
+            let home = tempfile::tempdir().unwrap();
+            let [database, open_file, no_link] =
+                ["state.db", "7", "8"].map(|name| home.path().join(name));
+            fs::write(&no_link, "").unwrap();
+            let own = process::id();
+            let mut hermes = hermes();
+            // A link to itself gives an error that does not mean that the file is gone.
+            symlink(&database, &database).unwrap();
+            symlink(&database, &open_file).unwrap();
+            for (pid, open_file, database, is_found) in [
+                (own, &open_file, &database, true),
+                (own, &open_file, &home.path().join("x.db"), false),
+                (hermes.id(), &open_file, &home.path().join("x.db"), true),
+                (own, &no_link, &database, false),
+                (hermes.id(), &no_link, &database, true),
+            ] {
+                let found = look_at(pid, open_file, database);
+                assert_eq!(found.len(), usize::from(is_found), "{pid} {open_file:?}");
+                for holder in found {
+                    assert_eq!(holder.pid, Some(pid));
+                    assert!(holder.file.starts_with("uninspectable descriptor: "));
+                }
+            }
+            let unknown = foreign_holders(&database, None);
+            assert!(unknown.iter().any(|holder| {
+                let text = holder.to_string();
+                holder.pid.is_none() && text.starts_with("(-1, \"watched-file stat failed: ")
+            }));
+            drop(hermes.stdin.take());
+            hermes.wait().unwrap();
+        }
+
+        #[test]
+        fn a_file_that_is_there_is_not_deleted() {
+            let home = tempfile::tempdir().unwrap();
+            let [log, open_file, loop_link] =
+                ["state.db-wal", "7", "loop"].map(|name| home.path().join(name));
+            fs::write(&log, "").unwrap();
+            symlink(&log, &open_file).unwrap();
+            assert!(!is_other_file(&open_file, &log));
+            fs::remove_file(&open_file).unwrap();
+            assert!(!is_other_file(&open_file, &log));
+            symlink(&loop_link, &loop_link).unwrap();
+            assert!(is_other_file(&loop_link, &log));
+        }
+    }
+}

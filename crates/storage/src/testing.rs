@@ -1,0 +1,202 @@
+//! What the tests share that compare this package with saved answers of Hermes.
+
+use std::{
+    env,
+    io::{self, BufRead, BufReader, Read, stdin},
+    path::Path,
+    process::{Child, Command, Stdio},
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+#[cfg(target_os = "linux")]
+use std::{thread, time::Instant};
+
+use rusqlite::{Connection, ErrorCode};
+use serde_json::{Value, json};
+use tracing::Level;
+
+#[cfg(target_os = "linux")]
+use crate::holders::command_line;
+use crate::{
+    Store, StoreError, StoreOptions,
+    error::{is_operational, sqlite_message},
+    hermes_format::os_error,
+    repair,
+};
+
+/// This test program again, for one test only. Hermes writes some lines and tries some repairs one time for each
+/// program, so a comparison needs a new program for them.
+pub(crate) fn this_program(test: &str) -> Command {
+    let mut command = Command::new(env::current_exe().unwrap());
+    command.args(["--exact", test, "--nocapture", "--quiet"]);
+    command
+}
+
+/// Waits for the name of a new program. The system can show an empty command line for a moment after the start.
+#[cfg(target_os = "linux")]
+pub(crate) fn wait_for_name(pid: u32, name: &str) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while command_line(pid).is_none_or(|line| line[0] != name) {
+        assert!(Instant::now() < deadline, "{pid} is not {name}");
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// The file for [`other_program`], and a statement that can lock it.
+const FILE: &str = "FERRMES_OPEN_FILE";
+const STATEMENT: &str = "FERRMES_STATEMENT";
+/// What the other program does with the file, in place of a connection that stays open.
+const WORK: &str = "FERRMES_WORK";
+/// What the other program says when its work is done.
+pub(crate) const IT_WORKS: &str = "it works";
+
+/// Another program that has the database open until its input ends.
+pub(crate) fn open_in_other_program(database: &Path, statement: &str) -> Child {
+    let mut program = this_program("testing::other_program")
+        .env(FILE, database)
+        .env(STATEMENT, statement)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut output = BufReader::new(program.stdout.take().unwrap());
+    let mut lines = output.by_ref().lines();
+    assert!(lines.any(|line| line.unwrap().ends_with("open")));
+    program.stdout = Some(output.into_inner());
+    program
+}
+
+/// Another program that opens or repairs the database, and ends. It says if that worked.
+pub(crate) fn work_in_other_program(database: &Path, work: &str) -> Child {
+    this_program("testing::other_program")
+        .env(FILE, database)
+        .env(WORK, work)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap()
+}
+
+/// Whether another program gets the lock for a write.
+pub(crate) fn can_write_in_other_program(database: &Path) -> bool {
+    let program = work_in_other_program(database, "write");
+    let output = program.wait_with_output().unwrap().stdout;
+    String::from_utf8(output).unwrap().contains(IT_WORKS)
+}
+
+#[test]
+fn other_program() {
+    let Some(file) = env::var_os(FILE) else {
+        return;
+    };
+    if let Ok(work) = env::var(WORK) {
+        let path = Path::new(&file);
+        let options = StoreOptions {
+            home: path.parent().map(Path::to_owned),
+            ..StoreOptions::default()
+        };
+        let works = match work.as_str() {
+            "repair" => repair::repair(path, &options),
+            "write" => {
+                let conn = Connection::open(path).unwrap();
+                conn.busy_timeout(Duration::ZERO).unwrap();
+                conn.execute_batch("BEGIN EXCLUSIVE; COMMIT").is_ok()
+            }
+            _ => Store::open(path, options).is_ok(),
+        };
+        if works {
+            println!("{IT_WORKS}");
+        }
+        return;
+    }
+    let conn = Connection::open(file).unwrap();
+    conn.query_row("SELECT COUNT(*) FROM sessions", [], |_| Ok(()))
+        .unwrap();
+    conn.execute_batch(&env::var(STATEMENT).unwrap()).unwrap();
+    println!("open");
+    stdin().read_line(&mut String::new()).unwrap();
+}
+
+/// All lines of the log of this program, in the form of Hermes.
+#[derive(Clone, Default)]
+pub(crate) struct Log(Arc<Mutex<Vec<u8>>>);
+
+impl Log {
+    /// A log for one thread can lose lines when other threads run tests, so this is for a program with one test.
+    pub(crate) fn start() -> Self {
+        let log = Self::default();
+        let writer = log.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .without_time()
+            .with_ansi(false)
+            .with_max_level(Level::TRACE)
+            .with_writer(move || writer.clone())
+            .finish();
+        tracing::subscriber::set_global_default(subscriber).unwrap();
+        log
+    }
+
+    pub(crate) fn lines(&self) -> Vec<String> {
+        const LEVELS: [(&str, &str); 5] = [
+            ("TRACE ", "TRACE "),
+            ("DEBUG ", "DEBUG "),
+            (" INFO ", "INFO "),
+            (" WARN ", "WARNING "),
+            ("ERROR ", "ERROR "),
+        ];
+        let text = String::from_utf8(self.0.lock().unwrap().clone()).unwrap();
+        let mut lines: Vec<String> = Vec::new();
+        for line in text.lines() {
+            let level = LEVELS
+                .iter()
+                .find_map(|(level, in_python)| Some((in_python, line.strip_prefix(level)?)));
+            if let Some((level, rest)) = level {
+                lines.push(format!("{level}{rest}"));
+            } else {
+                let last = lines.last_mut().unwrap();
+                last.push('\n');
+                last.push_str(line);
+            }
+        }
+        lines
+    }
+}
+
+impl io::Write for Log {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.lock().unwrap().write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// The type and the text that the error has in Hermes.
+pub(crate) fn shown_error(error: &StoreError) -> Value {
+    let name = match error {
+        StoreError::Sqlite(error) => {
+            let name = match error.sqlite_error_code() {
+                Some(ErrorCode::ConstraintViolation) => "IntegrityError",
+                _ if is_operational(error) => "OperationalError",
+                _ => "DatabaseError",
+            };
+            return json!({"error": name, "text": sqlite_message(error)});
+        }
+        StoreError::File { path, source } => {
+            return json!({"error": "OSError", "text": os_error(source, &[path])});
+        }
+        StoreError::NoProfileHome(_) => "FileNotFoundError",
+        StoreError::NoDatabase(_) => "DatabaseError",
+        StoreError::Locked
+        | StoreError::WriteLocked { .. }
+        | StoreError::NotWritable(_)
+        | StoreError::JournalUnknown
+        | StoreError::JournalNotSet(_) => "OperationalError",
+        StoreError::Replaced => "StateDbReplacedError",
+        StoreError::LogLost => "DeletedWalGenerationError",
+        StoreError::Damaged(_) => "StateDbCorruptError",
+        StoreError::LogNotSaved(_) => "RetiredGenerationCaptureError",
+        error => panic!("{error:?}"),
+    };
+    json!({"error": name, "text": error.to_string()})
+}

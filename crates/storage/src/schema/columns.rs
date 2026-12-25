@@ -1,0 +1,130 @@
+//! Adds columns that a newer Hermes has and the file does not.
+
+use std::{fs, io, path::Path};
+
+use indexmap::IndexMap;
+use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use tempfile::NamedTempFile;
+use tracing::{debug, warn};
+
+use crate::{
+    StoreError,
+    error::{if_it_works, is_operational, sqlite_message},
+    hermes_format::{LOG, python_json},
+};
+
+use super::DECLARED;
+
+/// The columns of each table, with the text that adds each of them.
+type Tables = IndexMap<String, IndexMap<String, String>>;
+
+/// `cache/schema_columns.json` of the home. Hermes reads it too.
+#[derive(Deserialize, Serialize)]
+struct Cache {
+    /// The hash of the script that the tables are from.
+    schema_hash: String,
+    tables: Tables,
+}
+
+pub(super) fn add_missing(conn: &Connection, folder: &Path) -> Result<(), StoreError> {
+    for (table, declared) in expected(folder)? {
+        // The script makes a missing table with all of its columns.
+        let present = if_it_works(columns(conn, &table))?;
+        let Some(present) = present.filter(|columns| !columns.is_empty()) else {
+            continue;
+        };
+        for (column, definition) in declared {
+            if present.contains_key(&column) {
+                continue;
+            }
+            let name = column.replace('"', "\"\"");
+            let added = conn.execute_batch(&format!(
+                "ALTER TABLE \"{table}\" ADD COLUMN \"{name}\" {definition}"
+            ));
+            let Err(error) = added else {
+                continue;
+            };
+            let message = sqlite_message(&error);
+            let is_operational = is_operational(&error);
+            match error.into() {
+                StoreError::Sqlite(_) if message.to_lowercase().contains("duplicate column") => {
+                    debug!(target: LOG, "reconcile {table}.{column}: {message}");
+                }
+                StoreError::Sqlite(_) if is_operational => warn!(
+                    target: LOG,
+                    "reconcile {table}.{column} failed; store remains behind SCHEMA_SQL: {message}",
+                ),
+                error => return Err(error),
+            }
+        }
+    }
+    Ok(())
+}
+
+fn expected(folder: &Path) -> rusqlite::Result<Tables> {
+    let path = folder.join("cache").join("schema_columns.json");
+    let schema_hash = base16ct::lower::encode_string(&Sha256::digest(DECLARED));
+    let cache = fs::read(&path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Cache>(&bytes).ok());
+    if let Some(cache) = cache
+        && cache.schema_hash == schema_hash
+    {
+        return Ok(cache.tables);
+    }
+    let cache = Cache {
+        schema_hash,
+        tables: declared()?,
+    };
+    // Without the file, the next open does the same work again.
+    save(&path, &cache).ok();
+    Ok(cache.tables)
+}
+
+/// Runs the script in a database in memory, because only `SQLite` reads its own language without a mistake.
+fn declared() -> rusqlite::Result<Tables> {
+    let conn = Connection::open_in_memory()?;
+    conn.execute_batch(DECLARED)?;
+    conn.prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+    )?
+    .query_map([], |row| row.get::<_, String>(0))?
+    .map(|table| {
+        let table = table?;
+        let columns = columns(&conn, &table)?;
+        Ok((table, columns))
+    })
+    .collect()
+}
+
+fn columns(conn: &Connection, table: &str) -> rusqlite::Result<IndexMap<String, String>> {
+    let mut columns = IndexMap::new();
+    conn.pragma(None, "table_info", table, |row| {
+        let mut definition = Vec::new();
+        let kind: String = row.get("type")?;
+        if !kind.is_empty() {
+            definition.push(kind);
+        }
+        if row.get("notnull")? && row.get::<_, u32>("pk")? == 0 {
+            definition.push("NOT NULL".to_owned());
+        }
+        if let Some(default) = row.get::<_, Option<String>>("dflt_value")? {
+            definition.push(format!("DEFAULT {default}"));
+        }
+        columns.insert(row.get("name")?, definition.join(" "));
+        Ok(())
+    })?;
+    Ok(columns)
+}
+
+/// Another program can read the file at any time, so it gets a complete one.
+fn save(path: &Path, cache: &Cache) -> io::Result<()> {
+    let folder = path.parent().unwrap_or(path);
+    fs::create_dir_all(folder)?;
+    let file = NamedTempFile::with_prefix_in(".schema_columns.", folder)?;
+    fs::write(&file, python_json(cache))?;
+    file.persist(path)?;
+    Ok(())
+}

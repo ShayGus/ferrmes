@@ -1,0 +1,628 @@
+//! Does the cases of `tests/hermes/file_cases.json` and compares them with what Hermes did: `test-kit/store_oracle.py`
+//! has the other side.
+//!
+//! Some lines and some repairs happen one time for each program. So each case runs in a program of its own: this test
+//! program starts itself again.
+
+use std::{
+    collections::HashMap,
+    env,
+    fs::{self, File, OpenOptions, Permissions},
+    io::{Seek, SeekFrom, Write},
+    os::unix::fs::{PermissionsExt, symlink},
+    path::{Path, PathBuf},
+    process::Child,
+    sync::{
+        Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
+    thread,
+    time::Duration,
+};
+
+use assert_json_diff::{CompareMode, Config, assert_json_matches_no_panic};
+use ferrmes_types::{NewSession, SessionId, Source, UserMessage};
+use nix::{sys::stat::Mode, unistd::mkfifo};
+use regex::Regex;
+use rusqlite::{Connection, ffi, types::ValueRef};
+use serde_json::{Map, Value, json};
+
+use super::{open::WAIT_TO_OPEN, write::WAIT_TO_WRITE};
+
+use crate::{
+    DatabaseSettings, Store, StoreError, StoreOptions,
+    error::{is_file_damage, is_index_damage, is_lock, is_schema_damage},
+    holders::can_be_hermes_on,
+    journal::set_synchronous,
+    options::{ConfiguredJournal, Setting},
+    repair,
+    search_index::lock_rebuild,
+    testing::{
+        IT_WORKS, Log, open_in_other_program, shown_error, this_program, work_in_other_program,
+    },
+};
+
+const CASES: &str = include_str!("../../tests/hermes/file_cases.json");
+const ANSWERS: &str = include_str!("../../tests/hermes/file_answers.json");
+/// The number of the case for the new program.
+const CASE: &str = "FERRMES_FILE_CASE";
+
+#[test]
+fn each_file_case_ends_as_in_hermes() {
+    if env::var_os(CASE).is_some() {
+        return;
+    }
+    let cases: Vec<Value> = serde_json::from_str(CASES).unwrap();
+    let answers: Vec<Value> = serde_json::from_str(ANSWERS).unwrap();
+    assert_eq!(cases.len(), answers.len());
+    // This user can write to each file, so the cases about rights end in another way.
+    let is_root = rustix::process::geteuid().is_root();
+    let next = AtomicUsize::new(0);
+    let differences = Mutex::new(Vec::new());
+    let programs = thread::available_parallelism()
+        .map_or(2, usize::from)
+        .min(8);
+    thread::scope(|scope| {
+        for _ in 0..programs {
+            scope.spawn(|| {
+                while let Some((number, of_hermes)) = {
+                    let number = next.fetch_add(1, Ordering::Relaxed);
+                    answers.get(number).map(|answer| (number, answer))
+                } {
+                    if is_root && cases[number].to_string().contains(r#""rights""#) {
+                        continue;
+                    }
+                    let of_rust = run_in_new_program(number);
+                    let strict = Config::new(CompareMode::Strict);
+                    if let Err(difference) =
+                        assert_json_matches_no_panic(&of_rust, of_hermes, strict)
+                    {
+                        differences.lock().unwrap().push(format!(
+                            "# {} (left: Rust, right: Hermes)\n{difference}",
+                            of_hermes["name"]
+                        ));
+                    }
+                }
+            });
+        }
+    });
+    let differences = differences.into_inner().unwrap();
+    assert!(differences.is_empty(), "{}", differences.join("\n\n"));
+}
+
+fn run_in_new_program(number: usize) -> Value {
+    let folder = tempfile::tempdir().unwrap();
+    let done = this_program("store::file_cases::one_case")
+        .env(CASE, number.to_string())
+        // Hermes has no such setting, and neither has this package.
+        .env("HERMES_JOURNAL_MODE", "delete")
+        .current_dir(folder.path())
+        .output()
+        .unwrap();
+    assert!(
+        done.status.success(),
+        "case {number}: {}",
+        String::from_utf8_lossy(&done.stderr)
+    );
+    let answer = fs::read(folder.path().join("answer.json")).unwrap();
+    let folder = folder.path().canonicalize().unwrap();
+    SameInEachRun::new(folder.to_str().unwrap()).change(serde_json::from_slice(&answer).unwrap())
+}
+
+/// The work of the new program.
+#[test]
+fn one_case() {
+    let Ok(number) = env::var(CASE) else {
+        return;
+    };
+    let cases: Vec<Value> = serde_json::from_str(CASES).unwrap();
+    let case = &cases[number.parse::<usize>().unwrap()];
+    rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o022));
+    let folder = env::current_dir().unwrap().canonicalize().unwrap();
+    let home = folder.join("home");
+    fs::create_dir(&home).unwrap();
+    let log = Log::start();
+
+    let mut run = Run {
+        home,
+        stores: HashMap::new(),
+        connections: HashMap::new(),
+        locks: HashMap::new(),
+        programs: HashMap::new(),
+        pids: Vec::new(),
+        last_backup: None,
+    };
+    let steps = case["steps"].as_array().unwrap();
+    let results: Vec<Value> = steps
+        .iter()
+        .map(|step| {
+            let (verb, value) = step.as_object().unwrap().iter().next().unwrap();
+            run.step(verb, value)
+                .unwrap_or_else(|error| shown_error(&error))
+        })
+        .collect();
+    let mut lines = log.lines();
+    for (pid, name) in &run.pids {
+        let pid = Regex::new(&format!(r"\b{pid}\b")).unwrap();
+        for line in &mut lines {
+            *line = pid.replace_all(line, format!("PID_OF_{name}")).into_owned();
+        }
+    }
+    let answer = json!({"name": case["name"], "results": results, "log": lines});
+    fs::write(folder.join("answer.json"), answer.to_string()).unwrap();
+}
+
+struct Run {
+    home: PathBuf,
+    stores: HashMap<String, Store>,
+    connections: HashMap<String, Connection>,
+    locks: HashMap<String, File>,
+    programs: HashMap<String, Child>,
+    /// The number of each program that ran, and its name in the case.
+    pids: Vec<(u32, String)>,
+    last_backup: Option<PathBuf>,
+}
+
+fn text(value: &Value) -> &str {
+    value.as_str().unwrap()
+}
+
+impl Run {
+    fn path(&self, name: &str) -> PathBuf {
+        if name.starts_with("outside") {
+            self.home.with_file_name(name)
+        } else {
+            self.home.join(name)
+        }
+    }
+
+    fn options(&self) -> StoreOptions {
+        let config = fs::read_to_string(self.path("config.yaml")).unwrap_or_default();
+        StoreOptions {
+            profile: None,
+            home: Some(self.home.clone()),
+            database: DatabaseSettings::from_config(&config, |text| text),
+        }
+    }
+
+    fn store(&mut self, name: &Value) -> &mut Store {
+        self.stores.get_mut(text(name)).unwrap()
+    }
+
+    #[expect(clippy::too_many_lines, reason = "one short arm for each kind of step")]
+    fn step(&mut self, verb: &str, value: &Value) -> Result<Value, StoreError> {
+        match verb {
+            "open" => {
+                let name = value.get(0).unwrap_or(value);
+                let file = value.get(1).map_or("state.db", text);
+                let store = Store::open(&self.path(file), self.options())?;
+                self.stores.insert(text(name).to_owned(), store);
+            }
+            "open_here" => {
+                env::set_current_dir(&self.home).unwrap();
+                let store = Store::open(Path::new("state.db"), self.options())?;
+                self.stores.insert(text(value).to_owned(), store);
+            }
+            "open_for" => {
+                let wait = Duration::from_secs(value[1].as_u64().unwrap());
+                let store = Store::open_for(wait, &self.path("state.db"), self.options())?;
+                self.stores.insert(text(&value[0]).to_owned(), store);
+            }
+            "close" => {
+                let store = self.stores.remove(text(value)).unwrap();
+                if let Err((store, error)) = store.close() {
+                    self.stores.insert(text(value).to_owned(), *store);
+                    return Err(error);
+                }
+            }
+            "create" => {
+                let id = SessionId::new(text(&value[1])).unwrap();
+                let session = NewSession::new(id, Source::new("cli").unwrap());
+                self.store(&value[0]).create_session(&session)?;
+            }
+            "append" => {
+                let id = SessionId::new(text(&value[1])).unwrap();
+                let message = UserMessage::new(text(&value[2])).into();
+                for _ in 0..value.get(3).map_or(1, |count| count.as_u64().unwrap()) {
+                    self.store(&value[0]).append(&id, &message)?;
+                }
+            }
+            "read" => {
+                return self.store(&value[0]).read(|conn| {
+                    let contents = conn
+                        .prepare("SELECT content FROM messages WHERE session_id = ? ORDER BY id")?
+                        .query_map([text(&value[1])], |row| Ok(cell(row.get_ref(0)?)))?
+                        .collect::<Result<Vec<_>, _>>()?;
+                    Ok(contents.into())
+                });
+            }
+            "pragmas" => {
+                let names = value.as_array().unwrap();
+                let conn = &self.store(&names[0]).conn;
+                let read = |name| {
+                    conn.pragma_query_value(None, text(name), |row| Ok(cell(row.get_ref(0)?)))
+                };
+                return Ok(names[1..]
+                    .iter()
+                    .map(read)
+                    .collect::<Result<Vec<_>, _>>()?
+                    .into());
+            }
+            "merge" => {
+                let store = self.store(value);
+                let before = store.conn.total_changes();
+                store.index.merge(&store.conn);
+                return Ok((store.conn.total_changes() - before).into());
+            }
+            "is_journal_chosen" => {
+                return Ok((self.options().database.journal != ConfiguredJournal::Unset).into());
+            }
+            "retry_index" => return Ok(self.store(value).retry_search_index().into()),
+            "repair" => {
+                return Ok(repair::repair(&self.path("state.db"), &self.options()).into());
+            }
+            "repair_for" => {
+                let wait = Duration::from_secs(value.as_u64().unwrap());
+                return Ok(
+                    repair::repair_for(wait, &self.path("state.db"), &self.options()).into(),
+                );
+            }
+            "backup" => {
+                return Ok(match repair::save_backup(&self.path("state.db")) {
+                    Ok(path) => {
+                        let last = self.last_backup.replace(path.clone());
+                        json!([last == Some(path), null])
+                    }
+                    Err(reason) => json!([null, reason]),
+                });
+            }
+            "mark" => return Ok(repair::fingerprint(&self.path(text(value))).into()),
+            "space" => {
+                let [total, free] = [0, 1].map(|place| value[place].as_u64().unwrap());
+                return Ok(json!(repair::space_problems(
+                    &self.path("state.db"),
+                    total,
+                    free
+                )));
+            }
+            "lock_index" => {
+                let wait = Duration::from_secs(value.as_u64().unwrap());
+                return Ok(lock_rebuild(&self.path("state.db"), wait).is_some().into());
+            }
+            "programs" => {
+                let programs: Vec<_> = (0..value[1].as_u64().unwrap())
+                    .map(|_| work_in_other_program(&self.path("state.db"), text(&value[0])))
+                    .collect();
+                let outputs = programs.into_iter().map(|program| {
+                    let output = program.wait_with_output().unwrap().stdout;
+                    String::from_utf8(output).unwrap().contains(IT_WORKS)
+                });
+                return Ok(outputs.collect::<Vec<_>>().into());
+            }
+            "synchronous_on_macos" => {
+                let conn = Connection::open_in_memory()?;
+                let setting = Setting::Text(text(value).to_owned());
+                set_synchronous(&conn, "state.db", &setting, true)?;
+                return Ok(
+                    conn.pragma_query_value(None, "synchronous", |row| Ok(cell(row.get_ref(0)?)))?
+                );
+            }
+            "restore_journal" => {
+                let path = self.path("state.db");
+                let conn = Connection::open(&path)?;
+                conn.busy_timeout(Duration::ZERO)?;
+                repair::restore_journal(&path, &self.options(), None, &conn);
+            }
+            "saved_messages" => {
+                let folder = saved_log(&self.home);
+                let conn = Connection::open(folder.join("state.db"))?;
+                let mut query = conn.prepare("SELECT content FROM messages ORDER BY id")?;
+                let contents = query.query_map([], |row| Ok(cell(row.get_ref(0)?)))?;
+                return Ok(contents.collect::<Result<Vec<_>, _>>()?.into());
+            }
+            "in_transaction" => {
+                let store = self.store(&value[0]);
+                store.conn.execute_batch("BEGIN IMMEDIATE")?;
+                if text(&value[1]) == "close" {
+                    return self.step("close", &value[0]);
+                }
+                store.copy_log_into_file();
+                store.conn.execute_batch("ROLLBACK")?;
+            }
+            "kinds" => {
+                let answers = value.as_array().unwrap().iter().map(|error| {
+                    let code = i32::try_from(error[0].as_i64().unwrap()).unwrap();
+                    let error = rusqlite::Error::SqliteFailure(
+                        ffi::Error::new(code),
+                        Some(text(&error[1]).to_owned()),
+                    );
+                    json!([
+                        is_lock(&error),
+                        is_index_damage(&error),
+                        is_schema_damage(&error),
+                        is_file_damage(&error),
+                        is_file_damage(&error) && !is_schema_damage(&error),
+                    ])
+                });
+                return Ok(answers.collect());
+            }
+            "read_errors" => {
+                let mut runs = 0;
+                let result = self.store(&value[0]).read(|_| {
+                    runs += 1;
+                    if runs <= value[1].as_i64().unwrap() {
+                        let code = ffi::Error::new(ffi::SQLITE_IOERR);
+                        return Err(rusqlite::Error::SqliteFailure(code, None).into());
+                    }
+                    Ok(())
+                });
+                let error = result
+                    .err()
+                    .map(|error| shown_error(&error)["text"].clone());
+                return Ok(json!([runs, error]));
+            }
+            "write_for" => {
+                let wait = Duration::from_secs(value[1].as_u64().unwrap());
+                self.store(&value[0]).write_for(wait, |tx| {
+                    tx.execute("UPDATE sessions SET title = NULL", [])?;
+                    Ok(())
+                })?;
+            }
+            "waits" => {
+                let waits = [WAIT_TO_OPEN, WAIT_TO_WRITE];
+                return Ok(waits.map(|wait| wait.as_secs_f64()).to_vec().into());
+            }
+            "is_suspect" => {
+                let words = value.as_array().unwrap();
+                let database = self.path(text(&words[0]));
+                let folder = self.home.parent().unwrap().to_str().unwrap();
+                let answers = words[1..].iter().map(|line| {
+                    let line = text(line).split(' ');
+                    let line: Vec<_> = line.map(|word| word.replace("FOLDER", folder)).collect();
+                    Value::from(can_be_hermes_on(&line, &database, Some(&self.home)))
+                });
+                return Ok(answers.collect());
+            }
+            "umask" => {
+                let mask = u32::from_str_radix(text(value), 8).unwrap();
+                rustix::process::umask(rustix::fs::Mode::from_raw_mode(mask));
+            }
+            "config" => fs::write(self.path("config.yaml"), text(value)).unwrap(),
+            "sql" => {
+                let mut script = text(&value[1]).to_owned();
+                for (name, program) in &self.programs {
+                    let pid = program.id().to_string();
+                    script = script.replace(&format!("PID_OF_{name}"), &pid);
+                }
+                Connection::open(self.path(text(&value[0])))?.execute_batch(&script)?;
+            }
+            "query" => {
+                let conn = Connection::open(self.path(text(&value[0])))?;
+                let mut query = conn.prepare(text(&value[1]))?;
+                let columns = query.column_count();
+                let rows = query.query_map([], |row| {
+                    (0..columns)
+                        .map(|column| Ok(cell(row.get_ref(column)?)))
+                        .collect()
+                })?;
+                return Ok(rows.collect::<Result<Vec<Value>, _>>()?.into());
+            }
+            "hold" => {
+                let conn = Connection::open(self.path("state.db"))?;
+                conn.query_row("SELECT COUNT(*) FROM sqlite_master", [], |_| Ok(()))?;
+                conn.execute_batch(text(&value[1]))?;
+                if let Some(seconds) = value.get(2) {
+                    let time = Duration::from_secs_f64(seconds.as_f64().unwrap());
+                    thread::spawn(move || {
+                        thread::sleep(time);
+                        drop(conn);
+                    });
+                } else {
+                    self.connections.insert(text(&value[0]).to_owned(), conn);
+                }
+            }
+            "program" => {
+                let statement = value.get(1).map_or("SELECT 1", text);
+                let program = open_in_other_program(&self.path("state.db"), statement);
+                let name = text(value.get(0).unwrap_or(value)).to_owned();
+                self.pids.push((program.id(), name.clone()));
+                self.programs.insert(name, program);
+            }
+            "lock_file" => {
+                let mut options = OpenOptions::new();
+                let options = options.create(true).append(true);
+                let mut file = options.open(self.path(text(&value[1]))).unwrap();
+                file.set_len(0).unwrap();
+                file.write_all(text(&value[2]).as_bytes()).unwrap();
+                file.lock().unwrap();
+                self.locks.insert(text(&value[0]).to_owned(), file);
+            }
+            "end" => {
+                self.connections.remove(text(value));
+                self.locks.remove(text(value));
+                if let Some(mut program) = self.programs.remove(text(value)) {
+                    drop(program.stdin.take());
+                    program.wait().unwrap();
+                }
+            }
+            "write" => fs::write(self.path(text(&value[0])), text(&value[1])).unwrap(),
+            "write_at" => {
+                let place = value[1].as_i64().unwrap();
+                write_at(&self.path(text(&value[0])), place, text(&value[2]));
+            }
+            "damage" => {
+                let path = self.path("state.db");
+                let conn = Connection::open(&path)?;
+                conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+                let mut page: i64 = conn.query_one(
+                    "SELECT rootpage FROM sqlite_master WHERE name = ?",
+                    [text(&value[0])],
+                    |row| row.get(0),
+                )?;
+                let size: i64 = conn.pragma_query_value(None, "page_size", |row| row.get(0))?;
+                drop(conn);
+                if value[1] == "last" {
+                    // The first page of a large table has the numbers of the others.
+                    let number = usize::try_from((page - 1) * size + 8).unwrap();
+                    let bytes = fs::read(&path).unwrap();
+                    page = u32::from_be_bytes(*bytes[number..].first_chunk().unwrap()).into();
+                }
+                write_at(&path, (page - 1) * size + 3, "ffffffff");
+            }
+            "text" => return Ok(fs::read_to_string(self.path(text(value))).unwrap().into()),
+            "make_folder" => fs::create_dir_all(self.path(text(value))).unwrap(),
+            "rename" => {
+                fs::rename(self.path(text(&value[0])), self.path(text(&value[1]))).unwrap();
+            }
+            "copy" => {
+                let content = fs::read(self.path(text(&value[0]))).unwrap();
+                fs::write(self.path(text(&value[1])), content).unwrap();
+            }
+            "link" => symlink(self.path(text(&value[1])), self.path(text(&value[0]))).unwrap(),
+            "hard_link" => {
+                fs::hard_link(self.path(text(&value[1])), self.path(text(&value[0]))).unwrap();
+            }
+            "pipe" => mkfifo(&self.path(text(value)), Mode::S_IRUSR | Mode::S_IWUSR).unwrap(),
+            "manifest" => {
+                let text = fs::read(saved_log(&self.home).join("manifest.json")).unwrap();
+                let manifest: Map<_, _> = serde_json::from_slice(&text).unwrap();
+                let names: Vec<_> = manifest.keys().cloned().collect();
+                return Ok(json!([names, shape(manifest.into())]));
+            }
+            "remove" => fs::remove_file(self.path(text(value))).unwrap(),
+            "rights" => {
+                let mode = u32::from_str_radix(text(&value[1]), 8).unwrap();
+                fs::set_permissions(self.path(text(&value[0])), Permissions::from_mode(mode))
+                    .unwrap();
+            }
+            "files" => return Ok(self.files(text(value))),
+            verb => panic!("unknown step {verb}"),
+        }
+        Ok(Value::Null)
+    }
+
+    fn files(&self, folder: &str) -> Value {
+        fn add(folder: &Path, start: &str, files: &mut Vec<(String, String)>) {
+            for entry in fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                let name = format!("{start}{}", path.file_name().unwrap().display());
+                let metadata = path.symlink_metadata().unwrap();
+                let rights = metadata.permissions().mode() & 0o777;
+                files.push((name.clone(), format!("{rights:#o}").replacen("0o", "0o", 1)));
+                if metadata.is_dir() {
+                    add(&path, &format!("{name}/"), files);
+                }
+            }
+        }
+        let folder = self.path(folder);
+        let mut files = Vec::new();
+        add(&folder, "", &mut files);
+        if folder.components().eq(self.home.components()) {
+            files.retain(|(name, _)| name.starts_with("state.db") || name.starts_with("cache"));
+        }
+        // Python sorts paths by their parts.
+        files.sort_by(|(one, _), (other, _)| one.split('/').cmp(other.split('/')));
+        json!(files)
+    }
+}
+
+/// The folder where a store put its lost log.
+fn saved_log(home: &Path) -> PathBuf {
+    let mut entries = fs::read_dir(home).unwrap();
+    let folder = entries.find_map(|entry| {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_str().unwrap();
+        name.starts_with("state.db.retired-wal-").then_some(path)
+    });
+    folder.unwrap()
+}
+
+/// Keeps the type in place of each value that is different in each run.
+fn shape(value: Value) -> Value {
+    match value {
+        Value::Object(items) => {
+            let items = items.into_iter().map(|(name, item)| {
+                let changes = ["sha256", "python", "sqlite", "captured_at"];
+                let item = if changes.contains(&name.as_str()) {
+                    name.clone().into()
+                } else {
+                    shape(item)
+                };
+                (name, item)
+            });
+            items.collect::<Map<_, _>>().into()
+        }
+        Value::Array(items) => items.into_iter().map(shape).collect(),
+        Value::Number(_) => "number".into(),
+        value => value,
+    }
+}
+
+fn write_at(path: &Path, place: i64, digits: &str) {
+    let mut file = OpenOptions::new().write(true).open(path).unwrap();
+    let place = u64::try_from(place).map_or(SeekFrom::End(place), SeekFrom::Start);
+    file.seek(place).unwrap();
+    file.write_all(&base16ct::lower::decode_vec(digits).unwrap())
+        .unwrap();
+}
+
+fn cell(value: ValueRef<'_>) -> Value {
+    match value {
+        ValueRef::Null => Value::Null,
+        ValueRef::Integer(number) => number.into(),
+        ValueRef::Real(number) => number.into(),
+        ValueRef::Text(text) => String::from_utf8_lossy(text).into(),
+        ValueRef::Blob(bytes) => base16ct::lower::encode_string(bytes).into(),
+    }
+}
+
+/// Changes what is different in each run, as `store_oracle.py` does.
+struct SameInEachRun {
+    folder: String,
+    changes: Vec<(Regex, &'static str)>,
+}
+
+impl SameInEachRun {
+    fn new(folder: &str) -> Self {
+        let changes = [
+            (r"\d{8}[-_]\d{6}(-\d+)?Z?([-_]\d+)?", "TIME"),
+            (r"\d{4}-\d\d-\d\dT[\d:.]+(\+00:00|Z)?", "TIME"),
+            (r"\b1[789]\d{8}\.\d+", "SECONDS"),
+            (r"\d+/\d+ pages", "N/N pages"),
+            (r"\((\d+), '", "(PID, '"),
+            (r"\bpid \d+(: [^)]*| \([^)]*\))?", "pid PID"),
+            (r"\bpid (PID_OF_\w+): [^)]*", "pid $1: COMMAND"),
+            (r"\bPID (\w+) \([^)]*\)", "PID $1 (COMMAND)"),
+            (r"\bPID \d+", "PID N"),
+            (r"acquired \d+s ago", "acquired Ns ago"),
+            (r"\d{5,} min\b", "N min"),
+            (r#""holder_pids":( ?)\[\d+\]"#, r#""holder_pids":$1[PID]"#),
+            (r#""\d+:[0-9a-f]{32}""#, r#""SIZE:HASH""#),
+        ];
+        Self {
+            folder: folder.to_owned(),
+            changes: changes
+                .map(|(from, to)| (Regex::new(from).unwrap(), to))
+                .into(),
+        }
+    }
+
+    fn change(&self, value: Value) -> Value {
+        match value {
+            Value::String(text) => {
+                let mut text = text.replace(&self.folder, "FOLDER");
+                for (from, to) in &self.changes {
+                    text = from.replace_all(&text, *to).into_owned();
+                }
+                text.into()
+            }
+            Value::Array(items) => items.into_iter().map(|item| self.change(item)).collect(),
+            Value::Object(items) => items
+                .into_iter()
+                .map(|(name, item)| (name, self.change(item)))
+                .collect::<Map<_, _>>()
+                .into(),
+            value => value,
+        }
+    }
+}

@@ -77,8 +77,8 @@ impl Store {
     /// If the file does not work, or if it has a value that Hermes cannot read either: a text that is not UTF-8, or a
     /// whole number with more than 4300 digits in the settings, or an invalid session counter.
     pub fn session(&self, id: &SessionId) -> Result<Option<Session>, StoreError> {
-        self.reader()?
-            .prepare_cached(
+        self.read(|conn| {
+            conn.prepare_cached(
                 // Hermes reads the tool names in the same step, so a damaged text of them stops the read too.
                 "SELECT COALESCE(p.prompt, s.system_prompt) AS system_prompt,
                      COALESCE(t.prompt, s.tool_names) AS tool_names, s.* FROM sessions s
@@ -89,6 +89,7 @@ impl Store {
             .next()?
             .map(|row| read::session(id, row))
             .transpose()
+        })
     }
 }
 

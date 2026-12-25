@@ -12,19 +12,29 @@ workspace = true
 [dependencies]
 base16ct.workspace = true
 chrono.workspace = true
+fastrand = "2.5.0"
 ferrmes-types.workspace = true
-rusqlite = { version = "0.44.0", features = ["bundled", "fallible_uint"] }
+indexmap = { version = "2.15.0", features = ["serde"] }
+rusqlite = { version = "0.44.0", features = ["backup", "bundled", "fallible_uint"] }
 rustix = { workspace = true, features = ["process", "fs"] }
+serde.workspace = true
+serde-saphyr.workspace = true
+serde_json.workspace = true
 sha2.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 unicode-general-category = "1.1.0"
 uuid.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# From version 0.30, a lock on a part of a file needs `unsafe` code.
+nix = { version = "0.29.0", default-features = false, features = ["fs"] }
+procfs = { version = "0.18.0", default-features = false }
+
 [dev-dependencies]
 assert-json-diff = "2.0.2"
-serde.workspace = true
+regex = "1.13.2"
 # Without the feature, a number can change in its last digit.
 serde_json = { workspace = true, features = ["float_roundtrip"] }
-tempfile.workspace = true
 tracing-subscriber.workspace = true

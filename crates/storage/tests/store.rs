@@ -11,9 +11,10 @@ use std::{
     os::unix::fs::{MetadataExt, PermissionsExt, symlink},
     path::{Path, PathBuf},
     thread,
+    time::{Duration, Instant},
 };
 
-use ferrmes_storage::{Store, StoreError};
+use ferrmes_storage::{Store, StoreError, StoreOptions};
 use ferrmes_types::{
     AssistantMessage, BatchMessage, CallUids, Content, Effect, Message, MessageDetails, MessageId,
     MessageUid, NewMessage, NewSession, OtherMessage, ProviderJson, Reasoning, Role, SessionId,
@@ -28,6 +29,18 @@ fn home() -> (TempDir, PathBuf) {
     let home = tempfile::tempdir().unwrap();
     let path = home.path().join("state.db");
     (home, path)
+}
+
+fn open(path: &Path) -> Result<Store, StoreError> {
+    Store::open(path, StoreOptions::default())
+}
+
+fn open_profile(path: &Path, profile: &str) -> Result<Store, StoreError> {
+    let options = StoreOptions {
+        profile: Some(profile.to_owned()),
+        ..StoreOptions::default()
+    };
+    Store::open(path, options)
 }
 
 fn id(name: &'static str) -> SessionId {
@@ -49,14 +62,14 @@ fn rights(path: &Path) -> u32 {
 #[test]
 fn only_the_owner_can_use_the_files() {
     let (home, path) = home();
-    let mut store = Store::open(&path, None).unwrap();
+    let mut store = open(&path).unwrap();
     store.create_session(&session("s")).unwrap();
     let files = ["state.db", "state.db-wal", "state.db-shm"].map(|name| home.path().join(name));
     for file in &files {
         assert_eq!(rights(file), 0o600, "{}", file.display());
         fs::set_permissions(file, Permissions::from_mode(0o644)).unwrap();
     }
-    let _second = Store::open(&path, None).unwrap();
+    let _second = open(&path).unwrap();
     for file in &files {
         assert_eq!(rights(file), 0o600, "{}", file.display());
     }
@@ -67,7 +80,7 @@ fn the_owner_can_keep_the_file_in_another_place() {
     let (_home, path) = home();
     let (_other_home, real) = home_with_session();
     symlink(&real, &path).unwrap();
-    let store = Store::open(&path, None).unwrap();
+    let store = open(&path).unwrap();
     assert!(store.session(&id("s")).unwrap().is_some());
 }
 
@@ -82,9 +95,15 @@ fn a_link_to_another_users_file_is_refused() {
     assert_eq!(before.uid(), 0);
     let bytes = fs::read(target).unwrap();
     symlink(target, &path).unwrap();
-    let error = Store::open(&path, None).unwrap_err();
-    assert!(matches!(&error, StoreError::File { path: failed, source }
-        if failed == &path && source.to_string() == "it is a link that this user did not make"));
+    // The answer of Hermes.
+    let shown = path.display();
+    assert_eq!(
+        open(&path).unwrap_err().to_string(),
+        format!(
+            "state.db is not writable: file {shown} is read-only for this user. Hermes needs read-write access to open the \
+             database. Fix with: chmod u+rw '{shown}' (files owned by another user may need sudo/chown)."
+        )
+    );
     assert_eq!(
         fs::metadata(target).unwrap().permissions().mode(),
         before.permissions().mode()
@@ -94,7 +113,7 @@ fn a_link_to_another_users_file_is_refused() {
 
 fn home_with_session() -> (TempDir, PathBuf) {
     let (home, path) = home();
-    let mut store = Store::open(&path, None).unwrap();
+    let mut store = open(&path).unwrap();
     store.create_session(&session("s")).unwrap();
     (home, path)
 }
@@ -107,30 +126,72 @@ fn a_link_beside_the_file_is_refused() {
         fs::write(&target, "mine").unwrap();
         fs::set_permissions(&target, Permissions::from_mode(0o666)).unwrap();
         symlink(&target, home.path().join(format!("state.db{suffix}"))).unwrap();
-        let error = Store::open(&path, None).unwrap_err();
+        let error = open(&path).unwrap_err();
         assert!(matches!(error, StoreError::File { source, .. }
-            if source.to_string() == "it is a link that this user did not make"));
+            if source.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error())));
         assert_eq!(fs::read(&target).unwrap(), b"mine");
         assert_eq!(rights(&target), 0o666);
     }
 }
 
+/// A lock is worth a wait, and other errors are not.
 #[test]
-fn a_file_that_cannot_be_used_stays_as_it_is() {
-    let (home, path) = home();
-    let missing = home.path().join("missing").join("state.db");
-    assert!(matches!(
-        Store::open(&missing, None),
-        Err(StoreError::File { .. })
-    ));
+fn an_error_that_is_no_lock_comes_at_once() {
+    let (_home, path) = home();
+    fs::create_dir(&path).unwrap();
+    let start = Instant::now();
+    assert!(matches!(open(&path), Err(StoreError::Sqlite(_))));
+    assert!(start.elapsed() < Duration::from_secs(5));
+}
 
-    let text = "This is not a database. ".repeat(100);
-    fs::write(&path, &text).unwrap();
-    assert!(matches!(
-        Store::open(&path, None),
-        Err(StoreError::Sqlite(_))
-    ));
-    assert_eq!(fs::read_to_string(&path).unwrap(), text);
+#[test]
+fn an_open_makes_the_folder() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("new").join("home").join("state.db");
+    open(&path).unwrap().create_session(&session("s")).unwrap();
+    assert!(path.is_file());
+}
+
+#[test]
+fn a_file_that_is_no_database_moves_aside_and_keeps_its_content() {
+    for (kind, content) in [
+        ("notadb", "This is not a database. ".repeat(100)),
+        ("zeroed", String::new()),
+        ("zeroed", "\0".repeat(4096)),
+    ] {
+        let (home, path) = home();
+        fs::write(&path, &content).unwrap();
+        let mut store = open(&path).unwrap();
+        store.create_session(&session("s")).unwrap();
+        let start = format!("state.db.{kind}-");
+        let moved: Vec<_> = fs::read_dir(home.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| {
+                let name = path.file_name().unwrap().to_str().unwrap();
+                name.starts_with(&start) && path.extension().is_some_and(|end| end == "bak")
+            })
+            .collect();
+        assert_eq!(moved.len(), 1, "{moved:?}");
+        assert_eq!(fs::read_to_string(&moved[0]).unwrap(), content);
+    }
+}
+
+/// An older Hermes could make such chats. Hermes v1.0.8 gives one of them a new title at its next start.
+#[test]
+fn a_file_with_two_equal_titles_is_refused() {
+    let (_home, path) = home_with_session();
+    let conn = Connection::open(&path).unwrap();
+    conn.execute_batch(
+        "DROP INDEX idx_sessions_title_unique;
+         INSERT INTO sessions (id, source, started_at, title) VALUES ('a', 'cli', 1, 'x'), ('b', 'cli', 2, 'x')",
+    )
+    .unwrap();
+    assert!(matches!(open(&path), Err(StoreError::TooOld(35))));
+    let chats: i64 = conn
+        .query_one("SELECT COUNT(*) FROM sessions", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(chats, 3);
 }
 
 #[test]
@@ -139,10 +200,36 @@ fn a_file_of_an_older_hermes_is_refused() {
     let conn = Connection::open(&path).unwrap();
     conn.execute("UPDATE schema_version SET version = 34", [])
         .unwrap();
-    assert!(matches!(
-        Store::open(&path, None),
-        Err(StoreError::TooOld(34))
-    ));
+    assert!(matches!(open(&path), Err(StoreError::TooOld(34))));
+}
+
+/// `store_oracle.py` writes the file with the tables that Hermes makes. The order is the order in the file.
+#[test]
+fn a_new_file_has_the_tables_of_hermes() {
+    let (_home, path) = home_with_session();
+    let conn = Connection::open(&path).unwrap();
+    let objects: Vec<(String, String)> = conn
+        .prepare("SELECT name, sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY rowid")
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    let is_part_of_index = |name: &str| {
+        objects.iter().any(|(index, sql)| {
+            sql.starts_with("CREATE VIRTUAL TABLE")
+                && name.strip_prefix(&format!("{index}_")).is_some_and(|part| {
+                    ["data", "idx", "content", "docsize", "config"].contains(&part)
+                })
+        })
+    };
+    let own = objects
+        .iter()
+        .filter(|(name, _)| !name.starts_with("sqlite_") && !is_part_of_index(name));
+    let script: Vec<_> = own.map(|(_, sql)| format!("{sql};")).collect();
+    let of_hermes = include_str!("hermes/tables.sql");
+    let (_header, of_hermes) = of_hermes.split_once("\n\n").unwrap();
+    assert_eq!(script.join("\n"), of_hermes.trim_end());
 }
 
 /// Hermes sees by this number that somebody put another file in the place of this one.
@@ -163,7 +250,7 @@ fn a_new_file_has_the_number_that_hermes_gives() {
 }
 
 #[test]
-fn an_existing_file_keeps_its_journal() {
+fn an_existing_file_gets_a_write_ahead_log() {
     let (_home, path) = home_with_session();
     let journal = |change: &str| -> String {
         let conn = Connection::open(&path).unwrap();
@@ -174,24 +261,29 @@ fn an_existing_file_keeps_its_journal() {
     };
     assert_eq!(journal(""), "wal");
     assert_eq!(journal("=delete"), "delete");
-    let mut store = Store::open(&path, None).unwrap();
+    let mut store = open(&path).unwrap();
     store.append(&id("s"), &user("hello")).unwrap();
-    assert_eq!(journal(""), "delete");
+    assert_eq!(journal(""), "wal");
 }
 
 #[test]
 fn many_programs_can_make_the_same_file_at_the_same_time() {
     for _ in 0..10 {
         let (_home, path) = home();
-        thread::scope(|scope| {
-            for name in ["a", "b", "c", "d", "e", "f", "g", "h"] {
+        let stores: Vec<Store> = thread::scope(|scope| {
+            let programs = ["a", "b", "c", "d", "e", "f", "g", "h"].map(|name| {
                 let path = &path;
                 scope.spawn(move || {
-                    let mut store = Store::open(path, None).unwrap();
+                    let mut store = open(path).unwrap();
                     store.create_session(&session(name)).unwrap();
-                });
-            }
+                    store
+                })
+            });
+            programs.map(|program| program.join().unwrap()).into()
         });
+        // The last close deletes the log. An open at this moment sees a deleted log in use, and fails as in Hermes. So no
+        // store closes before all are open.
+        drop(stores);
         let conn = Connection::open(&path).unwrap();
         let count = |table| -> i64 {
             conn.query_one(&format!("SELECT count(*) FROM {table}"), [], |row| {
@@ -208,12 +300,14 @@ fn many_writers_lose_nothing() {
     const WRITERS: usize = 8;
     const MESSAGES: usize = 25;
     let (_home, path) = home_with_session();
+    // It stays open, so no writer closes the file for all.
+    let store = open(&path).unwrap();
     let ids: Vec<MessageId> = thread::scope(|scope| {
         let writers: Vec<_> = (0..WRITERS)
             .map(|writer| {
                 let path = &path;
                 scope.spawn(move || {
-                    let mut store = Store::open(path, None).unwrap();
+                    let mut store = open(path).unwrap();
                     let mut append =
                         |number| store.append(&id("s"), &user(format!("{writer}-{number}")));
                     (0..MESSAGES)
@@ -227,7 +321,6 @@ fn many_writers_lose_nothing() {
             .flat_map(|writer| writer.join().unwrap())
             .collect()
     });
-    let store = Store::open(&path, None).unwrap();
     let messages = store.messages(&id("s")).unwrap();
     let count = store.session(&id("s")).unwrap().unwrap().message_count;
     assert_eq!(messages.len(), WRITERS * MESSAGES);
@@ -246,7 +339,7 @@ fn many_writers_lose_nothing() {
 #[test]
 fn a_group_is_saved_completely_or_not_at_all() {
     let (_home, path) = home_with_session();
-    let mut store = Store::open(&path, None).unwrap();
+    let mut store = open(&path).unwrap();
     store.append(&id("s"), &user("before")).unwrap();
     let conn = Connection::open(&path).unwrap();
     conn.execute_batch(
@@ -268,7 +361,7 @@ fn a_group_is_saved_completely_or_not_at_all() {
 #[test]
 fn the_caller_gets_what_the_store_gave_to_each_message() {
     let (_home, path) = home_with_session();
-    let mut store = Store::open(&path, None).unwrap();
+    let mut store = open(&path).unwrap();
     let group: [BatchMessage; 3] = [
         UserMessage::new("question").into(),
         AssistantMessage {
@@ -300,7 +393,7 @@ fn the_caller_gets_what_the_store_gave_to_each_message() {
 #[test]
 fn surrogate_halves_in_json_return_as_typed_links() {
     let (_home, path) = home_with_session();
-    let mut store = Store::open(&path, None).unwrap();
+    let mut store = open(&path).unwrap();
     let half = Wtf8Buf::from_wide(&[0xd800]);
     let mut item = BatchMessage::from(AssistantMessage {
         tool_calls: vec![ToolCall::from(json!({"id": "z"}))],
@@ -331,7 +424,7 @@ fn surrogate_halves_in_json_return_as_typed_links() {
 #[test]
 fn a_message_with_its_own_rule_gets_no_check_sum() {
     let (_home, path) = home_with_session();
-    let mut store = Store::open(&path, None).unwrap();
+    let mut store = open(&path).unwrap();
     let steer = |api_content| NewMessage {
         details: MessageDetails {
             display_kind: Some("steer".to_owned()),
@@ -366,7 +459,7 @@ fn an_unusual_value_comes_beside_the_usual_ones() {
          UPDATE sessions SET message_count = 1.5, model = 'm' WHERE id = 's';",
     )
     .unwrap();
-    let store = Store::open(&path, None).unwrap();
+    let store = open(&path).unwrap();
     let message = store.messages(&id("s")).unwrap().remove(0);
     assert_eq!(message.body, ToolMessage::new("text").into());
     assert_eq!(message.timestamp, None);
@@ -387,8 +480,8 @@ fn an_unusual_value_comes_beside_the_usual_ones() {
 fn the_same_chat_in_two_homes_is_two_chats() {
     let (_home, path) = home();
     let (_other_home, other_path) = home();
-    let mut store = Store::open(&path, Some("default")).unwrap();
-    let mut other = Store::open(&other_path, Some("writer")).unwrap();
+    let mut store = open_profile(&path, "default").unwrap();
+    let mut other = open_profile(&other_path, "writer").unwrap();
     for (store, text) in [(&mut store, "one"), (&mut other, "two")] {
         store.create_session(&session("s")).unwrap();
         store.append(&id("s"), &user(text)).unwrap();
@@ -405,7 +498,7 @@ fn the_same_chat_in_two_homes_is_two_chats() {
 #[test]
 fn a_message_needs_a_role() {
     let (_home, path) = home_with_session();
-    let mut store = Store::open(&path, None).unwrap();
+    let mut store = open(&path).unwrap();
     let message = OtherMessage::new(Role::from(""), "text").into();
     assert!(matches!(
         store.append(&id("s"), &message),
@@ -417,7 +510,7 @@ fn a_message_needs_a_role() {
 #[test]
 fn each_role_comes_back_with_its_own_type() {
     let (_home, path) = home_with_session();
-    let mut store = Store::open(&path, None).unwrap();
+    let mut store = open(&path).unwrap();
     let messages: [Message; 5] = [
         SystemMessage::new("rules").into(),
         UserMessage::new("question").into(),
@@ -448,17 +541,14 @@ fn a_dangling_owner_link_is_refused_without_creating_its_target() {
     let (home, path) = home();
     let target = home.path().join("unmounted.db");
     symlink(&target, &path).unwrap();
-    assert!(matches!(
-        Store::open(&path, None),
-        Err(StoreError::File { .. })
-    ));
+    assert!(matches!(open(&path), Err(StoreError::File { .. })));
     assert!(!target.exists());
 }
 
 #[test]
 fn scalar_integers_must_fit_sqlite_but_json_integers_need_not() {
     let (_home, path) = home_with_session();
-    let mut store = Store::open(&path, None).unwrap();
+    let mut store = open(&path).unwrap();
     for number in [9_223_372_036_854_775_809_u64, u64::MAX] {
         let message = user(json!(number));
         assert!(matches!(
@@ -498,7 +588,7 @@ fn scalar_integers_must_fit_sqlite_but_json_integers_need_not() {
 #[test]
 fn scalar_floats_use_the_sqlite_librarys_text_spelling() {
     let (_home, path) = home_with_session();
-    let mut store = Store::open(&path, None).unwrap();
+    let mut store = open(&path).unwrap();
     let oracle = Connection::open_in_memory().unwrap();
     oracle
         .execute_batch("CREATE TABLE spelling (value TEXT)")
@@ -531,7 +621,7 @@ fn scalar_floats_use_the_sqlite_librarys_text_spelling() {
 #[test]
 fn provider_values_and_damaged_text_are_read_as_text() {
     let (_home, path) = home_with_session();
-    let mut store = Store::open(&path, None).unwrap();
+    let mut store = open(&path).unwrap();
     let payload = "x".repeat(120_000);
     for (provider, expected) in [
         (
@@ -568,7 +658,7 @@ fn with_provider(provider: ProviderJson) -> AssistantMessage {
 #[test]
 fn provider_text_is_not_encoded_twice_when_copied() {
     let (_home, path) = home_with_session();
-    let mut store = Store::open(&path, None).unwrap();
+    let mut store = open(&path).unwrap();
     let text = "[{ \"type\": \"reasoning\", \"text\": \"kept\" }]";
     let message = with_provider(ProviderJson::Text(text.to_owned()));
     store.append(&id("s"), &message.clone().into()).unwrap();
@@ -609,7 +699,7 @@ fn provider_text_is_not_encoded_twice_when_copied() {
 #[test]
 fn copying_a_read_checkpoint_keeps_both_checkpoints() {
     let (_home, path) = home_with_session();
-    let mut store = Store::open(&path, None).unwrap();
+    let mut store = open(&path).unwrap();
     let text = r#"[{"type": "compaction", "encrypted_content": "checkpoint"}]"#;
     let message = |items| AssistantMessage {
         reasoning: Reasoning {
@@ -636,7 +726,7 @@ fn copying_a_read_checkpoint_keeps_both_checkpoints() {
 #[test]
 fn unknown_blob_columns_do_not_change_the_messages() {
     let (_home, path) = home_with_session();
-    let mut store = Store::open(&path, None).unwrap();
+    let mut store = open(&path).unwrap();
     store.append(&id("s"), &user("hello")).unwrap();
     let conn = Connection::open(&path).unwrap();
     conn.execute_batch("ALTER TABLE messages ADD COLUMN future_blob BLOB; UPDATE messages SET future_blob = x'fffe';").unwrap();
@@ -658,7 +748,7 @@ fn a_settled_open_leaves_the_database_unchanged() {
     };
     let previous = version();
     for _ in 0..2 {
-        let store = Store::open(&path, None).unwrap();
+        let store = open(&path).unwrap();
         assert!(store.session(&id("s")).unwrap().is_some());
     }
     assert_eq!(version(), previous);
@@ -677,7 +767,7 @@ fn a_settled_open_does_not_wait_for_another_writer() {
         )
         .unwrap();
     let started = Instant::now();
-    let store = Store::open(&path, None).unwrap();
+    let store = open(&path).unwrap();
     assert!(started.elapsed() < Duration::from_secs(2));
     assert!(store.session(&id("s")).unwrap().is_some());
     writer.execute_batch("ROLLBACK").unwrap();
@@ -687,7 +777,7 @@ fn a_settled_open_does_not_wait_for_another_writer() {
 fn text_only_appends_leave_damaged_tool_counts_unchanged() {
     for batched in [false, true] {
         let (_home, path) = home_with_session();
-        let mut store = Store::open(&path, None).unwrap();
+        let mut store = open(&path).unwrap();
         let conn = Connection::open(&path).unwrap();
         conn.execute(
             "UPDATE sessions SET tool_call_count = '7x' WHERE id = 's'",
@@ -757,7 +847,7 @@ fn saved_identity(
 #[test]
 fn summary_requests_get_no_identity_only_for_user_messages() {
     let (_home, path) = home_with_session();
-    let mut store = Store::open(&path, None).unwrap();
+    let mut store = open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let end =
         "--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---";
@@ -822,7 +912,7 @@ fn summary_requests_get_no_identity_only_for_user_messages() {
 #[test]
 fn quoted_summary_marks_keep_the_python_display_identity() {
     let (_home, path) = home_with_session();
-    let mut store = Store::open(&path, None).unwrap();
+    let mut store = open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let cases = [
         (
