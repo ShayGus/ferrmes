@@ -170,9 +170,11 @@ struct Agent {
     api_max_retries: Value,
     auto_recovery_cycles: Value,
     offline_wait_minutes: Value,
-    restart_drain_timeout: Value,
+    #[serde(deserialize_with = "present")]
+    restart_drain_timeout: Option<Value>,
     restart_after_turn_timeout: Value,
-    gateway_timeout: Value,
+    #[serde(deserialize_with = "present")]
+    gateway_timeout: Option<Value>,
     empty_response_guard: Value,
 }
 
@@ -255,6 +257,13 @@ fn text_of(value: Value) -> Option<String> {
         Value::Number(number) => Some(number.to_string()),
         _ => None,
     }
+}
+
+/// Reads a value that can be left out. One that is `null` was not left out.
+pub(super) fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    value: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(value).map(Some)
 }
 
 fn or_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
@@ -415,37 +424,36 @@ impl Config {
 
     /// How long a stop waits for the turns that run.
     pub(super) fn drain_time(&self) -> Duration {
-        self.time_or_variable(
-            &self.agent.restart_drain_timeout,
-            "HERMES_RESTART_DRAIN_TIMEOUT",
-        )
-        .unwrap_or_default()
+        let setting = self.agent.restart_drain_timeout.as_ref();
+        self.copied_time(setting, "HERMES_RESTART_DRAIN_TIMEOUT")
+            .unwrap_or_default()
     }
 
-    /// How long a restart waits for the turns before the log names them.
+    /// How long a restart waits for the turns before the log names them. Here the environment comes first.
     pub(super) fn restart_warning_time(&self) -> Duration {
-        let setting = &self.agent.restart_after_turn_timeout;
-        self.time_or_variable(setting, "HERMES_RESTART_AFTER_TURN_TIMEOUT")
-            .unwrap_or(DEFAULT_RESTART_WARNING)
+        let variable = self.env.get("HERMES_RESTART_AFTER_TURN_TIMEOUT");
+        let variable = variable.filter(|text| !text.trim().is_empty());
+        let setting = self.agent.restart_after_turn_timeout.clone();
+        any_number(&variable.map_or(setting, Value::from)).map_or(DEFAULT_RESTART_WARNING, seconds)
     }
 
     /// A restart does not wait for a turn that heard nothing for this time. `None` means that it does.
     pub(super) fn longest_silence(&self) -> Option<Duration> {
-        self.time_or_variable(&self.agent.gateway_timeout, "HERMES_AGENT_TIMEOUT")
+        self.copied_time(self.agent.gateway_timeout.as_ref(), "HERMES_AGENT_TIMEOUT")
             .map_or(Some(DEFAULT_SILENCE), |time| {
                 Some(time).filter(|time| !time.is_zero())
             })
     }
 
-    /// A number of seconds in `config.yaml`, or in the environment if it is not there.
-    fn time_or_variable(&self, setting: &Value, variable: &str) -> Option<Duration> {
-        let seconds = match setting {
-            Value::Null => any_number(&self.env.get(variable)?.into())?,
-            // Hermes makes a text of these settings first, and `True` is no number.
-            Value::Bool(_) => return None,
-            setting => any_number(setting)?,
+    /// A number of seconds in `config.yaml`, or in the environment if it is not there. Hermes copies the setting
+    /// into the environment as a text, also when it is empty, and there `True` and `None` are no numbers.
+    fn copied_time(&self, setting: Option<&Value>, variable: &str) -> Option<Duration> {
+        let number = match setting {
+            None => any_number(&self.env.get(variable)?.into()),
+            Some(Value::Bool(_)) => None,
+            Some(setting) => any_number(setting),
         };
-        Some(Duration::try_from_secs_f64(seconds.max(0.0)).unwrap_or(Duration::MAX))
+        number.map(seconds)
     }
 
     /// Finds the model server for a new chat. `model` is the choice of the client, if it made one.
@@ -505,6 +513,11 @@ impl Config {
 /// Whether Hermes takes the text for a yes.
 pub(super) fn is_yes(text: &str) -> bool {
     ["1", "true", "yes", "on"].contains(&text.trim().to_lowercase().as_str())
+}
+
+/// A time below zero is zero.
+fn seconds(number: f64) -> Duration {
+    Duration::try_from_secs_f64(number.max(0.0)).unwrap_or(Duration::MAX)
 }
 
 /// Whether a guard is on. Only a clear no turns it off.
@@ -972,7 +985,8 @@ unknown_section: {a: [1, 2]}
     fn true_is_a_number_only_where_hermes_takes_it_for_one() {
         let yes = config(
             "model: {provider: custom, default: m, base_url: 'http://127.0.0.1:1'}\n\
-             agent: {offline_wait_minutes: true, restart_drain_timeout: true, gateway_timeout: true}\n\
+             agent: {offline_wait_minutes: true, restart_drain_timeout: true, gateway_timeout: true, \
+             restart_after_turn_timeout: true}\n\
              gateway: {unmanaged_idle_exit_seconds: true}",
             "",
         );
@@ -981,6 +995,25 @@ unknown_section: {a: [1, 2]}
         assert_eq!(route.network_wait, Duration::from_mins(1));
         assert_eq!(yes.drain_time(), Duration::ZERO);
         assert_eq!(yes.longest_silence(), Some(DEFAULT_SILENCE));
+        assert_eq!(yes.restart_warning_time(), Duration::from_secs(1));
+    }
+
+    /// `_bridge_section_to_env` and `_load_env_or_agent_cfg_timeout` in Hermes.
+    #[test]
+    fn each_time_for_a_stop_has_its_own_order_of_settings() {
+        let env = "HERMES_RESTART_DRAIN_TIMEOUT=30\nHERMES_RESTART_AFTER_TURN_TIMEOUT=0\nHERMES_AGENT_TIMEOUT=40\n";
+        let times = |yaml: &str| {
+            let config = config(yaml, env);
+            let silence = config.longest_silence().unwrap().as_secs();
+            let times = [config.drain_time(), config.restart_warning_time()];
+            (times.map(|time| time.as_secs()), silence)
+        };
+        assert_eq!(times(""), ([30, 0], 40));
+        let in_file =
+            "agent: {restart_drain_timeout: 5, restart_after_turn_timeout: 6, gateway_timeout: 7}";
+        assert_eq!(times(in_file), ([5, 0], 7));
+        let nothing = "agent: {restart_drain_timeout: null, restart_after_turn_timeout: null, gateway_timeout: null}";
+        assert_eq!(times(nothing), ([0, 0], DEFAULT_SILENCE.as_secs()));
     }
 
     /// Cases of `test_empty_response_guard.py` in Hermes.

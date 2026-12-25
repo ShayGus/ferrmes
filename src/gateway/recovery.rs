@@ -64,6 +64,8 @@ pub(super) enum Step {
 pub(super) struct Health {
     outage: Option<Outage>,
     asked_for_whole_answer: Option<Instant>,
+    /// The server has no streams, or only empty ones. Then each request wants the whole answer.
+    pub(super) takes_no_stream: bool,
 }
 
 /// A time in which the server gave only errors. The rounds of all turns in this time count together.
@@ -314,6 +316,23 @@ impl Recovery {
                 self.trail.push(notice);
             }
         }
+        if matches!(error, LlmError::EmptyFrame) {
+            health.takes_no_stream = true;
+            tracing::warn!(
+                target: "agent.chat_completion_helpers",
+                parent: None,
+                "Provider stream returned an empty SSE frame (keepalive, no payload) before any delta — switching \
+                 {}/{} to non-streaming on this route.",
+                sent.route.provider,
+                sent.route.model
+            );
+            self.notices.push_back(Notice::Line(
+                "⚠️ Provider stream returned an empty keepalive frame — retrying this turn without streaming \
+                 (streaming stays off on this route)."
+                    .to_owned(),
+            ));
+        }
+        health.takes_no_stream |= error.rejects_streams();
         let is_time_for_whole_answer = health
             .asked_for_whole_answer
             .is_none_or(|then| now.duration_since(then) >= BETWEEN_WHOLE_ANSWERS);

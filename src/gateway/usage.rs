@@ -1,6 +1,6 @@
 //! Counts the tokens and the time that a chat used, and writes them as Hermes does.
 
-use std::{collections::VecDeque, num::IntErrorKind, ops::AddAssign, str::FromStr, time::Duration};
+use std::{collections::VecDeque, ops::AddAssign, str::FromStr, time::Duration};
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -87,10 +87,13 @@ fn count(sent: &Value) -> u64 {
     let whole = |number: f64| number as u64;
     match sent {
         Value::Number(number) => number.as_u64().or_else(|| number.as_f64().map(whole)),
-        Value::String(text) => match text.trim().parse::<u64>() {
-            Err(error) if *error.kind() == IntErrorKind::PosOverflow => Some(u64::MAX),
-            parsed => parsed.ok(),
-        },
+        Value::String(text) => {
+            let text = text.trim();
+            let digits = text.strip_prefix('+').unwrap_or(text);
+            // The largest number stands for all that are too large. What is no number counts as nothing.
+            let is_number = !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit());
+            is_number.then(|| digits.parse().unwrap_or(u64::MAX))
+        }
         Value::Bool(is_one) => Some(u64::from(*is_one)),
         _ => None,
     }
@@ -454,6 +457,11 @@ mod tests {
             (
                 json!({"prompt_tokens": true, "input_tokens": 32700, "completion_tokens": false}),
                 [1, 0],
+            ),
+            (
+                json!({"prompt_tokens": "184467440737095516160bad", "input_tokens": 7,
+                    "completion_tokens": "+8"}),
+                [7, 8],
             ),
             (json!({}), [0, 0]),
         ] {

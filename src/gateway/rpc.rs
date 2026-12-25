@@ -17,7 +17,7 @@ use sha2::{Digest, Sha256};
 
 use super::{
     Gateway,
-    config::{Config, ConfigError},
+    config::{Config, ConfigError, present},
     ids::{AdmissionId, Generation, ProfileId, SessionId, SubscriptionId, random_hex},
     outbox::Outbox,
     session::{About, MessageOptions, NewMessage, Session},
@@ -226,13 +226,6 @@ struct Response<'a> {
     result: Option<Box<RawValue>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<Value>,
-}
-
-/// Reads a parameter that can be left out, but that cannot be `null`.
-fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
-    value: D,
-) -> Result<Option<T>, D::Error> {
-    T::deserialize(value).map(Some)
 }
 
 /// Reads a name. A value that is no text is the name of nothing.

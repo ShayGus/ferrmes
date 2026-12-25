@@ -2,12 +2,13 @@
 //!
 //! Hermes replaces each half in what it sends to a client or a model, and in the messages of a chat.
 
-use std::fmt;
+use std::{collections::HashMap, fmt};
 
 use serde::{
     Deserialize, Deserializer, Serialize,
     de::{self, Visitor},
 };
+use serde_json::value::RawValue;
 
 /// A text from a client.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -57,6 +58,45 @@ pub(super) fn readable<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Str
     Ok(WireText::deserialize(deserializer)?.readable)
 }
 
+/// The text of a message of a model. It is a text, or a list of texts and blocks with `between` between them, as
+/// in `flatten_message_text` of Hermes.
+pub(super) fn flatten(content: &RawValue, between: &str) -> String {
+    let Ok(blocks) = serde_json::from_str::<Vec<&RawValue>>(content.get()) else {
+        return text_of_block(content);
+    };
+    let texts = blocks.into_iter().map(text_of_block);
+    let texts: Vec<_> = texts.filter(|text| !text.is_empty()).collect();
+    texts.join(between)
+}
+
+fn text_of_block(block: &RawValue) -> String {
+    const OTHER_KINDS: [&str; 5] = ["image", "image_url", "input_image", "audio", "input_audio"];
+    const NAMES: [&str; 5] = [
+        "text",
+        "content",
+        "input_text",
+        "output_text",
+        "summary_text",
+    ];
+    let read = |value: &RawValue| serde_json::from_str::<WireText>(value.get()).ok();
+    if let Some(text) = read(block) {
+        return text.readable;
+    }
+    let Ok(block) = serde_json::from_str::<HashMap<String, &RawValue>>(block.get()) else {
+        return String::new();
+    };
+    let kind = block.get("type").and_then(|kind| read(kind));
+    let is_text = kind.is_none_or(|kind| {
+        let kind = kind.readable.trim().to_lowercase();
+        !OTHER_KINDS.contains(&kind.as_str())
+    });
+    let mut texts = NAMES.iter().filter_map(|name| read(block.get(*name)?));
+    texts
+        .next()
+        .filter(|_| is_text)
+        .map_or_else(String::new, |text| text.readable)
+}
+
 fn replace_surrogates(mut bytes: &[u8]) -> String {
     const SURROGATE_BYTES: usize = 3;
     let mut text = String::with_capacity(bytes.len());
@@ -99,6 +139,32 @@ mod tests {
         assert_eq!(text(r#""a\ud83d""#), text(r#""a\uD83D""#));
         assert_ne!(text(r#""a\ud83d""#), text(r#""a\ufffd""#));
         assert_ne!(text(r#""a\ud83d""#), text(r#""a\ud83e""#));
+    }
+
+    /// The cases of `test_flatten_message_text` in Hermes, and halves of a surrogate pair.
+    #[test]
+    fn a_text_can_come_in_blocks() {
+        for (content, expected) in [
+            (r#""a""#, "a"),
+            ("null", ""),
+            (r#"["a", null, "b"]"#, "a|b"),
+            (
+                r#"[{"type": "text", "text": "a\ud83d"}, {"text": "b"}]"#,
+                "a\u{fffd}|b",
+            ),
+            (
+                r#"[{"type": "output_text", "output_text": "a"}, {"content": "b"}]"#,
+                "a|b",
+            ),
+            (
+                r#"[{"type": " Image_URL ", "text": "a"}, {"type": "text"}, 5]"#,
+                "",
+            ),
+            (r#"{"type": "text", "text": "a"}"#, "a"),
+        ] {
+            let content: &RawValue = serde_json::from_str(content).unwrap();
+            assert_eq!(flatten(content, "|"), expected, "{content}");
+        }
     }
 
     #[test]

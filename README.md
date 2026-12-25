@@ -129,7 +129,7 @@ The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The pa
 | `agent.offline_wait_minutes` | How long the gateway waits for a network. Default: 360 |
 | `agent.empty_response_guard.enabled` | `false` lets the gateway ask three times more after an answer without text, also when two answers in a row show that the model wrote nothing. Default: `true` |
 | `agent.restart_drain_timeout` | How many seconds a stop waits for the running turns. Default: 0 |
-| `agent.restart_after_turn_timeout` | How often the log names the turns that a restart waits for, in seconds. Default: 1800 |
+| `agent.restart_after_turn_timeout` | How often the log names the turns that a restart waits for, in seconds. `HERMES_RESTART_AFTER_TURN_TIMEOUT` comes before it. Default: 1800 |
 | `agent.gateway_timeout` | A restart does not wait for a turn that heard nothing for so many seconds. Default: 1800, 0 for no limit |
 | `gateway.unmanaged_idle_exit_seconds` | When a gateway that the command started stops by itself. Default: 600 |
 | `gateway.standalone` | `true` lets the profile in `HERMES_HOME` run beside the gateway of the user, if no other gateway serves it |
@@ -161,6 +161,8 @@ A request that gives no answer is sent again as in Hermes:
 - A problem of the connection gets all of this one more time. While nothing takes connections at the address of the server or the proxy, the gateway waits for the network.
 - When the server had an error or did not answer in time, up to `agent.auto_recovery_cycles` rounds follow, after about 15, 30 and then 60 seconds. All turns of a chat share these rounds for one hour, until the server answers.
 - After an error of the server, one request per minute asks for the whole answer at once, because some servers give the reason only then.
+- When a server says that it has no streams, or sends an empty part in place of an answer, the chat asks for whole answers from then on.
+- A server that sends only signs of life, and no part of the answer, counts as silent after 3 minutes. For a server on this computer it is 15 minutes.
 - An answer without text is asked for up to three more times, after about 5, 10 and 20 seconds, or only once when nothing says that the model wrote something. A model that only thought gets up to two reminders first.
 
 The person sees a line for each pause. The list of all tries comes only when the turn fails. A stop also works during a pause.

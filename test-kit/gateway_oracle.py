@@ -960,7 +960,7 @@ class Outage:
                     outage.requests.append((now, "request"))
                     reply = replies.pop(0) if len(replies) > 1 else replies[0]
                     last_chat = request["messages"]
-                elif request["messages"] == last_chat:
+                elif last_chat and request["messages"][0] == last_chat[0]:
                     outage.requests.append((now, "request for the whole answer"))
                     reply = case.get("whole", {"status": 500})
                 else:  # Hermes looks for a title of the chat

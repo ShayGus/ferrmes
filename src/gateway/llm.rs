@@ -6,8 +6,9 @@ use chrono::{DateTime, NaiveDateTime, Utc};
 use futures_util::StreamExt;
 use reqwest::{Client, Response, StatusCode, Url, header};
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::Value;
+use serde_json::{Value, value::RawValue};
 use sse_stream::SseByteStream;
+use tokio::time::{Instant, timeout_at};
 
 use super::{config::Route, network::Network, repetition::Watch, text, usage::TokenUsage};
 use crate::with_causes;
@@ -195,6 +196,9 @@ pub(super) enum LlmError {
     /// The server sent this text, which is not JSON.
     #[error("{0}")]
     NotJson(String),
+    /// A part of the stream has no text at all.
+    #[error("Provider stream returned an empty SSE data frame (keepalive with no payload).")]
+    EmptyFrame,
 }
 
 /// How a connection ended before the answer was complete.
@@ -290,7 +294,9 @@ impl LlmError {
             },
             Self::Unanswered { .. } | Self::Broken(_) => Reason::Timeout,
             Self::Reported(_) if self.is_lost_connection() => Reason::Timeout,
-            Self::Empty | Self::Reported(_) | Self::NotJson(_) => Reason::Unknown,
+            Self::Empty | Self::Reported(_) | Self::NotJson(_) | Self::EmptyFrame => {
+                Reason::Unknown
+            }
         }
     }
 
@@ -369,6 +375,12 @@ impl LlmError {
                 ..
             }
         )
+    }
+
+    /// Whether the server says that it has no streams.
+    pub(super) fn rejects_streams(&self) -> bool {
+        let text = self.to_string().to_lowercase();
+        text.contains("stream") && text.contains("not supported")
     }
 
     /// `error` came before the start of an answer.
@@ -487,22 +499,36 @@ impl LlmClient {
         let mut reason = String::new();
         let mut usage = None;
         let mut watches = Watches::new();
-        while let Some(event) = events.next().await {
+        let silence = longest_silence(&route.url);
+        let mut heard = Instant::now();
+        // A server can send signs of life without a part of the answer. They do not count.
+        while let Some(event) = timeout_at(heard + silence, events.next())
+            .await
+            .map_err(|_| LlmError::Broken(Break::Silent))?
+        {
             let event = event.map_err(|error| {
                 tracing::debug!(target: "agent.stream_diag", "Stream broke off: {}", with_causes(&error));
                 LlmError::broken(&error)
             })?;
             let Some(data) = event.data else { continue };
+            heard = Instant::now();
             if data == DONE {
                 break;
+            }
+            if data.trim().is_empty() {
+                return Err(LlmError::EmptyFrame);
             }
             let chunk: Chunk = serde_json::from_str(&data)
                 .map_err(|_| LlmError::NotJson(shorten(&route.key.redact(&data))))?;
             if let Some(problem) = chunk.error {
                 return Err(reported(route, &problem));
             }
-            let new = chunk.choices.first().map(|choice| &choice.delta);
-            if let Some(what) = new.and_then(|delta| watches.find_repeats(delta)) {
+            let choice = chunk.choices.into_iter().next();
+            let new = choice.map(|choice| (choice.delta.read_part(), choice.finish_reason));
+            if let Some(what) = new
+                .as_ref()
+                .and_then(|(said, _)| watches.find_repeats(said))
+            {
                 // The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
                 tracing::warn!(
                     target: "agent.chat_completion_helpers",
@@ -519,15 +545,15 @@ impl LlmClient {
                     has_thoughts: watches.saw_thoughts(),
                 });
             }
-            on_part(match new {
-                Some(delta) if !delta.content.is_empty() => Part::Text(&delta.content),
-                Some(delta) if delta.has_thoughts() => Part::Thoughts,
+            on_part(match &new {
+                Some((said, _)) if !said.text.is_empty() => Part::Text(&said.text),
+                Some((said, _)) if said.has_thoughts() => Part::Thoughts,
                 _ => Part::Other,
             });
-            if let Some(choice) = chunk.choices.into_iter().next() {
-                text += &choice.delta.content;
-                refusal += &choice.delta.refusal;
-                if let Some(new) = choice.finish_reason.filter(|reason| !reason.is_empty()) {
+            if let Some((said, new_reason)) = new {
+                text += &said.text;
+                refusal += &said.refusal;
+                if let Some(new) = new_reason.filter(|reason| !reason.is_empty()) {
                     reason = new;
                 }
             } else if reason.is_empty()
@@ -558,11 +584,13 @@ impl LlmClient {
         .or_refused(refusal))
     }
 
-    /// Sends a question that wants the whole answer at once.
+    /// Sends a question that wants the whole answer at once. `on_text` gets its text, but as in Hermes not a text
+    /// that comes in blocks.
     pub(super) async fn whole_answer(
         &self,
         route: &Route,
         question: Vec<u8>,
+        on_text: impl FnOnce(&str),
     ) -> Result<Answered, LlmError> {
         let response = self.send(route, question).await?;
         let body = response
@@ -576,14 +604,21 @@ impl LlmClient {
         let answer: WholeAnswer = serde_json::from_slice(&body).map_err(|_| not_json())?;
         let choice = answer.choices.into_iter().next().ok_or_else(not_json)?;
         let reason = choice.finish_reason.unwrap_or_default();
-        Ok(Answered {
+        let content = choice.message.content.as_deref();
+        let is_plain = content.is_some_and(|content| content.get().starts_with('"'));
+        let said = choice.message.read("\n");
+        let answered = Answered {
             ending: Ending::from_reason(&reason),
             reason,
             usage: answer.usage,
-            has_thoughts: choice.message.has_thoughts(),
-            text: choice.message.content,
+            has_thoughts: said.has_thoughts(),
+            text: said.text,
         }
-        .or_refused(choice.message.refusal))
+        .or_refused(said.refusal);
+        if is_plain && answered.ending != Ending::Refused {
+            on_text(&answered.text);
+        }
+        Ok(answered)
     }
 
     pub(super) fn network(&self) -> &Network {
@@ -633,6 +668,14 @@ impl Answered {
             }
         }
         self
+    }
+}
+
+fn longest_silence(url: &Url) -> Duration {
+    if is_this_computer(url) {
+        SILENCE_ON_THIS_COMPUTER
+    } else {
+        SILENCE
     }
 }
 
@@ -799,8 +842,10 @@ struct Choice {
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct Delta {
-    #[serde(deserialize_with = "readable_or_null")]
-    content: String,
+    /// A text, or a list of blocks.
+    content: Option<Box<RawValue>>,
+    /// Google marks the thoughts of its models here. They come in `content`.
+    extra_content: Value,
     /// The thoughts of the model. Servers have three names for them.
     reasoning_content: Value,
     reasoning: Value,
@@ -823,9 +868,42 @@ struct WholeChoice {
     finish_reason: Option<String>,
 }
 
-impl Delta {
+/// What a model says in one part of an answer, or in the whole one.
+struct Said {
+    text: String,
+    thoughts: String,
+    detailed_thoughts: String,
+    refusal: String,
+}
+
+impl Said {
     fn has_thoughts(&self) -> bool {
-        !self.thoughts().is_empty() || self.detailed_thoughts().any(|text| !text.is_empty())
+        !(self.thoughts.is_empty() && self.detailed_thoughts.is_empty())
+    }
+}
+
+impl Delta {
+    /// Reads a part of a stream.
+    fn read_part(self) -> Said {
+        let extra = &self.extra_content;
+        let google = Some(&extra["google"]).filter(|google| google.is_object());
+        let is_thought = google.unwrap_or(extra)["thought"] == true;
+        let mut said = self.read("");
+        if is_thought {
+            said.thoughts += &std::mem::take(&mut said.text);
+        }
+        said
+    }
+
+    /// Reads all of it. A text can come in blocks, with `between` between them.
+    fn read(self, between: &str) -> Said {
+        let content = self.content.as_deref();
+        Said {
+            text: content.map_or_else(String::new, |content| text::flatten(content, between)),
+            thoughts: self.thoughts().to_owned(),
+            detailed_thoughts: self.detailed_thoughts().collect(),
+            refusal: self.refusal,
+        }
     }
 
     fn thoughts(&self) -> &str {
@@ -865,12 +943,12 @@ impl Watches {
     }
 
     /// The name of the text that repeats itself now.
-    fn find_repeats(&mut self, delta: &Delta) -> Option<&'static str> {
-        let details: String = delta.detailed_thoughts().collect();
-        if self.thoughts.add(delta.thoughts()) || self.detailed_thoughts.add(&details) {
+    fn find_repeats(&mut self, said: &Said) -> Option<&'static str> {
+        if self.thoughts.add(&said.thoughts) || self.detailed_thoughts.add(&said.detailed_thoughts)
+        {
             return Some("reasoning");
         }
-        self.content.add(&delta.content).then_some("content")
+        self.content.add(&said.text).then_some("content")
     }
 }
 
@@ -892,6 +970,35 @@ fn readable_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String
 mod tests {
     use super::*;
     use chrono::{Datelike, TimeDelta};
+
+    /// `_stale_elapsed` in Hermes: only a part of the answer ends the silence, not a comment in the stream.
+    #[tokio::test(start_paused = true)]
+    async fn a_server_that_sends_only_signs_of_life_is_silent() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let route = Route {
+            url: Url::parse(&format!("http://{address}/v1")).unwrap(),
+            ..Route::example()
+        };
+        tokio::spawn(async move {
+            let (mut client, _) = listener.accept().await.unwrap();
+            client.read_u8().await.unwrap();
+            let head =
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n";
+            client.write_all(head.as_bytes()).await.unwrap();
+            while client.write_all(b": wait\n\n").await.is_ok() {
+                tokio::time::sleep(Duration::from_secs(10)).await;
+            }
+        });
+        let began = Instant::now();
+        let client = LlmClient::new().unwrap();
+        let answered = client.answer(&route, b"{}".to_vec(), |_| {}).await;
+        assert!(matches!(answered, Err(LlmError::Broken(Break::Silent))));
+        let silence = began.elapsed().as_secs();
+        assert!((900..=915).contains(&silence), "{silence}");
+    }
 
     /// The cases are from `tests/agent/test_retry_utils.py` in Hermes.
     #[test]

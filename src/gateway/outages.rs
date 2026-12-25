@@ -176,7 +176,10 @@ impl<'a> Run<'a> {
         loop {
             self.start_server().await;
             let next = match now {
-                Step::Ask => self.send(&mut turn, true).await,
+                Step::Ask => {
+                    let wants_stream = !turn.takes_no_stream();
+                    self.send(&mut turn, wants_stream).await
+                }
                 Step::AskForTheWholeAnswer => self.send(&mut turn, false).await,
                 Step::Pause(pause) => {
                     let has_notice = |text: &str| {
@@ -245,9 +248,11 @@ impl<'a> Run<'a> {
         };
         if !wants_stream {
             self.write_down("request for the whole answer".to_owned());
-            let answered = self.llm.whole_answer(&route, body).await;
-            if let Ok(answer) = &answered {
-                self.change_text(turn, |turn| turn.add_text(&answer.text));
+            let mut new = None;
+            let on_text = |text: &str| new = Some(text.to_owned());
+            let answered = self.llm.whole_answer(&route, body, on_text).await;
+            if let Some(text) = new.filter(|_| !turn.takes_no_stream()) {
+                self.change_text(turn, |turn| turn.add_text(&text));
             }
             self.end_text(turn, &answered);
             return turn.add_whole_answer(answered, &route, self.now);

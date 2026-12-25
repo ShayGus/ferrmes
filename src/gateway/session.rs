@@ -488,6 +488,9 @@ impl Session {
         let mut now = Step::Ask;
         loop {
             let next = match now {
+                Step::Ask if self.gets_no_stream() => {
+                    self.ask_for_the_whole_answer(llm, route).await
+                }
                 Step::Ask => self.ask_once(llm, route).await,
                 Step::AskForTheWholeAnswer => self.ask_for_the_whole_answer(llm, route).await,
                 Step::Pause(pause) => {
@@ -555,7 +558,13 @@ impl Session {
         }
     }
 
-    /// Repeats the last request, but does not ask for a stream.
+    fn gets_no_stream(&self) -> bool {
+        let state = self.state();
+        let running = state.running.as_ref();
+        running.is_some_and(|running| running.turn.takes_no_stream())
+    }
+
+    /// Sends one request that wants no stream. Clients see its text at once only if they wait for a stream.
     async fn ask_for_the_whole_answer(
         &self,
         llm: &LlmClient,
@@ -565,12 +574,13 @@ impl Session {
             return ControlFlow::Break(Stop::Interrupted);
         };
         question.form = AnswerForm::Whole;
-        let answered = llm.whole_answer(route, to_body(&question, route)?).await;
-        if let Ok(answer) = &answered
-            && answer.ending != Ending::Refused
-        {
-            self.add_part(Part::Text(&answer.text));
-        }
+        let on_text = |text: &str| {
+            if !self.gets_no_stream() {
+                self.add_part(Part::Text(text));
+            }
+        };
+        let body = to_body(&question, route)?;
+        let answered = llm.whole_answer(route, body, on_text).await;
         self.end_text(&answered);
         self.of_turn(|turn| turn.add_whole_answer(answered, route, Instant::now()))
     }

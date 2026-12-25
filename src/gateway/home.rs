@@ -154,7 +154,8 @@ impl ProfileHome {
     pub(super) fn close(&self, variable: impl Fn(&str) -> Option<String>) {
         let log = self.path.join("logs");
         for folder in [&self.path, &log] {
-            if !self.is_link && !folder.is_symlink() {
+            // A file with this name is not ours.
+            if folder.is_dir() && !self.is_link && !folder.is_symlink() {
                 privacy::close(&self.path, folder, &variable);
             }
         }
@@ -331,5 +332,21 @@ mod tests {
         let path = root.path().join("new/home");
         let home = ProfileHome::open(sources(Some("default"), Some(&path))).unwrap();
         assert_eq!(home.path(), path.canonicalize().unwrap());
+    }
+
+    /// `_ensure_directory` in Hermes refuses such a file before it changes any rights.
+    #[test]
+    fn a_file_with_the_name_of_the_log_folder_keeps_its_rights() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let folder = tempfile::tempdir().unwrap();
+        let home = ProfileHome::existing(folder.path()).unwrap();
+        let log = home.path().join("logs");
+        fs::write(&log, "").unwrap();
+        fs::set_permissions(&log, fs::Permissions::from_mode(0o600)).unwrap();
+        home.close(|name| (name == "HERMES_HOME_MODE").then(|| "0755".to_owned()));
+        let mode_of = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode_of(home.path()), 0o755);
+        assert_eq!(mode_of(&log), 0o600);
     }
 }

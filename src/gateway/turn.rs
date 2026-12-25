@@ -240,6 +240,10 @@ impl Turn {
         &self.id
     }
 
+    pub(super) fn takes_no_stream(&self) -> bool {
+        self.health.takes_no_stream
+    }
+
     /// Whether the next request does not only repeat a failed one.
     pub(super) fn needs_new_call(&self) -> bool {
         self.asked_at.is_none()
