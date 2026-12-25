@@ -1,0 +1,343 @@
+[
+  {
+    "note": "{\"target_pid\": PID, \"target_start_time\": START, \"written_at\": \"NOW\"}",
+    "seen": [
+      true,
+      true
+    ],
+    "taken": [
+      true,
+      false
+    ]
+  },
+  {
+    "note": "﻿ {\"target_pid\": PID, \"target_start_time\": START, \"written_at\": \"NOW\"}\n",
+    "seen": [
+      true,
+      true
+    ],
+    "taken": [
+      true,
+      false
+    ]
+  },
+  {
+    "note": "{\"target_pid\": 1, \"target_start_time\": START, \"written_at\": \"NOW\"}",
+    "seen": [
+      false,
+      true
+    ],
+    "taken": [
+      false,
+      false
+    ]
+  },
+  {
+    "note": "{\"target_pid\": PID, \"target_start_time\": 1, \"written_at\": \"NOW\"}",
+    "seen": [
+      false,
+      true
+    ],
+    "taken": [
+      false,
+      false
+    ]
+  },
+  {
+    "note": "{\"target_pid\": PID, \"target_start_time\": null, \"written_at\": \"NOW\"}",
+    "seen": [
+      true,
+      true
+    ],
+    "taken": [
+      true,
+      false
+    ]
+  },
+  {
+    "note": "{\"target_pid\": PID, \"written_at\": \"NOW\"}",
+    "seen": [
+      true,
+      true
+    ],
+    "taken": [
+      true,
+      false
+    ]
+  },
+  {
+    "note": "{\"target_pid\": PID, \"target_start_time\": START.0, \"written_at\": \"NOW\"}",
+    "seen": [
+      true,
+      true
+    ],
+    "taken": [
+      true,
+      false
+    ]
+  },
+  {
+    "note": "{\"target_pid\": PID, \"target_start_time\": \"START\", \"written_at\": \"NOW\"}",
+    "seen": [
+      false,
+      true
+    ],
+    "taken": [
+      false,
+      false
+    ]
+  },
+  {
+    "note": "{\"target_pid\": PID.5, \"written_at\": \"NOW\"}",
+    "seen": [
+      true,
+      true
+    ],
+    "taken": [
+      true,
+      false
+    ]
+  },
+  {
+    "note": "{\"target_pid\": \" PID \", \"written_at\": \"NOW\"}",
+    "seen": [
+      true,
+      true
+    ],
+    "taken": [
+      true,
+      false
+    ]
+  },
+  {
+    "note": "{\"target_pid\": \"PID.0\", \"written_at\": \"NOW\"}",
+    "seen": [
+      false,
+      false
+    ],
+    "taken": [
+      false,
+      false
+    ]
+  },
+  {
+    "note": "{\"target_pid\": null, \"written_at\": \"NOW\"}",
+    "seen": [
+      false,
+      false
+    ],
+    "taken": [
+      false,
+      false
+    ]
+  },
+  {
+    "note": "{\"written_at\": \"NOW\"}",
+    "seen": [
+      false,
+      false
+    ],
+    "taken": [
+      false,
+      false
+    ]
+  },
+  {
+    "note": "{\"target_pid\": PID, \"target_start_time\": START, \"written_at\": \"BEFORE\"}",
+    "seen": [
+      false,
+      false
+    ],
+    "taken": [
+      false,
+      false
+    ]
+  },
+  {
+    "note": "{\"target_pid\": PID, \"target_start_time\": START, \"written_at\": \"SOON\"}",
+    "seen": [
+      true,
+      true
+    ],
+    "taken": [
+      true,
+      false
+    ]
+  },
+  {
+    "note": "{\"target_pid\": PID, \"target_start_time\": START, \"written_at\": \"NO_ZONE\"}",
+    "seen": [
+      false,
+      false
+    ],
+    "taken": [
+      false,
+      false
+    ]
+  },
+  {
+    "note": "{\"target_pid\": PID, \"target_start_time\": START, \"written_at\": 5}",
+    "seen": [
+      false,
+      false
+    ],
+    "taken": [
+      false,
+      false
+    ]
+  },
+  {
+    "note": "{\"target_pid\": PID, \"target_start_time\": START}",
+    "seen": [
+      false,
+      false
+    ],
+    "taken": [
+      false,
+      false
+    ]
+  },
+  {
+    "note": "{\"target_pid\": PID, \"target_start_time\": START, \"written_at\": \"NOW\", \"target_hermes_home\": \"HOME\"}",
+    "seen": [
+      true,
+      true
+    ],
+    "taken": [
+      true,
+      false
+    ]
+  },
+  {
+    "note": "{\"target_pid\": PID, \"target_start_time\": START, \"written_at\": \"NOW\", \"target_hermes_home\": \"HOME/../home/\"}",
+    "seen": [
+      true,
+      true
+    ],
+    "taken": [
+      true,
+      false
+    ]
+  },
+  {
+    "note": "{\"target_pid\": PID, \"target_start_time\": START, \"written_at\": \"NOW\", \"target_hermes_home\": \"/other\"}",
+    "seen": [
+      true,
+      true
+    ],
+    "taken": [
+      false,
+      true
+    ]
+  },
+  {
+    "note": "{\"target_pid\": PID, \"target_start_time\": START, \"written_at\": \"NOW\", \"target_hermes_home\": 5}",
+    "seen": [
+      true,
+      true
+    ],
+    "taken": [
+      false,
+      true
+    ]
+  },
+  {
+    "note": "{\"target_pid\": PID, \"target_start_time\": START, \"written_at\": \"NOW\", \"replacer_hermes_home\": \"HOME\"}",
+    "seen": [
+      true,
+      true
+    ],
+    "taken": [
+      true,
+      false
+    ]
+  },
+  {
+    "note": "{\"target_pid\": PID, \"target_start_time\": START, \"written_at\": \"NOW\", \"replacer_hermes_home\": \"/other\"}",
+    "seen": [
+      true,
+      true
+    ],
+    "taken": [
+      false,
+      true
+    ]
+  },
+  {
+    "note": "{\"target_pid\": PID, \"target_start_time\": START, \"written_at\": \"NOW\", \"target_hermes_home\": \"HOME\", \"replacer_hermes_home\": \"/other\"}",
+    "seen": [
+      true,
+      true
+    ],
+    "taken": [
+      true,
+      false
+    ]
+  },
+  {
+    "note": "{\"target_pid\": PID, \"target_start_time\": START, \"written_at\": \"NOW\", \"target_hermes_home\": null, \"replacer_hermes_home\": \"/other\"}",
+    "seen": [
+      true,
+      true
+    ],
+    "taken": [
+      false,
+      true
+    ]
+  },
+  {
+    "note": "{\"target_pid\": PID, \"target_start_time\": START, \"written_at\": \"NOW\"",
+    "seen": [
+      false,
+      true
+    ],
+    "taken": [
+      false,
+      true
+    ]
+  },
+  {
+    "note": "[]",
+    "seen": [
+      false,
+      true
+    ],
+    "taken": [
+      false,
+      true
+    ]
+  },
+  {
+    "note": "{}",
+    "seen": [
+      false,
+      true
+    ],
+    "taken": [
+      false,
+      true
+    ]
+  },
+  {
+    "note": "",
+    "seen": [
+      false,
+      true
+    ],
+    "taken": [
+      false,
+      true
+    ]
+  },
+  {
+    "note": "PID",
+    "seen": [
+      false,
+      true
+    ],
+    "taken": [
+      false,
+      true
+    ]
+  }
+]

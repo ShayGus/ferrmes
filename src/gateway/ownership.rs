@@ -16,13 +16,16 @@ use std::{
 use chrono::{DateTime, Utc};
 use rustix::{fs::OFlags, io::Errno, process::Pid};
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use tempfile::NamedTempFile;
 
 use super::{HERMES_VERSION, home::ProfileHome, ids::ProfileId};
 
 const ONLY_OWNER: u32 = 0o600;
 const FOR_OTHERS: u32 = 0o077;
+/// The rights that Hermes asks for. The umask of the user takes some of them away.
+const FOR_A_PROCESS_FILE: u32 = 0o777;
+const FOR_A_STATE_FILE: u32 = 0o666;
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum OwnershipError {
@@ -71,7 +74,7 @@ impl ProcessRecord {
 }
 
 /// The state letter and the start time of a process, on Linux.
-fn process_stat(process: &str) -> Option<(String, u64)> {
+pub(super) fn process_stat(process: &str) -> Option<(String, u64)> {
     const FIELDS_BETWEEN: usize = 18;
     let stat = fs::read_to_string(format!("/proc/{process}/stat")).ok()?;
     // The second field is the program name in brackets, and it can hold spaces.
@@ -117,8 +120,7 @@ impl Ownership {
             pid_path: home.path().join("gateway.pid"),
             state_path: home.path().join("gateway_state.json"),
         };
-        write_record(&owner.pid_path, &owner.process)?;
-        write_record(&owner.state_path, &owner.status())?;
+        owner.write_process()?;
         Ok(owner)
     }
 
@@ -139,33 +141,85 @@ impl Ownership {
         }
     }
 
-    /// Writes that the gateway has stopped, and removes the process file.
-    pub(super) fn release(&self, exit_reason: Option<String>) -> Result<(), OwnershipError> {
+    /// Writes that the gateway runs.
+    pub(super) fn announce(&self) -> Result<(), OwnershipError> {
+        self.write_state(&self.status())
+    }
+
+    /// Writes the last state of the gateway, and removes the process file.
+    ///
+    /// The last state is `running` after a signal that nobody planned: a container starts such a gateway
+    /// again.
+    pub(super) fn release(
+        &self,
+        gateway_state: &'static str,
+        exit_reason: Option<String>,
+    ) -> Result<(), OwnershipError> {
         let status = RuntimeStatus {
-            gateway_state: "stopped",
+            gateway_state,
             exit_reason,
             ..self.status()
         };
-        write_record(&self.state_path, &status)?;
-        match fs::remove_file(&self.pid_path) {
+        self.write_state(&status)?;
+        self.remove_process()
+    }
+
+    /// Writes a new process file. One that is there is from a gateway that was killed.
+    fn write_process(&self) -> Result<(), OwnershipError> {
+        Self::remove_file(&self.pid_path)?;
+        let write = || {
+            let file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(FOR_A_PROCESS_FILE)
+                .open(&self.pid_path)?;
+            serde_json::to_writer(file, &self.process).map_err(io::Error::from)
+        };
+        write().map_err(|source| OwnershipError::Write {
+            path: self.pid_path.clone(),
+            source,
+        })
+    }
+
+    /// Removes the process file, unless it is the one of a gateway that took the place of this one.
+    pub(super) fn remove_process(&self) -> Result<(), OwnershipError> {
+        let pid = read_record(&self.pid_path).and_then(|record| recorded_pid(&record));
+        if pid.is_some_and(|pid| pid != i64::from(self.process.pid)) {
+            return Ok(());
+        }
+        Self::remove_file(&self.pid_path)
+    }
+
+    fn remove_file(path: &Path) -> Result<(), OwnershipError> {
+        match fs::remove_file(path) {
             // `hermes gateway stop` can remove it first.
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
             removed => removed.map_err(|source| OwnershipError::Write {
-                path: self.pid_path.clone(),
+                path: path.to_owned(),
                 source,
             }),
         }
     }
-}
 
-fn write_record(path: &Path, record: &impl Serialize) -> Result<(), OwnershipError> {
-    replace_file(path, |file| {
-        serde_json::to_writer(file, record).map_err(io::Error::from)
-    })
-    .map_err(|source| OwnershipError::Write {
-        path: path.to_owned(),
-        source,
-    })
+    /// Replaces the state file. The new one has the rights of the old one.
+    fn write_state(&self, status: &RuntimeStatus) -> Result<(), OwnershipError> {
+        let write = || {
+            let old = fs::metadata(&self.state_path).ok();
+            let file = tempfile::Builder::new()
+                .permissions(Permissions::from_mode(FOR_A_STATE_FILE))
+                .tempfile_in(folder_of(&self.state_path)?)?;
+            if let Some(old) = old {
+                file.as_file().set_permissions(old.permissions())?;
+            }
+            persist(file, &self.state_path, |file| {
+                serde_json::to_writer(file, status).map_err(io::Error::from)
+            })
+        };
+        write().map_err(|source| OwnershipError::Write {
+            path: self.state_path.clone(),
+            source,
+        })
+    }
 }
 
 fn lock(path: &Path, process: &ProcessRecord) -> Result<File, OwnershipError> {
@@ -265,17 +319,61 @@ fn is_same_file(one: &Metadata, other: &Metadata) -> bool {
     (one.dev(), one.ino()) == (other.dev(), other.ino())
 }
 
+/// The gateway that holds the lock of a home.
+pub(super) struct RunningGateway {
+    pub(super) pid: i64,
+    pub(super) start_time: Option<u64>,
+    /// A client started it with `--sessions-only`.
+    pub(super) is_only_for_chats: bool,
+}
+
+impl RunningGateway {
+    /// Finds the gateway of this home, if it left its number.
+    pub(super) fn find(home: &ProfileHome) -> Option<Self> {
+        let lock = home.path().join("gateway.lock");
+        if is_locked(&lock) == Some(false) {
+            return None;
+        }
+        [home.path().join("gateway.pid"), lock]
+            .iter()
+            .filter_map(|path| read_record(path))
+            .find(is_record_of_a_running_process)
+            .and_then(|record| {
+                Some(Self {
+                    pid: recorded_pid(&record)?,
+                    start_time: record["start_time"].as_u64(),
+                    is_only_for_chats: record["argv"]
+                        .as_array()
+                        .is_some_and(|argv| argv.iter().any(|arg| arg == "--sessions-only")),
+                })
+            })
+    }
+
+    pub(super) fn is_alive(&self) -> bool {
+        is_record_of_a_running_process(&json!({"pid": self.pid, "start_time": self.start_time}))
+    }
+}
+
+/// Whether a process holds this lock. `None` when nobody can say.
+pub(super) fn is_locked(path: &Path) -> Option<bool> {
+    match File::options().read(true).write(true).open(path) {
+        Ok(file) => Some(matches!(file.try_lock(), Err(TryLockError::WouldBlock))),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Some(false),
+        Err(_) => None,
+    }
+}
+
+fn read_record(path: &Path) -> Option<Value> {
+    serde_json::from_slice(&fs::read(path).ok()?).ok()
+}
+
 /// Whether the process in a `gateway.pid` file runs. A file that cannot be read names no process.
 fn is_alive(pid_file: &Path) -> bool {
-    let Some(record) = fs::read(pid_file)
-        .ok()
-        .and_then(|text| serde_json::from_slice::<Value>(&text).ok())
-    else {
-        return false;
-    };
-    // Old versions of Hermes wrote only the number.
-    let pid = record.as_i64().or_else(|| record["pid"].as_i64());
-    let Some(pid) = pid
+    read_record(pid_file).is_some_and(|record| is_record_of_a_running_process(&record))
+}
+
+fn is_record_of_a_running_process(record: &Value) -> bool {
+    let Some(pid) = recorded_pid(record)
         .and_then(|pid| i32::try_from(pid).ok())
         .and_then(Pid::from_raw)
     else {
@@ -294,13 +392,28 @@ fn is_alive(pid_file: &Path) -> bool {
             .is_none_or(|recorded| recorded == start_time)
 }
 
+/// The number of the process in a record. Old versions of Hermes wrote only the number.
+fn recorded_pid(record: &Value) -> Option<i64> {
+    record.as_i64().or_else(|| record["pid"].as_i64())
+}
+
 /// Replaces a file in one step, so that a reader never sees a part of it. Only the user can read it.
 pub(super) fn replace_file(
     path: &Path,
     write: impl FnOnce(&mut NamedTempFile) -> io::Result<()>,
 ) -> io::Result<()> {
-    let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
-    let mut file = NamedTempFile::new_in(folder)?;
+    persist(NamedTempFile::new_in(folder_of(path)?)?, path, write)
+}
+
+fn folder_of(path: &Path) -> io::Result<&Path> {
+    path.parent().ok_or(io::ErrorKind::InvalidInput.into())
+}
+
+fn persist(
+    mut file: NamedTempFile,
+    path: &Path,
+    write: impl FnOnce(&mut NamedTempFile) -> io::Result<()>,
+) -> io::Result<()> {
     write(&mut file)?;
     file.flush()?;
     file.persist(path)?;

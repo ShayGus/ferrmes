@@ -221,6 +221,15 @@ impl Gateway {
         gateway
     }
 
+    /// The gateway of a test that started the program itself.
+    pub fn of(folder: TempDir, home: PathBuf, process: Child) -> Self {
+        Self {
+            _folder: folder,
+            home,
+            process,
+        }
+    }
+
     /// Waits until the program takes connections. The file of the socket exists a moment before that.
     pub async fn wait_for_the_socket(&self) {
         soon(async {
@@ -321,13 +330,26 @@ impl Drop for Gateway {
 
 /// The command that starts a gateway for a home, without the settings of the person who runs the tests.
 pub fn command(home: &Path) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_ferrmes"));
+    for_home(home, Command::new(env!("CARGO_BIN_EXE_ferrmes")))
+}
+
+/// The same command, for a user whose new files have other rights.
+pub fn command_with_umask(home: &Path, umask: &str) -> Command {
+    let mut shell = Command::new("/bin/sh");
+    shell.args(["-c", r#"umask "$0" && exec "$@""#, umask]);
+    shell.arg(env!("CARGO_BIN_EXE_ferrmes"));
+    for_home(home, shell)
+}
+
+fn for_home(home: &Path, mut command: Command) -> Command {
     command
         .args(["--profile", "default", "gateway", "run", "--quiet"])
         .env_clear()
         .env("HERMES_HOME", home)
         // A home with a long path has its socket there. The folder goes away with the home.
         .env("TMPDIR", home.parent().unwrap())
+        // The record of the gateway of this user is there, and no test finds that of another one.
+        .env("HOME", home.parent().unwrap())
         .stdin(Stdio::null());
     command
 }

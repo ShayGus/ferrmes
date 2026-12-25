@@ -1,8 +1,9 @@
 //! Runs the program as the `hermes` command runs it, with a model server that follows a script.
 
+mod hermes;
 mod kit;
 
-use std::{os::unix::fs::PermissionsExt, process::Stdio, time::Duration};
+use std::{os::unix::fs::PermissionsExt, time::Duration};
 
 use axum::http::StatusCode;
 use kit::{A_MOMENT, Client, Gateway, Model, Reply, command, soon};
@@ -10,18 +11,9 @@ use rustix::process::Signal;
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite;
 
-#[test]
-fn home_permissions_preserve_read_and_search_but_refuse_world_write() {
-    for mode in [0o700, 0o755, 0o701, 0o750] {
-        check_home_permissions(mode, "", "", "", true);
-    }
-    for mode in [0o702, 0o777] {
-        check_home_permissions(mode, "", "", "", false);
-    }
-}
-
-#[test]
-fn home_permissions_allow_group_write_only_for_the_owners_private_group() {
+/// The rights stay as they are here, because `HERMES_SKIP_CHMOD` is set. `hermes.rs` has the cases without it.
+#[tokio::test]
+async fn a_home_that_a_shared_group_can_write_to_gives_no_ticket() {
     let root = tempfile::tempdir().unwrap();
     let metadata = std::fs::metadata(root.path()).unwrap();
     let uid = std::os::unix::fs::MetadataExt::uid(&metadata);
@@ -32,92 +24,52 @@ fn home_permissions_allow_group_write_only_for_the_owners_private_group() {
     let unrelated_group = gid.checked_add(1).unwrap();
     let other_primary = format!("{owner}\nother:x:{other_uid}:{gid}::/unused:/bin/sh");
     let unrelated = format!("{owner}\nother:x:{other_uid}:{unrelated_group}::/unused:/bin/sh");
+    let with_owner = format!("{private}operator");
+    let with_other = format!("{private}other");
+    let shared = format!("shared:x:{gid}:");
+    let other_group = format!("operator:x:{uid}:{unrelated_group}::/unused:/bin/sh");
 
-    check_home_permissions(0o770, &owner, &private, &owner, true);
-    check_home_permissions(
-        0o770,
-        &owner,
-        &format!("{private}operator"),
-        &unrelated,
-        true,
-    );
-    check_home_permissions(0o770, &owner, &format!("{private}other"), &owner, false);
-    check_home_permissions(0o770, &owner, &private, &other_primary, false);
-    check_home_permissions(0o770, &owner, &format!("shared:x:{gid}:"), &owner, false);
-    check_home_permissions(
-        0o770,
-        &format!("operator:x:{uid}:{unrelated_group}::/unused:/bin/sh"),
-        &private,
-        &owner,
-        false,
-    );
-    check_home_permissions(0o770, &owner, &private, "", false);
-    check_home_permissions(0o770, &owner, &private, "invalid account record", false);
-    check_home_permissions(0o770, &owner, "invalid group record", &owner, false);
-    check_home_permissions(0o770, "", "", "", false);
-    check_home_permissions(0o772, &owner, &private, &owner, false);
-}
-
-fn check_home_permissions(mode: u32, owner: &str, group: &str, accounts: &str, allowed: bool) {
-    let root = tempfile::tempdir().unwrap();
-    let home = root.path().join("home");
-    let bin = root.path().join("bin");
-    std::fs::create_dir(&home).unwrap();
-    std::fs::create_dir(&bin).unwrap();
-    if !owner.is_empty() {
-        let metadata = std::fs::metadata(&home).unwrap();
-        let uid = std::os::unix::fs::MetadataExt::uid(&metadata);
-        let gid = std::os::unix::fs::MetadataExt::gid(&metadata);
-        let script = format!(
-            "#!/bin/sh\ncase \"$*\" in\n'passwd {uid}') printf '%s\\n' '{owner}';;\n'group {gid}') printf '%s\\n' '{group}';;\npasswd) printf '%s\\n' '{accounts}';;\n*) exit 1;;\nesac\n"
-        );
-        let executable = bin.join("getent");
-        std::fs::write(&executable, script).unwrap();
-        std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
-    }
-    std::fs::write(
-        home.join("config.yaml"),
-        "gateway: {unmanaged_idle_exit_seconds: 0.01}\n",
-    )
-    .unwrap();
-    std::fs::set_permissions(&home, std::fs::Permissions::from_mode(mode)).unwrap();
-    let output = command(&home)
-        .arg("--idle-exit")
-        .env("PATH", &bin)
-        .output()
-        .unwrap();
-    assert_eq!(
-        output.status.code(),
-        Some(i32::from(!allowed)),
-        "mode {mode:o}, group {group:?}, accounts {accounts:?}: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    if allowed {
-        let state: Value =
-            serde_json::from_slice(&std::fs::read(home.join("gateway_state.json")).unwrap())
-                .unwrap();
-        assert_eq!(state["gateway_state"], "stopped");
-        assert_eq!(
-            std::fs::metadata(&home).unwrap().permissions().mode() & 0o777,
-            mode
-        );
-    } else {
-        assert!(String::from_utf8_lossy(&output.stderr).contains("other users cannot change"));
-        for file in ["gateway.lock", "gateway.sock", "gateway_state.json"] {
-            assert!(!home.join(file).exists(), "{file}");
+    for (mode, owner, group, accounts, gives) in [
+        (0o750, "", "", "", true),
+        (0o770, &*owner, &*private, &*owner, true),
+        (0o770, &owner, &with_owner, &unrelated, true),
+        (0o770, &owner, &with_other, &owner, false),
+        (0o770, &owner, &private, &other_primary, false),
+        (0o770, &owner, &shared, &owner, false),
+        (0o770, &other_group, &private, &owner, false),
+        (0o770, &owner, &private, "", false),
+        (0o770, &owner, &private, "invalid account record", false),
+        (0o770, &owner, "invalid group record", &owner, false),
+        (0o770, "", "", "", false),
+        (0o772, &owner, &private, &owner, false),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let (home, bin) = (root.path().join("home"), root.path().join("bin"));
+        std::fs::create_dir(&home).unwrap();
+        std::fs::create_dir(&bin).unwrap();
+        if !owner.is_empty() {
+            let script = format!(
+                "#!/bin/sh\ncase \"$*\" in\n'passwd {uid}') printf '%s\\n' '{owner}';;\n'group {gid}') printf '%s\\n' '{group}';;\npasswd) printf '%s\\n' '{accounts}';;\n*) exit 1;;\nesac\n"
+            );
+            let executable = bin.join("getent");
+            std::fs::write(&executable, script).unwrap();
+            std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
         }
+        std::fs::set_permissions(&home, std::fs::Permissions::from_mode(mode)).unwrap();
+        assert_eq!(
+            gives_a_ticket(root, home, &bin).await,
+            gives,
+            "mode {mode:o}, owner {owner:?}, group {group:?}, accounts {accounts:?}"
+        );
     }
 }
 
 #[cfg(target_os = "linux")]
-#[test]
-fn home_permissions_refuse_a_group_write_mask_with_an_access_acl() {
+#[tokio::test]
+async fn a_home_that_a_named_user_can_write_to_gives_no_ticket() {
     let root = tempfile::tempdir().unwrap();
-    std::fs::write(
-        root.path().join("config.yaml"),
-        "gateway: {unmanaged_idle_exit_seconds: 0.01}\n",
-    )
-    .unwrap();
+    let home = root.path().join("home");
+    std::fs::create_dir(&home).unwrap();
     let uid = rustix::process::getuid().as_raw();
     let mut acl = 2_u32.to_le_bytes().to_vec();
     for (tag, permissions, id) in [
@@ -132,16 +84,34 @@ fn home_permissions_refuse_a_group_write_mask_with_an_access_acl() {
         acl.extend(id.to_le_bytes());
     }
     rustix::fs::setxattr(
-        root.path(),
+        &home,
         "system.posix_acl_access",
         &acl,
         rustix::fs::XattrFlags::empty(),
     )
     .unwrap();
-    let output = command(root.path()).arg("--idle-exit").output().unwrap();
-    assert_eq!(output.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("other users cannot change"));
-    assert!(!root.path().join("gateway.lock").exists());
+    assert!(!gives_a_ticket(root, home, std::path::Path::new("/usr/bin")).await);
+}
+
+/// Starts a gateway that does not change the rights of its home, and asks for a ticket.
+async fn gives_a_ticket(
+    root: tempfile::TempDir,
+    home: std::path::PathBuf,
+    path: &std::path::Path,
+) -> bool {
+    let process = command(&home)
+        .env("HERMES_SKIP_CHMOD", "1")
+        .env("PATH", path)
+        .spawn()
+        .unwrap();
+    let gateway = Gateway::of(root, home, process);
+    gateway.wait_for_the_socket().await;
+    let answer = gateway.control(&gateway.ticket_request().await).await;
+    if answer["ok"] == false {
+        let error = "PermissionError: authenticated runtime bootstrap unavailable";
+        assert_eq!(answer["error"], error);
+    }
+    answer["ok"] == true
 }
 
 #[tokio::test]
@@ -1363,22 +1333,13 @@ async fn the_control_socket_answers_and_is_private() {
         .control(&json!({"protocol": 1, "verb": "rescan"}))
         .await;
     assert_eq!(unknown["ok"], false);
-    assert_eq!(unknown["supported_verbs"], json!(["identify", "status"]));
+    assert_eq!(
+        unknown["supported_verbs"],
+        json!(["active-work", "identify", "rescan-profiles", "status"])
+    );
 
-    for file in [
-        "gateway.sock",
-        "gateway.lock",
-        "gateway.pid",
-        "gateway_state.json",
-    ] {
-        let path = if file == "gateway.sock" {
-            gateway.socket_path()
-        } else {
-            gateway.home().join(file)
-        };
-        let mode = std::fs::metadata(path).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o600, "{file}");
-    }
+    let found = std::fs::metadata(gateway.socket_path()).unwrap();
+    assert_eq!(found.permissions().mode() & 0o777, 0o600);
 }
 
 #[tokio::test]
@@ -1390,27 +1351,16 @@ async fn a_home_with_a_long_path_has_its_socket_in_another_folder() {
     let mut client = gateway.connect().await;
     let chat = client.new_chat().await;
     assert_eq!(client.ask(&chat, "Hello?").await["outcome"], "completed");
-    gateway.send_signal(Signal::TERM);
+    gateway.send_signal(Signal::INT);
     assert!(gateway.wait().await.success());
     assert!(!socket.exists());
     assert!(!gateway.home().join("gateway.sock.path").exists());
 }
 
 #[tokio::test]
-async fn a_second_gateway_does_not_start() {
+async fn the_files_of_a_killed_gateway_do_not_stop_a_new_one() {
     let model = Model::start([]).await;
     let mut gateway = Gateway::start(&model).await;
-    let mut start = command(gateway.home());
-    let second = start.stderr(Stdio::piped()).output().unwrap();
-    assert_eq!(second.status.code(), Some(1));
-    let reason = String::from_utf8(second.stderr).unwrap();
-    assert!(
-        reason.starts_with("ferrmes: a gateway already runs for this home"),
-        "{reason}"
-    );
-    assert_eq!(gateway.identity().await["pid"], gateway.process.id());
-
-    // After a kill, the files of the first gateway do not stop a new one.
     gateway.send_signal(Signal::KILL);
     assert!(!gateway.wait().await.success());
     let old = gateway.state();
@@ -1440,10 +1390,11 @@ async fn a_signal_ends_the_turn_and_removes_the_files() {
         client.event().await.is_null(),
         "the gateway closes the connection"
     );
-    assert!(gateway.wait().await.success());
+    // Nobody planned this stop, so whoever watches the gateway has to start it again.
+    assert_eq!(gateway.wait().await.code(), Some(1));
     assert!(!gateway.home().join("gateway.sock").exists());
     assert!(!gateway.home().join("gateway.pid").exists());
-    assert_eq!(gateway.state()["gateway_state"], "stopped");
+    assert_eq!(gateway.state()["gateway_state"], "running");
 }
 
 #[tokio::test]

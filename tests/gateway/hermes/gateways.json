@@ -1,0 +1,649 @@
+[
+  {
+    "name": "a stop from outside",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [],
+    "exit_code": 1,
+    "state": {
+      "gateway_state": "running",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "Ctrl-C",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "700",
+      "gateway_state.json": "600"
+    },
+    "steps": [],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "600",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "Ctrl-C and then a stop from outside",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "775",
+      "gateway_state.json": "664"
+    },
+    "steps": [],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "664",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a stop from outside and then Ctrl-C",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "750",
+      "gateway_state.json": "640"
+    },
+    "steps": [],
+    "exit_code": 1,
+    "state": {
+      "gateway_state": "running",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "640",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "hermes gateway stop",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "640"
+    },
+    "steps": [],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "640",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "hermes gateway stop without a signal",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "another gateway takes the home",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "another gateway takes the home, and then a stop from outside",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [],
+    "exit_code": 1,
+    "state": {
+      "gateway_state": "running",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a second gateway",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "exit_code": 0,
+        "output": "✓ The host gateway already serves profile 'default' — nothing to start.\n  PID PID (launched by profile 'default'; serves: default)\n  One gateway per host serves every profile; manage it with `hermes -p default gateway restart`.\n"
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a second gateway of systemd",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "exit_code": 75,
+        "output": "✓ The host gateway already serves profile 'default' — nothing to start.\n  PID PID (launched by profile 'default'; serves: default)\n  One gateway per host serves every profile; manage it with `hermes -p default gateway restart`.\n"
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a second gateway of another supervisor",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "exit_code": 75,
+        "output": "✓ The host gateway already serves profile 'default' — nothing to start.\n  PID PID (launched by profile 'default'; serves: default)\n  One gateway per host serves every profile; manage it with `hermes -p default gateway restart`.\n"
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a second gateway of the hermes command",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "exit_code": 0,
+        "output": "✓ The host gateway already serves profile 'default' — nothing to start.\n  PID PID (launched by profile 'default'; serves: default)\n  One gateway per host serves every profile; manage it with `hermes -p default gateway restart`.\n"
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a second gateway while the first does not answer",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "exit_code": 75,
+        "output": "⏳ A gateway already owns this host and has not published its served set yet.\n   PID PID (launched by profile 'default'; serves: not published yet (its control socket has not answered))\n   Whether it will serve profile 'default' is unknown, so starting a second gateway\n   now could double-bind this profile's platforms. Nothing was started; this is a\n   transient state and a service supervisor will retry.\n   Take the host over (only from the home that launched it):  hermes gateway run --replace\n   Start anyway:  hermes gateway run --force\n"
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a second gateway and no folder for the record of the first",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "exit_code": 1,
+        "output": "✗ A gateway is already running (PID PID), so your bots are most likely online already.\n  Check with `hermes gateway status`.\n  To restart it: `hermes gateway restart`. To stop it: `hermes gateway stop`.\n  To replace it from here: `hermes gateway run --replace`.\n"
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a second gateway of systemd and no folder for the record of the first",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "exit_code": 1,
+        "output": "┌─────────────────────────────────────────────────────────┐\n│           ☤ Hermes Gateway Starting...                 │\n├─────────────────────────────────────────────────────────┤\n│  Messaging platforms + cron scheduler                    │\n│  Press Ctrl+C to stop                                   │\n└─────────────────────────────────────────────────────────┘\n\n\n❌ A gateway already owns this host (PID PID).\n   One gateway per host serves every profile, so there is nothing to start here.\n   Attach is impossible: PID PID published no usable host record\n   (an older build, or an unwritable lock directory).\n   Take the host over:  hermes gateway run --replace\n   Or stop it first:    hermes gateway stop\n\n"
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a full gateway after one that serves only chats",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "first_exit_code": 0
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a home that others can read",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "ticket": true,
+        "error": null
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a home that others can write to",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "ticket": true,
+        "error": null
+      },
+      {
+        "ticket": false,
+        "error": "PermissionError: authenticated runtime bootstrap unavailable"
+      },
+      {
+        "ticket": true,
+        "error": null
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a home that others can write to, with HERMES_SKIP_CHMOD",
+    "modes": {
+      ".": "777",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "ticket": false,
+        "error": "PermissionError: authenticated runtime bootstrap unavailable"
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a home that others can write to, in a container",
+    "modes": {
+      ".": "777",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "ticket": false,
+        "error": "PermissionError: authenticated runtime bootstrap unavailable"
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a home with the rights from HERMES_HOME_MODE",
+    "modes": {
+      ".": "701",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "ticket": true,
+        "error": null
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a home with the rights from HERMES_HOME_MODE in a container",
+    "modes": {
+      ".": "707",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "ticket": false,
+        "error": "PermissionError: authenticated runtime bootstrap unavailable"
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a home with a mistake in HERMES_HOME_MODE",
+    "modes": {
+      ".": "700",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "ticket": true,
+        "error": null
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a home behind a link that others can write to",
+    "modes": {
+      ".": "777",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "ticket": false,
+        "error": "PermissionError: authenticated runtime bootstrap unavailable"
+      },
+      {
+        "ticket": true,
+        "error": null
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a home with the rights from .env",
+    "modes": {
+      ".": "711",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "ticket": true,
+        "error": null
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  },
+  {
+    "name": "a home of a package manager",
+    "modes": {
+      ".": "777",
+      "gateway.lock": "600",
+      "gateway.pid": "755",
+      "gateway_state.json": "644"
+    },
+    "steps": [
+      {
+        "ticket": false,
+        "error": "PermissionError: authenticated runtime bootstrap unavailable"
+      }
+    ],
+    "exit_code": 0,
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false
+    },
+    "state_mode": "644",
+    "left": [
+      "gateway.lock",
+      "gateway_state.json"
+    ]
+  }
+]

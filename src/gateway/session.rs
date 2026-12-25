@@ -183,6 +183,14 @@ impl Session {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    pub(super) fn id(&self) -> &SessionId {
+        &self.about.id
+    }
+
+    pub(super) fn is_running(&self) -> bool {
+        self.state().running.is_some()
+    }
+
     /// Lets a connection watch the chat, and returns all that it needs to show the chat.
     pub(super) fn watch(&self, outbox: &Outbox) -> Answer {
         let mut state = self.state();

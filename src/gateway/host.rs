@@ -1,0 +1,721 @@
+//! The one gateway of a user.
+//!
+//! Hermes wants one gateway for each user of a computer. The first one holds a lock and leaves a
+//! record in a folder that all homes of the user share. A second one finds the first one there, asks
+//! it which profiles it serves, and ends if there is nothing left to serve.
+//!
+//! The messages and the log lines are texts from Hermes (MIT, see test-kit/HERMES-LICENSE).
+
+use std::{
+    env,
+    fmt::{self, Write as _},
+    fs::{self, DirBuilder, File, OpenOptions, Permissions},
+    io::{self, BufRead, BufReader, Read, Write},
+    os::unix::{
+        fs::{DirBuilderExt, MetadataExt, PermissionsExt},
+        net::UnixStream,
+    },
+    path::{Path, PathBuf},
+    thread,
+    time::{Duration, Instant},
+};
+
+use chrono::Utc;
+use serde::Serialize;
+use serde_json::{Value, json};
+
+use super::{
+    home::{self, ProfileHome},
+    ownership::{self, ProcessRecord, RunningGateway, is_locked, replace_file},
+    takeover,
+};
+
+const ROLE: &str = "gateway";
+const PROTOCOL: u32 = 1;
+const ONLY_OWNER_FOLDER: u32 = 0o700;
+const FOR_OTHERS: u32 = 0o077;
+/// Two start times of one process are at most so far apart, in clock ticks and in seconds.
+const CLOCK_DRIFT_TICKS: u64 = 200;
+const CLOCK_DRIFT: f64 = 2.0;
+/// A record without the name of its boot can be this much older than the boot, in seconds.
+const BOOT_SLACK: f64 = 120.0;
+
+const ANSWER_TIME: Duration = Duration::from_secs(2);
+const RESCAN_TIME: Duration = Duration::from_secs(8);
+/// The first gateway leaves its record a moment before it opens its control socket.
+const SOCKET_TIME: Duration = Duration::from_secs(5);
+const SOCKET_POLL: Duration = Duration::from_millis(250);
+const LONGEST_ANSWER: u64 = 1024 * 1024;
+
+/// The exit code that asks a supervisor to try again later.
+const TRY_AGAIN: u8 = 75;
+/// The exit code that asks a supervisor to stop trying.
+const NEVER: u8 = 78;
+
+/// Why this program does not start a gateway.
+pub(super) struct Declined {
+    /// The text for the person, on stdout. It can be empty.
+    pub(super) message: String,
+    pub(super) exit_code: u8,
+}
+
+/// Makes room for this gateway, or says why it must not start.
+///
+/// A gateway that a client started with `--sessions-only` gives its place to one that serves all, if
+/// it has no work.
+pub(super) fn make_room(home: &ProfileHome, is_only_for_chats: bool) -> Result<(), Declined> {
+    let old = RunningGateway::find(home).filter(|old| old.is_only_for_chats && !is_only_for_chats);
+    let Some(old) = old else {
+        return look(home);
+    };
+    let has_work = ask(home.path(), "active-work", ANSWER_TIME).is_none_or(|work| {
+        work["active_agents"].as_u64().unwrap_or_default() > 0
+            || work["active_work"]
+                .as_array()
+                .is_some_and(|units| !units.is_empty())
+    });
+    if has_work {
+        return look(home).map_err(|declined| Declined {
+            message: format!(
+                "ℹ The dashboard's sessions-only gateway has live work (a chat turn or a job), so it was left \
+                 running. Start the full gateway once that work ends, or end it first: hermes gateway stop\n{}",
+                declined.message
+            ),
+            ..declined
+        });
+    }
+    if takeover::end(&old, home) {
+        Ok(())
+    } else {
+        Err(Declined {
+            message: String::new(),
+            exit_code: 1,
+        })
+    }
+}
+
+/// Looks for a gateway that serves this home already. Waits some seconds if there is one that does
+/// not answer.
+fn look(home: &ProfileHome) -> Result<(), Declined> {
+    if let Some(first) = FirstGateway::find(Duration::ZERO)
+        && !is_of_another_install(&first.home, home.path())
+    {
+        let (message, exit_code) = match first.answer_for(home.name()) {
+            Answer::Serves(first) => (
+                first.serves_already(home.name()),
+                if is_supervised() { TRY_AGAIN } else { 0 },
+            ),
+            Answer::DoesNotServe(first) if first.profiles.is_none() => {
+                (first.does_not_answer(home.name()), TRY_AGAIN)
+            }
+            Answer::DoesNotServe(first) => (first.will_not_serve(home.name()), NEVER),
+            Answer::ServesOnlyItself | Answer::IsGone => return look_in(home),
+        };
+        return Err(Declined { message, exit_code });
+    }
+    look_in(home)
+}
+
+/// Looks for a gateway of this home that could not leave a record for the user.
+fn look_in(home: &ProfileHome) -> Result<(), Declined> {
+    match RunningGateway::find(home).map(|running| running.pid) {
+        Some(pid) if is_supervised() => Err(Declined {
+            message: format!(
+                "\n❌ A gateway already owns this host (PID {pid}).\n   \
+                 One gateway per host serves every profile, so there is nothing to start here.\n   \
+                 Attach is impossible: PID {pid} published no usable host record\n   \
+                 (an older build, or an unwritable lock directory).\n   \
+                 Take the host over:  hermes gateway run --replace\n   \
+                 Or stop it first:    hermes gateway stop\n"
+            ),
+            exit_code: 1,
+        }),
+        Some(pid) => Err(Declined {
+            message: format!(
+                "✗ A gateway is already running (PID {pid}), so your bots are most likely online already.\n  \
+                 Check with `hermes gateway status`.\n  \
+                 To restart it: `hermes gateway restart`. To stop it: `hermes gateway stop`.\n  \
+                 To replace it from here: `hermes gateway run --replace`."
+            ),
+            exit_code: 1,
+        }),
+        None => Ok(()),
+    }
+}
+
+/// The lock and the record of this gateway. Both go away when this value is dropped.
+pub(super) struct HostRole {
+    _lock: File,
+    record: HostRecord,
+}
+
+impl HostRole {
+    /// Makes this gateway the one of the user. Without a role, it runs and nobody finds it here:
+    /// another gateway has the role and does not mind, or the folder cannot be used.
+    pub(super) fn claim(
+        home: &ProfileHome,
+        this: &ProcessRecord,
+    ) -> Result<Option<Self>, Declined> {
+        let path = lock_path();
+        let lock = make_folder().and_then(|()| {
+            OpenOptions::new()
+                .read(true)
+                .append(true)
+                .create(true)
+                .open(&path)
+        });
+        let lock = match lock {
+            Ok(lock) => lock,
+            Err(error) => {
+                tracing::warn!(
+                    target: "gateway.run",
+                    "Host gateway lock could not be opened ({}); this gateway is not discoverable. \
+                     No second gateway is implied — the lock directory itself is unusable.",
+                    PythonError(&error, &path)
+                );
+                return Ok(None);
+            }
+        };
+        if lock.try_lock().is_ok() {
+            let role = Self {
+                _lock: lock,
+                record: HostRecord::new(home, this),
+            };
+            role.publish();
+            return Ok(Some(role));
+        }
+        let owner = Owner::read();
+        let name = || owner.as_ref().map(Owner::describe);
+        if let Some(owner) = &owner
+            && is_of_another_install(&owner.home, home.path())
+        {
+            tracing::warn!(
+                target: "gateway.run",
+                "Another Hermes home's gateway owns this host ({}); starting this home's gateway beside it.",
+                owner.describe()
+            );
+            return Ok(None);
+        }
+        let first = FirstGateway::find(Duration::ZERO);
+        if first.is_some_and(|first| {
+            matches!(first.ask_to_serve(home.name()), Answer::ServesOnlyItself)
+        }) {
+            tracing::warn!(
+                target: "gateway.run",
+                "Another profile's standalone gateway owns this host ({}); starting beside it rather \
+                 than retrying a race no second profile can win. Fold every profile onto one gateway \
+                 with: hermes gateway migrate --multiplex",
+                name().unwrap_or_else(|| "owner unknown".to_owned())
+            );
+            return Ok(None);
+        }
+        let name = name().unwrap_or_else(|| "owner unknown (its record is gone)".to_owned());
+        tracing::error!(target: "gateway.run", "Refusing to start a second gateway on this host: {name}");
+        Err(Declined {
+            message: format!(
+                "❌ Another gateway already owns this host: {name}\n   \
+                 Exactly one gateway per host serves every profile, so this process will not start a\n   \
+                 second one (it would double-bind this profile's platforms).\n   \
+                 Fold every profile onto the owner:  hermes gateway migrate --multiplex\n   \
+                 Or stop the other gateway first, then start this one.\n   \
+                 Or start one anyway (skips the host-lock check):  hermes gateway run --force\n   \
+                 (--replace does not skip this check; it only replaces an owner that serves this profile.)"
+            ),
+            exit_code: TRY_AGAIN,
+        })
+    }
+
+    /// Writes which profile this gateway serves. The control socket must be open, because other
+    /// programs ask there.
+    pub(super) fn serve(&mut self, profile: &str) {
+        self.record.profiles = vec![profile.to_owned()];
+        self.publish();
+    }
+
+    fn publish(&self) {
+        let record = HostRecord {
+            updated_at: Utc::now().to_rfc3339(),
+            ..self.record.clone()
+        };
+        let written = replace_file(&record_path(), |file| {
+            serde_json::to_writer_pretty(file, &record).map_err(io::Error::from)
+        });
+        if written.is_err() {
+            tracing::warn!(
+                target: "gateway.host_rendezvous",
+                "host {ROLE} record could not be published; discovery will not find it"
+            );
+        }
+    }
+}
+
+impl Drop for HostRole {
+    fn drop(&mut self) {
+        if Owner::read().is_none_or(|owner| owner.pid == i64::from(self.record.pid)) {
+            // Without the folder there is no record.
+            fs::remove_file(record_path()).ok();
+        }
+    }
+}
+
+/// What the gateway of the user writes about itself.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HostRecord {
+    role: &'static str,
+    home: String,
+    pid: u32,
+    create_time: Option<f64>,
+    start_time: Option<u64>,
+    boot_epoch: String,
+    host: &'static str,
+    port: Option<u16>,
+    protocol_version: u32,
+    token_fingerprint: &'static str,
+    profiles: Vec<String>,
+    updated_at: String,
+}
+
+impl HostRecord {
+    fn new(home: &ProfileHome, this: &ProcessRecord) -> Self {
+        Self {
+            role: ROLE,
+            home: home.path().display().to_string(),
+            pid: this.pid,
+            create_time: this.start_time.and_then(seconds_from_1970),
+            start_time: this.start_time,
+            boot_epoch: boot_epoch(),
+            host: "",
+            port: None,
+            protocol_version: PROTOCOL,
+            token_fingerprint: "",
+            profiles: Vec::new(),
+            updated_at: String::new(),
+        }
+    }
+}
+
+/// The gateway that a record names. It can have ended.
+struct Owner {
+    pid: i64,
+    home: PathBuf,
+    create_time: Option<f64>,
+    start_time: Option<u64>,
+    boot_epoch: String,
+    is_our_protocol: bool,
+    /// Where it listens, for the person.
+    place: String,
+    profiles: Vec<String>,
+}
+
+impl Owner {
+    /// Reads the record. One that another user made does not count.
+    fn read() -> Option<Self> {
+        let path = record_path();
+        let this_user = rustix::process::getuid().as_raw();
+        for path in [path.as_path(), path.parent()?] {
+            let owner = fs::metadata(path).ok()?.uid();
+            if owner != this_user {
+                tracing::warn!(
+                    target: "gateway.host_rendezvous",
+                    "ignoring host record {}: owned by uid {owner} (expected {this_user})",
+                    record_path().display()
+                );
+                return None;
+            }
+        }
+        let text = fs::read_to_string(&path).ok()?;
+        let record: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+        if record["role"] != ROLE {
+            return None;
+        }
+        let text = |name: &str| record[name].as_str().unwrap_or_default();
+        let port = record["port"]
+            .as_u64()
+            .filter(|port| (1..=65535).contains(port));
+        let host = Some(text("host")).filter(|host| !host.is_empty());
+        Some(Self {
+            pid: record["pid"].as_i64().filter(|pid| *pid > 0)?,
+            home: match text("home") {
+                "" => home::default_root()?,
+                home => home.into(),
+            },
+            create_time: record["createTime"].as_f64(),
+            start_time: record["startTime"].as_u64().filter(|time| *time > 0),
+            boot_epoch: text("bootEpoch").to_owned(),
+            is_our_protocol: record["protocolVersion"] == PROTOCOL,
+            place: port.map_or_else(
+                || "no bound port".to_owned(),
+                |port| format!("{}:{port}", host.unwrap_or("127.0.0.1")),
+            ),
+            profiles: texts(&record["profiles"]),
+        })
+    }
+
+    fn describe(&self) -> String {
+        let profiles = if self.profiles.is_empty() {
+            "unknown".to_owned()
+        } else {
+            self.profiles.join(", ")
+        };
+        format!("PID {} ({}; profiles: {profiles})", self.pid, self.place)
+    }
+
+    /// Whether the process still runs. Its number can belong to a new process, also after a new start
+    /// of the computer.
+    fn is_alive(&self) -> bool {
+        if !self.is_our_protocol || (!self.boot_epoch.is_empty() && self.boot_epoch != boot_epoch())
+        {
+            return false;
+        }
+        let Some((state, start_time)) = ownership::process_stat(&self.pid.to_string()) else {
+            return false;
+        };
+        let is_same = match (self.start_time, self.create_time) {
+            (Some(recorded), _) => recorded.abs_diff(start_time) <= CLOCK_DRIFT_TICKS,
+            (None, Some(recorded)) => seconds_from_1970(start_time)
+                .is_some_and(|created| (created - recorded).abs() < CLOCK_DRIFT),
+            (None, None) => false,
+        };
+        // The gateway holds the lock until it ends. An old record does not name its boot, so there the
+        // lock must prove it.
+        let is_from_before_the_boot = self.boot_epoch.is_empty()
+            && self
+                .create_time
+                .zip(boot_time())
+                .is_some_and(|(created, boot)| created < boot - BOOT_SLACK);
+        let is_locked = is_locked(&lock_path());
+        state != "Z"
+            && is_same
+            && is_locked != Some(false)
+            && (!is_from_before_the_boot || is_locked == Some(true))
+    }
+}
+
+/// A gateway that runs.
+struct FirstGateway {
+    pid: i64,
+    home: PathBuf,
+    /// The profiles that it says it serves. `None` when it does not answer.
+    profiles: Option<Vec<String>>,
+}
+
+/// What the first gateway does about a profile.
+enum Answer {
+    Serves(FirstGateway),
+    /// It never serves another profile, so another gateway can run beside it.
+    ServesOnlyItself,
+    DoesNotServe(FirstGateway),
+    IsGone,
+}
+
+impl FirstGateway {
+    /// Finds the gateway of the user, and waits for its answer for this time.
+    fn find(patience: Duration) -> Option<Self> {
+        let owner = Owner::read().filter(Owner::is_alive)?;
+        let end = Instant::now() + patience;
+        let profiles = loop {
+            let identity = ask(&owner.home, "identify", ANSWER_TIME)
+                .filter(|identity| is_from(identity, &owner));
+            if let Some(identity) = identity {
+                break Some(served_profiles(&identity));
+            }
+            let left = end.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break None;
+            }
+            thread::sleep(left.min(SOCKET_POLL));
+        };
+        Some(Self {
+            pid: owner.pid,
+            home: owner.home,
+            profiles,
+        })
+    }
+
+    fn serves(&self, profile: &str) -> bool {
+        let normal = |name: &str| name.trim().to_lowercase();
+        self.profiles
+            .iter()
+            .flatten()
+            .any(|served| normal(served) == normal(profile))
+    }
+
+    fn answer_for(self, profile: &str) -> Answer {
+        if self.serves(profile) {
+            return Answer::Serves(self);
+        }
+        if self.profiles.is_some() {
+            return self.ask_to_serve(profile);
+        }
+        match Self::find(SOCKET_TIME) {
+            None => Answer::IsGone,
+            Some(first) => first.ask_to_serve(profile),
+        }
+    }
+
+    /// Asks the gateway to look for new profiles.
+    fn ask_to_serve(self, profile: &str) -> Answer {
+        if self.serves(profile) {
+            return Answer::Serves(self);
+        }
+        let Some(answer) = ask(&self.home, "rescan-profiles", RESCAN_TIME) else {
+            return Answer::DoesNotServe(self);
+        };
+        let now = Self {
+            profiles: Some(texts(&answer["served_profiles"])),
+            home: self.home.clone(),
+            ..self
+        };
+        if now.serves(profile) {
+            Answer::Serves(now)
+        } else if answer["multiplex"] == false {
+            Answer::ServesOnlyItself
+        } else {
+            Answer::DoesNotServe(self)
+        }
+    }
+
+    fn describe(&self) -> String {
+        let served = match &self.profiles {
+            None => "not published yet (its control socket has not answered)".to_owned(),
+            Some(profiles) if profiles.is_empty() => "nothing".to_owned(),
+            Some(profiles) => profiles.join(", "),
+        };
+        format!(
+            "PID {} (launched by profile '{}'; serves: {served})",
+            self.pid,
+            home::profile_name(&self.home)
+        )
+    }
+
+    fn serves_already(&self, profile: &str) -> String {
+        format!(
+            "✓ The host gateway already serves profile '{profile}' — nothing to start.\n  \
+             {}\n  \
+             One gateway per host serves every profile; manage it with `hermes -p {} gateway restart`.",
+            self.describe(),
+            home::profile_name(&self.home)
+        )
+    }
+
+    fn does_not_answer(&self, profile: &str) -> String {
+        format!(
+            "⏳ A gateway already owns this host and has not published its served set yet.\n   \
+             {}\n   \
+             Whether it will serve profile '{profile}' is unknown, so starting a second gateway\n   \
+             now could double-bind this profile's platforms. Nothing was started; this is a\n   \
+             transient state and a service supervisor will retry.\n   \
+             Take the host over (only from the home that launched it):  hermes gateway run --replace\n   \
+             Start anyway:  hermes gateway run --force",
+            self.describe()
+        )
+    }
+
+    fn will_not_serve(&self, profile: &str) -> String {
+        format!(
+            "❌ A gateway already owns this host and will not serve profile '{profile}'.\n   \
+             {}\n   \
+             Exactly one gateway per host serves every profile, so starting a second one\n   \
+             would double-bind this profile's platforms.\n   \
+             Fold this profile into it:   hermes gateway migrate --multiplex\n   \
+             Or start one anyway:         hermes gateway run --force\n   \
+             (--replace only replaces an owner that serves this profile, so it would not take this one over.)",
+            self.describe()
+        )
+    }
+}
+
+/// Whether the answer comes from the gateway that the record names.
+fn is_from(identity: &Value, owner: &Owner) -> bool {
+    identity["pid"] == owner.pid
+        && match identity["hermes_home"].as_str() {
+            None | Some("") => true,
+            Some(home) => is_same_folder(Path::new(home), &owner.home),
+        }
+}
+
+/// The names of the profiles in the answer to `identify`.
+fn served_profiles(identity: &Value) -> Vec<String> {
+    match identity["served_profiles"].as_array() {
+        Some(served) if !served.is_empty() => served
+            .iter()
+            .map(|entry| match entry {
+                // Older gateways gave only the names.
+                Value::String(name) => name.clone(),
+                entry => {
+                    let home = [&entry["home"], &entry["profile_id"]]
+                        .into_iter()
+                        .find_map(Value::as_str);
+                    home.map_or_else(
+                        || home::DEFAULT_PROFILE.to_owned(),
+                        |home| home::profile_name(Path::new(home)).to_owned(),
+                    )
+                }
+            })
+            .collect(),
+        _ => vec![
+            identity["profile"]
+                .as_str()
+                .unwrap_or(home::DEFAULT_PROFILE)
+                .to_owned(),
+        ],
+    }
+}
+
+/// Sends one request to the control socket of a home. A gateway that does not answer in time, or
+/// that refuses, gives nothing.
+fn ask(home: &Path, verb: &str, patience: Duration) -> Option<Value> {
+    let request = json!({"verb": verb, "id": 1, "protocol": PROTOCOL});
+    let mut socket = UnixStream::connect(socket_of(home)?).ok()?;
+    socket.set_write_timeout(Some(patience)).ok()?;
+    socket.set_read_timeout(Some(patience)).ok()?;
+    socket.write_all(format!("{request}\n").as_bytes()).ok()?;
+    let mut line = Vec::new();
+    BufReader::new(socket.take(LONGEST_ANSWER))
+        .read_until(b'\n', &mut line)
+        .ok()?;
+    let mut answer: Value = serde_json::from_slice(&line).ok()?;
+    let result = answer["result"].take();
+    (answer["ok"] == true && result.is_object()).then_some(result)
+}
+
+/// The control socket of a home: in the home, or where a file in the home says.
+fn socket_of(home: &Path) -> Option<PathBuf> {
+    let direct = home.join("gateway.sock");
+    let direct_mode = fs::symlink_metadata(&direct).ok().map(|found| found.mode());
+    if direct_mode.is_some_and(|mode| mode & FOR_OTHERS == 0) {
+        return Some(direct);
+    }
+    let elsewhere = fs::read_to_string(home.join("gateway.sock.path"))
+        .ok()
+        .map(|path| PathBuf::from(path.trim()))
+        .filter(|path| path.exists());
+    elsewhere.or_else(|| direct_mode.map(|_| direct))
+}
+
+/// Whether two homes have nothing to do with each other. Both can have a profile with one name.
+fn is_of_another_install(one: &Path, other: &Path) -> bool {
+    !is_same_folder(&home::root_of(one), &home::root_of(other))
+}
+
+fn is_same_folder(one: &Path, other: &Path) -> bool {
+    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    real(one) == real(other)
+}
+
+/// Whether a program watches this one and starts it again. Not each program that starts a gateway
+/// does that, see `control::supervisor`.
+fn is_supervised() -> bool {
+    let variable = |name| env::var(name).unwrap_or_default();
+    let is_our_job = |name| variable(name).trim().starts_with("ai.hermes");
+    !variable("INVOCATION_ID").is_empty()
+        || !variable("HERMES_S6_SUPERVISED_CHILD").is_empty()
+        || !["", "0"].contains(&variable("XPC_SERVICE_NAME").as_str())
+        || is_our_job("HERMES_LAUNCHD_LABEL")
+        || ["1", "true", "yes", "on"].contains(
+            &variable("HERMES_GATEWAY_EXTERNAL_SUPERVISOR")
+                .trim()
+                .to_lowercase()
+                .as_str(),
+        )
+}
+
+/// The folder that all homes of this user share.
+fn folder() -> PathBuf {
+    let set = |name| env::var_os(name).filter(|value| !value.is_empty());
+    if let Some(folder) = set("HERMES_GATEWAY_LOCK_DIR") {
+        return folder.into();
+    }
+    set("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .filter(|folder| folder.is_absolute())
+        .unwrap_or_else(|| {
+            let user = env::home_dir().unwrap_or_default();
+            user.join(".local/state")
+        })
+        .join("hermes/gateway-locks")
+}
+
+fn record_path() -> PathBuf {
+    folder().join(format!("host-{ROLE}.json"))
+}
+
+fn lock_path() -> PathBuf {
+    folder().join(format!("host-{ROLE}.lock"))
+}
+
+/// Makes the folder, and closes it for other users. Who can write there can choose what a second
+/// gateway believes.
+fn make_folder() -> io::Result<()> {
+    let folder = folder();
+    if let Some(parent) = folder.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    match DirBuilder::new().mode(ONLY_OWNER_FOLDER).create(&folder) {
+        Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(error),
+        _ => {}
+    }
+    if fs::metadata(&folder)?.mode() & FOR_OTHERS != 0 {
+        // The lock is of use without this too.
+        fs::set_permissions(&folder, Permissions::from_mode(ONLY_OWNER_FOLDER)).ok();
+    }
+    Ok(())
+}
+
+/// The name of this run of the computer, or of the container.
+fn boot_epoch() -> String {
+    let boot = fs::read_to_string("/proc/sys/kernel/random/boot_id").unwrap_or_default();
+    let first_process = ownership::process_stat("1").map(|(_, start_time)| start_time);
+    match (boot.trim(), first_process) {
+        ("", None) => String::new(),
+        (boot, None) => format!("{boot}:"),
+        (boot, Some(start_time)) => format!("{boot}:{start_time}"),
+    }
+}
+
+/// When the computer started, in seconds from 1970.
+fn boot_time() -> Option<f64> {
+    let stat = fs::read_to_string("/proc/stat").ok()?;
+    stat.lines()
+        .find_map(|line| line.strip_prefix("btime "))?
+        .trim()
+        .parse()
+        .ok()
+}
+
+/// Turns clock ticks from the start of the computer into seconds from 1970.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "the ticks of thousands of years fit in the 53 bits"
+)]
+fn seconds_from_1970(ticks: u64) -> Option<f64> {
+    let ticks_per_second = rustix::param::clock_ticks_per_second();
+    Some(ticks as f64 / ticks_per_second as f64 + boot_time()?)
+}
+
+/// The texts in a JSON list.
+fn texts(list: &Value) -> Vec<String> {
+    list.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|text| text.as_str().map(str::to_owned))
+        .collect()
+}
+
+/// Writes an error of the system as Python does.
+struct PythonError<'a>(&'a io::Error, &'a Path);
+
+impl fmt::Display for PythonError<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self(error, path) = self;
+        let mut text = error.to_string();
+        if let Some(number) = error.raw_os_error() {
+            let reason = text.trim_end_matches(&format!(" (os error {number})"));
+            let mut with_number = String::new();
+            write!(with_number, "[Errno {number}] {reason}")?;
+            text = with_number;
+        }
+        write!(formatter, "{text}: '{}'", path.display())
+    }
+}

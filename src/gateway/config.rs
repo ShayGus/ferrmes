@@ -289,6 +289,11 @@ impl Config {
         }
     }
 
+    /// The value of a variable in `.env` or in the environment.
+    pub(super) fn variable(&self, name: &str) -> Option<String> {
+        self.env.get(name)
+    }
+
     /// How long a gateway that a client started stays without work. `None` means that it stays.
     pub(super) fn idle_exit(&self) -> Option<Duration> {
         match self.gateway.unmanaged_idle_exit_seconds {

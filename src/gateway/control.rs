@@ -30,7 +30,7 @@ use super::{
     home::ProfileHome,
     ids::{InstanceId, ProfileId},
     ownership::replace_file,
-    tickets,
+    privacy, tickets,
     wire::AUTHORITY_EPOCH,
 };
 
@@ -148,7 +148,7 @@ impl ControlSocket {
                     let gateway = Arc::clone(gateway);
                     // The task ends by itself after the timeout.
                     tokio::spawn(async move {
-                        match tokio::time::timeout(TIMEOUT, converse(stream, &gateway)).await {
+                        match tokio::time::timeout(TIMEOUT, converse(stream, gateway)).await {
                             Ok(Ok(())) => {}
                             Ok(Err(error)) => tracing::debug!(%error, "a control request failed"),
                             Err(_) => tracing::debug!("a control request was too slow"),
@@ -292,7 +292,7 @@ fn check_private(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-async fn converse(mut stream: UnixStream, gateway: &Gateway) -> io::Result<()> {
+async fn converse(mut stream: UnixStream, gateway: Arc<Gateway>) -> io::Result<()> {
     if stream.peer_cred()?.uid() != rustix::process::getuid().as_raw() {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
@@ -300,7 +300,9 @@ async fn converse(mut stream: UnixStream, gateway: &Gateway) -> io::Result<()> {
     BufReader::new((&mut stream).take(LONGEST_REQUEST))
         .read_until(b'\n', &mut line)
         .await?;
-    let mut reply = answer(gateway, &line).to_string();
+    // The check of the home can ask the system about its accounts.
+    let answered = tokio::task::spawn_blocking(move || answer(&gateway, &line));
+    let mut reply = answered.await?.to_string();
     reply.push('\n');
     stream.write_all(reply.as_bytes()).await
 }
@@ -355,12 +357,14 @@ fn handle(gateway: &Gateway, request: Request) -> Result<Value, Value> {
     let verb = request.get("verb").unwrap_or(&Value::Null);
     match verb.as_str() {
         Some("identify") => Ok(identify(gateway)),
+        Some("active-work") => Ok(active_work(gateway)),
+        Some("rescan-profiles") => Ok(rescan(gateway)),
         Some("status") => status(gateway).map_err(|error| json!({"error": error.to_string()})),
         Some("session-ticket") => ticket(gateway, request)
             .map_err(|reason| json!({"error": format!("PermissionError: {reason}")})),
         _ => Err(json!({
             "error": format!("unknown verb: {verb}"),
-            "supported_verbs": ["identify", "status"],
+            "supported_verbs": ["active-work", "identify", "rescan-profiles", "status"],
         })),
     }
 }
@@ -426,6 +430,39 @@ fn identify(gateway: &Gateway) -> Value {
     identity
 }
 
+/// The turns that a stop would interrupt.
+fn active_work(gateway: &Gateway) -> Value {
+    let pid = gateway.ownership.process().pid;
+    let units: Vec<_> = gateway
+        .sessions()
+        .iter()
+        .filter(|session| session.is_running())
+        .map(|session| {
+            json!({
+                "kind": "session",
+                "session": session.id(),
+                "pid": pid,
+                "profile": gateway.identity.profile_name,
+            })
+        })
+        .collect();
+    json!({"active_agents": units.len(), "active_work": units, "pid": pid})
+}
+
+/// Another gateway asks this one to look for new profiles. This one always serves only its own, so the
+/// other one can run beside it.
+fn rescan(gateway: &Gateway) -> Value {
+    json!({
+        "multiplex": false,
+        "added": [],
+        "removed": [],
+        "rescanned": [],
+        "parked": [],
+        "reason": "control-socket",
+        "served_profiles": [gateway.identity.profile_name],
+    })
+}
+
 fn status(gateway: &Gateway) -> serde_json::Result<Value> {
     let mut status = serde_json::to_value(gateway.ownership.status())?;
     status["protocol"] = PROTOCOL.into();
@@ -437,6 +474,9 @@ fn status(gateway: &Gateway) -> serde_json::Result<Value> {
 
 /// The texts of the refusals are those of Hermes, because the `hermes` command compares them.
 fn ticket(gateway: &Gateway, mut request: Request) -> Result<Value, String> {
+    if !privacy::is_private(gateway.home.path()) {
+        return Err("authenticated runtime bootstrap unavailable".to_owned());
+    }
     let is_known = |field: &String| REQUEST_FIELDS.contains(&field.as_str());
     if request.get("protocol") != Some(&PROTOCOL.into()) || !request.keys().all(is_known) {
         return Err("invalid bootstrap envelope".to_owned());
