@@ -32,8 +32,7 @@ const CHANGES: [&str; 31] = [
     "DROP TABLE system_prompts",
     "DROP TABLE schema_version",
     "DELETE FROM schema_version",
-    // Without these two notes, ferrmes-7th.1 would start its work.
-    "DELETE FROM state_meta WHERE key NOT IN ('message_uid_backfill', 'legacy_refusal_repair')",
+    "DELETE FROM state_meta",
     "INSERT OR REPLACE INTO state_meta VALUES ('fts_stale', '1')",
     "INSERT OR REPLACE INTO state_meta VALUES ('fts_storage_version', '2')",
     "INSERT OR REPLACE INTO state_meta VALUES ('db_file_generation', '0123456789abcdef')",
@@ -47,6 +46,36 @@ const CHANGES: [&str; 31] = [
     "DELETE FROM messages_fts_docsize",
     "PRAGMA writable_schema = ON; DELETE FROM sqlite_master WHERE name = 'messages_fts'; PRAGMA writable_schema = RESET",
     "PRAGMA writable_schema = ON; INSERT INTO sqlite_master SELECT * FROM sqlite_master WHERE name = 'messages_fts'",
+];
+
+/// What an older Hermes left in a file. Hermes changes it at the next open.
+const OLDER: [&str; 15] = [
+    "UPDATE schema_version SET version = 15",
+    "UPDATE schema_version SET version = 19",
+    "UPDATE schema_version SET version = 24",
+    "UPDATE schema_version SET version = 29",
+    "UPDATE schema_version SET version = 34",
+    "UPDATE sessions SET system_prompt = 'old prompt', input_tokens = 3",
+    "UPDATE sessions SET source = 'subagent', parent_session_id = (SELECT MIN(id) FROM sessions) WHERE id = 't'",
+    "UPDATE messages SET message_uid = NULL; DELETE FROM state_meta WHERE key = 'message_uid_backfill'",
+    "DROP INDEX idx_sessions_title_unique; UPDATE sessions SET title = 'same'",
+    r#"UPDATE sessions SET session_key = 'k', model_config = '{"_delegate_from": "x", "_reset_from": "y"}'"#,
+    r#"DELETE FROM state_meta WHERE key = 'legacy_refusal_repair'; INSERT INTO messages (session_id, role, content, timestamp, display_kind, display_metadata) VALUES ('s', 'assistant', 'refused', 2.0, 'failed_turn', '{"error_surface": {"code": "content_policy_blocked"}}')"#,
+    "INSERT OR REPLACE INTO state_meta VALUES ('fts_tool_full_content_high_water', '1')",
+    "INSERT OR REPLACE INTO state_meta VALUES ('fts_rebuild_high_water', '2'), ('fts_rebuild_progress', '1')",
+    "INSERT OR REPLACE INTO state_meta VALUES ('fts_rebuild_high_water', '2')",
+    "CREATE TABLE fts_v22_trash_a (id INTEGER PRIMARY KEY, block BLOB); INSERT INTO fts_v22_trash_a VALUES (1, 'x'), (5, 'y')",
+];
+/// The scripts in `old_files` that give one part of a file an older form.
+const OLD_PARTS: [&str; 8] = [
+    "all_sources_in_substring_index",
+    "calls_in_substring_index",
+    "chinese_index",
+    "inline_index",
+    "no_index",
+    "raw_word_index",
+    "routing_without_scope",
+    "usage_without_task",
 ];
 
 /// What the file has at the end.
@@ -64,16 +93,7 @@ const QUERIES: [&str; 7] = [
 #[ignore = "needs Hermes, see test-kit/README.md"]
 fn random_steps_leave_the_same_file_as_in_hermes() {
     let steps = vec(steps(), 1..=8).prop_map(|steps| steps.concat());
-    assert_same_as_in_hermes(steps, whole_case, run_in_new_program, |answer| {
-        let log = answer["log"].as_array_mut().unwrap();
-        // Hermes looks for old chats with a wrong mark here, which is a part of ferrmes-7th.1.
-        log.retain(|line| {
-            !line
-                .as_str()
-                .unwrap()
-                .starts_with("DEBUG hermes_state: reset-row delegate-marker heal skipped:")
-        });
-    });
+    assert_same_as_in_hermes(steps, whole_case, run_in_new_program, |_| {});
 }
 
 /// The steps between a start that most of them need, and a look at what they left.
@@ -85,23 +105,48 @@ fn whole_case(steps: Vec<Value>) -> Value {
         json!({"files": ""}),
     ];
     end.extend(QUERIES.map(|query| json!({"query": [FILE, query]})));
-    let steps = close_before_open(leave_out_late_reads(steps));
+    let steps = close_before_open(leave_out_effects_of_log_size(leave_out_late_reads(steps)));
     let steps = [&start, &*steps, &end].concat();
     json!({"name": "random", "steps": steps})
 }
 
+/// The steps that use a connection for readers in Hermes.
+const READS: [&str; 3] = ["read", "optimize", "optimize_available"];
+
+/// A change that `SQLite` itself does not make in this way.
+fn is_file_change(step: &Value) -> bool {
+    let change = &step["can_fail"];
+    match change["sql"][1].as_str() {
+        Some(change) => change.contains("writable_schema"),
+        None => change.is_object() && change.get("hold").or(change.get("old")).is_none(),
+    }
+}
+
 /// Until ferrmes-7th.8, a read does not open the file again, so it does not see what happened to it.
 fn leave_out_late_reads(mut steps: Vec<Value>) -> Vec<Value> {
-    let is_file_change = |step: &Value| {
-        let change = &step["can_fail"];
-        match change["sql"][1].as_str() {
-            Some(change) => change.contains("writable_schema"),
-            None => change.is_object() && change.get("hold").is_none(),
-        }
-    };
     if let Some(change) = steps.iter().position(is_file_change) {
         let later = steps.split_off(change);
-        steps.extend(later.into_iter().filter(|step| step.get("read").is_none()));
+        let is_read = |step: &Value| READS.iter().any(|verb| step.get(verb).is_some());
+        steps.extend(later.into_iter().filter(|step| !is_read(step)));
+    }
+    steps
+}
+
+/// The `SQLite` of Hermes writes some more pages into the log than the newer one of this package, for example for a value
+/// that stays the same. Nobody sees that in a file that works. But damage can go away with a new start of the log, and
+/// that can come one write earlier or later then.
+fn leave_out_effects_of_log_size(mut steps: Vec<Value>) -> Vec<Value> {
+    if let Some(start) = steps.iter().position(|step| step.get("optimize").is_some()) {
+        let later = steps.split_off(start);
+        steps.extend(later.into_iter().filter(|step| !is_file_change(step)));
+    }
+    let is_log_damage = |step: &Value| step["can_fail"]["write_at"][0] == "state.db-wal";
+    if steps.iter().any(is_log_damage) {
+        for step in &mut steps {
+            if let Some(count) = step.pointer_mut("/append/3") {
+                *count = json!(1);
+            }
+        }
     }
     steps
 }
@@ -159,7 +204,7 @@ fn store() -> impl Strategy<Value = &'static str> {
 
 fn of_store() -> impl Strategy<Value = Value> {
     let chat = || prop_oneof![4 => Just("s"), 1 => Just("t")];
-    let count = prop_oneof![9 => Just(1), 1 => Just(50)];
+    let count = prop_oneof![9 => Just(1), 1 => Just(60)];
     prop_oneof![
         3 => store().prop_map(|store| json!({"open_for": [store, 0]})),
         2 => store().prop_map(|store| json!({"close": store})),
@@ -168,6 +213,8 @@ fn of_store() -> impl Strategy<Value = Value> {
             .prop_map(|(store, chat, text, count)| json!({"append": [store, chat, text, count]})),
         2 => (store(), chat()).prop_map(|(store, chat)| json!({"read": [store, chat]})),
         1 => store().prop_map(|store| json!({"retry_index": store})),
+        1 => (store(), any::<bool>()).prop_map(|(store, smaller)| json!({"optimize": [store, smaller]})),
+        1 => store().prop_map(|store| json!({"optimize_available": store})),
         1 => store().prop_map(|store| json!({"pragmas": [store, "journal_mode", "synchronous"]})),
     ]
 }
@@ -177,6 +224,7 @@ fn of_program() -> impl Strategy<Value = Value> {
     prop_oneof![
         Just(json!({"repair": null})),
         Just(json!({"backup": null})),
+        Just(json!({"health": null})),
         Just(json!({"config": "database: {journal_mode: delete}"})),
         Just(json!({"config": ""})),
     ]
@@ -209,9 +257,8 @@ fn of_others() -> impl Strategy<Value = Value> {
     // depends on the length of the log, and a shorter index kills the program. A new file in their place is another matter,
     // and so is one wrong value in the header.
     let new_content = select(vec!["state.db-journal", "old.db", "old.db-wal"]);
-    // Not `state_meta`: an open that fails there made other parts before, and their order is free. Not `sessions`: an open
-    // reads all of it only with ferrmes-7th.1.
-    let table = select(vec!["messages", "system_prompts"]);
+    // Not `state_meta`: an open that fails there made other parts before, and their order is free.
+    let table = select(vec!["sessions", "messages", "system_prompts"]);
     // The place of a value in the header of the file, or in that of the log.
     // Not place 18 of the file: a strange value there makes it read-only, and then the SQLite of this package, which is
     // newer than that of Hermes, also refuses to make a trigger that is there already.
@@ -222,6 +269,8 @@ fn of_others() -> impl Strategy<Value = Value> {
     ];
     let change = prop_oneof![
         8 => select(CHANGES.to_vec()).prop_map(|change| json!({"sql": [FILE, change]})),
+        4 => select(OLDER.to_vec()).prop_map(|change| json!({"sql": [FILE, change]})),
+        3 => select(OLD_PARTS.to_vec()).prop_map(|part| json!({"old": [part]})),
         2 => file.prop_map(|file| json!({"remove": file})),
         2 => select(moves).prop_map(|(from, to)| json!({"rename": [from, to]})),
         1 => select(copies).prop_map(|(from, to)| json!({"copy": [from, to]})),

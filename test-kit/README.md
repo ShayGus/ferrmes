@@ -160,7 +160,7 @@ PROPTEST_CASES=150 cargo test --locked -p ferrmes-storage --lib -- --ignored ran
 | Test | Steps |
 |---|---|
 | `crates/storage/tests/hermes/random.rs` | Creating chats, appending messages singly or in batches, changing cells through SQL and reopening the file |
-| `crates/storage/src/store/file_cases/random.rs` | Two stores and other programs on one file: locks, a lost or replaced log, damaged pages, a repair |
+| `crates/storage/src/store/file_cases/random.rs` | Two stores and other programs on one file: locks, a lost or replaced log, damaged pages, a repair, files of an older Hermes, new search indexes |
 
 Set `PROPTEST_RNG_SEED=1` on consecutive runs to repeat the generated steps. Several seeds can run side by side. Both numbers above take about two minutes on four cores. The tests start `store_oracle.py` in `serve` mode. It reads one case per line and writes one answer for each. Python can visit the elements of a set in different orders. The test tries `PYTHONHASHSEED` values 0 through 3 and accepts the first matching Hermes answer.
 

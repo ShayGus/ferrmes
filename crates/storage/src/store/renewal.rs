@@ -203,19 +203,27 @@ mod tests {
 
     use super::*;
 
-    /// Does these steps, and returns the end, and the wanted number of rows for each one.
-    fn drive(steps: Vec<Result<Step, StoreError>>) -> (Result<(), StoreError>, Vec<i64>) {
+    struct Driven {
+        end: Result<(), StoreError>,
+        /// The wanted number of rows for each step.
+        rows: Vec<i64>,
+        time: Duration,
+    }
+
+    fn drive(steps: Vec<Result<Step, StoreError>>) -> Driven {
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");
         let mut store = Store::open(&path, StoreOptions::default()).unwrap();
         let mut steps = steps.into_iter();
-        let mut wanted = Vec::new();
-        let end = store.drive(|_, rows| {
-            wanted.push(rows);
+        let mut rows = Vec::new();
+        let start = Instant::now();
+        let end = store.drive(|_, count| {
+            rows.push(count);
             steps.next().unwrap()
         });
+        let time = start.elapsed();
         assert_eq!(steps.count(), 0);
-        (end, wanted)
+        Driven { end, rows, time }
     }
 
     fn more(table: &str) -> Step {
@@ -232,7 +240,7 @@ mod tests {
             let error = rusqlite::Error::SqliteFailure(ffi::Error::new(code), None);
             Err(StoreError::Sqlite(error))
         };
-        let (end, _) = drive(vec![
+        let two_times = drive(vec![
             locked(),
             failed(ffi::SQLITE_IOERR),
             Ok(more("a")),
@@ -240,13 +248,15 @@ mod tests {
             locked(),
             Ok(Step::Done),
         ]);
-        end.unwrap();
-        let start = Instant::now();
-        let (end, _) = drive(vec![locked(), locked(), locked()]);
-        assert!(start.elapsed() >= Duration::from_millis(250 + 500));
-        assert!(matches!(end, Err(StoreError::WriteLocked { .. })));
+        two_times.end.unwrap();
+        let three_times = drive(vec![locked(), locked(), locked()]);
+        assert!(three_times.time >= Duration::from_millis(250 + 500));
+        assert!(matches!(
+            three_times.end,
+            Err(StoreError::WriteLocked { .. })
+        ));
         for damage in [failed(ffi::SQLITE_CORRUPT), Err(StoreError::InvalidInteger)] {
-            drive(vec![damage]).0.unwrap_err();
+            drive(vec![damage]).end.unwrap_err();
         }
     }
 
@@ -273,11 +283,11 @@ mod tests {
     #[test]
     fn each_table_starts_with_the_same_number_of_rows() {
         let steps = [more("a"), more("a"), more("b"), more("b"), Step::Done];
-        let (end, wanted) = drive(steps.map(Ok).into());
+        let Driven { end, rows, .. } = drive(steps.map(Ok).into());
         end.unwrap();
         // The third and the fifth number come from the time that the step before them needed.
         let start = RowsPerStep::start().count();
-        assert_eq!([wanted[0], wanted[1], wanted[3]], [start; 3]);
-        assert!(wanted[2] != start && wanted[4] != start, "{wanted:?}");
+        assert_eq!([rows[0], rows[1], rows[3]], [start; 3]);
+        assert!(rows[2] != start && rows[4] != start, "{rows:?}");
     }
 }
