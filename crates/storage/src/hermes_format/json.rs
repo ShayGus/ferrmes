@@ -8,7 +8,7 @@ pub(crate) fn from_cell(cell: ValueRef<'_>) -> Result<Json, JsonError> {
     match cell {
         ValueRef::Text(text) => Json::parse(str::from_utf8(text).map_err(|_| JsonError::NotText)?),
         ValueRef::Blob(bytes) => Json::parse_bytes(bytes),
-        ValueRef::Null | ValueRef::Integer(_) | ValueRef::Real(_) => Err(JsonError::Syntax),
+        ValueRef::Null | ValueRef::Integer(_) | ValueRef::Real(_) => Err(JsonError::NoText),
     }
 }
 
@@ -18,7 +18,7 @@ pub(crate) fn or_warn(
     warn: impl FnOnce(),
 ) -> Result<Option<Json>, JsonError> {
     match json {
-        Err(JsonError::Syntax) => {
+        Err(JsonError::Syntax { .. } | JsonError::NoText) => {
             warn();
             Ok(None)
         }

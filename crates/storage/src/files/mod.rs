@@ -16,9 +16,10 @@ pub(crate) mod set_aside;
 pub(crate) mod writable;
 
 use std::{
+    ffi::OsString,
     fs, io,
     os::unix::fs::MetadataExt,
-    path::{Component, Path, PathBuf, absolute},
+    path::{Path, PathBuf, absolute},
 };
 
 /// The write-ahead log.
@@ -40,20 +41,39 @@ pub(crate) fn folder_of(path: &Path) -> &Path {
         .unwrap_or(Path::new("."))
 }
 
-/// The path without links, also if parts of it are missing.
+/// The path without links, also if parts of it are missing, as `Path.resolve` of Python gives it.
 pub(crate) fn resolved(path: &Path) -> PathBuf {
+    /// The system stops at so many links too.
+    const MOST_LINKS: usize = 40;
+
     if let Ok(path) = path.canonicalize() {
         return path;
     }
     let mut resolved = PathBuf::new();
-    for part in absolute(path).as_deref().unwrap_or(path).components() {
-        if part == Component::ParentDir {
+    let mut links = 0;
+    // The next part is the last one.
+    let mut rest = Vec::new();
+    let add = |rest: &mut Vec<OsString>, path: &Path| {
+        rest.extend(
+            path.components()
+                .rev()
+                .map(|part| part.as_os_str().to_owned()),
+        );
+    };
+    add(&mut rest, absolute(path).as_deref().unwrap_or(path));
+    while let Some(part) = rest.pop() {
+        if part == ".." {
             resolved.pop();
             continue;
         }
-        resolved.push(part);
-        if let Ok(path) = resolved.canonicalize() {
-            resolved = path;
+        resolved.push(&part);
+        // A link can name something that is missing.
+        if links < MOST_LINKS
+            && let Ok(target) = fs::read_link(&resolved)
+        {
+            links += 1;
+            resolved.pop();
+            add(&mut rest, &target);
         }
     }
     resolved

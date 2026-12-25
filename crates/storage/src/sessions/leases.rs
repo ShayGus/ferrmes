@@ -3,10 +3,10 @@
 //! A program that runs a turn has a lease for it, and one that makes a chat shorter has a lock. Both end at a time of
 //! their own, because the program can stop without this step.
 
-use ferrmes_types::Timestamp;
-use rusqlite::{Connection, OptionalExtension};
+use ferrmes_types::{Json, JsonError, Timestamp};
+use rusqlite::{Connection, OptionalExtension, types::Value};
 
-use crate::{files::lock_file::is_holder_gone, schema::marks};
+use crate::{StoreError, files::lock_file::is_holder_gone, schema::marks};
 
 /// The older parts of a chat that Hermes made shorter, from the newest one to the first one. A branch, a chat after a
 /// reset and the chat of a helper have no older parts.
@@ -28,14 +28,58 @@ pub(crate) fn earlier_parts(conn: &Connection, chat: &str) -> rusqlite::Result<V
     }
 }
 
+/// The first part of a chat. The lease of a turn has its name, because all parts are one chat.
+///
+/// Hermes reads the marks here with Python, and for [`earlier_parts`] with `SQLite`. The two disagree about settings that
+/// only one of them can read, for example with `NaN`.
+fn lease_owner(conn: &Connection, chat: &str) -> Result<String, StoreError> {
+    let mut query = conn.prepare(
+        "SELECT p.id, c.source, c.model_config FROM sessions c JOIN sessions p ON p.id = c.parent_session_id
+         WHERE c.id = ? AND p.id != '' AND p.end_reason = 'compression'",
+    )?;
+    let mut parts = vec![chat.to_owned()];
+    loop {
+        let part = parts.last().map_or(chat, String::as_str);
+        let row = query
+            .query_row([part], |row| {
+                let source: Value = row.get(1)?;
+                Ok((row.get::<_, String>(0)?, source, row.get::<_, Value>(2)?))
+            })
+            .optional()?;
+        match row {
+            Some((parent, source, config))
+                if source != Value::Text("tool".to_owned())
+                    && !parts.contains(&parent)
+                    && !has_mark(&config, &parent)? =>
+            {
+                parts.push(parent);
+            }
+            _ => return Ok(part.to_owned()),
+        }
+    }
+}
+
+/// Whether the settings say that the chat is a branch of the parent, its helper, or a new chat after a reset.
+fn has_mark(config: &Value, parent: &str) -> Result<bool, JsonError> {
+    let Value::Text(config) = config else {
+        return Ok(false);
+    };
+    let config = match Json::parse(config) {
+        Err(JsonError::Syntax { .. }) => return Ok(false),
+        config => config?,
+    };
+    Ok(marks::OF_OTHER_CHATS
+        .iter()
+        .filter_map(|name| config.get(name)?.to_text())
+        .any(|named| named.as_str() == Ok(parent)))
+}
+
 /// Whether a program works on the chat now. This deletes the lease and the lock of a program that is gone, so a late
 /// write of it does not count any more.
-pub(crate) fn is_busy(conn: &Connection, chat: &str) -> rusqlite::Result<bool> {
-    // All parts of a chat have one lease.
-    let parts = earlier_parts(conn, chat)?;
-    let first_part = parts.last().map_or(chat, String::as_str);
+pub(crate) fn is_busy(conn: &Connection, chat: &str) -> Result<bool, StoreError> {
+    let owner = lease_owner(conn, chat)?;
     Ok(is_held(conn, "compression_locks", "session_id", chat)?
-        || is_held(conn, "session_turn_leases", "conversation_id", first_part)?)
+        || is_held(conn, "session_turn_leases", "conversation_id", &owner)?)
 }
 
 fn is_held(conn: &Connection, table: &str, column: &str, chat: &str) -> rusqlite::Result<bool> {
@@ -80,6 +124,8 @@ mod tests {
         )?;
         assert_eq!(earlier_parts(&conn, "a")?, ["b", "c"]);
         assert_eq!(earlier_parts(&conn, "last")?, ["a", "b", "c"]);
+        assert_eq!(lease_owner(&conn, "a")?, "c");
+        assert_eq!(lease_owner(&conn, "last")?, "c");
         Ok(())
     }
 }

@@ -103,6 +103,54 @@ pub(crate) fn cell_repr(cell: ValueRef<'_>) -> String {
     }
 }
 
+/// `repr(json.loads(json))`. The text of the JSON has the same commas and colons, so only words and strings change. It can
+/// have thousands of levels, so this does not go into them.
+pub(crate) fn json_repr(json: &Json) -> String {
+    const WORDS: [(&str, &str); 6] = [
+        ("null", "None"),
+        ("true", "True"),
+        ("false", "False"),
+        ("NaN", "nan"),
+        ("-Infinity", "-inf"),
+        ("Infinity", "inf"),
+    ];
+    let mut rest = json.as_str();
+    let mut repr = String::with_capacity(rest.len());
+    while let Some(ch) = rest.chars().next() {
+        let length = if ch == '"' {
+            let length = string_length(rest);
+            let text = Json::parse(&rest[..length])
+                .ok()
+                .and_then(|text| text.to_text());
+            repr.push_str(&str_repr(&text.unwrap_or_default()));
+            length
+        } else if let Some((word, value)) = WORDS.iter().find(|(word, _)| rest.starts_with(word)) {
+            repr.push_str(value);
+            word.len()
+        } else {
+            repr.push(ch);
+            ch.len_utf8()
+        };
+        rest = &rest[length..];
+    }
+    repr
+}
+
+/// The length of the string at the start, with its quotes.
+fn string_length(json: &str) -> usize {
+    let mut bytes = json.bytes().enumerate().skip(1);
+    while let Some((place, byte)) = bytes.next() {
+        match byte {
+            b'\\' => {
+                bytes.next();
+            }
+            b'"' => return place + 1,
+            _ => {}
+        }
+    }
+    json.len()
+}
+
 /// `repr` of a tuple: `(1,)` and `(1, 2)`.
 pub(crate) fn tuple_repr(items: &[String]) -> String {
     match items {
@@ -157,6 +205,27 @@ mod tests {
             (b"\\ \t\n\r\0\x7f\xff~", r"b'\\ \t\n\r\x00\x7f\xff~'"),
         ] {
             assert_eq!(bytes_repr(bytes), repr);
+        }
+    }
+
+    #[test]
+    fn json_has_the_repr_of_python() {
+        for (json, repr) in [
+            (
+                "[null, true, false, NaN, -Infinity, Infinity, -1, 1.5e+300]",
+                "[None, True, False, nan, -inf, inf, -1, 1.5e+300]",
+            ),
+            (
+                r#"{"a": "it's \"x\"", "[": [], "": {}}"#,
+                r#"{'a': 'it\'s "x"', '[': [], '': {}}"#,
+            ),
+            (
+                r#"{"n\n\u00e9\ud83d": "null, true: \\"}"#,
+                r"{'n\né\ud83d': 'null, true: \\'}",
+            ),
+        ] {
+            let json = Json::parse(json).unwrap();
+            assert_eq!(json_repr(&json), repr);
         }
     }
 

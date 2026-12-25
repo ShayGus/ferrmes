@@ -1,8 +1,8 @@
 //! `state_meta`: the notes of Hermes about the file.
 
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, types::ValueRef};
 
-use crate::StoreError;
+use crate::{StoreError, hermes_format::cell_to_i64};
 
 pub(crate) fn get(conn: &Connection, key: &str) -> rusqlite::Result<Option<String>> {
     let value = conn
@@ -14,7 +14,7 @@ pub(crate) fn get(conn: &Connection, key: &str) -> rusqlite::Result<Option<Strin
 /// A note that is a whole number.
 pub(crate) fn integer(conn: &Connection, key: &str) -> Result<Option<i64>, StoreError> {
     get(conn, key)?
-        .map(|text| text.parse().map_err(|_| StoreError::InvalidInteger))
+        .map(|text| cell_to_i64(ValueRef::Text(text.as_bytes())))
         .transpose()
 }
 

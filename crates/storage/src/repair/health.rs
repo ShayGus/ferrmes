@@ -75,12 +75,8 @@ pub(crate) fn check(path: &Path) -> Health {
 }
 
 fn check_reads(conn: &Connection) -> rusqlite::Result<Health> {
-    let problems = conn
-        .prepare("PRAGMA integrity_check")?
-        .query_map([], |row| row.get::<_, String>(0))?
-        .filter(|line| !matches!(line, Ok(line) if line.eq_ignore_ascii_case("ok")))
-        .count();
-    if problems > 0 {
+    let mut check = conn.prepare("PRAGMA integrity_check")?;
+    if has_problems(check.query_map([], |row| row.get(0))?)? {
         return Ok(Health::Damaged { disk_fault: None });
     }
     conn.query_row("SELECT COUNT(*) FROM sessions", [], |_| Ok(()))?;
@@ -98,6 +94,12 @@ fn check_reads(conn: &Connection) -> rusqlite::Result<Health> {
         }
     }
     Ok(Health::Works)
+}
+
+/// Whether a line of the check is not "ok". An error stops the check itself, for example a fault of the disk.
+fn has_problems(lines: impl Iterator<Item = rusqlite::Result<String>>) -> rusqlite::Result<bool> {
+    let lines = lines.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(lines.iter().any(|line| !line.eq_ignore_ascii_case("ok")))
 }
 
 /// Each index keeps new words in memory first. The last statements write them, as a commit does.
@@ -285,6 +287,23 @@ mod tests {
         );
         assert_eq!(health_of_copy(damaged()), damaged());
         assert_eq!(health_of_copy(Health::Works), Health::Works);
+    }
+
+    #[test]
+    fn a_check_that_stops_is_no_line_of_the_check() {
+        let line = |line: &str| Ok(line.to_owned());
+        assert_eq!(has_problems([line("ok")].into_iter()), Ok(false));
+        assert_eq!(
+            has_problems([line("OK"), line("row 1 missing")].into_iter()),
+            Ok(true)
+        );
+        let fault = || error(ffi::SQLITE_IOERR_READ);
+        let end = has_problems([line("row 1 missing"), Err(fault())].into_iter());
+        assert_eq!(end, Err(fault()));
+        assert_eq!(
+            health_of_copy(Health::damaged("", &end.unwrap_err())),
+            Health::Unknown("the probe copy failed (disk I/O error)".to_owned()),
+        );
     }
 
     /// Without the copy, the same errors are damage.

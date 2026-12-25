@@ -30,10 +30,15 @@ pub(super) fn check(database: &Path) -> Result<(), StoreError> {
     if is_set(BYPASS) || !(TEST_RUNS.into_iter().any(is_set) || *IN_PYTEST) {
         return Ok(());
     }
-    let Some(root) = env::home_dir().map(|home| resolved(&home.join(".hermes"))) else {
+    let Some(home) = env::home_dir() else {
         return Ok(());
     };
-    let path = resolved(database);
+    let root = resolved(&home.join(".hermes"));
+    // Python takes `~` as the home here.
+    let path = match database.strip_prefix("~") {
+        Ok(rest) => resolved(&home.join(rest)),
+        Err(_) => resolved(database),
+    };
     if is_real(&path, &root) {
         return Err(StoreError::TestRun { path, root });
     }
@@ -57,9 +62,12 @@ fn is_real(database: &Path, root: &Path) -> bool {
 }
 
 /// Whether a parent of this program is a test run. This stays true when somebody clears the environment.
-static IN_PYTEST: LazyLock<bool> = LazyLock::new(|| {
-    parents().any(|pid| command_line(pid).is_some_and(|arguments| is_test_run(&arguments)))
-});
+static IN_PYTEST: LazyLock<bool> = LazyLock::new(|| parents().any(is_pytest));
+
+/// A program whose command line nobody can read is no test run.
+fn is_pytest(pid: u32) -> bool {
+    command_line(pid).is_some_and(|arguments| is_test_run(&arguments))
+}
 
 /// The numbers of the program that started this one, of the one that started that, and so on. Only Linux gives them here.
 fn parents() -> impl Iterator<Item = u32> {
@@ -109,7 +117,7 @@ mod tests {
         process::Command,
     };
 
-    use crate::testing::{result_of_work, working_program};
+    use crate::testing::{FILE, result_of_work, working_program};
 
     use super::*;
 
@@ -238,6 +246,33 @@ mod tests {
             assert_eq!(fs::read_dir(&real).unwrap().count(), 2, "{database}");
             assert!(!real.join("profiles/new").exists());
         }
+    }
+
+    /// Python takes `~` as the home, and it follows a link also if its target is missing.
+    #[test]
+    fn another_name_for_the_file_of_the_user_does_not_help() {
+        let assert_refused = |home: &Path, database: &Path| {
+            let mut program = opener(home, "");
+            program.env(FILE, database).env(TEST_RUNS[2], "1");
+            let output = program.current_dir(home).output().unwrap();
+            let error = result_of_work(output).unwrap_err();
+            assert!(error.contains("live-system guard"), "{error}");
+        };
+        let home = user();
+        assert_refused(home.path(), Path::new("~/.hermes/state.db"));
+        assert_refused(home.path(), Path::new("~/.hermes/profiles/work/state.db"));
+        let home = tempfile::tempdir().unwrap();
+        let disk = home.path().join("disk");
+        symlink(&disk, home.path().join(".hermes")).unwrap();
+        assert_refused(home.path(), &home.path().join(".hermes/state.db"));
+        assert_refused(home.path(), &disk.join("state.db"));
+        assert!(!disk.exists());
+    }
+
+    #[test]
+    fn a_program_that_nobody_can_read_is_no_test_run() {
+        assert_eq!(command_line(u32::MAX), None);
+        assert!(!is_pytest(u32::MAX));
     }
 
     #[test]

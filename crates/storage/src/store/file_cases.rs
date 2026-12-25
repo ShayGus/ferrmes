@@ -836,7 +836,6 @@ impl SameInEachRun {
             (r"\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b", "RANDOM"),
             (r"^[0-9a-f]{32}$", "RANDOM"),
             (r"hermes-cjk-probe-\w+", "hermes-cjk-probe-RANDOM"),
-            (r"\bthe text is not JSON\b", "NO JSON"),
         ];
         Self {
             folder: folder.to_owned(),

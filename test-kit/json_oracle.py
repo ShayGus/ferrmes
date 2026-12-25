@@ -10,15 +10,15 @@ from pathlib import Path
 
 
 def answer(data: bytes) -> dict[str, str]:
-    """`json.dumps(json.loads(data))`, or the name that the Rust type has for the error."""
+    """`json.dumps(json.loads(data))`, or the error and its name in the Rust type."""
     try:
         return {"text": json.dumps(json.loads(data))}
-    except json.JSONDecodeError:
-        return {"error": "Syntax"}
+    except json.JSONDecodeError as error:
+        return {"error": "Syntax", "message": str(error)}
     except UnicodeDecodeError:
         return {"error": "NotText"}
-    except ValueError:  # more digits than `sys.get_int_max_str_digits()`
-        return {"error": "TooManyDigits"}
+    except ValueError as error:  # more digits than `sys.get_int_max_str_digits()`
+        return {"error": "TooManyDigits", "message": str(error)}
 
 
 def main() -> None:

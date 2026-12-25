@@ -93,7 +93,7 @@ fn model_config(cells: &Cells<'_>) -> Result<ModelConfig, StoreError> {
     }
     match Json::parse(text) {
         Ok(config) => Ok(ModelConfig::Known(config.to_object().unwrap_or_default())),
-        Err(JsonError::Syntax) => Ok(ModelConfig::Damaged),
+        Err(JsonError::Syntax { .. }) => Ok(ModelConfig::Damaged),
         Err(error) => Err(error.into()),
     }
 }

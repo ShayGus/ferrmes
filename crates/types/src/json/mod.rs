@@ -19,17 +19,28 @@ pub use object::JsonObject;
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Json(String);
 
-/// Why Python cannot read a text as JSON.
+/// Why Python cannot read a text as JSON. The texts are those of Python.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum JsonError {
-    #[error("the text is not JSON")]
-    Syntax,
-    /// Python has its own error for this, and Hermes handles the two in different ways.
-    #[error("the JSON has a whole number with more than 4300 digits")]
-    TooManyDigits,
-    /// Python has its own error for this too.
+    /// The lines and columns count from 1, and the characters from 0.
+    #[error("{what}: line {line} column {column} (char {place})")]
+    Syntax {
+        what: &'static str,
+        line: usize,
+        column: usize,
+        place: usize,
+    },
+    /// A whole number is too long. Hermes handles this in another way than [`Syntax`](Self::Syntax).
+    #[error(
+        "Exceeds the limit (4300 digits) for integer string conversion: value has {0} digits; use \
+         sys.set_int_max_str_digits() to increase the limit"
+    )]
+    TooManyDigits(usize),
     #[error("the bytes are not text")]
     NotText,
+    /// The value is no text and no bytes, so there is nothing to read.
+    #[error("the JSON object must be str, bytes or bytearray")]
+    NoText,
 }
 
 impl Json {
@@ -286,7 +297,8 @@ mod tests {
             "\u{a0}1",
             "'a'",
         ] {
-            assert_eq!(Json::parse(text), Err(JsonError::Syntax), "{text}");
+            let error = Json::parse(text).unwrap_err();
+            assert!(matches!(error, JsonError::Syntax { .. }), "{text}");
         }
     }
 
@@ -296,26 +308,32 @@ mod tests {
         for text in [digits.clone(), format!("-{digits}")] {
             assert_eq!(Json::parse(&text).unwrap().as_str(), text);
         }
+        let error = |text: String| Json::parse(&text).unwrap_err();
         for suffix in [".", ".e1", "e", "E+", "e-"] {
+            assert!(matches!(
+                error(format!("{digits}{suffix}")),
+                JsonError::Syntax { .. }
+            ));
             assert_eq!(
-                Json::parse(&format!("{digits}{suffix}")),
-                Err(JsonError::Syntax)
-            );
-            assert_eq!(
-                Json::parse(&format!("-{digits}1{suffix}")),
-                Err(JsonError::TooManyDigits)
+                error(format!("-{digits}1{suffix}")),
+                JsonError::TooManyDigits(4301)
             );
         }
-        assert_eq!(
-            Json::parse(&format!("{digits}1.0e+")),
-            Err(JsonError::Syntax)
-        );
+        assert!(matches!(
+            error(format!("{digits}1.0e+")),
+            JsonError::Syntax { .. }
+        ));
         assert_eq!(
             Json::parse(&format!("{digits}1E+1")).unwrap().as_str(),
             "Infinity"
         );
-        let longer = format!("[{digits}1");
-        assert_eq!(Json::parse(&longer), Err(JsonError::TooManyDigits));
+        let too_long = error(format!("[{digits}1"));
+        assert_eq!(too_long, JsonError::TooManyDigits(4301));
+        assert_eq!(
+            too_long.to_string(),
+            "Exceeds the limit (4300 digits) for integer string conversion: value has 4301 digits; use \
+             sys.set_int_max_str_digits() to increase the limit"
+        );
         assert_eq!(
             Json::parse(&format!("{digits}1.0")).unwrap().as_str(),
             "Infinity"

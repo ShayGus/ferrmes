@@ -17,6 +17,8 @@ const BRANCHED_FROM: &str = "_branched_from";
 const RESET_FROM: &str = "_reset_from";
 const SUBAGENT_ID: &str = "_subagent_id";
 const CHAT_ADOPTED: &str = "_chat_adopted";
+/// A chat with one of these marks is no next part of the chat that the mark names.
+pub(crate) const OF_OTHER_CHATS: [&str; 3] = [BRANCHED_FROM, DELEGATE_FROM, RESET_FROM];
 
 /// The value of a mark. Settings that are no JSON have no marks.
 pub(crate) fn mark(chat: &str, name: &str) -> String {
@@ -29,7 +31,7 @@ pub(crate) fn mark(chat: &str, name: &str) -> String {
 /// Whether a child is the next part of its parent, and not a branch, a chat after a reset, a helper or a tool. The next
 /// part has a copy of the settings, so only a mark with the name of the parent counts.
 pub(crate) fn is_next_part(child: &str, parent: &str) -> String {
-    let other = [BRANCHED_FROM, DELEGATE_FROM, RESET_FROM]
+    let other = OF_OTHER_CHATS
         .map(|name| format!("COALESCE({}, '') != {parent}.id AND ", mark(child, name)));
     format!("({}COALESCE({child}.source, '') != 'tool')", other.concat())
 }

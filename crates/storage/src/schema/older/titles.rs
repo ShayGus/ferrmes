@@ -149,12 +149,26 @@ fn next_title(conn: &Connection, title: &str) -> rusqlite::Result<String> {
     let numbers = titles
         .iter()
         .filter_map(|title| numbered(title).map(|(_, number)| number));
-    let last = numbers.max().unwrap_or(1).max(1);
-    Ok(format!("{base} #{}", last.saturating_add(1)))
+    let last = numbers.max_by(|one, other| (one.len(), one).cmp(&(other.len(), other)));
+    let last = last.filter(|number| number != "0");
+    Ok(format!(
+        "{base} #{}",
+        next_number(last.as_deref().unwrap_or("1"))
+    ))
 }
 
-/// The parts of a title such as "Trip #2".
-fn numbered(title: &str) -> Option<(&str, u128)> {
+/// The number after this one. It can have thousands of digits, as in Python.
+fn next_number(number: &str) -> String {
+    let start = number.trim_end_matches('9');
+    let nines = "0".repeat(number.len() - start.len());
+    match start.chars().last().and_then(|digit| digit.to_digit(10)) {
+        Some(digit) => format!("{}{}{nines}", &start[..start.len() - 1], digit + 1),
+        None => format!("1{nines}"),
+    }
+}
+
+/// The parts of a title such as "Trip #2". The number has no zeros at its start.
+fn numbered(title: &str) -> Option<(&str, String)> {
     // The rule of Hermes also takes a title with an empty line at its end.
     let line = title.strip_suffix('\n').unwrap_or(title);
     let (base, number) = line.rsplit_once(" #")?;
@@ -162,7 +176,7 @@ fn numbered(title: &str) -> Option<(&str, u128)> {
     if !is_number || base.contains('\n') {
         return None;
     }
-    Some((base, parse_integer(number)?.parse().ok()?))
+    Some((base, parse_integer(number)?))
 }
 
 #[cfg(test)]
@@ -199,7 +213,23 @@ mod tests {
             ("Trip #\u{bd}", None),
             ("a\nTrip #2", None),
         ] {
+            let parts = parts.map(|(base, number): (_, u8)| (base, number.to_string()));
             assert_eq!(numbered(title), parts, "{title:?}");
+        }
+    }
+
+    #[test]
+    fn a_number_can_have_each_size() {
+        for (number, next) in [
+            ("1", "2"),
+            ("9", "10"),
+            ("199", "200"),
+            (
+                "340282366920938463463374607431768211455",
+                "340282366920938463463374607431768211456",
+            ),
+        ] {
+            assert_eq!(next_number(number), next);
         }
     }
 }

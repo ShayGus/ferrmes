@@ -3,7 +3,7 @@
 use std::{
     env,
     io::{self, BufRead, BufReader, Read, stdin},
-    path::Path,
+    path::{Path, PathBuf},
     process::{Child, Command, Output, Stdio},
     sync::{Arc, Mutex},
     time::Duration,
@@ -56,7 +56,7 @@ pub(crate) fn wait_for_name(pid: u32, name: &str) {
 }
 
 /// The file for [`other_program`], and a statement that can lock it.
-const FILE: &str = "FERRMES_OPEN_FILE";
+pub(crate) const FILE: &str = "FERRMES_OPEN_FILE";
 const STATEMENT: &str = "FERRMES_STATEMENT";
 /// What the other program does with the file, in place of a connection that stays open.
 const WORK: &str = "FERRMES_WORK";
@@ -81,6 +81,16 @@ pub(crate) fn open_in_other_program(database: &Path, statement: &str) -> Option<
     }
     program.stdout = Some(output.into_inner());
     Some(program)
+}
+
+/// A file with the index for Chinese text of an earlier Hermes.
+pub(crate) fn with_chinese_index(folder: &Path) -> PathBuf {
+    let path = folder.join("state.db");
+    drop(Store::open(&path, StoreOptions::default()).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    conn.execute_batch(include_str!("../tests/hermes/old_files/chinese_index.sql"))
+        .unwrap();
+    path
 }
 
 /// Another program that opens or repairs the database, and ends. It says if that worked.
@@ -236,12 +246,12 @@ pub(crate) fn shown_error(error: &StoreError) -> Value {
             return json!({"error": "IntegrityError", "text": "FOREIGN KEY constraint failed"});
         }
         StoreError::Sqlite(error) => match error.sqlite_error_code() {
-            Some(ErrorCode::ConstraintViolation) => "IntegrityError",
+            Some(ErrorCode::ConstraintViolation | ErrorCode::TypeMismatch) => "IntegrityError",
             _ if is_operational(error) => "OperationalError",
             _ => "DatabaseError",
         },
         StoreError::File { .. } => "OSError",
-        StoreError::InvalidGeneration(_) => "ValueError",
+        StoreError::InvalidGeneration(_) | StoreError::InvalidNumber(_) => "ValueError",
         StoreError::NoProfileHome(_) => "FileNotFoundError",
         StoreError::NoDatabase(_) => "DatabaseError",
         StoreError::Locked

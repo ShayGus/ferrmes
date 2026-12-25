@@ -372,7 +372,7 @@ fn name_in_hermes(error: &StoreError) -> &'static str {
         StoreError::HalfCharacter => "UnicodeEncodeError",
         StoreError::NoRole
         | StoreError::InvalidInteger
-        | StoreError::Json(JsonError::TooManyDigits) => "ValueError",
+        | StoreError::Json(JsonError::TooManyDigits(_)) => "ValueError",
         StoreError::Json(JsonError::NotText) => "UnicodeDecodeError",
         error => match error.sqlite_problem() {
             Some(SqliteProblem::Damaged) => "CorruptStoreError",

@@ -5,7 +5,7 @@ use unicode_general_category::{GeneralCategory, get_general_category};
 
 use crate::StoreError;
 
-use super::text::is_whitespace;
+use super::{repr::cell_repr, text::is_whitespace};
 
 /// `int(text.strip())`, as decimal digits. Python has no limit for the size of the number, only for its digits.
 pub(crate) fn parse_integer(text: &str) -> Option<String> {
@@ -20,6 +20,17 @@ pub(crate) fn parse_integer(text: &str) -> Option<String> {
         "" => Some("0".to_owned()),
         digits => Some(format!("{sign}{digits}")),
     }
+}
+
+/// `int(cell)`, for a number that `SQLite` can keep.
+pub(crate) fn cell_to_i64(cell: ValueRef<'_>) -> Result<i64, StoreError> {
+    let text = match cell {
+        ValueRef::Integer(number) => return Ok(number),
+        ValueRef::Text(text) => String::from_utf8_lossy(text).into_owned(),
+        cell => cell_repr(cell),
+    };
+    let number = parse_integer(&text).and_then(|number| number.parse().ok());
+    number.ok_or(StoreError::InvalidNumber(text))
 }
 
 pub(crate) fn parse_hex(text: &str) -> Option<u32> {

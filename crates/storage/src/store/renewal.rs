@@ -5,7 +5,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-use rusqlite::Transaction;
 use tracing::{debug, info, warn};
 
 use crate::{
@@ -51,20 +50,34 @@ impl Store {
         if !self.index.is_in_use() {
             return ended(Some(Unfinished::OutOfUse), FileSize::Same);
         }
-        self.write(|tx| Ok(renewal::repair_notes(tx)?))?;
+        self.write(renewal::repair_notes)?;
         if renewal::must_put_aside(&self.conn)? {
-            self.write(|tx| Ok(renewal::put_aside(tx)?))?;
+            self.write(renewal::put_aside)?;
             renewal::make_tables(&self.conn)?;
         } else if renewal::can_lack_tables(&self.conn)? {
             renewal::make_tables(&self.conn)?;
         }
 
-        self.drive(renewal::add_messages)?;
-        if renewal::has_all_messages(&self.conn)? {
-            self.write(renewal::finish_messages)?;
-            info!(target: LOG, "Deferred FTS rebuild complete — all messages indexed.");
-        }
-        self.drive(renewal::remove_old_rows)?;
+        self.drive(|store, rows| {
+            let step = store.write(|tx| renewal::add_messages(tx, rows))?;
+            if step == Step::Done && renewal::has_all_messages(&store.conn)? {
+                store.write(renewal::finish_messages)?;
+                info!(target: LOG, "Deferred FTS rebuild complete — all messages indexed.");
+            }
+            Ok(step)
+        })?;
+        let mut last_table = None;
+        self.drive(|store, rows| {
+            let Some(table) = store.read(|conn| Ok(renewal::next_old_table(conn)?))? else {
+                return Ok(Step::Done);
+            };
+            if last_table.as_ref() != Some(&table) {
+                last_table = Some(table);
+                return Ok(Step::NewTable);
+            }
+            store.write(|tx| renewal::remove_old_rows(tx, &table, rows))?;
+            Ok(Step::More)
+        })?;
         let left = self.read(|conn| Ok(Leftover::find(conn)?))?;
         if let Some(unfinished) = left.unfinished() {
             let in_python = |is_true| if is_true { "True" } else { "False" };
@@ -104,21 +117,21 @@ impl Store {
     /// between.
     fn drive(
         &mut self,
-        mut step: impl FnMut(&Transaction<'_>, i64) -> Result<Step, StoreError>,
+        mut step: impl FnMut(&mut Self, i64) -> Result<Step, StoreError>,
     ) -> Result<(), StoreError> {
         const SHORTEST_PAUSE: Duration = Duration::from_millis(200);
         const PAUSE_FACTOR: u32 = 4;
 
         let mut rows = RowsPerStep::start();
         let mut failures = 0;
-        let mut last_table = None;
         let mut last_look = Instant::now();
         let mut is_shared = self.is_shared();
         loop {
             let start = Instant::now();
-            let table = match self.write(|tx| step(tx, rows.count())) {
+            match step(self, rows.count()) {
                 Ok(Step::Done) => return Ok(()),
-                Ok(Step::More { table }) => table,
+                Ok(Step::NewTable) => rows = RowsPerStep::start(),
+                Ok(Step::More) => {}
                 Err(error) if can_pass(&error) && failures + 1 < TRIES => {
                     failures += 1;
                     warn!(target: LOG, "FTS optimize chunk failed (attempt {failures}, retrying): {error}");
@@ -126,23 +139,19 @@ impl Store {
                     continue;
                 }
                 Err(error) => return Err(error),
-            };
+            }
             failures = 0;
             let needed = start.elapsed();
             if last_look.elapsed() >= LOOK_AGAIN {
                 is_shared = self.is_shared();
                 last_look = Instant::now();
             }
-            if last_table.replace(table.clone()) == Some(table) {
-                let wanted = if is_shared {
-                    RowsPerStep::SHARED
-                } else {
-                    RowsPerStep::ALONE
-                };
-                rows.adapt(needed, wanted);
+            let wanted = if is_shared {
+                RowsPerStep::SHARED
             } else {
-                rows = RowsPerStep::start();
-            }
+                RowsPerStep::ALONE
+            };
+            rows.adapt(needed, wanted);
             if is_shared {
                 thread::sleep(SHORTEST_PAUSE.max(needed * PAUSE_FACTOR));
             }
@@ -226,11 +235,6 @@ mod tests {
         Driven { end, rows, time }
     }
 
-    fn more(table: &str) -> Step {
-        let table = table.to_owned();
-        Step::More { table }
-    }
-
     #[test]
     fn a_step_gets_three_tries() {
         // A write waits itself for another program, and this is the error when it gives up.
@@ -243,7 +247,7 @@ mod tests {
         let two_times = drive(vec![
             locked(),
             failed(ffi::SQLITE_IOERR),
-            Ok(more("a")),
+            Ok(Step::More),
             locked(),
             locked(),
             Ok(Step::Done),
@@ -281,13 +285,21 @@ mod tests {
     }
 
     #[test]
-    fn each_table_starts_with_the_same_number_of_rows() {
-        let steps = [more("a"), more("a"), more("b"), more("b"), Step::Done];
+    fn each_table_starts_with_a_small_step() {
+        let steps = [
+            Step::More,
+            Step::More,
+            Step::More,
+            Step::NewTable,
+            Step::More,
+            Step::Done,
+        ];
         let Driven { end, rows, .. } = drive(steps.map(Ok).into());
         end.unwrap();
-        // The third and the fifth number come from the time that the step before them needed.
         let start = RowsPerStep::start().count();
-        assert_eq!([rows[0], rows[1], rows[3]], [start; 3]);
-        assert!(rows[2] != start && rows[4] != start, "{rows:?}");
+        assert_eq!(rows[0], start);
+        assert_ne!(rows[1], start);
+        // The number changes from the first one again, and at most by the factor two.
+        assert!(rows[4] <= 2 * start, "{rows:?}");
     }
 }

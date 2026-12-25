@@ -12,7 +12,7 @@ use tracing::info;
 use crate::{
     StoreError,
     error::if_it_works,
-    hermes_format::LOG,
+    hermes_format::{LOG, cell_to_i64},
     schema::{meta, raise_version},
 };
 
@@ -101,9 +101,9 @@ impl Leftover {
 }
 
 /// Repairs the notes of a change that stopped, so that no message stays out of the index.
-pub(crate) fn repair_notes(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+pub(crate) fn repair_notes(tx: &Transaction<'_>) -> Result<(), StoreError> {
     if meta::has(tx, HIGH_WATER)? {
-        return add_missing_progress(tx);
+        return Ok(add_missing_progress(tx)?);
     }
     // The change of an old form makes its own notes.
     if Form::of(tx)? == Form::Current && is_empty_by_mistake(tx)? {
@@ -134,12 +134,14 @@ fn add_missing_progress(tx: &Transaction<'_>) -> rusqlite::Result<()> {
 }
 
 /// All messages that are there now must go into the index. The triggers do it for later ones.
-fn note_start(tx: &Transaction<'_>) -> rusqlite::Result<()> {
-    let last: i64 = tx.query_one("SELECT COALESCE(MAX(id), 0) FROM messages", [], |row| {
-        row.get(0)
-    })?;
+fn note_start(tx: &Transaction<'_>) -> Result<(), StoreError> {
+    // The id is a text in a file from an even older form.
+    let last = tx.query_one("SELECT COALESCE(MAX(id), 0) FROM messages", [], |row| {
+        Ok(cell_to_i64(row.get_ref(0)?))
+    })??;
     meta::set(tx, HIGH_WATER, &last.to_string())?;
-    meta::set(tx, PROGRESS, "0")
+    meta::set(tx, PROGRESS, "0")?;
+    Ok(())
 }
 
 /// Whether the work must start with [`put_aside`]. If not, it goes on where it stopped.
@@ -154,7 +156,7 @@ pub(crate) fn can_lack_tables(conn: &Connection) -> rusqlite::Result<bool> {
 
 /// Gives the tables of the old indexes other names. The notes are in the same transaction, so a stop after it loses
 /// nothing.
-pub(crate) fn put_aside(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+pub(crate) fn put_aside(tx: &Transaction<'_>) -> Result<(), StoreError> {
     drop_triggers(tx)?;
     tx.execute_batch("DROP VIEW IF EXISTS messages_fts_trigram_src")?;
     let has_index = tx
@@ -182,7 +184,8 @@ pub(crate) fn put_aside(tx: &Transaction<'_>) -> rusqlite::Result<()> {
         }
     }
     note_start(tx)?;
-    meta::delete(tx, AVAILABLE)
+    meta::delete(tx, AVAILABLE)?;
+    Ok(())
 }
 
 pub(crate) fn make_tables(conn: &Connection) -> rusqlite::Result<()> {
@@ -190,12 +193,12 @@ pub(crate) fn make_tables(conn: &Connection) -> rusqlite::Result<()> {
 }
 
 /// What a step did.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Step {
-    /// There is more to do. The rows of two tables can need very different times.
-    More {
-        table: String,
-    },
+    /// There is more to do.
+    More,
+    /// Nothing. The next step starts with another table, and the rows of two tables can need very different times.
+    NewTable,
     Done,
 }
 
@@ -215,21 +218,18 @@ pub(crate) fn add_messages(tx: &Transaction<'_>, rows: i64) -> Result<Step, Stor
         .prepare_cached(
             "SELECT id FROM messages WHERE id > ? AND id <= ? ORDER BY id LIMIT 1 OFFSET ?",
         )?
-        .query_row((done, last, rows - 1), |row| row.get(0))
+        .query_row((done, last, rows - 1), |row| {
+            Ok(cell_to_i64(row.get_ref(0)?))
+        })
         .optional()?
+        .transpose()?
         .unwrap_or(last);
     for statement in [FILL_WORDS, FILL_SUBSTRINGS] {
         tx.prepare_cached(statement)?.execute((done, upper))?;
     }
     tx.prepare_cached("UPDATE state_meta SET value = ? WHERE key = ?")?
         .execute((upper.to_string(), PROGRESS))?;
-    Ok(if upper < last {
-        Step::More {
-            table: WORDS.to_owned(),
-        }
-    } else {
-        Step::Done
-    })
+    Ok(if upper < last { Step::More } else { Step::Done })
 }
 
 /// Whether all messages of [`note_start`] are in the indexes, so that the notes can go away.
@@ -258,19 +258,25 @@ pub(crate) fn finish_messages(tx: &Transaction<'_>) -> Result<(), StoreError> {
     Ok(())
 }
 
+/// The next table of the old form.
+pub(crate) fn next_old_table(conn: &Connection) -> rusqlite::Result<Option<String>> {
+    Ok(old_tables(conn)?.into_iter().next())
+}
+
 /// Deletes the next rows of a table of the old form, and an empty table itself.
-pub(crate) fn remove_old_rows(tx: &Transaction<'_>, rows: i64) -> Result<Step, StoreError> {
-    let Some(table) = old_tables(tx)?.into_iter().next() else {
-        return Ok(Step::Done);
-    };
+pub(crate) fn remove_old_rows(
+    tx: &Transaction<'_>,
+    table: &str,
+    rows: i64,
+) -> Result<(), StoreError> {
     let keys: Vec<(String, String)> = tx
         .prepare("SELECT name, type FROM pragma_table_info(?) WHERE pk > 0 ORDER BY cid")?
-        .query_map([&table], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .query_map([table], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<Result<_, _>>()?;
     let is_empty = if let [(key, kind)] = keys.as_slice()
         && kind.eq_ignore_ascii_case("INTEGER")
     {
-        remove_in_order(tx, &table, key, rows)?
+        remove_in_order(tx, table, key, rows)?
     } else {
         // These tables are small, so it does not count that each step starts at the beginning.
         let names = keys.iter().map(|(name, _)| format!("\"{name}\""));
@@ -289,10 +295,10 @@ pub(crate) fn remove_old_rows(tx: &Transaction<'_>, rows: i64) -> Result<Step, S
     };
     if is_empty {
         tx.execute_batch(&format!("DROP TABLE IF EXISTS \"{table}\""))?;
-        meta::delete(tx, &place_note(&table))?;
+        meta::delete(tx, &place_note(table))?;
         info!(target: LOG, "Old FTS shadow table {table} torn down.");
     }
-    Ok(Step::More { table })
+    Ok(())
 }
 
 fn place_note(table: &str) -> String {
@@ -356,7 +362,7 @@ pub(crate) fn settle(tx: &Transaction<'_>) -> rusqlite::Result<Option<Unfinished
 
 /// How many rows a step takes, so that it needs about the wanted time.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct RowsPerStep(f64);
+pub(crate) struct RowsPerStep(i64);
 
 impl RowsPerStep {
     /// A step while nobody else has the file open, and one that lets others write in between.
@@ -364,21 +370,23 @@ impl RowsPerStep {
     pub(crate) const SHARED: Duration = Duration::from_millis(50);
 
     pub(crate) fn start() -> Self {
-        Self(500.0)
+        Self(500)
     }
 
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "the number is between 50 and 100,000"
-    )]
     pub(crate) fn count(self) -> i64 {
-        self.0 as i64
+        self.0
     }
 
     /// One slow step can have another reason, so the number changes slowly.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_precision_loss,
+        reason = "the number is between 50 and 100,000"
+    )]
     pub(crate) fn adapt(&mut self, needed: Duration, wanted: Duration) {
         let factor = wanted.as_secs_f64() / needed.as_secs_f64().max(1e-4);
-        self.0 = (self.0 * factor.clamp(0.5, 2.0)).clamp(50.0, 100_000.0);
+        let rows = self.0 as f64 * factor.clamp(0.5, 2.0);
+        self.0 = (rows as i64).clamp(50, 100_000);
     }
 }
 
@@ -411,10 +419,7 @@ mod tests {
         ))?;
         assert_eq!(add_messages(&tx, 2)?, Step::Done);
         note_start(&tx)?;
-        let more = || Step::More {
-            table: WORDS.to_owned(),
-        };
-        for (step, place, count) in [(more(), 2, 2), (more(), 6, 4), (Step::Done, 9, 5)] {
+        for (step, place, count) in [(Step::More, 2, 2), (Step::More, 6, 4), (Step::Done, 9, 5)] {
             assert!(!has_all_messages(&tx)?);
             assert_eq!(add_messages(&tx, 2)?, step);
             assert_eq!(meta::integer(&tx, PROGRESS)?, Some(place));
@@ -473,10 +478,9 @@ mod tests {
             tx.execute_batch(&format!(
                 "CREATE TABLE fts_v22_trash_x ({key}); INSERT INTO fts_v22_trash_x VALUES {NUMBERS}"
             ))?;
+            let table = next_old_table(&tx)?.unwrap();
             for (place, left) in places.into_iter().zip([3, 1, 0]) {
-                assert!(
-                    matches!(remove_old_rows(&tx, 2)?, Step::More { table } if table == "fts_v22_trash_x")
-                );
+                remove_old_rows(&tx, &table, 2)?;
                 assert_eq!(
                     number(&tx, "SELECT COUNT(*) FROM fts_v22_trash_x"),
                     left,
@@ -487,10 +491,9 @@ mod tests {
                     place
                 );
             }
-            assert!(matches!(remove_old_rows(&tx, 2)?, Step::More { .. }));
-            assert!(!has_old_tables(&tx)?);
+            remove_old_rows(&tx, &table, 2)?;
+            assert_eq!(next_old_table(&tx)?, None);
             assert_eq!(number(&tx, "SELECT COUNT(*) FROM state_meta"), 0);
-            assert_eq!(remove_old_rows(&tx, 2)?, Step::Done);
         }
         Ok(())
     }

@@ -806,8 +806,6 @@ CHANGES = [
     (r"\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b", "RANDOM"),
     (r"^[0-9a-f]{32}$", "RANDOM"),
     (r"hermes-cjk-probe-\w+", "hermes-cjk-probe-RANDOM"),
-    # The text of Python says where the damage is.
-    (r"\b[A-Z][^:\n]*: line \d+ column \d+ \(char \d+\)", "NO JSON"),
 ]
 
 

@@ -24,7 +24,7 @@ use tracing::{info, warn};
 use crate::{
     StoreError,
     columns::is_truthy,
-    hermes_format::{LOG, json, python_json},
+    hermes_format::{LOG, cell_to_i64, json, python_json},
     messages::{author, read},
     schema::{marks, meta},
     sessions::leases::{earlier_parts, is_busy},
@@ -158,7 +158,7 @@ fn pending(conn: &Connection) -> Result<Vec<String>, StoreError> {
         let chats = chats.iter().map(|chat| chat.to_text()?.into_string().ok());
         chats.collect()
     });
-    Ok(chats.ok_or(JsonError::Syntax)?)
+    Ok(chats.ok_or(JsonError::NoText)?)
 }
 
 /// Looks for chats whose last turn was refused, in the order of their ids. Nobody goes on in the chat of a helper or of a
@@ -204,7 +204,8 @@ fn find(
 
 /// The values of a message that show how a turn started or ended.
 struct Message {
-    id: i64,
+    /// A text in a file from an even older form.
+    id: Value,
     role: String,
     content: Value,
     tool_calls: Value,
@@ -304,13 +305,12 @@ fn repair_chat(tx: &Transaction<'_>, chat: &str) -> Result<Outcome, StoreError> 
         return Ok(Outcome::Deferred);
     }
     for turn in turns {
-        let ids = turn.messages.iter().map(|message| message.id);
         tx.execute(
             &format!(
                 "UPDATE messages SET active = 0 WHERE id IN ({})",
-                vec!["?"; turn.messages.len()].join(","),
+                vec!["?"; turn.ids.len()].join(","),
             ),
-            params_from_iter(ids),
+            params_from_iter(&turn.ids),
         )?;
         if let Some(message) = turn.shown {
             let mut metadata = decode_metadata(&message.display_metadata)?;
@@ -318,7 +318,7 @@ fn repair_chat(tx: &Transaction<'_>, chat: &str) -> Result<Outcome, StoreError> 
             tx.prepare_cached(
                 "UPDATE messages SET compacted = 1, display_kind = ?, display_metadata = ? WHERE id = ?",
             )?
-            .execute((SHOWN_AS, Json::from(&metadata).as_str(), message.id))?;
+            .execute((SHOWN_AS, Json::from(&metadata).as_str(), &message.id))?;
         }
     }
     count_again(tx, chat)?;
@@ -348,13 +348,13 @@ fn has_refusal_in_summary(conn: &Connection, chat: &str) -> Result<bool, StoreEr
 }
 
 struct Turn<'a> {
-    messages: &'a [Message],
+    ids: Vec<i64>,
     /// The message of a person. Nobody sees a message that Hermes itself wrote.
     shown: Option<&'a Message>,
 }
 
 /// The refused turns at the end of the chat, if they block it.
-fn refused_turns(messages: &[Message]) -> Result<Vec<Turn<'_>>, JsonError> {
+fn refused_turns(messages: &[Message]) -> Result<Vec<Turn<'_>>, StoreError> {
     let end = messages
         .iter()
         .rposition(|message| message.is_failure() || message.is_answer());
@@ -392,7 +392,7 @@ fn refused_turns(messages: &[Message]) -> Result<Vec<Turn<'_>>, JsonError> {
 }
 
 /// A turn that starts with the message of a user. `None` if it does not, or if this message has a summary too.
-fn turn(messages: &[Message]) -> Result<Option<Turn<'_>>, JsonError> {
+fn turn(messages: &[Message]) -> Result<Option<Turn<'_>>, StoreError> {
     let Some(first) = messages.first() else {
         return Ok(None);
     };
@@ -412,8 +412,11 @@ fn turn(messages: &[Message]) -> Result<Option<Turn<'_>>, JsonError> {
     let content = decode()?;
     decode_metadata(&first.display_metadata)?;
     let is_from_person = author::is_from_person(&content, first.display_kind.as_deref());
+    let ids = messages
+        .iter()
+        .map(|message| cell_to_i64((&message.id).into()));
     Ok(Some(Turn {
-        messages,
+        ids: ids.collect::<Result<_, _>>()?,
         shown: is_from_person.then_some(first),
     }))
 }

@@ -9,7 +9,11 @@ use std::{borrow::Cow, sync::LazyLock};
 use ferrmes_types::{Content, Json, Wtf8, Wtf8Buf};
 use serde::Deserialize;
 
-use crate::hermes_format::{is_blank, strip};
+use crate::hermes_format::{
+    is_blank,
+    repr::{bytes_repr, json_repr},
+    strip,
+};
 
 /// The kind of a message that a person sent into a running turn.
 pub(super) const STEER: &str = "steer";
@@ -32,12 +36,19 @@ static INTERNAL: LazyLock<InternalTexts> = LazyLock::new(|| {
     serde_json::from_str(include_str!("internal_texts.json")).expect("the texts are JSON")
 });
 
-/// The text of a content. A picture and the other parts have none.
+/// The text in which Hermes looks for its own words. In a list, a picture and the other parts have none. Each other value
+/// is as Python prints it.
 pub(super) fn text_of(content: &Content) -> Cow<'_, str> {
     match content {
         Content::Text(text) => Cow::Borrowed(text),
         Content::Json(json) => {
-            let parts = json.to_items().unwrap_or_default();
+            let Some(parts) = json.to_items() else {
+                return Cow::Owned(match json.to_text() {
+                    Some(text) => text.into_string_lossy(),
+                    None if json.is_null() => String::new(),
+                    None => json_repr(json),
+                });
+            };
             let texts = parts
                 .iter()
                 .filter_map(text_of_part)
@@ -45,7 +56,8 @@ pub(super) fn text_of(content: &Content) -> Cow<'_, str> {
                 .map(Wtf8Buf::into_string_lossy);
             Cow::Owned(texts.collect::<Vec<_>>().join("\n"))
         }
-        Content::Empty | Content::Bytes(_) => Cow::Borrowed(""),
+        Content::Empty => Cow::Borrowed(""),
+        Content::Bytes(bytes) => Cow::Owned(bytes_repr(bytes)),
     }
 }
 

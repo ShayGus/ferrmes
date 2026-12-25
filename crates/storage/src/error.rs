@@ -44,6 +44,8 @@ pub enum StoreError {
     LogNotSaved(String),
     #[error("invalid literal for int() with base 16: {}", crate::hermes_format::repr::str_repr(.0.as_str()))]
     InvalidGeneration(String),
+    #[error("invalid literal for int() with base 10: {}", crate::hermes_format::repr::str_repr(.0.as_str()))]
+    InvalidNumber(String),
     #[error("there is no chat `{0}`")]
     NoSession(SessionId),
     #[error("the chat `{0}` was deleted, and a deleted chat does not come back")]

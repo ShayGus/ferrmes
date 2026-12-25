@@ -4,7 +4,7 @@
 
 use std::{collections::BTreeMap, fs, path::Path};
 
-use ferrmes_types::Json;
+use ferrmes_types::{Json, JsonError};
 use serde_json::{Value, json};
 
 #[test]
@@ -17,6 +17,9 @@ fn each_file_gives_the_answer_of_python() {
     for (file, expected) in answers {
         let answer = match Json::parse_bytes(&fs::read(folder.join(&file)).unwrap()) {
             Ok(json) => json!({"text": json.as_str()}),
+            Err(error @ JsonError::Syntax { .. }) => {
+                json!({"error": "Syntax", "message": error.to_string()})
+            }
             Err(error) => json!({"error": format!("{error:?}")}),
         };
         assert_eq!(answer, expected, "{file}");

@@ -102,3 +102,46 @@ fn make_again(conn: &Connection, place: Place<'_>, may_fill: bool) -> rusqlite::
     tx.commit()?;
     Ok(true)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::{thread, time::Duration};
+
+    use crate::{Store, StoreOptions, search_index::lock_rebuild};
+
+    use super::*;
+
+    /// As in `test_an_opener_that_waited_for_admission_skips_the_rebuild_a_peer_finished` of Hermes.
+    #[test]
+    fn a_program_that_waited_does_not_fill_the_index_again() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let open = || Store::open(&path, StoreOptions::default()).unwrap();
+        drop(open());
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "INSERT INTO sessions (id, source, started_at) VALUES ('s', 'cli', 1);
+             INSERT INTO messages (session_id, role, content, timestamp) VALUES ('s', 'user', 'word', 1);
+             INSERT INTO messages_fts(messages_fts) VALUES ('delete-all')",
+        )
+        .unwrap();
+        for (is_done, expected) in [(true, 0), (false, 1)] {
+            meta::set(&conn, OLD_HIGH_WATER, "1").unwrap();
+            let lock = lock_rebuild(&path, Duration::ZERO).unwrap();
+            thread::scope(|scope| {
+                let opener = scope.spawn(|| drop(open()));
+                thread::sleep(Duration::from_millis(300));
+                assert!(!opener.is_finished());
+                if is_done {
+                    meta::delete(&conn, OLD_HIGH_WATER).unwrap();
+                }
+                drop(lock);
+            });
+            // Only a new index has the word.
+            let sql = "SELECT COUNT(*) FROM messages_fts WHERE messages_fts MATCH 'word'";
+            let found: i64 = conn.query_one(sql, [], |row| row.get(0)).unwrap();
+            assert_eq!(found, expected);
+            assert!(!meta::has(&conn, OLD_HIGH_WATER).unwrap());
+        }
+    }
+}
