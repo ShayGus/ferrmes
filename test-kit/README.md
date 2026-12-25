@@ -181,6 +181,38 @@ When a full gateway replaces one with `--sessions-only`, it can exit with 75 whi
 test-kit/venv/bin/python test-kit/json_oracle.py crates/types/tests/json_test_suite > crates/types/tests/json_test_suite/answers.json
 ```
 
+## Answers for the channels in Rust
+
+`channel_oracle.py` does the same steps on the channels of Hermes that the tests of `crates/channels` do in Rust. The steps and the answers of Hermes are in `crates/channels/hermes`. The Rust tests need no Python. All names, numbers and keys in the steps are made up. A local server stands in for Twilio. The script maps `one.test` and `two.test` to loopback addresses and blocks connections outside loopback.
+
+The script also generates [the notices](../crates/channels/src/notices.json) that the library embeds. The scenarios exercise selected translations. To check all notices and saved answers for drift, run these commands from the repository root with the [test environment](#make-the-test-environment-one-time):
+
+```sh
+(
+    set -e
+    out=$(mktemp -d)
+    echo "Generated files are in $out"
+    channel_oracle() {
+        mkdir "$out/$1-home" "$out/$1-tmp"
+        HERMES_HOME="$out/$1-home" TMPDIR="$out/$1-tmp" \
+            test-kit/venv/bin/python test-kit/channel_oracle.py test-kit/hermes "$@"
+    }
+    dir=crates/channels/hermes
+    for work in base sms retry; do
+        case $work in sms) steps=scenarios;; *) steps=cases;; esac
+        channel_oracle "$work" "$dir/${work}_$steps.json" > "$out/${work}_answers.json"
+    done
+    channel_oracle notices > "$out/notices.json"
+    result=0
+    for file in "$dir"/*_answers.json crates/channels/src/notices.json; do
+        diff -u "$file" "$out/${file##*/}" || result=1
+    done
+    exit "$result"
+)
+```
+
+After changing cases, review the differences before replacing the corresponding answers with the generated files.
+
 ## All 72,747 original test functions
 
 `classify.py` sorted them from the source code. `results/tests.json.gz` has the answer for each test.

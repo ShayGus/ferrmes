@@ -1,0 +1,6497 @@
+[
+ {
+  "name": "no phone number",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "https://example.com/webhooks/twilio"
+  },
+  "steps": [
+   {
+    "connect": {}
+   }
+  ]
+ },
+ {
+  "name": "no phone number and no web address",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "SMS_WEBHOOK_PORT": "$PORT"
+  },
+  "steps": [
+   {
+    "connect": {}
+   }
+  ]
+ },
+ {
+  "name": "no web address",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT"
+  },
+  "steps": [
+   {
+    "connect": {}
+   }
+  ]
+ },
+ {
+  "name": "a web address of spaces",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": " \t"
+  },
+  "steps": [
+   {
+    "connect": {}
+   }
+  ]
+ },
+ {
+  "name": "only the word true turns the check off",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "1"
+  },
+  "steps": [
+   {
+    "connect": {}
+   }
+  ]
+ },
+ {
+  "name": "spaces around the word true do not count",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": " true"
+  },
+  "steps": [
+   {
+    "connect": {}
+   }
+  ]
+ },
+ {
+  "name": "the check is off",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "True"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   }
+  ]
+ },
+ {
+  "name": "a web address turns the check on again",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "https://example.com/webhooks/twilio",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "+reXzO+TlJCJtAoascYLKAVWvic="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   }
+  ]
+ },
+ {
+  "name": "the port is taken",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "port_is_taken": true,
+  "steps": [
+   {
+    "connect": {}
+   }
+  ]
+ },
+ {
+  "name": "the port is not a number",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "80a",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "connect": {}
+   }
+  ]
+ },
+ {
+  "name": "the port has the digits of another script",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "７００００",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "connect": {}
+   }
+  ]
+ },
+ {
+  "name": "the port is larger than each number of a computer",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "99999999999999999999999999999999999999999999999999",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "connect": {}
+   }
+  ]
+ },
+ {
+  "name": "the port is empty",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "connect": {}
+   }
+  ]
+ },
+ {
+  "name": "the port is too large",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "70000",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "connect": {}
+   }
+  ]
+ },
+ {
+  "name": "the port is negative",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "-1",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "connect": {}
+   }
+  ]
+ },
+ {
+  "name": "a port with spaces, a sign and an underscore",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": " +7_0000 ",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "connect": {}
+   }
+  ]
+ },
+ {
+  "name": "all addresses",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "SMS_WEBHOOK_HOST": "0.0.0.0"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "GET",
+     "path": "/health"
+    }
+   }
+  ]
+ },
+ {
+  "name": "an empty host is each address",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "SMS_WEBHOOK_HOST": ""
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "GET",
+     "path": "/health"
+    }
+   }
+  ]
+ },
+ {
+  "name": "the host has a name",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "SMS_WEBHOOK_HOST": "localhost"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "GET",
+     "path": "/health"
+    }
+   }
+  ]
+ },
+ {
+  "name": "the host has an IPv6 address",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "SMS_WEBHOOK_HOST": "::1"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "GET",
+     "path": "/health"
+    }
+   }
+  ]
+ },
+ {
+  "name": "the host belongs to another computer",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "SMS_WEBHOOK_HOST": "192.0.2.1"
+  },
+  "steps": [
+   {
+    "connect": {}
+   }
+  ]
+ },
+ {
+  "name": "connect again after a disconnect",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "disconnect": {}
+   },
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   },
+   {
+    "disconnect": {}
+   },
+   {
+    "disconnect": {}
+   }
+  ]
+ },
+ {
+  "name": "connect two times",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "GET",
+     "path": "/health"
+    }
+   }
+  ]
+ },
+ {
+  "name": "short phone numbers in the log",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "72345",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": "From=12345678&To=1234&Body=hello&MessageSid=SM1"
+    }
+   }
+  ]
+ },
+ {
+  "name": "paths and methods",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "GET",
+     "path": "/health"
+    }
+   },
+   {
+    "ask": {
+     "method": "HEAD",
+     "path": "/health"
+    }
+   },
+   {
+    "ask": {
+     "method": "GET",
+     "path": "/health?x=1"
+    }
+   },
+   {
+    "ask": {
+     "method": "GET",
+     "path": "/"
+    }
+   },
+   {
+    "ask": {
+     "method": "GET",
+     "path": "/webhooks/twilio"
+    }
+   },
+   {
+    "ask": {
+     "method": "GET",
+     "path": "/webhooks/twilio/"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/health"
+    }
+   },
+   {
+    "ask": {
+     "method": "PUT",
+     "path": "/webhooks/twilio"
+    }
+   },
+   {
+    "ask": {
+     "method": "DELETE",
+     "path": "/webhooks/other?a=%20b"
+    }
+   }
+  ]
+ },
+ {
+  "name": "the sender of a request in the log",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "GET",
+     "path": "/health",
+     "headers": {
+      "User-Agent": "TwilioProxy/1.1",
+      "Referer": "https://example.com/"
+     }
+    }
+   },
+   {
+    "ask": {
+     "method": "GET",
+     "path": "/health",
+     "headers": {
+      "Connection": "close"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a signed message",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "https://example.com/webhooks/twilio"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "pheG0vXPfx+QdE2onNQM0TOZoec="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1&NumMedia=0&FromCity=&ApiVersion=2010-04-01"
+    }
+   }
+  ]
+ },
+ {
+  "name": "no signature",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "https://example.com/webhooks/twilio"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": ""
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   }
+  ]
+ },
+ {
+  "name": "a wrong signature",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "https://example.com/webhooks/twilio"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "badsig"
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "pAmoq0ThVz5E7wOBehZFcT6GqGw="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "+reXzO+TlJCJtAoascYLKAVWvic="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=changed&MessageSid=SM1"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "+reXzO+TlJCJtAoascYLKAVWvic"
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "+reXzO+TlJCJtAoascYLKAVWvic=="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "+rexzo+tljcjtaoascylkavwvic="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "Wu+ZDu+I/2rVwG6db3erxcKa3F4="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "é"
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   }
+  ]
+ },
+ {
+  "name": "a blank token accepts no signature",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "   ",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "https://example.com/webhooks/twilio"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "HBkiftA2rOEg2AyCozOfytMmyiI="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "x7YWy3KsZjve0AF8qz0/8fBl6wU="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   }
+  ]
+ },
+ {
+  "name": "a empty token accepts no signature",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "https://example.com/webhooks/twilio"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "HBkiftA2rOEg2AyCozOfytMmyiI="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "x7YWy3KsZjve0AF8qz0/8fBl6wU="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   }
+  ]
+ },
+ {
+  "name": "no token, and a wrong web address",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": " ",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "https://example.com:99999/x"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "+reXzO+TlJCJtAoascYLKAVWvic="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   }
+  ]
+ },
+ {
+  "name": "spaces around the token do not count",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": " test_token_secret\n",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "https://example.com/webhooks/twilio"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "+reXzO+TlJCJtAoascYLKAVWvic="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   }
+  ]
+ },
+ {
+  "name": "signature and port: the usual port of https",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "https://example.com/webhooks/twilio"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "v0BLhA3GV1+G91y07efirrgnsUY="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM0"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "cBlGxBCjF2vvjrDGL/nZBoFfFX4="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "HvLNPGsTGRFXnPLNeTJcj58rBuM="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM2"
+    }
+   }
+  ]
+ },
+ {
+  "name": "signature and port: https with its port",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "https://example.com:443/webhooks/twilio"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "LBTFJnxA4khv9bXZ8TMAd/295oc="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM0"
+    }
+   }
+  ]
+ },
+ {
+  "name": "signature and port: http",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "http://example.com/a;b?c=d#e"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "rJDUCLtAbszB7p7XnXVmrB/F8Qo="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM0"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "jHjjVE4ouULOY8SgqWUj2wSV74E="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   }
+  ]
+ },
+ {
+  "name": "signature and port: another port",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "https://example.com:8443/x"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "IsQseOEwpQvTOMV2sYNhrIq6XHA="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM0"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "sPf5oc3bfoHNt9w9p+OXq6WuADE="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "8+58/fcj6LUUryQW5o29XCqt00I="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM2"
+    }
+   }
+  ]
+ },
+ {
+  "name": "signature and port: another scheme",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "ftp://example.com/x"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "cOajajJeQ6kDbhVPG/kZic3vmJ4="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM0"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "ag/eFpwS4B41qqA5vAHH3TXI2yg="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   }
+  ]
+ },
+ {
+  "name": "signature and port: capital letters",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "HTTPS://Example.COM/X"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "vDvMS2G52zv6h+bfBwNYh0dibfE="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM0"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "LCy6wMLkyPoQpGnwL27rq5MyMf0="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "/Iee/7T0pKUYxrxc8w+Q3ezf5po="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM2"
+    }
+   }
+  ]
+ },
+ {
+  "name": "signature and port: a user name",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "https://user:pw@example.com/x"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "QRC8XbbGqRxjwR21lCPxopJ5UnI="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM0"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "/qNK9fWZZEnNSGoV7Zc+Hu7aERI="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   }
+  ]
+ },
+ {
+  "name": "signature and port: IPv6",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "https://[::1]/x"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "vBftwriHnLoakEIm74Ln99NXZic="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM0"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "//tnLHW9jlDNF/x7JC7IFd1On5E="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   }
+  ]
+ },
+ {
+  "name": "signature and port: an empty query",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "https://example.com/x?"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "QRC8XbbGqRxjwR21lCPxopJ5UnI="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM0"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "j6LCTn9EJymx6qCmplQI3Z1X7eU="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   }
+  ]
+ },
+ {
+  "name": "signature and port: a port without digits",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "https://example.com:/x"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "QRC8XbbGqRxjwR21lCPxopJ5UnI="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM0"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "MRxGU6TB9liJA9R8ezW6wV19KgE="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   }
+  ]
+ },
+ {
+  "name": "signature and port: a port that is too large",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "https://example.com:99999/x"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "IsQseOEwpQvTOMV2sYNhrIq6XHA="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM0"
+    }
+   }
+  ]
+ },
+ {
+  "name": "signature and port: a port that is not a number",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "https://example.com:abc/x"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "IsQseOEwpQvTOMV2sYNhrIq6XHA="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM0"
+    }
+   }
+  ]
+ },
+ {
+  "name": "signature and port: parameters",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "https://example.com/a;b/twilio;c;"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "nQeHnqEAHB5oVXudbU5Lu5XDwAQ="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM0"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "pg4UpVPmdC3uEUWGmGhy1xZHR1Q="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   }
+  ]
+ },
+ {
+  "name": "signature and port: empty parameters",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "https://example.com/a;b/twilio;"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "RFQ6M41jXvW22FHM3Rs/dU7wy8U="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM0"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "zTZNjO04zJJesode1XKOAtxUU/k="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   }
+  ]
+ },
+ {
+  "name": "signature and port: no host",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "https:///x"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "6ktjvJqmEiDzoSNyE+sFof644rQ="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM0"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "OFzF0W6F99LvwJBe//vmevN8NBE="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   }
+  ]
+ },
+ {
+  "name": "signature and port: an address without a scheme",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "example.com/x"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "6dsG5Wo2JzGhnKRM2Zq2ciaDCTs="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM0"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "clGD0UQLfstkSSVwGuReGWjgWiE="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   }
+  ]
+ },
+ {
+  "name": "signature and port: a half IPv6 address",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "https://[::1/x"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "XUnAIASeBBejcrCCRA+8L3b9Q6w="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM0"
+    }
+   }
+  ]
+ },
+ {
+  "name": "a message two times",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "https://example.com/webhooks/twilio"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "+reXzO+TlJCJtAoascYLKAVWvic="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "+reXzO+TlJCJtAoascYLKAVWvic="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "zdPimXegfuNZNbfMFSFih3ZprGg="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=other+text&MessageSid=SM1"
+    }
+   }
+  ]
+ },
+ {
+  "name": "messages without an id are all new",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid="
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid="
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": "From=1&Body=x"
+    }
+   }
+  ]
+ },
+ {
+  "name": "no sender or no text",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": "From=&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=+%0A&MessageSid=SM1"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": "From=++&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": ""
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": "nothing"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   }
+  ]
+ },
+ {
+  "name": "the own number",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": "From=%2B15550001111&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": "From=+%2B15550001111+&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   }
+  ]
+ },
+ {
+  "name": "spaces around the values",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": "From=+%2B15551234567%09&To=%2B15550001111+&Body=+%1F%E3%80%80a+b%E2%80%8B+&MessageSid=+SM5+"
+    }
+   }
+  ]
+ },
+ {
+  "name": "a value two times",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "https://example.com/webhooks/twilio"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "EDdgVPF0qE4BxaJO4LHU6zHTsEE="
+     },
+     "body": "From=%2B1&From=%2B2&Body=one&Body=two&MessageSid=SM1&MessageSid=SM2&Empty=&Empty=3"
+    }
+   }
+  ]
+ },
+ {
+  "name": "letters of the whole world",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "https://example.com/webhooks/twilio"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "X-Twilio-Signature": "JBnE2X/CRZkaEJ3d/mDJ0hTfn9s="
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=%D7%A9%D7%9C%D7%95%D7%9D+%F0%9F%91%8B+%C3%A9%25%2B%26%3D&MessageSid=SM1&FromCity=Z%C3%BCrich&%C3%A9=1&Z=2&a=3&%F0%90%80%80=4&%EF%BF%BD=5"
+    }
+   }
+  ]
+ },
+ {
+  "name": "a form with odd parts",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": "From=%2B1&&Body=a+b%20c%zz%4&=x&MessageSid=SM1;Body=no&k&k=&%C3%28=%ff&a=b=c&é=é"
+    }
+   }
+  ]
+ },
+ {
+  "name": "a text that is not UTF-8",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "hex": "ff"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "hex": "42c328"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "hex": "42e282"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "hex": "42f0288cbc"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "hex": "42eda08041"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "hex": "42f0908041"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "hex": "42e28241"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "hex": "42f09f98"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "hex": "42c0af"
+    }
+   }
+  ]
+ },
+ {
+  "name": "a message without a content type",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM2"
+    }
+   }
+  ]
+ },
+ {
+  "name": "messages that are too large",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": "From=1&Body=",
+     "more": 65524
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": "From=1&Body=",
+     "more": 65525
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": "From=1&Body=",
+     "more": 65524,
+     "chunked": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": "From=1&Body=",
+     "more": 65525,
+     "chunked": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "the size counts before the signature",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_WEBHOOK_URL": "https://example.com/webhooks/twilio"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": "From=1&Body=",
+     "more": 65525
+    }
+   }
+  ]
+ },
+ {
+  "name": "the sender hangs up",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask_half": "POST /webhooks/twilio HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\nFrom=1&Body=x"
+   },
+   {
+    "ask_half": "POST /webhooks/twilio HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nFrom="
+   },
+   {
+    "ask_half": "no request\r\n\r\n"
+   }
+  ]
+ },
+ {
+  "name": "a known bot",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "extra": {
+   "bot_users": [
+    "+15551234567",
+    " 77 "
+   ]
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": "From=%2B1999&To=%2B15550001111&Body=hello&MessageSid=SM2"
+    }
+   }
+  ]
+ },
+ {
+  "name": "known bots in one text",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "extra": {
+   "bot_users": "5, 77 ,+15550001111"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": "From=%2B15551234567&To=%2B15550001111&Body=hello&MessageSid=SM1"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/webhooks/twilio",
+     "headers": {
+      "Content-Type": "application/x-www-form-urlencoded"
+     },
+     "body": "From=77&To=%2B15550001111&Body=hello&MessageSid=SM2"
+    }
+   }
+  ]
+ },
+ {
+  "name": "send a text",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello & good-bye ~*'\"\n+ 100% é 👋"
+    }
+   }
+  ]
+ },
+ {
+  "name": "send without a connection",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM1\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM2\", \"status\": \"queued\"}"
+   }
+  ],
+  "steps": [
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "one"
+    }
+   },
+   {
+    "connect": {}
+   },
+   {
+    "disconnect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "two"
+    }
+   }
+  ]
+ },
+ {
+  "name": "send without markdown",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "steps": [
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "# Title\n\n\n\n**bold** and *it* with `code` and [a link](https://example.com)\n```py\nx = 1\n```\n"
+    }
+   }
+  ]
+ },
+ {
+  "name": "a token that is not ASCII",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "toké",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send_with_retry": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "a token that is not ASCII, and the text of a file",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "toké",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "config": {
+   "display": {
+    "suppress_warning_notifications": true
+   }
+  },
+  "steps": [
+   {
+    "send_voice": {
+     "chat_id": "+15551234567",
+     "audio_path": "/home/me/voice.ogg",
+     "caption": "Listen"
+    }
+   },
+   {
+    "send_voice": {
+     "chat_id": "+15551234567",
+     "audio_path": "/home/me/voice.ogg"
+    }
+   }
+  ]
+ },
+ {
+  "name": "an account that is not ASCII",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACéé",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send_with_retry": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "an account that is not ASCII, and the text of a file",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACéé",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "config": {
+   "display": {
+    "suppress_warning_notifications": true
+   }
+  },
+  "steps": [
+   {
+    "send_voice": {
+     "chat_id": "+15551234567",
+     "audio_path": "/home/me/voice.ogg",
+     "caption": "Listen"
+    }
+   },
+   {
+    "send_voice": {
+     "chat_id": "+15551234567",
+     "audio_path": "/home/me/voice.ogg"
+    }
+   }
+  ]
+ },
+ {
+  "name": "send an empty text",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "steps": [
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": ""
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "** **"
+    }
+   }
+  ]
+ },
+ {
+  "name": "send a long text",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM1\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM2\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM3\", \"status\": \"queued\"}"
+   }
+  ],
+  "steps": [
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "line 0 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 1 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 2 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 3 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 4 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 5 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 6 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 7 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 8 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 9 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 10 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 11 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   }
+  ]
+ },
+ {
+  "name": "the second part of a long text fails",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 400,
+    "body": "{\"code\":21610,\"message\":\"rejected\"}"
+   }
+  ],
+  "steps": [
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "para 00 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 01 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 02 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 03 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 04 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 05 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 06 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 07 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 08 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 09 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 10 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 11 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 12 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 13 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 14 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 15 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 16 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 17 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 18 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 19 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+    }
+   }
+  ]
+ },
+ {
+  "name": "a part of a long answer fails, and nobody sends it again",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM1\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM2\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 400,
+    "body": "{\"message\":\"rejected\"}"
+   }
+  ],
+  "steps": [
+   {
+    "send_with_retry": {
+     "chat_id": "+15551234567",
+     "content": "para 00 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 01 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 02 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 03 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 04 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 05 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 06 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 07 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 08 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 09 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 10 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 11 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 12 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 13 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 14 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 15 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 16 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 17 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 18 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 19 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+    }
+   }
+  ]
+ },
+ {
+  "name": "the last line of a very long text arrives",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM0\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM1\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM2\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM3\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM4\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM5\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM6\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM7\", \"status\": \"queued\"}"
+   }
+  ],
+  "steps": [
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "line 0 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 1 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 2 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 3 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 4 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 5 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 6 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 7 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 8 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 9 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 10 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 11 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 12 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 13 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 14 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 15 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 16 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 17 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 18 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 19 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 20 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 21 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 22 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 23 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 24 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 25 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 26 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 27 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 28 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 29 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 30 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 31 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 32 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 33 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 34 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 35 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 36 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 37 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 38 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\nline 39 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   }
+  ]
+ },
+ {
+  "name": "a disconnect in the middle of a long text",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM1\", \"status\": \"queued\"}"
+   },
+   "say nothing"
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send_and_disconnect": {
+     "chat_id": "+15551234567",
+     "content": "para 00 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 01 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 02 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 03 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 04 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 05 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 06 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 07 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 08 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 09 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 10 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 11 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 12 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 13 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 14 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 15 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 16 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 17 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 18 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n\npara 19 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+     "request": 2
+    }
+   }
+  ]
+ },
+ {
+  "name": "the first part of a long text fails",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 400,
+    "body": "{\"message\":\"rejected\"}"
+   }
+  ],
+  "steps": [
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio answers an error",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 400,
+    "body": "{\"code\":21211,\"message\":\"The 'To' number is not valid.\",\"status\":400}"
+   },
+   {
+    "status": 401,
+    "body": "{\"message\":\"Authenticate\"}"
+   },
+   {
+    "status": 500,
+    "body": "{\"message\":\"é \\ud83d\\udc4b\"}"
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio answers an error without a message",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 400,
+    "body": "{}"
+   },
+   {
+    "status": 400,
+    "body": "{\"code\": 20003, \"detail\": \"it's \\\"x\\\"\", \"more\": null, \"list\": [1, 2.50, true, false, {\"a\": -1e30}], \"n\": 1E5}"
+   },
+   {
+    "status": 400,
+    "body": "{\"message\": null}"
+   },
+   {
+    "status": 400,
+    "body": "{\"message\": 5}"
+   },
+   {
+    "status": 400,
+    "body": "{\"message\": [\"a\", \"é\\n\"]}"
+   },
+   {
+    "status": 400,
+    "body": "{\"message\": \"\"}"
+   },
+   {
+    "status": 400,
+    "body": "{\"message\": 1.0}"
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio answers without an id",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": null}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": 5}"
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio answers something else than an object",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 200,
+    "body": "[]"
+   },
+   {
+    "status": 400,
+    "body": "[1]"
+   },
+   {
+    "status": 200,
+    "body": "\"text\""
+   },
+   {
+    "status": 200,
+    "body": "5"
+   },
+   {
+    "status": 500,
+    "body": "5.5"
+   },
+   {
+    "status": 200,
+    "body": "true"
+   },
+   {
+    "status": 200,
+    "body": "null"
+   },
+   {
+    "status": 502,
+    "body": ""
+   },
+   {
+    "status": 200,
+    "body": " \n"
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio answers something else than JSON",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 502,
+    "body": "<html>Bad Gateway</html>",
+    "headers": {
+     "Content-Type": "text/html; charset=UTF-8"
+    }
+   },
+   {
+    "status": 200,
+    "body": "{}",
+    "headers": {
+     "Content-Type": "text/plain"
+    }
+   },
+   {
+    "status": 200,
+    "body": "{\"sid\":\"SM1\"}",
+    "headers": {
+     "Content-Type": null
+    }
+   },
+   {
+    "status": 503,
+    "body": "",
+    "headers": {
+     "Content-Type": "text/html"
+    }
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio answers JSON with another name",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 200,
+    "body": "{\"sid\":\"SM1\"}",
+    "headers": {
+     "Content-Type": "application/json;charset=utf-8"
+    }
+   },
+   {
+    "status": 200,
+    "body": "{\"sid\":\"SM1\"}",
+    "headers": {
+     "Content-Type": "APPLICATION/JSON"
+    }
+   },
+   {
+    "status": 200,
+    "body": "{\"sid\":\"SM1\"}",
+    "headers": {
+     "Content-Type": "application/problem+json"
+    }
+   },
+   {
+    "status": 200,
+    "body": "{\"sid\":\"SM1\"}",
+    "headers": {
+     "Content-Type": "text/json"
+    }
+   },
+   {
+    "status": 200,
+    "body": "{\"sid\":\"SM1\"}",
+    "headers": {
+     "Content-Type": "application/jsonp"
+    }
+   },
+   {
+    "status": 200,
+    "body": "{\"sid\":\"SM1\"}",
+    "headers": {
+     "Content-Type": "application/json, text/html"
+    }
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio answers broken JSON",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 200,
+    "body": "{"
+   },
+   {
+    "status": 200,
+    "body": "{\"sid\": \"SM1\""
+   },
+   {
+    "status": 200,
+    "body": "{\"sid\": SM1}"
+   },
+   {
+    "status": 200,
+    "body": "x"
+   },
+   {
+    "status": 200,
+    "body": "{\"sid\": \"SM1\"} x"
+   },
+   {
+    "status": 200,
+    "body": "{'sid': 1}"
+   },
+   {
+    "status": 200,
+    "body": "{\"sid\": \"a\nb\"}"
+   },
+   {
+    "status": 200,
+    "body": "{\"sid\": \"a\\x\"}"
+   },
+   {
+    "status": 200,
+    "body": "[1,]"
+   },
+   {
+    "status": 200,
+    "body": "{\"a\":1,}"
+   },
+   {
+    "status": 200,
+    "body": "{\"a\" 1}"
+   },
+   {
+    "status": 200,
+    "body": "\"abc"
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio answers a text that is not UTF-8",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022ff227d"
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022e9227d",
+    "headers": {
+     "Content-Type": "application/json; charset=ISO-8859-1"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022ff227d",
+    "headers": {
+     "Content-Type": "application/json; charset=UTF-8"
+    }
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio answers in another charset",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022534d31227d",
+    "headers": {
+     "Content-Type": "application/json; charset=us-ascii"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022534dff227d",
+    "headers": {
+     "Content-Type": "application/json; charset=us-ascii"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022e9e9227d",
+    "headers": {
+     "Content-Type": "application/json; charset=ascii"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022e993227d",
+    "headers": {
+     "Content-Type": "application/json; charset=latin-1"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022e993227d",
+    "headers": {
+     "Content-Type": "application/json; charset=ISO-8859-1"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022e993227d",
+    "headers": {
+     "Content-Type": "application/json; charset=windows-1252"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a202282a0227d",
+    "headers": {
+     "Content-Type": "application/json; charset=shift_jis"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022c3a9227d",
+    "headers": {
+     "Content-Type": "application/json; charset=nothing"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022e9227d",
+    "headers": {
+     "Content-Type": "application/json; charset=nothing"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022c3a9227d",
+    "headers": {
+     "Content-Type": "application/json; charset=\"UTF-8\""
+    }
+   },
+   {
+    "status": 200,
+    "hex": "fffe7b00220073006900640022003a0020002200e90022007d00",
+    "headers": {
+     "Content-Type": "application/json; charset=utf-16"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "fffe7b00220073006900640022003a0020002200e90022007d00",
+    "headers": {
+     "Content-Type": "application/json; charset=utf16"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "fffe7b00220073006900640022003a0020002200e90022007d00",
+    "headers": {
+     "Content-Type": "application/json; charset=UTF_16"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b00220073006900640022003a0020002200e90022007d00",
+    "headers": {
+     "Content-Type": "application/json; charset=utf_16_le"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "007b00220073006900640022003a0020002200e90022007d",
+    "headers": {
+     "Content-Type": "application/json; charset=utf-16-be"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "efbbbf7b22736964223a2022c3a9227d",
+    "headers": {
+     "Content-Type": "application/json; charset=utf_8_sig"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022c3a9227d",
+    "headers": {
+     "Content-Type": "application/json; charset=utf8"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022c3a9227d",
+    "headers": {
+     "Content-Type": "application/json; charset=utf_8"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022e9227d",
+    "headers": {
+     "Content-Type": "application/json; charset=latin_1"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022e9227d",
+    "headers": {
+     "Content-Type": "application/json; charset=iso8859-1"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a202265227d",
+    "headers": {
+     "Content-Type": "application/json; charset=us_ascii"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b00220073006900640022003a0020002200e90022007d00",
+    "headers": {
+     "Content-Type": "application/json; charset=utf-16"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b00220073006900640022003a0020002200e90022007d00",
+    "headers": {
+     "Content-Type": "application/json; charset=utf-16le"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "007b00220073006900640022003a0020002200e90022007d",
+    "headers": {
+     "Content-Type": "application/json; charset=utf-16be"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "efbbbf7b22736964223a2022c3a9227d",
+    "headers": {
+     "Content-Type": "application/json; charset=utf-8-sig"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022c3a9227d",
+    "headers": {
+     "Content-Type": "application/json; charset=utf-8-sig"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "efbbbf7b22736964223a2022c3a9227d",
+    "headers": {
+     "Content-Type": "application/json; charset=utf-8"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "feff007b00220073006900640022003a0020002200e90022007d",
+    "headers": {
+     "Content-Type": "application/json; charset=utf-16"
+    }
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio answers JSON that only Python takes",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 200,
+    "body": "{\"sid\":\"SM1\",\"x\":NaN}"
+   },
+   {
+    "status": 200,
+    "body": "{\"x\":[Infinity,-Infinity,{\"y\":NaN}],\"sid\":\"SM2\"}"
+   },
+   {
+    "status": 200,
+    "body": "{\"sid\":\"SM3\",\"x\":\"\\ud800 \\udc00\\ud83d\",\"y\":\"\\ud83d\\udc4b\"}"
+   },
+   {
+    "status": 200,
+    "body": "{\"\\udfff\":1,\"sid\":\"SM4\"}"
+   },
+   {
+    "status": 200,
+    "body": "{\"sid\":\"SM5\",\"x\":[1e999,-1E+999,1e-999,9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999,-9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999]}"
+   },
+   {
+    "status": 200,
+    "body": "{\"sid\":\"\\ud83d\\udc4b\"}"
+   },
+   {
+    "status": 200,
+    "body": "{\"sid\":\"SM6\",\"x\":9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999}"
+   },
+   {
+    "status": 200,
+    "body": "{\"sid\":\"SM7\",\"x\":-99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999}"
+   },
+   {
+    "status": 200,
+    "body": "{\"sid\":\"SM8\",\"x\":10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.5}"
+   },
+   {
+    "status": 200,
+    "body": "{\"sid\":\"SM9\",\"x\":NaN"
+   },
+   {
+    "status": 400,
+    "body": "{\"message\":NaN}"
+   },
+   {
+    "status": 400,
+    "body": "{\"message\":-Infinity}"
+   },
+   {
+    "status": 400,
+    "body": "{\"message\":1e999}"
+   },
+   {
+    "status": 400,
+    "body": "{\"message\":12345678901234567890123}"
+   },
+   {
+    "status": 400,
+    "body": "{\"message\":-9223372036854775809}"
+   },
+   {
+    "status": 400,
+    "body": "{\"message\":18446744073709551616}"
+   },
+   {
+    "status": 400,
+    "body": "{\"message\":0.1}"
+   },
+   {
+    "status": 400,
+    "body": "{\"message\":-0}"
+   },
+   {
+    "status": 400,
+    "body": "{\"message\":-0.0}"
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio answers in a small form",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 200,
+    "hex": "1f8b08000000000002ffab562ace4c51b252500af63554d251502a2e492c292d06091496a696a6a680c42a40dcca51403450aa0500251d1aa457010000",
+    "headers": {
+     "Content-Type": "application/json",
+     "Content-Encoding": "gzip"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "789cab562ace4c51b252500af63554d251502a2e492c292d06091496a696a6a680c42a40dcca51403450aa0500c9d399b9",
+    "headers": {
+     "Content-Type": "application/json",
+     "Content-Encoding": "deflate"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "1b5601e02c0eccd3bac742eb818161f1d971844a4f91b9bd9cc2cb4b1096b4d2e94bb2a618d88003f6b670501ed8ce044393904d69ae811381cb4662bdbc0a",
+    "headers": {
+     "Content-Type": "application/json",
+     "Content-Encoding": "br"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "28b52ffd6057007d010004027b22736964223a2022534d31222c20227374617475737175657565647879227d0400283815997b6f6e41eb6c02",
+    "headers": {
+     "Content-Type": "application/json",
+     "Content-Encoding": "zstd"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022534d31222c2022737461747573223a2022717565756564222c202278223a2022797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979797979227d",
+    "headers": {
+     "Content-Type": "application/json",
+     "Content-Encoding": "identity"
+    }
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio answers nothing",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   "hang up"
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio answers the start of a text",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 200,
+    "body": "{\"sid\":",
+    "headers": {
+     "Content-Length": "100"
+    },
+    "then": "hang up"
+   },
+   {
+    "status": 200,
+    "body": "20\r\n{\"sid\":",
+    "headers": {
+     "Content-Length": null,
+     "Transfer-Encoding": "chunked"
+    },
+    "then": "hang up"
+   },
+   {
+    "status": 200,
+    "body": "2\r\n{}\r\n",
+    "headers": {
+     "Content-Length": null,
+     "Transfer-Encoding": "chunked"
+    },
+    "then": "hang up"
+   },
+   {
+    "status": 200,
+    "body": "",
+    "headers": {
+     "Content-Length": null,
+     "Transfer-Encoding": "chunked"
+    },
+    "then": "hang up"
+   },
+   {
+    "status": 200,
+    "body": "{\"sid\":\"SM1\"}",
+    "headers": {
+     "Content-Length": null
+    },
+    "then": "hang up"
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio answers with too many addresses",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   }
+  ],
+  "steps": [
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio answers with nearly too many addresses",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "steps": [
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio answers with another address",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 307,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM1\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 302,
+    "headers": {
+     "Location": "/elsewhere"
+    }
+   },
+   {
+    "status": 200,
+    "body": "{\"sid\":\"SM2\"}"
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "one"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "two"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio answers nothing for a long time",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   "say nothing"
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ],
+  "seconds": 0.3
+ },
+ {
+  "name": "Twilio is down",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio_is_down": true,
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio is down at one address",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio_url": "http://one.test:$CLOSED/x",
+  "steps": [
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio is down at two addresses",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio_url": "http://two.test:$CLOSED/x",
+  "steps": [
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio is down at an IPv6 address",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio_url": "http://[::1]:$CLOSED/x",
+  "steps": [
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio has a name",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://two.test:$TWILIO/x",
+  "steps": [
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Twilio has no address",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio_url": "https://nobody.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: http_proxy",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: HTTP_PROXY",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "HTTP_PROXY": "http://127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: small letters win",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO",
+   "HTTP_PROXY": "http://127.0.0.1:$CLOSED"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: an empty value in small letters turns it off",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "",
+   "HTTP_PROXY": "http://127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: ALL_PROXY does not count",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "ALL_PROXY": "http://127.0.0.1:$TWILIO",
+   "all_proxy": "http://127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: https_proxy is for https",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "https_proxy": "http://127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: a user name and a password",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://us%40er:pa%3Ass@127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: the proxy is down",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://user:secret@127.0.0.1:$CLOSED"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: a proxy with a name is down",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://two.test:$CLOSED"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: the proxy wants a password",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 407
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: the proxy for https wants a password",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "https_proxy": "http://127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 407
+   }
+  ],
+  "twilio_url": "https://twilio.invalid/x",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: the proxy for https wants another password",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "https_proxy": "http://us%40er:secret@127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 407
+   }
+  ],
+  "twilio_url": "https://twilio.invalid/x",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: the login is in .netrc",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "files": {
+   ".netrc": "machine 127.0.0.1 login us@er password pa:ss\n"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: the login for https is in .netrc",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "https_proxy": "http://127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 407
+   }
+  ],
+  "twilio_url": "https://twilio.invalid/x",
+  "files": {
+   ".netrc": "machine 127.0.0.1 login us@er password pa:ss\n"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: the login in .netrc is for another computer",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "files": {
+   ".netrc": "machine other.invalid login a password b"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: the login in .netrc has only an account",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "files": {
+   ".netrc": "machine 127.0.0.1 account acc"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: the address has a login too",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://own@127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "files": {
+   ".netrc": "machine 127.0.0.1 login us@er password pa:ss\n"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: the settings of the computer do not count for .netrc",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "files": {
+   ".netrc": "machine 127.0.0.1 login us@er password pa:ss\n"
+  },
+  "config": {
+   "gateway": {
+    "trust_env": false
+   }
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: a login for Twilio in .netrc",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "files": {
+   ".netrc": "machine twilio.invalid login a password b"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: a login for each computer in .netrc",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://[::1]:$TWILIO/x",
+  "files": {
+   ".netrc": "default login a password b"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: a mistake in .netrc",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "files": {
+   ".netrc": "\nmachine 127.0.0.1 logon x"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: a mistake in .netrc, without a proxy",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "no_proxy": "*"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://127.0.0.1:$TWILIO/x",
+  "files": {
+   ".netrc": "machine"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: NETRC names a file",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO",
+   "NETRC": "$HOME/logins"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "files": {
+   "logins": "machine 127.0.0.1 login us@er password pa:ss\n",
+   ".netrc": "machine 127.0.0.1 login wrong"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: NETRC names a file that is not there",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO",
+   "NETRC": "$HOME/logins"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "files": {
+   ".netrc": "machine 127.0.0.1 login us@er password pa:ss\n"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: NETRC is empty",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO",
+   "NETRC": ""
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "files": {
+   ".netrc": "machine 127.0.0.1 login us@er password pa:ss\n"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: the proxy speaks https",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "https://127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: the proxy speaks SOCKS",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "socks5://127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: the proxy has no scheme",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: the proxy has a name and no scheme",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "localhost:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: two slashes before the proxy",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "//127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: the proxy has a path",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO/path?x=1"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: the proxy has only a user name",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://user@127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: the proxy has a wrong port",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:99999"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: a program of a web server",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "HTTP_PROXY": "http://127.0.0.1:$TWILIO",
+   "REQUEST_METHOD": "GET"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: a program of a web server, small letters",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO",
+   "REQUEST_METHOD": "GET"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: the settings of the computer do not count",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "config": {
+   "gateway": {
+    "trust_env": false
+   }
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: no_proxy is twilio.invalid",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO",
+   "no_proxy": "twilio.invalid"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: no_proxy is .invalid",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO",
+   "no_proxy": ".invalid"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: no_proxy is invalid",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO",
+   "no_proxy": "invalid"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: no_proxy is *",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO",
+   "no_proxy": "*"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: no_proxy is other.invalid, twilio.invalid",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO",
+   "no_proxy": "other.invalid, twilio.invalid"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: no_proxy is TWILIO.invalid",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO",
+   "no_proxy": "TWILIO.invalid"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: no_proxy is wilio.invalid",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO",
+   "no_proxy": "wilio.invalid"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: no_proxy is *.invalid",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO",
+   "no_proxy": "*.invalid"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: no_proxy is twilio.invalid:80",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO",
+   "no_proxy": "twilio.invalid:80"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: no_proxy is twilio.invalid:443",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO",
+   "no_proxy": "twilio.invalid:443"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: no_proxy is http://twilio.invalid",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO",
+   "no_proxy": "http://twilio.invalid"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: NO_PROXY",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO",
+   "NO_PROXY": "invalid"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: small letters win in no_proxy",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO",
+   "no_proxy": "x",
+   "NO_PROXY": "invalid"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "what SMS cannot do",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "steps": [
+   {
+    "edit_message": {
+     "chat_id": "+15551234567",
+     "message_id": "SM1",
+     "content": "new"
+    }
+   },
+   {
+    "delete_message": {
+     "chat_id": "+15551234567",
+     "message_id": "SM1"
+    }
+   },
+   {
+    "send_typing": "+15551234567"
+   },
+   {
+    "chat_info": "+15551234567"
+   },
+   {
+    "supports_exec_approval_buttons": {}
+   },
+   {
+    "send_slash_confirm": {
+     "chat_id": "+15551234567",
+     "title": "t",
+     "message": "m",
+     "session_key": "k",
+     "confirm_id": "c"
+    }
+   }
+  ]
+ },
+ {
+  "name": "files that SMS cannot send",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM0\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM1\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM2\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM3\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM4\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM5\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM6\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM7\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM8\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM9\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM10\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM11\", \"status\": \"queued\"}"
+   }
+  ],
+  "steps": [
+   {
+    "send_image": {
+     "chat_id": "+15551234567",
+     "image_url": "https://example.com/cat.png?token=secret"
+    }
+   },
+   {
+    "send_image": {
+     "chat_id": "+15551234567",
+     "image_url": "https://example.com/cat.png?token=secret",
+     "caption": "A cat"
+    }
+   },
+   {
+    "send_animation": {
+     "chat_id": "+15551234567",
+     "animation_url": "https://example.com/a.gif",
+     "caption": "Fun"
+    }
+   },
+   {
+    "send_voice": {
+     "chat_id": "+15551234567",
+     "audio_path": "/home/me/voice.ogg"
+    }
+   },
+   {
+    "send_voice": {
+     "chat_id": "+15551234567",
+     "audio_path": "/home/me/voice.ogg",
+     "caption": "Listen"
+    }
+   },
+   {
+    "send_video": {
+     "chat_id": "+15551234567",
+     "video_path": "/home/me/v.mp4",
+     "caption": ""
+    }
+   },
+   {
+    "send_document": {
+     "chat_id": "+15551234567",
+     "file_path": "/home/me/x.pdf"
+    }
+   },
+   {
+    "send_document": {
+     "chat_id": "+15551234567",
+     "file_path": "/home/me/x.pdf",
+     "file_name": "report_{a}.pdf",
+     "caption": "*Read*"
+    }
+   },
+   {
+    "send_image_file": {
+     "chat_id": "+15551234567",
+     "image_path": "/home/me/i.png",
+     "caption": "Look"
+    }
+   }
+  ]
+ },
+ {
+  "name": "files that SMS cannot send, without warnings",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM0\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM1\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM2\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM3\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM4\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM5\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM6\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM7\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM8\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM9\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM10\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM11\", \"status\": \"queued\"}"
+   }
+  ],
+  "config": {
+   "display": {
+    "suppress_warning_notifications": true
+   }
+  },
+  "steps": [
+   {
+    "send_image": {
+     "chat_id": "+15551234567",
+     "image_url": "https://example.com/cat.png?token=secret"
+    }
+   },
+   {
+    "send_image": {
+     "chat_id": "+15551234567",
+     "image_url": "https://example.com/cat.png?token=secret",
+     "caption": "A cat"
+    }
+   },
+   {
+    "send_animation": {
+     "chat_id": "+15551234567",
+     "animation_url": "https://example.com/a.gif",
+     "caption": "Fun"
+    }
+   },
+   {
+    "send_voice": {
+     "chat_id": "+15551234567",
+     "audio_path": "/home/me/voice.ogg"
+    }
+   },
+   {
+    "send_voice": {
+     "chat_id": "+15551234567",
+     "audio_path": "/home/me/voice.ogg",
+     "caption": "Listen"
+    }
+   },
+   {
+    "send_video": {
+     "chat_id": "+15551234567",
+     "video_path": "/home/me/v.mp4",
+     "caption": ""
+    }
+   },
+   {
+    "send_document": {
+     "chat_id": "+15551234567",
+     "file_path": "/home/me/x.pdf"
+    }
+   },
+   {
+    "send_document": {
+     "chat_id": "+15551234567",
+     "file_path": "/home/me/x.pdf",
+     "file_name": "report_{a}.pdf",
+     "caption": "*Read*"
+    }
+   },
+   {
+    "send_image_file": {
+     "chat_id": "+15551234567",
+     "image_path": "/home/me/i.png",
+     "caption": "Look"
+    }
+   }
+  ]
+ },
+ {
+  "name": "files that SMS cannot send, in German",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM0\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM1\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM2\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM3\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM4\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM5\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM6\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM7\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM8\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM9\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM10\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM11\", \"status\": \"queued\"}"
+   }
+  ],
+  "config": {
+   "display": {
+    "language": "de"
+   }
+  },
+  "steps": [
+   {
+    "send_image": {
+     "chat_id": "+15551234567",
+     "image_url": "https://example.com/cat.png?token=secret"
+    }
+   },
+   {
+    "send_image": {
+     "chat_id": "+15551234567",
+     "image_url": "https://example.com/cat.png?token=secret",
+     "caption": "A cat"
+    }
+   },
+   {
+    "send_animation": {
+     "chat_id": "+15551234567",
+     "animation_url": "https://example.com/a.gif",
+     "caption": "Fun"
+    }
+   },
+   {
+    "send_voice": {
+     "chat_id": "+15551234567",
+     "audio_path": "/home/me/voice.ogg"
+    }
+   },
+   {
+    "send_voice": {
+     "chat_id": "+15551234567",
+     "audio_path": "/home/me/voice.ogg",
+     "caption": "Listen"
+    }
+   },
+   {
+    "send_video": {
+     "chat_id": "+15551234567",
+     "video_path": "/home/me/v.mp4",
+     "caption": ""
+    }
+   },
+   {
+    "send_document": {
+     "chat_id": "+15551234567",
+     "file_path": "/home/me/x.pdf"
+    }
+   },
+   {
+    "send_document": {
+     "chat_id": "+15551234567",
+     "file_path": "/home/me/x.pdf",
+     "file_name": "report_{a}.pdf",
+     "caption": "*Read*"
+    }
+   },
+   {
+    "send_image_file": {
+     "chat_id": "+15551234567",
+     "image_path": "/home/me/i.png",
+     "caption": "Look"
+    }
+   }
+  ]
+ },
+ {
+  "name": "a failed notice about a file",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 400,
+    "body": "{\"message\":\"no\"}"
+   }
+  ],
+  "steps": [
+   {
+    "send_voice": {
+     "chat_id": "+15551234567",
+     "audio_path": "/home/me/voice.ogg"
+    }
+   }
+  ]
+ },
+ {
+  "name": "many images",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM1\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM2\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SM3\", \"status\": \"queued\"}"
+   }
+  ],
+  "steps": [
+   {
+    "send_multiple_images": {
+     "chat_id": "+15551234567",
+     "images": [
+      [
+       "https://example.com/cat.png?token=secret",
+       ""
+      ],
+      [
+       "https://example.com/a.GIF?x=1",
+       "A é"
+      ],
+      [
+       "file:///home/me/my%20cat.png",
+       "cat"
+      ]
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "one of two images fails",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 400,
+    "body": "{\"message\":\"no\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "steps": [
+   {
+    "send_multiple_images": {
+     "chat_id": "+15551234567",
+     "images": [
+      [
+       "https://example.com/cat.png?token=secret",
+       "a"
+      ],
+      [
+       "https://example.com/cat.png?token=secret",
+       "b"
+      ]
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "all images fail",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 400,
+    "body": "{\"message\":\"no\"}"
+   }
+  ],
+  "steps": [
+   {
+    "send_multiple_images": {
+     "chat_id": "+15551234567",
+     "images": [
+      [
+       "https://example.com/cat.png?token=secret",
+       "a"
+      ]
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "no images",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [],
+  "steps": [
+   {
+    "send_multiple_images": {
+     "chat_id": "+15551234567",
+     "images": []
+    }
+   }
+  ]
+ },
+ {
+  "name": "a question",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   },
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "steps": [
+   {
+    "send_clarify": {
+     "chat_id": "+15551234567",
+     "question": "Which *one*?",
+     "choices": [
+      "red",
+      "{blue}"
+     ]
+    }
+   },
+   {
+    "send_clarify": {
+     "chat_id": "+15551234567",
+     "question": "Which?",
+     "choices": [
+      "red",
+      "blue"
+     ],
+     "multi_select": true
+    }
+   },
+   {
+    "send_clarify": {
+     "chat_id": "+15551234567",
+     "question": "Why?",
+     "choices": null
+    }
+   },
+   {
+    "send_clarify": {
+     "chat_id": "+15551234567",
+     "question": "Why?",
+     "choices": []
+    }
+   }
+  ]
+ },
+ {
+  "name": "a question in French",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "config": {
+   "display": {
+    "language": "fr"
+   }
+  },
+  "steps": [
+   {
+    "send_clarify": {
+     "chat_id": "+15551234567",
+     "question": "Which?",
+     "choices": [
+      "red",
+      "blue"
+     ]
+    }
+   }
+  ]
+ }
+]

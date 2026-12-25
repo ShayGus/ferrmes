@@ -2,7 +2,7 @@
 
 A Rust port of [Hermes Agent](https://github.com/NousResearch/hermes-agent) by Nous Research.
 
-**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, and it returns the answer of the model. The gateway has no tools or memory. For storage support, see [the database today](#the-database-today). This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
+**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, and it returns the answer of the model. The gateway has no tools or memory. For storage support, see [the database today](#the-database-today). For chat apps, see [the channels today](#the-channels-today). This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
 
 ## Goal
 
@@ -15,6 +15,7 @@ The goal is a program that does what the Hermes command line program does, with 
 | `src/`, `tests/` | The `ferrmes` library, a thin program, and their tests |
 | `crates/types/` | The `ferrmes-types` library: chats and messages, with one type for each role |
 | `crates/storage/` | The `ferrmes-storage` library: the database of a Hermes home |
+| `crates/channels/` | The `ferrmes-channels` library: the part that all channels share, and SMS |
 | [`test-kit/`](test-kit/README.md) | Runs the original Hermes tests and recorded sessions against another gateway or store |
 | [`AGENTS.md`](AGENTS.md) | Rules for work on the code, for people and AI agents |
 
@@ -34,7 +35,7 @@ These things work with the `hermes` command of Hermes v1.0.8:
 
 These things are not ported:
 
-- Tools, skills, plugins, MCP, memory, the system prompt, `SOUL.md`, images, chat apps and timed jobs. The model gets only the text of the chat.
+- Tools, skills, plugins, MCP, memory, the system prompt, `SOUL.md`, images, [chat app integration](#the-channels-today) and timed jobs. The model gets only the text of the chat.
 - The use of the database. Chats live in the memory of the gateway. They end when it stops, and `hermes sessions list` and `hermes --resume` do not find them.
 - Model providers other than custom endpoints that speak the "chat completions" format. See the [supported settings](#contract-of-the-program-today) below.
 - Named profiles. ferrmes serves only the default one, or the home in `HERMES_HOME`.
@@ -46,6 +47,16 @@ These things are not ported:
 The short check of the test kit passes 0 of 101 gateway tests and 0 of 4 recorded sessions. Almost all of them need tools, the system prompt or the database.
 
 The [gateway and storage test tool](test-kit/README.md#parity-of-the-gateway-and-the-storage) runs unchanged Hermes tests against Rust. Its saved results and limitations are documented there; the tool does not establish parity with Hermes.
+
+## The channels today
+
+A channel connects a chat app with the gateway. `crates/channels` has the part that all channels share, and SMS as the first channel. **The gateway does not use it yet, so nobody can chat with ferrmes by SMS.**
+
+- SMS uses Twilio, with the same variables as Hermes, for example `TWILIO_ACCOUNT_SID` and `SMS_WEBHOOK_PORT`. The web hook checks Twilio signatures by default. The answers go out as plain text, in parts of at most 1,600 characters.
+- The shared part has the form of a message, the splitting of long texts, the removal of Markdown, retries for failed sends, the list of messages that were already seen, [translated notices](crates/channels/src/notices.json), and the folder for files that came in.
+- A saved [comparison with Hermes](test-kit/README.md#answers-for-the-channels-in-rust) checks requests, replies, selected notices and log lines.
+
+The library can send SMS without starting the web hook. Sending SMS from timed jobs and tools without a running gateway is still unported. Support is also missing for SMS settings in `config.yaml`, `SMS_HOME_CHANNEL`, sharing one port across profiles and keeping the list of seen messages when a new channel replaces the old one.
 
 ## The database today
 
@@ -164,10 +175,11 @@ hermes gateway stop
 | Run one unit test | `cargo test --locked --lib a_ticket_works_one_time` |
 | Run one program test | `cargo test --locked --test gateway half_a_surrogate_pair` |
 | Test the database and its types | `cargo test --locked -p ferrmes-storage -p ferrmes-types` |
+| Test the channels | `cargo test --locked -p ferrmes-channels` |
 | Build with full debug symbols | `cargo build --profile debug --locked` |
 
 Follow the [verification requirements](AGENTS.md#verification) and [pull request workflow](AGENTS.md#pull-requests).
 
 ## License
 
-The recorded sessions in the test kit, some messages in `src/gateway/`, the log lines and errors of `crates/storage`, the scripts in `crates/storage/src/schema/` and `crates/storage/src/search_index/`, `crates/storage/src/sessions/create.sql`, and the answers in `crates/storage/tests/hermes/` are texts from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
+The recorded sessions in the test kit, some messages in `src/gateway/`, the notices and log texts in `crates/channels/`, the log lines and errors of `crates/storage`, the scripts in `crates/storage/src/schema/` and `crates/storage/src/search_index/`, `crates/storage/src/sessions/create.sql`, and the answers in `crates/storage/tests/hermes/` are texts from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
