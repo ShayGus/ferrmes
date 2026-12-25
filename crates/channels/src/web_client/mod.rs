@@ -2,7 +2,7 @@
 
 mod charset;
 mod faults;
-mod json_mistake;
+mod json;
 mod names;
 
 use std::{
@@ -14,7 +14,7 @@ use fancy_regex::Regex;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use reqwest::{
     Client, ClientBuilder, Url,
-    header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue},
+    header::{ACCEPT, ACCEPT_ENCODING, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue},
     redirect::Policy,
 };
 use serde_json::Value;
@@ -55,6 +55,8 @@ impl WebClient {
         let used = proxies.clone().unwrap_or_default();
         let client = through(Client::builder(), used, Arc::clone(&logins))
             .dns_resolver(names.clone())
+            .user_agent(python::PROGRAM)
+            .default_headers(usual_headers())
             // `aiohttp` stops at the tenth redirect, and it does not say where the request came from.
             .redirect(Policy::limited(9))
             .referer(false)
@@ -173,18 +175,26 @@ fn web_form(form: &[(&str, &str)]) -> String {
     fields.join("&")
 }
 
+/// The headers that `aiohttp` adds to each request.
+fn usual_headers() -> HeaderMap {
+    let encodings = HeaderValue::from_static("gzip, deflate, br, zstd");
+    let all = HeaderValue::from_static("*/*");
+    HeaderMap::from_iter([(ACCEPT, all), (ACCEPT_ENCODING, encodings)])
+}
+
 /// Lets a client use these proxies, and no others.
 fn through(client: ClientBuilder, proxies: Proxies, logins: Arc<Mutex<Logins>>) -> ClientBuilder {
     if proxies.is_empty() && cfg!(all(target_os = "macos", not(test))) {
         return client;
     }
-    client.proxy(reqwest::Proxy::custom(move |url| {
+    let proxy = reqwest::Proxy::custom(move |url| {
         let logins = logins.lock().unwrap_or_else(PoisonError::into_inner);
         let proxy = proxies.for_url(url, &logins).ok()?;
         #[cfg(test)]
         assert_on_this_computer(proxy.as_ref().unwrap_or(url));
         proxy
-    }))
+    });
+    client.proxy(proxy.headers(usual_headers()))
 }
 
 /// No test may send something to another computer. A name has its own guard, in `names`.
@@ -214,8 +224,7 @@ impl Answer {
             return Ok(Value::Null);
         }
         let text = charset::decode(body, self.charset().unwrap_or("utf-8"))?;
-        serde_json::from_str(&text)
-            .map_err(|error| json_mistake::find(&text).unwrap_or_else(|| error.to_string()))
+        json::parse(&text)
     }
 
     fn charset(&self) -> Option<&str> {

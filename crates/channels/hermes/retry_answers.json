@@ -562,5 +562,18 @@
   "log": [
    "WARNING gateway.platforms.base: [Sms] Send failed (attempt 1/2, retrying in 2.0s): Network is unreachable"
   ]
+ },
+ {
+  "name": "nothing can help, and the channel says both",
+  "result": {
+   "success": false,
+   "error": "no right to write",
+   "retryable": true
+  },
+  "sent": [
+   "Hello"
+  ],
+  "waits": [],
+  "log": []
  }
 ]

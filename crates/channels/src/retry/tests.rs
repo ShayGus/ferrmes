@@ -74,6 +74,7 @@ fn shown(sent: SendResult) -> Value {
         Err(error) => json!({
             "success": false,
             "error": error.text,
+            "retryable": error.is_retryable.then_some(true),
             "retry_after": error.retry_after.map(|wait| wait.as_secs_f64()),
             "raw_response": error.delivered.map(|delivered| json!({
                 "partial_overflow": true,

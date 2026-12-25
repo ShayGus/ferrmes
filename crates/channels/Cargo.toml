@@ -24,9 +24,9 @@ hyper-util = { version = "0.1.22", features = ["tokio"] }
 indexmap = "2.15.0"
 percent-encoding = "2.3.2"
 rand = "0.10.5"
-reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "system-proxy"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["brotli", "deflate", "gzip", "rustls", "system-proxy", "zstd"] }
 serde.workspace = true
-serde_json = { workspace = true, features = ["preserve_order"] }
+serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }
 sha1 = "0.11.0"
 socket2 = "0.6.7"
 thiserror.workspace = true

@@ -57,6 +57,7 @@ SMS_LOG = "hermes_plugins.platforms__sms.adapter"
 OWN_LOGS = (SMS_LOG, "gateway.platforms", "aiohttp")
 OWN_COMPUTER = ("127.0.0.1", "0.0.0.0", "::1", "localhost", "192.0.2.1", "", None)
 TEST_NAMES = {"one.test": ["127.0.0.1"], "two.test": ["127.0.0.1", "127.0.0.2"]}
+KEPT_HEADERS = ("accept", "accept-encoding", "authorization", "content-type", "proxy-authorization", "user-agent")
 TIME_OF_REQUEST = re.compile(r"\[\d\d/\w{3}/\d{4}:\d\d:\d\d:\d\d [+-]\d{4}\]")
 
 
@@ -208,7 +209,7 @@ class Twilio:
                 line, *headers = head.decode().rstrip().split("\r\n")
                 headers = {name.lower(): value for name, value in (header.split(": ", 1) for header in headers)}
                 body = await reader.readexactly(int(headers.get("content-length", 0)))
-                kept = {name: headers[name] for name in ("authorization", "content-type", "proxy-authorization") if name in headers}
+                kept = {name: headers[name] for name in KEPT_HEADERS if name in headers}
                 self.requests.append({"line": line, "headers": kept, "body": body.decode()})
                 answer = self.answers.pop(0)
                 if answer == "hang up":
@@ -257,7 +258,7 @@ async def ask(url, step):
     skipped = {"Accept", "Accept-Encoding", "Content-Type"}
     async with aiohttp.ClientSession(skip_auto_headers=skipped) as session:
         async with session.request(step["method"], url + step["path"], data=data or None, headers=headers) as response:
-            kept = {name: response.headers[name] for name in ("Content-Type", "Allow") if name in response.headers}
+            kept = {name: response.headers[name] for name in ("Content-Type", "Allow", "Server") if name in response.headers}
             return {"status": response.status, "headers": kept, "body": await response.text()}
 
 

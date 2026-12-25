@@ -292,7 +292,7 @@ impl FalseTwilio {
             while let Ok(request) = HttpMessage::read(&mut stream, true).await {
                 requests.lock().unwrap().push(json!({
                     "line": request.first_line,
-                    "headers": request.kept_headers(&["authorization", "content-type", "proxy-authorization"]),
+                    "headers": request.kept_headers(&["accept", "accept-encoding", "authorization", "content-type", "proxy-authorization", "user-agent"]),
                     "body": str::from_utf8(&request.body).unwrap(),
                 }));
                 match answers.pop_front().unwrap() {
@@ -383,7 +383,7 @@ async fn ask(address: &str, ask: &Ask) -> Value {
         .unwrap();
     json!({
         "status": answer.first_line.split(' ').nth(1).unwrap().parse::<u16>().unwrap(),
-        "headers": answer.kept_headers(&["Content-Type", "Allow"]),
+        "headers": answer.kept_headers(&["Content-Type", "Allow", "Server"]),
         "body": String::from_utf8(answer.body).unwrap(),
     })
 }
@@ -819,9 +819,6 @@ impl Step {
     }
 }
 
-/// The header `Server` of Hermes names Python. ferrmes does not send it, so each answer is shorter.
-const SERVER_HEADER: usize = "Server: Python/3.14 aiohttp/3.14.5\r\n".len();
-
 /// Changes the answer of Hermes where ferrmes gives another one.
 fn expected(mut answer: Outcome) -> Outcome {
     // The type of an id is always a text in Rust.
@@ -834,15 +831,6 @@ fn expected(mut answer: Outcome) -> Outcome {
     answer
         .log
         .retain(|line| !line.contains("BadHttpMethod") && !line.contains("\"UNKNOWN / HTTP/1.0\""));
-    for line in &mut answer.log {
-        if line.starts_with("INFO aiohttp.access") {
-            let (start, rest) = line.split_once("\" ").unwrap();
-            let mut words: Vec<_> = rest.splitn(3, ' ').map(str::to_owned).collect();
-            let size: usize = words[1].parse().unwrap();
-            words[1] = size.saturating_sub(SERVER_HEADER).to_string();
-            *line = format!("{start}\" {}", words.join(" "));
-        }
-    }
     answer
 }
 

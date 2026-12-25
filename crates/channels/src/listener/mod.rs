@@ -15,8 +15,8 @@ use axum::{
     body::{Body, HttpBody as _},
     extract::{ConnectInfo, Request},
     http::{
-        HeaderMap, HeaderName, Method, StatusCode, Version,
-        header::{CONNECTION, REFERER, USER_AGENT},
+        HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Version,
+        header::{CONNECTION, REFERER, SERVER, USER_AGENT},
     },
     middleware::{self, Next},
     response::{IntoResponse as _, Response},
@@ -259,7 +259,9 @@ async fn log_access(
             .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"close"));
     let referer = header(request.headers(), &REFERER);
     let agent = header(request.headers(), &USER_AGENT);
-    let response = next.run(request).await;
+    let mut response = next.run(request).await;
+    let program = HeaderValue::from_static(python::PROGRAM);
+    response.headers_mut().insert(SERVER, program);
     let size = if response.extensions().get::<ClientIsGone>().is_some() {
         0
     } else {

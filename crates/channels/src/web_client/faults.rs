@@ -84,8 +84,13 @@ pub(super) fn describe_answer(
     if error.is_timeout() {
         return String::new();
     }
-    if let Some(number) = system_error(&causes(error)) {
+    let causes = causes(error);
+    if let Some(number) = system_error(&causes) {
         return python::os_error(number);
+    }
+    // The connection did its work, so the bytes cannot be unpacked.
+    if !causes.iter().any(|cause| cause.is::<hyper::Error>()) {
+        return "400, message:\n  Can not decode content-encoding".to_owned();
     }
     let (kind, what) = match length {
         Some(length) => (
@@ -166,21 +171,37 @@ mod tests {
         assert_eq!(answer.await.err().unwrap(), "Session is closed");
     }
 
+    /// Hermes also names the encoding. `reqwest` does not keep it.
+    #[tokio::test]
+    async fn an_answer_that_cannot_be_unpacked_is_an_error() {
+        let head = "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 2\r\n\r\n{}";
+        let text = "400, message:\n  Can not decode content-encoding";
+        assert_eq!(error_for(head).await, text);
+    }
+
     /// Hermes has the words of its own reader here, with the wrong line.
     #[tokio::test]
     async fn an_answer_that_is_not_http_is_an_error() {
+        assert_eq!(
+            error_for("hello\r\n\r\n").await,
+            "invalid HTTP version parsed"
+        );
+    }
+
+    /// The error for a server that answers with this text.
+    async fn error_for(answer: &str) -> String {
         let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}/", server.local_addr().unwrap());
         let client = WebClient::new(None, Duration::from_secs(5)).unwrap();
         let login = HeaderValue::from_static("login");
-        let answer = client.post_form(url.parse().unwrap(), login, &[]);
+        let request = client.post_form(url.parse().unwrap(), login, &[]);
         let serve = async {
             let (mut stream, _) = server.accept().await.unwrap();
             stream.read_u8().await.unwrap();
-            stream.write_all(b"hello\r\n\r\n").await.unwrap();
+            stream.write_all(answer.as_bytes()).await.unwrap();
             stream
         };
-        let (answer, _stream) = tokio::join!(answer, serve);
-        assert_eq!(answer.err().unwrap(), "invalid HTTP version parsed");
+        let (answer, _stream) = tokio::join!(request, serve);
+        answer.err().unwrap()
     }
 }

@@ -5,6 +5,8 @@ use std::{fmt::Write as _, io, net::SocketAddr, str::Utf8Error};
 use serde_json::Value;
 use unicode_general_category::{GeneralCategory, get_general_category};
 
+/// The name that `aiohttp` gives to itself, as a client and as a server.
+pub(crate) const PROGRAM: &str = "Python/3.14 aiohttp/3.14.5";
 /// The class `\s` of `re`, for a pattern of this package.
 pub(crate) const SPACE: &str = r"[\s\x1c-\x1f]";
 /// The class `\w` of `re`. The one of Rust has more characters, for example accents that stand alone.

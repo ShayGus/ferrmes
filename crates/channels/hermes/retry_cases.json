@@ -486,5 +486,17 @@
     "is_final": true
    }
   ]
+ },
+ {
+  "name": "nothing can help, and the channel says both",
+  "text": "Hello",
+  "results": [
+   {
+    "success": false,
+    "error": "no right to write",
+    "retryable": true,
+    "is_final": true
+   }
+  ]
  }
 ]

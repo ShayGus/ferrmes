@@ -105,7 +105,8 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -161,14 +162,16 @@
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -325,7 +328,8 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "text/plain; charset=utf-8"
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "ok"
    }
@@ -348,7 +352,8 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "text/plain; charset=utf-8"
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "ok"
    }
@@ -371,7 +376,8 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "text/plain; charset=utf-8"
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "ok"
    }
@@ -394,7 +400,8 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "text/plain; charset=utf-8"
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "ok"
    }
@@ -435,7 +442,8 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
@@ -501,7 +509,8 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "text/plain; charset=utf-8"
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "ok"
    }
@@ -525,7 +534,8 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -581,28 +591,32 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "text/plain; charset=utf-8"
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "ok"
    },
    {
     "status": 200,
     "headers": {
-     "Content-Type": "text/plain; charset=utf-8"
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": ""
    },
    {
     "status": 200,
     "headers": {
-     "Content-Type": "text/plain; charset=utf-8"
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "ok"
    },
    {
     "status": 404,
     "headers": {
-     "Content-Type": "text/plain; charset=utf-8"
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "404: Not Found"
    },
@@ -610,14 +624,16 @@
     "status": 405,
     "headers": {
      "Content-Type": "text/plain; charset=utf-8",
-     "Allow": "POST"
+     "Allow": "POST",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "405: Method Not Allowed"
    },
    {
     "status": 404,
     "headers": {
-     "Content-Type": "text/plain; charset=utf-8"
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "404: Not Found"
    },
@@ -625,7 +641,8 @@
     "status": 405,
     "headers": {
      "Content-Type": "text/plain; charset=utf-8",
-     "Allow": "GET,HEAD"
+     "Allow": "GET,HEAD",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "405: Method Not Allowed"
    },
@@ -633,14 +650,16 @@
     "status": 405,
     "headers": {
      "Content-Type": "text/plain; charset=utf-8",
-     "Allow": "POST"
+     "Allow": "POST",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "405: Method Not Allowed"
    },
    {
     "status": 404,
     "headers": {
-     "Content-Type": "text/plain; charset=utf-8"
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "404: Not Found"
    }
@@ -671,14 +690,16 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "text/plain; charset=utf-8"
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "ok"
    },
    {
     "status": 200,
     "headers": {
-     "Content-Type": "text/plain; charset=utf-8"
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "ok"
    }
@@ -702,7 +723,8 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -766,14 +788,16 @@
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -798,56 +822,64 @@
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -884,14 +916,16 @@
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -916,14 +950,16 @@
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -948,7 +984,8 @@
    {
     "status": 500,
     "headers": {
-     "Content-Type": "text/plain; charset=utf-8"
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "500 Internal Server Error\n\nServer got itself in trouble"
    }
@@ -971,7 +1008,8 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -1026,21 +1064,24 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -1099,7 +1140,8 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -1154,14 +1196,16 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -1218,21 +1262,24 @@
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -1291,14 +1338,16 @@
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -1355,21 +1404,24 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -1428,14 +1480,16 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -1492,14 +1546,16 @@
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -1556,14 +1612,16 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -1620,14 +1678,16 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -1684,7 +1744,8 @@
    {
     "status": 500,
     "headers": {
-     "Content-Type": "text/plain; charset=utf-8"
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "500 Internal Server Error\n\nServer got itself in trouble"
    }
@@ -1707,7 +1768,8 @@
    {
     "status": 500,
     "headers": {
-     "Content-Type": "text/plain; charset=utf-8"
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "500 Internal Server Error\n\nServer got itself in trouble"
    }
@@ -1730,14 +1792,16 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -1794,14 +1858,16 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -1858,14 +1924,16 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -1922,14 +1990,16 @@
    {
     "status": 403,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -1986,7 +2056,8 @@
    {
     "status": 500,
     "headers": {
-     "Content-Type": "text/plain; charset=utf-8"
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "500 Internal Server Error\n\nServer got itself in trouble"
    }
@@ -2009,21 +2080,24 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -2082,21 +2156,24 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -2209,42 +2286,48 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -2305,14 +2388,16 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -2338,7 +2423,8 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -2394,7 +2480,8 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -2453,7 +2540,8 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -2526,7 +2614,8 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -2595,63 +2684,72 @@
    {
     "status": 400,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 400,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 400,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 400,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 400,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 400,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 400,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 400,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 400,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -2691,14 +2789,16 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -2787,28 +2887,32 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 413,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 400,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -2886,7 +2990,8 @@
    {
     "status": 413,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -2932,14 +3037,16 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -3028,14 +3135,16 @@
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    },
    {
     "status": 200,
     "headers": {
-     "Content-Type": "application/xml; charset=utf-8"
+     "Content-Type": "application/xml; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>"
    }
@@ -3131,8 +3240,11 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello+%26+good-bye+~%2A%27%22%0A%2B+100%25+%C3%A9+%F0%9F%91%8B"
    }
@@ -3164,16 +3276,22 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=one"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=two"
    }
@@ -3197,8 +3315,11 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=Title%0A%0Abold+and+it+with+code+and+a+link%0Ax+%3D+1"
    }
@@ -3286,16 +3407,22 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body="
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body="
    }
@@ -3315,16 +3442,22 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=line+0+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+1+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+2+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+3+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+4+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+5+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+6+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A+%281%2F2%29"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=line+7+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+8+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+9+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+10+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+11+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx+%282%2F2%29"
    }
@@ -3349,16 +3482,22 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=para+00+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+01+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+02+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+03+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+04+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A+%281%2F4%29"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=para+05+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+06+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+07+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+08+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+09+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A+%282%2F4%29"
    }
@@ -3385,24 +3524,33 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=para+00+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+01+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+02+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+03+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+04+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A+%281%2F4%29"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=para+05+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+06+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+07+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+08+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+09+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A+%282%2F4%29"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=para+10+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+11+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+12+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+13+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+14+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A+%283%2F4%29"
    }
@@ -3425,48 +3573,66 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=line+0+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+1+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+2+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+3+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+4+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+5+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+6+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A+%281%2F6%29"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=line+7+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+8+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+9+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+10+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+11+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+12+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+13+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A+%282%2F6%29"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=line+14+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+15+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+16+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+17+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+18+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+19+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+20+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A+%283%2F6%29"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=line+21+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+22+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+23+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+24+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+25+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+26+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+27+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A+%284%2F6%29"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=line+28+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+29+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+30+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+31+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+32+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+33+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+34+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A+%285%2F6%29"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=line+35+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+36+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+37+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+38+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%0A%0Aline+39+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx+%286%2F6%29"
    }
@@ -3495,16 +3661,22 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=para+00+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+01+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+02+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+03+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+04+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A+%281%2F4%29"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=para+05+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+06+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+07+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+08+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A%0Apara+09+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy%0A+%282%2F4%29"
    }
@@ -3529,8 +3701,11 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz+%281%2F2%29"
    }
@@ -3564,24 +3739,33 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -3635,56 +3819,77 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -3729,32 +3934,44 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -3813,72 +4030,99 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -3926,32 +4170,44 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -4002,48 +4258,66 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -4115,96 +4389,132 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -4251,24 +4561,33 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -4352,6 +4671,46 @@
     "message_id": "é"
    },
    {
+    "success": true,
+    "message_id": "é"
+   },
+   {
+    "success": true,
+    "message_id": "é"
+   },
+   {
+    "success": true,
+    "message_id": "é"
+   },
+   {
+    "success": true,
+    "message_id": "é"
+   },
+   {
+    "success": true,
+    "message_id": "e"
+   },
+   {
+    "success": true,
+    "message_id": "é"
+   },
+   {
+    "success": true,
+    "message_id": "é"
+   },
+   {
+    "success": true,
+    "message_id": "é"
+   },
+   {
+    "success": true,
+    "message_id": "é"
+   },
+   {
+    "success": true,
+    "message_id": "é"
+   },
+   {
     "success": false,
     "error": "Unexpected UTF-8 BOM (decode using utf-8-sig): line 1 column 1 (char 0)"
    },
@@ -4365,144 +4724,308 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -4514,6 +5037,409 @@
    "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 'ascii' codec can't decode byte 0xe9 in position 9: ordinal not in range(128)",
    "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 'utf-8' codec can't decode byte 0xe9 in position 9: invalid continuation byte",
    "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Unexpected UTF-8 BOM (decode using utf-8-sig): line 1 column 1 (char 0)"
+  ]
+ },
+ {
+  "name": "Twilio answers JSON that only Python takes",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": true,
+    "message_id": "SM1"
+   },
+   {
+    "success": true,
+    "message_id": "SM2"
+   },
+   {
+    "success": true,
+    "message_id": "SM3"
+   },
+   {
+    "success": true,
+    "message_id": "SM4"
+   },
+   {
+    "success": true,
+    "message_id": "SM5"
+   },
+   {
+    "success": true,
+    "message_id": "👋"
+   },
+   {
+    "success": true,
+    "message_id": "SM6"
+   },
+   {
+    "success": false,
+    "error": "Exceeds the limit (4300 digits) for integer string conversion: value has 4301 digits; use sys.set_int_max_str_digits() to increase the limit"
+   },
+   {
+    "success": true,
+    "message_id": "SM8"
+   },
+   {
+    "success": false,
+    "error": "Expecting ',' delimiter: line 1 column 21 (char 20)"
+   },
+   {
+    "success": false,
+    "error": "Twilio 400: nan"
+   },
+   {
+    "success": false,
+    "error": "Twilio 400: -inf"
+   },
+   {
+    "success": false,
+    "error": "Twilio 400: inf"
+   },
+   {
+    "success": false,
+    "error": "Twilio 400: 12345678901234567890123"
+   },
+   {
+    "success": false,
+    "error": "Twilio 400: -9223372036854775809"
+   },
+   {
+    "success": false,
+    "error": "Twilio 400: 18446744073709551616"
+   },
+   {
+    "success": false,
+    "error": "Twilio 400: 0.1"
+   },
+   {
+    "success": false,
+    "error": "Twilio 400: 0"
+   },
+   {
+    "success": false,
+    "error": "Twilio 400: -0.0"
+   }
+  ],
+  "events": [],
+  "requests": [
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   }
+  ],
+  "log": [
+   "WARNING hermes_plugins.platforms__sms.adapter: [sms] SMS_INSECURE_NO_SIGNATURE=true — Twilio signature validation is DISABLED. Any client that can reach port $PORT can inject messages. Do NOT use this in production.",
+   "INFO hermes_plugins.platforms__sms.adapter: [sms] Twilio webhook server listening on 127.0.0.1:$PORT, from: +155****1111",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Exceeds the limit (4300 digits) for integer string conversion: value has 4301 digits; use sys.set_int_max_str_digits() to increase the limit",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Expecting ',' delimiter: line 1 column 21 (char 20)",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send failed to +155****4567: 400 nan",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send failed to +155****4567: 400 -inf",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send failed to +155****4567: 400 inf",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send failed to +155****4567: 400 12345678901234567890123",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send failed to +155****4567: 400 -9223372036854775809",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send failed to +155****4567: 400 18446744073709551616",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send failed to +155****4567: 400 0.1",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send failed to +155****4567: 400 0",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send failed to +155****4567: 400 -0.0"
+  ]
+ },
+ {
+  "name": "Twilio answers in a small form",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": true,
+    "message_id": "SM1"
+   },
+   {
+    "success": true,
+    "message_id": "SM1"
+   },
+   {
+    "success": true,
+    "message_id": "SM1"
+   },
+   {
+    "success": true,
+    "message_id": "SM1"
+   },
+   {
+    "success": true,
+    "message_id": "SM1"
+   }
+  ],
+  "events": [],
+  "requests": [
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   }
+  ],
+  "log": [
+   "WARNING hermes_plugins.platforms__sms.adapter: [sms] SMS_INSECURE_NO_SIGNATURE=true — Twilio signature validation is DISABLED. Any client that can reach port $PORT can inject messages. Do NOT use this in production.",
+   "INFO hermes_plugins.platforms__sms.adapter: [sms] Twilio webhook server listening on 127.0.0.1:$PORT, from: +155****1111"
   ]
  },
  {
@@ -4533,8 +5459,11 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -4578,40 +5507,55 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -4638,80 +5582,110 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /elsewhere HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /elsewhere HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /elsewhere HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /elsewhere HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /elsewhere HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /elsewhere HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /elsewhere HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /elsewhere HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /elsewhere HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -4733,80 +5707,110 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /elsewhere HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /elsewhere HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /elsewhere HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /elsewhere HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /elsewhere HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /elsewhere HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /elsewhere HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /elsewhere HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    },
    {
     "line": "POST /elsewhere HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -4834,31 +5838,43 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=one"
    },
    {
     "line": "POST /elsewhere HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=one"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=two"
    },
    {
     "line": "GET /elsewhere HTTP/1.1",
     "headers": {
-     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0"
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": ""
    }
@@ -4885,8 +5901,11 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -4972,8 +5991,11 @@
    {
     "line": "POST /x/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -5017,8 +6039,11 @@
    {
     "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -5045,8 +6070,11 @@
    {
     "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -5073,8 +6101,11 @@
    {
     "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -5161,9 +6192,12 @@
    {
     "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded",
-     "proxy-authorization": "Basic dXNAZXI6cGE6c3M="
+     "proxy-authorization": "Basic dXNAZXI6cGE6c3M=",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -5230,8 +6264,11 @@
    {
     "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -5258,7 +6295,11 @@
   "requests": [
    {
     "line": "CONNECT twilio.invalid:443 HTTP/1.1",
-    "headers": {},
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
+    },
     "body": ""
    }
   ],
@@ -5285,7 +6326,10 @@
    {
     "line": "CONNECT twilio.invalid:443 HTTP/1.1",
     "headers": {
-     "proxy-authorization": "Basic dXNAZXI6c2VjcmV0"
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "proxy-authorization": "Basic dXNAZXI6c2VjcmV0",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": ""
    }
@@ -5313,9 +6357,12 @@
    {
     "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded",
-     "proxy-authorization": "Basic dXNAZXI6cGE6c3M="
+     "proxy-authorization": "Basic dXNAZXI6cGE6c3M=",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -5342,7 +6389,10 @@
    {
     "line": "CONNECT twilio.invalid:443 HTTP/1.1",
     "headers": {
-     "proxy-authorization": "Basic dXNAZXI6cGE6c3M="
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
+     "proxy-authorization": "Basic dXNAZXI6cGE6c3M=",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": ""
    }
@@ -5370,8 +6420,11 @@
    {
     "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -5398,9 +6451,12 @@
    {
     "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded",
-     "proxy-authorization": "Basic YWNjOg=="
+     "proxy-authorization": "Basic YWNjOg==",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -5427,9 +6483,12 @@
    {
     "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded",
-     "proxy-authorization": "Basic b3duOg=="
+     "proxy-authorization": "Basic b3duOg==",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -5516,8 +6575,11 @@
    {
     "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -5546,8 +6608,11 @@
    {
     "line": "POST /x/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -5575,9 +6640,12 @@
    {
     "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded",
-     "proxy-authorization": "Basic dXNAZXI6cGE6c3M="
+     "proxy-authorization": "Basic dXNAZXI6cGE6c3M=",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -5604,8 +6672,11 @@
    {
     "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -5634,8 +6705,11 @@
    {
     "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -5683,8 +6757,11 @@
    {
     "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -5751,8 +6828,11 @@
    {
     "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -5779,8 +6859,11 @@
    {
     "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -5807,9 +6890,12 @@
    {
     "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
      "content-type": "application/x-www-form-urlencoded",
-     "proxy-authorization": "Basic dXNlcjo="
+     "proxy-authorization": "Basic dXNlcjo=",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -5876,8 +6962,11 @@
    {
     "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -6044,8 +7133,11 @@
    {
     "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -6072,8 +7164,11 @@
    {
     "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -6100,8 +7195,11 @@
    {
     "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -6128,8 +7226,11 @@
    {
     "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -6156,8 +7257,11 @@
    {
     "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -6204,8 +7308,11 @@
    {
     "line": "POST http://twilio.invalid/2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
    }
@@ -6283,72 +7390,99 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=https%3A%2F%2Fexample.com%2Fcat.png%3Ftoken%3Dsecret"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=A+cat%0Ahttps%3A%2F%2Fexample.com%2Fcat.png%3Ftoken%3Dsecret"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=Fun%0Ahttps%3A%2F%2Fexample.com%2Fa.gif"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=%E2%9A%A0%EF%B8%8F+Couldn%27t+deliver+the+audio+attachment."
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=Listen%0A%E2%9A%A0%EF%B8%8F+Couldn%27t+deliver+the+audio+attachment."
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=%E2%9A%A0%EF%B8%8F+Couldn%27t+deliver+the+video+attachment."
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=%E2%9A%A0%EF%B8%8F+Couldn%27t+deliver+the+file+attachment."
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=Read%0A%E2%9A%A0%EF%B8%8F+Couldn%27t+deliver+the+file+attachment+%28report_%7Ba%7D.pdf%29."
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=Look%0A%E2%9A%A0%EF%B8%8F+Couldn%27t+deliver+the+image+attachment."
    }
@@ -6407,48 +7541,66 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=https%3A%2F%2Fexample.com%2Fcat.png%3Ftoken%3Dsecret"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=A+cat%0Ahttps%3A%2F%2Fexample.com%2Fcat.png%3Ftoken%3Dsecret"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=Fun%0Ahttps%3A%2F%2Fexample.com%2Fa.gif"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=Listen"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=Read"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=Look"
    }
@@ -6507,72 +7659,99 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=https%3A%2F%2Fexample.com%2Fcat.png%3Ftoken%3Dsecret"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=A+cat%0Ahttps%3A%2F%2Fexample.com%2Fcat.png%3Ftoken%3Dsecret"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=Fun%0Ahttps%3A%2F%2Fexample.com%2Fa.gif"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=%E2%9A%A0%EF%B8%8F+Der+Audio-Anhang+konnte+nicht+zugestellt+werden."
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=Listen%0A%E2%9A%A0%EF%B8%8F+Der+Audio-Anhang+konnte+nicht+zugestellt+werden."
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=%E2%9A%A0%EF%B8%8F+Der+Video-Anhang+konnte+nicht+zugestellt+werden."
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=%E2%9A%A0%EF%B8%8F+Der+Datei-Anhang+konnte+nicht+zugestellt+werden."
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=Read%0A%E2%9A%A0%EF%B8%8F+Der+Datei-Anhang+%28report_%7Ba%7D.pdf%29+konnte+nicht+zugestellt+werden."
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=Look%0A%E2%9A%A0%EF%B8%8F+Der+Bild-Anhang+konnte+nicht+zugestellt+werden."
    }
@@ -6599,8 +7778,11 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=%E2%9A%A0%EF%B8%8F+Couldn%27t+deliver+the+audio+attachment."
    }
@@ -6622,24 +7804,33 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=https%3A%2F%2Fexample.com%2Fcat.png%3Ftoken%3Dsecret"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=A+%C3%A9%0Ahttps%3A%2F%2Fexample.com%2Fa.GIF%3Fx%3D1"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=cat%0A%E2%9A%A0%EF%B8%8F+Couldn%27t+deliver+the+image+attachment."
    }
@@ -6663,16 +7854,22 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=a%0Ahttps%3A%2F%2Fexample.com%2Fcat.png%3Ftoken%3Dsecret"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=b%0Ahttps%3A%2F%2Fexample.com%2Fcat.png%3Ftoken%3Dsecret"
    }
@@ -6697,8 +7894,11 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=a%0Ahttps%3A%2F%2Fexample.com%2Fcat.png%3Ftoken%3Dsecret"
    }
@@ -6750,32 +7950,44 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=%E2%9D%93+Which+one%3F%0A%0A++1.+red%0A++2.+%7Bblue%7D%0A%0AReply+with+the+number%2C+the+option+text%2C+or+your+own+answer."
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=%E2%9D%93+Which%3F%0A%0A++1.+red%0A++2.+blue%0A%0AMultiple+selections+allowed+%E2%80%94+reply+with+the+numbers+separated+by+commas+or+spaces+%28e.g.+%221%2C+3%22%29%2C+the+option+text%2C+or+your+own+answer."
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=%E2%9D%93+Why%3F"
    },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=%E2%9D%93+Why%3F"
    }
@@ -6796,8 +8008,11 @@
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br, zstd",
      "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
-     "content-type": "application/x-www-form-urlencoded"
+     "content-type": "application/x-www-form-urlencoded",
+     "user-agent": "Python/3.14 aiohttp/3.14.5"
     },
     "body": "From=%2B15550001111&To=%2B15551234567&Body=%E2%9D%93+Which%3F%0A%0A++1.+red%0A++2.+blue%0A%0AR%C3%A9pondez+avec+le+num%C3%A9ro%2C+le+texte+de+l%27option+ou+votre+propre+r%C3%A9ponse."
    }
