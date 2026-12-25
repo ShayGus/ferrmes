@@ -1,11 +1,12 @@
 //! The messages of a chat.
 
+pub(crate) mod author;
 mod checkpoints;
 mod fields;
 mod identity;
 mod insert;
 mod links;
-mod read;
+pub(crate) mod read;
 
 use ferrmes_types::{
     BatchMessage, MessageId, MessageLinks, MessageUid, NewMessage, SessionId, StoredMessage,
@@ -107,8 +108,8 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// If the file does not work, or if it has a value that Hermes cannot read either: a text that is not UTF-8, or a
-    /// whole number with more than 4300 digits in JSON.
+    /// The read fails if the file is inaccessible, a message ID cannot be converted to an integer,
+    /// a text column contains invalid UTF-8, or a JSON integer has more than 4300 digits.
     pub fn messages(&self, session: &SessionId) -> Result<Vec<StoredMessage>, StoreError> {
         let (messages, warnings) = self.read(|conn| {
             let mut query = conn.prepare_cached(

@@ -177,32 +177,6 @@ fn a_file_that_is_no_database_moves_aside_and_keeps_its_content() {
     }
 }
 
-/// An older Hermes could make such chats. Hermes v1.0.8 gives one of them a new title at its next start.
-#[test]
-fn a_file_with_two_equal_titles_is_refused() {
-    let (_home, path) = home_with_session();
-    let conn = Connection::open(&path).unwrap();
-    conn.execute_batch(
-        "DROP INDEX idx_sessions_title_unique;
-         INSERT INTO sessions (id, source, started_at, title) VALUES ('a', 'cli', 1, 'x'), ('b', 'cli', 2, 'x')",
-    )
-    .unwrap();
-    assert!(matches!(open(&path), Err(StoreError::TooOld(35))));
-    let chats: i64 = conn
-        .query_one("SELECT COUNT(*) FROM sessions", [], |row| row.get(0))
-        .unwrap();
-    assert_eq!(chats, 3);
-}
-
-#[test]
-fn a_file_of_an_older_hermes_is_refused() {
-    let (_home, path) = home_with_session();
-    let conn = Connection::open(&path).unwrap();
-    conn.execute("UPDATE schema_version SET version = 34", [])
-        .unwrap();
-    assert!(matches!(open(&path), Err(StoreError::TooOld(34))));
-}
-
 /// `store_oracle.py` writes the file with the tables that Hermes makes. The order is the order in the file.
 #[test]
 fn a_new_file_has_the_tables_of_hermes() {

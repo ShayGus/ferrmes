@@ -1,9 +1,10 @@
-//! Does the cases of `tests/hermes/file_cases.json` and compares them with what Hermes did: `test-kit/store_oracle.py`
-//! has the other side.
+//! Does the cases of `tests/hermes/file_cases.json` and `upgrade_cases.json`, and compares them with what Hermes did:
+//! `test-kit/store_oracle.py` has the other side.
 //!
 //! Some lines and some repairs happen one time for each program. So each case runs in a program of its own: this test
 //! program starts itself again.
 
+mod dump;
 mod random;
 
 use std::{
@@ -32,24 +33,37 @@ use serde_json::{Map, Value, json};
 use super::{open::WAIT_TO_OPEN, write::WAIT_TO_WRITE};
 
 use crate::{
-    DatabaseSettings, Store, StoreError, StoreOptions,
+    DatabaseSettings, FileSize, Renewal, Store, StoreError, StoreOptions, Unfinished,
     error::{
         SqliteProblem, is_file_damage, is_index_damage, is_lock, is_schema_damage, sqlite_problem,
     },
     holders::can_be_hermes_on,
     journal::set_synchronous,
     options::{ConfiguredJournal, Setting},
-    repair,
+    repair::{self, Health},
     search_index::lock_rebuild,
     testing::{
-        Log, name_in_hermes, open_in_other_program, shown_error, this_program,
+        Log, is_alone, name_in_hermes, open_in_other_program, shown_error, this_program,
         work_in_other_program, work_succeeded,
     },
 };
 
-const CASES: &str = include_str!("../../tests/hermes/file_cases.json");
-const ANSWERS: &str = include_str!("../../tests/hermes/file_answers.json");
-/// The case for the new program, as JSON.
+/// The cases, and the answers of Hermes.
+struct Cases {
+    cases: &'static str,
+    answers: &'static str,
+}
+
+const FILES: Cases = Cases {
+    cases: include_str!("../../tests/hermes/file_cases.json"),
+    answers: include_str!("../../tests/hermes/file_answers.json"),
+};
+/// The files of an older Hermes.
+const UPGRADES: Cases = Cases {
+    cases: include_str!("../../tests/hermes/upgrade_cases.json"),
+    answers: include_str!("../../tests/hermes/upgrade_answers.json"),
+};
+/// The file with the case for the new program.
 const CASE: &str = "FERRMES_FILE_CASE";
 
 #[test]
@@ -132,11 +146,24 @@ fn both_generations_survive_writer_exit() -> Result<(), Box<dyn std::error::Erro
 
 #[test]
 fn each_file_case_ends_as_in_hermes() {
-    if env::var_os(CASE).is_some() {
+    compare_with_hermes("each_file_case_ends_as_in_hermes", &FILES);
+}
+
+#[test]
+fn each_file_of_an_older_hermes_gets_the_new_form_as_in_hermes() {
+    compare_with_hermes(
+        "each_file_of_an_older_hermes_gets_the_new_form_as_in_hermes",
+        &UPGRADES,
+    );
+}
+
+fn compare_with_hermes(test: &str, cases: &Cases) {
+    // This starts hundreds of programs.
+    if !is_alone(&format!("store::file_cases::{test}")) {
         return;
     }
-    let cases: Vec<Value> = serde_json::from_str(CASES).unwrap();
-    let answers: Vec<Value> = serde_json::from_str(ANSWERS).unwrap();
+    let answers: Vec<Value> = serde_json::from_str(cases.answers).unwrap();
+    let cases: Vec<Value> = serde_json::from_str(cases.cases).unwrap();
     assert_eq!(cases.len(), answers.len());
     // This user can write to each file, so the cases about rights end in another way.
     let is_root = rustix::process::geteuid().is_root();
@@ -200,10 +227,15 @@ fn each_file_case_ends_as_in_hermes() {
 
 fn run_in_new_program(case: &Value) -> Value {
     let folder = tempfile::tempdir().unwrap();
+    let temporary = folder.path().join("outside-tmp");
+    fs::create_dir(&temporary).unwrap();
+    // A case can be too long for the environment of a program.
+    fs::write(folder.path().join("case.json"), case.to_string()).unwrap();
     let done = this_program("store::file_cases::one_case")
-        .env(CASE, case.to_string())
+        .env(CASE, "case.json")
         // Hermes has no such setting, and neither has this package.
         .env("HERMES_JOURNAL_MODE", "delete")
+        .env("TMPDIR", temporary)
         .current_dir(folder.path())
         .output()
         .unwrap();
@@ -220,10 +252,10 @@ fn run_in_new_program(case: &Value) -> Value {
 /// The work of the new program.
 #[test]
 fn one_case() {
-    let Ok(case) = env::var(CASE) else {
+    let Some(case) = env::var_os(CASE) else {
         return;
     };
-    let case: Value = serde_json::from_str(&case).unwrap();
+    let case: Value = serde_json::from_slice(&fs::read(case).unwrap()).unwrap();
     rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o022));
     let folder = env::current_dir().unwrap().canonicalize().unwrap();
     let home = folder.join("home");
@@ -286,7 +318,7 @@ impl Run {
     fn options(&self) -> StoreOptions {
         let config = fs::read_to_string(self.path("config.yaml")).unwrap_or_default();
         StoreOptions {
-            profile: None,
+            profile: Some("default".to_owned()),
             home: Some(self.home.clone()),
             database: DatabaseSettings::from_config(&config, |text| text),
         }
@@ -298,7 +330,7 @@ impl Run {
 
     #[expect(clippy::too_many_lines, reason = "one short arm for each kind of step")]
     fn step(&mut self, verb: &str, value: &Value) -> Result<Value, StoreError> {
-        const FOR_AN_OPEN_STORE: [&str; 8] = [
+        const FOR_AN_OPEN_STORE: [&str; 10] = [
             "close",
             "create",
             "append",
@@ -307,6 +339,8 @@ impl Run {
             "merge",
             "retry_index",
             "write_for",
+            "optimize",
+            "optimize_available",
         ];
         if FOR_AN_OPEN_STORE.contains(&verb) {
             let name = text(value.get(0).unwrap_or(value));
@@ -522,10 +556,37 @@ impl Run {
                     let pid = program.id().to_string();
                     script = script.replace(&format!("PID_OF_{name}"), &pid);
                 }
-                let conn = Connection::open(self.path(text(&value[0])))?;
-                // The usual setting of SQLite, and of Python. The one of rusqlite is the other one.
-                conn.pragma_update(None, "foreign_keys", false)?;
-                conn.execute_batch(&script)?;
+                without_foreign_keys(&self.path(text(&value[0])))?.execute_batch(&script)?;
+            }
+            "old" => {
+                let conn = without_foreign_keys(&self.path("state.db"))?;
+                for name in value.as_array().unwrap() {
+                    let folder =
+                        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/hermes/old_files");
+                    let script = fs::read_to_string(folder.join(format!("{}.sql", text(name))));
+                    conn.execute_batch(&script.unwrap())?;
+                }
+            }
+            "dump" => return Ok(dump::dump(&self.path("state.db"))?),
+            "optimize_available" => {
+                return Ok(self.store(value).can_renew_search_index()?.into());
+            }
+            "optimize" => {
+                let renewal = self.store(&value[0]).renew_search_index(value[1] == true)?;
+                return Ok(shown_renewal(renewal));
+            }
+            "backfill_cwds" => return Ok(self.store(value).fill_editor_folders()?.into()),
+            "retag" => {
+                let folder = text(&value[1]);
+                return Ok(self.store(&value[0]).mark_board_chats(folder)?.into());
+            }
+            "health" => {
+                return Ok(match repair::check(&self.path("state.db")) {
+                    Health::Works => "works",
+                    Health::Damaged { .. } => "damaged",
+                    Health::Unknown(_) => "unknown",
+                }
+                .into());
             }
             "query" => {
                 let conn = Connection::open(self.path(text(&value[0])))?;
@@ -671,6 +732,25 @@ impl Run {
     }
 }
 
+/// What Hermes says about its work on the search indexes.
+fn shown_renewal(renewal: Renewal) -> Value {
+    let vacuumed = match renewal.file {
+        FileSize::Same => None,
+        FileSize::Smaller => Some(true),
+        FileSize::InUse | FileSize::Failed => Some(false),
+    };
+    match renewal.unfinished {
+        Some(unfinished @ Unfinished::OutOfUse) => {
+            json!({"ok": false, "reason": unfinished.name()})
+        }
+        Some(unfinished) => json!({"ok": false, "reason": unfinished.name(), "vacuumed": vacuumed}),
+        None if renewal.file == FileSize::InUse => {
+            json!({"ok": true, "vacuumed": vacuumed, "vacuum_skipped": "in_use"})
+        }
+        None => json!({"ok": true, "vacuumed": vacuumed}),
+    }
+}
+
 /// The folder where a store put its lost log.
 fn saved_log(home: &Path) -> PathBuf {
     let mut entries = fs::read_dir(home).unwrap();
@@ -701,6 +781,13 @@ fn shape(value: Value) -> Value {
         Value::Number(_) => "number".into(),
         value => value,
     }
+}
+
+/// A connection as Python has it: the `SQLite` of this package checks foreign keys if nobody says no.
+fn without_foreign_keys(path: &Path) -> rusqlite::Result<Connection> {
+    let conn = Connection::open(path)?;
+    conn.pragma_update(None, "foreign_keys", false)?;
+    Ok(conn)
 }
 
 fn in_file<T>(path: &Path, result: io::Result<T>) -> Result<T, StoreError> {
@@ -751,6 +838,10 @@ impl SameInEachRun {
             (r"\d{5,} min\b", "N min"),
             (r#""holder_pids":( ?)\[\d+\]"#, r#""holder_pids":$1[PID]"#),
             (r#""\d+:[0-9a-f]{32}""#, r#""SIZE:HASH""#),
+            (r"\bin \d+\.\ds\.", "in N s."),
+            (r"\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b", "RANDOM"),
+            (r"^[0-9a-f]{32}$", "RANDOM"),
+            (r"hermes-cjk-probe-\w+", "hermes-cjk-probe-RANDOM"),
         ];
         Self {
             folder: folder.to_owned(),

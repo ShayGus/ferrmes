@@ -4,9 +4,11 @@
 mod file_cases;
 mod guard;
 mod health;
-mod open;
+pub(crate) mod open;
 mod patience;
 mod read;
+mod renewal;
+mod test_run;
 mod write;
 
 use std::path::PathBuf;

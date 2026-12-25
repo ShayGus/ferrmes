@@ -123,9 +123,10 @@ These things do not work yet. The first function that needs one of them must add
 
 `store_oracle.py` does the same steps on the storage of Hermes that a Rust test does on `crates/storage`. The steps are in `crates/storage/tests/hermes/steps.json`, and the answers of Hermes in `answers.json` beside it: the errors, the rows in the file, what a read gives, and the lines in the log. The Rust test needs no Python. It replaces times of the run and random names in the same way as the script.
 
-Two more lists are about the file itself. Their tests are in the source of the package, because they use its inner parts:
+Three more lists are about the file itself. Their tests are in the source of the package, because they use its inner parts:
 
 - `file_cases.json` has cases such as a deleted log, a damaged table or a lock of another program. Each case runs in a program of its own, on both sides. `file_answers.json` has the results, the log, and the names and rights of the files. The Rust side is `crates/storage/src/store/file_cases.rs`.
+- `upgrade_cases.json` has files of older versions of Hermes, and `upgrade_answers.json` has what Hermes v1.0.8 makes of them. The scripts in `old_files/` give a file its older form. The step `dump` shows all rows, each object that is different from a new file, and if the search indexes fit the messages. The Rust side is the same as for `file_cases.json`.
 - `journal_cases.json` has a connection that gives prepared answers and errors, as a network disk or a bad disk does. `journal_answers.json` has the mode that Hermes chooses, its statements and its log. The Rust side is in `crates/storage/src/journal/mod.rs`.
 
 Keep existing steps, cases and expected results intact when fixing Rust. See [Random steps](#random-steps) for adding regression cases.
@@ -138,10 +139,11 @@ oracle() { test-kit/venv/bin/python test-kit/store_oracle.py test-kit/hermes "$@
 FOLDER=crates/storage/tests/hermes
 oracle answers "$FOLDER"/steps.json > "$FOLDER"/answers.json
 oracle files "$FOLDER"/file_cases.json > "$FOLDER"/file_answers.json
+oracle files "$FOLDER"/upgrade_cases.json > "$FOLDER"/upgrade_answers.json
 oracle journal "$FOLDER"/journal_cases.json > "$FOLDER"/journal_answers.json
 oracle schema > "$FOLDER"/tables.sql
 SCRIPTS=$(mktemp -d)
-oracle scripts "$SCRIPTS"  # compare with crates/storage/src/schema/ and crates/storage/src/search_index/
+oracle scripts "$SCRIPTS"  # compare with the files of the same names in crates/storage/src
 oracle read HOME ID    # what Hermes reads from a Rust-created HOME/state.db
 ```
 
@@ -158,14 +160,14 @@ PROPTEST_CASES=150 cargo test --locked -p ferrmes-storage --lib -- --ignored ran
 | Test | Steps |
 |---|---|
 | `crates/storage/tests/hermes/random.rs` | Creating chats, appending messages singly or in batches, changing cells through SQL and reopening the file |
-| `crates/storage/src/store/file_cases/random.rs` | Two stores and other programs on one file: locks, a lost or replaced log, damaged pages, a repair |
+| `crates/storage/src/store/file_cases/random.rs` | Two stores and other programs on one file: locks, a lost or replaced log, damaged pages, a repair, files of an older Hermes, new search indexes |
 
 Set `PROPTEST_RNG_SEED=1` on consecutive runs to repeat the generated steps. Several seeds can run side by side. Both numbers above take about two minutes on four cores. The tests start `store_oracle.py` in `serve` mode. It reads one case per line and writes one answer for each. Python can visit the elements of a set in different orders. The test tries `PYTHONHASHSEED` values 0 through 3 and accepts the first matching Hermes answer.
 
 At the first difference, Proptest tries to simplify the failing case and prints it as one line of JSON.
 
 1. Fix the Rust code, or find the open task that the difference belongs to. For an open task, leave the steps out in `random.rs`, and name the task there.
-2. For a fix, add the steps to `steps.json` or `file_cases.json` with a name, and save the answer of Hermes. From then on the usual test has them.
+2. For a fix, add a named case to `steps.json`, `file_cases.json` or `upgrade_cases.json` as appropriate, and save the answer of Hermes. From then on the usual test has them.
 
 ## Answers for the gateway in Rust
 

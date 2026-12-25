@@ -7,24 +7,30 @@
 //! run without FTS5 and without the trigram tokenizer. The `SQLite` in this package has both.
 
 mod form;
+mod realign;
 mod recovery;
+pub(crate) mod renewal;
+mod retired;
 mod retries;
+mod triggers;
 
 use std::{path::Path, time::Duration};
 
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension, params_from_iter, types::Value};
 use tracing::{info, warn};
 
 use crate::{
-    StoreError,
     error::{if_it_works, sqlite_message},
     files::{
         beside,
         lock_file::{FileLock, NoLock, try_as_owner},
     },
     hermes_format::LOG,
-    schema::meta,
+    schema::{marks, meta},
 };
+
+pub(crate) use form::{VERSION as INDEX_VERSION, waits_for_user};
+pub(crate) use retired::{has_retired, remove_retired};
 
 use form::Form;
 use retries::Retries;
@@ -52,6 +58,9 @@ const PROGRESS: &str = "fts_rebuild_progress";
 /// An older Hermes used it to index only the start of long texts.
 const OLD_HIGH_WATER: &str = "fts_tool_full_content_high_water";
 
+/// The endings of the names of the tables in which `SQLite` keeps an index.
+const INNER_TABLES: [&str; 5] = ["content", "data", "docsize", "idx", "config"];
+
 /// How long an open waits for another program that makes the indexes again.
 const WAIT_FOR_REBUILD: Duration = Duration::from_mins(2);
 
@@ -73,60 +82,108 @@ pub(crate) struct SearchIndex {
 }
 
 impl SearchIndex {
-    /// Makes the indexes, or repairs what is missing. If that must wait, the messages are saved without them.
-    pub(crate) fn prepare(conn: &Connection, place: Place<'_>) -> Result<Self, StoreError> {
+    /// Looks if the indexes are in use. If not, their triggers stop now, so that no later step writes into them.
+    pub(crate) fn look(conn: &Connection) -> rusqlite::Result<Self> {
         let is_stale = meta::has(conn, STALE)?;
         if is_stale {
             drop_triggers(conn)?;
         }
-        let form = Form::of(conn)?;
-        let repaired = drop_orphan_tables(conn)?;
-        let mut index = Self {
+        Ok(Self {
             is_in_use: !is_stale,
             retries: Retries::default(),
             joins_small_parts: false,
-        };
-        if is_stale {
-            index.recover(conn, place, form, WAIT_FOR_REBUILD)?;
-            return Ok(index);
+        })
+    }
+
+    /// Makes the indexes, or repairs what is missing. If that must wait, the messages are saved without them.
+    pub(crate) fn prepare(&mut self, conn: &Connection, place: Place<'_>) -> rusqlite::Result<()> {
+        let form = Form::of(conn)?;
+        let repaired = drop_orphan_tables(conn)?;
+        if self.is_in_use && form == Form::Current {
+            self.realign(conn, place)?;
         }
+        if self.is_in_use {
+            self.complete(conn, place, form, &repaired)?;
+        } else {
+            self.recover(conn, place, form, WAIT_FOR_REBUILD)?;
+        }
+        if self.is_in_use {
+            triggers::narrow(conn)?;
+        }
+        Ok(())
+    }
+
+    fn complete(
+        &mut self,
+        conn: &Connection,
+        place: Place<'_>,
+        form: Form,
+        repaired: &[&str],
+    ) -> rusqlite::Result<()> {
         // This looks before it makes something. A trigger that another program sees too early would write into an index
         // that is not complete.
         let has_words = has_triggers(conn, WORD_TRIGGERS)? && !repaired.contains(&WORDS);
         let has_substrings =
             has_triggers(conn, SUBSTRING_TRIGGERS)? && !repaired.contains(&SUBSTRINGS);
-        let make = || -> rusqlite::Result<()> {
-            for (table, script) in [(WORDS, form.words()), (SUBSTRINGS, form.substrings())] {
-                if let Err(error) = probe(conn, table)
-                    && !is_missing(&error)
-                {
-                    return Err(error);
-                }
-                conn.execute_batch(script)?;
-            }
-            Ok(())
-        };
         if has_words {
-            make()?;
-        }
-        if !(has_words && has_substrings) {
-            let Some(_lock) = lock_rebuild(place.database, WAIT_FOR_REBUILD) else {
-                warn!(
-                    target: LOG,
-                    "Deferred startup FTS rebuild: another process holds the rebuild authority for this state.db; \
-                     detaching FTS sync until the stale-index recovery path rebuilds it.",
-                );
-                meta::set(conn, STALE, "1")?;
-                drop_triggers(conn)?;
-                index.is_in_use = false;
-                return Ok(index);
-            };
-            if !has_words {
-                make()?;
+            form.make(conn)?;
+            if has_substrings {
+                return Ok(());
             }
-            conn.execute_batch(&form.fill_again())?;
         }
-        Ok(index)
+        self.fill_alone(conn, place, || {
+            if !has_words {
+                form.make(conn)?;
+            }
+            conn.execute_batch(&form.fill_again())
+        })
+    }
+
+    /// Before version 29 of the tables, the substring index had the chats of timed jobs, and before version 30 those of
+    /// helpers. The index is large, and nobody looks for parts of words there.
+    pub(crate) fn leave_out_jobs(
+        &mut self,
+        conn: &Connection,
+        place: Place<'_>,
+    ) -> rusqlite::Result<()> {
+        if Form::of(conn)? == Form::Old || form::has_calls_in_substrings(conn)? {
+            // The user changes these forms.
+            return Ok(());
+        }
+        match probe(conn, SUBSTRINGS) {
+            Err(error) if is_missing(&error) => return Ok(()),
+            result => result?,
+        }
+        for trigger in SUBSTRING_TRIGGERS {
+            conn.execute_batch(&format!("DROP TRIGGER IF EXISTS {trigger}"))?;
+        }
+        conn.execute_batch("DROP VIEW IF EXISTS messages_fts_trigram_src")?;
+        conn.execute_batch(form::CURRENT_SUBSTRINGS)?;
+        // Also if the view was right already: a program can have ended before it filled the index.
+        self.fill_alone(conn, place, || {
+            conn.execute_batch(&Form::Current.fill(SUBSTRINGS))
+        })
+    }
+
+    /// Fills an index while no other program does the same. If another one needs too long, the indexes go out of use.
+    fn fill_alone(
+        &mut self,
+        conn: &Connection,
+        place: Place<'_>,
+        fill: impl FnOnce() -> rusqlite::Result<()>,
+    ) -> rusqlite::Result<()> {
+        if let Some(_lock) = lock_rebuild(place.database, WAIT_FOR_REBUILD) {
+            return fill();
+        }
+        warn!(
+            target: LOG,
+            "Deferred startup FTS rebuild: another process holds the rebuild authority for this state.db; detaching FTS \
+             sync until the stale-index recovery path rebuilds it.",
+        );
+        meta::set(conn, STALE, "1")?;
+        drop_triggers(conn)?;
+        self.is_in_use = false;
+        Ok(())
     }
 
     pub(crate) fn is_in_use(&self) -> bool {
@@ -175,6 +232,32 @@ impl SearchIndex {
     }
 }
 
+/// Adds the messages of these chats to the substring index. The triggers left them out while the chats had the mark of a
+/// helper.
+pub(crate) fn index_shown_chats(conn: &Connection, chats: &[Value]) -> rusqlite::Result<()> {
+    if Form::of(conn)? == Form::Old {
+        return Ok(());
+    }
+    match probe(conn, SUBSTRINGS) {
+        Err(error) if is_missing(&error) => return Ok(()),
+        result => result?,
+    }
+    let marks = vec!["?"; chats.len()].join(", ");
+    conn.execute(
+        &format!(
+            "INSERT INTO {SUBSTRINGS}(rowid, content, tool_name)
+             SELECT m.id, m.content, m.tool_name FROM messages m JOIN sessions s ON s.id = m.session_id
+             WHERE m.session_id IN ({marks}) AND m.role <> 'tool' AND s.source NOT IN ('cron', 'subagent') AND {} IS NULL
+                 AND (m.id > COALESCE((SELECT CAST(value AS INTEGER) FROM state_meta WHERE key = '{HIGH_WATER}'), -1)
+                     OR m.id <= COALESCE((SELECT CAST(value AS INTEGER) FROM state_meta WHERE key = '{PROGRESS}'), -1))
+                 AND NOT EXISTS (SELECT 1 FROM {SUBSTRINGS}_docsize d WHERE d.id = m.id)",
+            marks::mark("s", marks::DELEGATE_FROM),
+        ),
+        params_from_iter(chats),
+    )?;
+    Ok(())
+}
+
 /// Whether somebody can read the table now.
 fn probe(conn: &Connection, table: &str) -> rusqlite::Result<()> {
     conn.execute_batch(&format!("SELECT * FROM {table} LIMIT 0"))
@@ -206,7 +289,6 @@ fn drop_triggers(conn: &Connection) -> rusqlite::Result<()> {
 /// The repair tool of `SQLite` saves the inner tables of an index, but not the index. They stop a new index. Returns the
 /// indexes that had such tables.
 fn drop_orphan_tables(conn: &Connection) -> rusqlite::Result<Vec<&'static str>> {
-    const PARTS: [&str; 5] = ["content", "data", "docsize", "idx", "config"];
     let mut repaired = Vec::new();
     for index in [WORDS, SUBSTRINGS] {
         let is_there = conn
@@ -222,7 +304,7 @@ fn drop_orphan_tables(conn: &Connection) -> rusqlite::Result<Vec<&'static str>> 
             .prepare(
                 "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (?, ?, ?, ?, ?)",
             )?
-            .query_map(PARTS.map(|part| format!("{index}_{part}")), |row| {
+            .query_map(INNER_TABLES.map(|part| format!("{index}_{part}")), |row| {
                 row.get(0)
             })?
             .collect::<Result<_, _>>()?;
@@ -280,10 +362,13 @@ fn stored_sql(conn: &Connection, name: &str) -> rusqlite::Result<Option<String>>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Store, StoreOptions, error::is_operational};
+    use crate::{Store, StoreError, StoreOptions, error::is_operational, testing::is_alone};
 
     #[test]
     fn opening_rejects_an_invalid_fts_format() -> Result<(), Box<dyn std::error::Error>> {
+        if !is_alone("search_index::tests::opening_rejects_an_invalid_fts_format") {
+            return Ok(());
+        }
         for table in [WORDS, SUBSTRINGS] {
             let home = tempfile::tempdir()?;
             let path = home.path().join("state.db");

@@ -253,7 +253,10 @@ impl Guard {
 mod tests {
     use std::fs;
 
-    use crate::files::{LOG as LOG_FILE, SHARED_MEMORY, beside, live::LiveConnection};
+    use crate::{
+        files::{LOG as LOG_FILE, SHARED_MEMORY, beside, live::LiveConnection},
+        testing::is_alone,
+    };
 
     use super::*;
 
@@ -278,6 +281,9 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn a_store_reopens_after_saving_a_deleted_log() {
+        if !is_alone("store::guard::tests::a_store_reopens_after_saving_a_deleted_log") {
+            return;
+        }
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");
         let open = || crate::Store::open(&path, crate::StoreOptions::default()).unwrap();

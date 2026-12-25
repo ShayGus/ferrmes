@@ -105,199 +105,260 @@
   "text": "{}"
  },
  "test_parsing/n_array_1_true_without_comma.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 4 (char 3)"
  },
  "test_parsing/n_array_a_invalid_utf8.json": {
   "error": "NotText"
  },
  "test_parsing/n_array_colon_instead_of_comma.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 4 (char 3)"
  },
  "test_parsing/n_array_comma_after_close.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Extra data: line 1 column 5 (char 4)"
  },
  "test_parsing/n_array_comma_and_number.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_array_double_comma.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 4 (char 3)"
  },
  "test_parsing/n_array_double_extra_comma.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 6 (char 5)"
  },
  "test_parsing/n_array_extra_close.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Extra data: line 1 column 6 (char 5)"
  },
  "test_parsing/n_array_extra_comma.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Illegal trailing comma before end of array: line 1 column 4 (char 3)"
  },
  "test_parsing/n_array_incomplete.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 5 (char 4)"
  },
  "test_parsing/n_array_incomplete_invalid_value.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_array_inner_array_no_comma.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 3 (char 2)"
  },
  "test_parsing/n_array_invalid_utf8.json": {
   "error": "NotText"
  },
  "test_parsing/n_array_items_separated_by_semicolon.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 3 (char 2)"
  },
  "test_parsing/n_array_just_comma.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_array_just_minus.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_array_missing_value.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 5 (char 4)"
  },
  "test_parsing/n_array_newlines_unclosed.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 3 column 4 (char 11)"
  },
  "test_parsing/n_array_number_and_comma.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Illegal trailing comma before end of array: line 1 column 3 (char 2)"
  },
  "test_parsing/n_array_number_and_several_commas.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 4 (char 3)"
  },
  "test_parsing/n_array_spaces_vertical_tab_formfeed.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Invalid control character at: line 1 column 3 (char 2)"
  },
  "test_parsing/n_array_star_inside.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_array_unclosed.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 4 (char 3)"
  },
  "test_parsing/n_array_unclosed_trailing_comma.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 4 (char 3)"
  },
  "test_parsing/n_array_unclosed_with_new_lines.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 3 column 3 (char 8)"
  },
  "test_parsing/n_array_unclosed_with_object_inside.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 4 (char 3)"
  },
  "test_parsing/n_incomplete_false.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_incomplete_null.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_incomplete_true.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_multidigit_number_then_00.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Extra data: line 1 column 4 (char 3)"
  },
  "test_parsing/n_number_++.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_number_+1.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_number_+Inf.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_number_-01.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 4 (char 3)"
  },
  "test_parsing/n_number_-1.0..json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 6 (char 5)"
  },
  "test_parsing/n_number_-2..json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 4 (char 3)"
  },
  "test_parsing/n_number_-NaN.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_number_.-1.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_number_.2e-3.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_number_0.1.2.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 5 (char 4)"
  },
  "test_parsing/n_number_0.3e+.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 5 (char 4)"
  },
  "test_parsing/n_number_0.3e.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 5 (char 4)"
  },
  "test_parsing/n_number_0.e1.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 3 (char 2)"
  },
  "test_parsing/n_number_0_capital_E+.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 3 (char 2)"
  },
  "test_parsing/n_number_0_capital_E.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 3 (char 2)"
  },
  "test_parsing/n_number_0e+.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 3 (char 2)"
  },
  "test_parsing/n_number_0e.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 3 (char 2)"
  },
  "test_parsing/n_number_1.0e+.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 5 (char 4)"
  },
  "test_parsing/n_number_1.0e-.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 5 (char 4)"
  },
  "test_parsing/n_number_1.0e.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 5 (char 4)"
  },
  "test_parsing/n_number_1_000.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 4 (char 3)"
  },
  "test_parsing/n_number_1eE2.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 3 (char 2)"
  },
  "test_parsing/n_number_2.e+3.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 3 (char 2)"
  },
  "test_parsing/n_number_2.e-3.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 3 (char 2)"
  },
  "test_parsing/n_number_2.e3.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 3 (char 2)"
  },
  "test_parsing/n_number_9.e+.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 3 (char 2)"
  },
  "test_parsing/n_number_Inf.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_number_NaN.json": {
   "text": "[NaN]"
  },
  "test_parsing/n_number_U+FF11_fullwidth_digit_one.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_number_expression.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 3 (char 2)"
  },
  "test_parsing/n_number_hex_1_digit.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 3 (char 2)"
  },
  "test_parsing/n_number_hex_2_digits.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 3 (char 2)"
  },
  "test_parsing/n_number_infinity.json": {
   "text": "[Infinity]"
  },
  "test_parsing/n_number_invalid+-.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 3 (char 2)"
  },
  "test_parsing/n_number_invalid-negative-real.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 10 (char 9)"
  },
  "test_parsing/n_number_invalid-utf-8-in-bigger-int.json": {
   "error": "NotText"
@@ -312,256 +373,336 @@
   "text": "[-Infinity]"
  },
  "test_parsing/n_number_minus_sign_with_trailing_garbage.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_number_minus_space_1.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_number_neg_int_starting_with_zero.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 4 (char 3)"
  },
  "test_parsing/n_number_neg_real_without_int_part.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_number_neg_with_garbage_at_end.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 4 (char 3)"
  },
  "test_parsing/n_number_real_garbage_after_e.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 3 (char 2)"
  },
  "test_parsing/n_number_real_with_invalid_utf8_after_e.json": {
   "error": "NotText"
  },
  "test_parsing/n_number_real_without_fractional_part.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 3 (char 2)"
  },
  "test_parsing/n_number_starting_with_dot.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_number_with_alpha.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 5 (char 4)"
  },
  "test_parsing/n_number_with_alpha_char.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 20 (char 19)"
  },
  "test_parsing/n_number_with_leading_zero.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 3 (char 2)"
  },
  "test_parsing/n_object_bad_value.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 7 (char 6)"
  },
  "test_parsing/n_object_bracket_key.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
  },
  "test_parsing/n_object_comma_instead_of_colon.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ':' delimiter: line 1 column 5 (char 4)"
  },
  "test_parsing/n_object_double_colon.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 6 (char 5)"
  },
  "test_parsing/n_object_emoji.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
  },
  "test_parsing/n_object_garbage_at_end.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 10 (char 9)"
  },
  "test_parsing/n_object_key_with_single_quotes.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
  },
  "test_parsing/n_object_lone_continuation_byte_in_key_and_trailing_comma.json": {
   "error": "NotText"
  },
  "test_parsing/n_object_missing_colon.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ':' delimiter: line 1 column 6 (char 5)"
  },
  "test_parsing/n_object_missing_key.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
  },
  "test_parsing/n_object_missing_semicolon.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ':' delimiter: line 1 column 6 (char 5)"
  },
  "test_parsing/n_object_missing_value.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 6 (char 5)"
  },
  "test_parsing/n_object_no-colon.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ':' delimiter: line 1 column 5 (char 4)"
  },
  "test_parsing/n_object_non_string_key.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
  },
  "test_parsing/n_object_non_string_key_but_huge_number_instead.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
  },
  "test_parsing/n_object_repeated_null_null.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
  },
  "test_parsing/n_object_several_trailing_commas.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting property name enclosed in double quotes: line 1 column 9 (char 8)"
  },
  "test_parsing/n_object_single_quote.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
  },
  "test_parsing/n_object_trailing_comma.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Illegal trailing comma before end of object: line 1 column 8 (char 7)"
  },
  "test_parsing/n_object_trailing_comment.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Extra data: line 1 column 10 (char 9)"
  },
  "test_parsing/n_object_trailing_comment_open.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Extra data: line 1 column 10 (char 9)"
  },
  "test_parsing/n_object_trailing_comment_slash_open.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Extra data: line 1 column 10 (char 9)"
  },
  "test_parsing/n_object_trailing_comment_slash_open_incomplete.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Extra data: line 1 column 10 (char 9)"
  },
  "test_parsing/n_object_two_commas_in_a_row.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting property name enclosed in double quotes: line 1 column 10 (char 9)"
  },
  "test_parsing/n_object_unquoted_key.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
  },
  "test_parsing/n_object_unterminated-value.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Unterminated string starting at: line 1 column 6 (char 5)"
  },
  "test_parsing/n_object_with_single_string.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ':' delimiter: line 1 column 22 (char 21)"
  },
  "test_parsing/n_object_with_trailing_garbage.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Extra data: line 1 column 10 (char 9)"
  },
  "test_parsing/n_single_space.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_string_1_surrogate_then_escape.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Unterminated string starting at: line 1 column 2 (char 1)"
  },
  "test_parsing/n_string_1_surrogate_then_escape_u.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Invalid \\uXXXX escape: line 1 column 10 (char 9)"
  },
  "test_parsing/n_string_1_surrogate_then_escape_u1.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Invalid \\uXXXX escape: line 1 column 10 (char 9)"
  },
  "test_parsing/n_string_1_surrogate_then_escape_u1x.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Invalid \\uXXXX escape: line 1 column 10 (char 9)"
  },
  "test_parsing/n_string_accentuated_char_no_quotes.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_string_backslash_00.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Invalid \\escape: line 1 column 3 (char 2)"
  },
  "test_parsing/n_string_escape_x.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Invalid \\escape: line 1 column 3 (char 2)"
  },
  "test_parsing/n_string_escaped_backslash_bad.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Unterminated string starting at: line 1 column 2 (char 1)"
  },
  "test_parsing/n_string_escaped_ctrl_char_tab.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Invalid \\escape: line 1 column 3 (char 2)"
  },
  "test_parsing/n_string_escaped_emoji.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Invalid \\escape: line 1 column 3 (char 2)"
  },
  "test_parsing/n_string_incomplete_escape.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Unterminated string starting at: line 1 column 2 (char 1)"
  },
  "test_parsing/n_string_incomplete_escaped_character.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Invalid \\uXXXX escape: line 1 column 4 (char 3)"
  },
  "test_parsing/n_string_incomplete_surrogate.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Invalid \\uXXXX escape: line 1 column 10 (char 9)"
  },
  "test_parsing/n_string_incomplete_surrogate_escape_invalid.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Invalid \\escape: line 1 column 15 (char 14)"
  },
  "test_parsing/n_string_invalid-utf-8-in-escape.json": {
   "error": "NotText"
  },
  "test_parsing/n_string_invalid_backslash_esc.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Invalid \\escape: line 1 column 3 (char 2)"
  },
  "test_parsing/n_string_invalid_unicode_escape.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Invalid \\uXXXX escape: line 1 column 4 (char 3)"
  },
  "test_parsing/n_string_invalid_utf8_after_escape.json": {
   "error": "NotText"
  },
  "test_parsing/n_string_leading_uescaped_thinspace.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_string_no_quotes_with_bad_escape.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_string_single_doublequote.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Unterminated string starting at: line 1 column 1 (char 0)"
  },
  "test_parsing/n_string_single_quote.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_string_single_string_no_double_quotes.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 1 (char 0)"
  },
  "test_parsing/n_string_start_escape_unclosed.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Unterminated string starting at: line 1 column 2 (char 1)"
  },
  "test_parsing/n_string_unescaped_ctrl_char.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Invalid control character at: line 1 column 4 (char 3)"
  },
  "test_parsing/n_string_unescaped_newline.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Invalid control character at: line 1 column 6 (char 5)"
  },
  "test_parsing/n_string_unescaped_tab.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Invalid control character at: line 1 column 3 (char 2)"
  },
  "test_parsing/n_string_unicode_CapitalU.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Invalid \\escape: line 1 column 2 (char 1)"
  },
  "test_parsing/n_string_with_trailing_garbage.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Extra data: line 1 column 3 (char 2)"
  },
  "test_parsing/n_structure_100000_opening_arrays.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 100001 (char 100000)"
  },
  "test_parsing/n_structure_U+2060_word_joined.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_structure_UTF8_BOM_no_data.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 1 (char 0)"
  },
  "test_parsing/n_structure_angle_bracket_..json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 1 (char 0)"
  },
  "test_parsing/n_structure_angle_bracket_null.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_structure_array_trailing_garbage.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Extra data: line 1 column 4 (char 3)"
  },
  "test_parsing/n_structure_array_with_extra_array_close.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Extra data: line 1 column 4 (char 3)"
  },
  "test_parsing/n_structure_array_with_unclosed_string.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Unterminated string starting at: line 1 column 2 (char 1)"
  },
  "test_parsing/n_structure_ascii-unicode-identifier.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 1 (char 0)"
  },
  "test_parsing/n_structure_capitalized_True.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_structure_close_unopened_array.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Extra data: line 1 column 2 (char 1)"
  },
  "test_parsing/n_structure_comma_instead_of_closing_brace.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting property name enclosed in double quotes: line 1 column 12 (char 11)"
  },
  "test_parsing/n_structure_double_array.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Extra data: line 1 column 3 (char 2)"
  },
  "test_parsing/n_structure_end_array.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 1 (char 0)"
  },
  "test_parsing/n_structure_incomplete_UTF8_BOM.json": {
   "error": "NotText"
@@ -570,103 +711,135 @@
   "error": "NotText"
  },
  "test_parsing/n_structure_lone-open-bracket.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_structure_no_data.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 1 (char 0)"
  },
  "test_parsing/n_structure_null-byte-outside-string.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_structure_number_with_trailing_garbage.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Extra data: line 1 column 2 (char 1)"
  },
  "test_parsing/n_structure_object_followed_by_closing_object.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Extra data: line 1 column 3 (char 2)"
  },
  "test_parsing/n_structure_object_unclosed_no_value.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 5 (char 4)"
  },
  "test_parsing/n_structure_object_with_comment.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 6 (char 5)"
  },
  "test_parsing/n_structure_object_with_trailing_garbage.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Extra data: line 1 column 13 (char 12)"
  },
  "test_parsing/n_structure_open_array_apostrophe.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_structure_open_array_comma.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_structure_open_array_object.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 2 column 1 (char 250001)"
  },
  "test_parsing/n_structure_open_array_open_object.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting property name enclosed in double quotes: line 1 column 3 (char 2)"
  },
  "test_parsing/n_structure_open_array_open_string.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Unterminated string starting at: line 1 column 2 (char 1)"
  },
  "test_parsing/n_structure_open_array_string.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 5 (char 4)"
  },
  "test_parsing/n_structure_open_object.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
  },
  "test_parsing/n_structure_open_object_close_array.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
  },
  "test_parsing/n_structure_open_object_comma.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
  },
  "test_parsing/n_structure_open_object_open_array.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
  },
  "test_parsing/n_structure_open_object_open_string.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Unterminated string starting at: line 1 column 2 (char 1)"
  },
  "test_parsing/n_structure_open_object_string_with_apostrophes.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
  },
  "test_parsing/n_structure_open_open.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Invalid \\escape: line 1 column 3 (char 2)"
  },
  "test_parsing/n_structure_single_eacute.json": {
   "error": "NotText"
  },
  "test_parsing/n_structure_single_star.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 1 (char 0)"
  },
  "test_parsing/n_structure_trailing_#.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Extra data: line 1 column 10 (char 9)"
  },
  "test_parsing/n_structure_uescaped_LF_before_string.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_structure_unclosed_array.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 3 (char 2)"
  },
  "test_parsing/n_structure_unclosed_array_partial_null.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 10 (char 9)"
  },
  "test_parsing/n_structure_unclosed_array_unfinished_false.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 9 (char 8)"
  },
  "test_parsing/n_structure_unclosed_array_unfinished_true.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 10 (char 9)"
  },
  "test_parsing/n_structure_unclosed_object.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting ',' delimiter: line 1 column 13 (char 12)"
  },
  "test_parsing/n_structure_unicode-identifier.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 1 (char 0)"
  },
  "test_parsing/n_structure_whitespace_U+2060_word_joiner.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/n_structure_whitespace_formfeed.json": {
-  "error": "Syntax"
+  "error": "Syntax",
+  "message": "Expecting value: line 1 column 2 (char 1)"
  },
  "test_parsing/y_array_arraysWithSpaces.json": {
   "text": "[[]]"

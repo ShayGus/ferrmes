@@ -19,6 +19,9 @@ pub(super) fn normalize(text: &Wtf8) -> Result<String, JsonError> {
         output: String::with_capacity(text.len()),
         open: Vec::new(),
     };
+    if text.starts_with("\u{feff}") {
+        return Err(parser.mistake("Unexpected UTF-8 BOM (decode using utf-8-sig)", 0));
+    }
     while !parser.value()? {}
     Ok(parser.output)
 }
@@ -44,6 +47,23 @@ enum Open {
 }
 
 impl Parser<'_> {
+    /// The error of Python for this byte of the text.
+    fn mistake(&self, what: &'static str, byte: usize) -> JsonError {
+        let before = &self.input.as_bytes()[..byte];
+        // The other bytes of a character start with these two bits.
+        let characters = |bytes: &[u8]| bytes.iter().filter(|byte| **byte >> 6 != 0b10).count();
+        let line_start = before
+            .iter()
+            .rposition(|byte| *byte == b'\n')
+            .map_or(0, |end| end + 1);
+        JsonError::Syntax {
+            what,
+            line: before.split(|byte| *byte == b'\n').count(),
+            column: characters(&before[line_start..]) + 1,
+            place: characters(before),
+        }
+    }
+
     /// Reads one value, or the start of an array or object that has values. Then reads up to the next value. Returns
     /// if the text ended.
     fn value(&mut self) -> Result<bool, JsonError> {
@@ -82,20 +102,30 @@ impl Parser<'_> {
             let Some(open) = self.open.last() else {
                 return match self.peek() {
                     None => Ok(true),
-                    Some(_) => Err(JsonError::Syntax),
+                    Some(_) => Err(self.mistake("Extra data", self.place)),
                 };
             };
             let is_array = matches!(open, Open::Array);
+            let end = if is_array { b']' } else { b'}' };
+            let comma = self.place;
             if self.take(b',') {
                 self.output.push_str(", ");
+                self.skip_space();
+                if self.peek() == Some(end) {
+                    let what = if is_array {
+                        "Illegal trailing comma before end of array"
+                    } else {
+                        "Illegal trailing comma before end of object"
+                    };
+                    return Err(self.mistake(what, comma));
+                }
                 if !is_array {
-                    self.skip_space();
                     self.name()?;
                 }
                 return Ok(false);
             }
-            if !self.take(if is_array { b']' } else { b'}' }) {
-                return Err(JsonError::Syntax);
+            if !self.take(end) {
+                return Err(self.mistake("Expecting ',' delimiter", self.place));
             }
             self.close();
             self.end_member();
@@ -138,6 +168,10 @@ impl Parser<'_> {
 
     /// Reads the name of a member and the colon.
     fn name(&mut self) -> Result<(), JsonError> {
+        if self.peek() != Some(b'"') {
+            let what = "Expecting property name enclosed in double quotes";
+            return Err(self.mistake(what, self.place));
+        }
         let start = self.output.len();
         self.string()?;
         if let Some(Open::Object { name, .. }) = self.open.last_mut() {
@@ -145,7 +179,7 @@ impl Parser<'_> {
         }
         self.skip_space();
         if !self.take(b':') {
-            return Err(JsonError::Syntax);
+            return Err(self.mistake("Expecting ':' delimiter", self.place));
         }
         self.output.push_str(": ");
         Ok(())
@@ -178,8 +212,9 @@ impl Parser<'_> {
         let start = self.place;
         self.take(b'-');
         let digits = if self.take(b'0') { 1 } else { self.digits() };
+        let no_value = |parser: &Self| parser.mistake("Expecting value", start);
         if digits == 0 {
-            return Err(JsonError::Syntax);
+            return Err(no_value(self));
         }
         let integer_end = self.place;
         if self.take(b'.') && self.digits() == 0 {
@@ -194,50 +229,58 @@ impl Parser<'_> {
         }
         let text = self.input.get(start..self.place);
         let text = text.and_then(|text| text.as_str().ok());
-        let text = text.ok_or(JsonError::Syntax)?;
+        let text = text.ok_or_else(|| no_value(self))?;
         if self.place > integer_end {
-            let number = text.parse().map_err(|_| JsonError::Syntax)?;
+            let number = text.parse().map_err(|_| no_value(self))?;
             self.output.push_str(&write::float(number));
         } else if digits > MAX_DIGITS {
-            return Err(JsonError::TooManyDigits);
+            return Err(JsonError::TooManyDigits(digits));
         } else {
             self.output.push_str(if text == "-0" { "0" } else { text });
         }
         Ok(())
     }
 
+    /// Reads a string. The next byte is its first quote.
     fn string(&mut self) -> Result<(), JsonError> {
-        if !self.take(b'"') {
-            return Err(JsonError::Syntax);
-        }
+        let start = self.place;
+        self.place += 1;
         self.output.push('"');
         loop {
-            let rest = self.input.get(self.place..).ok_or(JsonError::Syntax)?;
+            let rest = self.input.get(self.place..).unwrap_or_default();
             self.place += write::push_plain(&mut self.output, rest);
-            match self.next()?.to_u32() {
+            let place = self.place;
+            let ch = self.next().ok_or_else(|| self.no_end(start))?;
+            match ch.to_u32() {
                 0x22 => break,
-                0..0x20 => return Err(JsonError::Syntax),
-                0x5C => self.escape()?,
-                code => {
-                    let mut units = [0; 2];
-                    let ch = CodePoint::from_u32(code).ok_or(JsonError::Syntax)?;
-                    let units: &[u16] = match ch.to_char() {
-                        Some(ch) => ch.encode_utf16(&mut units),
-                        // Only half of a surrogate pair is no character, and it has 16 bits.
-                        None => &[u16::try_from(code).map_err(|_| JsonError::Syntax)?],
-                    };
-                    for unit in units {
-                        write::push_unit(&mut self.output, *unit);
+                0..0x20 => return Err(self.mistake("Invalid control character at", place)),
+                0x5C => self.escape(start)?,
+                code => match ch.to_char() {
+                    Some(ch) => {
+                        for unit in ch.encode_utf16(&mut [0; 2]) {
+                            write::push_unit(&mut self.output, *unit);
+                        }
                     }
-                }
+                    // Only half of a surrogate pair is no character, and it has 16 bits.
+                    None => {
+                        write::push_unit(&mut self.output, u16::try_from(code).unwrap_or(0xFFFD));
+                    }
+                },
             }
         }
         self.output.push('"');
         Ok(())
     }
 
-    fn escape(&mut self) -> Result<(), JsonError> {
-        let unit = match self.next()?.to_char() {
+    fn no_end(&self, start: usize) -> JsonError {
+        self.mistake("Unterminated string starting at", start)
+    }
+
+    /// Reads the rest of an escape. The string starts at `start`.
+    fn escape(&mut self, start: usize) -> Result<(), JsonError> {
+        let backslash = self.place - 1;
+        let ch = self.next().ok_or_else(|| self.no_end(start))?;
+        let unit = match ch.to_char() {
             Some(ch @ ('"' | '\\' | '/')) => ch as u16,
             Some('b') => 0x08,
             Some('f') => 0x0C,
@@ -245,24 +288,26 @@ impl Parser<'_> {
             Some('r') => 0x0D,
             Some('t') => 0x09,
             Some('u') => {
-                let mut unit = 0;
-                for _ in 0..4 {
-                    let digit = self.next()?.to_char().and_then(|ch| ch.to_digit(16));
-                    unit = unit * 16 + digit.ok_or(JsonError::Syntax)?;
-                }
-                u16::try_from(unit).map_err(|_| JsonError::Syntax)?
+                let digits = self.input.as_bytes().get(self.place..self.place + 4);
+                let unit = digits.and_then(|digits| {
+                    digits.iter().try_fold(0, |unit, digit| {
+                        let digit = char::from(*digit).to_digit(16)?;
+                        Some(unit << 4 | u16::try_from(digit).ok()?)
+                    })
+                });
+                self.place += 4;
+                unit.ok_or_else(|| self.mistake("Invalid \\uXXXX escape", backslash + 1))?
             }
-            _ => return Err(JsonError::Syntax),
+            _ => return Err(self.mistake("Invalid \\escape", backslash)),
         };
         write::push_unit(&mut self.output, unit);
         Ok(())
     }
 
-    fn next(&mut self) -> Result<CodePoint, JsonError> {
-        let rest = self.input.get(self.place..).ok_or(JsonError::Syntax)?;
-        let ch = rest.code_points().next().ok_or(JsonError::Syntax)?;
+    fn next(&mut self) -> Option<CodePoint> {
+        let ch = self.input.get(self.place..)?.code_points().next()?;
         self.place += ch.len_wtf8();
-        Ok(ch)
+        Some(ch)
     }
 
     fn peek(&self) -> Option<u8> {

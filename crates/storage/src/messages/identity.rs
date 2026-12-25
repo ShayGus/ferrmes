@@ -3,28 +3,27 @@
 //! When Hermes makes a chat shorter, it copies messages. A list for a person shows each message one time, so Hermes
 //! stores a check sum of the values that a copy keeps.
 
-use std::borrow::Cow;
-
-use ferrmes_types::{Content, MessageDetails, Role, Timestamp, ToolCallId, Wtf8, Wtf8Buf};
+use ferrmes_types::{Content, MessageDetails, Role, Timestamp, ToolCallId, Wtf8};
 use rusqlite::types::Value as Cell;
 use sha2::{Digest, Sha256};
 
-use super::{Fields, links::call_id};
+use super::{
+    Fields,
+    author::{STEER, SUMMARY_DELIMITER, text_of},
+    links::call_id,
+};
 use crate::hermes_format::{
     content_repr,
     repr::{float_repr, str_or_none_repr, str_repr, tuple_repr},
     strip,
 };
 
-/// The kind of a message that a person sent into a running turn.
-const STEER: &str = "steer";
 const SUMMARY_PREFIXES: [&str; 2] = [
     "[CONTEXT COMPACTION — REFERENCE ONLY]",
     "[CONTEXT SUMMARY]:",
 ];
 const SUMMARY_END: &str =
     "--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---";
-const SUMMARY_DELIMITER: &str = "[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]";
 
 /// The check sum of a message, or nothing if this package does not know the rule for it.
 ///
@@ -65,19 +64,14 @@ fn has_own_rule(details: &MessageDetails, content: &Content) -> bool {
 }
 
 fn has_summary_request(content: &Content) -> bool {
-    let text = match content {
-        Content::Text(text) => Cow::Borrowed(text.as_str()),
-        Content::Json(json) => {
-            let parts = json.to_items().unwrap_or_default();
-            let texts = parts
-                .iter()
-                .filter_map(|part| part.to_text().or_else(|| part.get("text")?.to_text()))
-                .filter(|text| !text.is_empty())
-                .map(Wtf8Buf::into_string_lossy);
-            Cow::Owned(texts.collect::<Vec<_>>().join("\n"))
-        }
-        Content::Empty | Content::Bytes(_) => return false,
-    };
+    // Hermes looks for the request only in a text and in a list of parts.
+    if let Content::Json(json) = content
+        && json.to_text().is_none()
+        && json.to_items().is_none()
+    {
+        return false;
+    }
+    let text = text_of(content);
     let starts_handoff = |text: &str| {
         SUMMARY_PREFIXES
             .iter()

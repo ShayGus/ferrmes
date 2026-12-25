@@ -1,8 +1,9 @@
 //! A message from its row.
 
 use ferrmes_types::{
-    Content, Effect, Json, JsonObject, MessageDetails, MessageId, MessageLinks, OtherMessage,
-    ProviderJson, Reasoning, StoredMessage, StoredValue, Timestamp, ToolCall, ToolCallId,
+    Content, Effect, Json, JsonError, JsonObject, MessageDetails, MessageId, MessageLinks,
+    OtherMessage, ProviderJson, Reasoning, StoredMessage, StoredValue, Timestamp, ToolCall,
+    ToolCallId,
 };
 use rusqlite::types::ValueRef;
 
@@ -18,7 +19,7 @@ pub(super) fn message(
 ) -> Result<StoredMessage, StoreError> {
     let body = OtherMessage {
         role: cells.text("role")?.unwrap_or_default().into(),
-        content: content(&cells, warnings)?,
+        content: content(cells.get("content")?, warnings)?,
         tool_calls: tool_calls(&mut cells, warnings)?,
         reasoning: Reasoning {
             text: cells.text("reasoning")?,
@@ -55,8 +56,12 @@ pub(super) fn message(
     })
 }
 
-fn content(cells: &Cells<'_>, warnings: &mut Vec<&'static str>) -> Result<Content, StoreError> {
-    Ok(match cells.get("content")? {
+/// The content in its cell. A damaged one adds a line for the log.
+pub(crate) fn content(
+    cell: ValueRef<'_>,
+    warnings: &mut Vec<&'static str>,
+) -> Result<Content, JsonError> {
+    Ok(match cell {
         ValueRef::Null => Content::Empty,
         ValueRef::Integer(number) => Json::from(number).into(),
         ValueRef::Real(number) => Json::from(number).into(),
@@ -125,23 +130,36 @@ fn display_metadata(
     cells: &mut Cells<'_>,
     warnings: &mut Vec<&'static str>,
 ) -> Result<JsonObject, StoreError> {
+    let column = "display_metadata";
+    let Some(metadata) = metadata(cells.get(column)?, warnings)? else {
+        return Ok(JsonObject::default());
+    };
+    if metadata.is_empty() {
+        cells.keep(column, StoredValue::Json((&metadata).into()));
+    }
+    Ok(metadata)
+}
+
+/// The object in the cell `display_metadata`. A damaged one adds a line for the log.
+pub(crate) fn metadata(
+    cell: ValueRef<'_>,
+    warnings: &mut Vec<&'static str>,
+) -> Result<Option<JsonObject>, JsonError> {
     const INVALID: &str = "Ignoring invalid display metadata on message row";
 
-    let column = "display_metadata";
-    let cell = cells.get(column)?;
     let metadata = match cell {
-        ValueRef::Null => return Ok(JsonObject::default()),
+        ValueRef::Null => return Ok(None),
         ValueRef::Text(_) => {
             let Some(metadata) = json::or_warn(json::from_cell(cell), || warnings.push(INVALID))?
             else {
-                return Ok(JsonObject::default());
+                return Ok(None);
             };
             // An older Hermes put the JSON into a JSON text one time too often.
             match metadata.to_text() {
                 Some(text) => {
                     match json::or_warn(Json::parse_wtf8(&text), || warnings.push(INVALID))? {
                         Some(metadata) => metadata.to_object(),
-                        None => return Ok(JsonObject::default()),
+                        None => return Ok(None),
                     }
                 }
                 None => metadata.to_object(),
@@ -149,12 +167,8 @@ fn display_metadata(
         }
         _ => None,
     };
-    let Some(metadata) = metadata else {
+    if metadata.is_none() {
         warnings.push("Ignoring non-object display metadata on message row");
-        return Ok(JsonObject::default());
-    };
-    if metadata.is_empty() {
-        cells.keep(column, StoredValue::Json((&metadata).into()));
     }
     Ok(metadata)
 }

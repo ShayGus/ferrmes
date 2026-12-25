@@ -655,5 +655,41 @@
   {"sql": "UPDATE sessions SET model_config = '{' WHERE id = 's'"},
   {"create": {"session_id": "s", "source": "cli", "model_config": {"a": 1}}},
   {"create": {"session_id": "s", "source": "telegram", "chat_id": "c"}}
+ ]},
+ {"name": "messages whose id is a text of digits", "read": ["s"], "steps": [
+  {"create": {"session_id": "s", "source": "cli"}},
+  {"sql": "DROP TABLE messages"},
+  {"sql": "CREATE TABLE messages (id TEXT, session_id TEXT, role TEXT, content TEXT, tool_call_id TEXT, tool_calls TEXT, tool_name TEXT, timestamp TEXT, token_count TEXT, finish_reason TEXT, reasoning TEXT, reasoning_content TEXT, reasoning_details TEXT, codex_reasoning_items TEXT, codex_message_items TEXT, platform_message_id TEXT, observed TEXT, active TEXT, compacted INTEGER NOT NULL DEFAULT 0, effect_disposition TEXT, api_content TEXT, display_kind TEXT, display_metadata TEXT, _compressed_summary INTEGER NOT NULL DEFAULT 0, display_identity BLOB, display_order INTEGER, message_uid TEXT, absorbed_message_uids TEXT, tool_call_uids TEXT, tool_call_uid TEXT)"},
+  {"sql": "INSERT INTO messages (id, session_id, role, content, timestamp) VALUES ('11022', 's', 'user', 'hi', '1779587405.0'), ('11023', 's', 'assistant', 'hello', '1779587406.0'), ('5078', 's', 'user', 'older', '1779587300.0'), ('007', 's', 'user', 'zeros', '1.5')"},
+  {"reopen": null},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "new", "timestamp": 9.0}}},
+  {"append_batch": {"chat": "s", "messages": [{"role": "user", "content": "two", "timestamp": 10.0}, {"role": "assistant", "content": "three", "timestamp": 11.0}]}}
+ ]},
+ {"name": "messages whose id is a word", "read": ["s"], "steps": [
+  {"create": {"session_id": "s", "source": "cli"}},
+  {"sql": "DROP TABLE messages"},
+  {"sql": "CREATE TABLE messages (id TEXT, session_id TEXT, role TEXT, content TEXT, tool_call_id TEXT, tool_calls TEXT, tool_name TEXT, timestamp TEXT, token_count TEXT, finish_reason TEXT, reasoning TEXT, reasoning_content TEXT, reasoning_details TEXT, codex_reasoning_items TEXT, codex_message_items TEXT, platform_message_id TEXT, observed TEXT, active TEXT, compacted INTEGER NOT NULL DEFAULT 0, effect_disposition TEXT, api_content TEXT, display_kind TEXT, display_metadata TEXT, _compressed_summary INTEGER NOT NULL DEFAULT 0, display_identity BLOB, display_order INTEGER, message_uid TEXT, absorbed_message_uids TEXT, tool_call_uids TEXT, tool_call_uid TEXT)"},
+  {"sql": "INSERT INTO messages (id, session_id, role, content, timestamp) VALUES ('word', 's', 'user', 'one', '1.5')"},
+  {"reopen": null},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "new", "timestamp": 9.0}}},
+  {"append_batch": {"chat": "s", "messages": [{"role": "user", "content": "two", "timestamp": 10.0}, {"role": "assistant", "content": "three", "timestamp": 11.0}]}}
+ ]},
+ {"name": "messages without an id", "read": ["s"], "steps": [
+  {"create": {"session_id": "s", "source": "cli"}},
+  {"sql": "DROP TABLE messages"},
+  {"sql": "CREATE TABLE messages (id TEXT, session_id TEXT, role TEXT, content TEXT, tool_call_id TEXT, tool_calls TEXT, tool_name TEXT, timestamp TEXT, token_count TEXT, finish_reason TEXT, reasoning TEXT, reasoning_content TEXT, reasoning_details TEXT, codex_reasoning_items TEXT, codex_message_items TEXT, platform_message_id TEXT, observed TEXT, active TEXT, compacted INTEGER NOT NULL DEFAULT 0, effect_disposition TEXT, api_content TEXT, display_kind TEXT, display_metadata TEXT, _compressed_summary INTEGER NOT NULL DEFAULT 0, display_identity BLOB, display_order INTEGER, message_uid TEXT, absorbed_message_uids TEXT, tool_call_uids TEXT, tool_call_uid TEXT)"},
+  {"sql": "INSERT INTO messages (id, session_id, role, content, timestamp) VALUES (NULL, 's', 'user', 'one', '1.5')"},
+  {"reopen": null},
+  {"append": {"chat": "s", "message": {"role": "user", "content": "new", "timestamp": 9.0}}},
+  {"append_batch": {"chat": "s", "messages": [{"role": "user", "content": "two", "timestamp": 10.0}, {"role": "assistant", "content": "three", "timestamp": 11.0}]}}
+ ]},
+ {"name": "an object with the words of a summary", "read": ["s"], "steps": [
+  {"create": {"session_id": "s", "source": "cli"}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": {"text": "prior [END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW] [CONTEXT SUMMARY]: x"}, "timestamp": 1.0}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": {"[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW] [CONTEXT SUMMARY]: x": [1]}, "timestamp": 2.0}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": {"[CONTEXT SUMMARY]: x": "--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---"}, "timestamp": 3.0}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": 7, "timestamp": 4.0}}},
+  {"append": {"chat": "s", "message": {"role": "user", "content": true, "timestamp": 5.0}}},
+  {"append_batch": {"chat": "s", "messages": [{"role": "user", "content": {"text": "prior [END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW] [CONTEXT SUMMARY]: x"}, "timestamp": 11.0}, {"role": "user", "content": {"[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW] [CONTEXT SUMMARY]: x": [1]}, "timestamp": 12.0}, {"role": "user", "content": {"[CONTEXT SUMMARY]: x": "--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---"}, "timestamp": 13.0}, {"role": "user", "content": 7, "timestamp": 14.0}, {"role": "user", "content": true, "timestamp": 15.0}]}}
  ]}
 ]

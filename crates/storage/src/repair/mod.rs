@@ -38,7 +38,7 @@ use crate::{
 pub(crate) use attempts::fingerprint;
 #[cfg(test)]
 pub(crate) use backup::{save as save_backup, space_problems};
-use health::is_healthy;
+pub(crate) use health::{Health, check};
 
 /// The files that `SQLite` puts beside a database.
 const SIDE_FILES: [&str; 3] = ["-wal", "-shm", "-journal"];
@@ -66,7 +66,7 @@ pub(crate) fn repair_for(wait: Duration, path: &Path, options: &StoreOptions) ->
     }
     let Some(_lock) = lock(path, wait) else {
         // The other program can have repaired the file.
-        return is_healthy(path);
+        return check(path) == Health::Works;
     };
     if attempts::are_used_up(path) {
         let text = attempts::used_up_text(path, options);
@@ -195,8 +195,13 @@ fn repair_locked(
         Stopped::new("aborted", &reason, None)
     })?;
     // Another program can have repaired the file while this one waited for the lock.
-    if is_healthy(path) {
-        return Ok(());
+    match check(path) {
+        Health::Works => return Ok(()),
+        Health::Damaged { .. } => {}
+        Health::Unknown(reason) => {
+            let reason = format!("could not check state.db before repair: {reason}");
+            return Err(Stopped::new("aborted", &reason, None));
+        }
     }
     let backup = backup::save(path).map_err(|reason| {
         let reason = format!(
@@ -242,7 +247,7 @@ fn repair_copy(
             format!("could not stage a complete SQLite repair snapshot of {shown}: {error}");
         Stopped::new("aborted", &reason, error.of_sqlite())
     })?;
-    let repaired = steps::run(scratch).ok_or(Stopped::Failed).and_then(|step| {
+    let repaired = steps::run(scratch).and_then(|step| {
         // The file itself stays, because other programs could still have the old one open after an exchange.
         connect(scratch, BUSY_TIMEOUT)
             .map_err(copy::Error::from)
@@ -333,11 +338,16 @@ fn remove_database(path: &Path) -> Result<(), String> {
 mod tests {
     use rusqlite::ffi;
 
+    use crate::testing::is_alone;
+
     use super::*;
 
     #[cfg(target_os = "linux")]
     #[test]
     fn failed_repair_preserves_the_original_and_backup() -> Result<(), Box<dyn std::error::Error>> {
+        if !is_alone("repair::tests::failed_repair_preserves_the_original_and_backup") {
+            return Ok(());
+        }
         let home = tempfile::tempdir()?;
         let path = home.path().join("state.db");
         let open = || crate::Store::open(&path, StoreOptions::default());
@@ -367,6 +377,9 @@ mod tests {
     fn failed_repair_preserves_a_wal_only_row() -> Result<(), Box<dyn std::error::Error>> {
         use rusqlite::config::DbConfig;
 
+        if !is_alone("repair::tests::failed_repair_preserves_a_wal_only_row") {
+            return Ok(());
+        }
         let home = tempfile::tempdir()?;
         let path = home.path().join("state.db");
         let open = || crate::Store::open(&path, StoreOptions::default());
@@ -413,7 +426,7 @@ mod tests {
             Err(Stopped::Untried)
         );
         drop(guard);
-        assert!(is_healthy(&scratch));
+        assert_eq!(check(&scratch), Health::Works);
         assert_eq!(fs::read(&path)?, fs::read(&backup)?);
         Ok(())
     }

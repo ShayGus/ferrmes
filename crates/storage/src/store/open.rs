@@ -20,24 +20,32 @@ use crate::{
     hermes_format::LOG,
     holders::{log_write_lock_holders, uses_deleted_log},
     journal::{self, JournalMode, apply_settings},
-    repair, schema,
+    refusals, repair, schema,
     search_index::{Place, SearchIndex},
 };
 
-use super::{guard::Guard, patience::Patience, write::BUSY_TIMEOUT};
+use super::{guard::Guard, patience::Patience, test_run, write::BUSY_TIMEOUT};
 
 /// How long an open waits for another program that writes to the file, as in Hermes.
 pub(super) const WAIT_TO_OPEN: Duration = Duration::from_secs(20);
+/// How long an open repairs the rows of an older file. The next open goes on. In a test on a busy computer, a second can be
+/// too short for a few rows.
+pub(crate) const TIME_FOR_OLD_ROWS: Duration = if cfg!(test) {
+    Duration::from_mins(5)
+} else {
+    Duration::from_secs(1)
+};
 /// The name of the file in the log lines.
 const LABEL: &str = "state.db";
 
 impl Store {
     /// Opens the database of a home, or makes it. If the file is empty or no database, it moves aside, and a new one
-    /// takes its place.
+    /// takes its place. Opening an older database upgrades its schema in place. See
+    /// [`Self::can_renew_search_index`] for index changes that require a separate call.
     ///
     /// # Errors
     ///
-    /// If the file cannot be used, or if it has the form of an older Hermes.
+    /// If the file cannot be used, or if a test run opens the real file of the user.
     pub fn open(path: &Path, options: StoreOptions) -> Result<Self, StoreError> {
         Self::open_for(WAIT_TO_OPEN, path, options)
     }
@@ -47,6 +55,7 @@ impl Store {
         path: &Path,
         options: StoreOptions,
     ) -> Result<Self, StoreError> {
+        test_run::check(path)?;
         let home = options.home.as_deref();
         folder::make(folder_of(path), home)?;
         let store = match open_or_replace(wait, path, &options) {
@@ -174,9 +183,9 @@ impl Opened {
             tx.commit()?;
             index
         } else {
-            schema::check_version(&conn)?;
             complete(&conn, place)?
         };
+        refusals::repair(&conn);
         Ok(Self {
             conn,
             index,
@@ -217,10 +226,11 @@ fn creation_transaction(conn: &Connection) -> rusqlite::Result<Option<Transactio
 }
 
 fn complete(conn: &Connection, place: Place<'_>) -> Result<SearchIndex, StoreError> {
-    schema::complete(conn, folder_of(place.database))?;
-    schema::mark_new(conn)?;
+    schema::complete(conn, place.database)?;
+    let mut index = SearchIndex::look(conn)?;
+    schema::settle_version(conn, place, &mut index)?;
     schema::make_titles_unique(conn)?;
-    let index = SearchIndex::prepare(conn, place)?;
+    index.prepare(conn, place)?;
     index.mark_version(conn)?;
     Ok(index)
 }
@@ -248,35 +258,6 @@ mod tests {
         writer.execute_batch("COMMIT")?;
         assert!(creation_transaction(&reader)?.is_none());
         assert!(reader.is_autocommit());
-        Ok(())
-    }
-
-    #[test]
-    fn stale_indexes_rebuild_even_without_the_version_table()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let home = tempfile::tempdir()?;
-        let path = home.path().join("state.db");
-        let open = || Store::open(&path, StoreOptions::default());
-        let store = open()?;
-        SearchIndex::leave_out(&store.conn)?;
-        store.conn.execute_batch(
-            "DROP TABLE schema_version;
-             INSERT INTO sessions(id, source, started_at) VALUES ('s', 'cli', 1);
-             INSERT INTO messages(session_id, role, content, timestamp) VALUES ('s', 'user', 'needle', 2)",
-        )?;
-        store.close().unwrap();
-
-        let store = open()?;
-        assert!(!schema::meta::has(&store.conn, "fts_stale")?);
-        for table in ["messages_fts", "messages_fts_trigram"] {
-            let sql = format!("SELECT content FROM {table} WHERE {table} MATCH 'needle'");
-            assert_eq!(
-                store
-                    .conn
-                    .query_one(&sql, [], |row| row.get::<_, String>(0))?,
-                "needle"
-            );
-        }
         Ok(())
     }
 

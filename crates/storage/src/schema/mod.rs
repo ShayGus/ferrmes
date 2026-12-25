@@ -4,22 +4,27 @@
 
 mod columns;
 pub(crate) mod meta;
+mod older;
 
 use std::{collections::HashMap, path::Path};
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use rusqlite::{
-    Batch, Connection, ErrorCode, OptionalExtension, fallible_iterator::FallibleIterator,
-    types::ValueRef,
+    Batch, Connection, OptionalExtension, fallible_iterator::FallibleIterator, types::ValueRef,
 };
-use tracing::debug;
+use tracing::{debug, warn};
 use uuid::Uuid;
 
 use crate::{
     StoreError,
-    error::{is_operational, sqlite_message},
+    error::{if_it_works, is_operational, sqlite_message},
+    files::folder_of,
     hermes_format::LOG,
+    refusals,
+    search_index::{Place, SearchIndex, remove_retired},
 };
+
+pub(crate) use older::{make_titles_unique, marks};
 
 /// The tables, and the indexes that need no later column.
 const DECLARED: &str = include_str!("declared.sql");
@@ -38,33 +43,31 @@ pub(crate) fn exists(conn: &Connection) -> rusqlite::Result<bool> {
         .exists([])
 }
 
-fn has_version_table(conn: &Connection) -> rusqlite::Result<bool> {
-    conn.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'schema_version'")?
-        .exists([])
-}
-
-/// Refuses the tables of an older Hermes.
-pub(crate) fn check_version(conn: &Connection) -> Result<(), StoreError> {
-    if !has_version_table(conn)? {
-        return Ok(());
-    }
-    match version(conn)? {
-        Some(version) if version < VERSION => Err(StoreError::TooOld(version)),
-        _ => Ok(()),
-    }
-}
-
 fn version(conn: &Connection) -> rusqlite::Result<Option<i64>> {
-    conn.query_one("SELECT MAX(version) FROM schema_version", [], |row| {
-        row.get(0)
-    })
+    conn.prepare("SELECT version FROM schema_version LIMIT 1")?
+        .query_row([], |row| row.get(0))
+        .optional()
 }
 
 /// Makes what is missing, without the search indexes. A complete file stays as it is, and this does not wait for a
 /// program that writes to it.
-pub(crate) fn complete(conn: &Connection, folder: &Path) -> Result<(), StoreError> {
+pub(crate) fn complete(conn: &Connection, database: &Path) -> Result<(), StoreError> {
+    let folder = folder_of(database);
     conn.execute_batch(DECLARED)?;
+    // This is before the tables get a new form: `SQLite` reads each trigger again then, and it cannot read those of this
+    // index.
+    if remove_retired(conn)? {
+        warn!(
+            target: LOG,
+            "Removed the retired messages_fts_cjk index; CJK search now uses the trigram index. `hermes sessions \
+             optimize-storage` reclaims its disk space. {} is no longer loaded and can be deleted.",
+            folder.join("lib").join("libfts5_cjk.so").display(),
+        );
+    }
     columns::add_missing(conn, folder)?;
+    older::give_scope_to_routes(conn)?;
+    older::give_task_to_usage(conn)?;
+    older::remove_from_resets(conn)?;
     conn.execute_batch(META_INDEXES)?;
     if !conn.prepare("SELECT 1 FROM messages LIMIT 1")?.exists([])? {
         // In a file with many messages this would take long. Hermes does it later, between other work.
@@ -86,40 +89,55 @@ pub(crate) fn complete(conn: &Connection, folder: &Path) -> Result<(), StoreErro
     }
     run_without_settled_triggers(conn, LATER_OBJECTS)?;
     run_without_settled_triggers(conn, LIST_REVISION)?;
+    if_it_works(show_hidden_messages(conn))?;
     Ok(())
 }
 
-/// Writes the version of the tables into a new file.
-pub(crate) fn mark_new(conn: &Connection) -> rusqlite::Result<()> {
-    if version(conn)?.is_some() {
-        return Ok(());
+/// An older Hermes saved messages without the mark that they are visible, and then nobody saw them.
+fn show_hidden_messages(conn: &Connection) -> rusqlite::Result<()> {
+    // First a read: also a write that changes nothing waits for other programs.
+    if conn
+        .prepare("SELECT 1 FROM messages WHERE active IS NULL LIMIT 1")?
+        .exists([])?
+    {
+        conn.execute_batch("UPDATE messages SET active = 1 WHERE active IS NULL")?;
     }
+    Ok(())
+}
+
+/// Changes the rows of an older file, or writes the version of the tables into a new one.
+pub(crate) fn settle_version(
+    conn: &Connection,
+    place: Place<'_>,
+    index: &mut SearchIndex,
+) -> Result<(), StoreError> {
+    match version(conn)? {
+        Some(version) => older::change_rows(conn, place, index, version),
+        None => Ok(mark_new(conn)?),
+    }
+}
+
+/// Another program can have written the version of an older Hermes since the open.
+pub(crate) fn raise_version(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE schema_version SET version = ?1 WHERE version < ?1",
+        [VERSION],
+    )?;
+    Ok(())
+}
+
+fn mark_new(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute("INSERT INTO schema_version (version) VALUES (?)", [VERSION])?;
     for (key, value) in [
         ("store_instance_id", Uuid::new_v4().to_string()),
         ("store_created_at_utc", creation_time(Utc::now())),
         // Hermes repairs older files one time. A new file needs no repair.
-        ("message_uid_backfill", "1".to_owned()),
-        ("legacy_refusal_repair", "1".to_owned()),
+        (older::NAMES_DONE, "1".to_owned()),
+        (refusals::DONE, "1".to_owned()),
     ] {
         meta::set_if_missing(conn, key, &value)?;
     }
     Ok(())
-}
-
-/// No two chats can have the same title.
-pub(crate) fn make_titles_unique(conn: &Connection) -> Result<(), StoreError> {
-    let index = conn.execute_batch(
-        "CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_title_unique ON sessions(title) WHERE title IS NOT NULL",
-    );
-    match index {
-        // Only an older Hermes made two such chats, and Hermes v1.0.8 gives one of them a new title.
-        Err(error) if error.sqlite_error_code() == Some(ErrorCode::ConstraintViolation) => {
-            Err(StoreError::TooOld(VERSION))
-        }
-        Err(error) if !is_operational(&error) => Err(error.into()),
-        _ => Ok(()),
-    }
 }
 
 /// Gives the file its name and its number, if it has none, and returns the number. Hermes sees by the number that

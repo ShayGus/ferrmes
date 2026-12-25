@@ -4,16 +4,34 @@ use rusqlite::Connection;
 
 use crate::{error::is_operational, schema::meta};
 
-use super::{HIGH_WATER, OLD_HIGH_WATER, PROGRESS, SUBSTRINGS, SearchIndex, WORDS, stored_sql};
+use super::{
+    HIGH_WATER, OLD_HIGH_WATER, PROGRESS, SUBSTRINGS, SearchIndex, WORDS, is_missing, probe,
+    stored_sql,
+};
 
-const CURRENT_WORDS: &str = include_str!("word_index.sql");
-const CURRENT_SUBSTRINGS: &str = include_str!("substring_index.sql");
+pub(super) const CURRENT_WORDS: &str = include_str!("word_index.sql");
+pub(super) const CURRENT_SUBSTRINGS: &str = include_str!("substring_index.sql");
 const OLD_WORDS: &str = include_str!("old_word_index.sql");
 const OLD_SUBSTRINGS: &str = include_str!("old_substring_index.sql");
 
+/// The view that the word index reads.
+pub(super) const WORD_SOURCE: &str = "messages_fts_src";
+const SUBSTRING_SOURCE: &str = "messages_fts_trigram_src";
+
+/// The forms that older versions of Hermes made. An index with another form can be from a newer Hermes, so it stays.
+const OLD_WORD_FORMS: [&str; 3] = [
+    "CREATE VIRTUAL TABLE messages_fts USING fts5(content,content=messages,content_rowid=id)",
+    "CREATE VIRTUAL TABLE messages_fts USING fts5(content)",
+    "CREATE VIRTUAL TABLE messages_fts USING fts5(content,tool_name,tool_calls,content='messages',content_rowid='id')",
+];
+const OLD_SUBSTRING_FORMS: [&str; 2] = [
+    "CREATE VIRTUAL TABLE messages_fts_trigram USING fts5(content,content=messages,content_rowid=id,tokenize='trigram')",
+    "CREATE VIRTUAL TABLE messages_fts_trigram USING fts5(content,tokenize='trigram')",
+];
+
 /// In `state_meta`: the version of the indexes, and the version that Hermes v1.0.8 makes.
-const VERSION_KEY: &str = "fts_storage_version";
-const VERSION: &str = "3";
+pub(super) const VERSION_KEY: &str = "fts_storage_version";
+pub(crate) const VERSION: &str = "3";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Form {
@@ -45,6 +63,19 @@ impl Form {
             Self::Current => CURRENT_SUBSTRINGS,
             Self::Old => OLD_SUBSTRINGS,
         }
+    }
+
+    /// Makes the tables, views and triggers that are missing.
+    pub(super) fn make(self, conn: &Connection) -> rusqlite::Result<()> {
+        for (table, script) in [(WORDS, self.words()), (SUBSTRINGS, self.substrings())] {
+            if let Err(error) = probe(conn, table)
+                && !is_missing(&error)
+            {
+                return Err(error);
+            }
+            conn.execute_batch(script)?;
+        }
+        Ok(())
     }
 
     /// Fills one index with all messages.
@@ -97,30 +128,90 @@ impl SearchIndex {
     }
 }
 
-fn is_current(conn: &Connection) -> rusqlite::Result<bool> {
-    for (kind, name, script) in [
-        ("VIRTUAL TABLE", WORDS, CURRENT_WORDS),
-        ("VIEW", "messages_fts_src", CURRENT_WORDS),
-        ("VIRTUAL TABLE", SUBSTRINGS, CURRENT_SUBSTRINGS),
-    ] {
-        let sql = stored_sql(conn, name)?;
-        if !sql.is_some_and(|sql| is_from(&sql, script, kind, name)) {
-            return Ok(false);
-        }
+/// Whether each index that is there has exactly the present form.
+pub(super) fn is_current(conn: &Connection) -> rusqlite::Result<bool> {
+    let words = stored_form(conn, WORDS)?;
+    let substrings = stored_form(conn, SUBSTRINGS)?;
+    let is_other = |stored: &Option<String>, expected: String| {
+        stored.as_ref().is_some_and(|stored| *stored != expected)
+    };
+    if is_other(&words, table_form(CURRENT_WORDS, WORDS))
+        || is_other(&substrings, table_form(CURRENT_SUBSTRINGS, SUBSTRINGS))
+    {
+        return Ok(false);
     }
-    Ok(true)
+    Ok(words.is_none() || stored_form(conn, WORD_SOURCE)?.as_ref() == Some(&source_form()))
 }
 
-/// Whether the script makes this object. Spaces do not count, and a new name can have added quotes.
-fn is_from(sql: &str, script: &str, kind: &str, name: &str) -> bool {
+/// Whether an index has an older form that only the user changes, because it takes long.
+pub(crate) fn waits_for_user(conn: &Connection) -> rusqlite::Result<bool> {
+    let words = stored_form(conn, WORDS)?;
+    let substrings = stored_form(conn, SUBSTRINGS)?;
+    Ok(words.is_some_and(|form| !form.contains("tool_name"))
+        || substrings.is_some_and(|form| {
+            OLD_SUBSTRING_FORMS.contains(&form.as_str()) || has_tool_calls(&form)
+        }))
+}
+
+/// Whether the substring index has the tool calls too, as in the first version of its form.
+pub(super) fn has_calls_in_substrings(conn: &Connection) -> rusqlite::Result<bool> {
+    Ok(stored_sql(conn, SUBSTRINGS)?.is_some_and(|sql| has_tool_calls(&sql)))
+}
+
+fn has_tool_calls(sql: &str) -> bool {
+    sql.to_lowercase().contains("tool_calls")
+}
+
+/// Whether this Hermes or an older one made the word index.
+pub(super) fn is_known_word_index(conn: &Connection) -> rusqlite::Result<bool> {
+    Ok(stored_form(conn, WORDS)?.is_some_and(|form| {
+        OLD_WORD_FORMS.contains(&form.as_str()) || form == table_form(CURRENT_WORDS, WORDS)
+    }))
+}
+
+/// Whether the view of the word index is there, but with another text.
+pub(super) fn has_old_word_source(conn: &Connection) -> rusqlite::Result<bool> {
+    Ok(stored_form(conn, WORD_SOURCE)?.is_some_and(|form| form != source_form()))
+}
+
+fn source_form() -> String {
+    form_in(CURRENT_WORDS, "VIEW", WORD_SOURCE)
+}
+
+fn table_form(script: &str, name: &str) -> String {
+    form_in(script, "VIRTUAL TABLE", name)
+}
+
+/// The text that the script leaves in the file for this object. Spaces do not count.
+fn form_in(script: &str, kind: &str, name: &str) -> String {
+    let body = body_in(script, kind, name);
+    compact(&format!("CREATE {kind} {name} {body}"))
+}
+
+fn body_in<'a>(script: &'a str, kind: &str, name: &str) -> &'a str {
     let start = format!("CREATE {kind} IF NOT EXISTS {name} ");
-    let Some((_, rest)) = script.split_once(&start) else {
-        return false;
+    let rest = script.split_once(&start).map_or("", |(_, rest)| rest);
+    rest.split(';').next().unwrap_or_default()
+}
+
+/// Adds the messages `m` between two ids to an index of the present form. The rules for them are those of the present
+/// view. The file can still have an older one.
+pub(super) fn fill_between(index: &str) -> String {
+    let (script, view, columns) = if index == WORDS {
+        (CURRENT_WORDS, WORD_SOURCE, "content, tool_name, tool_calls")
+    } else {
+        (CURRENT_SUBSTRINGS, SUBSTRING_SOURCE, "content, tool_name")
     };
-    let body = rest.split(';').next().unwrap_or_default();
-    let expected = format!("CREATE {kind} {name} {body}");
-    let sql = compact(sql).replacen(&format!("\"{name}\""), name, 1);
-    sql == compact(&expected)
+    let query = body_in(script, "VIEW", view).trim_start_matches("AS");
+    format!(
+        "INSERT INTO {index}(rowid, {columns}) SELECT id, {columns} FROM ({query}) m WHERE m.id > ?1 AND m.id <= ?2"
+    )
+}
+
+/// The text of an object in the file. Spaces do not count, and a new name can have added quotes.
+fn stored_form(conn: &Connection, name: &str) -> rusqlite::Result<Option<String>> {
+    let sql = stored_sql(conn, name)?;
+    Ok(sql.map(|sql| compact(&sql).replacen(&format!("\"{name}\""), name, 1)))
 }
 
 fn compact(sql: &str) -> String {
@@ -133,16 +224,24 @@ fn compact(sql: &str) -> String {
     text
 }
 
+/// The names of old tables start with this. A large table needs minutes to go away, so it waits under another name.
+pub(super) const OLD_TABLE: &str = "fts_v22_trash_";
+
 /// Whether tables of an older form wait for their end.
-fn has_old_tables(conn: &Connection) -> rusqlite::Result<bool> {
-    conn.prepare(
-        r"SELECT 1 FROM sqlite_master WHERE type = 'table' AND name LIKE 'fts\_v22\_trash\_%' ESCAPE '\'",
-    )?
-    .exists([])
+pub(super) fn has_old_tables(conn: &Connection) -> rusqlite::Result<bool> {
+    Ok(!old_tables(conn)?.is_empty())
+}
+
+pub(super) fn old_tables(conn: &Connection) -> rusqlite::Result<Vec<String>> {
+    conn.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE ? ESCAPE '\\'")?
+        .query_map([format!("{}%", OLD_TABLE.replace('_', "\\_"))], |row| {
+            row.get(0)
+        })?
+        .collect()
 }
 
 /// A change to the current form that did not end leaves an index without messages.
-fn is_empty_by_mistake(conn: &Connection) -> rusqlite::Result<bool> {
+pub(super) fn is_empty_by_mistake(conn: &Connection) -> rusqlite::Result<bool> {
     let has_rows = |table| {
         conn.prepare(&format!("SELECT 1 FROM {table} LIMIT 1"))?
             .exists([])
