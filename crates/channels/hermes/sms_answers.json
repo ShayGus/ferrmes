@@ -3220,6 +3220,24 @@
   "log": []
  },
  {
+  "name": "a token that is not ASCII, and the text of a file",
+  "steps": [
+   {
+    "raised": "'ascii' codec can't encode character '\\xe9' in position 10: ordinal not in range(128)"
+   },
+   {
+    "success": false,
+    "error": "⚠️ Couldn't deliver the audio attachment."
+   }
+  ],
+  "events": [],
+  "requests": [],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] send_voice fallback: native audio send unavailable for /home/me/voice.ogg",
+   "WARNING gateway.platforms.base: [Sms] send_voice fallback: native audio send unavailable for /home/me/voice.ogg"
+  ]
+ },
+ {
   "name": "an account that is not ASCII",
   "steps": [
    {
@@ -3232,6 +3250,24 @@
   "events": [],
   "requests": [],
   "log": []
+ },
+ {
+  "name": "an account that is not ASCII, and the text of a file",
+  "steps": [
+   {
+    "raised": "'ascii' codec can't encode characters in position 2-3: ordinal not in range(128)"
+   },
+   {
+    "success": false,
+    "error": "⚠️ Couldn't deliver the audio attachment."
+   }
+  ],
+  "events": [],
+  "requests": [],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] send_voice fallback: native audio send unavailable for /home/me/voice.ogg",
+   "WARNING gateway.platforms.base: [Sms] send_voice fallback: native audio send unavailable for /home/me/voice.ogg"
+  ]
  },
  {
   "name": "send an empty text",
@@ -4290,10 +4326,106 @@
    {
     "success": true,
     "message_id": "é"
+   },
+   {
+    "success": true,
+    "message_id": "é"
+   },
+   {
+    "success": true,
+    "message_id": "é"
+   },
+   {
+    "success": true,
+    "message_id": "é"
+   },
+   {
+    "success": true,
+    "message_id": "é"
+   },
+   {
+    "success": true,
+    "message_id": "é"
+   },
+   {
+    "success": true,
+    "message_id": "é"
+   },
+   {
+    "success": false,
+    "error": "Unexpected UTF-8 BOM (decode using utf-8-sig): line 1 column 1 (char 0)"
+   },
+   {
+    "success": true,
+    "message_id": "é"
    }
   ],
   "events": [],
   "requests": [
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
@@ -4380,7 +4512,8 @@
    "INFO hermes_plugins.platforms__sms.adapter: [sms] Twilio webhook server listening on 127.0.0.1:$PORT, from: +155****1111",
    "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 'ascii' codec can't decode byte 0xff in position 11: ordinal not in range(128)",
    "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 'ascii' codec can't decode byte 0xe9 in position 9: ordinal not in range(128)",
-   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 'utf-8' codec can't decode byte 0xe9 in position 9: invalid continuation byte"
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 'utf-8' codec can't decode byte 0xe9 in position 9: invalid continuation byte",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Unexpected UTF-8 BOM (decode using utf-8-sig): line 1 column 1 (char 0)"
   ]
  },
  {

@@ -279,7 +279,11 @@ async fn cannot_send<C: Channel + ?Sized>(
     }
     if let Some(caption) = caption.filter(|caption| !caption.is_empty()) {
         // The file is lost, also when its caption arrives.
-        channel.send(to, caption).await.ok();
+        if let Err(error) = channel.send(to, caption).await
+            && error.is_final
+        {
+            return Err(error);
+        }
     }
     Err(SendError::new(notice))
 }

@@ -2219,6 +2219,36 @@
   ]
  },
  {
+  "name": "a token that is not ASCII, and the text of a file",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "toké",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "config": {
+   "display": {
+    "suppress_warning_notifications": true
+   }
+  },
+  "steps": [
+   {
+    "send_voice": {
+     "chat_id": "+15551234567",
+     "audio_path": "/home/me/voice.ogg",
+     "caption": "Listen"
+    }
+   },
+   {
+    "send_voice": {
+     "chat_id": "+15551234567",
+     "audio_path": "/home/me/voice.ogg"
+    }
+   }
+  ]
+ },
+ {
   "name": "an account that is not ASCII",
   "env": {
    "TWILIO_ACCOUNT_SID": "ACéé",
@@ -2238,6 +2268,36 @@
     "send_with_retry": {
      "chat_id": "+15551234567",
      "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "an account that is not ASCII, and the text of a file",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACéé",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "config": {
+   "display": {
+    "suppress_warning_notifications": true
+   }
+  },
+  "steps": [
+   {
+    "send_voice": {
+     "chat_id": "+15551234567",
+     "audio_path": "/home/me/voice.ogg",
+     "caption": "Listen"
+    }
+   },
+   {
+    "send_voice": {
+     "chat_id": "+15551234567",
+     "audio_path": "/home/me/voice.ogg"
     }
    }
   ]
@@ -3204,11 +3264,115 @@
     "headers": {
      "Content-Type": "application/json; charset=\"UTF-8\""
     }
+   },
+   {
+    "status": 200,
+    "hex": "fffe7b00220073006900640022003a0020002200e90022007d00",
+    "headers": {
+     "Content-Type": "application/json; charset=utf-16"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b00220073006900640022003a0020002200e90022007d00",
+    "headers": {
+     "Content-Type": "application/json; charset=utf-16"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b00220073006900640022003a0020002200e90022007d00",
+    "headers": {
+     "Content-Type": "application/json; charset=utf-16le"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "007b00220073006900640022003a0020002200e90022007d",
+    "headers": {
+     "Content-Type": "application/json; charset=utf-16be"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "efbbbf7b22736964223a2022c3a9227d",
+    "headers": {
+     "Content-Type": "application/json; charset=utf-8-sig"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022c3a9227d",
+    "headers": {
+     "Content-Type": "application/json; charset=utf-8-sig"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "efbbbf7b22736964223a2022c3a9227d",
+    "headers": {
+     "Content-Type": "application/json; charset=utf-8"
+    }
+   },
+   {
+    "status": 200,
+    "hex": "feff007b00220073006900640022003a0020002200e90022007d",
+    "headers": {
+     "Content-Type": "application/json; charset=utf-16"
+    }
    }
   ],
   "steps": [
    {
     "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
    },
    {
     "send": {

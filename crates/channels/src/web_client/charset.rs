@@ -16,6 +16,13 @@ pub(super) fn decode<'a>(body: &'a [u8], charset: &str) -> Result<Cow<'a, str>, 
             None => Ok(String::from_utf8_lossy(body)),
         },
         "iso-8859-1" | "latin1" | "latin-1" => Ok(body.iter().copied().map(char::from).collect()),
+        // Only these two take the mark for the order of the bytes away.
+        "utf-8-sig" => decode(body.strip_prefix(b"\xef\xbb\xbf").unwrap_or(body), "utf-8"),
+        "utf-16" => match body {
+            [0xfe, 0xff, rest @ ..] => decode(rest, "utf-16be"),
+            [0xff, 0xfe, rest @ ..] => decode(rest, "utf-16le"),
+            _ => decode(body, "utf-16le"),
+        },
         _ => match Encoding::for_label(charset.as_bytes()) {
             Some(encoding) if encoding != UTF_8 => encoding
                 .decode_without_bom_handling_and_without_replacement(body)

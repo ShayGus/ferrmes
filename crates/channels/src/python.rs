@@ -75,7 +75,10 @@ fn is_line_end(ch: char) -> bool {
     matches!(ch, '\n'..='\r' | '\u{1c}'..='\u{1e}' | '\u{85}' | '\u{2028}' | '\u{2029}')
 }
 
-/// `int(text)`, or the text of the error. A number of Python has no limit, so it stays a text here.
+/// Python reads no longer number from a text.
+const MOST_DIGITS: usize = 4300;
+
+/// `int(text)`, or the text of the error. A number of Python can have thousands of digits, so it stays a text here.
 pub(crate) fn parse_int(text: &str) -> Result<String, String> {
     let number: String = strip(text)
         .chars()
@@ -93,7 +96,15 @@ pub(crate) fn parse_int(text: &str) -> Result<String, String> {
         let text = str_repr(text);
         return Err(format!("invalid literal for int() with base 10: {text}"));
     }
-    Ok(match digits.replace('_', "").trim_start_matches('0') {
+    let digits = digits.replace('_', "");
+    if digits.len() > MOST_DIGITS {
+        return Err(format!(
+            "Exceeds the limit ({MOST_DIGITS} digits) for integer string conversion: value has {} digits; use \
+             sys.set_int_max_str_digits() to increase the limit",
+            digits.len(),
+        ));
+    }
+    Ok(match digits.trim_start_matches('0') {
         "" => "0".to_owned(),
         digits => format!("{sign}{digits}"),
     })
@@ -267,6 +278,8 @@ fn is_printable(ch: char) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::ops::Add as _;
+
     use super::*;
 
     /// The texts in these tests come from Python 3.14.
@@ -309,6 +322,12 @@ mod tests {
         ] {
             assert_eq!(parse_int(text).ok().as_deref(), number, "{text:?}");
         }
+        assert_eq!(parse_int(&"0_".repeat(4299).add("0")).unwrap(), "0");
+        assert_eq!(
+            parse_int(&"0".repeat(4301)).unwrap_err(),
+            "Exceeds the limit (4300 digits) for integer string conversion: value has 4301 digits; use \
+             sys.set_int_max_str_digits() to increase the limit"
+        );
         assert_eq!(
             parse_int("8'0"),
             Err(r#"invalid literal for int() with base 10: "8'0""#.to_owned())
