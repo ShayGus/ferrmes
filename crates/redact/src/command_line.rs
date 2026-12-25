@@ -6,7 +6,7 @@ use crate::{
     keys::{PASSWORD_OR_PW, has_random_part},
     mask::{is_marker, mask},
     pattern::{Flags, Found, Pattern, Result, anywhere, whole},
-    python::{is_decimal, is_space},
+    python::{is_digit, is_space},
 };
 
 const OPTIONS: &str = concat!(
@@ -125,7 +125,7 @@ fn hide_value(found: &Found<'_>) -> Result<Option<String>> {
     if key.is_empty()
         || is_marker(key.trim_matches(is_space), after)?
         || key.starts_with(['$', '<', '{', '%'])
-        || key.chars().all(is_decimal)
+        || key.chars().all(is_digit)
     {
         return Ok(None);
     }

@@ -16,10 +16,24 @@ pub(crate) fn is_letter(ch: char) -> bool {
     )
 }
 
-/// `ch.isdecimal()`. It also stands for `ch.isdigit()`, which has some more signs such as `²`.
+/// `ch.isdecimal()`
 pub(crate) fn is_decimal(ch: char) -> bool {
     ch.is_ascii_digit()
         || !ch.is_ascii() && get_general_category(ch) == GeneralCategory::DecimalNumber
+}
+
+/// `ch.isdigit()`. Unlike `is_decimal`, it also takes digits in another form, such as `²` and `①`.
+pub(crate) fn is_digit(ch: char) -> bool {
+    is_decimal(ch)
+        || matches!(
+            ch,
+            '\u{b2}' | '\u{b3}' | '\u{b9}' | '\u{1369}'..='\u{1371}' | '\u{19da}' | '\u{2070}'
+            | '\u{2074}'..='\u{2079}' | '\u{2080}'..='\u{2089}' | '\u{2460}'..='\u{2468}'
+            | '\u{2474}'..='\u{247c}' | '\u{2488}'..='\u{2490}' | '\u{24ea}' | '\u{24f5}'..='\u{24fd}'
+            | '\u{24ff}' | '\u{2776}'..='\u{277e}' | '\u{2780}'..='\u{2788}' | '\u{278a}'..='\u{2792}'
+            | '\u{10a40}'..='\u{10a43}' | '\u{10e60}'..='\u{10e68}' | '\u{11052}'..='\u{1105a}'
+            | '\u{1f100}'..='\u{1f10a}'
+        )
 }
 
 /// If `\w` of `re` takes the letter.

@@ -2837,5 +2837,13 @@
 {"redact": "sk-abcd\nghp_Zq7m\u00a6W2xV9rT4\u00a6kL8vB3nH\u00a66pD1Zq7m\u00a6W2xV9rT4\u00a6kL8vB3nH\u00a66pD1"},
 {"growing": "\nsk-proj-\u00a6Zq7mW2xV\u00a69rT4\nZq7mW2xV\u00a69rT4kL8v\u00a6B3nH6pD1 end", "step": 1, "before": 0},
 {"growing": "\nsk-proj-\u00a6Zq7mW2xV\u00a69rT4\nZq7mW2xV\u00a69rT4kL8v\u00a6B3nH6pD1 end", "step": 1, "before": 900},
-{"growing": "  field api_key:\tSTRING\t=\t\"synthkey\u00a678db.password9\"", "step": 1, "always": true}
+{"growing": "  field api_key:\tSTRING\t=\t\"synthkey\u00a678db.password9\"", "step": 1, "always": true},
+{"redact": "--token \u00b2\u00b3\u00b9\u1369\u1371\u19da\u2070\u2074\u2079\u2080\u2089\u2460\u2468\u2474\u247c\u2488\u2490\u24ea\u24f5\u24fd\u24ff\u2776\u277e\u2780\u2788\u278a\u2792\ud802\ude40\ud802\ude43\ud803\ude60\ud803\ude68\ud804\udc52\ud804\udc5a\ud83c\udd00\ud83c\udd0a"},
+{"redact": "--token \u00b2"},
+{"redact": "--token 1\u00b2"},
+{"redact": "--token \u00bd"},
+{"redact": "--token \u2469"},
+{"redact": "--token \u0665"},
+{"redact": "--token \u277f"},
+{"redact": "--token \u2189"}
 ]
