@@ -1,0 +1,183 @@
+use std::time::Duration;
+
+use crate::text::{first_characters, last_characters};
+
+/// Where a message goes.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Recipient {
+    pub chat_id: String,
+    /// The part of the chat, for chat apps that have one.
+    pub thread_id: Option<String>,
+    /// The id of the message that this one answers.
+    pub reply_to: Option<String>,
+}
+
+impl Recipient {
+    #[must_use]
+    pub fn chat(chat_id: impl Into<String>) -> Self {
+        Self {
+            chat_id: chat_id.into(),
+            ..Self::default()
+        }
+    }
+}
+
+/// What came out of sending.
+pub type SendResult = Result<Sent, SendError>;
+
+/// The chat app took the message.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Sent {
+    /// The id of the message in the chat app. For a message in more than one part, it is the id of the last part.
+    pub message_id: Option<String>,
+}
+
+/// The chat app did not take the message.
+#[derive(Clone, Debug, Default, PartialEq, Eq, thiserror::Error)]
+#[error("{text}")]
+pub struct SendError {
+    /// The reason. It goes to the log, and [`kind`](Self::kind) reads it.
+    pub text: String,
+    /// If a second try can help.
+    pub is_retryable: bool,
+    /// How long the chat app wants to have no message.
+    pub retry_after: Option<Duration>,
+    /// The parts of a long message that arrived before the error. Nobody must send them again.
+    pub delivered: Option<Delivered>,
+}
+
+/// How much of a long message arrived.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Delivered {
+    pub parts: usize,
+    pub of: usize,
+}
+
+impl SendError {
+    #[must_use]
+    pub fn new(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            ..Self::default()
+        }
+    }
+
+    /// The error for a thing that the chat app does not have.
+    #[must_use]
+    pub fn not_supported() -> Self {
+        Self::new("Not supported")
+    }
+
+    /// Adds that some parts of the message arrived before the error.
+    #[must_use]
+    pub fn after_parts(mut self, parts: usize, of: usize) -> Self {
+        self.delivered = (parts > 0).then_some(Delivered { parts, of });
+        self
+    }
+
+    #[must_use]
+    pub fn kind(&self) -> SendErrorKind {
+        SendErrorKind::of(&self.text)
+    }
+
+    /// If the connection failed. Then the message did not arrive, and a second try is safe.
+    pub(crate) fn is_network_fault(&self) -> bool {
+        has_any(&self.text.to_lowercase(), &NETWORK_FAULTS)
+    }
+
+    /// If no answer came in time. Then the message can have arrived.
+    pub(crate) fn is_timeout(&self) -> bool {
+        const TIMEOUTS: [&str; 3] = ["timed out", "readtimeout", "writetimeout"];
+        has_any(&self.text.to_lowercase(), &TIMEOUTS)
+    }
+}
+
+/// The kinds of errors, the same for each chat app.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SendErrorKind {
+    TooLong,
+    /// The chat app does not take the formatting.
+    BadFormat,
+    /// The bot must not write to this chat.
+    Forbidden,
+    /// The chat, or a message in it, does not exist.
+    NotFound,
+    RateLimited,
+    /// The connection failed.
+    Transient,
+    Unknown,
+}
+
+const NETWORK_FAULTS: [&str; 9] = [
+    "connecterror",
+    "connectionerror",
+    "connectionreset",
+    "connectionrefused",
+    "connecttimeout",
+    "network",
+    "broken pipe",
+    "remotedisconnected",
+    "eoferror",
+];
+
+impl SendErrorKind {
+    /// Finds the kind from the text of the chat app. The first kind that fits is the right one.
+    #[must_use]
+    pub fn of(text: &str) -> Self {
+        let text = text.to_lowercase();
+        let has = |parts: &[&str]| has_any(&text, parts);
+        if has(&["message_too_long", "too long"]) {
+            Self::TooLong
+        } else if has(&[
+            "can't parse entities",
+            "cant parse entities",
+            "can't find end",
+            "unsupported start tag",
+        ]) || (text.contains("entity") && text.contains("parse"))
+            || (text.contains("bad request") && text.contains("entit"))
+        {
+            Self::BadFormat
+        } else if has(&[
+            "forbidden",
+            "bot was blocked",
+            "blocked by the user",
+            "user is deactivated",
+            "not enough rights",
+            "have no rights",
+            "not a member",
+        ]) {
+            Self::Forbidden
+        } else if has(&[
+            "chat not found",
+            "message to edit not found",
+            "message to reply not found",
+            "thread not found",
+            "topic_deleted",
+            "message_id_invalid",
+        ]) {
+            Self::NotFound
+        } else if has(&["flood", "too many requests", "retry after", "rate limit"]) {
+            Self::RateLimited
+        } else if has(&NETWORK_FAULTS) {
+            Self::Transient
+        } else {
+            Self::Unknown
+        }
+    }
+}
+
+fn has_any(text: &str, parts: &[&str]) -> bool {
+    parts.iter().any(|part| text.contains(part))
+}
+
+/// Hides the middle of a phone number for the log.
+pub(crate) fn hide_phone(number: &str) -> String {
+    let start = |count| first_characters(number, count);
+    let end = |count| last_characters(number, count);
+    match number.chars().count() {
+        0 => "<none>".to_owned(),
+        1..=4 => "****".to_owned(),
+        5..=8 => format!("{}****{}", start(2), end(2)),
+        _ => format!("{}****{}", start(4), end(4)),
+    }
+}

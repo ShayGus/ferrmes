@@ -1,0 +1,518 @@
+[
+ {
+  "name": "it works at once",
+  "result": {
+   "success": true,
+   "message_id": "SM1"
+  },
+  "sent": [
+   "Hello *you*"
+  ],
+  "waits": [],
+  "log": []
+ },
+ {
+  "name": "it works at the second try",
+  "result": {
+   "success": true,
+   "message_id": "SM1"
+  },
+  "sent": [
+   "Hello *you*",
+   "Hello *you*"
+  ],
+  "waits": [
+   2.0
+  ],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 1/2, retrying in 2.0s): Network is unreachable",
+   "INFO gateway.platforms.base: [Sms] Send succeeded on retry 1"
+  ]
+ },
+ {
+  "name": "it works at the third try",
+  "result": {
+   "success": true,
+   "message_id": "SM1"
+  },
+  "sent": [
+   "Hello *you*",
+   "Hello *you*",
+   "Hello *you*"
+  ],
+  "waits": [
+   2.0,
+   4.0
+  ],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 1/2, retrying in 2.0s): ConnectError",
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 2/2, retrying in 4.0s): broken pipe",
+   "INFO gateway.platforms.base: [Sms] Send succeeded on retry 2"
+  ]
+ },
+ {
+  "name": "it never works",
+  "result": {
+   "success": false,
+   "error": "Network is unreachable"
+  },
+  "sent": [
+   "Hello *you*",
+   "Hello *you*",
+   "Hello *you*",
+   "⚠️ Message delivery failed after multiple attempts. Please try again — your request was processed but the response could not be sent."
+  ],
+  "waits": [
+   2.0,
+   4.0
+  ],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 1/2, retrying in 2.0s): Network is unreachable",
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 2/2, retrying in 4.0s): Network is unreachable",
+   "ERROR gateway.platforms.base: [Sms] Failed to deliver response after 2 retries: Network is unreachable"
+  ]
+ },
+ {
+  "name": "it never works, and the notice fails too",
+  "result": {
+   "success": false,
+   "error": "Network is unreachable"
+  },
+  "sent": [
+   "Hello *you*",
+   "Hello *you*",
+   "Hello *you*",
+   "⚠️ Message delivery failed after multiple attempts. Please try again — your request was processed but the response could not be sent."
+  ],
+  "waits": [
+   2.0,
+   4.0
+  ],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 1/2, retrying in 2.0s): Network is unreachable",
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 2/2, retrying in 4.0s): Network is unreachable",
+   "ERROR gateway.platforms.base: [Sms] Failed to deliver response after 2 retries: Network is unreachable"
+  ]
+ },
+ {
+  "name": "a limit of the chat app",
+  "result": {
+   "success": false,
+   "error": "Too Many Requests"
+  },
+  "sent": [
+   "Hello *you*",
+   "Hello *you*",
+   "Hello *you*"
+  ],
+  "waits": [
+   2.0,
+   4.0
+  ],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 1/2, retrying in 2.0s): Too Many Requests",
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 2/2, retrying in 4.0s): Too Many Requests",
+   "ERROR gateway.platforms.base: [Sms] Rate-limited send exhausted retries; returning typed failure for redelivery (no notice sent inside active flood penalty): Too Many Requests"
+  ]
+ },
+ {
+  "name": "the chat app says how long to wait",
+  "result": {
+   "success": true,
+   "message_id": "SM1"
+  },
+  "sent": [
+   "Hello *you*",
+   "Hello *you*"
+  ],
+  "waits": [
+   7.5
+  ],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 1/2, retrying in 7.5s): Flood control",
+   "INFO gateway.platforms.base: [Sms] Send succeeded on retry 1"
+  ]
+ },
+ {
+  "name": "the wait of the chat app counts once",
+  "result": {
+   "success": true,
+   "message_id": "SM1"
+  },
+  "sent": [
+   "Hello *you*",
+   "Hello *you*",
+   "Hello *you*"
+  ],
+  "waits": [
+   7,
+   4.0
+  ],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 1/2, retrying in 7.0s): x",
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 2/2, retrying in 4.0s): Network",
+   "INFO gateway.platforms.base: [Sms] Send succeeded on retry 2"
+  ]
+ },
+ {
+  "name": "the chat app says it two times",
+  "result": {
+   "success": true,
+   "message_id": "SM1"
+  },
+  "sent": [
+   "Hello *you*",
+   "Hello *you*",
+   "Hello *you*"
+  ],
+  "waits": [
+   7,
+   60.0
+  ],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 1/2, retrying in 7.0s): x",
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 2/2, retrying in 60.0s): y",
+   "INFO gateway.platforms.base: [Sms] Send succeeded on retry 2"
+  ]
+ },
+ {
+  "name": "the wait is too long",
+  "result": {
+   "success": false,
+   "error": "Flood",
+   "retry_after": 60.5
+  },
+  "sent": [
+   "Hello *you*"
+  ],
+  "waits": [],
+  "log": [
+   "ERROR gateway.platforms.base: [Sms] Server asked to retry after 60s (> 60s inline cap); returning typed failure for redelivery instead of sleeping: Flood"
+  ]
+ },
+ {
+  "name": "the wait is too long at the second try",
+  "result": {
+   "success": false,
+   "error": "Flood",
+   "retry_after": 5820
+  },
+  "sent": [
+   "Hello *you*",
+   "Hello *you*"
+  ],
+  "waits": [
+   1
+  ],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 1/2, retrying in 1.0s): Flood",
+   "ERROR gateway.platforms.base: [Sms] Server asked to retry after 5820s (> 60s inline cap); returning typed failure for redelivery instead of sleeping: Flood"
+  ]
+ },
+ {
+  "name": "a limit at the last try",
+  "result": {
+   "success": false,
+   "error": "rate limit"
+  },
+  "sent": [
+   "Hello *you*",
+   "Hello *you*",
+   "Hello *you*"
+  ],
+  "waits": [
+   2.0,
+   4.0
+  ],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 1/2, retrying in 2.0s): Network",
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 2/2, retrying in 4.0s): Network",
+   "ERROR gateway.platforms.base: [Sms] Rate-limited send exhausted retries; returning typed failure for redelivery (no notice sent inside active flood penalty): rate limit"
+  ]
+ },
+ {
+  "name": "the last try says how long to wait",
+  "result": {
+   "success": false,
+   "error": "odd",
+   "retry_after": 5
+  },
+  "sent": [
+   "Hello *you*",
+   "Hello *you*",
+   "Hello *you*"
+  ],
+  "waits": [
+   2.0,
+   4.0
+  ],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 1/2, retrying in 2.0s): Network",
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 2/2, retrying in 4.0s): Network",
+   "ERROR gateway.platforms.base: [Sms] Rate-limited send exhausted retries; returning typed failure for redelivery (no notice sent inside active flood penalty): odd"
+  ]
+ },
+ {
+  "name": "a retry that the channel asks for",
+  "result": {
+   "success": true,
+   "message_id": "SM1"
+  },
+  "sent": [
+   "Hello *you*",
+   "Hello *you*"
+  ],
+  "waits": [
+   2.0
+  ],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 1/2, retrying in 2.0s): odd",
+   "INFO gateway.platforms.base: [Sms] Send succeeded on retry 1"
+  ]
+ },
+ {
+  "name": "the request took too long",
+  "result": {
+   "success": false,
+   "error": "Read timed out"
+  },
+  "sent": [
+   "Hello *you*"
+  ],
+  "waits": [],
+  "log": []
+ },
+ {
+  "name": "a ReadTimeout",
+  "result": {
+   "success": false,
+   "error": "ReadTimeout"
+  },
+  "sent": [
+   "Hello *you*"
+  ],
+  "waits": [],
+  "log": []
+ },
+ {
+  "name": "a ConnectTimeout",
+  "result": {
+   "success": true,
+   "message_id": "SM1"
+  },
+  "sent": [
+   "Hello *you*",
+   "Hello *you*"
+  ],
+  "waits": [
+   2.0
+  ],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 1/2, retrying in 2.0s): ConnectTimeout: timed out",
+   "INFO gateway.platforms.base: [Sms] Send succeeded on retry 1"
+  ]
+ },
+ {
+  "name": "another error",
+  "result": {
+   "success": true,
+   "message_id": "SM1"
+  },
+  "sent": [
+   "Hello *you*",
+   "(Response formatting failed, plain text:)\n\nHello *you*"
+  ],
+  "waits": [],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed: Twilio 400: rejected — trying plain-text fallback"
+  ]
+ },
+ {
+  "name": "another error, two times",
+  "result": {
+   "success": false,
+   "error": "Twilio 400: again"
+  },
+  "sent": [
+   "Hello *you*",
+   "(Response formatting failed, plain text:)\n\nHello *you*"
+  ],
+  "waits": [],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed: Twilio 400: rejected — trying plain-text fallback",
+   "ERROR gateway.platforms.base: [Sms] Fallback send also failed: Twilio 400: again"
+  ]
+ },
+ {
+  "name": "an error without a text",
+  "result": {
+   "success": true,
+   "message_id": "SM1"
+  },
+  "sent": [
+   "Hello *you*",
+   "(Response formatting failed, plain text:)\n\nHello *you*"
+  ],
+  "waits": [],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed:  — trying plain-text fallback"
+  ]
+ },
+ {
+  "name": "no error text at all",
+  "result": {
+   "success": true,
+   "message_id": "SM1"
+  },
+  "sent": [
+   "Hello *you*",
+   "(Response formatting failed, plain text:)\n\nHello *you*"
+  ],
+  "waits": [],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed:  — trying plain-text fallback"
+  ]
+ },
+ {
+  "name": "another error at the second try",
+  "result": {
+   "success": true,
+   "message_id": "SM1"
+  },
+  "sent": [
+   "Hello *you*",
+   "Hello *you*",
+   "(Response formatting failed, plain text:)\n\nHello *you*"
+  ],
+  "waits": [
+   2.0
+  ],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 1/2, retrying in 2.0s): Network",
+   "WARNING gateway.platforms.base: [Sms] Send failed: Twilio 400: rejected — trying plain-text fallback"
+  ]
+ },
+ {
+  "name": "a timeout at the second try",
+  "result": {
+   "success": true,
+   "message_id": "SM1"
+  },
+  "sent": [
+   "Hello *you*",
+   "Hello *you*",
+   "(Response formatting failed, plain text:)\n\nHello *you*"
+  ],
+  "waits": [
+   2.0
+  ],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 1/2, retrying in 2.0s): Network",
+   "WARNING gateway.platforms.base: [Sms] Send failed: timed out — trying plain-text fallback"
+  ]
+ },
+ {
+  "name": "a part arrived",
+  "result": {
+   "success": false,
+   "error": "Twilio 400: rejected",
+   "raw_response": {
+    "partial_overflow": true,
+    "delivered_chunks": 2,
+    "total_chunks": 4
+   }
+  },
+  "sent": [
+   "Hello *you*"
+  ],
+  "waits": [],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed after partial delivery: Twilio 400: rejected — not re-sending as plain text"
+  ]
+ },
+ {
+  "name": "a part arrived before the network failed",
+  "result": {
+   "success": false,
+   "error": "Network is unreachable",
+   "raw_response": {
+    "partial_overflow": true,
+    "delivered_chunks": 1,
+    "total_chunks": 2
+   }
+  },
+  "sent": [
+   "Hello *you*"
+  ],
+  "waits": [
+   2.0
+  ],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 1/2, retrying in 2.0s): Network is unreachable",
+   "WARNING gateway.platforms.base: [Sms] Split send partly delivered and the remainder cannot be resumed safely; not re-sending the whole payload (would duplicate the visible head): Network is unreachable"
+  ]
+ },
+ {
+  "name": "a part arrived at the second try",
+  "result": {
+   "success": false,
+   "error": "Network",
+   "raw_response": {
+    "partial_overflow": true,
+    "delivered_chunks": 1,
+    "total_chunks": 2
+   }
+  },
+  "sent": [
+   "Hello *you*",
+   "Hello *you*"
+  ],
+  "waits": [
+   2.0,
+   4.0
+  ],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 1/2, retrying in 2.0s): Network",
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 2/2, retrying in 4.0s): Network",
+   "WARNING gateway.platforms.base: [Sms] Split send partly delivered and the remainder cannot be resumed safely; not re-sending the whole payload (would duplicate the visible head): Network"
+  ]
+ },
+ {
+  "name": "a part arrived at the second try, with another error",
+  "result": {
+   "success": false,
+   "error": "no",
+   "raw_response": {
+    "partial_overflow": true,
+    "delivered_chunks": 1,
+    "total_chunks": 2
+   }
+  },
+  "sent": [
+   "Hello *you*",
+   "Hello *you*"
+  ],
+  "waits": [
+   2.0
+  ],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed (attempt 1/2, retrying in 2.0s): Network",
+   "WARNING gateway.platforms.base: [Sms] Send failed after partial delivery: no — not re-sending as plain text"
+  ]
+ },
+ {
+  "name": "a long text is cut in the second message",
+  "result": {
+   "success": true,
+   "message_id": "SM1"
+  },
+  "sent": [
+   "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "(Response formatting failed, plain text:)\n\néééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+  ],
+  "waits": [],
+  "log": [
+   "WARNING gateway.platforms.base: [Sms] Send failed: Twilio 400: rejected — trying plain-text fallback"
+  ]
+ }
+]

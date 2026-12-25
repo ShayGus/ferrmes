@@ -1,0 +1,141 @@
+//! What the tests of this package share.
+
+use std::{
+    cell::RefCell,
+    env, fs, io,
+    path::Path,
+    sync::{Mutex, Once},
+};
+
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+use tracing::Level;
+
+use crate::{ChannelSettings, Gateway, MessageEvent, Notices, Proxies};
+
+/// Reads a file of `hermes/`. `test-kit/channel_oracle.py` says how the answers in it were made.
+pub(crate) fn read_json<T: DeserializeOwned>(name: &str) -> T {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("hermes");
+    serde_json::from_slice(&fs::read(folder.join(name)).unwrap()).unwrap()
+}
+
+/// The inputs of a function that all channels share, with the answers of Hermes.
+pub(crate) fn cases<I: DeserializeOwned, O: DeserializeOwned>(function: &str) -> Vec<(I, O)> {
+    let read = |file| match read_json::<Value>(file)[function].take() {
+        Value::Array(values) => values,
+        other => panic!("{file} has no {function}: {other}"),
+    };
+    let (inputs, answers) = (read("base_cases.json"), read("base_answers.json"));
+    assert_eq!(inputs.len(), answers.len());
+    let typed = |(input, answer)| {
+        let input = serde_json::from_value(input).unwrap();
+        (input, serde_json::from_value(answer).unwrap())
+    };
+    inputs.into_iter().zip(answers).map(typed).collect()
+}
+
+thread_local! {
+    static LINES: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The log of one test. Each test has its own thread, and all its tasks run there.
+pub(crate) struct Log;
+
+impl Log {
+    pub(crate) fn start() -> Self {
+        static START: Once = Once::new();
+        START.call_once(|| {
+            tracing_subscriber::fmt()
+                .without_time()
+                .with_ansi(false)
+                .with_max_level(Level::DEBUG)
+                .with_writer(|| ThisThread)
+                .init();
+        });
+        LINES.take();
+        Self
+    }
+
+    /// The lines of this package so far, in the form of Hermes: `WARNING gateway.platforms.base: text`.
+    pub(crate) fn lines(&self) -> Vec<String> {
+        const OWN: [&str; 3] = ["hermes_plugins", "gateway", "aiohttp"];
+        let text = LINES.with_borrow(|lines| String::from_utf8(lines.clone()).unwrap());
+        let mut lines = Vec::<String>::new();
+        for line in text.lines() {
+            let (level, rest) = line.split_at_checked(6).unwrap_or(("", line));
+            match level.trim() {
+                "" => lines.push(line.to_owned()),
+                "WARN" => lines.push(format!("WARNING {rest}")),
+                level @ ("DEBUG" | "INFO" | "ERROR") => lines.push(format!("{level} {rest}")),
+                // The second line of a text.
+                _ => *lines.last_mut().unwrap() += &format!("\n{line}"),
+            }
+        }
+        lines.retain(|line| {
+            line.split_once(' ')
+                .is_some_and(|(_, line)| OWN.iter().any(|name| line.starts_with(name)))
+        });
+        lines.iter().map(|line| without_time(line)).collect()
+    }
+}
+
+/// A line of a request has the time in brackets: `127.0.0.1 [25/Dec/2026:08:37:40 +0000] "GET / HTTP/1.1"`.
+fn without_time(line: &str) -> String {
+    match line.split_once(" [").zip(line.split_once("] \"")) {
+        Some(((start, _), (_, end))) if line.contains("aiohttp.access") => {
+            format!("{start} [TIME] \"{end}")
+        }
+        _ => line.to_owned(),
+    }
+}
+
+struct ThisThread;
+
+impl io::Write for ThisThread {
+    fn write(&mut self, text: &[u8]) -> io::Result<usize> {
+        LINES.with_borrow_mut(|lines| lines.write(text))
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A gateway that only keeps what a channel gives to it.
+pub(crate) struct Recorder {
+    pub(crate) settings: ChannelSettings,
+    pub(crate) events: Mutex<Vec<MessageEvent>>,
+    pub(crate) awaited: Mutex<Vec<String>>,
+}
+
+impl Recorder {
+    /// `config` is the `config.yaml` of Hermes.
+    pub(crate) fn new(config: &Value, proxies: Proxies) -> Self {
+        let language = config["display"]["language"].as_str().unwrap_or("en");
+        let hides = config["display"]["suppress_warning_notifications"] == true;
+        let trusts = config["gateway"]["trust_env"] != false;
+        Self {
+            settings: ChannelSettings {
+                notices: Notices::in_language(language).unwrap(),
+                shows_warnings: !hides,
+                proxies: trusts.then_some(proxies),
+            },
+            events: Mutex::default(),
+            awaited: Mutex::default(),
+        }
+    }
+}
+
+impl Gateway for Recorder {
+    fn handle_message(&self, event: MessageEvent) {
+        self.events.lock().unwrap().push(event);
+    }
+
+    fn await_typed_answer(&self, question_id: &str) {
+        self.awaited.lock().unwrap().push(question_id.to_owned());
+    }
+
+    fn settings(&self) -> ChannelSettings {
+        self.settings.clone()
+    }
+}

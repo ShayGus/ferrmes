@@ -1,0 +1,283 @@
+use std::{
+    error::Error,
+    io,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
+    time::Duration,
+};
+
+use axum::{
+    Router,
+    body::{Body, HttpBody as _},
+    extract::{ConnectInfo, Request},
+    http::{
+        HeaderMap, HeaderName, Method, StatusCode, Version,
+        header::{CONNECTION, CONTENT_LENGTH, REFERER, USER_AGENT},
+    },
+    middleware::{self, Next},
+    response::{IntoResponse as _, Response},
+};
+use chrono::Local;
+use socket2::{Domain, Protocol, Socket, Type};
+use tokio::{
+    net::{TcpListener, lookup_host},
+    task::JoinSet,
+    time::timeout,
+};
+use tokio_util::sync::CancellationToken;
+use tracing::{error, info};
+
+use crate::python;
+
+/// How many connections can wait.
+const BACKLOG: i32 = 128;
+/// How long an open request can go on after the listener closes.
+const LAST_REQUESTS: Duration = Duration::from_mins(1);
+
+/// A web server that waits for the messages of a chat app.
+#[derive(Debug)]
+pub(crate) struct Listener {
+    base_url: String,
+    stop: CancellationToken,
+    servers: JoinSet<io::Result<()>>,
+}
+
+/// The listener cannot open. The texts are the ones of Python.
+#[derive(Debug, thiserror::Error)]
+pub enum ListenError {
+    #[error("bind(): port must be 0-65535.")]
+    Port,
+    #[error("[Errno {number}] {reason}")]
+    Lookup { number: i32, reason: String },
+    #[error(
+        "[Errno {number}] error while attempting to bind on address {address}: [errno {number}] {}",
+        python::os_error_text(*.number).to_lowercase()
+    )]
+    Address { number: i32, address: String },
+    #[error("could not bind on any address out of [{0}]")]
+    NoAddress(String),
+    #[error(transparent)]
+    Io(#[from] io::Error),
+}
+
+impl Listener {
+    /// Opens the port on each address of the host. An empty host is each address of the computer.
+    pub(crate) async fn open(app: Router, host: &str, port: i64) -> Result<Self, ListenError> {
+        let port = u16::try_from(port).map_err(|_| ListenError::Port)?;
+        let sockets = bind(&addresses(host, port).await?)?;
+        let bound = match sockets.first() {
+            Some(socket) => socket.local_addr()?.port(),
+            None => port,
+        };
+        let app = app
+            .fallback(async || (StatusCode::NOT_FOUND, "404: Not Found"))
+            .method_not_allowed_fallback(async || {
+                (StatusCode::METHOD_NOT_ALLOWED, "405: Method Not Allowed")
+            })
+            .into_service::<Body>();
+        // Around the whole router, so that the log sees each header of the answer.
+        let app = Router::new()
+            .fallback_service(app)
+            .layer(middleware::from_fn(log_access))
+            .into_make_service_with_connect_info::<SocketAddr>();
+        let stop = CancellationToken::new();
+        let mut servers = JoinSet::new();
+        for socket in sockets {
+            servers.spawn(
+                axum::serve(socket, app.clone())
+                    .with_graceful_shutdown(stop.clone().cancelled_owned())
+                    .into_future(),
+            );
+        }
+        Ok(Self {
+            base_url: base_url(host, bound),
+            stop,
+            servers,
+        })
+    }
+
+    /// The address of the listener for programs on this computer.
+    pub(crate) fn base_url(&self) -> &str {
+        &self.base_url
+    }
+
+    /// Closes the port, and waits for the open requests.
+    pub(crate) async fn close(mut self) {
+        self.stop.cancel();
+        let rest = async { while self.servers.join_next().await.is_some() {} };
+        if timeout(LAST_REQUESTS, rest).await.is_err() {
+            self.servers.shutdown().await;
+        }
+    }
+}
+
+fn base_url(host: &str, port: u16) -> String {
+    let host = match python::strip(host) {
+        "" | "0.0.0.0" | "::" | "*" => "127.0.0.1",
+        _ => host,
+    };
+    if host.contains(':') && !host.starts_with('[') {
+        format!("http://[{host}]:{port}")
+    } else {
+        format!("http://{host}:{port}")
+    }
+}
+
+async fn addresses(host: &str, port: u16) -> Result<Vec<SocketAddr>, ListenError> {
+    if host.is_empty() {
+        return Ok(vec![
+            (Ipv4Addr::UNSPECIFIED, port).into(),
+            (Ipv6Addr::UNSPECIFIED, port).into(),
+        ]);
+    }
+    let found = lookup_host((host, port)).await.map_err(|error| {
+        let text = error.to_string();
+        let reason = text.rsplit(": ").next().unwrap_or_default();
+        ListenError::Lookup {
+            number: if reason.starts_with("Temporary failure") {
+                -3
+            } else {
+                -2
+            },
+            reason: reason.to_owned(),
+        }
+    })?;
+    let mut addresses: Vec<_> = found.collect();
+    addresses.dedup();
+    Ok(addresses)
+}
+
+/// Opens a socket for each address. An address that this computer does not have is left out.
+fn bind(addresses: &[SocketAddr]) -> Result<Vec<TcpListener>, ListenError> {
+    let mut listeners = Vec::new();
+    for address in addresses {
+        // The computer can be without IPv6.
+        let Ok(socket) = Socket::new(
+            Domain::for_address(*address),
+            Type::STREAM,
+            Some(Protocol::TCP),
+        ) else {
+            continue;
+        };
+        socket.set_reuse_address(true)?;
+        if address.is_ipv6() {
+            // IPv4 has a socket of its own.
+            socket.set_only_v6(true)?;
+        }
+        match socket.bind(&(*address).into()) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::AddrNotAvailable => continue,
+            Err(error) => {
+                return Err(match error.raw_os_error() {
+                    Some(number) => ListenError::Address {
+                        number,
+                        address: address_repr(*address),
+                    },
+                    None => error.into(),
+                });
+            }
+        }
+        listeners.push(socket);
+    }
+    if listeners.is_empty() {
+        let addresses: Vec<_> = addresses.iter().copied().map(address_repr).collect();
+        return Err(ListenError::NoAddress(addresses.join(", ")));
+    }
+    let open = |socket: Socket| {
+        socket.listen(BACKLOG)?;
+        socket.set_nonblocking(true)?;
+        TcpListener::from_std(socket.into())
+    };
+    Ok(listeners.into_iter().map(open).collect::<io::Result<_>>()?)
+}
+
+/// The tuple of Python for an address.
+fn address_repr(address: SocketAddr) -> String {
+    let (ip, port) = (address.ip(), address.port());
+    match address {
+        SocketAddr::V4(_) => format!("('{ip}', {port})"),
+        SocketAddr::V6(address) => {
+            let (flow, scope) = (address.flowinfo(), address.scope_id());
+            format!("('{ip}', {port}, {flow}, {scope})")
+        }
+    }
+}
+
+/// Marks an answer to a client that is gone.
+#[derive(Clone, Copy)]
+pub(crate) struct ClientIsGone;
+
+/// Writes a line for each request, as `aiohttp` does.
+async fn log_access(
+    ConnectInfo(client): ConnectInfo<SocketAddr>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let time = Local::now().format("%d/%b/%Y:%H:%M:%S %z");
+    let path = request
+        .uri()
+        .path_and_query()
+        .map_or("/", |path| path.as_str());
+    let first_line = format!("{} {path} {:?}", request.method(), request.version());
+    let is_head = request.method() == Method::HEAD;
+    let closes = request.version() == Version::HTTP_11
+        && request
+            .headers()
+            .get(CONNECTION)
+            .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"close"));
+    let referer = header(request.headers(), &REFERER);
+    let agent = header(request.headers(), &USER_AGENT);
+    let response = next.run(request).await;
+    let size = if response.extensions().get::<ClientIsGone>().is_some() {
+        0
+    } else {
+        size(&response, is_head, closes)
+    };
+    info!(
+        target: "aiohttp.access",
+        "{} [{time}] \"{first_line}\" {} {size} \"{referer}\" \"{agent}\"",
+        client.ip(),
+        response.status().as_u16(),
+    );
+    response
+}
+
+fn header(headers: &HeaderMap, name: &HeaderName) -> String {
+    headers.get(name).map_or_else(
+        || "-".to_owned(),
+        |value| String::from_utf8_lossy(value.as_bytes()).into_owned(),
+    )
+}
+
+/// The number of bytes that the client gets, with the headers.
+fn size(response: &Response, is_head: bool, closes: bool) -> u64 {
+    let line = |name: usize, value: usize| name + ": ".len() + value + "\r\n".len();
+    let status = response.status();
+    let headers = response.headers();
+    let body = response.body().size_hint().exact().unwrap_or_default();
+    let mut size = "HTTP/1.1 000 \r\n\r\n".len() + status.canonical_reason().map_or(0, str::len);
+    size += headers
+        .iter()
+        .map(|(name, value)| line(name.as_str().len(), value.len()))
+        .sum::<usize>();
+    // The server adds these headers later.
+    size += line("Date".len(), "Fri, 25 Dec 2026 08:37:40 GMT".len());
+    if !headers.contains_key(CONTENT_LENGTH) {
+        size += line("Content-Length".len(), body.to_string().len());
+    }
+    if closes && !headers.contains_key(CONNECTION) {
+        size += line("Connection".len(), "close".len());
+    }
+    size as u64 + if is_head { 0 } else { body }
+}
+
+/// The answer when the program has a fault, as `aiohttp` gives it for an error of Python.
+pub(crate) fn fault(client: IpAddr, error: &(dyn Error + Sync)) -> Response {
+    error!(target: "aiohttp.server", "Error handling request from {client}\nValueError: {error}");
+    let text = "500 Internal Server Error\n\nServer got itself in trouble";
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        [(CONNECTION, "close")],
+        text,
+    )
+        .into_response()
+}

@@ -1,0 +1,446 @@
+[
+ {
+  "name": "it works at once",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": true,
+    "message_id": "SM1"
+   }
+  ]
+ },
+ {
+  "name": "it works at the second try",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false,
+    "error": "Network is unreachable"
+   },
+   {
+    "success": true,
+    "message_id": "SM1"
+   }
+  ]
+ },
+ {
+  "name": "it works at the third try",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false,
+    "error": "ConnectError"
+   },
+   {
+    "success": false,
+    "error": "broken pipe"
+   },
+   {
+    "success": true,
+    "message_id": "SM1"
+   }
+  ]
+ },
+ {
+  "name": "it never works",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false,
+    "error": "Network is unreachable"
+   },
+   {
+    "success": false,
+    "error": "Network is unreachable"
+   },
+   {
+    "success": false,
+    "error": "Network is unreachable"
+   },
+   {
+    "success": true,
+    "message_id": "SM1"
+   }
+  ]
+ },
+ {
+  "name": "it never works, and the notice fails too",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false,
+    "error": "Network is unreachable"
+   },
+   {
+    "success": false,
+    "error": "Network is unreachable"
+   },
+   {
+    "success": false,
+    "error": "Network is unreachable"
+   },
+   {
+    "success": false,
+    "error": "Network is unreachable"
+   }
+  ]
+ },
+ {
+  "name": "a limit of the chat app",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false,
+    "error": "Too Many Requests"
+   },
+   {
+    "success": false,
+    "error": "Too Many Requests"
+   },
+   {
+    "success": false,
+    "error": "Too Many Requests"
+   }
+  ]
+ },
+ {
+  "name": "the chat app says how long to wait",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false,
+    "error": "Flood control",
+    "retry_after": 7.5
+   },
+   {
+    "success": true,
+    "message_id": "SM1"
+   }
+  ]
+ },
+ {
+  "name": "the wait of the chat app counts once",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false,
+    "error": "x",
+    "retry_after": 7
+   },
+   {
+    "success": false,
+    "error": "Network"
+   },
+   {
+    "success": true,
+    "message_id": "SM1"
+   }
+  ]
+ },
+ {
+  "name": "the chat app says it two times",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false,
+    "error": "x",
+    "retry_after": 7
+   },
+   {
+    "success": false,
+    "error": "y",
+    "retry_after": 60.0
+   },
+   {
+    "success": true,
+    "message_id": "SM1"
+   }
+  ]
+ },
+ {
+  "name": "the wait is too long",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false,
+    "error": "Flood",
+    "retry_after": 60.5
+   }
+  ]
+ },
+ {
+  "name": "the wait is too long at the second try",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false,
+    "error": "Flood",
+    "retry_after": 1
+   },
+   {
+    "success": false,
+    "error": "Flood",
+    "retry_after": 5820
+   }
+  ]
+ },
+ {
+  "name": "a limit at the last try",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false,
+    "error": "Network"
+   },
+   {
+    "success": false,
+    "error": "Network"
+   },
+   {
+    "success": false,
+    "error": "rate limit"
+   }
+  ]
+ },
+ {
+  "name": "the last try says how long to wait",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false,
+    "error": "Network"
+   },
+   {
+    "success": false,
+    "error": "Network"
+   },
+   {
+    "success": false,
+    "error": "odd",
+    "retry_after": 5
+   }
+  ]
+ },
+ {
+  "name": "a retry that the channel asks for",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false,
+    "error": "odd",
+    "retryable": true
+   },
+   {
+    "success": true,
+    "message_id": "SM1"
+   }
+  ]
+ },
+ {
+  "name": "the request took too long",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false,
+    "error": "Read timed out"
+   }
+  ]
+ },
+ {
+  "name": "a ReadTimeout",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false,
+    "error": "ReadTimeout"
+   }
+  ]
+ },
+ {
+  "name": "a ConnectTimeout",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false,
+    "error": "ConnectTimeout: timed out"
+   },
+   {
+    "success": true,
+    "message_id": "SM1"
+   }
+  ]
+ },
+ {
+  "name": "another error",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false,
+    "error": "Twilio 400: rejected"
+   },
+   {
+    "success": true,
+    "message_id": "SM1"
+   }
+  ]
+ },
+ {
+  "name": "another error, two times",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false,
+    "error": "Twilio 400: rejected"
+   },
+   {
+    "success": false,
+    "error": "Twilio 400: again"
+   }
+  ]
+ },
+ {
+  "name": "an error without a text",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false,
+    "error": ""
+   },
+   {
+    "success": true,
+    "message_id": "SM1"
+   }
+  ]
+ },
+ {
+  "name": "no error text at all",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false
+   },
+   {
+    "success": true,
+    "message_id": "SM1"
+   }
+  ]
+ },
+ {
+  "name": "another error at the second try",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false,
+    "error": "Network"
+   },
+   {
+    "success": false,
+    "error": "Twilio 400: rejected"
+   },
+   {
+    "success": true,
+    "message_id": "SM1"
+   }
+  ]
+ },
+ {
+  "name": "a timeout at the second try",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false,
+    "error": "Network"
+   },
+   {
+    "success": false,
+    "error": "timed out"
+   },
+   {
+    "success": true,
+    "message_id": "SM1"
+   }
+  ]
+ },
+ {
+  "name": "a part arrived",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false,
+    "error": "Twilio 400: rejected",
+    "raw_response": {
+     "partial_overflow": true,
+     "delivered_chunks": 2,
+     "total_chunks": 4
+    }
+   }
+  ]
+ },
+ {
+  "name": "a part arrived before the network failed",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false,
+    "error": "Network is unreachable",
+    "raw_response": {
+     "partial_overflow": true,
+     "delivered_chunks": 1,
+     "total_chunks": 2
+    }
+   }
+  ]
+ },
+ {
+  "name": "a part arrived at the second try",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false,
+    "error": "Network"
+   },
+   {
+    "success": false,
+    "error": "Network",
+    "raw_response": {
+     "partial_overflow": true,
+     "delivered_chunks": 1,
+     "total_chunks": 2
+    }
+   }
+  ]
+ },
+ {
+  "name": "a part arrived at the second try, with another error",
+  "text": "Hello *you*",
+  "results": [
+   {
+    "success": false,
+    "error": "Network"
+   },
+   {
+    "success": false,
+    "error": "no",
+    "raw_response": {
+     "partial_overflow": true,
+     "delivered_chunks": 1,
+     "total_chunks": 2
+    }
+   }
+  ]
+ },
+ {
+  "name": "a long text is cut in the second message",
+  "text": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+  "results": [
+   {
+    "success": false,
+    "error": "Twilio 400: rejected"
+   },
+   {
+    "success": true,
+    "message_id": "SM1"
+   }
+  ]
+ }
+]
