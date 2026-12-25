@@ -147,10 +147,21 @@ fn is_missing_part(error: &rusqlite::Error) -> bool {
 /// The retired index stops each new message until the next open removes it. So this removes it from a copy, and checks
 /// that one. A problem with the copy says nothing about the file.
 fn check_copy(path: &Path, conn: &Connection) -> Health {
+    let without_copy =
+        |error: String| Health::Unknown(format!("could not make the probe copy ({error})"));
     let folder = match Folder::new() {
         Ok(folder) => folder,
-        Err(error) => return Health::Unknown(format!("could not make the probe copy ({error})")),
+        Err(error) => return without_copy(error),
     };
+    let health = check_in(&folder, path, conn);
+    match folder.remove() {
+        Ok(()) => health,
+        // A disk that fails here can have damaged the copy too.
+        Err(error) => without_copy(error),
+    }
+}
+
+fn check_in(folder: &Folder, path: &Path, conn: &Connection) -> Health {
     let copy_path = folder.0.join("state.db");
     let copy = connect(&copy_path, BUSY_TIMEOUT)
         .map_err(copy::Error::from)
@@ -203,6 +214,16 @@ impl Folder {
         let created = DirBuilder::new().mode(0o700).create(&path);
         created.map_err(os_error_with(&[&path]))?;
         Ok(Self(path))
+    }
+
+    /// Deletes the folder and the files in it.
+    fn remove(self) -> Result<(), String> {
+        let folder = &self.0;
+        for file in fs::read_dir(folder).map_err(os_error_with(&[folder]))? {
+            let file = file.map_err(os_error_with(&[folder]))?.path();
+            fs::remove_file(&file).map_err(os_error_with(&[&file]))?;
+        }
+        fs::remove_dir(folder).map_err(os_error_with(&[folder]))
     }
 }
 
@@ -338,5 +359,27 @@ mod tests {
                 missing.display()
             ))
         );
+    }
+
+    /// A folder in it stands for a file that nobody can delete.
+    #[test]
+    fn a_folder_that_stays_is_an_error() {
+        let folder = Folder::new().unwrap();
+        let path = folder.0.clone();
+        fs::write(path.join("state.db"), "").unwrap();
+        fs::create_dir(path.join("inner")).unwrap();
+        let error = folder.remove().unwrap_err();
+        let shown = path.join("inner");
+        assert!(
+            error.ends_with(&format!("directory: '{}'", shown.display())),
+            "{error}"
+        );
+        assert!(!path.exists());
+
+        let folder = Folder::new().unwrap();
+        let path = folder.0.clone();
+        fs::write(path.join("state.db"), "").unwrap();
+        folder.remove().unwrap();
+        assert!(!path.exists());
     }
 }

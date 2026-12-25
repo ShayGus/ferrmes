@@ -9,10 +9,13 @@ use std::{borrow::Cow, sync::LazyLock};
 use ferrmes_types::{Content, Json, Wtf8, Wtf8Buf};
 use serde::Deserialize;
 
-use crate::hermes_format::{
-    is_blank,
-    repr::{bytes_repr, json_repr},
-    strip,
+use crate::{
+    StoreError,
+    hermes_format::{
+        is_blank,
+        repr::{bytes_repr, json_repr},
+        strip,
+    },
 };
 
 /// The kind of a message that a person sent into a running turn.
@@ -77,10 +80,13 @@ pub(crate) fn is_summary(content: &Content) -> bool {
 }
 
 /// Whether a person wrote the message. It is not a [summary](is_summary).
-pub(crate) fn is_from_person(content: &Content, display_kind: Option<&str>) -> bool {
+pub(crate) fn is_from_person(
+    content: &Content,
+    display_kind: Option<&str>,
+) -> Result<bool, StoreError> {
     // Hermes gives each of its own messages a kind now.
-    if !matches!(display_kind, None | Some("" | STEER)) || is_empty(content) {
-        return false;
+    if !matches!(display_kind, None | Some("" | STEER)) || is_empty(content)? {
+        return Ok(false);
     }
     let text = text_of(content);
     let text = strip(Wtf8::new(&*text));
@@ -89,32 +95,46 @@ pub(crate) fn is_from_person(content: &Content, display_kind: Option<&str>) -> b
         .iter()
         .any(|request| text == Wtf8::new(request.as_str()));
     let mut starts = INTERNAL.request_starts.iter();
-    !is_request && !starts.any(|start| text.starts_with(start.as_str()))
+    Ok(!is_request && !starts.any(|start| text.starts_with(start.as_str())))
 }
 
 /// Whether the message has only white space. A picture counts as something.
-fn is_empty(content: &Content) -> bool {
+fn is_empty(content: &Content) -> Result<bool, StoreError> {
     let json = match content {
-        Content::Empty => return true,
-        Content::Text(text) => return is_blank(text.as_str()),
-        Content::Bytes(_) => return false,
+        Content::Empty => return Ok(true),
+        Content::Text(text) => return Ok(is_blank(text.as_str())),
+        Content::Bytes(_) => return Ok(false),
         Content::Json(json) => json,
     };
     if json.is_null() {
-        return true;
+        return Ok(true);
     }
     if let Some(text) = json.to_text() {
-        return is_blank(&text);
+        return Ok(is_blank(&text));
     }
-    json.to_items().is_some_and(|parts| {
-        parts.iter().all(|part| {
-            let kind = part.get("type").and_then(|kind| kind.to_text());
-            let is_text =
-                kind.is_some_and(|kind| matches!(kind.as_str(), Ok("text" | "input_text")));
-            let text = part
-                .to_text()
-                .or_else(|| part.get("text")?.to_text().filter(|_| is_text));
-            text.is_some_and(|text| is_blank(&text))
-        })
-    })
+    let Some(parts) = json.to_items() else {
+        return Ok(false);
+    };
+    for part in parts {
+        if !is_empty_part(&part)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn is_empty_part(part: &Json) -> Result<bool, StoreError> {
+    if let Some(text) = part.to_text() {
+        return Ok(is_blank(&text));
+    }
+    let Some(kind) = part.get("type") else {
+        return Ok(false);
+    };
+    if let Some(kind) = kind.unhashable() {
+        let error = format!("cannot use '{kind}' as a set element (unhashable type: '{kind}')");
+        return Err(StoreError::WrongType(error));
+    }
+    let is_text = matches!(kind.as_str(), "\"text\"" | "\"input_text\"");
+    let text = part.get("text").and_then(|text| text.to_text());
+    Ok(is_text && text.is_some_and(|text| is_blank(&text)))
 }

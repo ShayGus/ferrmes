@@ -1,6 +1,6 @@
 //! Before version 18, only `sessions/sessions.json` said which person and which chat app a chat belongs to.
 
-use std::{fs, io, path::Path};
+use std::{fs, path::Path};
 
 use ferrmes_types::{Json, JsonObject, Wtf8};
 use rusqlite::{Connection, types::Value as Cell};
@@ -38,10 +38,10 @@ pub(super) fn copy(conn: &Connection, folder: &Path) -> rusqlite::Result<()> {
 }
 
 fn copy_all(conn: &Connection, path: &Path) -> Result<(), Stop> {
-    let text = match fs::read(path) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-        text => text.map_err(|error| Stop::Other(os_error(&error, &[path])))?,
-    };
+    if !path.exists() {
+        return Ok(());
+    }
+    let text = fs::read(path).map_err(|error| Stop::Other(os_error(&error, &[path])))?;
     let text = str::from_utf8(&text).map_err(|error| Stop::Other(utf8_error(&text, error)))?;
     // Python reads each end of a line in this form, and its errors count the characters.
     let text = text.replace("\r\n", "\n").replace('\r', "\n");

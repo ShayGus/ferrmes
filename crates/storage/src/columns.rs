@@ -6,6 +6,11 @@
 use ferrmes_types::{EmptyIdError, StoredValue, UnusualValues};
 use rusqlite::{Error, Row, types::ValueRef};
 
+use crate::{
+    StoreError,
+    hermes_format::{cell_to_int, for_sqlite},
+};
+
 /// The cells of a row, and the values that have no place in a field.
 pub(crate) struct Cells<'row> {
     row: &'row Row<'row>,
@@ -31,8 +36,9 @@ impl<'row> Cells<'row> {
         Ok(())
     }
 
-    pub(crate) fn row_id(&self) -> rusqlite::Result<i64> {
-        self.row.get("id")
+    /// The id of a message. It is a text in a file from an even older form.
+    pub(crate) fn row_id(&self) -> Result<i64, StoreError> {
+        for_sqlite(cell_to_int(self.get("id")?)?)
     }
 
     pub(crate) fn get(&self, column: &str) -> rusqlite::Result<ValueRef<'row>> {

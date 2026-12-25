@@ -270,6 +270,24 @@ mod tests {
         }
     }
 
+    /// The log goes into the file, but it does not get empty: a program that writes at this moment would lose its place.
+    #[test]
+    fn a_smaller_file_has_its_new_size_at_once() -> Result<(), Box<dyn std::error::Error>> {
+        let home = tempfile::tempdir()?;
+        let path = home.path().join("state.db");
+        let store = Store::open(&path, StoreOptions::default())?;
+        store.conn.execute_batch(
+            "CREATE TABLE large (content); INSERT INTO large VALUES (zeroblob(1000000)); PRAGMA wal_checkpoint(PASSIVE)",
+        )?;
+        let size = || path.metadata().map(|file| file.len());
+        let before = size()?;
+        store.conn.execute_batch("DROP TABLE large")?;
+        assert_eq!(store.make_file_smaller()?, FileSize::Smaller);
+        assert!(size()? + 900_000 < before);
+        assert_ne!(home.path().join("state.db-wal").metadata()?.len(), 0);
+        Ok(())
+    }
+
     #[test]
     fn a_smaller_file_needs_the_file_for_a_moment() -> Result<(), Box<dyn std::error::Error>> {
         let home = tempfile::tempdir()?;

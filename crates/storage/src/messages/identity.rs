@@ -64,6 +64,13 @@ fn has_own_rule(details: &MessageDetails, content: &Content) -> bool {
 }
 
 fn has_summary_request(content: &Content) -> bool {
+    // Hermes looks for the request only in a text and in a list of parts.
+    if let Content::Json(json) = content
+        && json.to_text().is_none()
+        && json.to_items().is_none()
+    {
+        return false;
+    }
     let text = text_of(content);
     let starts_handoff = |text: &str| {
         SUMMARY_PREFIXES

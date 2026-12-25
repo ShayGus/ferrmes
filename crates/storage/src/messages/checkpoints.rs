@@ -34,7 +34,7 @@ pub(super) fn remove_older(
     session: &SessionId,
     newest: MessageId,
 ) -> Result<(), StoreError> {
-    let older: Vec<(i64, Cell)> = tx
+    let older: Vec<(Cell, Cell)> = tx
         .prepare_cached(
             "SELECT id, codex_reasoning_items FROM messages WHERE session_id = ? AND active = 1
                  AND role = 'assistant' AND id < ? AND codex_reasoning_items LIKE '%\"compaction\"%'",

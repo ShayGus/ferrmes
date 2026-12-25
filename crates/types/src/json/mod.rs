@@ -82,6 +82,16 @@ impl Json {
         self.0 == "null"
     }
 
+    /// The name of the type in Python, if a set or a `dict` cannot have the value as a key.
+    #[must_use]
+    pub fn unhashable(&self) -> Option<&'static str> {
+        match self.0.as_bytes() {
+            [b'[', ..] => Some("list"),
+            [b'{', ..] => Some("dict"),
+            _ => None,
+        }
+    }
+
     /// The value of a whole number, if it fits.
     #[must_use]
     pub fn to_i64(&self) -> Option<i64> {

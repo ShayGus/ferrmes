@@ -370,8 +370,10 @@ fn name_in_hermes(error: &StoreError) -> &'static str {
         StoreError::ClosedByCompression(_) => "CompressionClosed",
         StoreError::ContentIntegerOutOfRange | StoreError::InfiniteInteger => "OverflowError",
         StoreError::HalfCharacter => "UnicodeEncodeError",
+        StoreError::WrongType(_) => "TypeError",
         StoreError::NoRole
         | StoreError::InvalidInteger
+        | StoreError::InvalidNumber(_)
         | StoreError::Json(JsonError::TooManyDigits(_)) => "ValueError",
         StoreError::Json(JsonError::NotText) => "UnicodeDecodeError",
         error => match error.sqlite_problem() {
@@ -400,6 +402,8 @@ fn step_error(store: &mut Store, path: &Path, step: Step) -> Option<&'static str
         }
         Step::Sql(statement) => {
             let conn = Connection::open(path).unwrap();
+            // As in Python, where a new connection does not look at foreign keys.
+            conn.pragma_update(None, "foreign_keys", false).unwrap();
             conn.execute(&statement, []).unwrap();
             Ok(())
         }

@@ -166,13 +166,7 @@ fn pending(conn: &Connection) -> Result<Vec<Json>, StoreError> {
     }
     let list = json::from_cell((&list).into())?;
     if let Some(chats) = list.to_items() {
-        let kind = chats
-            .iter()
-            .find_map(|chat| match chat.as_str().as_bytes() {
-                [b'[', ..] => Some("list"),
-                [b'{', ..] => Some("dict"),
-                _ => None,
-            });
+        let kind = chats.iter().find_map(Json::unhashable);
         if let Some(kind) = kind {
             let error = format!("cannot use '{kind}' as a dict key (unhashable type: '{kind}')");
             return Err(StoreError::WrongType(error));
@@ -480,7 +474,7 @@ fn turn(messages: &[Message]) -> Result<Option<Turn>, StoreError> {
     // Hermes reads the values again here, and its log has the lines about damaged ones again.
     let content = decode()?;
     decode_metadata(&first.display_metadata)?;
-    let is_from_person = author::is_from_person(&content, first.display_kind.as_deref());
+    let is_from_person = author::is_from_person(&content, first.display_kind.as_deref())?;
     let ids = messages
         .iter()
         .map(|message| cell_to_int((&message.id).into()))
