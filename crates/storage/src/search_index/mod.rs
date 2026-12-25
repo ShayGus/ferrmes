@@ -97,8 +97,10 @@ impl SearchIndex {
             has_triggers(conn, SUBSTRING_TRIGGERS)? && !repaired.contains(&SUBSTRINGS);
         let make = || -> rusqlite::Result<()> {
             for (table, script) in [(WORDS, form.words()), (SUBSTRINGS, form.substrings())] {
-                if stored_sql(conn, table)?.is_some() {
-                    probe(conn, table)?;
+                if let Err(error) = probe(conn, table)
+                    && !is_missing(&error)
+                {
+                    return Err(error);
                 }
                 conn.execute_batch(script)?;
             }
@@ -176,6 +178,12 @@ impl SearchIndex {
 /// Whether somebody can read the table now.
 fn probe(conn: &Connection, table: &str) -> rusqlite::Result<()> {
     conn.execute_batch(&format!("SELECT * FROM {table} LIMIT 0"))
+}
+
+fn is_missing(error: &rusqlite::Error) -> bool {
+    sqlite_message(error)
+        .to_lowercase()
+        .contains("no such table")
 }
 
 fn has_triggers(conn: &Connection, names: [&str; 3]) -> rusqlite::Result<bool> {

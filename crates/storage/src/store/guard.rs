@@ -290,6 +290,13 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn shared_memory_that_came_after_the_open_gets_a_lock_too() {
+        use nix::{
+            errno::Errno,
+            fcntl::{FcntlArg, fcntl},
+            libc,
+        };
+        use std::os::fd::AsRawFd;
+
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");
         let conn = LiveConnection::open(&path).unwrap();
@@ -299,11 +306,25 @@ mod tests {
         // SQLite makes the shared memory at the first read.
         let conn = LiveConnection::open(&path).unwrap();
         let mut guard = Guard::new(&path, None, true);
-        let before = format!("{:?}", guard.range_locks);
         conn.query_row("SELECT COUNT(*) FROM a", [], |_| Ok(()))
             .unwrap();
         guard.renew_locks();
-        assert_ne!(format!("{:?}", guard.range_locks), before);
+        let memory = beside(&path, SHARED_MEMORY);
+        let try_write_lock = || {
+            drop(fs::File::open(&memory).unwrap());
+            let file = fs::OpenOptions::new().write(true).open(&memory).unwrap();
+            let byte = libc::flock {
+                l_type: libc::F_WRLCK.try_into().unwrap(),
+                l_whence: libc::SEEK_SET.try_into().unwrap(),
+                l_start: 128,
+                l_len: 1,
+                l_pid: 0,
+            };
+            fcntl(file.as_raw_fd(), FcntlArg::F_OFD_SETLK(&byte))
+        };
+        assert_eq!(try_write_lock(), Err(Errno::EAGAIN));
+        guard.release_locks();
+        try_write_lock().unwrap();
     }
 
     #[test]
@@ -314,6 +335,7 @@ mod tests {
         guard.check(&conn).unwrap();
         delete_log(&path);
         assert!(matches!(guard.check(&conn), Err(StoreError::LogLost)));
+        guard.release_locks();
     }
 
     #[cfg(target_os = "linux")]
@@ -324,5 +346,6 @@ mod tests {
         let (mut guard, conn) = guard_before_log(&path);
         delete_log(&path);
         assert!(matches!(guard.check(&conn), Err(StoreError::LogLost)));
+        guard.release_locks();
     }
 }

@@ -33,7 +33,7 @@ mod linux {
     };
     use rustix::process::{Pid, Signal, kill_process};
 
-    use crate::files::{LOG, SHARED_MEMORY, beside};
+    use crate::files::{LOG, SHARED_MEMORY, beside, folder::without_parent_steps};
 
     use super::super::{Holder, commands::command_line, foreign::deleted_path};
 
@@ -62,6 +62,7 @@ mod linux {
     /// The programs that have a file of the database open for sure.
     fn certain_holders(database: &Path, holders: &[Holder]) -> Vec<u32> {
         let database = std::path::absolute(database).unwrap_or_else(|_| database.to_owned());
+        let database = without_parent_steps(&database);
         let files: [PathBuf; 3] = [
             database.clone(),
             beside(&database, LOG),
@@ -252,6 +253,10 @@ mod linux {
             ];
             let database = Path::new("/home/state.db");
             assert_eq!(certain_holders(database, &holders), [3, 2]);
+            assert_eq!(
+                certain_holders(Path::new("/home/profile/../state.db"), &holders),
+                [3, 2]
+            );
         }
 
         #[test]

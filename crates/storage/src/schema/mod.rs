@@ -34,12 +34,20 @@ const GENERATION: &str = "db_file_generation";
 
 /// `Connection::table_exists` does not see the tables that another program made a moment ago.
 pub(crate) fn exists(conn: &Connection) -> rusqlite::Result<bool> {
+    conn.prepare("SELECT 1 FROM sqlite_schema LIMIT 1")?
+        .exists([])
+}
+
+fn has_version_table(conn: &Connection) -> rusqlite::Result<bool> {
     conn.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'schema_version'")?
         .exists([])
 }
 
 /// Refuses the tables of an older Hermes.
 pub(crate) fn check_version(conn: &Connection) -> Result<(), StoreError> {
+    if !has_version_table(conn)? {
+        return Ok(());
+    }
     match version(conn)? {
         Some(version) if version < VERSION => Err(StoreError::TooOld(version)),
         _ => Ok(()),

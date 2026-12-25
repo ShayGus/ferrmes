@@ -134,6 +134,9 @@ mod linux {
         parts: &[(FileId, Part)],
         mut work: impl FnMut(RawFd, FileId, Part) -> io::Result<()>,
     ) -> io::Result<()> {
+        if parts.is_empty() {
+            return Ok(());
+        }
         for (file, id) in own_files() {
             if let Some((_, part)) = parts.iter().find(|(known, _)| *known == id) {
                 work(file, id, *part)?;

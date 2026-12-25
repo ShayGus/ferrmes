@@ -84,7 +84,7 @@ fn owning_profile(path: &Path, hermes_home: Option<&Path>) -> Option<PathBuf> {
 }
 
 /// `a/../b` is `b`. If `a` is a link, the system goes to the folder above the target of the link.
-fn without_parent_steps(path: &Path) -> PathBuf {
+pub(crate) fn without_parent_steps(path: &Path) -> PathBuf {
     let mut clean = PathBuf::new();
     for part in path.components() {
         if part == Component::ParentDir {

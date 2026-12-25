@@ -228,6 +228,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn stale_indexes_rebuild_even_without_the_version_table()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let home = tempfile::tempdir()?;
+        let path = home.path().join("state.db");
+        let open = || Store::open(&path, StoreOptions::default());
+        let store = open()?;
+        SearchIndex::leave_out(&store.conn)?;
+        store.conn.execute_batch(
+            "DROP TABLE schema_version;
+             INSERT INTO sessions(id, source, started_at) VALUES ('s', 'cli', 1);
+             INSERT INTO messages(session_id, role, content, timestamp) VALUES ('s', 'user', 'needle', 2)",
+        )?;
+        store.close().unwrap();
+
+        let store = open()?;
+        assert!(!schema::meta::has(&store.conn, "fts_stale")?);
+        for table in ["messages_fts", "messages_fts_trigram"] {
+            let sql = format!("SELECT content FROM {table} WHERE {table} MATCH 'needle'");
+            assert_eq!(
+                store
+                    .conn
+                    .query_one(&sql, [], |row| row.get::<_, String>(0))?,
+                "needle"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn wal_requires_both_selection_and_confirmation() -> Result<(), Box<dyn std::error::Error>> {
         let home = tempfile::tempdir()?;
         let path = home.path().join("state.db");

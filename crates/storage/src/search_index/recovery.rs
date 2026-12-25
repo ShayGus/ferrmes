@@ -76,7 +76,8 @@ impl SearchIndex {
             );
             return Ok(false);
         };
-        let has_substrings = form == Form::Current || !is_missing(conn, SUBSTRINGS);
+        let has_substrings = form == Form::Current
+            || !super::probe(conn, SUBSTRINGS).is_err_and(|error| super::is_missing(&error));
         if let Err(error) = make_again(conn, form, has_substrings) {
             // Also a file in which the change stopped in the middle must not use the old indexes.
             drop_triggers(conn)?;
@@ -122,14 +123,4 @@ fn make_again(conn: &Connection, form: Form, has_substrings: bool) -> rusqlite::
     }
     tx.execute_batch(&delete_notes(&[STALE, DEFERRAL]))?;
     tx.commit()
-}
-
-/// A damaged index gives another error, and it is not missing.
-fn is_missing(conn: &Connection, table: &str) -> bool {
-    conn.prepare(&format!("SELECT * FROM {table} LIMIT 0"))
-        .is_err_and(|error| {
-            sqlite_message(&error)
-                .to_lowercase()
-                .contains("no such table")
-        })
 }
