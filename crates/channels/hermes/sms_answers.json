@@ -4821,6 +4821,46 @@
   ]
  },
  {
+  "name": "proxy: a login for Twilio in .netrc",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": false,
+    "error": "Cannot combine AUTHORIZATION header with AUTH argument or credentials encoded in URL"
+   }
+  ],
+  "events": [],
+  "requests": [],
+  "log": [
+   "WARNING hermes_plugins.platforms__sms.adapter: [sms] SMS_INSECURE_NO_SIGNATURE=true — Twilio signature validation is DISABLED. Any client that can reach port $PORT can inject messages. Do NOT use this in production.",
+   "INFO hermes_plugins.platforms__sms.adapter: [sms] Twilio webhook server listening on 127.0.0.1:$PORT, from: +155****1111",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Cannot combine AUTHORIZATION header with AUTH argument or credentials encoded in URL"
+  ]
+ },
+ {
+  "name": "proxy: a login for each computer in .netrc",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": false,
+    "error": "Cannot combine AUTHORIZATION header with AUTH argument or credentials encoded in URL"
+   }
+  ],
+  "events": [],
+  "requests": [],
+  "log": [
+   "WARNING hermes_plugins.platforms__sms.adapter: [sms] SMS_INSECURE_NO_SIGNATURE=true — Twilio signature validation is DISABLED. Any client that can reach port $PORT can inject messages. Do NOT use this in production.",
+   "INFO hermes_plugins.platforms__sms.adapter: [sms] Twilio webhook server listening on 127.0.0.1:$PORT, from: +155****1111",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: Cannot combine AUTHORIZATION header with AUTH argument or credentials encoded in URL"
+  ]
+ },
+ {
   "name": "proxy: a mistake in .netrc",
   "steps": [
    {

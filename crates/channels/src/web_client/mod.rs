@@ -63,8 +63,12 @@ impl WebClient {
     ) -> Result<Answer, String> {
         let mut proxy = None;
         if let Some(proxies) = &self.proxies {
-            // `aiohttp` reads the file for the server, and again for the proxy.
+            // `aiohttp` reads the file for the server, and again for the proxy. It refuses to choose between two logins.
             proxies.log_netrc();
+            if proxies.has_login(&url) {
+                let text = "Cannot combine AUTHORIZATION header with AUTH argument or credentials encoded in URL";
+                return Err(text.to_owned());
+            }
             if !proxies.is_direct(&url) {
                 proxies.log_netrc();
                 proxies.log_unsupported();

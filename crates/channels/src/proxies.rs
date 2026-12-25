@@ -3,7 +3,10 @@ use std::fmt;
 use reqwest::Url;
 use tracing::warn;
 
-use crate::{netrc::NetrcFile, url::SplitUrl};
+use crate::{
+    netrc::{Login, NetrcFile},
+    url::SplitUrl,
+};
 
 /// The proxies in the environment, with the rules of Python and of `aiohttp`.
 ///
@@ -100,14 +103,23 @@ impl Proxies {
             Url::parse(&format!("http://{}", split.authority)).map_err(|_| proxy.clone())?;
         if url.username().is_empty()
             && url.password().is_none()
-            && let Some(netrc) = &self.netrc
-            && let Some(login) = split.host().and_then(|host| netrc.login(&host))
+            && let Some(login) = split.host().and_then(|host| self.login(&host))
         {
             url.set_username(&login.user)
                 .and_then(|()| url.set_password(Some(&login.password)))
                 .map_err(|()| proxy.clone())?;
         }
         Ok(Some(url))
+    }
+
+    fn login(&self, host: &str) -> Option<Login> {
+        self.netrc.as_ref()?.login(host)
+    }
+
+    /// If `.netrc` has a login for this server.
+    pub(crate) fn has_login(&self, url: &Url) -> bool {
+        url.host_str()
+            .is_some_and(|host| self.login(host).is_some())
     }
 
     /// Writes a line if there is a `.netrc` that nobody can read.

@@ -3838,6 +3838,69 @@
   ]
  },
  {
+  "name": "proxy: a login for Twilio in .netrc",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true",
+   "http_proxy": "http://127.0.0.1:$TWILIO"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://twilio.invalid/2010-04-01/Accounts",
+  "files": {
+   ".netrc": "machine twilio.invalid login a password b"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
+  "name": "proxy: a login for each computer in .netrc",
+  "env": {
+   "TWILIO_ACCOUNT_SID": "ACtest",
+   "TWILIO_AUTH_TOKEN": "test_token_secret",
+   "TWILIO_PHONE_NUMBER": "+15550001111",
+   "SMS_WEBHOOK_PORT": "$PORT",
+   "SMS_INSECURE_NO_SIGNATURE": "true"
+  },
+  "twilio": [
+   {
+    "status": 201,
+    "body": "{\"sid\": \"SMout1\", \"status\": \"queued\"}"
+   }
+  ],
+  "twilio_url": "http://[::1]:$TWILIO/x",
+  "files": {
+   ".netrc": "default login a password b"
+  },
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
+   }
+  ]
+ },
+ {
   "name": "proxy: a mistake in .netrc",
   "env": {
    "TWILIO_ACCOUNT_SID": "ACtest",
