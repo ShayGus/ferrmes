@@ -41,6 +41,10 @@ HEADER = """\
 """
 HEADER_EMPTY = "# This folder is a package of Hermes without a file of its own. copy_library.py made this file.\n"
 FOOTER = '\n__import__("ferrmes_library").watch(__name__)  # a name that is not here gives an error with its full name\n'
+# In place of the part that runs only when Python starts the file as a program, as in `python -m pm.cli`.
+PROGRAM = """\
+if __name__ == "__main__":
+    raise __import__("ferrmes_library").MissingName("the program {module}")"""
 # Folders of the checkout that hold no code of the installed program.
 NOT_INSTALLED = frozenset(
     "tests website apps ui-tui evals scripts plugin-catalog web docs optional-skills skills tests-js nix docker "
@@ -75,7 +79,7 @@ class Statement:
 
     first: int
     last: int
-    kind: str  # docstring, note, future, types, import, definition, value or effect
+    kind: str  # docstring, note, future, types, import, definition, value, effect or program
     binds: set[str] = field(default_factory=set)
     uses: set[Name] = field(default_factory=set)
     calls: set[Name] = field(default_factory=set)
@@ -146,7 +150,7 @@ class ModuleReader:
             node.name: target for node in self.tree.body if (target := self.returned_module(node)) is not None
         }
         for node, statement in zip(self.tree.body, self.module.statements, strict=True):
-            if statement.kind in ("definition", "value", "effect"):
+            if statement.kind in ("definition", "value", "effect", "program"):
                 self.study(node, statement)
             elif statement.kind == "import":
                 statement.uses |= {(full, None) for _, _, full in self.imported(node) if full in self.modules}
@@ -179,6 +183,8 @@ class ModuleReader:
             statement.kind = "docstring" if number == 0 else "note"
         elif isinstance(node, ast.ImportFrom) and node.module == "__future__":
             statement.kind = "future"
+        elif isinstance(node, ast.If) and ast.unparse(node.test) == "__name__ == '__main__'":
+            statement.kind = "program"
         elif isinstance(node, ast.If) and any(
             "TYPE_CHECKING" in (getattr(part, "id", ""), getattr(part, "attr", "")) for part in ast.walk(node.test)
         ):
@@ -863,6 +869,10 @@ class Library:
                     text = self.class_text(source, statement, text)
             elif statement.kind == "import":
                 text = self.import_text(source, statement, names)
+            elif statement.kind == "program":
+                if {name for use in statement.uses if self.exists(name := self.place(use))} <= self.copied:
+                    raise SystemExit(f"{module} line {statement.first}: all code of this program is here now. Copy it too.")
+                text = PROGRAM.format(module=module)
             if text is not None:
                 parts.append((statement, text))
             last = statement.last

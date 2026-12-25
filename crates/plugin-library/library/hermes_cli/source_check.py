@@ -8,4 +8,7 @@ No fetch, lock repair, or Git writes. Desktop, CLI, and dashboard share this own
 
 from __future__ import annotations
 
+if __name__ == "__main__":
+    raise __import__("ferrmes_library").MissingName("the program hermes_cli.source_check")
+
 __import__("ferrmes_library").watch(__name__)  # a name that is not here gives an error with its full name

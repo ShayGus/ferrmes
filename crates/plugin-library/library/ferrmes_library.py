@@ -94,6 +94,10 @@ class EmptyModules(importlib.abc.MetaPathFinder, importlib.abc.Loader):
     def exec_module(self, module: ModuleType) -> None:
         watch(module.__name__)
 
+    def get_code(self, fullname: str) -> None:
+        """Python asks for it to start a module as a program, as in `python -m hermes_cli.main`."""
+        raise MissingName(f"the program {fullname}")
+
 
 class WithoutProfile(importlib.machinery.SourceFileLoader):
     """Runs a module without the home of a profile, also when a plugin imports it first. `gateway.platforms.base` makes

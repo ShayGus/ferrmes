@@ -2,12 +2,14 @@
 
     names.py imports    each module of the list can be imported alone
     names.py missing    each missing name gives an error with its full name, also a function of a class
+    names.py programs   a module that is a program in Hermes gives an error with its full name when Python starts it
     names.py fit        a module has exactly the names that the list says
 """
 
 import __future__
 import importlib
 import os
+import runpy
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -92,6 +94,25 @@ def missing() -> list[str]:
     return wrong
 
 
+def programs() -> list[str]:
+    """Without the error, `python -m pm.cli` would end as if it had done its work."""
+    wrong = []
+    with_a_file = [module for module in MODULES
+                   if (file := file_of(module)) and 'if __name__ == "__main__":' in file.read_text(encoding="utf-8")]
+    for module in ["pm.cli", *with_a_file, *(module for module in MODULES if file_of(module) is None)]:
+        try:
+            runpy.run_module(module, run_name="__main__")
+        except ImportError as error:
+            # Python starts `__main__` of a package, and without one it gives an error of its own, as with Hermes.
+            program = f"{module}.__main__" if f"{module}.__main__" in MODULES else module
+            if f"ferrmes does not have the program {program} of Hermes v1.0.8 yet." not in str(error) \
+                    and f"No module named {module}.__main__" not in str(error):
+                wrong.append(f"{module}: {error}")
+        else:
+            wrong.append(f"{module}: no error")
+    return wrong
+
+
 def fit() -> list[str]:
     wrong = []
     for module in MODULES:
@@ -126,6 +147,6 @@ def is_module(module: str, name: str) -> bool:
 
 
 if __name__ == "__main__":
-    differences = {"imports": imports, "missing": missing, "fit": fit}[sys.argv[1]]()
+    differences = {"imports": imports, "missing": missing, "programs": programs, "fit": fit}[sys.argv[1]]()
     print("\n".join(differences))
     sys.exit(1 if differences else 0)

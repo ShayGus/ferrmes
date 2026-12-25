@@ -36,4 +36,8 @@ def _pin_artifacts(package, decision, current: dict) -> dict:
         artifacts[target] = pinned[0] if len(pinned) == 1 else pinned
     return artifacts
 
+
+if __name__ == "__main__":
+    raise __import__("ferrmes_library").MissingName("the program pm.cli")
+
 __import__("ferrmes_library").watch(__name__)  # a name that is not here gives an error with its full name

@@ -206,4 +206,8 @@ def site_packages(venv: Path) -> Path:
     version = venv_python_version(venv) or (sys.version_info.major, sys.version_info.minor)
     return venv / f"lib/python{version[0]}.{version[1]}/site-packages"
 
+
+if __name__ == "__main__":
+    raise __import__("ferrmes_library").MissingName("the program pm.environments")
+
 __import__("ferrmes_library").watch(__name__)  # a name that is not here gives an error with its full name

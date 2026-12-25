@@ -385,10 +385,6 @@ tools.tts_tool:registry.register tools.vision_tools:registry.register
 """
 
 [[skip]]
-reason = "It runs only when the file is the program itself."
-names = "pm.cli:if pm.environments:if"
-
-[[skip]]
 reason = "It repairs a process that goes on after an update of Hermes replaced its files."
 names = "hermes_cli.config:drop_stale_root_modules hermes_cli.managed_scope:drop_stale_root_modules"
 

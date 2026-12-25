@@ -46,4 +46,8 @@ def dir_hash(directory: Path, *, include_runtime_cache: bool = False,
             return ""  # a partial hash cannot prove ownership after excluding local additions
     return hasher.hexdigest()
 
+
+if __name__ == "__main__":
+    raise __import__("ferrmes_library").MissingName("the program tools.skills_sync")
+
 __import__("ferrmes_library").watch(__name__)  # a name that is not here gives an error with its full name

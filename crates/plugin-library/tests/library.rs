@@ -127,6 +127,11 @@ fn a_missing_name_gives_an_error_with_its_full_name() {
 }
 
 #[test]
+fn a_missing_program_gives_an_error_with_its_full_name() {
+    run("names.py", "programs");
+}
+
+#[test]
 fn the_list_and_the_library_have_the_same_names() {
     run("names.py", "fit");
 }
