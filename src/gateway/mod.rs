@@ -11,9 +11,13 @@ mod home;
 mod host;
 mod ids;
 mod llm;
+mod network;
+#[cfg(test)]
+mod outages;
 mod outbox;
 mod ownership;
 mod privacy;
+mod recovery;
 mod repetition;
 mod rpc;
 mod server;

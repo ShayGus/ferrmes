@@ -40,6 +40,10 @@ impl Watch {
         }
     }
 
+    pub(super) fn is_empty(&self) -> bool {
+        self.length == 0
+    }
+
     /// Adds a part of the text. Returns whether the text now only repeats itself.
     pub(super) fn add(&mut self, part: &str) -> bool {
         self.last_part += part;

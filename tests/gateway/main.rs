@@ -145,9 +145,13 @@ async fn a_question_goes_to_the_model_and_the_answer_comes_back_in_parts() {
             "session.info",
             "message.start",
             "session.info",
+            // The line that says that the model works comes and goes.
+            "thinking.delta",
+            "thinking.delta",
             "message.delta",
             "message.delta",
             "message.delta",
+            "thinking.delta",
             "session.usage",
             "message.complete",
         ]
@@ -155,12 +159,12 @@ async fn a_question_goes_to_the_model_and_the_answer_comes_back_in_parts() {
     assert_eq!(events[0].1["pending"][0]["status"], "queued");
     assert_eq!(events[2].1["pending"][0]["status"], "started");
     // The offsets count UTF-16 units, and the smiley has two.
-    let offsets: Vec<_> = events[3..6]
+    let offsets: Vec<_> = events[5..8]
         .iter()
         .map(|(_, part)| part["offset"].clone())
         .collect();
     assert_eq!(offsets, [0, 7, 10]);
-    assert_eq!(events[7].1["text"], "Grün 😀 is a color.");
+    assert_eq!(events[10].1["text"], "Grün 😀 is a color.");
     let done = client.event().await;
     assert_eq!(done["type"], "session.info");
     assert_eq!(done["payload"]["pending"], json!([]));

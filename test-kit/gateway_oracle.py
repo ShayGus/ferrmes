@@ -5,6 +5,7 @@
     gateway_oracle.py HERMES CASES readers [PART OF A NAME]     asks one question with a client that does not read
     gateway_oracle.py HERMES CASES answers [PART OF A NAME]     asks questions whose answer ends too early
     gateway_oracle.py HERMES CASES settings [PART OF A NAME]    asks a question with mistakes in the settings
+    gateway_oracle.py HERMES CASES outages [PART OF A NAME]     asks questions while the model server has problems
     gateway_oracle.py HERMES CASES notes                        reads the notes of the JSON file as a gateway does
     gateway_oracle.py HERMES CASES records                      judges the records of a first gateway in the JSON file
 
@@ -681,6 +682,149 @@ def in_settings(cases):
     return at_the_same_time(answer, cases)
 
 
+class Outage:
+    """A model server with problems. It gives the replies of a case, and the last one again and again."""
+
+    def __init__(self, case):
+        self.requests, self.asked = [], threading.Event()
+        replies = [reply for reply in case["replies"] for _ in range(reply.get("times", 1))]
+        outage, last_chat = self, None
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *_):
+                pass
+
+            def do_GET(self):
+                self.send_error(404)
+
+            def do_POST(self):
+                nonlocal last_chat
+                now = time.monotonic()
+                request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if request.get("stream"):
+                    outage.requests.append((now, "request"))
+                    reply = replies.pop(0) if len(replies) > 1 else replies[0]
+                    last_chat = request["messages"]
+                elif request["messages"] == last_chat:
+                    outage.requests.append((now, "request for the whole answer"))
+                    reply = case.get("whole", {"status": 500})
+                else:  # Hermes looks for a title of the chat
+                    return self.send_error(404)
+                outage.asked.set()
+                body, breaks = reply.get("body", "").encode(), reply.get("breaks")
+                self.close_connection = True
+                self.send_response(reply.get("status", 200))
+                self.send_header("Content-Type", reply.get("type", "text/event-stream"))
+                if pause := reply.get("retry_after"):
+                    self.send_header("Retry-After", pause)
+                self.send_header(*(("Transfer-Encoding", "chunked") if breaks else ("Connection", "close")))
+                self.end_headers()
+                # After its only part, the client waits for the next one.
+                self.wfile.write(b"%x\r\n%s\r\n" % (len(body), body) if breaks else body)
+                if breaks == "reset":
+                    time.sleep(0.2)  # else the client does not get the part
+                    self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+                    self.connection.close()
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler, bind_and_activate=False)
+        self.server.server_bind()
+        if "comes_back_after" not in case:
+            self.listen()
+
+    def listen(self):
+        self.server.server_activate()
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+
+async def ask_in_an_outage(run, case, outage):
+    client, other = await Client.connect(run), await Client.connect(run)
+    chat = (await client.call("session.create", request_id="1", source="cli", cwd="/"))["session_id"]
+    start, trace = time.monotonic(), []
+    if after := case.get("comes_back_after"):
+        asyncio.get_running_loop().call_later(after, outage.listen)
+
+    async def stop():
+        await asyncio.sleep(0.5)
+        now = await other.call("session.resume", session_id=chat)
+        await other.call("session.interrupt", session_id=chat, execution_generation=now["execution_generation"])
+
+    async def stop_after_a_request():
+        await asyncio.to_thread(outage.asked.wait, PATIENCE)
+        await stop()
+
+    async def ask(text, stop_at):
+        accepted = await client.call("prompt.submit", session_id=chat, input_id=text, text=text)
+        stopping = asyncio.create_task(stop_after_a_request()) if stop_at == "request" else None
+        kind = None
+        while kind != "message.complete":
+            event = client.events.pop(0) if client.events else json.loads(await client.socket.recv())["params"]
+            kind, payload = event["type"], event["payload"]
+            if kind in ("message.delta", "status.update", "thinking.delta"):
+                trace.append((time.monotonic(), f"{kind}: {payload['text']}"))
+                if stop_at and stop_at in payload["text"]:
+                    await stop()
+                    stop_at = None
+        if stopping:
+            await stopping
+        end = await other.call("prompt.receipt", session_id=chat, admission_id=accepted["admission_id"], include_result=True)
+        names = ("final_response", "error", "failure_reason", "failure_retryable", "partial", "api_calls", "turn_exit_reason")
+        return {"outcome": end["outcome"], **{name: end["result"].get(name) for name in names}, "shown": payload["text"],
+                "messages": [[message["role"], message["content"]] for message in end["result"]["messages"]]}
+
+    turns = [await ask(case["name"], case.get("stop_at"))]
+    if case.get("asks_again"):
+        trace.append((time.monotonic(), "question"))
+        turns.append(await ask("And now?", None))
+    trace = sorted(trace + outage.requests, key=lambda step: step[0])
+    times = [now for now, _ in trace]
+    # The time since the step before, and the step.
+    trace = [[round(now - before, 1), what] for now, before, (_, what) in zip(times, times[:1] + times, trace)]
+
+    def without_chance(text):
+        for pattern, name in ((r"thinking.delta: .* [a-z]+ing\.\.\.$", "thinking.delta: FACE"), (r"\b\d\d:\d\d\b", "TIME"),
+                              (r"127\.0\.0\.1:\d+", "ADDRESS"), (r"request \d+ KB", "request SIZE")):
+            text = re.sub(pattern, name, text)
+        return text
+
+    return {"name": case["name"], "turns": walk(turns, without_chance), "trace": walk(trace, without_chance)}
+
+
+def walk(value, change):
+    """Changes each text in a value."""
+    if isinstance(value, dict):
+        return {name: walk(part, change) for name, part in value.items()}
+    if isinstance(value, list):
+        return [walk(part, change) for part in value]
+    return change(value) if isinstance(value, str) else value
+
+
+def in_outages(cases):
+    """Asks a question while the model server has problems, and writes down each request and each notice."""
+    WORK.mkdir(parents=True, exist_ok=True)
+    if ARGUMENTS:
+        cases = [case for case in cases if ARGUMENTS[0] in case["name"]]
+    starts = threading.Semaphore(AT_THE_SAME_TIME)
+
+    def answer(case):
+        outage = Outage(case)
+        config = CONFIG + f"agent: {json.dumps(case.get('agent', {}))}\n"
+        with tempfile.TemporaryDirectory(dir=WORK) as folder:
+            with starts:
+                run = Run(Path(folder), {**case, "config": config, "options": ["--idle-exit"], "port": outage.server.server_port})
+                run.wait_until_ready()
+            try:
+                return asyncio.run(asyncio.wait_for(ask_in_an_outage(run, case, outage), 1000))
+            except Exception as error:
+                return {"name": case["name"], "problem": repr(error)}
+            finally:
+                end_all(folder)
+
+    with ThreadPoolExecutor(16) as threads:
+        return list(threads.map(answer, cases))
+
+
 def in_notes(notes):
     """Lets this process read each note as if it were the gateway."""
     with tempfile.TemporaryDirectory() as folder:
@@ -743,7 +887,15 @@ def in_records(cases):
         return [ask({"record": record, "is_locked": is_locked}) for record in cases for is_locked in (True, False)]
 
 
-PARTS = {"gateways": in_gateways, "firsts": in_firsts, "readers": in_readers, "answers": in_answers, "settings": in_settings, "notes": in_notes,
-         "records": in_records}
+PARTS = {
+    "gateways": in_gateways,
+    "firsts": in_firsts,
+    "readers": in_readers,
+    "answers": in_answers,
+    "settings": in_settings,
+    "outages": in_outages,
+    "notes": in_notes,
+    "records": in_records,
+}
 cases = json.loads(Path(CASES).read_text())[PART]
 print(json.dumps(PARTS[PART](cases), indent=2, ensure_ascii=False))

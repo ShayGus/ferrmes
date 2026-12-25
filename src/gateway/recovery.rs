@@ -1,0 +1,610 @@
+//! What follows a request to the model that did not work.
+//!
+//! As in Hermes, there are four kinds of tries, one around the other: a broken connection is opened again two
+//! times, this and other problems get `agent.api_max_retries` tries, a problem of the connection gets them once
+//! more, and at last come `agent.auto_recovery_cycles` rounds with long pauses. A computer without a network
+//! waits until the network is back.
+//!
+//! The rules and the texts are from Hermes (MIT, see test-kit/HERMES-LICENSE).
+
+use std::{
+    collections::VecDeque,
+    mem,
+    time::{Duration, Instant},
+};
+
+use chrono::{DateTime, Local, TimeDelta};
+
+use super::{
+    config::Route,
+    llm::{LlmError, Reason},
+};
+
+const MAX_EMPTY_ANSWERS: u32 = 3;
+const MAX_REMINDERS: u32 = 2;
+const LONGEST_PAUSE: Duration = Duration::from_mins(10);
+const LONGEST_PAUSE_OF_A_ROUND: Duration = Duration::from_mins(2);
+/// A person feels a longer pause, so its notice does not wait for the end of the turn.
+const LONG_PAUSE: Duration = Duration::from_mins(1);
+/// A server without a reason for its error is asked once in this time for the whole answer.
+const BETWEEN_WHOLE_ANSWERS: Duration = Duration::from_mins(1);
+/// How long the rounds for one outage go on, and how long the chat gets no new rounds after that.
+const LONGEST_OUTAGE: TimeDelta = TimeDelta::hours(1);
+/// The last request of an outage begins this long before the end.
+const MARGIN: TimeDelta = TimeDelta::seconds(1);
+/// A server or a proxy can refuse a request of this size without a word.
+const LARGE_REQUEST: usize = 256 * 1024;
+
+/// A text for the person while the turn runs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Notice {
+    /// Stays in the chat.
+    Line(String),
+    /// Stands in the line that says what the gateway does now. The next text replaces it.
+    Now(String),
+}
+
+/// What the gateway does next for the same part of an answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Step {
+    /// Sends the request again.
+    Ask,
+    /// Sends it again, and does not ask for a stream. Some servers give the reason for an error only then.
+    AskForTheWholeAnswer,
+    /// Waits, and then calls [`Recovery::after_pause`].
+    Pause(Duration),
+    /// Looks if the server or the proxy takes connections, and then calls [`Recovery::network_is`].
+    CheckNetwork,
+    /// Sends the request again after the other chats that waited for the network.
+    AskInLine,
+}
+
+/// What a chat knows about its model server. It lives longer than a turn.
+#[derive(Default)]
+pub(super) struct Health {
+    outage: Option<Outage>,
+    asked_for_whole_answer: Option<Instant>,
+}
+
+/// A time in which the server gave only errors. The rounds of all turns in this time count together.
+struct Outage {
+    began: DateTime<Local>,
+    last_round: DateTime<Local>,
+    rounds: u32,
+    rounds_left: u32,
+    gave_up: Option<GaveUp>,
+}
+
+#[derive(Clone, Copy)]
+struct GaveUp {
+    at: DateTime<Local>,
+    was_too_long: bool,
+}
+
+impl Outage {
+    fn new(rounds: u32, now: DateTime<Local>) -> Self {
+        Self {
+            began: now,
+            last_round: now,
+            rounds,
+            rounds_left: rounds,
+            gave_up: None,
+        }
+    }
+
+    fn end(&self) -> DateTime<Local> {
+        self.began + LONGEST_OUTAGE
+    }
+
+    /// Whether the errors of now belong to this outage.
+    fn goes_on(&self, now: DateTime<Local>) -> bool {
+        now < self.gave_up.map_or(self.last_round, |gave_up| gave_up.at) + LONGEST_OUTAGE
+    }
+
+    /// Whether there are no more rounds. Then it says so.
+    fn is_given_up(&mut self, now: DateTime<Local>) -> Option<String> {
+        if self.gave_up.is_none() && (now >= self.end() || self.rounds_left == 0) {
+            self.gave_up = Some(GaveUp {
+                at: now,
+                was_too_long: now >= self.end(),
+            });
+        }
+        let since = self.began.format("%H:%M");
+        Some(if self.gave_up?.was_too_long {
+            format!(
+                "⏳ Automatic recovery stopped — the provider has been unavailable since {since} and the \
+                 {}-minute outage budget ran out.",
+                LONGEST_OUTAGE.num_minutes()
+            )
+        } else {
+            format!(
+                "⏳ Automatic recovery gave up after {} cycles — the provider is still unavailable (since \
+                 {since}).",
+                self.rounds
+            )
+        })
+    }
+}
+
+impl Health {
+    /// The server answered.
+    pub(super) fn is_good(&mut self) {
+        self.outage = None;
+    }
+
+    /// The person stopped the turn. The next one gets new rounds, if the gateway did not give up.
+    pub(super) fn was_stopped(&mut self) {
+        self.outage.take_if(|outage| outage.gave_up.is_none());
+    }
+
+    /// Uses one of the `rounds` of the outage. Returns the outage, or why there is no round.
+    fn use_round(&mut self, rounds: u32, now: DateTime<Local>) -> Result<&Outage, String> {
+        self.outage.take_if(|outage| !outage.goes_on(now));
+        let outage = self.outage.get_or_insert_with(|| Outage::new(rounds, now));
+        if let Some(notice) = outage.is_given_up(now) {
+            return Err(notice);
+        }
+        outage.rounds_left -= 1;
+        outage.last_round = now;
+        Ok(outage)
+    }
+}
+
+/// The tries for one turn.
+pub(super) struct Recovery {
+    /// Gives a number from 0 to 1 for a part of each pause.
+    chance: fn() -> f64,
+    part: Part,
+    /// The lines about the tries. A person sees them only if the turn fails.
+    trail: Vec<String>,
+    notices: VecDeque<Notice>,
+    /// What a person reads who stops the turn during a pause.
+    waits_for: Option<String>,
+    empty_answers: Vec<EmptyAnswer>,
+    reminders: u32,
+}
+
+/// The tries for one part of an answer.
+#[derive(Default)]
+struct Part {
+    reconnections: u32,
+    /// The number of requests that failed, without the reconnections.
+    tries: u32,
+    has_new_connection: bool,
+    rounds: u32,
+    /// The round of now counts for the outage.
+    is_round_of_outage: bool,
+    /// The problem that led to the question for the whole answer, to a round or to a wait for the network.
+    problem: Option<LlmError>,
+    network: NetworkWait,
+}
+
+#[derive(Default)]
+struct NetworkWait {
+    waited: Duration,
+    /// When the wait of now began, and the number of looks at the network.
+    now: Option<(Instant, u32)>,
+}
+
+/// An answer of the model without text.
+#[derive(PartialEq, Eq)]
+pub(super) struct EmptyAnswer {
+    /// The `finish_reason`.
+    pub(super) reason: String,
+    pub(super) has_thoughts: bool,
+    /// Whether the server says that the model wrote something.
+    pub(super) has_tokens: Option<bool>,
+}
+
+impl EmptyAnswer {
+    /// Whether the model really wrote nothing.
+    fn is_proven(&self) -> bool {
+        self.has_tokens.map_or(!self.has_thoughts, |has| !has)
+    }
+}
+
+impl Recovery {
+    pub(super) fn new(chance: fn() -> f64) -> Self {
+        Self {
+            chance,
+            part: Part::default(),
+            trail: Vec::new(),
+            notices: VecDeque::new(),
+            waits_for: None,
+            empty_answers: Vec::new(),
+            reminders: 0,
+        }
+    }
+
+    pub(super) fn take_notices(&mut self) -> impl Iterator<Item = Notice> + use<> {
+        mem::take(&mut self.notices).into_iter()
+    }
+
+    /// The text of the pause of now for a person who stops the turn.
+    pub(super) fn waits_for(&self) -> Option<&str> {
+        self.waits_for.as_deref()
+    }
+
+    /// How many requests for this part failed.
+    pub(super) fn tries(&self) -> u32 {
+        self.part.tries
+    }
+
+    /// Whether the next request only opens a broken stream again.
+    pub(super) fn is_reconnecting(&self) -> bool {
+        self.part.reconnections > 0
+    }
+
+    /// The next request is for another part of the answer.
+    pub(super) fn start_part(&mut self) {
+        self.part = Part::default();
+    }
+
+    /// Shows what the gateway tried, because the turn fails.
+    pub(super) fn show_trail(&mut self, last: String) {
+        let trail = mem::take(&mut self.trail);
+        self.notices
+            .extend(trail.into_iter().chain([last]).map(Notice::Line));
+    }
+
+    pub(super) fn say_now(&mut self, text: String) {
+        self.notices.push_back(Notice::Now(text));
+    }
+
+    fn pause(&mut self, pause: Duration, waits_for: Option<String>) -> Step {
+        self.waits_for = waits_for;
+        Step::Pause(pause)
+    }
+
+    /// The pause before the next try: `seconds`, two times as long for each try, and up to `share` of it more, so
+    /// that many chats do not ask at the same moment.
+    fn with_jitter(&self, number: u32, seconds: u64, longest: Duration, share: f64) -> Duration {
+        let doubled = 2_u32.saturating_pow(number.saturating_sub(1));
+        let pause = Duration::from_secs(seconds)
+            .saturating_mul(doubled)
+            .min(longest);
+        pause + pause.mul_f64(share * (self.chance)())
+    }
+
+    /// Decides what follows a request that failed. An error ends the turn.
+    pub(super) fn after_error(
+        &mut self,
+        error: LlmError,
+        sent: &Sent<'_>,
+        health: &mut Health,
+        now: Instant,
+    ) -> Result<Step, LlmError> {
+        if let Some(name) = error.name_of_drop() {
+            let all = sent.route.reconnections.saturating_add(1);
+            if self.part.reconnections < sent.route.reconnections {
+                self.part.reconnections += 1;
+                let number = self.part.reconnections;
+                self.trail.push(format!(
+                    "⚠️ {} stream drop ({name}) after {:.1}s — attempt {number}/{all} dropped, reconnecting",
+                    sent.route.provider,
+                    now.duration_since(sent.at).as_secs_f64()
+                ));
+                return Ok(self.pause(Duration::from_secs(1 << (number - 1).min(2)), None));
+            }
+            let notice = if matches!(error, LlmError::Empty) {
+                format!(
+                    "❌ Provider returned an empty response stream after {all} attempts. The provider may be \
+                     experiencing issues — try again in a moment."
+                )
+            } else {
+                no_stream(sent, all)
+            };
+            // Hermes says it once for a connection that breaks, and each time for an empty answer.
+            if matches!(error, LlmError::Empty) || !self.trail.contains(&notice) {
+                self.trail.push(notice);
+            }
+        }
+        let is_time_for_whole_answer = health
+            .asked_for_whole_answer
+            .is_none_or(|then| now.duration_since(then) >= BETWEEN_WHOLE_ANSWERS);
+        if error.is_server_error() && is_time_for_whole_answer {
+            health.asked_for_whole_answer = Some(now);
+            self.part.problem = Some(error);
+            return Ok(Step::AskForTheWholeAnswer);
+        }
+        self.try_again(error, sent.route, health)
+    }
+
+    /// The question for the whole answer failed too. Its reason counts only if it is about the request.
+    pub(super) fn after_error_of_whole_answer(
+        &mut self,
+        error: LlmError,
+        route: &Route,
+        health: &mut Health,
+    ) -> Result<Step, LlmError> {
+        let first = self.part.problem.take();
+        let counts = error.status().is_some_and(|status| status.as_u16() < 500);
+        let error = first.filter(|_| !counts).unwrap_or(error);
+        self.try_again(error, route, health)
+    }
+
+    fn try_again(
+        &mut self,
+        error: LlmError,
+        route: &Route,
+        health: &mut Health,
+    ) -> Result<Step, LlmError> {
+        self.say_now(String::new());
+        self.part.reconnections = 0;
+        self.part.tries += 1;
+        let (tries, all) = (self.part.tries, route.attempts.get());
+        if !error.reason().can_retry() {
+            return Err(error);
+        }
+        if tries >= all {
+            if error.is_of_connection() && !self.part.has_new_connection {
+                self.part.has_new_connection = true;
+                self.part.tries = 0;
+                let pause = Duration::from_secs(u64::from((3 + tries).min(8)));
+                return Ok(self.pause(pause, None));
+            }
+            let can_be_offline =
+                error.has_no_connection() && route.network_wait > self.part.network.waited;
+            self.part.problem = Some(error);
+            if can_be_offline {
+                return Ok(Step::CheckNetwork);
+            }
+            return self.start_round(route, health);
+        }
+        let asked_for = error.retry_after();
+        let pause = asked_for.map_or_else(
+            || self.with_jitter(tries, 2, LONG_PAUSE, 0.5),
+            |pause| pause.min(LONGEST_PAUSE),
+        );
+        let seconds = pause.as_secs_f64();
+        let reset = asked_for.filter(|_| error.reason() == Reason::RateLimit);
+        let reset = reset.and_then(until_reset);
+        let line = if error.reason() == Reason::RateLimit {
+            let reset = reset.as_ref().map(|reset| format!(" Resets in {reset}."));
+            format!(
+                "⏱️ Rate limited.{} Waiting {seconds:.1}s (attempt {}/{all})...",
+                reset.unwrap_or_default(),
+                tries + 1
+            )
+        } else {
+            format!("⏳ Retrying in {seconds:.1}s (attempt {tries}/{all})...")
+        };
+        if error.reason() != Reason::RateLimit && asked_for.is_some_and(|pause| pause > LONG_PAUSE)
+        {
+            self.notices.push_back(Notice::Line(line));
+        } else {
+            self.trail.push(line);
+        }
+        let why = reset.map_or_else(
+            || "waiting on provider —".to_owned(),
+            |reset| format!("rate limited — resets in {reset},"),
+        );
+        self.say_now(format!(
+            "⏳ {why} retrying in {seconds:.0}s (attempt {tries}/{all})"
+        ));
+        let waits_for = format!("retrying API call after error (retry {tries}/{all})");
+        Ok(self.pause(pause, Some(waits_for)))
+    }
+
+    /// Starts a round after a longer pause, if the problem can pass and a round is left.
+    fn start_round(&mut self, route: &Route, health: &mut Health) -> Result<Step, LlmError> {
+        let Some(error) = self.part.problem.take() else {
+            return Ok(Step::Ask);
+        };
+        let rounds = route.recovery_rounds;
+        if rounds == 0 || !error.reason().is_temporary() {
+            return Err(error);
+        }
+        let clock = Local::now();
+        // A problem of the connection can be one of this computer, so it does not count for the server.
+        let counts = error.status().is_some() || error.is_timeout();
+        if self.part.rounds >= rounds {
+            let outage = health
+                .outage
+                .as_mut()
+                .filter(|outage| outage.gave_up.is_none());
+            let notice = outage.and_then(|outage| outage.is_given_up(clock));
+            self.notices.push_back(Notice::Line(notice.unwrap_or_else(|| {
+                format!(
+                    "⏳ Automatic recovery gave up after {rounds} cycles — the provider is still unavailable."
+                )
+            })));
+            return Err(error);
+        }
+        let (number, all, longest) = if counts {
+            match health.use_round(rounds, clock) {
+                Ok(outage) => {
+                    let left = outage.end() - clock - MARGIN;
+                    let number = outage.rounds - outage.rounds_left;
+                    (number, outage.rounds, left.to_std().unwrap_or_default())
+                }
+                Err(notice) => {
+                    self.notices.push_back(Notice::Line(notice));
+                    return Err(error);
+                }
+            }
+        } else {
+            (self.part.rounds + 1, rounds, Duration::MAX)
+        };
+        self.part.rounds += 1;
+        self.part.is_round_of_outage = counts;
+        let pause = error.retry_after().map_or_else(
+            || self.with_jitter(number, 15, LONG_PAUSE, 0.2),
+            |pause| pause.min(LONGEST_PAUSE_OF_A_ROUND),
+        );
+        let pause = pause.min(longest);
+        let notice = format!(
+            "⏳ Provider temporarily unavailable — retrying automatically in {:.0}s (cycle {number}/{all}); \
+             press Esc to stop",
+            pause.as_secs_f64()
+        );
+        self.notices.push_back(Notice::Line(notice.clone()));
+        self.say_now(notice);
+        self.part.problem = Some(error);
+        let waits_for = format!("waiting for the provider to recover (cycle {number}/{all})");
+        Ok(self.pause(pause, Some(waits_for)))
+    }
+
+    /// A pause is over.
+    pub(super) fn after_pause(&mut self, health: &mut Health) -> Result<Step, LlmError> {
+        self.waits_for = None;
+        if self.part.network.now.is_some() {
+            return Ok(Step::CheckNetwork);
+        }
+        if let Some(error) = self.part.problem.take() {
+            // The computer can sleep during the pause, and then the outage is over its limit.
+            let now = Local::now();
+            let counts = mem::take(&mut self.part.is_round_of_outage);
+            let outage = health.outage.as_mut();
+            let over = outage.filter(|outage| counts && now >= outage.end());
+            if let Some(notice) = over.and_then(|outage| outage.is_given_up(now)) {
+                self.notices.push_back(Notice::Line(notice));
+                return Err(error);
+            }
+            self.part.tries = 0;
+        }
+        Ok(Step::Ask)
+    }
+
+    /// Decides what follows a look at the network: does the server or the proxy at `address` take connections?
+    pub(super) fn network_is(
+        &mut self,
+        is_reachable: bool,
+        address: &str,
+        route: &Route,
+        health: &mut Health,
+        now: Instant,
+    ) -> Result<Step, LlmError> {
+        let wait = &mut self.part.network;
+        let is_first_look = wait.now.is_none();
+        let (began, looks) = wait.now.take().unwrap_or((now, 0));
+        let waited = now.duration_since(began);
+        let left = route.network_wait.saturating_sub(wait.waited + waited);
+        let minutes = route.network_wait.as_secs_f64() / 60.0;
+        match is_reachable {
+            // The network is good, so the server has the problem.
+            true if is_first_look => self.start_round(route, health),
+            true => {
+                wait.waited += waited;
+                self.part.problem = None;
+                self.part.tries = 0;
+                self.notices.push_back(Notice::Line(format!(
+                    "🌐 Network back after {:.0}s — continuing.",
+                    waited.as_secs_f64()
+                )));
+                Ok(Step::AskInLine)
+            }
+            false if left.is_zero() => {
+                wait.waited = route.network_wait;
+                self.notices.push_back(Notice::Line(format!(
+                    "🌐 Network wait limit reached after {minutes:.0} min — giving up the wait."
+                )));
+                self.start_round(route, health)
+            }
+            false => {
+                wait.now = Some((began, looks + 1));
+                if is_first_look {
+                    let notice = format!(
+                        "🌐 Waiting for network — can't reach {address}. The turn continues by itself when it's \
+                         back (up to {minutes:.0} min); press Esc to stop"
+                    );
+                    self.notices.push_back(Notice::Line(notice.clone()));
+                    self.say_now(notice);
+                }
+                let pause = self
+                    .with_jitter(looks + 1, 4, Duration::from_secs(12), 0.5)
+                    .min(left);
+                let waits_for = "waiting for the network to come back".to_owned();
+                Ok(self.pause(pause, Some(waits_for)))
+            }
+        }
+    }
+
+    /// Decides what follows an answer without text. The second value says whether the model gets a reminder.
+    /// `None` ends the turn.
+    pub(super) fn after_empty_answer(&mut self, answer: EmptyAnswer) -> Option<(Step, bool)> {
+        if answer.has_thoughts && self.reminders < MAX_REMINDERS {
+            self.reminders += 1;
+            self.trail.push(format!(
+                "↻ Thinking-only response — requesting completion ({}/{MAX_REMINDERS})",
+                self.reminders
+            ));
+            return Some((Step::Ask, true));
+        }
+        let has_thoughts = answer.has_thoughts;
+        self.empty_answers.push(answer);
+        let answers = &self.empty_answers;
+        let number = u32::try_from(answers.len()).unwrap_or(u32::MAX);
+        let is_same = |answer: &EmptyAnswer| {
+            answer.is_proven()
+                && answer.reason == answers[0].reason
+                && answer.has_tokens == answers[0].has_tokens
+        };
+        let is_always_empty = number > 1 && answers.iter().all(is_same);
+        if number <= MAX_EMPTY_ANSWERS && !is_always_empty {
+            let pause = self.with_jitter(number, 5, LONG_PAUSE, 0.5);
+            self.trail.push(format!(
+                "⚠️ Empty response from model — retrying ({number}/{MAX_EMPTY_ANSWERS}) in {:.0}s",
+                pause.as_secs_f64()
+            ));
+            let waits_for =
+                format!("retrying empty response from model (retry {number}/{MAX_EMPTY_ANSWERS})");
+            return Some((self.pause(pause, Some(waits_for)), false));
+        }
+        if is_always_empty {
+            self.trail.push(
+                "⚠️ Model is repeatedly returning empty content — skipping further retries to avoid repeat \
+                 charges"
+                    .to_owned(),
+            );
+        }
+        let last = if has_thoughts {
+            "⚠️ Model produced reasoning but no visible response after all retries. Returning empty."
+        } else {
+            "❌ Model returned no content after all retries. No fallback providers configured."
+        };
+        self.show_trail(last.to_owned());
+        None
+    }
+}
+
+/// A request that failed.
+pub(super) struct Sent<'a> {
+    pub(super) route: &'a Route,
+    pub(super) at: Instant,
+    /// The size of its body.
+    pub(super) size: usize,
+}
+
+fn no_stream(sent: &Sent<'_>, attempts: u32) -> String {
+    let host = sent.route.url.host_str().unwrap_or("the endpoint");
+    let kilobytes = (sent.size + 512) / 1024;
+    let why = if sent.size >= LARGE_REQUEST {
+        "the endpoint or a proxy in front of it may reject requests this large."
+    } else {
+        "the endpoint looks unreachable — try again in a moment."
+    };
+    let plural = if attempts == 1 { "" } else { "s" };
+    format!(
+        "❌ Could not open a stream to {host} after {attempts} attempt{plural} (request {} KB); {why}",
+        kilobytes.max(1)
+    )
+}
+
+/// How long a limit of the server goes on, in the short form of Hermes.
+pub(super) fn until_reset(pause: Duration) -> Option<String> {
+    // Some time has gone since the answer of the server.
+    let seconds = pause.as_secs_f64() - 0.01;
+    let minutes = seconds / 60.0;
+    let hours = minutes / 60.0;
+    Some(match seconds {
+        ..1.0 => return None,
+        ..60.0 => format!("~{seconds:.0}s"),
+        ..3600.0 => format!("~{minutes:.0}m"),
+        ..86400.0 => match minutes % 60.0 {
+            ..1.0 => format!("~{:.0}h", hours.floor()),
+            minutes => format!("~{:.0}h {:.0}m", hours.floor(), minutes.floor()),
+        },
+        _ => format!("~{:.1}d", hours / 24.0),
+    })
+}

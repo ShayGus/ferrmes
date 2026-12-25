@@ -9,11 +9,14 @@ use std::{
     time::{Duration, Instant},
 };
 
+use chrono::Local;
+
 use super::{
     config::Route,
     ids::random_hex,
-    llm::{Answered, Ending, LlmError, Message, Role},
-    repetition,
+    llm::{Answered, Ending, LlmError, Message, Reason, Role},
+    recovery::{self, EmptyAnswer, Health, Notice, Recovery, Sent, Step},
+    repetition, unix_seconds,
     usage::TokenUsage,
     wire::Outcome,
 };
@@ -39,8 +42,48 @@ const NO_TEXT_BEFORE_LIMIT: &str = "⚠️ **No visible answer was produced.** T
     limit on every continuation attempt — its reasoning consumed the entire budget each time.\n\n\
     To fix this:\n→ Lower reasoning effort: `/reasoning low` or `/reasoning none`\n\
     → Or raise max_tokens for this model";
+/// Asks for an answer after one that had only thoughts.
+const ANSWER_NOW: &str = "[System: Your previous response contained only internal reasoning and never produced \
+    a visible answer or tool call. Do not keep thinking. Produce your final answer as plain text now (or make \
+    the tool call you were planning).]";
 /// Stands for a stopped answer that repeats itself.
 const STOPPED_REPEATS: &str = "[the reply degenerated into a repetition loop and was interrupted]";
+
+/// The line that says that the model works.
+const FACES: [&str; 15] = [
+    "(｡•́︿•̀｡)",
+    "(◔_◔)",
+    "(¬‿¬)",
+    "( •_•)>⌐■-■",
+    "(⌐■_■)",
+    "(´･_･`)",
+    "◉_◉",
+    "(°ロ°)",
+    "( ˘⌣˘)♡",
+    "ヽ(>∀<☆)☆",
+    "٩(๑❛ᴗ❛๑)۶",
+    "(⊙_⊙)",
+    "(¬_¬)",
+    "( ͡° ͜ʖ ͡°)",
+    "ಠ_ಠ",
+];
+const VERBS: [&str; 15] = [
+    "pondering",
+    "contemplating",
+    "musing",
+    "cogitating",
+    "ruminating",
+    "deliberating",
+    "mulling",
+    "reflecting",
+    "processing",
+    "reasoning",
+    "analyzing",
+    "computing",
+    "synthesizing",
+    "formulating",
+    "brainstorming",
+];
 
 const MAX_CONTINUATIONS: u32 = 3;
 /// A model with less space than this in its context cannot go on.
@@ -49,8 +92,8 @@ const SPACE_TO_GO_ON: u64 = 512;
 const SHORTEST_OVERLAP: usize = 32;
 /// The code of an answer that is not complete.
 const CUT: &str = "truncated";
-const FIRST_PAUSE: Duration = Duration::from_secs(2);
-const LONGEST_PAUSE: Duration = Duration::from_mins(1);
+/// A limit that ends sooner than this is a short problem for the person.
+const LONG_LIMIT: Duration = Duration::from_mins(2);
 
 /// The turn that runs now.
 pub(super) struct Turn {
@@ -71,14 +114,19 @@ pub(super) struct Turn {
     shown: String,
     /// Whether the clients have a text of the running request.
     has_begun: bool,
+    /// The line of the running request still says that the model works.
+    shows_face: bool,
     /// White space at the start of an answer. The clients get it with the first word.
     unseen: String,
     /// The length of all text that the clients have, in UTF-16 units.
     sent_utf16: usize,
     /// When the current answer part started; request errors preserve this clock.
     asked_at: Option<Instant>,
-    /// The number of requests for the same part of the answer.
-    attempts: u32,
+    recovery: Recovery,
+    /// What the chat knows about its model server.
+    health: Health,
+    /// The next request reminds the model that it gave no answer.
+    reminds: bool,
     /// The number of requests, without those that only repeat a failed request.
     calls: u64,
     usage: TokenUsage,
@@ -122,15 +170,6 @@ pub(super) enum Found {
     InTheWholeAnswer,
 }
 
-/// What a turn does after a request that did not end it.
-#[derive(Debug)]
-pub(super) enum Next {
-    /// Asks for the next part of the answer.
-    GoOn,
-    /// Asks again for the same part.
-    Retry { problem: String, after: Duration },
-}
-
 /// The end of a turn as the clients see it.
 pub(super) struct TurnEnd {
     pub(super) outcome: Outcome,
@@ -144,6 +183,8 @@ pub(super) struct TurnEnd {
     pub(super) is_refused: bool,
     pub(super) failure_reason: Option<&'static str>,
     pub(super) can_retry: bool,
+    /// When the limit of the model server ends, in seconds from 1970.
+    pub(super) resets_at: Option<f64>,
     /// Whether the person sees a part of an answer that is not complete.
     pub(super) is_partial: bool,
     pub(super) error: Option<String>,
@@ -154,7 +195,7 @@ pub(super) struct TurnEnd {
 
 impl Turn {
     /// `messages` is what the model gets. The last message is the question.
-    pub(super) fn new(messages: impl IntoIterator<Item = Message>) -> Self {
+    pub(super) fn new(messages: impl IntoIterator<Item = Message>, health: Health) -> Self {
         let mut chat: Vec<Message> = Vec::new();
         for message in messages {
             if message.display_kind.is_some() {
@@ -183,11 +224,14 @@ impl Turn {
             last_limit: None,
             shown: String::new(),
             has_begun: false,
+            shows_face: false,
             unseen: String::new(),
             sent_utf16: 0,
             asked_at: None,
-            attempts: 0,
-            calls: 1,
+            recovery: Recovery::new(fastrand::f64),
+            health,
+            reminds: false,
+            calls: 0,
             usage: TokenUsage::default(),
         }
     }
@@ -196,8 +240,9 @@ impl Turn {
         &self.id
     }
 
-    pub(super) fn calls(&self) -> u64 {
-        self.calls
+    /// Whether the next request does not only repeat a failed one.
+    pub(super) fn needs_new_call(&self) -> bool {
+        self.asked_at.is_none()
     }
 
     /// The elapsed time for the current answer part.
@@ -208,11 +253,17 @@ impl Turn {
 
     /// Starts a request. Returns the chat for the model and the longest answer.
     pub(super) fn ask(&mut self, now: Instant) -> (Vec<Message>, Option<u32>) {
-        self.asked_at.get_or_insert(now);
+        if self.asked_at.is_none() {
+            self.asked_at = Some(now);
+            self.calls += 1;
+            let any = |words: [&'static str; 15]| words[fastrand::usize(..words.len())];
+            self.recovery
+                .say_now(format!("{} {}...", any(FACES), any(VERBS)));
+        }
         self.shown.clear();
         self.has_begun = false;
+        self.shows_face = true;
         self.unseen.clear();
-        self.attempts += 1;
         let mut chat = self.chat.clone();
         if let Some(question) = chat.last_mut() {
             question.append(&self.after_question);
@@ -223,8 +274,13 @@ impl Turn {
             }
             message
         }));
-        self.last_limit = self.limit.take();
-        (chat, self.last_limit)
+        if self.reminds
+            && let Some(last) = chat.last_mut().filter(|last| last.role == Role::User)
+        {
+            last.append(&format!("\n\n{ANSWER_NOW}"));
+        }
+        self.last_limit = self.limit;
+        (chat, self.limit)
     }
 
     /// Adds a part of the answer. Returns the text for the clients, and the length of the text before it in
@@ -232,6 +288,7 @@ impl Turn {
     ///
     /// Hermes counts in these units because some of its clients are JavaScript programs.
     pub(super) fn add_text(&mut self, part: &str) -> Option<(String, usize)> {
+        self.hide_face();
         let mut text = mem::take(&mut self.unseen) + part;
         if !self.has_begun && text.trim().is_empty() {
             self.unseen = text;
@@ -250,59 +307,177 @@ impl Turn {
         Some((text, offset))
     }
 
+    /// The model began to write or to think, so the line does not say it any more.
+    pub(super) fn hide_face(&mut self) {
+        if mem::take(&mut self.shows_face) {
+            self.recovery.say_now(String::new());
+        }
+    }
+
+    /// The answer of a request is over. Returns its text if it was only white space, in the form of
+    /// [`Self::add_text`].
+    pub(super) fn end_text(&mut self) -> Option<(String, usize)> {
+        self.recovery.say_now(String::new());
+        let text = mem::take(&mut self.unseen);
+        if text.is_empty() {
+            return None;
+        }
+        let offset = self.sent_utf16;
+        self.sent_utf16 += text.encode_utf16().count();
+        Some((text, offset))
+    }
+
+    /// Whether a request of the turn runs now.
+    pub(super) fn is_asking(&self) -> bool {
+        self.asked_at.is_some() && self.recovery.waits_for().is_none()
+    }
+
+    /// Whether a person saw a part of the running answer.
+    pub(super) fn has_shown_text(&self) -> bool {
+        !self.shown.trim().is_empty()
+    }
+
     /// A person saw this text on the way. What nobody saw is not a part of the answer when the answer
     /// breaks off: then the turn asks the same question again.
     pub(super) fn was_seen(&mut self, text: &str) {
         self.shown += text;
     }
 
+    /// Makes each pause of the turn as long as `chance` says.
+    #[cfg(test)]
+    pub(super) fn with_chance(mut self, chance: fn() -> f64) -> Self {
+        self.recovery = Recovery::new(chance);
+        self
+    }
+
+    /// The texts for the person since the last call.
+    pub(super) fn take_notices(&mut self) -> impl Iterator<Item = Notice> + use<> {
+        self.recovery.take_notices()
+    }
+
     /// Adds what came back for a request, and decides if the turn ends or sends a new request.
     pub(super) fn add_answer(
         &mut self,
         answered: Result<Answered, LlmError>,
-        route: &Route,
-    ) -> ControlFlow<Stop, Next> {
-        let is_last = self.attempts >= route.attempts.get();
-        let (problem, pause) = match answered {
-            Ok(answer) => match answer.ending {
-                Ending::Refused => return ControlFlow::Break(Stop::Refused(answer.text)),
-                Ending::RepeatedItself => return repeats_itself(Found::WhileItCame),
-                Ending::CutAtLimit | Ending::BrokenOff => {
-                    let is_from_broken_stream = answer.ending == Ending::BrokenOff;
-                    let context = answer.usage.zip(route.context_length);
-                    return self.go_on(answer.text, is_from_broken_stream, context);
-                }
-                Ending::Finished => {
-                    self.usage += answer.usage.unwrap_or_default();
-                    if !answer.text.trim().is_empty() {
-                        return self.add_last_part(answer.text);
-                    }
-                    if is_last {
-                        return ControlFlow::Break(Stop::Empty);
-                    }
-                    self.calls += 1;
-                    self.asked_at = None;
-                    ("the answer was empty".to_owned(), None)
-                }
-            },
+        sent: &Sent<'_>,
+        now: Instant,
+    ) -> ControlFlow<Stop, Step> {
+        match answered {
+            Ok(answer) => self.add_good_answer(answer, sent.route),
             // The person already sees a part of the answer, so the question is not asked again.
-            Err(_) if !self.shown.trim().is_empty() => {
+            Err(_) if self.has_shown_text() => {
                 let text = self.shown.trim().to_owned();
-                return self.go_on(text, true, None);
+                self.go_on(text, true, None)
             }
-            Err(error) if is_last || !error.can_retry() => {
-                return ControlFlow::Break(Stop::Failed(error));
+            Err(error) => {
+                let next = self
+                    .recovery
+                    .after_error(error, sent, &mut self.health, now);
+                self.keep_limit_for(next.as_ref().ok());
+                self.go_on_or_fail(next, sent.route)
             }
-            Err(error) => (error.to_string(), error.retry_after()),
-        };
-        let doubled = 2_u32.saturating_pow(self.attempts.saturating_sub(1));
-        ControlFlow::Continue(Next::Retry {
-            problem,
-            after: pause.unwrap_or(FIRST_PAUSE.saturating_mul(doubled).min(LONGEST_PAUSE)),
-        })
+        }
     }
 
-    fn add_last_part(&mut self, text: String) -> ControlFlow<Stop, Next> {
+    /// Adds what came back for the question for the whole answer.
+    pub(super) fn add_whole_answer(
+        &mut self,
+        answered: Result<Answered, LlmError>,
+        route: &Route,
+    ) -> ControlFlow<Stop, Step> {
+        match answered {
+            Ok(answer) => self.add_good_answer(answer, route),
+            Err(error) => {
+                let next =
+                    self.recovery
+                        .after_error_of_whole_answer(error, route, &mut self.health);
+                self.keep_limit_for(next.as_ref().ok());
+                self.go_on_or_fail(next, route)
+            }
+        }
+    }
+
+    /// Only a request that repeats the one before has its limit. A new try has none, as in Hermes.
+    fn keep_limit_for(&mut self, step: Option<&Step>) {
+        let is_same = step == Some(&Step::AskForTheWholeAnswer) || self.recovery.is_reconnecting();
+        self.limit = self.limit.filter(|_| is_same);
+    }
+
+    pub(super) fn after_pause(&mut self, route: &Route) -> ControlFlow<Stop, Step> {
+        let next = self.recovery.after_pause(&mut self.health);
+        self.go_on_or_fail(next, route)
+    }
+
+    /// See [`Recovery::network_is`].
+    pub(super) fn network_is(
+        &mut self,
+        is_reachable: bool,
+        address: &str,
+        route: &Route,
+        now: Instant,
+    ) -> ControlFlow<Stop, Step> {
+        let next = self
+            .recovery
+            .network_is(is_reachable, address, route, &mut self.health, now);
+        self.go_on_or_fail(next, route)
+    }
+
+    fn go_on_or_fail(
+        &mut self,
+        next: Result<Step, LlmError>,
+        route: &Route,
+    ) -> ControlFlow<Stop, Step> {
+        match next {
+            Ok(step) => ControlFlow::Continue(step),
+            Err(error) => {
+                let last = last_line(&error, route, self.recovery.tries());
+                self.recovery.show_trail(last);
+                ControlFlow::Break(Stop::Failed(error))
+            }
+        }
+    }
+
+    fn add_good_answer(&mut self, answer: Answered, route: &Route) -> ControlFlow<Stop, Step> {
+        self.health.is_good();
+        self.limit = None;
+        self.reminds = false;
+        match answer.ending {
+            Ending::Refused => ControlFlow::Break(Stop::Refused(answer.text)),
+            Ending::RepeatedItself => repeats_itself(Found::WhileItCame),
+            Ending::CutAtLimit | Ending::BrokenOff => {
+                let is_from_broken_stream = answer.ending == Ending::BrokenOff;
+                let context = answer.usage.zip(route.context_length);
+                self.go_on(answer.text, is_from_broken_stream, context)
+            }
+            Ending::Finished => {
+                self.usage += answer.usage.unwrap_or_default();
+                if !answer.text.trim().is_empty() {
+                    return self.add_last_part(answer.text);
+                }
+                let tokens = answer.usage.filter(|usage| usage.prompt_tokens > 0);
+                let next = self.recovery.after_empty_answer(EmptyAnswer {
+                    reason: answer.reason,
+                    has_thoughts: answer.has_thoughts,
+                    has_tokens: tokens
+                        .map(|usage| usage.completion_tokens + usage.reasoning_tokens > 0),
+                });
+                let Some((step, reminds)) = next else {
+                    return ControlFlow::Break(Stop::Empty);
+                };
+                self.reminds = reminds;
+                self.start_call();
+                ControlFlow::Continue(step)
+            }
+        }
+    }
+
+    /// The next request does not only repeat a failed one.
+    fn start_call(&mut self) {
+        self.recovery.start_part();
+        self.asked_at = None;
+    }
+
+    fn add_last_part(&mut self, text: String) -> ControlFlow<Stop, Step> {
         let last = text.trim().to_owned();
         self.parts.push(Part {
             text,
@@ -323,7 +498,7 @@ impl Turn {
         text: String,
         is_from_broken_stream: bool,
         context: Option<(TokenUsage, u64)>,
-    ) -> ControlFlow<Stop, Next> {
+    ) -> ControlFlow<Stop, Step> {
         if repetition::fills(&text) {
             return repeats_itself(Found::AfterACut);
         }
@@ -348,9 +523,7 @@ impl Turn {
         }
         self.cuts += 1;
         self.limit = Some(boosted_output_cap(self.last_limit, self.cuts));
-        self.attempts = 0;
-        self.calls += 1;
-        self.asked_at = None;
+        self.start_call();
         let more = if is_from_broken_stream {
             GO_ON_AFTER_BREAK
         } else {
@@ -362,10 +535,16 @@ impl Turn {
             Some(message) if message.role == Role::User => message.append(&format!("\n\n{more}")),
             Some(_) => self.added.push(Message::new(Role::User, more)),
         }
-        ControlFlow::Continue(Next::GoOn)
+        ControlFlow::Continue(Step::Ask)
     }
 
-    pub(super) fn end(mut self, stop: Stop, route: Option<&Route>, now: Instant) -> TurnEnd {
+    /// Returns the end for the clients, and what the chat now knows about its model server.
+    pub(super) fn end(
+        mut self,
+        stop: Stop,
+        route: Option<&Route>,
+        now: Instant,
+    ) -> (TurnEnd, Health) {
         let text = join(&self.parts).trim().to_owned();
         let mut messages = mem::take(&mut self.added);
         let all_and = |last: Message| {
@@ -374,7 +553,7 @@ impl Turn {
         };
         let after_question = mem::take(&mut self.after_question);
         let end = TurnEnd::failed(&text, after_question, self.calls, self.usage);
-        match stop {
+        let end = match stop {
             Stop::Answered(last) => TurnEnd {
                 outcome: Outcome::Completed,
                 added: all_and(Message::new(Role::Assistant, &last)),
@@ -399,18 +578,7 @@ impl Turn {
                     ..end
                 }
             }
-            Stop::Refused(reason) => {
-                let (response, error) = explain_refusal(reason.trim(), route);
-                TurnEnd {
-                    response,
-                    added: Vec::new(),
-                    after_question: String::new(),
-                    is_refused: true,
-                    failure_reason: Some("content_policy_blocked"),
-                    error: Some(error),
-                    ..end
-                }
-            }
+            Stop::Refused(reason) => end.refused(&reason, route),
             Stop::Empty => TurnEnd {
                 outcome: Outcome::Completed,
                 response: no_reply(route),
@@ -421,14 +589,12 @@ impl Turn {
                 ..end
             },
             Stop::Failed(problem) => {
-                let (reason, explanation) = explain(&problem, route, self.attempts);
+                let explanation = explain(&problem, route, self.recovery.tries());
                 TurnEnd {
-                    response: with_note(
-                        &text,
-                        &format!("{explanation}\n\nProvider said: {problem}"),
-                    ),
-                    failure_reason: Some(reason),
-                    can_retry: problem.can_retry(),
+                    response: with_note(&text, &explanation),
+                    failure_reason: Some(problem.reason().name()),
+                    can_retry: problem.reason().can_retry(),
+                    resets_at: limit_of(&problem).map(|limit| unix_seconds() + limit.as_secs_f64()),
                     is_partial: !text.is_empty(),
                     error: Some(problem.to_string()),
                     ..end
@@ -439,12 +605,16 @@ impl Turn {
                 failure_reason: Some("configuration"),
                 error: Some(problem),
                 exit_reason: Some("configuration_error"),
-                calls: 0,
                 ..end
             },
             Stop::Interrupted => {
+                self.health.was_stopped();
                 let shown = self.shown.trim();
-                let (response, last) = if shown.is_empty() {
+                let waits_for = self.recovery.waits_for();
+                let (response, last) = if let Some(waits_for) = waits_for {
+                    let response = format!("Operation interrupted: {waits_for}.");
+                    (response, Message::new(Role::Assistant, NOT_PROCESSED))
+                } else if shown.is_empty() {
                     let response = interrupted_after(self.waited(now));
                     (response, Message::new(Role::Assistant, NOT_PROCESSED))
                 } else if repetition::only_repeats(shown) {
@@ -456,11 +626,12 @@ impl Turn {
                     outcome: Outcome::Interrupted,
                     response,
                     added: all_and(last),
-                    exit_reason: Some("interrupted_during_api_call"),
+                    exit_reason: waits_for.is_none().then_some("interrupted_during_api_call"),
                     ..end
                 }
             }
-        }
+        };
+        (end, self.health)
     }
 }
 
@@ -514,7 +685,7 @@ impl Incomplete {
     }
 }
 
-fn repeats_itself(found: Found) -> ControlFlow<Stop, Next> {
+fn repeats_itself(found: Found) -> ControlFlow<Stop, Step> {
     ControlFlow::Break(Stop::Incomplete(Incomplete::RepeatsItself(found)))
 }
 
@@ -534,11 +705,26 @@ impl TurnEnd {
             is_refused: false,
             failure_reason: None,
             can_retry: false,
+            resets_at: None,
             is_partial: false,
             error: None,
             exit_reason: None,
             calls,
             usage,
+        }
+    }
+
+    /// The model did not want to answer, so nothing of the turn stays for it.
+    fn refused(self, reason: &str, route: Option<&Route>) -> Self {
+        let (response, error) = explain_refusal(reason.trim(), route);
+        Self {
+            response,
+            added: Vec::new(),
+            after_question: String::new(),
+            is_refused: true,
+            failure_reason: Some("content_policy_blocked"),
+            error: Some(error),
+            ..self
         }
     }
 
@@ -646,70 +832,144 @@ fn explain_refusal(reason: &str, route: Option<&Route>) -> (String, String) {
     (response, format!("content_policy_blocked: {error}"))
 }
 
-/// The code of a problem in Hermes, and what it means for the person.
-fn explain(problem: &LlmError, route: Option<&Route>, attempts: u32) -> (&'static str, String) {
+/// The last line about the tries of a turn that fails.
+fn last_line(problem: &LlmError, route: &Route, tries: u32) -> String {
+    let reason = problem.reason();
+    if !reason.can_retry() {
+        let provider = &route.provider;
+        return format!("❌ {provider} rejected the request and retrying won't help: {problem}");
+    }
+    if reason != Reason::RateLimit {
+        return format!("❌ API failed after {tries} retries — {problem}");
+    }
+    let times = if tries == 1 { "attempt" } else { "retries" };
+    let reset = problem.retry_after().and_then(recovery::until_reset);
+    let reset = reset.map(|reset| format!(" (resets in {reset})"));
+    format!(
+        "❌ Rate limited after {tries} {times} — {problem}{}",
+        reset.unwrap_or_default()
+    )
+}
+
+/// How long the limit of the server goes on, if the problem is a limit.
+fn limit_of(problem: &LlmError) -> Option<Duration> {
+    matches!(problem.reason(), Reason::RateLimit | Reason::Billing)
+        .then(|| problem.retry_after())
+        .flatten()
+}
+
+/// What a problem means for the person, and when a limit ends.
+fn explain(problem: &LlmError, route: Option<&Route>, tries: u32) -> String {
+    let explanation = explain_problem(problem, route, tries);
+    // A limit that ends in less than a second is over when a person reads this.
+    let limit = limit_of(problem).filter(|limit| limit.as_secs_f64() > 1.01);
+    let Some(limit) = limit else {
+        return explanation;
+    };
+    let minutes = limit
+        .saturating_sub(Duration::from_millis(10))
+        .as_secs()
+        .div_ceil(60);
+    let wait = match (minutes / 60, minutes % 60) {
+        (0, minutes) => format!("{minutes}m"),
+        (hours, minutes) => format!("{hours}h {minutes:02}m"),
+    };
+    let end = Local::now() + limit;
+    format!(
+        "{explanation}\n\nLimit resets at {} (in {wait}).",
+        end.format("%H:%M")
+    )
+}
+
+fn explain_problem(problem: &LlmError, route: Option<&Route>, tries: u32) -> String {
     const NEXT: &str = "Wait a minute and send /retry, or switch models with /model.";
     let provider = route.map_or("the model server", |route| &route.provider);
-    let unavailable =
-        |what: &str| format!("{provider} {what} — it looks temporarily unavailable. {NEXT}");
-    match problem {
-        LlmError::Refused { status, .. } => match status.as_u16() {
-            401 | 403 => (
-                "auth",
-                format!(
-                    "{provider} rejected your API key, so the model can't be reached. Update it in \
-                     Settings → Providers, or run `hermes setup` in a terminal."
-                ),
-            ),
-            429 => (
-                "rate_limit",
-                unavailable(&format!("rate-limited every one of {attempts} attempts")),
-            ),
-            503 | 529 => (
-                "overloaded",
-                unavailable(&format!(
-                    "reported it was overloaded on all {attempts} attempts"
-                )),
-            ),
-            500.. => (
-                "server_error",
-                unavailable(&format!(
-                    "returned a server error on all {attempts} attempts"
-                )),
-            ),
-            400 | 422 => (
-                "format_error",
-                format!(
-                    "{provider} rejected this request as malformed, so the model didn't answer. Start a \
-                     clean session with /new or switch models with /model; if it keeps happening, run \
-                     `hermes doctor`."
-                ),
-            ),
-            _ => (
-                "unknown",
-                format!(
-                    "{provider} rejected the request and retrying won't help. Pick another model with \
-                     /model."
-                ),
-            ),
-        },
-        LlmError::Unreachable(_) => (
-            "timeout",
-            unavailable(&format!(
-                "didn't respond in time on any of {attempts} attempts"
-            )),
-        ),
-        LlmError::Broken(_) => (
-            "timeout",
-            format!("The connection to {provider} ended before the answer was complete. {NEXT}"),
-        ),
-        LlmError::Reported(_) | LlmError::NotAnAnswer(_) => (
-            "invalid_response",
+    let model = route.map_or("the model", |route| &route.model);
+    let what = match problem.reason() {
+        Reason::Billing => {
+            let name: String = provider
+                .chars()
+                .take(1)
+                .flat_map(char::to_uppercase)
+                .collect();
+            let name = name + &provider.chars().skip(1).collect::<String>();
+            return format!(
+                "Billing or credits exhausted: {problem}\n\n{name} reported that billing, credits, or account \
+                 entitlement is exhausted for {model}.\nAdd credits or update billing with that provider, then \
+                 retry.\nYou can switch providers temporarily with /model <model> --provider <provider>."
+            );
+        }
+        Reason::Auth => {
+            return format!(
+                "{provider} rejected your API key, so the model can't be reached. Update it in Settings → \
+                 Providers, or run `hermes setup` in a terminal.\n\nProvider said: {problem}"
+            );
+        }
+        Reason::FormatError => {
+            return format!(
+                "{provider} rejected this request as malformed, so the model didn't answer. Start a clean \
+                 session with /new or switch models with /model; if it keeps happening, run `hermes doctor`.\n\n\
+                 Provider said: {problem}"
+            );
+        }
+        Reason::ModelNotFound => {
+            return format!(
+                "Model '{model}' isn't available on {provider}. Pick a different model with /model (or `hermes \
+                 model` in a terminal).\n\nProvider said: {problem}"
+            );
+        }
+        Reason::RateLimit if tries == 1 => "is rate-limiting requests right now".to_owned(),
+        Reason::RateLimit => format!("rate-limited every one of {tries} attempts"),
+        Reason::Overloaded => format!("reported it was overloaded on all {tries} attempts"),
+        Reason::ServerError => format!("returned a server error on all {tries} attempts"),
+        Reason::Timeout => format!("didn't respond in time on any of {tries} attempts"),
+        Reason::Unknown => format!("didn't answer after {tries} attempts"),
+    };
+    let limit = problem.retry_after().filter(|limit| {
+        problem.reason() == Reason::RateLimit && (*limit >= LONG_LIMIT || tries == 1)
+    });
+    let now = limit.map_or_else(
+        || format!("it looks temporarily unavailable. {NEXT}"),
+        |limit| {
             format!(
-                "{provider} sent back an empty or broken reply {attempts} times — it is probably \
-                 overloaded or rate-limiting you. {NEXT}"
-            ),
-        ),
+                "its usage limit resets in {}. Send /retry after that, or switch models with /model.",
+                rounded_up(limit)
+            )
+        },
+    );
+    // Hermes says it for each connection that was lost.
+    let text = problem.to_string().to_lowercase();
+    let is_drop = problem.status().is_none()
+        && [
+            "connection lost",
+            "connection reset",
+            "connection closed",
+            "network connection",
+            "network error",
+            "terminated",
+        ]
+        .iter()
+        .any(|words| text.contains(words));
+    let advice = if is_drop {
+        "\n\nThe connection kept dropping while the model was writing — this often happens when it writes a \
+         very large file in one go. Ask me to write the file in smaller sections (or via execute_code with \
+         Python's open())."
+    } else {
+        ""
+    };
+    format!(
+        "{provider} {what} — {now} To avoid this in future, add a backup provider with `hermes fallback add`.\n\n\
+         Provider said: {problem}{advice}"
+    )
+}
+
+/// A time in full hours or minutes.
+fn rounded_up(time: Duration) -> String {
+    let seconds = time.as_secs();
+    if seconds >= 3600 {
+        format!("~{}h", seconds.div_ceil(3600))
+    } else {
+        format!("~{} min", seconds.div_ceil(60))
     }
 }
 
@@ -718,26 +978,39 @@ mod tests {
     use reqwest::StatusCode;
 
     use super::*;
+    use crate::gateway::llm::Break;
 
     const REPEATED: &str = "This repeated sentence is longer than thirty-two characters.";
 
     fn turn() -> Turn {
-        let mut turn = Turn::new([Message::new(Role::User, "Write a report")]);
-        turn.ask(Instant::now());
+        ask([Message::new(Role::User, "Write a report")], Instant::now())
+    }
+
+    /// A turn whose first request began.
+    fn ask(messages: impl IntoIterator<Item = Message>, now: Instant) -> Turn {
+        let mut turn = Turn::new(messages, Health::default());
+        turn.ask(now);
         turn
+    }
+
+    /// The last request gave no answer.
+    fn fail(turn: &mut Turn, problem: LlmError) -> ControlFlow<Stop, Step> {
+        let now = Instant::now();
+        let sent = Sent {
+            route: &Route::example(),
+            at: now,
+            size: 0,
+        };
+        turn.add_answer(Err(problem), &sent, now)
     }
 
     fn refusal(status: StatusCode) -> LlmError {
         LlmError::Refused {
             status,
-            message: "no".to_owned(),
+            summary: format!("HTTP {}: no", status.as_u16()),
             retry_after: None,
             rejects_usage: false,
         }
-    }
-
-    fn broken() -> LlmError {
-        LlmError::Broken("reset".to_owned())
     }
 
     fn usage(prompt_tokens: u64) -> TokenUsage {
@@ -757,28 +1030,27 @@ mod tests {
     }
 
     /// The model sent this text, and then the answer ended.
-    fn answer(turn: &mut Turn, text: &str, ending: Ending) -> ControlFlow<Stop, Next> {
+    fn answer(turn: &mut Turn, text: &str, ending: Ending) -> ControlFlow<Stop, Step> {
         show(turn, text);
         let answered = Answered {
             text: text.to_owned(),
             ending,
+            reason: String::new(),
             usage: None,
+            has_thoughts: false,
         };
-        turn.add_answer(Ok(answered), &Route::example())
+        turn.add_good_answer(answered, &Route::example())
     }
 
     /// The turn asks for the next part. Returns the chat for the model and the limit.
-    fn next_part(turn: &mut Turn, next: &ControlFlow<Stop, Next>) -> (Vec<Message>, Option<u32>) {
-        assert!(
-            matches!(next, ControlFlow::Continue(Next::GoOn)),
-            "{next:?}"
-        );
+    fn next_part(turn: &mut Turn, next: &ControlFlow<Stop, Step>) -> (Vec<Message>, Option<u32>) {
+        assert!(matches!(next, ControlFlow::Continue(Step::Ask)), "{next:?}");
         turn.ask(Instant::now())
     }
 
-    fn end(turn: Turn, next: ControlFlow<Stop, Next>) -> TurnEnd {
+    fn end(turn: Turn, next: ControlFlow<Stop, Step>) -> TurnEnd {
         match next {
-            ControlFlow::Break(stop) => turn.end(stop, Some(&Route::example()), Instant::now()),
+            ControlFlow::Break(stop) => turn.end(stop, Some(&Route::example()), Instant::now()).0,
             ControlFlow::Continue(next) => panic!("the turn goes on: {next:?}"),
         }
     }
@@ -792,27 +1064,14 @@ mod tests {
     fn retries_keep_the_call_clock_for_usage() {
         use crate::gateway::{usage::ChatUsage, wire::StatusBar};
 
-        for status in [StatusCode::TOO_MANY_REQUESTS, StatusCode::BAD_GATEWAY] {
+        for status in [StatusCode::TOO_MANY_REQUESTS, StatusCode::BAD_REQUEST] {
             let start = Instant::now();
-            let mut turn = Turn::new([Message::new(Role::User, "Hello?")]);
-            turn.ask(start);
-            let next = turn.add_answer(
-                Err(LlmError::Refused {
-                    status,
-                    message: "busy".to_owned(),
-                    retry_after: Some(Duration::from_secs(60)),
-                    rejects_usage: false,
-                }),
-                &Route::example(),
-            );
-            assert!(
-                matches!(next, ControlFlow::Continue(Next::Retry { after, .. }) if after == Duration::from_secs(60))
-            );
+            let mut turn = ask([Message::new(Role::User, "Hello?")], start);
+            let _next = fail(&mut turn, refusal(status));
             turn.ask(start + Duration::from_secs(60));
-            let finished = start + Duration::from_secs(61);
-            let elapsed = turn.waited(finished);
+            let elapsed = turn.waited(start + Duration::from_secs(61));
             assert_eq!(elapsed, Duration::from_secs(61));
-            assert_eq!(turn.calls(), 1);
+            assert_eq!(turn.calls, 1);
 
             let tokens = TokenUsage {
                 completion_tokens: 610,
@@ -828,18 +1087,6 @@ mod tests {
             assert_eq!(stats["tokens_per_s"], 10.0);
             assert_eq!(bar["avg_latency_s"], 61.0);
             assert_eq!(bar["avg_tps"], 10.0);
-            let stop = turn.add_answer(
-                Ok(Answered {
-                    text: "Ready.".to_owned(),
-                    ending: Ending::Finished,
-                    usage: Some(tokens),
-                }),
-                &Route::example(),
-            );
-            let ControlFlow::Break(stop) = stop else {
-                panic!("the answer did not finish")
-            };
-            assert_eq!(turn.end(stop, None, finished).outcome, Outcome::Completed);
         }
     }
 
@@ -851,8 +1098,8 @@ mod tests {
             let mut turn = turn();
             turn.add_text("A").unwrap();
             show(&mut turn, seen).unwrap();
-            let next = turn.add_answer(Err(broken()), &Route::example());
-            let is_retry = matches!(next, ControlFlow::Continue(Next::Retry { .. }));
+            let next = fail(&mut turn, LlmError::Broken(Break::Closed));
+            let is_retry = matches!(next, ControlFlow::Continue(Step::Pause(_)));
             assert_eq!(is_retry, is_asked_again, "{next:?}");
         }
     }
@@ -860,24 +1107,16 @@ mod tests {
     /// Hermes `handle_api_interrupt` reports time since `api_start_time`, including retry backoff.
     #[test]
     fn interrupting_a_retry_reports_the_whole_call_wait() {
-        for retry_started in [false, true] {
-            let start = Instant::now();
-            let mut turn = Turn::new([Message::new(Role::User, "Hello?")]);
-            turn.ask(start);
-            let next = turn.add_answer(
-                Err(refusal(StatusCode::TOO_MANY_REQUESTS)),
-                &Route::example(),
-            );
-            assert!(matches!(next, ControlFlow::Continue(Next::Retry { .. })));
-            if retry_started {
-                turn.ask(start + Duration::from_secs(2));
-            }
-            let end = turn.end(Stop::Interrupted, None, start + Duration::from_secs(3));
-            assert_eq!(
-                end.response,
-                "Operation interrupted: waiting for model response (3.0s elapsed)."
-            );
-        }
+        let start = Instant::now();
+        let mut turn = ask([Message::new(Role::User, "Hello?")], start);
+        let _pause = fail(&mut turn, refusal(StatusCode::TOO_MANY_REQUESTS));
+        let _ask = turn.after_pause(&Route::example());
+        turn.ask(start + Duration::from_secs(2));
+        let (end, _) = turn.end(Stop::Interrupted, None, start + Duration::from_secs(3));
+        assert_eq!(
+            end.response,
+            "Operation interrupted: waiting for model response (3.0s elapsed)."
+        );
     }
 
     /// Hermes `run_conversation` sets a new `api_start_time` after continuation and empty-answer restarts.
@@ -885,73 +1124,24 @@ mod tests {
     fn new_calls_reset_the_clock_after_cuts_and_empty_answers() {
         for ending in [Ending::CutAtLimit, Ending::BrokenOff, Ending::Finished] {
             let start = Instant::now();
-            let mut turn = Turn::new([Message::new(Role::User, "Hello?")]);
-            turn.ask(start);
+            let mut turn = ask([Message::new(Role::User, "Hello?")], start);
             let next = answer(&mut turn, "", ending);
             assert!(matches!(next, ControlFlow::Continue(_)));
-            assert_eq!(turn.calls(), 2);
+            assert!(turn.needs_new_call());
             turn.ask(start + Duration::from_secs(60));
             assert_eq!(
                 turn.waited(start + Duration::from_secs(61)),
                 Duration::from_secs(1)
             );
-            let next = turn.add_answer(Err(broken()), &Route::example());
-            assert!(matches!(next, ControlFlow::Continue(Next::Retry { .. })));
+            let next = fail(&mut turn, LlmError::Broken(Break::Closed));
+            assert!(matches!(next, ControlFlow::Continue(Step::Pause(_))));
             turn.ask(start + Duration::from_secs(62));
             assert_eq!(
                 turn.waited(start + Duration::from_secs(63)),
                 Duration::from_secs(3)
             );
-            assert_eq!(turn.calls(), 2);
+            assert_eq!(turn.calls, 2);
         }
-    }
-
-    #[test]
-    fn only_a_problem_that_can_pass_is_tried_again() {
-        let route = Route::example();
-        let mut turn = turn();
-        for seconds in [2, 4] {
-            let next = turn.add_answer(Err(refusal(StatusCode::BAD_GATEWAY)), &route);
-            let ControlFlow::Continue(Next::Retry { after, .. }) = next else {
-                panic!("{next:?}");
-            };
-            assert_eq!(after, Duration::from_secs(seconds));
-            turn.ask(Instant::now());
-        }
-        let next = turn.add_answer(Err(refusal(StatusCode::BAD_GATEWAY)), &route);
-        let end = end(turn, next);
-        assert!(end.response.contains("on all 3 attempts"));
-        assert_eq!(
-            (end.failure_reason, end.can_retry),
-            (Some("server_error"), true)
-        );
-        assert_eq!(
-            end.calls, 1,
-            "Hermes counts a request that is repeated once"
-        );
-        assert_eq!(texts(&end.added), [NOT_PROCESSED]);
-        assert!(end.closing_text().ends_with(NOT_PROCESSED));
-
-        let mut turn = self::turn();
-        let next = turn.add_answer(Err(refusal(StatusCode::BAD_REQUEST)), &route);
-        assert!(matches!(next, ControlFlow::Break(Stop::Failed(_))));
-    }
-
-    #[test]
-    fn an_empty_answer_is_asked_for_again_and_then_explained() {
-        let mut turn = turn();
-        for _ in 0..2 {
-            let next = answer(&mut turn, " \n", Ending::Finished);
-            assert!(matches!(next, ControlFlow::Continue(Next::Retry { .. })));
-            turn.ask(Instant::now());
-        }
-        let next = answer(&mut turn, "", Ending::Finished);
-        let end = end(turn, next);
-        assert_eq!(end.outcome, Outcome::Completed);
-        assert_eq!(end.failure_reason, Some("empty_response"));
-        assert!(end.response.starts_with("⚠️ No reply: small didn't"));
-        assert_eq!(texts(&end.added), [EMPTY_ANSWER]);
-        assert_eq!(end.calls, 3);
     }
 
     /// Hermes `boosted_output_cap` and `test_continuation_ceiling_wedge.py`.
@@ -990,12 +1180,12 @@ mod tests {
                         let next = if empty {
                             answer(&mut turn, "", Ending::Finished)
                         } else {
-                            turn.add_answer(
-                                Err(refusal(StatusCode::TOO_MANY_REQUESTS)),
-                                &Route::example(),
-                            )
+                            // Only the same request has the limit of the one before.
+                            let _pause = fail(&mut turn, LlmError::Broken(Break::Closed));
+                            assert_eq!(turn.ask(Instant::now()), (chat.clone(), Some(limit)));
+                            fail(&mut turn, refusal(StatusCode::TOO_MANY_REQUESTS))
                         };
-                        assert!(matches!(next, ControlFlow::Continue(Next::Retry { .. })));
+                        assert!(matches!(next, ControlFlow::Continue(Step::Pause(_))));
                         let (retried, max_tokens) = turn.ask(Instant::now());
                         assert_eq!(max_tokens, None);
                         assert_eq!(retried, chat);
@@ -1091,8 +1281,8 @@ mod tests {
 
         let question = [Message::new(Role::User, "Write a report")];
         let next = [Message::new(Role::User, "Thanks")];
-        let (chat, _) =
-            Turn::new(question.into_iter().chain(end.added).chain(next)).ask(Instant::now());
+        let chat = question.into_iter().chain(end.added).chain(next);
+        let (chat, _) = Turn::new(chat, Health::default()).ask(Instant::now());
         assert_eq!(
             texts(&chat),
             [
@@ -1115,9 +1305,11 @@ mod tests {
             let answered = Answered {
                 text: "part 0 ".to_owned(),
                 ending: Ending::CutAtLimit,
+                reason: "length".to_owned(),
                 usage: Some(usage(prompt_tokens)),
+                has_thoughts: false,
             };
-            let next = turn.add_answer(Ok(answered), &route);
+            let next = turn.add_good_answer(answered, &route);
             (turn, next)
         };
         let (mut turn, next) = cut(4_000);
@@ -1180,13 +1372,12 @@ mod tests {
 
     #[test]
     fn a_problem_after_a_part_of_the_answer_does_not_lose_the_part() {
-        let route = Route::example();
         let mut turn = turn();
         show(&mut turn, "Half ");
-        let next = turn.add_answer(Err(broken()), &route);
+        let next = fail(&mut turn, LlmError::Broken(Break::Closed));
         let (chat, _) = next_part(&mut turn, &next);
         assert_eq!(texts(&chat), ["Write a report", "Half", GO_ON_AFTER_BREAK]);
-        let next = turn.add_answer(Err(refusal(StatusCode::UNAUTHORIZED)), &route);
+        let next = fail(&mut turn, refusal(StatusCode::UNAUTHORIZED));
         let end = end(turn, next);
         assert!(
             end.response
@@ -1223,14 +1414,14 @@ mod tests {
     fn a_stopped_turn_keeps_the_text_that_the_person_saw() {
         let mut turn = turn();
         show(&mut turn, "Half ");
-        let end = turn.end(Stop::Interrupted, None, Instant::now());
+        let (end, _) = turn.end(Stop::Interrupted, None, Instant::now());
         assert_eq!(
             (end.outcome, &*end.response),
             (Outcome::Interrupted, "Half")
         );
         assert_eq!(texts(&end.added), ["Half"]);
 
-        let end = self::turn().end(Stop::Interrupted, None, Instant::now());
+        let (end, _) = self::turn().end(Stop::Interrupted, None, Instant::now());
         assert_eq!(
             end.response,
             "Operation interrupted: waiting for model response (0.0s elapsed)."

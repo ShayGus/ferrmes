@@ -39,7 +39,9 @@ These things are not ported:
 - The use of the database. Chats live in the memory of the gateway. They end when it stops, and `hermes sessions list` and `hermes --resume` do not find them.
 - Model providers other than custom endpoints that speak the "chat completions" format. See the [supported settings](#contract-of-the-program-today) below.
 - Named profiles. ferrmes serves only the default one, or the home in `HERMES_HOME`.
-- The long recovery when the connection to the model keeps breaking. Hermes can send a question more than 20 times, with longer and longer pauses. For the ferrmes limit, see `agent.api_max_retries` below.
+- Backup providers (`hermes fallback add`). Some texts of ferrmes name this command, because they are those of Hermes.
+- A shorter copy of a chat that is too long for the model. ferrmes shows the refusal of the server.
+- The text of a refusal. Hermes also reads there that no money is left, that a firewall refused the request, or when a limit ends. ferrmes looks at the status, at `Retry-After`, and at the text only for a model that does not exist.
 - The thoughts of a model. Hermes shows them while they come. ferrmes reads them only to find repeats.
 - Options such as `--toolsets` and `--reasoning`. The gateway refuses them with a clear message.
 - Windows. ferrmes is tested only on Linux, not on macOS.
@@ -118,10 +120,12 @@ The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The pa
 | `model.default`, `model.base_url`, `model.api_key`, `model.key_env` | The model, its server and the key |
 | `model.provider` | `custom`, `auto` or omitted; a server URL is required |
 | `model.context_length` | The size that the command shows. The gateway stops continuations when the server's prompt token count leaves fewer than 512 tokens |
-| `agent.api_max_retries` | The attempt limit for each answer part after retryable errors or empty replies. Default: 3, including the first attempt |
+| `agent.api_max_retries` | How many times the gateway sends one request before it gives up or starts a round. Default: 3 |
+| `agent.auto_recovery_cycles` | How many rounds follow when the server should be back soon. Default: 5 |
+| `agent.offline_wait_minutes` | How long the gateway waits for a network. Default: 360 |
 | `gateway.unmanaged_idle_exit_seconds` | When a gateway that the command started stops by itself. Default: 600 |
 
-A mistake in `config.yaml` does not stop the gateway. It writes a warning and starts with its defaults, and refuses each new chat with `internal error` until the file is correct. The file is read again for each new chat. A wrong value of `agent.api_max_retries`, `model.context_length` or `gateway.unmanaged_idle_exit_seconds` counts as no value. The gateway does not start when it cannot read `.env`.
+A mistake in `config.yaml` does not stop the gateway. It writes a warning and starts with its defaults, and refuses each new chat with `internal error` until the file is correct. The file is read again for each new chat. A wrong value of `model.context_length`, `gateway.unmanaged_idle_exit_seconds` or a setting of `agent` counts as no value. The gateway does not start when it cannot read `.env`.
 
 Hermes stops working in three cases in which ferrmes goes on: a date anywhere in `config.yaml`, a list as the `gateway` section, and a list as the name of the model.
 
@@ -136,6 +140,17 @@ A single question (`hermes -z`) stops when the last subscribed client disconnect
 If sending a frame stalls for 30 seconds, the gateway stops sending data. If a reply to a request is still pending, it drops the connection without a close code. Otherwise it tries to send close code 1011. The turn can continue while that close is blocked.
 
 A gateway that a supervisor started, such as systemd, does not stop by itself when nobody uses it.
+
+A request that gives no answer is sent again as in Hermes:
+
+- A connection that breaks, or an answer with nothing in it, is tried again after 1 and 2 seconds. `HERMES_STREAM_RETRIES` changes the number of these tries.
+- After that, and after an error of the server, status 404, 408 or 429, the request gets `agent.api_max_retries` tries with pauses of about 2 to 3 and 4 to 6 seconds.
+- A problem of the connection gets all of this one more time. While nothing takes connections at the address of the server or the proxy, the gateway waits for the network.
+- When the server had an error or did not answer in time, up to `agent.auto_recovery_cycles` rounds follow, after about 15, 30 and then 60 seconds. All turns of a chat share these rounds for one hour, until the server answers.
+- After an error of the server, one request per minute asks for the whole answer at once, because some servers give the reason only then.
+- An answer without text is asked for up to three more times, after about 5, 10 and 20 seconds, or only once when nothing says that the model wrote something. A model that only thought gets up to two reminders first.
+
+The person sees a line for each pause. The list of all tries comes only when the turn fails. A stop also works during a pause.
 
 When a server asks for a pause, the gateway reads it as Hermes does: a number of seconds, or a date in one of the forms of HTTP. It can be in the header `Retry-After` or in the field `retry_after` of the body.
 

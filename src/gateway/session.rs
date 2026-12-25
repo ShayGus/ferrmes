@@ -5,6 +5,7 @@
 
 use std::{
     collections::BTreeSet,
+    mem,
     ops::ControlFlow,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
@@ -23,15 +24,17 @@ use super::{
         AdmissionId, Generation, Revision, Sequence, SessionId, SubmissionId, SubscriptionId,
         random_hex,
     },
-    llm::{Answered, Ending, LlmClient, LlmError, Message, Question, Role},
+    llm::{AnswerForm, Answered, Ending, LlmClient, LlmError, Message, Part, Question, Role},
+    network,
     outbox::Outbox,
+    recovery::{Health, Notice, Sent, Step},
     rpc::{Answer, Refusal},
     text::WireText,
-    turn::{Next, Stop, Turn, TurnEnd},
+    turn::{Stop, Turn, TurnEnd},
     unix_seconds,
     usage::{ChatUsage, TokenUsage},
     wire::{
-        self, Event, EventParams, EventSource, ExecutionHandle, Notice, Outcome, PendingMessage,
+        self, Event, EventParams, EventSource, ExecutionHandle, Line, Now, Outcome, PendingMessage,
         QueueInfo, Receipt, ReceiptWithResult, RefusalNote, SessionRef, SessionUsage, ShownMessage,
         Snapshot, SnapshotInfo, Source, Status, StatusBar, TextDelta, TurnComplete, TurnResult,
         TurnStart, UsageUpdate,
@@ -99,6 +102,8 @@ struct State {
     usage: ChatUsage,
     /// The model server refused a request that asked for the number of tokens.
     server_counts_no_tokens: bool,
+    /// What the chat knows about its model server. During a turn, the turn has it.
+    health: Health,
 }
 
 struct Watcher {
@@ -395,13 +400,14 @@ impl Session {
         let message = &state.admissions[place].message;
         let written = question(&message.text);
         let asked = message.text_for_model.as_ref().map(question);
+        let health = mem::take(&mut state.health);
         let chat = state
             .messages
             .iter()
             .filter(|shown| shown.refusal.is_none())
             .map(|shown| shown.message.clone())
             .chain([asked.unwrap_or_else(|| written.clone())]);
-        let turn = Turn::new(chat);
+        let turn = Turn::new(chat, health);
         state.messages.push(written.into());
         state.usage.start_turn();
         self.publish(
@@ -429,15 +435,30 @@ impl Session {
             Ok(route) => route,
             Err(problem) => return Stop::NoRoute(problem.clone()),
         };
-        while let Some(mut question) = self.next_question() {
-            let on_text = |part: &str| self.add_text(part);
-            let mut answered = llm.answer(route, &question, on_text).await;
-            if question.with_usage && answered.as_ref().is_err_and(LlmError::rejects_usage) {
-                self.state().server_counts_no_tokens = true;
-                question.with_usage = false;
-                answered = llm.answer(route, &question, on_text).await;
-            }
-            match self.add_answer(answered, route) {
+        let mut now = Step::Ask;
+        loop {
+            let next = match now {
+                Step::Ask => self.ask_once(llm, route).await,
+                Step::AskForTheWholeAnswer => self.ask_for_the_whole_answer(llm, route).await,
+                Step::Pause(pause) => {
+                    tokio::time::sleep(pause).await;
+                    self.of_turn(|turn| turn.after_pause(route))
+                }
+                Step::CheckNetwork => {
+                    let address = llm.first_address(route);
+                    let is_reachable = network::is_reachable(&address).await;
+                    self.of_turn(|turn| {
+                        turn.network_is(is_reachable, &address, route, Instant::now())
+                    })
+                }
+                Step::AskInLine => {
+                    llm.network().stand_in_line(&llm.first_address(route)).await;
+                    ControlFlow::Continue(Step::Ask)
+                }
+            };
+            self.show_notices();
+            now = match next {
+                ControlFlow::Continue(step) => step,
                 ControlFlow::Break(stop) => {
                     if matches!(stop, Stop::Refused(_)) {
                         // The text is from Hermes (MIT, see test-kit/HERMES-LICENSE).
@@ -447,14 +468,67 @@ impl Session {
                     }
                     return stop;
                 }
-                ControlFlow::Continue(Next::GoOn) => {}
-                ControlFlow::Continue(Next::Retry { problem, after }) => {
-                    self.tell(&format!("⏳ {problem}. Next try in {} s", after.as_secs()));
-                    tokio::time::sleep(after).await;
-                }
-            }
+            };
         }
-        Stop::Interrupted
+    }
+
+    /// Sends one request that wants a stream.
+    async fn ask_once(&self, llm: &LlmClient, route: &Route) -> ControlFlow<Stop, Step> {
+        let Some(mut question) = self.next_question() else {
+            return ControlFlow::Break(Stop::Interrupted);
+        };
+        let on_part = |part: Part<'_>| self.add_part(part);
+        loop {
+            let at = Instant::now();
+            let body = to_body(&question, route)?;
+            let size = body.len();
+            let answered = llm.answer(route, body, on_part).await;
+            let knows_usage = question.form == AnswerForm::Stream { with_usage: true };
+            if knows_usage && answered.as_ref().is_err_and(LlmError::rejects_usage) {
+                self.state().server_counts_no_tokens = true;
+                question.form = AnswerForm::Stream { with_usage: false };
+                continue;
+            }
+            return self.add_answer(answered, &Sent { route, at, size });
+        }
+    }
+
+    /// Repeats the last request, but does not ask for a stream.
+    async fn ask_for_the_whole_answer(
+        &self,
+        llm: &LlmClient,
+        route: &Route,
+    ) -> ControlFlow<Stop, Step> {
+        let Some(mut question) = self.next_question() else {
+            return ControlFlow::Break(Stop::Interrupted);
+        };
+        question.form = AnswerForm::Whole;
+        let answered = llm.whole_answer(route, to_body(&question, route)?).await;
+        if let Ok(answer) = &answered
+            && answer.ending != Ending::Refused
+        {
+            self.add_part(Part::Text(&answer.text));
+        }
+        self.end_text(&answered);
+        self.of_turn(|turn| turn.add_whole_answer(answered, route))
+    }
+
+    /// Changes the running turn. A turn that somebody stopped has no next step.
+    fn of_turn(
+        &self,
+        change: impl FnOnce(&mut Turn) -> ControlFlow<Stop, Step>,
+    ) -> ControlFlow<Stop, Step> {
+        let mut state = self.state();
+        let Some(mut running) = state.running.take() else {
+            return ControlFlow::Break(Stop::Interrupted);
+        };
+        let needed_new_call = running.turn.needs_new_call();
+        let next = change(&mut running.turn);
+        if running.turn.needs_new_call() && !needed_new_call {
+            self.publish_usage(&mut state, running.admission);
+        }
+        state.running = Some(running);
+        next
     }
 
     /// Starts a request of the running turn.
@@ -465,20 +539,36 @@ impl Session {
         let now = Instant::now();
         running.heard = now;
         let (messages, max_tokens) = running.turn.ask(now);
+        drop(state);
+        self.show_notices();
         Some(Question {
             messages,
             max_tokens,
-            with_usage,
+            form: AnswerForm::Stream { with_usage },
         })
     }
 
-    fn add_text(&self, part: &str) {
+    fn add_part(&self, part: Part<'_>) {
+        self.change_text(|turn| match part {
+            Part::Text(text) => turn.add_text(text),
+            Part::Thoughts => {
+                turn.hide_face();
+                None
+            }
+            Part::Other => None,
+        });
+    }
+
+    /// Sends the text that `change` returns, and the length of the text before it.
+    fn change_text(&self, change: impl FnOnce(&mut Turn) -> Option<(String, usize)>) {
         let mut state = self.state();
         let Some(mut running) = state.running.take() else {
             return;
         };
         running.heard = Instant::now();
-        if let Some((text, offset)) = running.turn.add_text(part) {
+        let new = change(&mut running.turn);
+        self.publish_notices(&mut state, &mut running);
+        if let Some((text, offset)) = new {
             let delta = TextDelta {
                 text: &text,
                 turn_id: running.turn.id(),
@@ -499,56 +589,81 @@ impl Session {
     fn add_answer(
         &self,
         answered: Result<Answered, LlmError>,
-        route: &Route,
-    ) -> ControlFlow<Stop, Next> {
+        sent: &Sent<'_>,
+    ) -> ControlFlow<Stop, Step> {
+        self.end_text(&answered);
+        self.of_turn(|turn| turn.add_answer(answered, sent, Instant::now()))
+    }
+
+    /// Ends the text of a request, and counts the tokens of an answer that is complete.
+    fn end_text(&self, answered: &Result<Answered, LlmError>) {
+        self.change_text(|turn| {
+            let rest = (answered.is_ok() || turn.has_shown_text()).then(|| turn.end_text());
+            rest.flatten()
+        });
         let mut state = self.state();
-        let Some(mut running) = state.running.take() else {
-            return ControlFlow::Break(Stop::Interrupted);
-        };
-        if let Ok(answer) = &answered
+        let waited = state
+            .running
+            .as_ref()
+            .map(|running| running.turn.waited(Instant::now()));
+        if let Ok(answer) = answered
             && answer.ending == Ending::Finished
+            && let Some(waited) = waited
         {
-            state
-                .usage
-                .add(answer.usage, running.turn.waited(Instant::now()));
+            state.usage.add(answer.usage, waited);
         }
-        let calls = running.turn.calls();
-        let next = running.turn.add_answer(answered, route);
-        if running.turn.calls() > calls {
-            self.publish_usage(&mut state, running.admission);
+    }
+
+    /// Shows what the running turn has to say.
+    fn show_notices(&self) {
+        let mut state = self.state();
+        if let Some(mut running) = state.running.take() {
+            self.publish_notices(&mut state, &mut running);
+            state.running = Some(running);
         }
-        state.running = Some(running);
-        next
+    }
+
+    fn publish_notices(&self, state: &mut State, running: &mut Running) {
+        let place = Some(running.admission);
+        for notice in running.turn.take_notices() {
+            match notice {
+                Notice::Line(text) => self.publish_line(state, place, &text),
+                Notice::Now(text) => {
+                    self.publish(state, place, "thinking.delta", &Now { text: &text });
+                }
+            }
+        }
     }
 
     /// Shows a line about the running turn, for example why it waits.
     fn tell(&self, text: &str) {
         let mut state = self.state();
         let place = state.running.as_ref().map(|running| running.admission);
-        self.publish(
-            &mut state,
-            place,
-            "status.update",
-            &Notice {
-                kind: "lifecycle",
-                text,
-            },
-        );
+        self.publish_line(&mut state, place, text);
+    }
+
+    fn publish_line(&self, state: &mut State, place: Option<usize>, text: &str) {
+        let line = Line {
+            kind: "lifecycle",
+            text,
+        };
+        self.publish(state, place, "status.update", &line);
     }
 
     /// Writes down how the turn ended, and tells the watchers.
     fn end_turn(&self, stop: Stop) {
         let mut state = self.state();
-        let Some(Running {
-            admission: place,
-            turn,
-            ..
-        }) = state.running.take()
-        else {
+        let Some(mut running) = state.running.take() else {
             return;
         };
+        if matches!(stop, Stop::Interrupted) && running.turn.is_asking() {
+            running.turn.end_text();
+        }
+        self.publish_notices(&mut state, &mut running);
+        let (place, turn) = (running.admission, running.turn);
         self.turns_changed.notify_one();
-        let end = turn.end(stop, self.about.route.as_ref().ok(), Instant::now());
+        let (end, health) = turn.end(stop, self.about.route.as_ref().ok(), Instant::now());
+        state.health = health;
         if let Some(question) = state.messages.last_mut() {
             question.message.append(&end.after_question);
             question.refusal = end.is_refused.then(RefusalNote::new);
@@ -722,6 +837,7 @@ impl Session {
             error: end.error.as_deref(),
             failure_reason: end.failure_reason,
             failure_retryable: end.can_retry,
+            failure_resets_at: end.resets_at,
             turn_exit_reason: end.exit_reason,
             messages: &end.added,
             history_offset: 0,
@@ -734,5 +850,14 @@ impl Session {
             cost_status: "unknown",
             cost_source: "none",
         }
+    }
+}
+
+fn to_body(question: &Question, route: &Route) -> ControlFlow<Stop, Vec<u8>> {
+    match question.to_json(&route.model) {
+        Ok(body) => ControlFlow::Continue(body),
+        Err(error) => ControlFlow::Break(Stop::NoRoute(format!(
+            "the question has no form as JSON: {error}"
+        ))),
     }
 }

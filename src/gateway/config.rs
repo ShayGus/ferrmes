@@ -19,6 +19,9 @@ use super::stopping::whole_number;
 
 const DEFAULT_IDLE_EXIT: Duration = Duration::from_mins(10);
 const DEFAULT_ATTEMPTS: NonZeroU32 = NonZeroU32::new(3).unwrap();
+const DEFAULT_RECONNECTIONS: u32 = 2;
+const DEFAULT_ROUNDS: u32 = 5;
+const DEFAULT_NETWORK_WAIT: Duration = Duration::from_hours(6);
 /// Hermes sends this text to a server that needs no key.
 const NO_KEY: &str = "no-key-required";
 
@@ -166,6 +169,8 @@ struct ModelSettings {
 #[serde(default)]
 struct Agent {
     api_max_retries: Value,
+    auto_recovery_cycles: Value,
+    offline_wait_minutes: Value,
 }
 
 #[derive(Default, Deserialize)]
@@ -268,8 +273,14 @@ pub(super) struct Route {
     pub(super) url: Url,
     pub(super) key: ApiKey,
     pub(super) context_length: Option<u64>,
-    /// How many times the gateway sends one message before it gives up.
+    /// How many times the gateway opens a broken connection again at once.
+    pub(super) reconnections: u32,
+    /// How many times the gateway sends one message before it gives up or starts a round.
     pub(super) attempts: NonZeroU32,
+    /// How many times it starts again after a longer pause, when the server should be back soon.
+    pub(super) recovery_rounds: u32,
+    /// How long it waits for a network.
+    pub(super) network_wait: Duration,
 }
 
 /// A key for a model server. Its `Debug` text does not show the key.
@@ -302,6 +313,9 @@ impl Route {
             key: ApiKey(NO_KEY.to_owned()),
             context_length: None,
             attempts: DEFAULT_ATTEMPTS,
+            reconnections: DEFAULT_RECONNECTIONS,
+            recovery_rounds: DEFAULT_ROUNDS,
+            network_wait: DEFAULT_NETWORK_WAIT,
         }
     }
 }
@@ -353,14 +367,7 @@ impl Config {
 
     /// How long a gateway that a client started stays without work. `None` means that it stays.
     pub(super) fn idle_exit(&self) -> Option<Duration> {
-        let seconds = match &self.gateway.unmanaged_idle_exit_seconds {
-            Value::Number(seconds) => seconds.as_f64(),
-            // JSON has no such number, so it is a text here.
-            Value::String(seconds) if seconds == ".inf" => Some(f64::INFINITY),
-            Value::String(seconds) => seconds.trim().parse().ok(),
-            _ => None,
-        };
-        match seconds {
+        match any_number(&self.gateway.unmanaged_idle_exit_seconds) {
             None => Some(DEFAULT_IDLE_EXIT),
             Some(seconds) if seconds > 0.0 => Duration::try_from_secs_f64(seconds).ok(),
             Some(_) => None,
@@ -401,11 +408,38 @@ impl Config {
             url,
             key: ApiKey(key),
             context_length: settings.context_length,
-            attempts: whole_number(&self.agent.api_max_retries).map_or(DEFAULT_ATTEMPTS, |count| {
-                let count = u32::try_from(count.max(1)).unwrap_or(u32::MAX);
+            reconnections: self
+                .env
+                .get("HERMES_STREAM_RETRIES")
+                .and_then(|count| count.trim().parse().ok())
+                .unwrap_or(DEFAULT_RECONNECTIONS),
+            attempts: count(&self.agent.api_max_retries).map_or(DEFAULT_ATTEMPTS, |count| {
                 NonZeroU32::new(count).unwrap_or(NonZeroU32::MIN)
             }),
+            recovery_rounds: count(&self.agent.auto_recovery_cycles).unwrap_or(DEFAULT_ROUNDS),
+            network_wait: any_number(&self.agent.offline_wait_minutes).map_or(
+                DEFAULT_NETWORK_WAIT,
+                |minutes| {
+                    Duration::try_from_secs_f64(minutes.max(0.0) * 60.0).unwrap_or(Duration::MAX)
+                },
+            ),
         })
+    }
+}
+
+fn count(value: &Value) -> Option<u32> {
+    let count = whole_number(value)?.max(0);
+    Some(u32::try_from(count).unwrap_or(u32::MAX))
+}
+
+/// The number that `float()` of Python makes.
+fn any_number(value: &Value) -> Option<f64> {
+    match value {
+        Value::Number(number) => number.as_f64(),
+        // JSON has no such number, so it is a text here.
+        Value::String(text) if text == ".inf" => Some(f64::INFINITY),
+        Value::String(text) => text.trim().parse().ok(),
+        _ => None,
     }
 }
 
@@ -576,6 +610,9 @@ unknown_section: {a: [1, 2]}
         assert_eq!(
             route(yaml, ""),
             Route {
+                reconnections: DEFAULT_RECONNECTIONS,
+                recovery_rounds: DEFAULT_ROUNDS,
+                network_wait: DEFAULT_NETWORK_WAIT,
                 provider: "custom".to_owned(),
                 model: "small-model".to_owned(),
                 url: Url::parse("http://127.0.0.1:8080/v1/chat/completions").unwrap(),

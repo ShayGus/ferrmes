@@ -244,8 +244,14 @@ pub(super) struct TextDelta<'a> {
 
 /// The payload of `status.update`.
 #[derive(Serialize)]
-pub(super) struct Notice<'a> {
+pub(super) struct Line<'a> {
     pub(super) kind: &'static str,
+    pub(super) text: &'a str,
+}
+
+/// The payload of `thinking.delta`: the text of the line that says what the gateway does now.
+#[derive(Serialize)]
+pub(super) struct Now<'a> {
     pub(super) text: &'a str,
 }
 
@@ -387,6 +393,9 @@ pub(super) struct TurnResult<'a> {
     pub(super) error: Option<&'a str>,
     pub(super) failure_reason: Option<&'static str>,
     pub(super) failure_retryable: bool,
+    /// When the limit of the model server ends, in seconds from 1970.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) failure_resets_at: Option<f64>,
     pub(super) turn_exit_reason: Option<&'static str>,
     /// The messages after the question. `history_offset` says that no older ones are in the list.
     pub(super) messages: &'a [Message],

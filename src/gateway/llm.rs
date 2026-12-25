@@ -1,15 +1,15 @@
 //! Sends a chat to a model server in the "chat completions" form and reads the answer as it comes.
 
-use std::{sync::Arc, time::Duration};
+use std::{error::Error, io, sync::Arc, time::Duration};
 
 use chrono::{DateTime, NaiveDateTime, Utc};
 use futures_util::StreamExt;
-use reqwest::{Client, StatusCode, Url, header};
+use reqwest::{Client, Response, StatusCode, Url, header};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use sse_stream::SseByteStream;
 
-use super::{config::Route, repetition::Watch, text, usage::TokenUsage};
+use super::{config::Route, network::Network, repetition::Watch, text, usage::TokenUsage};
 use crate::with_causes;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -19,7 +19,8 @@ const SILENCE: Duration = Duration::from_mins(3);
 const SILENCE_ON_THIS_COMPUTER: Duration = Duration::from_mins(15);
 const LONGEST_ERROR_BODY: usize = 64 * 1024;
 const LONGEST_ERROR_TEXT: usize = 300;
-const LONGEST_RETRY_AFTER: Duration = Duration::from_mins(10);
+/// About 30 years. A server that asks for a longer pause has a mistake.
+const LONGEST_RETRY_AFTER: Duration = Duration::from_secs(1_000_000_000);
 /// Marks the end of the answer in the stream.
 const DONE: &str = "[DONE]";
 
@@ -68,14 +69,41 @@ pub(super) struct Question {
     pub(super) messages: Vec<Message>,
     /// The longest answer. Without it, the model server uses its own limit.
     pub(super) max_tokens: Option<u32>,
-    /// Whether the model server must say how many tokens the answer has.
-    pub(super) with_usage: bool,
+    pub(super) form: AnswerForm,
+}
+
+/// How the answer comes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum AnswerForm {
+    /// In parts. At the end, the server says how many tokens the answer has, if it knows this option.
+    Stream {
+        with_usage: bool,
+    },
+    Whole,
+}
+
+impl Question {
+    /// The body of the request.
+    pub(super) fn to_json(&self, model: &str) -> serde_json::Result<Vec<u8>> {
+        serde_json::to_vec(&Request {
+            model,
+            messages: &self.messages,
+            stream: self.form != AnswerForm::Whole,
+            stream_options: (self.form == AnswerForm::Stream { with_usage: true }).then_some(
+                StreamOptions {
+                    include_usage: true,
+                },
+            ),
+            max_tokens: self.max_tokens,
+        })
+    }
 }
 
 #[derive(Serialize)]
 struct Request<'a> {
     model: &'a str,
     messages: &'a [Message],
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     stream: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     stream_options: Option<StreamOptions>,
@@ -88,13 +116,25 @@ struct StreamOptions {
     include_usage: bool,
 }
 
+/// What a chunk of a stream has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Part<'a> {
+    Text(&'a str),
+    /// The model still thinks.
+    Thoughts,
+    Other,
+}
+
 /// What came back for one question.
 #[derive(Debug)]
 pub(super) struct Answered {
     pub(super) text: String,
     pub(super) ending: Ending,
+    /// The word of the server for the end, such as `stop`.
+    pub(super) reason: String,
     /// Not each model server sends it.
     pub(super) usage: Option<TokenUsage>,
+    pub(super) has_thoughts: bool,
 }
 
 /// How an answer ended.
@@ -123,39 +163,193 @@ impl Ending {
     }
 }
 
+/// A request that gave no answer. The text is the one that Hermes has for it (MIT, see test-kit/HERMES-LICENSE).
 #[derive(Debug, thiserror::Error)]
 pub(super) enum LlmError {
-    #[error("HTTP {code}: {message}", code = .status.as_u16())]
+    #[error("{summary}")]
     Refused {
         status: StatusCode,
-        message: String,
+        summary: String,
         retry_after: Option<Duration>,
         /// The server does not know the option that asks for the number of tokens.
         rejects_usage: bool,
     },
+    /// The server did not begin an answer.
+    #[error("{reason}")]
+    Unanswered {
+        reason: &'static str,
+        /// Whether there was a connection to the server.
+        was_connected: bool,
+        is_timeout: bool,
+    },
+    #[error("{}", .0.text())]
+    Broken(Break),
+    #[error(
+        "Provider returned an empty stream with no finish_reason (possible upstream error or malformed SSE \
+         response)."
+    )]
+    Empty,
+    /// The server describes a problem in the stream.
     #[error("{0}")]
-    Unreachable(String),
-    #[error("the connection ended before the answer was complete: {0}")]
-    Broken(String),
-    #[error("the model server reported a problem: {0}")]
     Reported(String),
-    #[error("the model server sent something that is not a chat answer: {0}")]
-    NotAnAnswer(String),
+    /// The server sent this text, which is not JSON.
+    #[error("{0}")]
+    NotJson(String),
 }
 
-impl LlmError {
-    /// Whether the same request can work later.
-    pub(super) fn can_retry(&self) -> bool {
+/// How a connection ended before the answer was complete.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Break {
+    Closed,
+    Reset,
+    Silent,
+}
+
+impl Break {
+    fn text(self) -> &'static str {
         match self {
-            Self::Refused { status, .. } => {
-                status.is_server_error()
-                    || matches!(
-                        *status,
-                        StatusCode::REQUEST_TIMEOUT | StatusCode::TOO_MANY_REQUESTS
-                    )
+            Self::Closed => {
+                "peer closed connection without sending complete message body (incomplete chunked read)"
             }
-            Self::Unreachable(_) | Self::Broken(_) | Self::Reported(_) => true,
-            Self::NotAnAnswer(_) => false,
+            Self::Reset => "[Errno 104] Connection reset by peer",
+            Self::Silent => "Request timed out waiting for the provider to respond",
+        }
+    }
+}
+
+/// The kind of a problem. The names are those of Hermes, and clients get them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Reason {
+    Auth,
+    Billing,
+    FormatError,
+    ModelNotFound,
+    Overloaded,
+    RateLimit,
+    ServerError,
+    Timeout,
+    Unknown,
+}
+
+impl Reason {
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Auth => "auth",
+            Self::Billing => "billing",
+            Self::FormatError => "format_error",
+            Self::ModelNotFound => "model_not_found",
+            Self::Overloaded => "overloaded",
+            Self::RateLimit => "rate_limit",
+            Self::ServerError => "server_error",
+            Self::Timeout => "timeout",
+            Self::Unknown => "unknown",
+        }
+    }
+
+    /// Whether the same request can work later.
+    pub(super) fn can_retry(self) -> bool {
+        self.is_temporary() || matches!(self, Self::RateLimit | Self::Unknown)
+    }
+
+    /// Whether the server should be back soon.
+    pub(super) fn is_temporary(self) -> bool {
+        matches!(self, Self::Overloaded | Self::ServerError | Self::Timeout)
+    }
+}
+
+/// Words of a server that lost its own connection.
+const LOST_CONNECTION: [&str; 10] = [
+    "connection lost",
+    "connection reset",
+    "connection closed",
+    "connection terminated",
+    "network error",
+    "network connection",
+    "terminated",
+    "peer closed",
+    "broken pipe",
+    "upstream connect error",
+];
+
+impl LlmError {
+    pub(super) fn reason(&self) -> Reason {
+        match self {
+            Self::Refused {
+                status, summary, ..
+            } => match status.as_u16() {
+                401 | 403 => Reason::Auth,
+                402 => Reason::Billing,
+                400 | 404 if names_missing_model(&summary.to_lowercase()) => Reason::ModelNotFound,
+                404 => Reason::Unknown,
+                408 => Reason::Timeout,
+                429 => Reason::RateLimit,
+                503 | 529 => Reason::Overloaded,
+                400..500 => Reason::FormatError,
+                500..600 => Reason::ServerError,
+                _ => Reason::Unknown,
+            },
+            Self::Unanswered { .. } | Self::Broken(_) => Reason::Timeout,
+            Self::Reported(_) if self.is_lost_connection() => Reason::Timeout,
+            Self::Empty | Self::Reported(_) | Self::NotJson(_) => Reason::Unknown,
+        }
+    }
+
+    /// Whether the server says that it lost its own connection.
+    pub(super) fn is_lost_connection(&self) -> bool {
+        let Self::Reported(text) = self else {
+            return false;
+        };
+        let text = text.to_lowercase();
+        LOST_CONNECTION.iter().any(|words| text.contains(words))
+    }
+
+    pub(super) fn status(&self) -> Option<StatusCode> {
+        match self {
+            Self::Refused { status, .. } => Some(*status),
+            _ => None,
+        }
+    }
+
+    pub(super) fn is_server_error(&self) -> bool {
+        self.status().is_some_and(|status| status.is_server_error())
+    }
+
+    pub(super) fn is_timeout(&self) -> bool {
+        matches!(
+            self,
+            Self::Broken(Break::Silent)
+                | Self::Unanswered {
+                    is_timeout: true,
+                    ..
+                }
+        )
+    }
+
+    /// Whether the connection to the server is the problem, and not the server.
+    pub(super) fn is_of_connection(&self) -> bool {
+        matches!(self, Self::Unanswered { .. } | Self::Broken(_))
+    }
+
+    /// Whether there was no connection. Then this computer can be without a network.
+    pub(super) fn has_no_connection(&self) -> bool {
+        matches!(
+            self,
+            Self::Unanswered {
+                was_connected: false,
+                ..
+            }
+        )
+    }
+
+    /// The name that Hermes shows for a stream that ended too early. Such a stream is opened again at once.
+    pub(super) fn name_of_drop(&self) -> Option<&'static str> {
+        match self {
+            Self::Broken(Break::Closed) => Some("RemoteProtocolError"),
+            Self::Broken(Break::Reset) => Some("ReadError"),
+            Self::Broken(Break::Silent) => Some("ReadTimeout"),
+            Self::Empty => Some("EmptyStreamError"),
+            Self::Reported(_) if self.is_lost_connection() => Some("APIError"),
+            _ => None,
         }
     }
 
@@ -176,12 +370,94 @@ impl LlmError {
             }
         )
     }
+
+    /// `error` came before the start of an answer.
+    fn unanswered(error: &reqwest::Error) -> Self {
+        const NO_NETWORK: [&str; 6] = [
+            "temporary failure in name resolution",
+            "name or service not known",
+            "nodename nor servname provided, or not known",
+            "getaddrinfo failed",
+            "no address associated with hostname",
+            "network is unreachable",
+        ];
+        let causes = with_causes(error).to_lowercase();
+        let (is_timeout, was_connected) = (error.is_timeout(), !error.is_connect());
+        Self::Unanswered {
+            reason: if NO_NETWORK.iter().any(|words| causes.contains(words)) {
+                "Hermes can't reach the model provider. You may be offline. Check your internet connection and \
+                 try again."
+            } else if is_timeout && was_connected {
+                Break::Silent.text()
+            } else if is_timeout {
+                "Connection to the provider timed out before it was established (check the base_url and network \
+                 path)"
+            } else {
+                "Connection error."
+            },
+            was_connected: is_timeout && was_connected,
+            is_timeout,
+        }
+    }
+
+    /// `error` came during an answer.
+    fn broken(error: &(dyn Error + 'static)) -> Self {
+        let mut kind = Break::Closed;
+        let mut cause = Some(error);
+        while let Some(error) = cause {
+            if error
+                .downcast_ref::<reqwest::Error>()
+                .is_some_and(reqwest::Error::is_timeout)
+            {
+                kind = Break::Silent;
+            } else if error
+                .downcast_ref::<io::Error>()
+                .is_some_and(|error| error.kind() == io::ErrorKind::ConnectionReset)
+            {
+                kind = Break::Reset;
+            }
+            cause = error.source();
+        }
+        Self::Broken(kind)
+    }
+}
+
+/// Whether a server says, in small letters, that it does not have the model.
+fn names_missing_model(text: &str) -> bool {
+    const WORDS: [&str; 11] = [
+        "is not a valid model",
+        "invalid model",
+        "model not found",
+        "model_not_found",
+        "does not exist",
+        "no such model",
+        "unknown model",
+        "unsupported model",
+        "no endpoints found that support tool use",
+        "openrouter catalog",
+        "is no longer free",
+    ];
+    // Such as "model 'small' not found".
+    let is_quoted = |text: &str| {
+        let text = text.trim_start();
+        let name = text.strip_prefix(['\'', '"', '`'])?;
+        let (_, rest) = name.split_once(['\'', '"', '`'])?;
+        let rest = rest.trim_start();
+        let rest = rest.strip_prefix("was ").unwrap_or(rest).trim_start();
+        rest.strip_prefix("not")
+            .map(|rest| rest.trim_start().starts_with("found"))
+    };
+    WORDS.iter().any(|words| text.contains(words))
+        || text
+            .match_indices("model ")
+            .any(|(place, model)| is_quoted(&text[place + model.len()..]) == Some(true))
 }
 
 /// The connections to model servers. All chats share them.
 pub(super) struct LlmClient {
     through_proxy: Client,
     on_this_computer: Client,
+    network: Network,
 }
 
 impl LlmClient {
@@ -193,62 +469,39 @@ impl LlmClient {
                 .read_timeout(SILENCE_ON_THIS_COMPUTER)
                 .no_proxy()
                 .build()?,
+            network: Network::new(),
         })
     }
 
-    /// Sends the question and gives the text of each chunk to `on_text`. It is empty when the chunk has another
-    /// content, such as the thoughts of the model.
+    /// Sends a question that wants a stream, and gives the content of each chunk to `on_part`.
     pub(super) async fn answer(
         &self,
         route: &Route,
-        question: &Question,
-        mut on_text: impl FnMut(&str),
+        question: Vec<u8>,
+        mut on_part: impl FnMut(Part<'_>),
     ) -> Result<Answered, LlmError> {
-        let client = if is_this_computer(&route.url) {
-            &self.on_this_computer
-        } else {
-            &self.through_proxy
-        };
-        let response = client
-            .post(route.url.clone())
-            .bearer_auth(route.key.secret())
-            .json(&Request {
-                model: &route.model,
-                messages: &question.messages,
-                stream: true,
-                stream_options: question.with_usage.then_some(StreamOptions {
-                    include_usage: true,
-                }),
-                max_tokens: question.max_tokens,
-            })
-            .send()
-            .await
-            .map_err(|error| {
-                LlmError::Unreachable(route.key.redact(&with_causes(&error.without_url())))
-            })?;
-        if !response.status().is_success() {
-            return Err(refusal(route, response).await);
-        }
-
-        let broken = |reason: String| LlmError::Broken(route.key.redact(&reason));
+        let response = self.send(route, question).await?;
         let mut events = SseByteStream::new(response.bytes_stream());
         let mut text = String::new();
         let mut refusal = String::new();
-        let mut ending = None;
+        let mut reason = String::new();
         let mut usage = None;
         let mut watches = Watches::new();
         while let Some(event) = events.next().await {
-            let event = event.map_err(|error| broken(with_causes(&error)))?;
+            let event = event.map_err(|error| {
+                tracing::debug!(error = with_causes(&error), "an answer broke off");
+                LlmError::broken(&error)
+            })?;
             let Some(data) = event.data else { continue };
             if data == DONE {
                 break;
             }
-            let chunk: Chunk = serde_json::from_str(&data)
-                .map_err(|error| LlmError::NotAnAnswer(error.to_string()))?;
+            let chunk: Chunk = serde_json::from_str(&data).map_err(|error| {
+                tracing::debug!(%error, "a part of an answer is not JSON");
+                LlmError::NotJson(shorten(&route.key.redact(&data)))
+            })?;
             if let Some(problem) = chunk.error {
-                return Err(LlmError::Reported(shorten(
-                    &route.key.redact(&text_of(&problem)),
-                )));
+                return Err(reported(route, &problem));
             }
             let new = chunk.choices.first().map(|choice| &choice.delta);
             if let Some(what) = new.and_then(|delta| watches.find_repeats(delta)) {
@@ -259,45 +512,128 @@ impl LlmClient {
                     route.model,
                     route.provider
                 );
-                ending = Some(Ending::RepeatedItself);
-                break;
+                return Ok(Answered {
+                    text,
+                    ending: Ending::RepeatedItself,
+                    reason,
+                    usage,
+                    has_thoughts: watches.saw_thoughts(),
+                });
             }
-            on_text(new.map_or_default(|delta| &*delta.content));
-            if let Some(Choice {
-                delta,
-                finish_reason,
-            }) = chunk.choices.into_iter().next()
-            {
-                text += &delta.content;
-                refusal += &delta.refusal;
-                if let Some(reason) = finish_reason.filter(|reason| !reason.is_empty()) {
-                    ending = Some(Ending::from_reason(&reason));
+            on_part(match new {
+                Some(delta) if !delta.content.is_empty() => Part::Text(&delta.content),
+                Some(delta) if delta.has_thoughts() => Part::Thoughts,
+                _ => Part::Other,
+            });
+            if let Some(choice) = chunk.choices.into_iter().next() {
+                text += &choice.delta.content;
+                refusal += &choice.delta.refusal;
+                if let Some(new) = choice.finish_reason.filter(|reason| !reason.is_empty()) {
+                    reason = new;
                 }
-            } else if [true.into(), 1.into(), "true".into()].contains(&chunk.last_one) {
-                ending = ending.or(Some(Ending::Finished));
+            } else if reason.is_empty()
+                && [true.into(), 1.into(), "true".into()].contains(&chunk.last_one)
+            {
+                "stop".clone_into(&mut reason);
             }
             usage = chunk.usage.or(usage);
         }
-        let mut ending = match ending {
-            Some(ending) => ending,
-            None if text.is_empty() && refusal.is_empty() => {
-                return Err(broken("the server closed it".to_owned()));
-            }
-            // The number of tokens comes after the last part of the answer.
-            None if text.is_empty() || usage.is_some() => Ending::Finished,
-            None => Ending::BrokenOff,
-        };
-        if text.trim().is_empty() && !refusal.trim().is_empty() {
-            text = refusal;
-            if ending == Ending::Finished {
-                ending = Ending::Refused;
-            }
+        let has_thoughts = watches.saw_thoughts();
+        let is_broken = reason.is_empty();
+        if is_broken && text.is_empty() && refusal.is_empty() && !has_thoughts {
+            return Err(LlmError::Empty);
         }
+        // The number of tokens comes after the last part of the answer.
+        let ending = if is_broken && usage.is_none() && (!text.is_empty() || has_thoughts) {
+            Ending::BrokenOff
+        } else {
+            Ending::from_reason(&reason)
+        };
         Ok(Answered {
             text,
             ending,
+            reason,
             usage,
-        })
+            has_thoughts,
+        }
+        .or_refused(refusal))
+    }
+
+    /// Sends a question that wants the whole answer at once.
+    pub(super) async fn whole_answer(
+        &self,
+        route: &Route,
+        question: Vec<u8>,
+    ) -> Result<Answered, LlmError> {
+        let response = self.send(route, question).await?;
+        let body = response
+            .bytes()
+            .await
+            .map_err(|error| LlmError::broken(&error))?;
+        let not_json = || LlmError::NotJson(shorten(&String::from_utf8_lossy(&body)));
+        let answer: WholeAnswer = serde_json::from_slice(&body).map_err(|_| not_json())?;
+        let choice = answer.choices.into_iter().next().ok_or_else(not_json)?;
+        let reason = choice.finish_reason.unwrap_or_default();
+        Ok(Answered {
+            ending: Ending::from_reason(&reason),
+            reason,
+            usage: answer.usage,
+            has_thoughts: choice.message.has_thoughts(),
+            text: choice.message.content,
+        }
+        .or_refused(choice.message.refusal))
+    }
+
+    pub(super) fn network(&self) -> &Network {
+        &self.network
+    }
+
+    /// The host and the port of the first connection on the way to the server.
+    pub(super) fn first_address(&self, route: &Route) -> String {
+        let uses_proxy = !is_this_computer(&route.url);
+        let address = self.network.first_address(&route.url, uses_proxy);
+        address.unwrap_or_else(|| route.url.to_string())
+    }
+
+    async fn send(&self, route: &Route, question: Vec<u8>) -> Result<Response, LlmError> {
+        let client = if is_this_computer(&route.url) {
+            &self.on_this_computer
+        } else {
+            &self.through_proxy
+        };
+        let response = client
+            .post(route.url.clone())
+            .bearer_auth(route.key.secret())
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(question)
+            .send()
+            .await
+            .map_err(|error| {
+                let error = error.without_url();
+                tracing::debug!(
+                    error = with_causes(&error),
+                    "the model server did not answer"
+                );
+                LlmError::unanswered(&error)
+            })?;
+        if response.status().is_success() {
+            Ok(response)
+        } else {
+            Err(refusal(route, response).await)
+        }
+    }
+}
+
+impl Answered {
+    /// `refusal` is the reason of a model that did not want to answer. It counts only without another text.
+    fn or_refused(mut self, refusal: String) -> Self {
+        if self.text.trim().is_empty() && !refusal.trim().is_empty() {
+            self.text = refusal;
+            if self.ending == Ending::Finished {
+                self.ending = Ending::Refused;
+            }
+        }
+        self
     }
 }
 
@@ -311,7 +647,7 @@ fn is_this_computer(url: &Url) -> bool {
     }
 }
 
-async fn refusal(route: &Route, response: reqwest::Response) -> LlmError {
+async fn refusal(route: &Route, response: Response) -> LlmError {
     let status = response.status();
     let retry_after_header = response
         .headers()
@@ -329,22 +665,64 @@ async fn refusal(route: &Route, response: reqwest::Response) -> LlmError {
     let body = String::from_utf8_lossy(&body);
     // The person sees a body that is not JSON as it is.
     let json: Value = serde_json::from_str(&body).unwrap_or_default();
-    let message = match (&json["error"], &json["message"]) {
-        (Value::Null, Value::String(message)) => message.clone(),
-        (Value::Null, _) => body.trim().to_owned(),
-        (problem, _) => text_of(problem),
-    };
-    let message = match shorten(&route.key.redact(&message)) {
-        empty if empty.is_empty() => status.canonical_reason().unwrap_or("no reason").to_owned(),
-        message => message,
+    let code = status.as_u16();
+    let summary = if let Some(title) = title_of_page(&body) {
+        format!("HTTP {code} — {title}")
+    } else {
+        let message = match (&json["error"]["message"], &json["message"]) {
+            (Value::String(message), _) | (_, Value::String(message)) if !message.is_empty() => {
+                message.clone()
+            }
+            _ if body.trim().is_empty() => format!("Error code: {code}"),
+            _ => body.trim().to_owned(),
+        };
+        format!("HTTP {code}: {}", shorten(&route.key.redact(&message)))
     };
     LlmError::Refused {
         status,
-        message,
+        summary,
         retry_after: retry_after_header
             .or_else(|| retry_after_in(&json["error"]))
             .or_else(|| retry_after_in(&json)),
-        rejects_usage: matches!(status.as_u16(), 400 | 422) && rejects_usage(&body),
+        rejects_usage: matches!(code, 400 | 422) && rejects_usage(&body),
+    }
+}
+
+/// The title of an error page, such as those of a proxy in front of the server.
+fn title_of_page(body: &str) -> Option<String> {
+    if !body.contains("<!DOCTYPE") && !body.contains("<html") {
+        return None;
+    }
+    // Small letters of ASCII keep the places in the text.
+    let small = body.to_ascii_lowercase();
+    let title = small.find("<title").and_then(|start| {
+        let start = start + small[start..].find('>')? + 1;
+        let end = start + small[start..].find('<')?;
+        small[end..]
+            .starts_with("</title>")
+            .then(|| body[start..end].trim())
+    });
+    let title = title.unwrap_or("HTML error page (title not found)");
+    Some(shorten(title))
+}
+
+/// A problem that the server describes in the stream. It can have the status of an error.
+fn reported(route: &Route, problem: &Value) -> LlmError {
+    let summary = shorten(&route.key.redact(&text_of(problem)));
+    let code = problem["code"]
+        .as_u64()
+        .or_else(|| problem["code"].as_str()?.parse().ok());
+    let status = code
+        .and_then(|code| StatusCode::from_u16(u16::try_from(code).ok()?).ok())
+        .filter(|status| status.is_client_error() || status.is_server_error());
+    match status {
+        Some(status) => LlmError::Refused {
+            status,
+            summary,
+            retry_after: retry_after_in(problem),
+            rejects_usage: false,
+        },
+        None => LlmError::Reported(summary),
     }
 }
 
@@ -433,7 +811,24 @@ struct Delta {
     refusal: String,
 }
 
+/// The body of an answer that is not a stream.
+#[derive(Deserialize)]
+struct WholeAnswer {
+    choices: Vec<WholeChoice>,
+    usage: Option<TokenUsage>,
+}
+
+#[derive(Deserialize)]
+struct WholeChoice {
+    message: Delta,
+    finish_reason: Option<String>,
+}
+
 impl Delta {
+    fn has_thoughts(&self) -> bool {
+        !self.thoughts().is_empty() || self.detailed_thoughts().any(|text| !text.is_empty())
+    }
+
     fn thoughts(&self) -> &str {
         let thoughts = [&self.reasoning_content, &self.reasoning];
         let mut thoughts = thoughts.into_iter().filter_map(Value::as_str);
@@ -464,6 +859,10 @@ impl Watches {
             thoughts: Watch::new(),
             detailed_thoughts: Watch::new(),
         }
+    }
+
+    fn saw_thoughts(&self) -> bool {
+        !(self.thoughts.is_empty() && self.detailed_thoughts.is_empty())
     }
 
     /// The name of the text that repeats itself now.
@@ -501,7 +900,8 @@ mod tests {
         let seconds = |value: &str| retry_after(value).map(|pause| pause.as_secs_f64());
         assert_eq!(seconds("120"), Some(120.0));
         assert_eq!(seconds(" 4.5 "), Some(4.5));
-        assert_eq!(seconds("86400"), Some(600.0));
+        assert_eq!(seconds("86400"), Some(86400.0));
+        assert_eq!(seconds("1e300"), Some(1e9));
         for nothing in ["0", "-1", "nan", "inf", "soon", ""] {
             assert_eq!(seconds(nothing), None, "{nothing}");
         }
@@ -544,7 +944,7 @@ mod tests {
             ),
             (
                 json!({"error": {"retry_after": 86400}, "retry_after": 19}),
-                Some(600_000),
+                Some(86_400_000),
             ),
             (json!({"retry_after": null}), None),
             (json!({"retry_after": true}), None),
@@ -573,7 +973,7 @@ mod tests {
                 (Some("inf"), fallback),
                 (Some("soon"), fallback),
                 (Some(""), fallback),
-                (Some("86400"), 600),
+                (Some("86400"), 86400),
             ] {
                 assert_eq!(
                     pause_from_response(header, &body).await,
@@ -640,11 +1040,9 @@ mod tests {
                 .body(String::new())
                 .unwrap();
             let error = refusal(&route, response.into()).await;
-            assert_eq!(
-                error.retry_after(),
-                Some(Duration::from_secs(600)),
-                "{date}"
-            );
+            // The first day of a month in about a year.
+            let days = error.retry_after().unwrap().as_secs() / 86_400;
+            assert!((335..=370).contains(&days), "{date}: {days}");
         }
         for body in [
             serde_json::json!({"error": {"retry_after": dates[2]}}),
@@ -655,11 +1053,9 @@ mod tests {
                 .body(body.to_string())
                 .unwrap();
             let error = refusal(&route, response.into()).await;
-            assert_eq!(
-                error.retry_after(),
-                Some(Duration::from_secs(600)),
-                "{body}"
-            );
+            // The first day of a month in about a year.
+            let days = error.retry_after().unwrap().as_secs() / 86_400;
+            assert!((335..=370).contains(&days), "{body}: {days}");
         }
     }
 
