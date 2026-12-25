@@ -134,3 +134,44 @@ fn refusal(number: i32, url: &Url, names: &Names) -> String {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use reqwest::header::HeaderValue;
+    use tokio::{
+        io::{AsyncReadExt as _, AsyncWriteExt as _},
+        net::TcpListener,
+    };
+
+    use super::*;
+    use crate::web_client::WebClient;
+
+    #[test]
+    fn a_connection_that_fails_at_once_has_no_address_in_its_text() {
+        let url = "http://192.0.2.1/".parse().unwrap();
+        let refusal = |number| refusal(number, &url, &Names::default());
+        // The numbers of Linux.
+        assert_eq!(refusal(101), "Network is unreachable");
+        assert_eq!(refusal(111), "Connect call failed ('192.0.2.1', 80)");
+    }
+
+    /// Hermes has the words of its own reader here, with the wrong line.
+    #[tokio::test]
+    async fn an_answer_that_is_not_http_is_an_error() {
+        let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", server.local_addr().unwrap());
+        let client = WebClient::new(None, Duration::from_secs(5)).unwrap();
+        let login = HeaderValue::from_static("login");
+        let answer = client.post_form(url.parse().unwrap(), login, &[]);
+        let serve = async {
+            let (mut stream, _) = server.accept().await.unwrap();
+            stream.read_u8().await.unwrap();
+            stream.write_all(b"hello\r\n\r\n").await.unwrap();
+            stream
+        };
+        let (answer, _stream) = tokio::join!(answer, serve);
+        assert_eq!(answer.err().unwrap(), "invalid HTTP version parsed");
+    }
+}

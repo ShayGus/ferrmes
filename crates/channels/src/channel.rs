@@ -26,7 +26,7 @@ pub trait Gateway: Send + Sync {
 }
 
 /// What `config.yaml` says for a channel.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct ChannelSettings {
     pub notices: &'static Notices,
     /// If a chat gets the warnings of ferrmes, for example about a file that did not arrive.
@@ -304,15 +304,15 @@ mod tests {
     use crate::testing::ScriptedChannel;
 
     #[tokio::test(start_paused = true)]
-    async fn there_is_a_pause_before_each_image() {
+    async fn many_images_go_out_one_after_another() {
         let channel = ScriptedChannel::new([Ok(Sent::default()), Ok(Sent::default())]);
         let image = |url: &str, caption: &str| Image {
             url: url.to_owned(),
             caption: caption.to_owned(),
         };
         let images = [
-            image("https://a/1.png", ""),
-            image("https://a/2.gif", "two"),
+            image("https://a/gif.png?a.gif", ""),
+            image("https://a/2.GIF?x=1", "two"),
         ];
         let start = Instant::now();
         let to = Recipient::chat("chat");
@@ -321,8 +321,13 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(start.elapsed().as_secs(), 6);
-        // An image without a caption is only its address.
         let sent = channel.sent.into_inner().unwrap();
-        assert_eq!(sent, ["https://a/1.png", "two\nhttps://a/2.gif"]);
+        assert_eq!(
+            sent,
+            [
+                "https://a/gif.png?a.gif",
+                "animation: two\nhttps://a/2.GIF?x=1"
+            ]
+        );
     }
 }

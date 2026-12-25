@@ -52,7 +52,7 @@ fn goes_on(head: &str, tail: &str) -> bool {
 pub(super) fn before_row(text: &str, cut: usize) -> usize {
     let (head, tail) = text.split_at(cut);
     match head.rfind('\n') {
-        Some(start) if start > 0 && !tail.is_empty() && !tail.starts_with('\n') => {
+        Some(start) if !tail.is_empty() && !tail.starts_with('\n') => {
             let end = cut + first_line(tail).len();
             let lines: Vec<_> = text[..end].split('\n').collect();
             header_of_last(&lines).map_or(cut, |_| start)

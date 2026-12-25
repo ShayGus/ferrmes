@@ -158,7 +158,6 @@ fn open_code(text: &str) -> Option<usize> {
     text.rmatch_indices('`')
         .map(|(start, _)| start)
         .find(|&start| !text[..start].ends_with('\\'))
-        .filter(|&start| start > 0)
 }
 
 /// The place of the bracket that opens a link which has no end.
@@ -187,7 +186,7 @@ fn open_link(text: &str) -> Option<usize> {
             _ => {}
         }
     }
-    open.filter(|&start| start > 0)
+    open
 }
 
 /// Moves a cut out of a table. Lines inside of code are not a table.
@@ -206,7 +205,6 @@ fn around_table(
         let whole = format!("{start_of_part}{text}");
         table::before_row(&whole, start_of_part.len() + cut)
             .checked_sub(start_of_part.len())
-            .filter(|&start| start > 0)
             .unwrap_or(cut)
     } else {
         table::before_row(text, cut)

@@ -1,5 +1,3 @@
-use std::fmt;
-
 use reqwest::Url;
 use tracing::warn;
 
@@ -20,13 +18,6 @@ pub struct Proxies {
     is_empty: bool,
     /// The logins for proxies that have none in their address.
     netrc: Option<NetrcFile>,
-}
-
-/// The address of a proxy can hold a password.
-impl fmt::Debug for Proxies {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Proxies").finish_non_exhaustive()
-    }
 }
 
 impl Proxies {

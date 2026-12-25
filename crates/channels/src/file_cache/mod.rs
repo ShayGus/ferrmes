@@ -6,7 +6,6 @@ mod tests;
 mod types;
 
 use std::{
-    fmt,
     fs::{self, DirBuilder, OpenOptions},
     io::{self, Write as _},
     os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _},
@@ -72,15 +71,6 @@ pub enum CacheError {
     NotAnImage { extension: String, start: String },
     #[error(transparent)]
     Io(#[from] io::Error),
-}
-
-impl fmt::Debug for FileCache {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("FileCache")
-            .field("home", &self.home)
-            .field("most_bytes", &self.most_bytes)
-            .finish_non_exhaustive()
-    }
 }
 
 impl FileKind {
@@ -326,11 +316,8 @@ impl FileCache {
 
 /// If an older Hermes left files there. An empty folder does not count.
 fn is_in_use(folder: &Path) -> bool {
-    match fs::metadata(folder) {
-        Ok(found) if found.is_dir() => {
-            fs::read_dir(folder).map_or(true, |mut files| files.next().is_some())
-        }
-        Ok(_) => true,
+    match fs::read_dir(folder) {
+        Ok(mut files) => files.next().is_some(),
         // Files that nobody can see can still be there.
         Err(error) => error.kind() != io::ErrorKind::NotFound,
     }

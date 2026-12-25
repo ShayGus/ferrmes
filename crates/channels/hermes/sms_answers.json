@@ -3850,10 +3850,22 @@
    {
     "success": true,
     "message_id": "é"
+   },
+   {
+    "success": false,
+    "error": "'utf-8' codec can't decode byte 0xff in position 9: invalid start byte"
    }
   ],
   "events": [],
   "requests": [
+   {
+    "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
+    "headers": {
+     "authorization": "Basic QUN0ZXN0OnRlc3RfdG9rZW5fc2VjcmV0",
+     "content-type": "application/x-www-form-urlencoded"
+    },
+    "body": "From=%2B15550001111&To=%2B15551234567&Body=hello"
+   },
    {
     "line": "POST /2010-04-01/Accounts/ACtest/Messages.json HTTP/1.1",
     "headers": {
@@ -3874,6 +3886,7 @@
   "log": [
    "WARNING hermes_plugins.platforms__sms.adapter: [sms] SMS_INSECURE_NO_SIGNATURE=true — Twilio signature validation is DISABLED. Any client that can reach port $PORT can inject messages. Do NOT use this in production.",
    "INFO hermes_plugins.platforms__sms.adapter: [sms] Twilio webhook server listening on 127.0.0.1:$PORT, from: +155****1111",
+   "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 'utf-8' codec can't decode byte 0xff in position 9: invalid start byte",
    "ERROR hermes_plugins.platforms__sms.adapter: [sms] send error to +155****4567: 'utf-8' codec can't decode byte 0xff in position 9: invalid start byte"
   ]
  },

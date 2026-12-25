@@ -2801,11 +2801,24 @@
     "headers": {
      "Content-Type": "application/json; charset=ISO-8859-1"
     }
+   },
+   {
+    "status": 200,
+    "hex": "7b22736964223a2022ff227d",
+    "headers": {
+     "Content-Type": "application/json; charset=UTF-8"
+    }
    }
   ],
   "steps": [
    {
     "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "+15551234567",
+     "content": "hello"
+    }
    },
    {
     "send": {

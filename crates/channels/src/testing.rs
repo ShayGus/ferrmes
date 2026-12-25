@@ -186,4 +186,9 @@ impl Channel for ScriptedChannel {
     async fn chat_info(&self, _chat_id: &str) -> ChatInfo {
         unreachable!()
     }
+
+    async fn send_animation(&self, to: &Recipient, url: &str, caption: Option<&str>) -> SendResult {
+        let text = format!("animation: {}\n{url}", caption.unwrap_or_default());
+        self.send(to, &text).await
+    }
 }
