@@ -5,7 +5,7 @@ use std::process::ExitCode;
 use clap::{ArgAction, Args, Parser, Subcommand};
 use tracing::level_filters::LevelFilter;
 
-use crate::gateway::{self, GatewayError, HomeSources};
+use crate::gateway::{self, GatewayError, HomeSources, Manner};
 
 /// A Rust port of Hermes Agent. Only a part of the gateway works today.
 #[derive(Debug, Parser)]
@@ -32,6 +32,10 @@ enum Gateway {
 }
 
 #[derive(Debug, Args)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each one is an option of the command line"
+)]
 struct Run {
     /// Write only warnings and errors to the log on stderr.
     #[arg(short, long, conflicts_with = "verbose")]
@@ -45,6 +49,12 @@ struct Run {
     /// Serve chats only. This gateway has nothing else, but one without the option can take its place.
     #[arg(long, hide = true)]
     sessions_only: bool,
+    /// Take the place of the gateway that runs.
+    #[arg(long)]
+    replace: bool,
+    /// Start also when another gateway of this user serves the profile, or when a service runs.
+    #[arg(long)]
+    force: bool,
 }
 
 impl Cli {
@@ -68,7 +78,11 @@ impl Cli {
         gateway::run(
             HomeSources::from_env(self.profile),
             options.idle_exit,
-            options.sessions_only,
+            Manner {
+                is_only_for_chats: options.sessions_only,
+                replaces: options.replace,
+                is_forced: options.force,
+            },
         )
         .await
     }

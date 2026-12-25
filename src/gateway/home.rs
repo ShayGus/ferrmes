@@ -156,6 +156,17 @@ impl ProfileHome {
         }
     }
 
+    /// Another home that exists.
+    pub(super) fn existing(path: &Path) -> Option<Self> {
+        let path = path.canonicalize().ok()?;
+        Some(Self {
+            id: path.to_str()?.to_owned().into(),
+            name: profile_name(&path).to_owned(),
+            is_link: false,
+            path,
+        })
+    }
+
     pub(super) fn path(&self) -> &Path {
         &self.path
     }
@@ -213,7 +224,7 @@ pub(super) fn root_of(home: &Path) -> PathBuf {
 }
 
 /// Splits `<root>/profiles/<name>`.
-fn named_profile(home: &Path) -> Option<(&Path, &str)> {
+pub(super) fn named_profile(home: &Path) -> Option<(&Path, &str)> {
     let profiles = home
         .parent()
         .filter(|parent| parent.ends_with("profiles"))?;

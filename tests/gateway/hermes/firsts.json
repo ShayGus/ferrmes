@@ -69,7 +69,13 @@
     "name": "it left no record",
     "stays": false,
     "exit_code": 75,
-    "output": "┌─────────────────────────────────────────────────────────┐\n│           ☤ Hermes Gateway Starting...                 │\n├─────────────────────────────────────────────────────────┤\n│  Messaging platforms + cron scheduler                    │\n│  Press Ctrl+C to stop                                   │\n└─────────────────────────────────────────────────────────┘\n\n❌ Another gateway already owns this host: owner unknown (its record is gone)\n   Exactly one gateway per host serves every profile, so this process will not start a\n   second one (it would double-bind this profile's platforms).\n   Fold every profile onto the owner:  hermes gateway migrate --multiplex\n   Or stop the other gateway first, then start this one.\n   Or start one anyway (skips the host-lock check):  hermes gateway run --force\n   (--replace does not skip this check; it only replaces an owner that serves this profile.)\n"
+    "output": "┌─────────────────────────────────────────────────────────┐\n│           ☤ Hermes Gateway Starting...                 │\n├─────────────────────────────────────────────────────────┤\n│  Messaging platforms + cron scheduler                    │\n│  Press Ctrl+C to stop                                   │\n└─────────────────────────────────────────────────────────┘\n\n❌ Another gateway already owns this host: owner unknown (its record is gone)\n   Exactly one gateway per host serves every profile, so this process will not start a\n   second one (it would double-bind this profile's platforms).\n   Fold every profile onto the owner:  hermes gateway migrate --multiplex\n   Or stop the other gateway first, then start this one.\n   Or start one anyway (skips the host-lock check):  hermes gateway run --force\n   (--replace does not skip this check; it only replaces an owner that serves this profile.)\n",
+    "state": {
+      "gateway_state": "starting",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    }
   },
   {
     "name": "a file names its socket",
@@ -82,5 +88,219 @@
     "stays": false,
     "exit_code": 75,
     "output": "⏳ A gateway already owns this host and has not published its served set yet.\n   PID FIRST (launched by profile 'ops'; serves: not published yet (its control socket has not answered))\n   Whether it will serve profile 'default' is unknown, so starting a second gateway\n   now could double-bind this profile's platforms. Nothing was started; this is a\n   transient state and a service supervisor will retry.\n   Take the host over (only from the home that launched it):  hermes gateway run --replace\n   Start anyway:  hermes gateway run --force\n"
+  },
+  {
+    "name": "--replace, and it serves this profile too",
+    "stays": true,
+    "first_runs": [
+      false,
+      false
+    ],
+    "exit_code": 0,
+    "output": null
+  },
+  {
+    "name": "--replace, and it does not end",
+    "stays": true,
+    "first_runs": [
+      false,
+      false
+    ],
+    "exit_code": 0,
+    "output": null
+  },
+  {
+    "name": "--replace, and it does not take this profile",
+    "stays": false,
+    "first_runs": [
+      true,
+      true
+    ],
+    "exit_code": 78,
+    "output": "❌ A gateway already owns this host and will not serve profile 'default'.\n   PID FIRST (launched by profile 'ops'; serves: ops)\n   Exactly one gateway per host serves every profile, so starting a second one\n   would double-bind this profile's platforms.\n   Fold this profile into it:   hermes gateway migrate --multiplex\n   Or start one anyway:         hermes gateway run --force\n   (--replace only replaces an owner that serves this profile, so it would not take this one over.)\n"
+  },
+  {
+    "name": "--replace, and it takes this profile",
+    "stays": false,
+    "first_runs": [
+      true,
+      true
+    ],
+    "exit_code": 0,
+    "output": "✓ The host gateway already serves profile 'default' — nothing to start.\n  PID FIRST (launched by profile 'ops'; serves: ops, default)\n  One gateway per host serves every profile; manage it with `hermes -p ops gateway restart`.\n"
+  },
+  {
+    "name": "--replace, and it serves only its own profile",
+    "stays": true,
+    "first_runs": [
+      true,
+      true
+    ],
+    "exit_code": 0,
+    "output": null
+  },
+  {
+    "name": "--replace, and it says nothing",
+    "stays": false,
+    "first_runs": [
+      true,
+      true
+    ],
+    "exit_code": 1,
+    "output": "┌─────────────────────────────────────────────────────────┐\n│           ☤ Hermes Gateway Starting...                 │\n├─────────────────────────────────────────────────────────┤\n│  Messaging platforms + cron scheduler                    │\n│  Press Ctrl+C to stop                                   │\n└─────────────────────────────────────────────────────────┘\n\n",
+    "state": {
+      "gateway_state": "startup_failed",
+      "exit_reason": "gateway_replace_ownership_unproven",
+      "restart_requested": false,
+      "desired_state": null
+    }
+  },
+  {
+    "name": "--replace, it says nothing, and the file of this home names it",
+    "stays": true,
+    "first_runs": [
+      false,
+      false
+    ],
+    "exit_code": 0,
+    "output": null
+  },
+  {
+    "name": "--replace, it says nothing, and the file of this home names another home",
+    "stays": false,
+    "first_runs": [
+      true,
+      true
+    ],
+    "exit_code": 1,
+    "output": "┌─────────────────────────────────────────────────────────┐\n│           ☤ Hermes Gateway Starting...                 │\n├─────────────────────────────────────────────────────────┤\n│  Messaging platforms + cron scheduler                    │\n│  Press Ctrl+C to stop                                   │\n└─────────────────────────────────────────────────────────┘\n\n",
+    "state": {
+      "gateway_state": "startup_failed",
+      "exit_reason": "gateway_replace_ownership_unproven",
+      "restart_requested": false,
+      "desired_state": null
+    }
+  },
+  {
+    "name": "--replace, and it left no record",
+    "stays": false,
+    "first_runs": [
+      true,
+      true
+    ],
+    "exit_code": 75,
+    "output": "┌─────────────────────────────────────────────────────────┐\n│           ☤ Hermes Gateway Starting...                 │\n├─────────────────────────────────────────────────────────┤\n│  Messaging platforms + cron scheduler                    │\n│  Press Ctrl+C to stop                                   │\n└─────────────────────────────────────────────────────────┘\n\n❌ Another gateway already owns this host: owner unknown (its record is gone)\n   Exactly one gateway per host serves every profile, so this process will not start a\n   second one (it would double-bind this profile's platforms).\n   Fold every profile onto the owner:  hermes gateway migrate --multiplex\n   Or stop the other gateway first, then start this one.\n   Or start one anyway (skips the host-lock check):  hermes gateway run --force\n   (--replace does not skip this check; it only replaces an owner that serves this profile.)\n",
+    "state": {
+      "gateway_state": "starting",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    }
+  },
+  {
+    "name": "--force, and it serves this profile too",
+    "stays": true,
+    "first_runs": [
+      true,
+      true
+    ],
+    "exit_code": 0,
+    "output": null
+  },
+  {
+    "name": "--force, and it says nothing",
+    "stays": true,
+    "first_runs": [
+      true,
+      true
+    ],
+    "exit_code": 0,
+    "output": null
+  },
+  {
+    "name": "--force, and the file of this home names it",
+    "stays": true,
+    "first_runs": [
+      true,
+      true
+    ],
+    "exit_code": 0,
+    "output": null
+  },
+  {
+    "name": "a standalone profile that it does not serve",
+    "stays": true,
+    "exit_code": 0,
+    "output": null
+  },
+  {
+    "name": "a standalone profile that it still serves",
+    "stays": false,
+    "exit_code": 75,
+    "output": "The host gateway still serves profile 'work'; gateway.standalone is not live yet. Wait for the host gateway to rescan (<=30s), or send the rescan-profiles control verb to the host gateway before starting this profile's gateway.\n"
+  },
+  {
+    "name": "a standalone profile that it still serves, and a supervisor asks",
+    "stays": false,
+    "exit_code": 75,
+    "output": "The host gateway still serves profile 'work'; gateway.standalone is not live yet. Wait for the host gateway to rescan (<=30s), or send the rescan-profiles control verb to the host gateway before starting this profile's gateway.\n"
+  },
+  {
+    "name": "a standalone profile, and it says nothing",
+    "stays": false,
+    "exit_code": 75,
+    "output": "⏳ A gateway already owns this host and has not published its served set yet.\n   PID FIRST (launched by profile 'ops'; serves: not published yet (its control socket has not answered))\n   Whether it will serve profile 'work' is unknown, so starting a second gateway\n   now could double-bind this profile's platforms. Nothing was started; this is a\n   transient state and a service supervisor will retry.\n   Take the host over (only from the home that launched it):  hermes gateway run --replace\n   Start anyway:  hermes gateway run --force\n"
+  },
+  {
+    "name": "a standalone profile, and it left no record",
+    "stays": true,
+    "exit_code": 0,
+    "output": null
+  },
+  {
+    "name": "a standalone profile with --replace that it still serves",
+    "stays": true,
+    "first_runs": [
+      false,
+      false
+    ],
+    "exit_code": 0,
+    "output": null
+  },
+  {
+    "name": "the default profile cannot be standalone",
+    "stays": false,
+    "exit_code": 0,
+    "output": "✓ The host gateway already serves profile 'default' — nothing to start.\n  PID FIRST (launched by profile 'ops'; serves: ops, default)\n  One gateway per host serves every profile; manage it with `hermes -p ops gateway restart`.\n"
+  },
+  {
+    "name": "a profile with a text for standalone",
+    "stays": true,
+    "exit_code": 0,
+    "output": null
+  },
+  {
+    "name": "a profile with a number for standalone",
+    "stays": true,
+    "exit_code": 0,
+    "output": null
+  },
+  {
+    "name": "a service runs and left no record",
+    "stays": false,
+    "exit_code": 1,
+    "output": "✗ A gateway is already running under systemd (user) for this profile.\n  Starting another one from a shell leaves an orphan dispatcher that\n  escapes the service, survives restarts, and writes to the same kanban\n  DB concurrently — which can corrupt it. Restart the supervised gateway\n  instead:\n\n    hermes gateway restart\n\n  Pass --force to start a foreground gateway anyway (not recommended\n  while the service is running).\n"
+  },
+  {
+    "name": "a service runs and left no record, with --replace",
+    "stays": false,
+    "exit_code": 1,
+    "output": "✗ A gateway is already running under systemd (user) for this profile.\n  Starting another one from a shell leaves an orphan dispatcher that\n  escapes the service, survives restarts, and writes to the same kanban\n  DB concurrently — which can corrupt it. Restart the supervised gateway\n  instead:\n\n    hermes gateway restart\n\n  Pass --force to start a foreground gateway anyway (not recommended\n  while the service is running).\n"
+  },
+  {
+    "name": "a service runs and left no record, with --force",
+    "stays": true,
+    "exit_code": 0,
+    "output": null
   }
 ]

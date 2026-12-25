@@ -22,6 +22,8 @@ const DEFAULT_ATTEMPTS: NonZeroU32 = NonZeroU32::new(3).unwrap();
 const DEFAULT_RECONNECTIONS: u32 = 2;
 const DEFAULT_ROUNDS: u32 = 5;
 const DEFAULT_NETWORK_WAIT: Duration = Duration::from_hours(6);
+const DEFAULT_RESTART_WARNING: Duration = Duration::from_mins(30);
+const DEFAULT_SILENCE: Duration = Duration::from_mins(30);
 /// Hermes sends this text to a server that needs no key.
 const NO_KEY: &str = "no-key-required";
 
@@ -171,12 +173,16 @@ struct Agent {
     api_max_retries: Value,
     auto_recovery_cycles: Value,
     offline_wait_minutes: Value,
+    restart_drain_timeout: Value,
+    restart_after_turn_timeout: Value,
+    gateway_timeout: Value,
 }
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct GatewaySection {
     unmanaged_idle_exit_seconds: Value,
+    standalone: Value,
 }
 
 impl ModelSettings {
@@ -374,6 +380,52 @@ impl Config {
         }
     }
 
+    /// Whether this profile runs its own gateway beside the one of the user.
+    pub(super) fn is_standalone(&self) -> bool {
+        match &self.gateway.standalone {
+            Value::Bool(is_standalone) => *is_standalone,
+            Value::Number(number) => number.as_f64() != Some(0.0),
+            Value::String(text) => is_yes(text),
+            Value::Null => false,
+            Value::Array(list) => !list.is_empty(),
+            Value::Object(map) => !map.is_empty(),
+        }
+    }
+
+    /// How long a stop waits for the turns that run.
+    pub(super) fn drain_time(&self) -> Duration {
+        self.time_or_variable(
+            &self.agent.restart_drain_timeout,
+            "HERMES_RESTART_DRAIN_TIMEOUT",
+        )
+        .unwrap_or_default()
+    }
+
+    /// How long a restart waits for the turns before the log names them.
+    pub(super) fn restart_warning_time(&self) -> Duration {
+        let setting = &self.agent.restart_after_turn_timeout;
+        self.time_or_variable(setting, "HERMES_RESTART_AFTER_TURN_TIMEOUT")
+            .unwrap_or(DEFAULT_RESTART_WARNING)
+    }
+
+    /// A restart does not wait for a turn that heard nothing for this time. `None` means that it does.
+    pub(super) fn longest_silence(&self) -> Option<Duration> {
+        self.time_or_variable(&self.agent.gateway_timeout, "HERMES_AGENT_TIMEOUT")
+            .map_or(Some(DEFAULT_SILENCE), |time| {
+                Some(time).filter(|time| !time.is_zero())
+            })
+    }
+
+    /// A number of seconds in `config.yaml`, or in the environment if it is not there.
+    fn time_or_variable(&self, setting: &Value, variable: &str) -> Option<Duration> {
+        let seconds = if setting.is_null() {
+            any_number(&self.env.get(variable)?.into())?
+        } else {
+            any_number(setting)?
+        };
+        Some(Duration::try_from_secs_f64(seconds.max(0.0)).unwrap_or(Duration::MAX))
+    }
+
     /// Finds the model server for a new chat. `model` is the choice of the client, if it made one.
     pub(super) fn route(&self, model: Option<&str>) -> Result<Route, RouteError> {
         let settings = &self.model;
@@ -425,6 +477,11 @@ impl Config {
             ),
         })
     }
+}
+
+/// Whether Hermes takes the text for a yes.
+pub(super) fn is_yes(text: &str) -> bool {
+    ["1", "true", "yes", "on"].contains(&text.trim().to_lowercase().as_str())
 }
 
 fn count(value: &Value) -> Option<u32> {

@@ -103,14 +103,14 @@ Four differences remain:
 
 ## Contract of the program today
 
-`ferrmes --version` prints the name and the version. `ferrmes [--profile default] gateway run [--quiet | --verbose]` runs the gateway until Ctrl-C or SIGTERM. The options `--idle-exit` and `--sessions-only` are those that the `hermes` command adds when it starts a gateway. The test kit starts ferrmes in this way.
+`ferrmes --version` prints the name and the version. `ferrmes [--profile default] gateway run [--quiet | --verbose] [--replace] [--force]` runs the gateway until Ctrl-C or SIGTERM. The options `--idle-exit` and `--sessions-only` are those that the `hermes` command adds when it starts a gateway. The test kit starts ferrmes in this way.
 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | A planned stop (Ctrl-C, `hermes gateway stop`, takeover or idle exit) writes `stopped` to `gateway_state.json`. An unsupervised launch also exits successfully if the existing gateway confirms it serves the profile |
 | 1 | Startup failed, or the gateway received an unplanned SIGTERM (such as a plain `kill`). In the latter case it writes `running` so a supervisor can restart it |
 | 2 | The arguments are wrong, or the command is not ported |
-| 75 | Another gateway holds the lock or could not confirm whether it serves the profile. A supervised launch also returns 75 when the existing gateway already serves the profile. A supervisor can retry later |
+| 75 | Somebody asked for a restart with SIGUSR1. Or another gateway holds the lock or could not confirm whether it serves the profile. A supervised launch also returns 75 when the existing gateway already serves the profile. A supervisor can start it again |
 | 78 | Another gateway has the place and will not serve this home. A supervisor must not try again |
 
 The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The path can have a `~` or a `$NAME`. The gateway uses these settings from `config.yaml`, and takes keys from `.env` and the environment:
@@ -123,9 +123,13 @@ The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The pa
 | `agent.api_max_retries` | How many times the gateway sends one request before it gives up or starts a round. Default: 3 |
 | `agent.auto_recovery_cycles` | How many rounds follow when the server should be back soon. Default: 5 |
 | `agent.offline_wait_minutes` | How long the gateway waits for a network. Default: 360 |
+| `agent.restart_drain_timeout` | How many seconds a stop waits for the running turns. Default: 0 |
+| `agent.restart_after_turn_timeout` | How often the log names the turns that a restart waits for, in seconds. Default: 1800 |
+| `agent.gateway_timeout` | A restart does not wait for a turn that heard nothing for so many seconds. Default: 1800, 0 for no limit |
 | `gateway.unmanaged_idle_exit_seconds` | When a gateway that the command started stops by itself. Default: 600 |
+| `gateway.standalone` | `true` lets the profile in `HERMES_HOME` run beside the gateway of the user, if no other gateway serves it |
 
-A mistake in `config.yaml` does not stop the gateway. It writes a warning and starts with its defaults, and refuses each new chat with `internal error` until the file is correct. The file is read again for each new chat. A wrong value of `model.context_length`, `gateway.unmanaged_idle_exit_seconds` or a setting of `agent` counts as no value. The gateway does not start when it cannot read `.env`.
+A mistake in `config.yaml` does not stop the gateway. It writes a warning and starts with its defaults, and refuses each new chat with `internal error` until the file is correct. The file is read again for each new chat. A wrong value of `model.context_length`, `gateway.unmanaged_idle_exit_seconds` or a setting of `agent` counts as no value. The gateway reads the settings for its stop only when it starts. The gateway does not start when it cannot read `.env`.
 
 Hermes stops working in three cases in which ferrmes goes on: a date anywhere in `config.yaml`, a list as the `gateway` section, and a list as the name of the model.
 
@@ -161,6 +165,14 @@ Each continuation's token cap follows Hermes's `boosted_output_cap` rule, using 
 At startup the gateway looks for another gateway of the same user. The shared lock and record live in `$HERMES_GATEWAY_LOCK_DIR`, or in `hermes/gateway-locks` under an absolute `$XDG_STATE_HOME` or `~/.local/state`. The lock directory and supervisor variables can also come from `.env`.
 
 A second gateway normally exits with one of the codes above. It can run alongside a gateway of another Hermes installation or one serving only a different profile. A full gateway can replace an idle `--sessions-only` gateway in the same home.
+
+- `--replace` ends the other gateway and takes its place. The other one must serve this profile, or `gateway.pid` in the home must prove that it is the gateway of this home. It gets 10 seconds to stop. The programs that it leaves behind end too.
+- `--force` does not ask the gateway of the user, and does not look for a service. It does not end a gateway in the same home.
+- Without `--force`, a gateway does not start from a shell while its service of systemd runs.
+
+A stop takes no more work: the gateway refuses new connections, closes a connection that sends something, and starts no waiting message. After `agent.restart_drain_timeout` it ends the turns that still run. `gateway.signal_interrupt_grace_timeout` of Hermes has no use here, because a turn of ferrmes ends at once.
+
+SIGUSR1 asks for a restart, as `hermes gateway restart` and `systemctl reload` do. The gateway still takes all work, and ends with code 75 when no turn runs. A supervisor must start it again.
 
 The gateway updates `gateway_state.json` at startup, shutdown and each turn boundary. After a minute without an update it refreshes `updated_at` so `hermes gateway status` and the dashboard can tell it is still running. `active_agents` counts running turns.
 

@@ -23,13 +23,23 @@ const PLANNED_STOP: &str = ".gateway-planned-stop.json";
 pub(super) const TAKEOVER: &str = ".gateway-takeover.json";
 /// An older note was for another stop.
 const LONGEST_AGE: TimeDelta = TimeDelta::seconds(60);
+/// The name of the signal of `hermes gateway restart` and of `systemctl reload`.
+const RESTART: &str = "SIGUSR1";
 /// The time between two looks for a note.
 const A_MOMENT: Duration = Duration::from_millis(500);
 
-/// The signals that stop a program.
+/// The signals that stop a program, and the one that asks for a restart.
 pub(super) struct Signals {
     terminate: Signal,
     interrupt: Signal,
+    restart: Signal,
+}
+
+/// What somebody asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Asked {
+    Stop,
+    Restart,
 }
 
 impl Signals {
@@ -37,6 +47,7 @@ impl Signals {
         Ok(Self {
             terminate: signal(SignalKind::terminate())?,
             interrupt: signal(SignalKind::interrupt())?,
+            restart: signal(SignalKind::user_defined1())?,
         })
     }
 
@@ -45,6 +56,7 @@ impl Signals {
         tokio::select! {
             _ = self.terminate.recv() => "SIGTERM",
             _ = self.interrupt.recv() => "SIGINT",
+            _ = self.restart.recv() => RESTART,
         }
     }
 }
@@ -72,19 +84,19 @@ impl StopRequests {
         }
     }
 
-    /// Waits for the first request: a signal, or only the note of a planned stop.
-    pub(super) async fn first(&mut self) {
+    /// Waits for a request: a signal, or only the note of a planned stop.
+    pub(super) async fn first(&mut self) -> Asked {
         let signal = tokio::select! {
             signal = self.signals.next() => Some(signal),
             () = self.notes.planned_stop() => None,
         };
-        self.judge(signal);
+        self.judge(signal)
     }
 
     /// Waits for one more signal while the gateway stops.
-    pub(super) async fn next(&mut self) {
+    pub(super) async fn next(&mut self) -> Asked {
         let signal = self.signals.next().await;
-        self.judge(Some(signal));
+        self.judge(Some(signal))
     }
 
     /// Whether a signal came that nobody planned.
@@ -92,7 +104,15 @@ impl StopRequests {
         self.was_unexpected
     }
 
-    fn judge(&mut self, signal: Option<&'static str>) {
+    fn judge(&mut self, signal: Option<&'static str>) -> Asked {
+        if signal == Some(RESTART) {
+            tracing::info!(
+                target: "gateway.run",
+                "SIGUSR1 received (systemctl reload / hermes gateway restart): performing a graceful gateway \
+                 restart — drain active turns, exit, supervisor relaunches. Not an in-process config reload."
+            );
+            return Asked::Restart;
+        }
         let is_takeover = self.notes.take(TAKEOVER);
         self.was_planned |=
             signal == Some("SIGINT") || (!is_takeover && self.notes.take(PLANNED_STOP));
@@ -105,6 +125,7 @@ impl StopRequests {
             self.was_unexpected = true;
             tracing::info!(target: "gateway.run", "Received {signal} — initiating shutdown");
         }
+        Asked::Stop
     }
 }
 

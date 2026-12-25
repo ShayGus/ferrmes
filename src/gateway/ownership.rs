@@ -24,7 +24,11 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tempfile::NamedTempFile;
 
-use super::{HERMES_VERSION, home::ProfileHome, ids::ProfileId};
+use super::{
+    HERMES_VERSION,
+    home::{self, ProfileHome},
+    ids::ProfileId,
+};
 
 /// What each record says about its process.
 const KIND: &str = "hermes-gateway";
@@ -71,7 +75,7 @@ impl ProcessRecord {
             argv: env::args_os()
                 .map(|arg| arg.to_string_lossy().into_owned())
                 .collect(),
-            start_time: process_stat("self").map(|(_, start_time)| start_time),
+            start_time: process_stat("self").map(|stat| stat.start_time),
             hermes_home: home.id().clone(),
             pidns: pid_namespace(),
         }
@@ -84,16 +88,29 @@ fn pid_namespace() -> Option<String> {
     Some(namespace.ino().to_string())
 }
 
-/// The state letter and the start time of a process, on Linux.
-pub(super) fn process_stat(process: &str) -> Option<(String, u64)> {
-    const FIELDS_BETWEEN: usize = 18;
+/// What Linux says about a process.
+pub(super) struct ProcessStat {
+    /// `Z` is a process that has ended.
+    pub(super) state: String,
+    pub(super) parent: i64,
+    /// Clock ticks from the start of the computer.
+    pub(super) start_time: u64,
+}
+
+pub(super) fn process_stat(process: &str) -> Option<ProcessStat> {
+    const FIELDS_BETWEEN: usize = 17;
     let stat = fs::read_to_string(format!("/proc/{process}/stat")).ok()?;
     // The second field is the program name in brackets, and it can hold spaces.
     let (_, fields) = stat.rsplit_once(')')?;
     let mut fields = fields.split_whitespace();
     let state = fields.next()?.to_owned();
+    let parent = fields.next()?.parse().ok()?;
     let start_time = fields.nth(FIELDS_BETWEEN)?.parse().ok()?;
-    Some((state, start_time))
+    Some(ProcessStat {
+        state,
+        parent,
+        start_time,
+    })
 }
 
 /// The content of `gateway_state.json` and the answer to the control verb `status`.
@@ -119,8 +136,8 @@ pub(super) struct RuntimeStatus {
 /// The right to serve one home. It ends when this value is dropped.
 #[derive(Debug)]
 pub(super) struct Ownership {
-    /// Holds the lock.
-    _lock: File,
+    #[expect(dead_code, reason = "the file holds the lock until it closes")]
+    lock: Option<File>,
     process: ProcessRecord,
     pid_path: PathBuf,
     state_path: PathBuf,
@@ -128,6 +145,10 @@ pub(super) struct Ownership {
     state_mode: u32,
     /// The state file could not be written the last time.
     has_failed: AtomicBool,
+    /// The gateway waits for its turns, and then it stops.
+    is_draining: AtomicBool,
+    /// Somebody asked for a restart. The program that watches the gateway starts it again.
+    wants_restart: AtomicBool,
 }
 
 impl Ownership {
@@ -136,15 +157,44 @@ impl Ownership {
         let process = ProcessRecord::of_this_process(home);
         let lock = lock(&lock_path, &process)?;
         let owner = Self {
-            _lock: lock,
+            lock: Some(lock),
+            ..Self::without_lock(home, process)
+        };
+        owner.write_process()?;
+        Ok(owner)
+    }
+
+    fn without_lock(home: &ProfileHome, process: ProcessRecord) -> Self {
+        Self {
+            lock: None,
             process,
             pid_path: home.path().join("gateway.pid"),
             state_path: home.path().join("gateway_state.json"),
             state_mode: FOR_A_STATE_FILE & !umask(),
             has_failed: AtomicBool::new(false),
-        };
-        owner.write_process()?;
-        Ok(owner)
+            is_draining: AtomicBool::new(false),
+            wants_restart: AtomicBool::new(false),
+        }
+    }
+
+    /// Writes the state of a gateway that did not start.
+    pub(super) fn announce_a_failed_start(home: &ProfileHome, exit_reason: &str) {
+        let process = ProcessRecord::of_this_process(home);
+        Self::without_lock(home, process)
+            .announce_the_end("startup_failed", Some(exit_reason.to_owned()));
+    }
+
+    /// The next states say that the gateway waits for its turns.
+    pub(super) fn drain(&self) {
+        self.is_draining.store(true, Relaxed);
+    }
+
+    pub(super) fn request_restart(&self) {
+        self.wants_restart.store(true, Relaxed);
+    }
+
+    pub(super) fn wants_restart(&self) -> bool {
+        self.wants_restart.load(Relaxed)
     }
 
     pub(super) fn process(&self) -> &ProcessRecord {
@@ -154,9 +204,13 @@ impl Ownership {
     pub(super) fn status(&self, active_agents: usize) -> RuntimeStatus {
         RuntimeStatus {
             process: self.process.clone(),
-            gateway_state: "running",
+            gateway_state: if self.is_draining.load(Relaxed) {
+                "draining"
+            } else {
+                "running"
+            },
             exit_reason: None,
-            restart_requested: false,
+            restart_requested: self.wants_restart(),
             active_agents,
             platforms: serde_json::Map::new(),
             updated_at: Utc::now(),
@@ -164,6 +218,14 @@ impl Ownership {
             code_version: HERMES_VERSION,
             desired_state: None,
         }
+    }
+
+    /// Writes that the gateway is not ready yet.
+    pub(super) fn announce_the_start(&self) {
+        self.publish(&RuntimeStatus {
+            gateway_state: "starting",
+            ..self.status(0)
+        });
     }
 
     /// Writes that the gateway runs, and how many turns it has.
@@ -394,6 +456,15 @@ pub(super) struct RunningGateway {
 }
 
 impl RunningGateway {
+    /// The process with this number, now.
+    pub(super) fn of(pid: i64) -> Self {
+        Self {
+            pid,
+            start_time: process_stat(&pid.to_string()).map(|stat| stat.start_time),
+            gives_way: false,
+        }
+    }
+
     /// Finds the gateway of this home, if it left its number.
     pub(super) fn find(home: &ProfileHome) -> Option<Self> {
         let in_home = |name| home.path().join(name);
@@ -441,6 +512,75 @@ impl RunningGateway {
     fn record(&self) -> Value {
         json!({"pid": self.pid, "start_time": self.start_time})
     }
+}
+
+/// Whether the files of this home prove that the process is the gateway of this home, so that another one may
+/// end it. Else the reason why not, from Hermes (MIT, see test-kit/HERMES-LICENSE).
+pub(super) fn prove_the_gateway(pid: i64, home: &ProfileHome) -> Result<(), String> {
+    let ours = home.path().display();
+    let record = read_record(&home.path().join("gateway.pid"))
+        .filter(|record| record["kind"] == KIND)
+        .ok_or_else(|| format!("no valid gateway pid record to prove ownership of PID {pid}."))?;
+    let recorded = recorded_pid(&record);
+    if recorded != Some(pid) {
+        let recorded = recorded.map_or_else(|| "None".to_owned(), |pid| pid.to_string());
+        return Err(format!("pid record names {recorded}, not target {pid}."));
+    }
+    if !is_the_same_process(&record) {
+        return Err(format!(
+            "pid record start-time does not match the live process {pid} (stale/PID-reuse record)."
+        ));
+    }
+    match record["hermes_home"].as_str().map(str::trim) {
+        None | Some("") => {
+            return Err(format!(
+                "pid record predates hermes_home stampings; ownership of PID {pid} unprovable."
+            ));
+        }
+        Some(named) if !is_of_this_home(&record, home) => {
+            return Err(format!(
+                "pid record belongs to a different HERMES_HOME ({named}, ours {ours}). Remove the stale PID \
+                 record or stop the owning profile explicitly."
+            ));
+        }
+        Some(_) => {}
+    }
+    let command = fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+    let command = String::from_utf8_lossy(&command);
+    let words: Vec<_> = command.split('\0').collect();
+    if names_another_home(&words, home) {
+        return Err(format!(
+            "target PID {pid} command line explicitly advertises a different profile than HERMES_HOME {ours}."
+        ));
+    }
+    Ok(())
+}
+
+/// Whether a command is clearly for another profile or home.
+fn names_another_home(words: &[&str], home: &ProfileHome) -> bool {
+    let value_of = |option: &str| {
+        let mut values = words.iter().enumerate().filter_map(|(place, word)| {
+            if *word == option {
+                return words.get(place + 1).copied();
+            }
+            word.strip_prefix(option)?.strip_prefix('=')
+        });
+        values.next_back()
+    };
+    let profile = home::named_profile(home.path()).map(|(_, name)| name);
+    let mut profiles = ["--profile", "-p"].into_iter().filter_map(value_of);
+    if profiles.any(|named| Some(named) != profile) {
+        return true;
+    }
+    let assigned = words.iter().rev();
+    let assigned = || {
+        assigned
+            .clone()
+            .find_map(|word| word.strip_prefix("HERMES_HOME="))
+    };
+    value_of("--hermes-home")
+        .or_else(assigned)
+        .is_some_and(|named| Path::new(named).components().ne(home.path().components()))
 }
 
 /// The state file of a gateway that runs, if the gateway wrote it a moment ago.
@@ -515,21 +655,21 @@ fn is_record_of_a_running_process(record: &Value) -> bool {
     if rustix::process::test_kill_process(pid) == Err(Errno::SRCH) {
         return false;
     }
-    let Some((state, start_time)) = process_stat(&pid.to_string()) else {
+    let Some(stat) = process_stat(&pid.to_string()) else {
         return true;
     };
-    // `Z` is a process that has ended. Another start time is a new process with an old number.
-    state != "Z"
+    // Another start time is a new process with an old number.
+    stat.state != "Z"
         && record["start_time"]
             .as_u64()
-            .is_none_or(|recorded| recorded == start_time)
+            .is_none_or(|recorded| recorded == stat.start_time)
 }
 
 /// Whether the process of a record runs, and its start time proves that it is the same one.
 fn is_the_same_process(record: &Value) -> bool {
     recorded_pid(record)
         .and_then(|pid| process_stat(&pid.to_string()))
-        .is_some_and(|(state, start_time)| state != "Z" && record["start_time"] == start_time)
+        .is_some_and(|stat| stat.state != "Z" && record["start_time"] == stat.start_time)
 }
 
 /// The number of the process in a record. Old versions of Hermes wrote only the number.
@@ -712,7 +852,7 @@ mod tests {
         }
         #[cfg(target_os = "linux")]
         {
-            let (_, start_time) = process_stat("self").unwrap();
+            let start_time = process_stat("self").unwrap().start_time;
             let record = |time| format!(r#"{{"pid": {pid}, "start_time": {time}}}"#);
             assert!(is_alive(&record(start_time)));
             assert!(!is_alive(&record(start_time + 1)));
@@ -725,7 +865,7 @@ mod tests {
         // Field 22 of /proc/self/stat. The name of the test program has no spaces.
         let stat = fs::read_to_string("/proc/self/stat").unwrap();
         let expected = stat.split(' ').nth(21).unwrap().parse().ok();
-        assert_eq!(process_stat("self").map(|(_, time)| time), expected);
+        assert_eq!(process_stat("self").map(|stat| stat.start_time), expected);
     }
 
     fn home_in(folder: &Path) -> ProfileHome {
@@ -788,7 +928,7 @@ mod tests {
     fn record_of(pid: u32, home: &ProfileHome) -> Value {
         json!({
             "pid": pid,
-            "start_time": process_stat(&pid.to_string()).unwrap().1,
+            "start_time": process_stat(&pid.to_string()).unwrap().start_time,
             "kind": KIND,
             "argv": ["hermes", "gateway", "run", "--sessions-only"],
             "hermes_home": home.id(),
@@ -830,7 +970,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let home = home_in(folder.path());
         let mut ended = process::Command::new("true").spawn().unwrap();
-        while process_stat(&ended.id().to_string()).unwrap().0 != "Z" {
+        while process_stat(&ended.id().to_string()).unwrap().state != "Z" {
             std::thread::yield_now();
         }
         let this = record_of(process::id(), &home);

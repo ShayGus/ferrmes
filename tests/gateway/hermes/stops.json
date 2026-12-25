@@ -1,0 +1,401 @@
+[
+  {
+    "name": "no time for the turn",
+    "ends": [
+      {
+        "status": "interrupted",
+        "text": "bhgceefhaa"
+      }
+    ],
+    "close": [
+      1012,
+      ""
+    ],
+    "exit_code": 1,
+    "seconds": 1,
+    "last_state": {
+      "gateway_state": "running",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    }
+  },
+  {
+    "name": "a turn that ends in time",
+    "ends": [
+      {
+        "status": "complete",
+        "text": "bhgceefhaa"
+      }
+    ],
+    "close": [
+      1012,
+      ""
+    ],
+    "exit_code": 1,
+    "seconds": 2,
+    "last_state": {
+      "gateway_state": "running",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    }
+  },
+  {
+    "name": "a turn that does not end in time",
+    "state": {
+      "gateway_state": "draining",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    },
+    "says": {
+      "state": "draining",
+      "drain_reason": null
+    },
+    "capabilities": false,
+    "ticket": true,
+    "describe": "closed with 1000",
+    "resume": "closed with 1000",
+    "new_chat": "closed with 1000",
+    "same_message": "closed with 1000",
+    "message": "closed with 1000",
+    "ends": [
+      {
+        "status": "interrupted",
+        "text": "bhgceefhaa"
+      }
+    ],
+    "close": [
+      1012,
+      ""
+    ],
+    "exit_code": 1,
+    "seconds": 4,
+    "last_state": {
+      "gateway_state": "running",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    }
+  },
+  {
+    "name": "a turn that does not end in time after Ctrl-C",
+    "ends": [
+      {
+        "status": "interrupted",
+        "text": "bhgceefhaa"
+      }
+    ],
+    "close": [
+      1012,
+      ""
+    ],
+    "exit_code": 0,
+    "seconds": 4,
+    "last_state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    }
+  },
+  {
+    "name": "a restart during a turn",
+    "state": {
+      "gateway_state": "draining",
+      "exit_reason": null,
+      "restart_requested": true,
+      "desired_state": null
+    },
+    "says": {
+      "state": "ready",
+      "drain_reason": null
+    },
+    "capabilities": true,
+    "ticket": true,
+    "describe": "good",
+    "resume": "good",
+    "new_chat": "good",
+    "same_message": "good",
+    "message": "good",
+    "ends": [
+      {
+        "status": "complete",
+        "text": "bhgceefhaa"
+      },
+      {
+        "status": "complete",
+        "text": "bhgceefhaa"
+      }
+    ],
+    "close": [
+      1012,
+      ""
+    ],
+    "exit_code": 75,
+    "seconds": 7,
+    "last_state": {
+      "gateway_state": "stopped",
+      "exit_reason": "Gateway restart requested",
+      "restart_requested": true,
+      "desired_state": null
+    }
+  },
+  {
+    "name": "a time as a text",
+    "ends": [
+      {
+        "status": "interrupted",
+        "text": "bhgceefhaa"
+      }
+    ],
+    "close": [
+      1012,
+      ""
+    ],
+    "exit_code": 1,
+    "seconds": 4,
+    "last_state": {
+      "gateway_state": "running",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    }
+  },
+  {
+    "name": "a time with a part of a second",
+    "ends": [
+      {
+        "status": "interrupted",
+        "text": "bhgceefhaa"
+      }
+    ],
+    "close": [
+      1012,
+      ""
+    ],
+    "exit_code": 1,
+    "seconds": 3,
+    "last_state": {
+      "gateway_state": "running",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    }
+  },
+  {
+    "name": "a time as a wrong text",
+    "ends": [
+      {
+        "status": "interrupted",
+        "text": "bhgceefhaa"
+      }
+    ],
+    "close": [
+      1012,
+      ""
+    ],
+    "exit_code": 1,
+    "seconds": 1,
+    "last_state": {
+      "gateway_state": "running",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    }
+  },
+  {
+    "name": "a negative time",
+    "ends": [
+      {
+        "status": "interrupted",
+        "text": "bhgceefhaa"
+      }
+    ],
+    "close": [
+      1012,
+      ""
+    ],
+    "exit_code": 1,
+    "seconds": 1,
+    "last_state": {
+      "gateway_state": "running",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    }
+  },
+  {
+    "name": "no time in the settings",
+    "ends": [
+      {
+        "status": "interrupted",
+        "text": "bhgceefhaa"
+      }
+    ],
+    "close": [
+      1012,
+      ""
+    ],
+    "exit_code": 1,
+    "seconds": 2,
+    "last_state": {
+      "gateway_state": "running",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    }
+  },
+  {
+    "name": "true as time",
+    "ends": [
+      {
+        "status": "interrupted",
+        "text": "bhgceefhaa"
+      }
+    ],
+    "close": [
+      1012,
+      ""
+    ],
+    "exit_code": 1,
+    "seconds": 1,
+    "last_state": {
+      "gateway_state": "running",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    }
+  },
+  {
+    "name": "a list as time",
+    "ends": [
+      {
+        "status": "interrupted",
+        "text": "bhgceefhaa"
+      }
+    ],
+    "close": [
+      1012,
+      ""
+    ],
+    "exit_code": 1,
+    "seconds": 1,
+    "last_state": {
+      "gateway_state": "running",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    }
+  },
+  {
+    "name": "a time from the environment",
+    "ends": [
+      {
+        "status": "interrupted",
+        "text": "bhgceefhaa"
+      }
+    ],
+    "close": [
+      1012,
+      ""
+    ],
+    "exit_code": 1,
+    "seconds": 4,
+    "last_state": {
+      "gateway_state": "running",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    }
+  },
+  {
+    "name": "a time from the environment and from the settings",
+    "ends": [
+      {
+        "status": "interrupted",
+        "text": "bhgceefhaa"
+      }
+    ],
+    "close": [
+      1012,
+      ""
+    ],
+    "exit_code": 1,
+    "seconds": 1,
+    "last_state": {
+      "gateway_state": "running",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    }
+  },
+  {
+    "name": "a waiting message",
+    "ends": [
+      {
+        "status": "complete",
+        "text": "bhgceefhaa"
+      }
+    ],
+    "close": [
+      1012,
+      ""
+    ],
+    "exit_code": 1,
+    "seconds": 4,
+    "last_state": {
+      "gateway_state": "running",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    }
+  },
+  {
+    "name": "a waiting message before a restart",
+    "ends": [
+      {
+        "status": "complete",
+        "text": "bhgceefhaa"
+      },
+      {
+        "status": "complete",
+        "text": "bhgceefhaa"
+      }
+    ],
+    "close": [
+      1012,
+      ""
+    ],
+    "exit_code": 75,
+    "seconds": 4,
+    "last_state": {
+      "gateway_state": "stopped",
+      "exit_reason": "Gateway restart requested",
+      "restart_requested": true,
+      "desired_state": null
+    }
+  },
+  {
+    "name": "a waiting message and no time for the turn",
+    "ends": [
+      {
+        "status": "interrupted",
+        "text": "bhgceefhaa"
+      }
+    ],
+    "close": [
+      1012,
+      ""
+    ],
+    "exit_code": 1,
+    "seconds": 1,
+    "last_state": {
+      "gateway_state": "running",
+      "exit_reason": null,
+      "restart_requested": false,
+      "desired_state": null
+    }
+  }
+]

@@ -397,27 +397,32 @@ pub async fn output_of(command: Command) -> (Option<i32>, String) {
 
 /// The command that starts a gateway for a home, without the settings of the person who runs the tests.
 pub fn command(home: &Path) -> Command {
-    for_home(home, Command::new(env!("CARGO_BIN_EXE_ferrmes")))
+    for_home(home, Command::new(env!("CARGO_BIN_EXE_ferrmes")), true)
 }
 
-/// The same command, for a user whose new files have other rights.
-pub fn command_with_umask(home: &Path, umask: &str) -> Command {
+/// The same command, for a user whose new files have other rights. Hermes uses the profile of the home when the
+/// command names none.
+pub fn command_with_umask(home: &Path, umask: &str, names_profile: bool) -> Command {
     let mut shell = Command::new("/bin/sh");
     shell.args(["-c", r#"umask "$0" && exec "$@""#, umask]);
     shell.arg(env!("CARGO_BIN_EXE_ferrmes"));
-    for_home(home, shell)
+    for_home(home, shell, names_profile)
 }
 
-fn for_home(home: &Path, mut command: Command) -> Command {
+fn for_home(home: &Path, mut command: Command, names_profile: bool) -> Command {
+    if names_profile {
+        command.args(["--profile", "default"]);
+    }
     command
-        .args(["--profile", "default", "gateway", "run", "--quiet"])
+        .args(["gateway", "run", "--quiet"])
         .env_clear()
         .env("HERMES_HOME", home)
         // A home with a long path has its socket there. The folder goes away with the home.
         .env("TMPDIR", home.parent().unwrap())
         // The record of the gateway of this user is there, and no test finds that of another one.
         .env("HOME", home.parent().unwrap())
-        .stdin(Stdio::null());
+        .stdin(Stdio::null())
+        .stdout(Stdio::null());
     command
 }
 
@@ -498,6 +503,20 @@ impl Client {
             }
             assert_eq!(frame["method"], "event", "{frame}");
             self.events.push_back(frame);
+        }
+    }
+
+    /// Sends a request like [`Client::call_raw`]. The gateway can close the connection.
+    pub async fn try_call(&mut self, request: &str) -> Option<Value> {
+        self.send(request).await;
+        loop {
+            let frame = self.next().await;
+            if frame.is_null() {
+                return None;
+            }
+            if frame["id"] == self.last_id {
+                return Some(frame);
+            }
         }
     }
 

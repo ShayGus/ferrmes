@@ -644,7 +644,7 @@ mod tests {
 
     use super::*;
     use crate::gateway::{
-        Identity,
+        Identity, Patience,
         home::{HomeSources, ProfileHome},
         ids::random_hex,
         llm::LlmClient,
@@ -678,6 +678,12 @@ mod tests {
             turns_changed: Arc::default(),
             used: Notify::new(),
             ending: std::sync::OnceLock::new(),
+            patience: Patience {
+                drain: Duration::ZERO,
+                restart_warning: Duration::ZERO,
+                longest_silence: None,
+            },
+            drain: CancellationToken::new(),
             stop: CancellationToken::new(),
             hang_up: CancellationToken::new(),
         })

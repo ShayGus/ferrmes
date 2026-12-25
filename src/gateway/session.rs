@@ -81,6 +81,8 @@ pub(super) struct Session {
     replay_epoch: String,
     /// Seconds from 1970.
     started_at: f64,
+    /// No new turn starts, because the gateway stops.
+    drain: CancellationToken,
     /// Ends the running turn when the gateway stops.
     stop: CancellationToken,
     /// Tells the gateway that a turn began or ended.
@@ -160,11 +162,17 @@ impl State {
 }
 
 impl Session {
-    pub(super) fn new(about: About, stop: CancellationToken, turns_changed: Arc<Notify>) -> Self {
+    pub(super) fn new(
+        about: About,
+        drain: CancellationToken,
+        stop: CancellationToken,
+        turns_changed: Arc<Notify>,
+    ) -> Self {
         Self {
             about,
             replay_epoch: random_hex(),
             started_at: unix_seconds(),
+            drain,
             stop,
             turns_changed,
             state: Mutex::default(),
@@ -181,6 +189,15 @@ impl Session {
 
     pub(super) fn started_at(&self) -> f64 {
         self.started_at
+    }
+
+    /// Whether a turn runs or waits. A turn that heard nothing for too long does not count.
+    pub(super) fn has_work(&self, is_too_long: impl Fn(Duration) -> bool) -> bool {
+        let state = self.state();
+        match &state.running {
+            Some(running) => !is_too_long(running.heard.elapsed()),
+            None => state.has_worker,
+        }
     }
 
     /// The time since the running turn began, and the time since the model sent something or was asked.
@@ -389,7 +406,8 @@ impl Session {
     fn start_turn(&self) -> Option<CancellationToken> {
         let mut state = self.state();
         let waits = |admission: &Admission| matches!(admission.progress, Progress::Queued);
-        let Some(place) = state.admissions.iter().position(waits) else {
+        let place = state.admissions.iter().position(waits);
+        let Some(place) = place.filter(|_| !self.drain.is_cancelled()) else {
             state.has_worker = false;
             return None;
         };

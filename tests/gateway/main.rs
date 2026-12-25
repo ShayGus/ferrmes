@@ -1183,7 +1183,7 @@ async fn a_gateway_that_cannot_start_does_not_end_another_one() {
     let model = Model::start([Reply::Text(&["Here."])]).await;
     let gateway = Gateway::start_with(&model, "home", "", &["--sessions-only"]).await;
     std::fs::create_dir(gateway.home().join(".env")).unwrap();
-    let (exit_code, _) = output_of(command_with_umask(gateway.home(), "022")).await;
+    let (exit_code, _) = output_of(command_with_umask(gateway.home(), "022", true)).await;
     assert_eq!(exit_code, Some(1));
     assert_eq!(gateway.identity().await["state"], "ready");
 }

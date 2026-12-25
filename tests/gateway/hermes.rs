@@ -3,7 +3,8 @@
 
 use std::{
     collections::HashMap,
-    os::unix::fs::PermissionsExt,
+    io::{BufRead as _, Read as _, Write as _},
+    os::unix::{fs::PermissionsExt, process::ExitStatusExt},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     time::Duration,
@@ -12,7 +13,7 @@ use std::{
 use futures_util::future::join_all;
 use rustix::process::Signal;
 use serde_json::{Map, Value, json};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use sha2::{Digest, Sha256};
 
 use crate::kit::{
     A_MOMENT, Client, End, Gateway, Model, Reply, command_with_umask, end_of, output_of, soon,
@@ -29,8 +30,6 @@ const STATE: [&str; 4] = [
     "desired_state",
 ];
 const NOTES: [&str; 2] = [".gateway-planned-stop.json", ".gateway-takeover.json"];
-/// Hermes writes this before a gateway that a supervisor started says why it ends.
-const BANNER_END: &str = "┘\n\n";
 
 /// The cases of one part, each with the answer of Hermes.
 fn cases(part: &str, answers: &str) -> Vec<(Value, Value)> {
@@ -72,20 +71,9 @@ async fn compare(step: &str) {
     let runs: Vec<_> = runs.collect();
     assert!(!runs.is_empty(), "no case has the step {step}");
     join_all(runs.into_iter().map(async |(case, expected)| {
-        let mut expected = expected.clone();
-        for step in expected["steps"].as_array_mut().unwrap() {
-            remove_banner(step);
-        }
-        assert_eq!(run(case).await, expected);
+        assert_eq!(run(case).await, *expected);
     }))
     .await;
-}
-
-fn remove_banner(answer: &mut Value) {
-    let output = answer["output"].as_str();
-    if let Some((_, reason)) = output.and_then(|text| text.split_once(BANNER_END)) {
-        answer["output"] = reason.into();
-    }
 }
 
 /// Looks for the signs of a container that `privacy.rs` knows.
@@ -121,7 +109,21 @@ struct Case<'a> {
 impl<'a> Case<'a> {
     fn prepare(case: &'a Value, folder: &Path) -> Self {
         let home = folder.join("home");
+        let home = case
+            .get("profile")
+            .map(as_str)
+            .into_iter()
+            .fold(home, |home, profile| {
+                if profile.is_empty() {
+                    home
+                } else {
+                    home.join(profile)
+                }
+            });
         std::fs::create_dir_all(&home).unwrap();
+        if let Some(state) = case.get("service") {
+            install_service(folder, &home, as_str(state));
+        }
         let text = case.get("config").map_or(CONFIG, as_str);
         write_settings(&home.join("config.yaml"), text, &case["config_is"]);
         if let Some(mode) = case.get("state_mode") {
@@ -153,9 +155,16 @@ impl<'a> Case<'a> {
 
     fn command(&self, options: Option<&Value>, env: Option<&Value>) -> Command {
         let umask = self.facts.get("umask").map_or("022", as_str);
-        let mut command = command_with_umask(&self.shown, umask);
+        let mut command =
+            command_with_umask(&self.shown, umask, self.facts.get("profile").is_none());
         let options = options.and_then(Value::as_array);
         command.args(options.into_iter().flatten().map(as_str));
+        if self.facts.get("service").is_some() {
+            let folder = self.home.parent().unwrap();
+            command.env("XDG_CONFIG_HOME", folder.join("config"));
+            let path = format!("{}:/usr/bin:/bin", folder.join("bin").display());
+            command.env("PATH", path);
+        }
         let env = [self.facts.get("env"), env].into_iter().flatten();
         command.envs(env.flat_map(|env| {
             let variables = env.as_object().unwrap().iter();
@@ -177,6 +186,7 @@ impl<'a> Case<'a> {
                 "INT" => Signal::INT,
                 "STOP" => Signal::STOP,
                 "CONT" => Signal::CONT,
+                "USR1" => Signal::USR1,
                 other => panic!("unknown signal: {other}"),
             });
             // Two signals at one moment have no order.
@@ -215,6 +225,37 @@ impl<'a> Case<'a> {
             state["desired_state"] = wanted.clone();
             let path = self.home.join("gateway_state.json");
             std::fs::write(path, state.to_string()).unwrap();
+        } else if step.get("interrupt").is_some() {
+            let mut client = gateway.connect().await;
+            let chat = client.new_chat().await;
+            let now = client.resume(&chat).await;
+            let turn = &now["execution_generation"];
+            let request = json!({"session_id": chat, "execution_generation": turn});
+            client.call("session.interrupt", request).await;
+        } else if step.get("looks").is_some() {
+            // Hermes needs its time for this.
+            soon(async {
+                while gateway.state()["gateway_state"] != "draining" {
+                    tokio::time::sleep(A_MOMENT).await;
+                }
+            })
+            .await;
+            let (state, identity) = (gateway.state(), gateway.identity().await);
+            let mut found: Map<String, Value> = STATE
+                .map(|name| (name.to_owned(), state[name].clone()))
+                .into_iter()
+                .collect();
+            let says = json!([identity["state"], identity["drain_reason"]]);
+            found.insert("says".to_owned(), says);
+            return Some(found.into());
+        } else if let Some(env) = step.get("on_a_terminal") {
+            let mut second = self.command(None, Some(env));
+            if env.get("TERM").is_none() {
+                second.env("TERM", "xterm");
+            }
+            let output = output_on_a_terminal(second).await;
+            let output = output.replace(&gateway.process.id().to_string(), "PID");
+            return Some(json!({"output": output}));
         } else if let Some(options) = step.get("beside") {
             return Some(self.run_beside(options, gateway).await);
         } else {
@@ -247,7 +288,9 @@ impl<'a> Case<'a> {
     async fn replace(&self, mut second: Command, gateway: &mut Gateway) -> Value {
         let second = second.spawn().unwrap();
         let mut first = std::mem::replace(&mut gateway.process, second);
-        let exit_code = end_of(&mut first).await.code();
+        let end = end_of(&mut first).await;
+        // As in Python, the end by a signal is a negative number.
+        let exit_code = end.code().or_else(|| end.signal().map(|signal| -signal));
         gateway.wait_for_the_socket().await;
         json!({"first_exit_code": exit_code})
     }
@@ -260,6 +303,38 @@ impl<'a> Case<'a> {
             .replace(&gateway.process.id().to_string(), "PID");
         json!({"exit_code": exit_code, "output": output})
     }
+}
+
+/// Runs a program whose stdout is a terminal.
+async fn output_on_a_terminal(mut command: Command) -> String {
+    use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+    let ours = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).unwrap();
+    grantpt(&ours).unwrap();
+    unlockpt(&ours).unwrap();
+    let path = ptsname(&ours, Vec::new()).unwrap().into_string().unwrap();
+    let theirs = std::fs::File::options().write(true).open(path).unwrap();
+    let mut process = command.stdout(theirs).spawn().unwrap();
+    // It has the other side too.
+    drop(command);
+    end_of(&mut process).await;
+    let mut output = [0; 10_000];
+    let length = rustix::io::read(&ours, &mut output).unwrap();
+    let output = str::from_utf8(&output[..length]).unwrap();
+    output.replace("\r\n", "\n")
+}
+
+/// Makes a service of systemd for a home, and a `systemctl` that says how it is.
+fn install_service(folder: &Path, home: &Path, state: &str) {
+    let real = home.canonicalize().unwrap();
+    let digest = Sha256::digest(real.to_str().unwrap());
+    let name = base16ct::lower::encode_string(&digest[..4]);
+    let units = folder.join("config/systemd/user");
+    std::fs::create_dir_all(&units).unwrap();
+    std::fs::write(units.join(format!("hermes-gateway-{name}.service")), "").unwrap();
+    let systemctl = folder.join("bin/systemctl");
+    std::fs::create_dir(folder.join("bin")).unwrap();
+    std::fs::write(&systemctl, format!("#!/bin/sh\necho {state}\n")).unwrap();
+    set_mode(&systemctl, &json!("755"));
 }
 
 fn write_settings(path: &Path, text: &str, kind: &Value) {
@@ -441,103 +516,295 @@ async fn a_home_is_closed_for_other_users_as_in_hermes() {
     compare("ticket").await;
 }
 
-/// This test as the first gateway of the user: it holds the lock, leaves a record and answers questions.
-/// Returns the folder of the lock, and the lock.
-fn be_the_first(case: &Value, folder: &Path) -> (PathBuf, std::fs::File) {
-    let (home, locks) = (folder.join("home"), folder.join("locks"));
-    // Without a name in the record, a second gateway looks in its own home.
-    let has_name = case["record"] != "no home";
-    let first_home = if has_name {
-        home.join("profiles/ops")
-    } else {
-        home.clone()
-    };
-    std::fs::create_dir_all(&first_home).unwrap();
-    std::fs::create_dir(&locks).unwrap();
-    set_mode(&locks, &json!("700"));
-    let lock = std::fs::File::create(locks.join("host-gateway.lock")).unwrap();
-    lock.lock().unwrap();
-    let pid = std::process::id();
-    let stat = std::fs::read_to_string("/proc/self/stat").unwrap();
-    let start_time: u64 = stat
-        .rsplit_once(')')
-        .unwrap()
-        .1
-        .split_whitespace()
-        .nth(19)
-        .unwrap()
-        .parse()
-        .unwrap();
-    let mut record =
-        json!({"role": "gateway", "pid": pid, "startTime": start_time, "protocolVersion": 1});
-    if has_name {
-        record["home"] = first_home.to_str().into();
-    }
-    if case["record"] != "nothing" {
-        std::fs::write(locks.join("host-gateway.json"), record.to_string()).unwrap();
-    }
-    let mut path = first_home.join("gateway.sock");
-    if let Some(text) = case["pointer"].as_str() {
-        path = folder.join("short.sock");
-        let pointer = first_home.join("gateway.sock.path");
-        if text == "pipe" {
-            make_a_pipe(&pointer);
-        } else {
-            std::fs::write(pointer, text.replace("PATH", path.to_str().unwrap())).unwrap();
-        }
-    }
-    let listener = tokio::net::UnixListener::bind(&path).unwrap();
-    set_mode(&path, &json!("600"));
-    let says = case["says"]
-        .to_string()
-        .replace("HOME", home.to_str().unwrap());
-    let says: Value = serde_json::from_str(&says).unwrap();
-    tokio::spawn(async move {
-        loop {
-            let (client, _) = listener.accept().await.unwrap();
-            let mut client = BufReader::new(client);
-            let mut line = String::new();
-            client.read_line(&mut line).await.unwrap();
-            let request: Value = serde_json::from_str(&line).unwrap();
-            let mut result = says[as_str(&request["verb"])].clone();
-            if request["verb"] == "identify" && result.is_object() && result["pid"].is_null() {
-                result["pid"] = pid.into();
-            }
-            let answer = json!({"ok": result.is_object(), "protocol": 1, "result": result});
-            client
-                .write_all(format!("{answer}\n").as_bytes())
-                .await
-                .unwrap();
-        }
-    });
-    (locks, lock)
+/// The first gateway of the user: it holds the lock, leaves a record and answers questions. It is this test, or a
+/// process that another gateway can end.
+struct First {
+    locks: PathBuf,
+    /// The lock, if this test holds it.
+    lock: Option<std::fs::File>,
+    pid: u32,
+    process: Option<(std::process::Child, u32)>,
 }
 
-/// Starts a gateway beside a first one, which this test plays, and stops it if it stays.
+impl First {
+    fn new(case: &Value, folder: &Path) -> Self {
+        let (home, locks) = (folder.join("home"), folder.join("locks"));
+        // Without a name in the record, a second gateway looks in its own home.
+        let has_name = case["record"] != "no home";
+        let first_home = if has_name {
+            home.join("profiles/ops")
+        } else {
+            home.clone()
+        };
+        std::fs::create_dir_all(&first_home).unwrap();
+        std::fs::create_dir(&locks).unwrap();
+        set_mode(&locks, &json!("700"));
+        let lock = std::fs::File::create(locks.join("host-gateway.lock")).unwrap();
+        lock.lock().unwrap();
+        let mut first = Self {
+            locks,
+            lock: None,
+            pid: std::process::id(),
+            process: None,
+        };
+        if let Some(command) = case.get("process") {
+            let mut shell = Command::new("/bin/sh");
+            shell.args(["-c", as_str(command)]);
+            let mut process = shell.stdin(lock).stdout(Stdio::piped()).spawn().unwrap();
+            let mut child = String::new();
+            let mut stdout = std::io::BufReader::new(process.stdout.take().unwrap());
+            stdout.read_line(&mut child).unwrap();
+            first.pid = process.id();
+            first.process = Some((process, child.trim().parse().unwrap()));
+        } else {
+            first.lock = Some(lock);
+        }
+        let pid = first.pid;
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
+        let fields = stat.rsplit_once(')').unwrap().1;
+        let start_time: u64 = fields.split_whitespace().nth(19).unwrap().parse().unwrap();
+        if let Some(of_home) = case.get("process_file") {
+            let of_home = as_str(of_home).replace("HOME", home.to_str().unwrap());
+            let record = json!({
+                "pid": pid, "kind": "hermes-gateway", "argv": ["hermes", "gateway", "run"],
+                "start_time": start_time, "hermes_home": of_home,
+            });
+            std::fs::write(home.join("gateway.pid"), record.to_string()).unwrap();
+        }
+        let mut record =
+            json!({"role": "gateway", "pid": pid, "startTime": start_time, "protocolVersion": 1});
+        if has_name {
+            record["home"] = first_home.to_str().into();
+        }
+        if case["record"] != "nothing" {
+            std::fs::write(first.locks.join("host-gateway.json"), record.to_string()).unwrap();
+        }
+        let mut path = first_home.join("gateway.sock");
+        if let Some(text) = case["pointer"].as_str() {
+            path = folder.join("short.sock");
+            let pointer = first_home.join("gateway.sock.path");
+            if text == "pipe" {
+                make_a_pipe(&pointer);
+            } else {
+                std::fs::write(pointer, text.replace("PATH", path.to_str().unwrap())).unwrap();
+            }
+        }
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        set_mode(&path, &json!("600"));
+        let says = case["says"]
+            .to_string()
+            .replace("HOME", home.to_str().unwrap());
+        let says: Value = serde_json::from_str(&says).unwrap();
+        // It has two seconds for an answer, also while the test does something else.
+        std::thread::spawn(move || {
+            for client in listener.incoming() {
+                let mut client = std::io::BufReader::new(client.unwrap());
+                let mut line = String::new();
+                client.read_line(&mut line).unwrap();
+                let request: Value = serde_json::from_str(&line).unwrap();
+                let mut result = says[as_str(&request["verb"])].clone();
+                if request["verb"] == "identify" && result.is_object() && result["pid"].is_null() {
+                    result["pid"] = pid.into();
+                }
+                let answer = json!({"ok": result.is_object(), "protocol": 1, "result": result});
+                // A client on a very busy computer can be gone.
+                writeln!(client.get_mut(), "{answer}").ok();
+            }
+        });
+        first
+    }
+
+    /// Which of its processes still run.
+    fn runs(&self) -> Option<Value> {
+        let (process, child) = self.process.as_ref()?;
+        let runs = |pid: u32| {
+            let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+            !(stat.is_empty() || stat.contains(") Z"))
+        };
+        Some(json!([runs(process.id()), runs(*child)]))
+    }
+}
+
+impl Drop for First {
+    fn drop(&mut self) {
+        if let Some((process, child)) = &mut self.process {
+            let child = rustix::process::Pid::from_raw((*child).try_into().unwrap()).unwrap();
+            // Another gateway can have ended them.
+            rustix::process::kill_process(child, Signal::KILL).ok();
+            process.kill().ok();
+            process.wait().unwrap();
+        }
+    }
+}
+
+/// Starts a gateway beside a first one, and stops it if it stays.
 async fn start_beside_a_first(case: &Value) -> Value {
     let folder = tempfile::tempdir().unwrap();
-    let (locks, _lock) = be_the_first(case, folder.path());
+    let first = First::new(case, folder.path());
     let prepared = Case::prepare(case, folder.path());
-    let mut command = prepared.command(None, None);
+    let mut command = prepared.command(case.get("options"), None);
     command
-        .env("HERMES_GATEWAY_LOCK_DIR", locks)
+        .env("HERMES_GATEWAY_LOCK_DIR", &first.locks)
         .stdout(Stdio::piped());
     let mut second = Gateway::of(folder, prepared.home.clone(), command.spawn().unwrap());
     let stays = second.opens_its_socket().await;
+    let first_runs = first.runs();
     if stays {
         second.send_signal(Signal::INT);
     }
     let exit_code = second.wait().await.code();
     let mut output = String::new();
     let mut stdout = second.process.stdout.take().unwrap();
-    std::io::Read::read_to_string(&mut stdout, &mut output).unwrap();
-    let output = output.replace(&std::process::id().to_string(), "FIRST");
-    json!({
+    stdout.read_to_string(&mut output).unwrap();
+    let output = output.replace(&first.pid.to_string(), "FIRST");
+    let mut found = json!({
         "name": case["name"],
         "stays": stays,
         "exit_code": exit_code,
         "output": (!stays).then_some(output),
-    })
+    });
+    if let Some(runs) = first_runs {
+        found["first_runs"] = runs;
+    }
+    if !stays && prepared.home.join("gateway_state.json").exists() {
+        let state = second.state();
+        found["state"] = STATE
+            .map(|name| (name, state[name].clone()))
+            .into_iter()
+            .collect();
+    }
+    found
+}
+
+/// Stops gateways while a turn runs.
+#[tokio::test]
+async fn a_stop_treats_a_running_turn_as_in_hermes() {
+    let cases = cases("stops", include_str!("hermes/stops.json"));
+    let compared = cases.iter().map(async |(case, expected)| {
+        let mut expected = expected.clone();
+        let seconds = expected["seconds"].take().as_f64().unwrap();
+        let mut found = stop_during_a_turn(case).await;
+        let took = found["seconds"].take().as_f64().unwrap();
+        // Hermes needs up to two seconds more to stop a turn.
+        let good = seconds - 2.5..seconds + 1.0;
+        assert!(good.contains(&took), "{took} s, not {seconds}: {expected}");
+        assert_eq!(found, expected);
+    });
+    join_all(compared).await;
+}
+
+/// What a gateway does for other clients while it waits for a turn.
+async fn what_it_still_does(
+    gateway: &Gateway,
+    other: &mut Client,
+    chat: &str,
+) -> Map<String, Value> {
+    let (state, identity) = (gateway.state(), gateway.identity().await);
+    let state = STATE.map(|name| (name, state[name].clone()));
+    let says = ["state", "drain_reason"].map(|name| (name, identity[name].clone()));
+    let has_capabilities = !identity["capabilities"].as_array().unwrap().is_empty();
+    let ticket = gateway.control(&gateway.ticket_request().await).await;
+    let mut found: Map<String, Value> = [
+        ("state", state.into_iter().collect()),
+        ("says", says.into_iter().collect()),
+        ("capabilities", has_capabilities.into()),
+        ("ticket", ticket["ok"].clone()),
+    ]
+    .map(|(name, value)| (name.to_owned(), value))
+    .into_iter()
+    .collect();
+    let message = |id: &str, text: &str| json!({"session_id": chat, "input_id": id, "text": text});
+    let new_chat = json!({"request_id": "2", "source": "cli", "cwd": "/"});
+    for (name, method, params) in [
+        ("describe", "runtime.describe", json!({})),
+        ("resume", "session.resume", json!({"session_id": chat})),
+        ("new_chat", "session.create", new_chat),
+        ("same_message", "prompt.submit", message("a", "Hello?")),
+        ("message", "prompt.submit", message("b", "And now?")),
+    ] {
+        let request = json!({"method": method, "params": params}).to_string();
+        let answer = if other.close_code.is_none() {
+            other.try_call(&request).await
+        } else {
+            None
+        };
+        let answer = match answer {
+            None => format!("closed with {}", other.close_code.unwrap()).into(),
+            Some(answer) if answer["error"].is_null() => "good".into(),
+            Some(mut answer) => answer["error"].take(),
+        };
+        found.insert(name.to_owned(), answer);
+    }
+    found
+}
+
+async fn stop_during_a_turn(case: &Value) -> Value {
+    let parts = ["bhgce", "efhaa"].map(ToOwned::to_owned).to_vec();
+    let model = Model::start([Reply::Held(parts), Reply::Text(&["bhgceefhaa"])]).await;
+    let mut facts = case.clone();
+    let more = case.get("config").map_or("", as_str);
+    facts["config"] = (CONFIG.replace("http://127.0.0.1:9/v1", model.base_url()) + more).into();
+    let folder = tempfile::tempdir().unwrap();
+    let prepared = Case::prepare(&facts, folder.path());
+    let process = prepared
+        .command(Some(&json!(["--sessions-only"])), None)
+        .spawn();
+    let mut gateway = Gateway::of(folder, prepared.home.clone(), process.unwrap());
+    gateway.wait_for_the_socket().await;
+    let (mut client, mut other) = (gateway.connect().await, gateway.connect().await);
+    let chat = client.new_chat().await;
+    let message = |id: &str, text: &str| json!({"session_id": chat, "input_id": id, "text": text});
+    client.call("prompt.submit", message("a", "Hello?")).await;
+    if case.get("has_a_waiting_message").is_some() {
+        client.call("prompt.submit", message("b", "And now?")).await;
+    }
+    while client.event_of_type("message.delta").await["text"] != "efhaa" {}
+
+    let began = std::time::Instant::now();
+    gateway.send_signal(match as_str(&case["signal"]) {
+        "TERM" => Signal::TERM,
+        "INT" => Signal::INT,
+        _ => Signal::USR1,
+    });
+    let mut found = json!({"name": case["name"]});
+    let look = async {
+        if case.get("looks").is_none() {
+            return Map::new();
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        what_it_still_does(&gateway, &mut other, &chat).await
+    };
+    let answer = async {
+        if let Some(seconds) = case.get("answers_after") {
+            tokio::time::sleep(Duration::from_secs(seconds.as_u64().unwrap())).await;
+            model.go_on();
+        }
+    };
+    let watch = async {
+        let mut ends = Vec::new();
+        loop {
+            let event = client.event().await;
+            if event.is_null() {
+                return ends;
+            }
+            if event["type"] == "message.complete" {
+                let end = &event["payload"];
+                ends.push(json!({"status": end["status"], "text": end["text"]}));
+            }
+        }
+    };
+    let (looked, (), ends) = tokio::join!(look, answer, watch);
+    found.as_object_mut().unwrap().extend(looked);
+    found["ends"] = ends.into();
+    found["close"] = json!([client.close_code, ""]);
+    found["exit_code"] = gateway.wait().await.code().into();
+    found["seconds"] = began.elapsed().as_secs_f64().into();
+    let state = gateway.state();
+    found["last_state"] = STATE
+        .map(|name| (name, state[name].clone()))
+        .into_iter()
+        .collect();
+    found
 }
 
 #[tokio::test]
@@ -545,9 +812,7 @@ async fn start_beside_a_first(case: &Value) -> Value {
 async fn a_gateway_looks_at_the_first_one_of_the_user_as_in_hermes() {
     let cases = cases("firsts", include_str!("hermes/firsts.json"));
     let compared = cases.iter().map(async |(case, expected)| {
-        let mut expected = expected.clone();
-        remove_banner(&mut expected);
-        assert_eq!(start_beside_a_first(case).await, expected);
+        assert_eq!(start_beside_a_first(case).await, *expected);
     });
     join_all(compared).await;
 }
@@ -604,10 +869,11 @@ async fn a_client_that_reads_gets_each_part_beside_one_that_does_not() {
         seen += as_str(&healthy.event_of_type("message.delta").await["text"]);
     }
     assert!(seen == text, "a part is missing or has another place");
+    // It reads again before the gateway gives it up after 30 seconds.
+    slow.event_of_type("session.replay_gap").await;
     let admission = accepted["result"]["admission_id"].take();
     healthy.receipt_at_the_end(&chat, &admission).await;
 
-    slow.event_of_type("session.replay_gap").await;
     // The last event has the whole text two times, so it is too long for each client.
     healthy.event_of_type("session.replay_gap").await;
     for client in [&mut slow, &mut healthy] {

@@ -4,6 +4,7 @@
     gateway_oracle.py HERMES CASES firsts [PART OF A NAME]      starts gateways while this program plays the first one
     gateway_oracle.py HERMES CASES readers [PART OF A NAME]     asks one question with a client that does not read
     gateway_oracle.py HERMES CASES frames [PART OF A NAME]      sends frames that are not all requests
+    gateway_oracle.py HERMES CASES stops [PART OF A NAME]       stops a gateway while a turn runs
     gateway_oracle.py HERMES CASES answers [PART OF A NAME]     asks questions whose answer ends too early
     gateway_oracle.py HERMES CASES settings [PART OF A NAME]    asks a question with mistakes in the settings
     gateway_oracle.py HERMES CASES outages [PART OF A NAME]     asks questions while the model server has problems
@@ -17,6 +18,7 @@ for the test environment and how to save a complete set of answers.
 import asyncio
 import contextlib
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -63,10 +65,10 @@ class Run:
     """One gateway in its own home. No setting of the person who runs this reaches it."""
 
     def __init__(self, folder, case):
-        self.user, self.home = folder / "user", folder / "home"
+        self.user, self.home = folder / "user", folder / "home" / case.get("profile", "")
         self.case, self.output = case, folder / "output"
         self.user.mkdir()
-        self.home.mkdir(exist_ok=True)
+        self.home.mkdir(parents=True, exist_ok=True)
         self.write_settings("config.yaml", case.get("config", CONFIG), case.get("config_is"))
         if mode := case.get("state_mode"):
             (self.home / "gateway_state.json").write_text("{}")
@@ -83,6 +85,17 @@ class Run:
             entries = [(1, 7, 2**32 - 1), (4, 5, 2**32 - 1), (32, 0, 2**32 - 1)]
             acl = struct.pack("<I", 2) + b"".join(struct.pack("<HHI", *entry) for entry in entries)
             os.setxattr(self.home, "system.posix_acl_default", acl)
+        self.bin = folder / "bin"
+        self.bin.mkdir()
+        if state := case.get("service"):
+            # A service of systemd for this home. Its name comes from the path of the home.
+            name = f"hermes-gateway-{hashlib.sha256(str(self.home.resolve()).encode()).hexdigest()[:8]}.service"
+            units = self.user / "config" / "systemd" / "user"
+            units.mkdir(parents=True)
+            (units / name).write_text("[Service]\nExecStart=/bin/true\n")
+            systemctl = self.bin / "systemctl"
+            systemctl.write_text(f"#!/bin/sh\ncase \"$*\" in *is-active*) echo {state};; *) echo running;; esac\n")
+            systemctl.chmod(0o755)
         self.shown = self.home
         if case.get("home_link"):
             self.shown = folder / "link"
@@ -100,10 +113,12 @@ class Run:
             path.chmod(0)
 
     def start(self, options, env, output):
-        env = {"PATH": f"{Path(COMMAND[0]).parent}:/usr/bin:/bin", "HOME": str(self.user), "TMPDIR": str(self.user),
+        env = {"PATH": f"{self.bin}:{Path(COMMAND[0]).parent}:/usr/bin:/bin", "HOME": str(self.user),
+               "TMPDIR": str(self.user), "XDG_CONFIG_HOME": str(self.user / "config"),
                "HERMES_HOME": str(self.shown), "LANG": "C.UTF-8", "HERMES_DISABLE_LAZY_INSTALLS": "1",
                **self.case.get("env", {}), **env}
-        return subprocess.Popen([*COMMAND, *options], env=env, stdin=subprocess.DEVNULL, stdout=output,
+        command = [COMMAND[0], *COMMAND[3:]] if "profile" in self.case else COMMAND
+        return subprocess.Popen([*command, *options], env=env, stdin=subprocess.DEVNULL, stdout=output,
                                 stderr=subprocess.DEVNULL, umask=int(self.case.get("umask", "022"), 8))
 
     def control(self, verb, **params):
@@ -150,6 +165,12 @@ class Run:
         while self.turns() != 1:
             await asyncio.sleep(0.1)
 
+    async def interrupt(self):
+        client = await Client.connect(self)
+        chat = (await client.call("session.create", request_id="1", source="cli", cwd="/"))
+        await client.call("session.interrupt", session_id=chat["session_id"],
+                          execution_generation=chat["execution_generation"])
+
     def do(self, step):
         match step:
             case {"signal": name}:
@@ -193,6 +214,24 @@ class Run:
                 except NotReady as error:
                     code = f"not ready: {error.exit_code}"
                 return {"exit_code": code, "first_runs": self.process.poll() is None}
+            case {"interrupt": _}:
+                asyncio.run(asyncio.wait_for(self.interrupt(), PATIENCE))
+            case {"looks": seconds}:
+                """What others see after some time."""
+                time.sleep(seconds)
+                state = json.loads((self.home / "gateway_state.json").read_text())
+                identity = self.control("identify")["result"]
+                return {name: state.get(name) for name in STATE} | {
+                    "says": [identity.get("state"), identity.get("drain_reason")]}
+            case {"on_a_terminal": env}:
+                """A second gateway whose stdout is a terminal."""
+                ours, theirs = os.openpty()
+                second = self.start([], {"TERM": "xterm", **env}, theirs)
+                os.close(theirs)
+                second.wait(PATIENCE)
+                output = os.read(ours, 100_000).decode().replace("\r\n", "\n")
+                os.close(ours)
+                return {"output": output.replace(str(self.process.pid), "PID")}
             case {"second": options}:
                 begin = time.monotonic()
                 second = self.start(options, step.get("env", {}), subprocess.PIPE)
@@ -277,7 +316,18 @@ class First:
         self.locks.mkdir(mode=0o700)
         self.lock = (self.locks / "host-gateway.lock").open("w")
         fcntl.flock(self.lock, fcntl.LOCK_EX)
-        record = {"role": "gateway", "pid": os.getpid(), "startTime": start_time(os.getpid()), "protocolVersion": 1}
+        self.process, self.pid = None, os.getpid()
+        if command := case.get("process"):
+            # A process that a gateway can end. It has the lock as its stdin.
+            self.process = subprocess.Popen(["/bin/sh", "-c", command], stdin=self.lock, stdout=subprocess.PIPE)
+            self.lock.close()
+            self.pid = self.process.pid
+            self.child = int(self.process.stdout.readline())
+        record = {"role": "gateway", "pid": self.pid, "startTime": start_time(self.pid), "protocolVersion": 1}
+        if of_home := case.get("process_file"):
+            (self.home / "gateway.pid").write_text(json.dumps({
+                "pid": self.pid, "kind": "hermes-gateway", "argv": ["hermes", "gateway", "run"],
+                "start_time": start_time(self.pid), "hermes_home": of_home.replace("HOME", str(self.home))}))
         if case.get("record") != "no home":
             record["home"] = str(first_home)
         if case.get("record") != "nothing":
@@ -303,7 +353,7 @@ class First:
                 verb = json.loads(lines.readline())["verb"]
                 result = json.loads(json.dumps(self.case["says"].get(verb)).replace("HOME", str(self.home)))
                 if result is not None and verb == "identify":
-                    result.setdefault("pid", os.getpid())
+                    result.setdefault("pid", self.pid)
                 lines.write(json.dumps({"ok": result is not None, "protocol": 1, "result": result}).encode() + b"\n")
 
     def __enter__(self):
@@ -313,6 +363,18 @@ class First:
         self.listener.shutdown(socket.SHUT_RDWR)
         self.listener.close()
         self.lock.close()
+        if self.process:
+            for pid in (self.child, self.pid):
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(pid, signal.SIGKILL)
+            self.process.wait()
+
+    def left(self):
+        """Which of its processes still run."""
+        if not self.process:
+            return {}
+        states = [read(Path(f"/proc/{pid}/stat")).decode().rpartition(") ")[2][:1] for pid in (self.pid, self.child)]
+        return {"first_runs": [state not in ("", "Z") for state in states]}
 
 
 def in_firsts(cases):
@@ -325,11 +387,18 @@ def in_firsts(cases):
             run = Run(Path(folder), case | {"env": env})
             try:
                 run.wait_until_ready()
+                found = {"stays": True} | first.left()
                 run.process.send_signal(signal.SIGINT)
-                return {"name": case["name"], "stays": True, "exit_code": run.process.wait(PATIENCE), "output": None}
+                return {"name": case["name"], **found, "exit_code": run.process.wait(PATIENCE), "output": None}
             except NotReady as error:
-                output = run.without_names(run.output.read_text()).replace(str(os.getpid()), "FIRST")
-                return {"name": case["name"], "stays": False, "exit_code": error.exit_code, "output": output}
+                output = run.without_names(run.output.read_text()).replace(str(first.pid), "FIRST")
+                state = json.loads(read(run.home / "gateway_state.json") or "{}")
+                if state:
+                    first_state = {"state": {name: state.get(name) for name in STATE}}
+                else:
+                    first_state = {}
+                return {"name": case["name"], "stays": False, **first.left(), "exit_code": error.exit_code,
+                        "output": output, **first_state}
             finally:
                 end_all(folder)
 
@@ -544,6 +613,88 @@ def in_readers(cases):
             try:
                 run.wait_until_ready()
                 return asyncio.run(asyncio.wait_for(ask_and_do_not_read(run, case, model), 2 * PATIENCE))
+            finally:
+                end_all(folder)
+                model.server.shutdown()
+
+    return at_the_same_time(answer, cases)
+
+
+async def stop_during_a_turn(run, case, model):
+    """Sends a signal while a turn runs, and writes down what its client and the other clients see."""
+    import websockets
+    client, other = await Client.connect(run), await Client.connect(run)
+    chat = (await client.call("session.create", request_id="1", source="cli", cwd="/"))["session_id"]
+    await client.call("prompt.submit", session_id=chat, input_id="a", text="Hello?")
+    if not await asyncio.to_thread(model.sent.wait, PATIENCE):
+        raise RuntimeError("the gateway asked no question")
+    if case.get("has_a_waiting_message"):
+        await client.call("prompt.submit", session_id=chat, input_id="b", text="And now?")
+    await asyncio.sleep(0.5)
+    begin = time.monotonic()
+    run.process.send_signal(getattr(signal, f"SIG{case['signal']}"))
+    found = {"name": case["name"]}
+
+    async def look():
+        """What a gateway that waits for its turn still does."""
+        if not case.get("looks"):
+            return
+        await asyncio.sleep(1)
+        state = json.loads((run.home / "gateway_state.json").read_text())
+        identity = run.control("identify")["result"]
+        found["state"] = {name: state.get(name) for name in STATE}
+        found["says"] = {name: identity.get(name) for name in ("state", "drain_reason")}
+        found["capabilities"] = len(identity.get("capabilities") or []) > 0
+        ticket = run.control("session-ticket", profile_id=identity["served_profiles"][0]["profile_id"],
+                             instance_id=identity["instance_id"], purpose="interactive")
+        found["ticket"] = ticket["ok"] or ticket
+        for name, method, params in (
+                ("describe", "runtime.describe", {}),
+                ("resume", "session.resume", {"session_id": chat}),
+                ("new_chat", "session.create", {"request_id": "2", "source": "cli", "cwd": "/"}),
+                ("same_message", "prompt.submit", {"session_id": chat, "input_id": "a", "text": "Hello?"}),
+                ("message", "prompt.submit", {"session_id": chat, "input_id": "b", "text": "And now?"})):
+            try:
+                answer = await other.call(method, **params)
+                found[name] = answer.get("error", "good")
+            except websockets.ConnectionClosed as closed:
+                found[name] = f"closed with {closed.rcvd and closed.rcvd.code}"
+
+    async def answer():
+        if seconds := case.get("answers_after"):
+            await asyncio.sleep(seconds)
+            model.end.set()
+
+    async def watch():
+        last = {}
+        try:
+            while True:
+                event = await client.next_event()
+                if event["type"] == "message.complete":
+                    last = {name: event["payload"].get(name) for name in ("status", "text")}
+                    found.setdefault("ends", []).append(last)
+        except websockets.ConnectionClosed as closed:
+            found["close"] = closed.rcvd and [closed.rcvd.code, closed.rcvd.reason]
+
+    await asyncio.gather(look(), answer(), watch())
+    found["exit_code"] = await asyncio.to_thread(run.process.wait, PATIENCE)
+    found["seconds"] = int(time.monotonic() - begin)
+    state = json.loads((run.home / "gateway_state.json").read_text())
+    found["last_state"] = {name: state.get(name) for name in STATE}
+    return found
+
+
+def in_stops(cases):
+    WORK.mkdir(parents=True, exist_ok=True)
+
+    def answer(case):
+        model = Model(2, 5)
+        with tempfile.TemporaryDirectory(dir=WORK) as folder:
+            run = Run(Path(folder), {**case, "config": CONFIG + case.get("config", ""), "options": ["--sessions-only"],
+                                     "port": model.server.server_port})
+            try:
+                run.wait_until_ready()
+                return asyncio.run(asyncio.wait_for(stop_during_a_turn(run, case, model), PATIENCE))
             finally:
                 end_all(folder)
                 model.server.shutdown()
@@ -945,6 +1096,7 @@ PARTS = {
     "firsts": in_firsts,
     "readers": in_readers,
     "frames": in_frames,
+    "stops": in_stops,
     "answers": in_answers,
     "settings": in_settings,
     "outages": in_outages,

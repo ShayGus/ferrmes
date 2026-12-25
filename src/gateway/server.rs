@@ -54,7 +54,11 @@ async fn connect(
     let ticket = upgrade
         .requested_protocols()
         .find_map(|protocol| protocol.to_str().ok()?.strip_prefix(TICKET_PREFIX));
-    if is_browser || !is_for_us || !ticket.is_some_and(|ticket| gateway.tickets.redeem(ticket)) {
+    if gateway.drain.is_cancelled()
+        || is_browser
+        || !is_for_us
+        || !ticket.is_some_and(|ticket| gateway.tickets.redeem(ticket))
+    {
         return StatusCode::FORBIDDEN.into_response();
     }
     upgrade
@@ -87,7 +91,7 @@ async fn converse(
     // A client that does not read can still send requests.
     let goodbye = tokio::select! {
         goodbye = send_all(&outbox, &mut to_client, &gateway.hang_up, peer) => goodbye,
-        goodbye = receive_all(&client, &outbox, &mut from_client) => goodbye,
+        goodbye = receive_all(&client, &outbox, &mut from_client, &gateway.drain) => goodbye,
     };
     client.leave_all();
     let Some((code, reason)) = goodbye? else {
@@ -111,7 +115,7 @@ async fn send_all(
             // The waiting frames come first, so that a client gets all of them before the end.
             biased;
             frames = outbox.take() => frames,
-            () = hang_up.cancelled() => return Ok(Some((close_code::AWAY, "the gateway stops"))),
+            () = hang_up.cancelled() => return Ok(Some((close_code::RESTART, ""))),
         };
         let mut frames = frames.into_iter();
         while let Some(frame) = frames.next() {
@@ -169,6 +173,7 @@ async fn receive_all(
     client: &Client,
     outbox: &Outbox,
     from_client: &mut SplitStream<WebSocket>,
+    drain: &CancellationToken,
 ) -> Result<Goodbye, axum::Error> {
     let (requests, waiting) = mpsc::channel(MOST_REQUESTS);
     let (urgent_requests, waiting_urgent) = mpsc::channel(MOST_URGENT_REQUESTS);
@@ -176,6 +181,10 @@ async fn receive_all(
         // When this ends, the requests that wait are still done.
         let (requests, urgent_requests) = (requests, urgent_requests);
         while let Some(message) = from_client.next().await {
+            // A client that only listens still sees the end of its turn.
+            if drain.is_cancelled() {
+                return Err(Ending::With(Some((close_code::NORMAL, ""))));
+            }
             let text = match message.map_err(Ending::Broken)? {
                 Message::Text(text) => text,
                 // Hermes cannot read it, and ends the connection.
