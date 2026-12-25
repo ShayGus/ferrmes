@@ -134,6 +134,14 @@ test-kit/venv/bin/python test-kit/store_oracle.py test-kit/hermes schema > crate
 test-kit/venv/bin/python test-kit/store_oracle.py test-kit/hermes read HOME ID    # what Hermes reads from a Rust-created HOME/state.db
 ```
 
+## Answers for JSON in Rust
+
+`json_oracle.py` writes what Python makes of each file of the public [JSONTestSuite](https://github.com/nst/JSONTestSuite) (commit `1ef36fa`, MIT licence). The files and the answers are in `crates/types/tests/json_test_suite`, and `cargo test` compares the JSON type of `crates/types` with them. Use the Python version of Hermes:
+
+```
+test-kit/venv/bin/python test-kit/json_oracle.py crates/types/tests/json_test_suite > crates/types/tests/json_test_suite/answers.json
+```
+
 ## All 72,747 original test functions
 
 `classify.py` sorted them from the source code. `results/tests.json.gz` has the answer for each test.
