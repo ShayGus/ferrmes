@@ -49,6 +49,8 @@ pub enum StoreError {
     /// A value of another type than Hermes expects. The text is the one of Python.
     #[error("{0}")]
     WrongType(String),
+    #[error("Python int too large to convert to SQLite INTEGER")]
+    TooLarge,
     #[error("there is no chat `{0}`")]
     NoSession(SessionId),
     #[error("the chat `{0}` was deleted, and a deleted chat does not come back")]

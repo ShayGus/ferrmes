@@ -12,7 +12,7 @@ use tracing::info;
 use crate::{
     StoreError,
     error::if_it_works,
-    hermes_format::{LOG, cell_to_i64},
+    hermes_format::{LOG, cell_to_int, for_sqlite},
     schema::{meta, raise_version},
 };
 
@@ -133,7 +133,7 @@ fn note_start(tx: &Transaction<'_>) -> Result<(), StoreError> {
         [],
         |row| row.get(0),
     )?;
-    cell_to_i64(ValueRef::Text(last.as_bytes()))?;
+    cell_to_int(ValueRef::Text(last.as_bytes()))?;
     meta::set(tx, HIGH_WATER, &last)?;
     meta::set(tx, PROGRESS, "0")?;
     Ok(())
@@ -141,12 +141,12 @@ fn note_start(tx: &Transaction<'_>) -> Result<(), StoreError> {
 
 /// Whether the work must start with [`put_aside`]. If not, it goes on where it stopped.
 pub(crate) fn must_put_aside(conn: &Connection) -> rusqlite::Result<bool> {
-    Ok(waits_for_user(conn)? && meta::get(conn, HIGH_WATER)?.is_none())
+    Ok(waits_for_user(conn)? && meta::value(conn, HIGH_WATER)?.is_none())
 }
 
 /// Whether the work stopped between [`put_aside`] and [`make_tables`].
 pub(crate) fn can_lack_tables(conn: &Connection) -> rusqlite::Result<bool> {
-    Ok(meta::get(conn, HIGH_WATER)?.is_some() && !waits_for_user(conn)?)
+    Ok(meta::value(conn, HIGH_WATER)?.is_some() && !waits_for_user(conn)?)
 }
 
 /// Gives the tables of the old indexes other names. The notes are in the same transaction, so a stop after it loses
@@ -198,15 +198,17 @@ pub(crate) enum Step {
 }
 
 /// The last message that [`add_messages`] must add. `None` if there is nothing to do.
-pub(crate) fn last_message(conn: &Connection) -> Result<Option<i64>, StoreError> {
-    if meta::get(conn, HIGH_WATER)?.is_none() {
-        return Ok(None);
-    }
-    meta::integer(conn, HIGH_WATER)
+pub(crate) fn last_message(conn: &Connection) -> Result<Option<i128>, StoreError> {
+    let last = meta::value(conn, HIGH_WATER)?;
+    last.map(|last| cell_to_int((&last).into())).transpose()
 }
 
 /// Puts the next messages into the indexes. The note about the progress is in the same transaction.
-pub(crate) fn add_messages(tx: &Transaction<'_>, last: i64, rows: i64) -> Result<Step, StoreError> {
+pub(crate) fn add_messages(
+    tx: &Transaction<'_>,
+    last: i128,
+    rows: i64,
+) -> Result<Step, StoreError> {
     let Some(done) = meta::integer(tx, PROGRESS)? else {
         return Ok(Step::Done);
     };
@@ -218,15 +220,15 @@ pub(crate) fn add_messages(tx: &Transaction<'_>, last: i64, rows: i64) -> Result
         .prepare_cached(
             "SELECT id FROM messages WHERE id > ? AND id <= ? ORDER BY id LIMIT 1 OFFSET ?",
         )?
-        .query_row((done, last, rows - 1), |row| {
-            Ok(cell_to_i64(row.get_ref(0)?))
+        .query_row((for_sqlite(done)?, for_sqlite(last)?, rows - 1), |row| {
+            Ok(cell_to_int(row.get_ref(0)?))
         })
         .optional()?
         .transpose()?
         .unwrap_or(last);
     for index in [WORDS, SUBSTRINGS] {
         tx.prepare_cached(&fill_between(index))?
-            .execute((done, upper))?;
+            .execute((for_sqlite(done)?, for_sqlite(upper)?))?;
     }
     tx.prepare_cached("UPDATE state_meta SET value = ? WHERE key = ?")?
         .execute((upper.to_string(), PROGRESS))?;
@@ -238,24 +240,23 @@ pub(crate) fn has_all_messages(conn: &Connection) -> Result<bool, StoreError> {
     let Some(last) = last_message(conn)? else {
         return Ok(false);
     };
-    let done = match meta::get(conn, PROGRESS)?.as_deref() {
-        None | Some("") => None,
-        Some(_) => meta::integer(conn, PROGRESS)?,
-    };
-    Ok(last <= 0 || done.unwrap_or_default() >= last)
+    let done = meta::integer(conn, PROGRESS)?.unwrap_or_default();
+    Ok(last <= 0 || done >= last)
 }
 
 /// Adds the messages that a program saved at the moment when the work started, and deletes the notes.
 pub(crate) fn finish_messages(tx: &Transaction<'_>) -> Result<(), StoreError> {
-    const NEAR: i64 = 1000;
+    const NEAR: i128 = 1000;
     if let Some(last) = meta::integer(tx, HIGH_WATER)? {
+        let first = for_sqlite(last.saturating_sub(NEAR))?;
+        let last = for_sqlite(last.saturating_add(NEAR))?;
         for index in [WORDS, SUBSTRINGS] {
             tx.execute(
                 &format!(
                     "{} AND NOT EXISTS (SELECT 1 FROM {index}_docsize d WHERE d.id = m.id)",
                     fill_between(index),
                 ),
-                (last - NEAR, last + NEAR),
+                (first, last),
             )?;
         }
     }
@@ -267,6 +268,11 @@ pub(crate) fn finish_messages(tx: &Transaction<'_>) -> Result<(), StoreError> {
 /// The next table of the old form.
 pub(crate) fn next_old_table(conn: &Connection) -> rusqlite::Result<Option<String>> {
     Ok(old_tables(conn)?.into_iter().next())
+}
+
+/// Looks at the note about the table. If it is damaged, all rows stay, also if the work does not need the note.
+pub(crate) fn check_place(conn: &Connection, table: &str) -> Result<(), StoreError> {
+    meta::integer(conn, &place_note(table)).map(|_| ())
 }
 
 /// Deletes the next rows of a table of the old form, and an empty table itself.
@@ -301,7 +307,6 @@ pub(crate) fn remove_old_rows(
     };
     if is_empty {
         tx.execute_batch(&format!("DROP TABLE IF EXISTS \"{table}\""))?;
-        meta::delete(tx, &place_note(table))?;
         info!(target: LOG, "Old FTS shadow table {table} torn down.");
     }
     Ok(())
@@ -320,7 +325,7 @@ fn remove_in_order(
     rows: i64,
 ) -> Result<bool, StoreError> {
     let note = place_note(table);
-    let start = meta::integer(tx, &note)?.unwrap_or_default();
+    let start = for_sqlite(meta::integer(tx, &note)?.unwrap_or_default())?;
     let end = tx
         .query_row(
             &format!(
@@ -339,6 +344,7 @@ fn remove_in_order(
         )?,
     };
     let Some(end) = end else {
+        meta::delete(tx, &note)?;
         return Ok(true);
     };
     tx.execute(

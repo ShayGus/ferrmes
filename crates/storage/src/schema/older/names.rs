@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
 
-use crate::{StoreError, schema::meta, store::open::TIME_FOR_OLD_ROWS};
+use crate::{StoreError, hermes_format::for_sqlite, schema::meta, store::open::TIME_FOR_OLD_ROWS};
 
 /// In `state_meta`: all messages have a name.
 pub(in crate::schema) const DONE: &str = "message_uid_backfill";
@@ -12,13 +12,13 @@ pub(in crate::schema) const DONE: &str = "message_uid_backfill";
 const PLACE: &str = "message_uid_backfill_id";
 
 /// One statement for all messages of a large file would stop other programs for minutes. So there are parts.
-const ROWS: i64 = 2000;
+const ROWS: i128 = 2000;
 
 pub(super) fn give_to_messages(conn: &Connection) -> Result<(), StoreError> {
     give_for(conn, ROWS, TIME_FOR_OLD_ROWS)
 }
 
-fn give_for(conn: &Connection, rows: i64, longest: Duration) -> Result<(), StoreError> {
+fn give_for(conn: &Connection, rows: i128, longest: Duration) -> Result<(), StoreError> {
     if meta::has(conn, DONE)? {
         return Ok(());
     }
@@ -27,14 +27,14 @@ fn give_for(conn: &Connection, rows: i64, longest: Duration) -> Result<(), Store
     let last = conn.query_one("SELECT MAX(rowid) FROM messages", [], |row| {
         row.get::<_, Option<i64>>(0)
     })?;
-    let last = last.unwrap_or_default();
+    let last = last.unwrap_or_default().into();
     let deadline = Instant::now() + longest;
     while done < last {
         conn.prepare_cached(
             "UPDATE messages SET message_uid = lower(hex(randomblob(16)))
              WHERE rowid > ? AND rowid <= ? AND message_uid IS NULL",
         )?
-        .execute((done, done + rows))?;
+        .execute((for_sqlite(done)?, for_sqlite(done + rows)?))?;
         done += rows;
         if done < last && Instant::now() >= deadline {
             meta::set(conn, PLACE, &done.to_string())?;

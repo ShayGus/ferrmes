@@ -1,13 +1,13 @@
 //! Before version 18, only `sessions/sessions.json` said which person and which chat app a chat belongs to.
 
-use std::{fs, io, path::Path, str::Utf8Error};
+use std::{fs, io, path::Path};
 
 use ferrmes_types::{Json, JsonObject, Wtf8};
 use rusqlite::{Connection, types::Value as Cell};
 
 use crate::{
     error::{is_lock, sqlite_message},
-    hermes_format::{json::is_truthy, os_error, repr::float_repr},
+    hermes_format::{json::is_truthy, os_error, repr::float_repr, utf8_error},
 };
 
 use super::skip;
@@ -96,22 +96,6 @@ fn copy_chat(conn: &Connection, key: &Wtf8, entry: &JsonObject) -> Result<(), St
     Ok(())
 }
 
-/// The error of Python for bytes that are no text.
-fn utf8_error(bytes: &[u8], error: Utf8Error) -> String {
-    let start = error.valid_up_to();
-    let damage = &bytes[start..];
-    let (length, reason) = match (error.error_len(), damage) {
-        (None, _) => (damage.len(), "unexpected end of data"),
-        (Some(_), [0x80..0xC2 | 0xF5.., ..]) => (1, "invalid start byte"),
-        (Some(length), _) => (length, "invalid continuation byte"),
-    };
-    let what = match damage {
-        [byte, ..] if length == 1 => format!("byte 0x{byte:02x} in position {start}"),
-        _ => format!("bytes in position {start}-{}", start + length - 1),
-    };
-    format!("'utf-8' codec can't decode {what}: {reason}")
-}
-
 /// `str(id)`. An id that is a list or an object is the id of no chat.
 fn id_to_cell(id: &Json) -> Result<Cell, Stop> {
     if let Some(text) = id.to_text() {
@@ -177,35 +161,6 @@ fn text_to_cell(text: &Wtf8) -> Result<Cell, Stop> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn bytes_that_are_no_text_have_the_error_of_python() {
-        for (bytes, expected) in [
-            (&b"a\x80"[..], "byte 0x80 in position 1: invalid start byte"),
-            (b"\xf5", "byte 0xf5 in position 0: invalid start byte"),
-            (
-                b"ab\xc3(",
-                "byte 0xc3 in position 2: invalid continuation byte",
-            ),
-            (
-                b"\xed\xa0\x80",
-                "byte 0xed in position 0: invalid continuation byte",
-            ),
-            (
-                b"\xf0\x9f\x98(",
-                "bytes in position 0-2: invalid continuation byte",
-            ),
-            (b"\xc3", "byte 0xc3 in position 0: unexpected end of data"),
-            (
-                b"x\xe2\x82",
-                "bytes in position 1-2: unexpected end of data",
-            ),
-        ] {
-            let error = str::from_utf8(bytes).unwrap_err();
-            let expected = format!("'utf-8' codec can't decode {expected}");
-            assert_eq!(utf8_error(bytes, error), expected);
-        }
-    }
 
     /// The errors are those of Python and of its module `sqlite3`.
     #[test]

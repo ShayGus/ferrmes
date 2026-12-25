@@ -75,6 +75,7 @@ impl Store {
                 return Ok(Step::Done);
             };
             if last_table.as_ref() != Some(&table) {
+                store.read(|conn| renewal::check_place(conn, &table))?;
                 last_table = Some(table);
                 return Ok(Step::NewTable);
             }

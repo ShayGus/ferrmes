@@ -22,21 +22,32 @@ pub(crate) fn parse_integer(text: &str) -> Option<String> {
     }
 }
 
-/// `int(cell)`, for a number that `SQLite` can keep.
-pub(crate) fn cell_to_i64(cell: ValueRef<'_>) -> Result<i64, StoreError> {
+/// `int(cell)`. Nothing in a file is as large as the limits of the result, so a larger number becomes the limit.
+pub(crate) fn cell_to_int(cell: ValueRef<'_>) -> Result<i128, StoreError> {
     let text = match cell {
         ValueRef::Null => {
             return Err(StoreError::WrongType(
                 "int() argument must be a string, a bytes-like object or a real number, not 'NoneType'".to_owned(),
             ));
         }
-        ValueRef::Integer(number) => return Ok(number),
+        ValueRef::Integer(number) => return Ok(number.into()),
+        // `SQLite` keeps no such value in an id or in a text.
         ValueRef::Real(_) => None,
         ValueRef::Text(bytes) | ValueRef::Blob(bytes) => str::from_utf8(bytes).ok(),
     };
     let number = text.and_then(parse_integer);
-    let number = number.and_then(|number| number.parse().ok());
-    number.ok_or_else(|| StoreError::InvalidNumber(cell_repr(cell)))
+    let number = number.ok_or_else(|| StoreError::InvalidNumber(cell_repr(cell)))?;
+    let limit = if number.starts_with('-') {
+        i128::MIN
+    } else {
+        i128::MAX
+    };
+    Ok(number.parse().unwrap_or(limit))
+}
+
+/// The number as a value of a statement.
+pub(crate) fn for_sqlite(number: i128) -> Result<i64, StoreError> {
+    number.try_into().map_err(|_| StoreError::TooLarge)
 }
 
 pub(crate) fn parse_hex(text: &str) -> Option<u32> {

@@ -15,11 +15,13 @@ mod text;
 
 pub(crate) use content::{content_from_text, content_repr, content_to_cell};
 pub(crate) use links::StoredLinks;
-pub(crate) use number::{cell_to_f64, cell_to_i64, check_integer, parse_hex, parse_integer};
+pub(crate) use number::{
+    cell_to_f64, cell_to_int, check_integer, for_sqlite, parse_hex, parse_integer,
+};
 pub(crate) use os_error::{os_error, os_error_with};
 pub(crate) use provider_json::provider_json_to_text;
 pub(crate) use python_json::python_json;
-pub(crate) use text::{is_blank, is_whitespace, strip};
+pub(crate) use text::{is_blank, is_whitespace, strip, utf8_error};
 
 /// The place of most log lines that Hermes writes about the database.
 pub(crate) const LOG: &str = "hermes_state";

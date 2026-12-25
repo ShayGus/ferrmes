@@ -24,7 +24,7 @@ use tracing::{info, warn};
 use crate::{
     StoreError,
     columns::is_truthy,
-    hermes_format::{LOG, cell_to_i64, json, python_json},
+    hermes_format::{LOG, cell_to_int, for_sqlite, json, utf8_error},
     messages::{author, read},
     schema::{marks, meta},
     sessions::leases::{earlier_parts, is_busy},
@@ -80,8 +80,8 @@ fn go_on(conn: &Connection, time: Duration) -> Result<(), StoreError> {
     if !is_scanned {
         is_scanned = find(conn, &mut cursor, &mut found, end)?;
     }
-    let mut queue: IndexSet<String> = pending(conn)?.into_iter().collect();
-    queue.extend(found);
+    let mut queue: IndexSet<Json> = pending(conn)?.into_iter().collect();
+    queue.extend(found.iter().map(|chat| chat.as_str().into()));
 
     let (mut repaired, mut skipped, mut deferred) = (0, 0, 0);
     let mut handled = HashSet::new();
@@ -92,7 +92,10 @@ fn go_on(conn: &Connection, time: Duration) -> Result<(), StoreError> {
             continue;
         }
         let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
-        let outcome = repair_chat(&tx, &chat)?;
+        let outcome = match chat_id(&chat)? {
+            Some(chat) => repair_chat(&tx, &chat)?,
+            None => Outcome::Skipped,
+        };
         tx.commit()?;
         match outcome {
             Outcome::Repaired => repaired += 1,
@@ -122,13 +125,13 @@ fn save_progress(
     tx: &Transaction<'_>,
     cursor: &str,
     is_scanned: bool,
-    handled: &HashSet<String>,
-    kept: IndexSet<String>,
+    handled: &HashSet<Json>,
+    kept: IndexSet<Json>,
 ) -> Result<(), StoreError> {
     if meta::get(tx, DONE)?.is_some() {
         return Ok(());
     }
-    let mut waiting: IndexSet<String> = pending(tx)?
+    let mut waiting: IndexSet<Json> = pending(tx)?
         .into_iter()
         .filter(|chat| !handled.contains(chat) && !kept.contains(chat))
         .collect();
@@ -146,23 +149,47 @@ fn save_progress(
     if is_scanned {
         meta::set(tx, SCANNED, "1")?;
     }
-    meta::set(tx, PENDING, &python_json(&waiting))?;
+    meta::set(tx, PENDING, waiting.iter().collect::<Json>().as_str())?;
     Ok(())
 }
 
-fn pending(conn: &Connection) -> Result<Vec<String>, StoreError> {
-    let Some(list) = meta::get(conn, PENDING)?.filter(|list| !list.is_empty()) else {
+fn pending(conn: &Connection) -> Result<Vec<Json>, StoreError> {
+    let Some(list) = meta::value(conn, PENDING)?.filter(|list| is_truthy(list.into())) else {
         return Ok(Vec::new());
     };
-    let list = Json::parse(&list)?;
-    if let Some(chats) = list.to_items() {
-        return chats.iter().map(chat_id).collect();
+    // Bytes with a zero are UTF-16 or UTF-32.
+    if let Value::Blob(bytes) = &list
+        && !bytes.contains(&0)
+        && let Err(error) = str::from_utf8(bytes)
+    {
+        return Err(StoreError::WrongType(utf8_error(bytes, error)));
     }
+    let list = json::from_cell((&list).into())?;
+    if let Some(chats) = list.to_items() {
+        let kind = chats
+            .iter()
+            .find_map(|chat| match chat.as_str().as_bytes() {
+                [b'[', ..] => Some("list"),
+                [b'{', ..] => Some("dict"),
+                _ => None,
+            });
+        if let Some(kind) = kind {
+            let error = format!("cannot use '{kind}' as a dict key (unhashable type: '{kind}')");
+            return Err(StoreError::WrongType(error));
+        }
+        return Ok(chats);
+    }
+    // Damage can leave another value. As a list, Python takes the names of an object and the characters of a text.
     if let Some(chats) = list.to_object() {
-        return chats.iter().map(|(chat, _)| to_string(chat)).collect();
+        return Ok(chats.iter().map(|(chat, _)| chat.into()).collect());
     }
     if let Some(chats) = list.to_text() {
-        return Ok(to_string(&chats)?.chars().map(String::from).collect());
+        let mut character = [0; 4];
+        let characters = to_string(&chats)?;
+        return Ok(characters
+            .chars()
+            .map(|ch| Json::from(&*ch.encode_utf8(&mut character)))
+            .collect());
     }
     let kind = match list.as_str() {
         "null" => "NoneType",
@@ -174,17 +201,17 @@ fn pending(conn: &Connection) -> Result<Vec<String>, StoreError> {
     Err(StoreError::WrongType(error))
 }
 
-fn chat_id(item: &Json) -> Result<String, StoreError> {
-    if let Some(text) = item.to_text() {
-        return to_string(&text);
+/// The id for a statement. `SQLite` compares a number with an id as a text, and nothing is equal to no value.
+fn chat_id(chat: &Json) -> Result<Option<String>, StoreError> {
+    if let Some(text) = chat.to_text() {
+        return to_string(&text).map(Some);
     }
-    let kind = match item.as_str().as_bytes() {
-        [b'[', ..] => "list",
-        [b'{', ..] => "dict",
-        _ => return Ok(item.as_str().to_owned()),
-    };
-    let error = format!("cannot use '{kind}' as a dict key (unhashable type: '{kind}')");
-    Err(StoreError::WrongType(error))
+    Ok(match chat.as_str() {
+        "null" => None,
+        "false" => Some("0".to_owned()),
+        "true" => Some("1".to_owned()),
+        number => Some(number.to_owned()),
+    })
 }
 
 fn to_string(chat: &Wtf8) -> Result<String, StoreError> {
@@ -336,14 +363,18 @@ fn repair_chat(tx: &Transaction<'_>, chat: &str) -> Result<Outcome, StoreError> 
         return Ok(Outcome::Deferred);
     }
     for turn in turns {
+        let ids = turn.ids.iter().map(|id| for_sqlite(*id));
+        let ids = ids.collect::<Result<Vec<_>, _>>()?;
         tx.execute(
             &format!(
                 "UPDATE messages SET active = 0 WHERE id IN ({})",
-                vec!["?"; turn.ids.len()].join(","),
+                vec!["?"; ids.len()].join(","),
             ),
-            params_from_iter(&turn.ids),
+            params_from_iter(&ids),
         )?;
         if let Some(id) = turn.shown {
+            // The id is a text in a file from an even older form. As a number, it can be the id of no message.
+            let id = for_sqlite(id)?;
             let metadata = tx
                 .prepare_cached("SELECT display_metadata FROM messages WHERE id = ?")?
                 .query_row([id], |row| row.get(0))
@@ -386,9 +417,9 @@ fn has_refusal_in_summary(conn: &Connection, chat: &str) -> Result<bool, StoreEr
 }
 
 struct Turn {
-    ids: Vec<i64>,
+    ids: Vec<i128>,
     /// The message of a person. Nobody sees a message that Hermes itself wrote.
-    shown: Option<i64>,
+    shown: Option<i128>,
 }
 
 /// The refused turns at the end of the chat, if they block it.
@@ -452,7 +483,7 @@ fn turn(messages: &[Message]) -> Result<Option<Turn>, StoreError> {
     let is_from_person = author::is_from_person(&content, first.display_kind.as_deref());
     let ids = messages
         .iter()
-        .map(|message| cell_to_i64((&message.id).into()))
+        .map(|message| cell_to_int((&message.id).into()))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Some(Turn {
         shown: ids.first().copied().filter(|_| is_from_person),
@@ -504,8 +535,8 @@ mod tests {
         meta::delete(&conn, DONE)?;
         meta::set(&conn, CURSOR, "m")?;
         meta::set(&conn, PENDING, r#"["busy", "done", "other"]"#)?;
-        let handled = HashSet::from(["done".to_owned()]);
-        let kept = || IndexSet::from(["busy".to_owned()]);
+        let handled = HashSet::from(["done".into()]);
+        let kept = || IndexSet::from(["busy".into()]);
         for (cursor, is_scanned, expected) in
             [("k", false, "m"), ("n", true, "n"), ("a", false, "n")]
         {
