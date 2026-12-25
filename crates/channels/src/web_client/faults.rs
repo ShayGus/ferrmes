@@ -88,10 +88,6 @@ pub(super) fn describe_answer(
     if let Some(number) = system_error(&causes) {
         return python::os_error(number);
     }
-    // The connection did its work, so the bytes cannot be unpacked.
-    if !causes.iter().any(|cause| cause.is::<hyper::Error>()) {
-        return "400, message:\n  Can not decode content-encoding".to_owned();
-    }
     let (kind, what) = match length {
         Some(length) => (
             "ContentLengthError",
@@ -169,14 +165,6 @@ mod tests {
         let url = "http://one.test/".parse().unwrap();
         let answer = client.post_form(url, HeaderValue::from_static("login"), &[]);
         assert_eq!(answer.await.err().unwrap(), "Session is closed");
-    }
-
-    /// Hermes also names the encoding. `reqwest` does not keep it.
-    #[tokio::test]
-    async fn an_answer_that_cannot_be_unpacked_is_an_error() {
-        let head = "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 2\r\n\r\n{}";
-        let text = "400, message:\n  Can not decode content-encoding";
-        assert_eq!(error_for(head).await, text);
     }
 
     /// Hermes has the words of its own reader here, with the wrong line.

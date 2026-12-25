@@ -10,6 +10,7 @@ mod control;
 mod home;
 mod host;
 mod ids;
+mod limits;
 mod llm;
 mod network;
 #[cfg(test)]
@@ -26,6 +27,7 @@ mod session;
 mod stopping;
 mod takeover;
 mod text;
+mod thoughts;
 mod tickets;
 mod turn;
 mod usage;

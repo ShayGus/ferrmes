@@ -4,11 +4,24 @@
 
 use std::{collections::HashMap, fmt};
 
+use indexmap::IndexMap;
+use regex::{Regex, RegexBuilder};
 use serde::{
     Deserialize, Deserializer, Serialize,
     de::{self, Visitor},
 };
-use serde_json::value::RawValue;
+use serde_json::{Value, value::RawValue};
+
+/// A pattern for small and capital letters.
+#[expect(
+    clippy::expect_used,
+    reason = "the patterns never change, and the tests use each of them"
+)]
+pub(super) fn pattern(words: &str) -> Regex {
+    let mut pattern = RegexBuilder::new(words);
+    let pattern = pattern.case_insensitive(true);
+    pattern.build().expect("the pattern is wrong")
+}
 
 /// A text from a client.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -51,6 +64,42 @@ impl<'de> Deserialize<'de> for WireText {
         // `serde_json` gives the bytes of a string with each half as three bytes that are not UTF-8.
         deserializer.deserialize_bytes(Bytes)
     }
+}
+
+/// Reads JSON as Python does, which knows no largest number. `serde_json` takes no part of a text with a number that is
+/// too large for it. Here only this number is null. A text that is not JSON is null too.
+pub(super) fn read_json(text: &str) -> Value {
+    /// `serde_json` takes no deeper values either.
+    const DEEPEST: u32 = 128;
+    read_value(text, DEEPEST)
+}
+
+fn read_value(text: &str, deepest: u32) -> Value {
+    let value = serde_json::from_str(text);
+    value
+        .or_else(|_| read_parts(text, deepest))
+        .unwrap_or_default()
+}
+
+/// Reads each part of a value alone.
+fn read_parts(text: &str, deepest: u32) -> serde_json::Result<Value> {
+    let Some(deepest) = deepest.checked_sub(1) else {
+        return Ok(Value::Null);
+    };
+    let part = |part: &RawValue| read_value(part.get(), deepest);
+    Ok(match text.trim_start().chars().next() {
+        Some('{') => {
+            let fields: IndexMap<String, &RawValue> = serde_json::from_str(text)?;
+            let fields = fields.into_iter();
+            fields.map(|(name, value)| (name, part(value))).collect()
+        }
+        Some('[') => {
+            let parts: Vec<&RawValue> = serde_json::from_str(text)?;
+            parts.into_iter().map(part).collect()
+        }
+        Some('"') => serde_json::from_str::<WireText>(text)?.readable.into(),
+        _ => Value::Null,
+    })
 }
 
 /// Reads a JSON string and replaces each half of a surrogate pair by U+FFFD.
@@ -113,12 +162,30 @@ fn replace_surrogates(mut bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     #[test]
     fn plain_text_and_escapes_are_read() {
         let text: WireText = serde_json::from_str(r#""a\n\u00e9 \ud83d\ude00""#).unwrap();
         assert_eq!(text.readable(), "a\né 😀");
+    }
+
+    #[test]
+    fn a_part_of_json_that_rust_cannot_hold_does_not_hide_the_others() {
+        let large = format!("1{}", "0".repeat(400));
+        let text =
+            format!(r#" {{"a": [{large}, -1e999, 1.5], "b": "x\ud83d", "c": {{"d": {large}}}}}"#);
+        let read = json!({"a": [null, null, 1.5], "b": "x\u{fffd}", "c": {"d": null}});
+        assert_eq!(read_json(&text), read);
+        assert_eq!(read_json(&large), Value::Null);
+        for text in ["", "{", "[1,", r#"{"a": 1e999"#, "no"] {
+            assert_eq!(read_json(text), Value::Null, "{text}");
+        }
+        // It ends, also for a text that is very deep.
+        let deep = "[".repeat(60_000) + &"]".repeat(60_000);
+        assert!(read_json(&deep).is_array());
     }
 
     #[test]

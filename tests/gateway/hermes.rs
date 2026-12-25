@@ -1328,7 +1328,7 @@ async fn ask_for_an_answer(case: &Value, expected: &Value) -> Value {
         let mut kind = Value::Null;
         while kind != "message.complete" {
             kind = viewer.event().await["type"].take();
-            assert_ne!(kind, "message.delta", "more parts than in Hermes");
+            assert_ne!(kind, "message.delta", "more parts than in Hermes: {case}");
         }
     }
     let result = &end["result"];

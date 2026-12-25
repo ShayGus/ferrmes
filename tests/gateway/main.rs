@@ -321,6 +321,35 @@ async fn a_problem_that_can_pass_is_tried_again() {
     }
 }
 
+/// `outages.json` has the texts of Hermes about the end of a limit.
+#[tokio::test]
+async fn a_client_gets_the_end_of_a_limit_in_seconds_since_1970() {
+    const END: f64 = 4_102_444_800.0;
+    // Hermes looks at what stands beside the error only up to 64 KiB.
+    let long = "x".repeat(64 * 1024);
+    let limited = StatusCode::TOO_MANY_REQUESTS;
+    let inside = json!({"error": {"message": "No", "more": long, "resets_at": END}});
+    let beside = json!({"error": {"message": "No", "more": long}, "resets_at": END});
+    let short = json!({"error": {"message": "No"}, "resets_at": END});
+    let turns = [
+        (limited, inside, "rate_limit", json!(END)),
+        (limited, beside, "rate_limit", Value::Null),
+        (limited, short.clone(), "rate_limit", json!(END)),
+        (StatusCode::UNAUTHORIZED, short, "auth", Value::Null),
+    ];
+    let turns = turns.map(async |(status, error, reason, end)| {
+        let reply = || Reply::Raw(status, error.to_string(), End::Closed);
+        let model = Model::start([reply(), reply(), reply()]).await;
+        let gateway = Gateway::start(&model).await;
+        let mut client = gateway.connect().await;
+        let chat = client.new_chat().await;
+        let result = client.ask(&chat, "Hello?").await["result"].take();
+        assert_eq!(result["failure_reason"], reason);
+        assert_eq!(result["failure_resets_at"], end);
+    });
+    futures_util::future::join_all(turns).await;
+}
+
 /// Hermes `test_streaming_capture_folds_uppercase_finish_reason` and
 /// `test_normalize_finish_reason_folds_to_contract` in `test_finish_reason_normalization.py`.
 #[tokio::test]
@@ -832,6 +861,48 @@ async fn a_model_that_does_not_want_to_answer_does_not_get_the_question_again() 
     assert_eq!(shown["messages"][0]["content"], "Bad?");
     assert_eq!(shown["messages"][0]["display_kind"], "content_refused");
     assert_eq!(shown["messages"][3]["display_kind"], Value::Null);
+}
+
+/// `outages.json` has the texts of Hermes. After such a turn, Hermes gives only the new question to the model and to
+/// the clients, and counts from the start.
+#[tokio::test]
+async fn a_chat_that_is_too_large_for_the_server_starts_new() {
+    let too_large = Reply::Refused(StatusCode::PAYLOAD_TOO_LARGE, "Request entity too large");
+    let no_count = Reply::Refused(StatusCode::BAD_REQUEST, "unknown field stream_options");
+    let model = Model::start([
+        no_count,
+        Reply::Text(&["Four."]),
+        too_large,
+        Reply::Text(&["Six."]),
+    ])
+    .await;
+    let gateway = Gateway::start(&model).await;
+    let mut client = gateway.connect().await;
+    let chat = client.new_chat().await;
+    client.ask(&chat, "A long question").await;
+    let refused = client.ask(&chat, "Next?").await;
+    assert_eq!(refused["result"]["failure_reason"], "context_overflow");
+    let answered = client.ask(&chat, "Again?").await;
+    assert_eq!(answered["result"]["final_response"], "Six.");
+    assert_eq!(model.last_chat(), [("user".into(), "Again?".into())]);
+    // The new chat does not know that the server refused to count the tokens.
+    let requests = model.requests();
+    let counts = |request: &Value| request["stream_options"]["include_usage"] == true;
+    let counts: Vec<_> = requests.iter().map(counts).collect();
+    assert_eq!(counts, [true, false, false, true]);
+    let shown = client.resume(&chat).await["messages"].take();
+    let shown = shown.as_array().unwrap().iter();
+    let shown: Vec<_> = shown
+        .map(|message| (&message["role"], &message["content"]))
+        .collect();
+    assert_eq!(
+        json!(shown),
+        json!([["user", "Again?"], ["assistant", "Six."]])
+    );
+    let stats = client
+        .call("session.stats", json!({"session_id": chat}))
+        .await;
+    assert_eq!(stats["result"]["api_calls"], 1, "{stats}");
 }
 
 /// The case of `test_stream_usage_rejected_before_deltas_retries` in Hermes.

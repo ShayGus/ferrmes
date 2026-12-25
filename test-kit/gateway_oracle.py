@@ -12,6 +12,7 @@
     gateway_oracle.py HERMES CASES rotations                    writes to a log file that other programs change too
     gateway_oracle.py HERMES CASES notes                        reads the notes of the JSON file as a gateway does
     gateway_oracle.py HERMES CASES records                      judges the records of a first gateway in the JSON file
+    gateway_oracle.py HERMES CASES limits                       reads what model servers say about their limits
 
 HERMES is the Hermes source directory. See test-kit/README.md, "Answers for the gateway in Rust",
 for the test environment and how to save a complete set of answers.
@@ -54,6 +55,7 @@ NOTES = (".gateway-planned-stop.json", ".gateway-takeover.json")
 # The lines of the log of Hermes for the parts that ferrmes has: the name of the logger, and the first words.
 EVENTS = {
     ("agent.chat_completion_helpers", "Partial stream delivered before error; returning length-truncated stub with"),
+    ("agent.chat_completion_helpers", "Partial stream ended on a context-overflow error after"),
     ("agent.chat_completion_helpers", "Streaming failed after partial delivery, not retrying"),
     ("agent.chat_completion_helpers", "Streaming failed before delivery"),
     ("agent.conversation_loop", "API call"),
@@ -793,7 +795,7 @@ class Script:
                 request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 chat = [[message["role"], message["content"]] for message in request["messages"]
                         if message["role"] != "system"]
-                name = chat[0][1]
+                name = chat[0][1].split("\n\n")[0]  # Hermes can put a reminder after the question
                 if not request.get("stream") or name not in script.asked:  # Hermes looks for a title of the chat
                     return self.send_error(404)
                 script.asked[name].append(chat)
@@ -939,8 +941,10 @@ class Outage:
     """A model server with problems. It gives the replies of a case, and the last one again and again."""
 
     def __init__(self, case):
-        self.requests, self.asked = [], threading.Event()
+        self.requests, self.chats, self.asked = [], [], threading.Event()
         replies = [reply for reply in case["replies"] for _ in range(reply.get("times", 1))]
+        whole = case.get("whole", {"status": 500})
+        whole = whole if isinstance(whole, list) else [whole]
         outage, last_chat = self, None
 
         class Handler(BaseHTTPRequestHandler):
@@ -960,18 +964,22 @@ class Outage:
                     outage.requests.append((now, "request"))
                     reply = replies.pop(0) if len(replies) > 1 else replies[0]
                     last_chat = request["messages"]
+                    outage.chats.append([[message["role"], shorten(message["content"])] for message in last_chat
+                                         if message["role"] != "system"])
                 elif last_chat and request["messages"][0] == last_chat[0]:
                     outage.requests.append((now, "request for the whole answer"))
-                    reply = case.get("whole", {"status": 500})
+                    reply = whole.pop(0) if len(whole) > 1 else whole[0]
                 else:  # Hermes looks for a title of the chat
                     return self.send_error(404)
                 outage.asked.set()
-                body, breaks = reply.get("body", "").encode(), reply.get("breaks")
+                body, breaks = with_times(reply.get("body", "")).encode(), reply.get("breaks")
                 self.close_connection = True
                 self.send_response(reply.get("status", 200))
                 self.send_header("Content-Type", reply.get("type", "text/event-stream"))
                 if pause := reply.get("retry_after"):
                     self.send_header("Retry-After", pause)
+                for name, value in reply.get("headers", {}).items():
+                    self.send_header(name, with_times(value))
                 self.send_header(*(("Transfer-Encoding", "chunked") if breaks else ("Connection", "close")))
                 self.end_headers()
                 # After its only part, the client waits for the next one.
@@ -1010,7 +1018,7 @@ async def ask_in_an_outage(run, case, outage):
         await stop()
 
     async def ask(text, stop_at):
-        accepted = await client.call("prompt.submit", session_id=chat, input_id=text, text=text)
+        accepted = await client.call("prompt.submit", session_id=chat, input_id=str(client.last_id), text=text)
         stopping = asyncio.create_task(stop_after_a_request()) if stop_at == "request" else None
         kind = None
         while kind != "message.complete":
@@ -1024,14 +1032,17 @@ async def ask_in_an_outage(run, case, outage):
         if stopping:
             await stopping
         end = await other.call("prompt.receipt", session_id=chat, admission_id=accepted["admission_id"], include_result=True)
+        limit_ends_at = end["result"].get("failure_resets_at")
         names = ("final_response", "error", "failure_reason", "failure_retryable", "partial", "api_calls", "turn_exit_reason")
-        return {"outcome": end["outcome"], **{name: end["result"].get(name) for name in names}, "shown": payload["text"],
+        return {"outcome": end["outcome"], **{name: end["result"].get(name) for name in names},
+                "limit_ends_in": limit_ends_at and f"{(limit_ends_at - time.time()) / 60:.0f} minutes", "shown": payload["text"],
                 "messages": [[message["role"], message["content"]] for message in end["result"]["messages"]]}
 
-    turns = [await ask(case["name"], case.get("stop_at"))]
-    if case.get("asks_again"):
+    questions = ["".join(all_parts(question)) for question in case.get("questions", [])]
+    turns = [await ask((questions or [case["name"]])[0], case.get("stop_at"))]
+    for question in questions[1:] or ["And now?"] * case.get("asks_again", False):
         trace.append((time.monotonic(), "question"))
-        turns.append(await ask("And now?", None))
+        turns.append(await ask(question, None))
     trace = sorted(trace + outage.requests, key=lambda step: step[0])
     times = [now for now, _ in trace]
     # The time since the step before, and the step.
@@ -1043,7 +1054,31 @@ async def ask_in_an_outage(run, case, outage):
             text = re.sub(pattern, name, text)
         return text
 
-    return {"name": case["name"], "turns": walk(turns, without_chance), "trace": walk(trace, without_chance)}
+    answer = {"name": case["name"], "turns": walk(turns, without_chance), "trace": walk(trace, without_chance)}
+    return answer | ({"chats": outage.chats} if questions else {})
+
+
+def with_times(text):
+    """Puts a time in place of words such as `ISO+300`, which is in 300 seconds."""
+    def time_of(found):
+        form, seconds = found.groups()
+        then = datetime.now(UTC) + timedelta(seconds=int(seconds))
+        match form:
+            case "EPOCH":
+                return str(int(then.timestamp()))
+            case "EPOCH_MS":
+                return str(int(then.timestamp() * 1000))
+            case "ISO":
+                return then.strftime("%Y-%m-%dT%H:%M:%SZ")
+            case "LOCAL":
+                return then.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+            case "HTTP":
+                return then.strftime("%a, %d %b %Y %H:%M:%S GMT")
+            case "CLOCK":
+                return then.strftime("%H:%M")
+            case "CLOCK_12":
+                return then.astimezone().strftime("%I:%M %p")
+    return re.sub(r"\b(EPOCH|EPOCH_MS|ISO|LOCAL|HTTP|CLOCK|CLOCK_12)([+-]\d+)", time_of, text)
 
 
 def walk(value, change):
@@ -1078,6 +1113,39 @@ def in_outages(cases):
 
     with ThreadPoolExecutor(16) as threads:
         return list(threads.map(answer, cases))
+
+
+def in_limits(cases):
+    """Reads the error that the library of Hermes makes of each answer of a model server."""
+    sys.path.insert(0, HERMES)
+    import httpx
+    import openai
+
+    from agent.agent_runtime_helpers import extract_api_error_context
+    from agent.conversation_compression_image_shrink import parse_payload_limit_bytes
+    from agent.credential_pool_timestamps import _parse_absolute_timestamp
+    from agent.error_classifier import classify_api_error
+    from agent.retry_utils import provider_retry_after_seconds
+
+    def answer(case):
+        headers = {name: with_times(value) for name, value in case.get("headers", {}).items()}
+        body = with_times(case["body"])
+        response = httpx.Response(case.get("status", 429), headers={"Content-Type": "application/json"} | headers,
+                                  content=body.encode(), request=httpx.Request("POST", "http://127.0.0.1/v1"))
+        error = client._make_status_error_from_response(response)
+        kind = classify_api_error(error, provider="custom", model="small")
+
+        def seconds_until(then):
+            return then and round(then - time.time(), 3)
+
+        return {"name": case["name"], "reason": kind.reason.value, "largest_request": parse_payload_limit_bytes(str(error)),
+                "pause": provider_retry_after_seconds(error),
+                "ends_in": seconds_until(_parse_absolute_timestamp(extract_api_error_context(error).get("reset_at"))),
+                "usage_ends_in": seconds_until(kind.error_context.get("reset_at"))}
+
+    with tempfile.TemporaryDirectory() as folder, openai.OpenAI(api_key="secret", base_url="http://127.0.0.1/v1") as client:
+        os.environ["HERMES_HOME"] = folder
+        return [answer(case) for case in cases]
 
 
 def events_of(text):
@@ -1251,6 +1319,7 @@ PARTS = {
     "rotations": in_rotations,
     "notes": in_notes,
     "records": in_records,
+    "limits": in_limits,
 }
 cases = json.loads(Path(CASES).read_text())[PART]
 print(json.dumps(PARTS[PART](cases), indent=2, ensure_ascii=False))

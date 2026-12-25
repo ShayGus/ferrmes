@@ -41,9 +41,9 @@ These things are not ported:
 - Model providers other than custom endpoints that speak the "chat completions" format. See the [supported settings](#contract-of-the-program-today) below.
 - Named profiles. ferrmes serves only the default one, or the home in `HERMES_HOME`.
 - Backup providers (`hermes fallback add`). Some texts of ferrmes name this command, because they are those of Hermes.
-- A shorter copy of a chat that is too long for the model. ferrmes shows the refusal of the server.
-- The text of a refusal. Hermes also reads there that no money is left, that a firewall refused the request, or when a limit ends. ferrmes looks at the status, at `Retry-After`, and at the text only for a model that does not exist.
-- The thoughts of a model. Hermes shows them while they come. ferrmes reads them only to find repeats.
+- Shortening a chat to fit the model before trying again. See [how the gateway handles status 413](#when-the-server-returns-status-413).
+- Most of the text of a refusal. Hermes also reads there that no money is left, or that a firewall refused the request. ferrmes looks at the status. It reads the text only for the end of a limit, a model that does not exist, and the reason of status 413.
+- A separate view of the model’s thoughts as they arrive.
 - The search for keys in each line of the log. Until ferrmes has it, the log does not have the start of a question or a message that is not JSON, as the log of Hermes does.
 - Options such as `--toolsets` and `--reasoning`. The gateway refuses them with a clear message.
 - Windows. ferrmes is tested only on Linux, not on macOS.
@@ -56,7 +56,7 @@ The [gateway and storage test tool](test-kit/README.md#parity-of-the-gateway-and
 
 A channel connects a chat app with the gateway. `crates/channels` has the part that all channels share, and SMS as the first channel. **The gateway does not use it yet, so nobody can chat with ferrmes by SMS.**
 
-- SMS uses Twilio, with the same variables as Hermes, for example `TWILIO_ACCOUNT_SID` and `SMS_WEBHOOK_PORT`. The web hook checks Twilio signatures by default. The answers go out as plain text, in parts of at most 1,600 characters.
+- SMS uses Twilio, with the same variables as Hermes, for example `TWILIO_ACCOUNT_SID` and `SMS_WEBHOOK_PORT`. The web hook checks Twilio signatures by default. The answers go out as plain text, in parts of at most 1,600 characters. If the SMS client cannot decompress a Twilio response, the error names the encoding, such as `gzip`.
 - The shared part has the form of a message, the splitting of long texts, the removal of Markdown, retries for failed sends, the list of messages that were already seen, [translated notices](crates/channels/src/notices.json), and the folder for files that came in.
 - A saved [comparison with Hermes](test-kit/README.md#answers-for-the-channels-in-rust) checks requests, replies, selected notices and log lines.
 
@@ -170,7 +170,11 @@ A request that gives no answer is sent again as in Hermes:
 
 The person sees a line for each pause. The list of all tries comes only when the turn fails. A stop also works during a pause.
 
-When a server asks for a pause, the gateway reads it as Hermes does: a number of seconds, or a date in one of the forms of HTTP. It can be in the header `Retry-After` or in the field `retry_after` of the body.
+The gateway reads a requested pause from the `Retry-After` header first, then from a `retry_after` field in the error. Both accept seconds or an HTTP date. A `retry_after` field alongside `error` counts only for status 429.
+
+A server can say when a rate limit ends without asking for a pause. The gateway keeps its own retry schedule. If the turn fails because of the limit, the gateway shows a future reset time in local time and returns the known reset time in `failure_resets_at` as seconds since the Unix epoch, even if it has passed. [The reset rules](src/gateway/limits.rs) cover fields such as `resets_at`, `reset_at` and `resets_in_seconds`, the headers `x-ratelimit-reset`, `x-ratelimit-reset-requests`, `x-ratelimit-reset-tokens` and selected `anthropic-ratelimit-` headers, and phrases such as `try again in 5 minutes`.
+
+The gateway removes thoughts between `<think>` and `</think>` or [nine other pairs of tags](src/gateway/thoughts.rs) from the final answer and chat history. During streaming, it hides a block that starts a line even when a tag arrives in pieces. Mid-sentence, it hides a complete pair, but clients can see the opening tag and text if the closing tag arrives later.
 
 Each continuation's token cap follows Hermes's `boosted_output_cap` rule, using the preceding request's cap or 4096 when it had none. Rate-limit and empty-answer retries carry no cap.
 
@@ -207,6 +211,14 @@ The control socket is `gateway.sock` in the home. If the path is too long for a 
 At startup the gateway tries to set the home and its folder `logs` to mode 0700. In a container or with `HERMES_SKIP_CHMOD` set, it leaves the mode alone unless you specify an octal `HERMES_HOME_MODE`. It skips permission changes for a package-managed home or a home that is itself a symbolic link. The gateway can start even if another user can still write to the home. It refuses client tickets until the home passes the following check.
 
 The home must belong to the gateway user and must not be writable by others. Read and search permissions for others are allowed. Group write is allowed only for the owner's private group: the owner's primary group, with the same name and no other explicit or primary members, and no POSIX access ACL. On Linux, this exception requires `getent` to query the system account databases; missing, failed or invalid queries reject group write. The ACL check uses the existing `rustix` filesystem feature, with no new crate dependency.
+
+### When the server returns status 413
+
+The gateway reads the error text to distinguish a request size limit, a model context limit and a rate limit. A rate limit follows the same retry rules as status 429.
+
+For a request size limit, the gateway keeps the chat if the last question accounts for at least half the bytes of the serialized messages or reaches the byte limit the gateway reads from the error. Otherwise it treats the whole chat as too large.
+
+When the chat exceeds the size or context limit, the gateway explains the failure. The last event reports the old token counts, then the gateway clears the history and counts for the next question. If a context error arrives after the client has seen part of the answer, the turn ends and the chat stays.
 
 ## Try it
 

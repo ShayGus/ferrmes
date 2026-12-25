@@ -1,0 +1,1066 @@
+[
+  {
+    "name": "nothing",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "a number of seconds",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "a number of seconds as a text",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "a number of seconds beside the error",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "no seconds",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "seconds before now",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "true as seconds",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "a word as seconds",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "a time in seconds",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 299.351,
+    "usage_ends_in": 299.351
+  },
+  {
+    "name": "a time in seconds as a text",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 299.35,
+    "usage_ends_in": 299.35
+  },
+  {
+    "name": "a time in milliseconds",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 299.998,
+    "usage_ends_in": 299.998
+  },
+  {
+    "name": "a time in the ISO form",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 299.349,
+    "usage_ends_in": 299.349
+  },
+  {
+    "name": "a time of this computer",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 299.348,
+    "usage_ends_in": 299.348
+  },
+  {
+    "name": "a time in the form of HTTP",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 299.347,
+    "usage_ends_in": 299.347
+  },
+  {
+    "name": "a time beside the error",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 299.346,
+    "usage_ends_in": 299.346
+  },
+  {
+    "name": "two times",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 599.346,
+    "usage_ends_in": 599.346
+  },
+  {
+    "name": "a time before the seconds",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 599.345,
+    "usage_ends_in": 599.345
+  },
+  {
+    "name": "a time that is over",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": -300.656,
+    "usage_ends_in": null
+  },
+  {
+    "name": "a time that is over, and seconds",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "a time that is over, and a pause",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": 300.0,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "a word as time, and a pause",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": 300.0,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "true as time",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "a pause in the body",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": 300.0,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "a pause in the head",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": 300.0,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "a time and a pause",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": 5.0,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "a time in the head",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 299.338,
+    "usage_ends_in": null
+  },
+  {
+    "name": "a small number as time in the head",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": -1798220628.663,
+    "usage_ends_in": null
+  },
+  {
+    "name": "a word as time in the head",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "a pause and a time in the head",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": 5.0,
+    "ends_in": 5.0,
+    "usage_ends_in": 5.0
+  },
+  {
+    "name": "the limit for requests",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the limit for requests with all units",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 3723.5,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the limit for tokens",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 1.5,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the limit for tokens as a number",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": null
+  },
+  {
+    "name": "a wrong limit for tokens",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the limit for requests of Anthropic",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 299.331,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the limit for tokens of Anthropic",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 299.33,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the limits of an account of Anthropic",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 299.329,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the limit of an account that is blocked",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 299.328,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the limit of an account that is not reached",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the limit of a plan",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": 5.0,
+    "ends_in": 299.326,
+    "usage_ends_in": 5.0
+  },
+  {
+    "name": "the limit of a plan for one model",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": 5.0,
+    "ends_in": 5.0,
+    "usage_ends_in": 5.0
+  },
+  {
+    "name": "the limit of a plan without another time",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 299.325,
+    "usage_ends_in": null
+  },
+  {
+    "name": "a head in the body",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 299.999,
+    "usage_ends_in": null
+  },
+  {
+    "name": "a head in the body, and a pause",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": 5.0,
+    "ends_in": 299.998,
+    "usage_ends_in": 5.0
+  },
+  {
+    "name": "the text: Please try again in 6m0s.",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 360.0,
+    "usage_ends_in": 360.0
+  },
+  {
+    "name": "the text: Please try again in 20ms.",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 0.02,
+    "usage_ends_in": 0.02
+  },
+  {
+    "name": "the text: Please retry in 33.4s.",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 33.4,
+    "usage_ends_in": 33.4
+  },
+  {
+    "name": "the text: Try again in 5 minutes.",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 10.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "the text: Limit resets in 4hr 5min",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 14700.0,
+    "usage_ends_in": 14700.0
+  },
+  {
+    "name": "the text: Resets in 6 days, 4 hours",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 532800.0,
+    "usage_ends_in": 532800.0
+  },
+  {
+    "name": "the text: (reset after 2m)",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 120.0,
+    "usage_ends_in": 120.0
+  },
+  {
+    "name": "the text: Available again in 1.5 hours",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 5400.0,
+    "usage_ends_in": 5400.0
+  },
+  {
+    "name": "the text: Retry after 30 seconds. The limit resets in 2 hours",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 30.0,
+    "usage_ends_in": 30.0
+  },
+  {
+    "name": "the text: Retry after 30 sec",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 30.0,
+    "usage_ends_in": 30.0
+  },
+  {
+    "name": "the text: Try again in a moment. The limit resets in 8 hours",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 28800.0,
+    "usage_ends_in": 28800.0
+  },
+  {
+    "name": "the text: Try again in a moment",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the text: Resets at 5 requests",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the text: Resets at ISO+300",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 299.312,
+    "usage_ends_in": 299.312
+  },
+  {
+    "name": "the text: Resets on LOCAL+300",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 299.311,
+    "usage_ends_in": 299.311
+  },
+  {
+    "name": "the text: Try again at CLOCK+7200 (UTC)",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 7151.311,
+    "usage_ends_in": 7151.311
+  },
+  {
+    "name": "the text: Try again at CLOCK_12+7200.",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 7151.31,
+    "usage_ends_in": 7151.31
+  },
+  {
+    "name": "the text: Try again at 25:00",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the text: quotaResetDelay: 33.5s",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 33.5,
+    "usage_ends_in": 33.5
+  },
+  {
+    "name": "the text: {'resets_in_seconds': 30995}",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 30995.0,
+    "usage_ends_in": 30995.0
+  },
+  {
+    "name": "the text: resets_in_seconds: -5",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "only a text",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "a text without an error",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "a text that is not JSON",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "a list with the error",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 33.4,
+    "usage_ends_in": 33.4
+  },
+  {
+    "name": "a text in another place",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "a server error with a pause beside it",
+    "reason": "overloaded",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "a server error with a pause in it",
+    "reason": "overloaded",
+    "largest_request": null,
+    "pause": 300.0,
+    "ends_in": 300.0,
+    "usage_ends_in": null
+  },
+  {
+    "name": "a server error with a time",
+    "reason": "overloaded",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": null
+  },
+  {
+    "name": "a bill with a time",
+    "reason": "billing",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: Request entity too large",
+    "reason": "payload_too_large",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: payload too large",
+    "reason": "payload_too_large",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: request_too_large",
+    "reason": "payload_too_large",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: No.",
+    "reason": "payload_too_large",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: The body is larger than 10 MB",
+    "reason": "payload_too_large",
+    "largest_request": 10485760,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: Limit 10 MB or 6000 tokens",
+    "reason": "payload_too_large",
+    "largest_request": 10485760,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: error code: 413",
+    "reason": "payload_too_large",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: error code: 413, 9,000 tokens",
+    "reason": "context_overflow",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: Limit 6000 tokens",
+    "reason": "context_overflow",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: Limit on tokens per minute (TPM)",
+    "reason": "context_overflow",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: The prompt is too long",
+    "reason": "context_overflow",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: maximum context length",
+    "reason": "context_overflow",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: Too many tokens, too many requests",
+    "reason": "context_overflow",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: Too many requests",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: Rate limit reached. Try again in 5 minutes.",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: Throttled",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: Request entity too large, too many requests",
+    "reason": "payload_too_large",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: a pause",
+    "reason": "payload_too_large",
+    "largest_request": null,
+    "pause": 300.0,
+    "ends_in": 300.0,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: a page",
+    "reason": "payload_too_large",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: an empty body",
+    "reason": "payload_too_large",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "a time that is too large for a number, and a pause",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": 750.0,
+    "ends_in": 750.0,
+    "usage_ends_in": 750.0
+  },
+  {
+    "name": "a pause that is too large for a number, and one beside the error",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": 750.0,
+    "ends_in": 750.0,
+    "usage_ends_in": 750.0
+  },
+  {
+    "name": "seconds that are too large for a number",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "seconds that are too large for a number with an exponent, and a pause",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": 750.0,
+    "ends_in": 750.0,
+    "usage_ends_in": 750.0
+  },
+  {
+    "name": "a number that is too large in a list",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "a time between quotes in the text",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "a time between quotes in the text of a server without other fields",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "a text with two lines",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "the text of another company",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "seconds in an error in an error",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "seconds in an error in an error, and beside it",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 600.0,
+    "usage_ends_in": 600.0
+  },
+  {
+    "name": "seconds beside an error in an error",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "a pause of 35 years",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": 1100000000.0,
+    "ends_in": 1100000000.0,
+    "usage_ends_in": 1100000000.0
+  },
+  {
+    "name": "the size: maximum context length, with a letter as a number",
+    "reason": "context_overflow",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: Limit 65536 bytes, with a letter as a number",
+    "reason": "payload_too_large",
+    "largest_request": 65536,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "a range as seconds",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "an exponent as seconds",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "a pause and the limit for requests",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": 30.0,
+    "ends_in": 30.0,
+    "usage_ends_in": 30.0
+  },
+  {
+    "name": "a blocked account and a pause",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": 30.0,
+    "ends_in": 30.0,
+    "usage_ends_in": 30.0
+  },
+  {
+    "name": "a clock that was an hour ago",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 82791.7,
+    "usage_ends_in": 82791.7
+  },
+  {
+    "name": "an error that is a text in an error",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": 30.0
+  },
+  {
+    "name": "the size: request too large, with the size of the answer",
+    "reason": "payload_too_large",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: Request body too large (25MB > 20MB). Reduce images or tokens.",
+    "reason": "payload_too_large",
+    "largest_request": 20971520,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: Request too large (TPM): Limit 6000, Requested 7934",
+    "reason": "context_overflow",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: Request body too large. Max size: 8k tokens.",
+    "reason": "context_overflow",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: Request too large. Max body size is 20MB (about 1,000,000 tokens).",
+    "reason": "payload_too_large",
+    "largest_request": 20971520,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: 413 Request Entity Too Large. Tip: large images use ~1600 tokens; reduce image size.",
+    "reason": "payload_too_large",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: 413 Request Entity Too Large. Please reduce the size and try again in a few minutes.",
+    "reason": "payload_too_large",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "the size: Payload size exceeds the token limit of 8192",
+    "reason": "context_overflow",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "an error that is a text, another text and an empty pause",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "two times in two texts",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "a time that is no time, and seconds",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "a time that has no end, and a pause",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": 300.0,
+    "ends_in": 300.0,
+    "usage_ends_in": 300.0
+  },
+  {
+    "name": "the limit for tokens of Anthropic is over",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": null
+  },
+  {
+    "name": "milliseconds between quotes in the text",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 1.5,
+    "usage_ends_in": 1.5
+  },
+  {
+    "name": "the text: Try again in 1s 500ms",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 1.0,
+    "usage_ends_in": 1.0
+  },
+  {
+    "name": "the text: Try again in 1s500ms",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 1.5,
+    "usage_ends_in": 1.5
+  },
+  {
+    "name": "the text: Try again in 2 minutes, 3 seconds, 500 ms",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": 123.0,
+    "usage_ends_in": 123.0
+  },
+  {
+    "name": "a pause beside a list of errors",
+    "reason": "rate_limit",
+    "largest_request": null,
+    "pause": null,
+    "ends_in": null,
+    "usage_ends_in": 300.0
+  }
+]

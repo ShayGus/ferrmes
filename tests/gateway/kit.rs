@@ -22,7 +22,7 @@ use futures_util::{SinkExt, StreamExt, stream};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
+    io::AsyncReadExt,
     net::{TcpListener, TcpSocket, TcpStream, UnixStream},
     sync::Notify,
     time::timeout,
@@ -316,11 +316,13 @@ impl Gateway {
     /// Sends one line to the control socket and returns the line that comes back.
     pub async fn control(&self, request: &Value) -> Value {
         soon(async {
-            let mut socket = UnixStream::connect(self.socket_path()).await.unwrap();
-            socket
-                .write_all(format!("{request}\n").as_bytes())
-                .await
-                .unwrap();
+            // No `await` before the line is sent: the gateway waits only two seconds for it, and the other parts
+            // of a test can hold this thread.
+            let mut socket = std::os::unix::net::UnixStream::connect(self.socket_path()).unwrap();
+            let line = format!("{request}\n");
+            std::io::Write::write_all(&mut socket, line.as_bytes()).unwrap();
+            socket.set_nonblocking(true).unwrap();
+            let mut socket = UnixStream::from_std(socket).unwrap();
             let mut reply = String::new();
             socket.read_to_string(&mut reply).await.unwrap();
             serde_json::from_str(&reply).unwrap()

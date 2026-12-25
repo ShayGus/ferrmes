@@ -4,6 +4,7 @@ mod charset;
 mod faults;
 mod json;
 mod names;
+mod packing;
 
 use std::{
     sync::{Arc, LazyLock, Mutex, PoisonError},
@@ -14,7 +15,10 @@ use fancy_regex::Regex;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use reqwest::{
     Client, ClientBuilder, Url,
-    header::{ACCEPT, ACCEPT_ENCODING, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue},
+    header::{
+        ACCEPT, ACCEPT_ENCODING, AUTHORIZATION, CONTENT_ENCODING, CONTENT_TYPE, HeaderMap,
+        HeaderValue,
+    },
     redirect::Policy,
 };
 use serde_json::Value;
@@ -139,18 +143,22 @@ impl WebClient {
         });
         let length = response.content_length();
         let mut body = Vec::new();
-        while let Some(part) = response
-            .chunk()
-            .await
-            .map_err(|error| faults::describe_answer(&error, body.len(), length))?
-        {
-            body.extend(part);
-        }
+        let end = loop {
+            match response.chunk().await {
+                Ok(Some(part)) => body.extend(part),
+                Ok(None) => break Ok(()),
+                Err(error) => break Err(faults::describe_answer(&error, body.len(), length)),
+            }
+        };
+        let encoding = response.headers().get(CONTENT_ENCODING);
+        // `aiohttp` unpacks each part when it comes, so it sees a mistake there before the connection ends.
+        let unpacked = packing::unpack(body, encoding).await?;
+        end?;
         Ok(Answer {
             status: response.status().as_u16(),
             url: response.url().clone(),
             content_type,
-            body,
+            body: unpacked.at_end(response.url())?,
         })
     }
 }

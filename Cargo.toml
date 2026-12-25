@@ -14,6 +14,7 @@ ferrmes-types = { path = "crates/types" }
 # The versions of the libraries that more than one package uses.
 base16ct = { version = "1.0.0", features = ["alloc"] }
 chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
+regex = "1.13.2"
 rustix = "1.1.7"
 rustpython-wtf8 = "0.6.0"
 serde = { version = "1.0.230", features = ["derive"] }
@@ -76,12 +77,13 @@ fastrand = "2.5.0"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 hyper-util = { version = "0.1.22", default-features = false, features = ["client-proxy"] }
 indexmap = { version = "2.15.0", features = ["serde"] }
+regex.workspace = true
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "stream"] }
 rustix = { workspace = true, features = ["fs", "param", "process"] }
 serde = { workspace = true, features = ["rc"] }
 serde-aux = { version = "4.7.0", default-features = false }
 serde-saphyr.workspace = true
-serde_json = { workspace = true, features = ["raw_value"] }
+serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 sha2.workspace = true
 sse-stream = "0.3.0"
 tempfile.workspace = true

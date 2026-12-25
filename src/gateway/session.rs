@@ -31,7 +31,7 @@ use super::{
     recovery::{Health, Notice, Sent, Step},
     rpc::{Answer, Refusal},
     text::WireText,
-    turn::{Stop, Turn, TurnEnd},
+    turn::{Kept, Stop, Turn, TurnEnd},
     unix_seconds,
     usage::{ChatUsage, TokenUsage},
     wire::{
@@ -605,6 +605,7 @@ impl Session {
 
     /// Starts a request of the running turn.
     fn next_question(&self) -> Option<Question> {
+        self.change_text(Turn::end_filter);
         let mut state = self.state();
         let with_usage = !state.server_counts_no_tokens;
         let running = state.running.as_mut()?;
@@ -669,10 +670,7 @@ impl Session {
 
     /// Ends the text of a request, and counts the tokens of an answer that is complete.
     fn end_text(&self, answered: &Result<Answered, LlmError>) {
-        self.change_text(|turn| {
-            let rest = (answered.is_ok() || turn.has_shown_text()).then(|| turn.end_text());
-            rest.flatten()
-        });
+        self.change_text(|turn| turn.end_text(answered));
         let mut state = self.state();
         let waited = state
             .running
@@ -729,7 +727,7 @@ impl Session {
             return;
         };
         if matches!(stop, Stop::Interrupted) && running.turn.is_asking() {
-            running.turn.end_text();
+            running.turn.end_line();
         }
         self.publish_notices(&mut state, &mut running);
         let (place, turn, began) = (running.admission, running.turn, running.began);
@@ -738,7 +736,7 @@ impl Session {
         state.health = health;
         if let Some(question) = state.messages.last_mut() {
             question.message.append(&end.after_question);
-            question.refusal = end.is_refused.then(RefusalNote::new);
+            question.refusal = (end.kept == Kept::AllButTheQuestion).then(RefusalNote::new);
         }
         let added = end.added.iter().cloned().map(ShownMessage::from);
         state.messages.extend(added);
@@ -764,8 +762,14 @@ impl Session {
         // A client asks for the result as soon as it sees the last event, so the result comes first.
         let generation = state.generation;
         let tokens = state.usage.tokens();
+        let kept = end.kept;
         state.admissions[place].progress = Progress::Ended(generation, Box::new(end), tokens);
         self.publish(&mut state, Some(place), "message.complete", &complete);
+        if kept == Kept::Nothing {
+            state.messages.clear();
+            state.usage = ChatUsage::default();
+            state.server_counts_no_tokens = false;
+        }
         self.publish_queue(&mut state, Some(place));
     }
 

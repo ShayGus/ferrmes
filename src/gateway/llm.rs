@@ -2,15 +2,25 @@
 
 use std::{error::Error, io, sync::Arc, time::Duration};
 
-use chrono::{DateTime, NaiveDateTime, Utc};
 use futures_util::StreamExt;
-use reqwest::{Client, Response, StatusCode, Url, header};
+use reqwest::{
+    Client, Response, StatusCode, Url,
+    header::{self, HeaderMap},
+};
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::{Value, value::RawValue};
+use serde_json::{Value, json, value::RawValue};
 use sse_stream::SseByteStream;
 use tokio::time::{Instant, timeout_at};
 
-use super::{config::Route, network::Network, repetition::Watch, text, usage::TokenUsage};
+use super::{
+    config::Route,
+    limits::{self, Limit, Words},
+    network::Network,
+    repetition::Watch,
+    text::{self, read_json},
+    thoughts,
+    usage::TokenUsage,
+};
 use crate::with_causes;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -18,10 +28,11 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 const SILENCE: Duration = Duration::from_mins(3);
 /// A model on this computer can need more time to read a long chat, as in Hermes.
 const SILENCE_ON_THIS_COMPUTER: Duration = Duration::from_mins(15);
-const LONGEST_ERROR_BODY: usize = 64 * 1024;
+/// In a longer error, Hermes does not look at what stands beside the error.
+const LONGEST_BODY_OF_A_LIMIT: usize = 64 * 1024;
 const LONGEST_ERROR_TEXT: usize = 300;
-/// About 30 years. A server that asks for a longer pause has a mistake.
-const LONGEST_RETRY_AFTER: Duration = Duration::from_secs(1_000_000_000);
+/// The library of Hermes says this about an error in a stream that has no text.
+const UNKNOWN_PROBLEM: &str = "An error occurred during streaming";
 /// Marks the end of the answer in the stream.
 const DONE: &str = "[DONE]";
 
@@ -39,6 +50,9 @@ pub(super) struct Message {
     /// Tells a client that a person does not see the message.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) display_kind: Option<&'static str>,
+    /// The model wrote only thoughts, so it does not get this message.
+    #[serde(skip)]
+    pub(super) has_only_thoughts: bool,
 }
 
 impl Message {
@@ -47,6 +61,7 @@ impl Message {
             role,
             content: content.into(),
             display_kind: None,
+            has_only_thoughts: false,
         }
     }
 
@@ -170,8 +185,11 @@ pub(super) enum LlmError {
     #[error("{summary}")]
     Refused {
         status: StatusCode,
+        reason: Reason,
         summary: String,
-        retry_after: Option<Duration>,
+        limit: Limit,
+        /// The largest request that the server takes, if it says so.
+        largest_request: Option<usize>,
         /// The server does not know the option that asks for the number of tokens.
         rejects_usage: bool,
     },
@@ -226,9 +244,13 @@ impl Break {
 pub(super) enum Reason {
     Auth,
     Billing,
+    /// The chat has too many tokens.
+    ContextOverflow,
     FormatError,
     ModelNotFound,
     Overloaded,
+    /// The request has too many bytes.
+    PayloadTooLarge,
     RateLimit,
     ServerError,
     Timeout,
@@ -236,13 +258,32 @@ pub(super) enum Reason {
 }
 
 impl Reason {
+    /// The kind of a refusal. `text` is all that the server says.
+    pub(super) fn new(status: StatusCode, summary: &str, text: &str) -> Self {
+        match status.as_u16() {
+            401 | 403 => Self::Auth,
+            402 => Self::Billing,
+            400 | 404 if names_missing_model(&summary.to_lowercase()) => Self::ModelNotFound,
+            404 => Self::Unknown,
+            408 => Self::Timeout,
+            413 => limits::reason_for_size(text),
+            429 => Self::RateLimit,
+            503 | 529 => Self::Overloaded,
+            400..500 => Self::FormatError,
+            500..600 => Self::ServerError,
+            _ => Self::Unknown,
+        }
+    }
+
     pub(super) fn name(self) -> &'static str {
         match self {
             Self::Auth => "auth",
             Self::Billing => "billing",
+            Self::ContextOverflow => "context_overflow",
             Self::FormatError => "format_error",
             Self::ModelNotFound => "model_not_found",
             Self::Overloaded => "overloaded",
+            Self::PayloadTooLarge => "payload_too_large",
             Self::RateLimit => "rate_limit",
             Self::ServerError => "server_error",
             Self::Timeout => "timeout",
@@ -253,6 +294,11 @@ impl Reason {
     /// Whether the same request can work later.
     pub(super) fn can_retry(self) -> bool {
         self.is_temporary() || matches!(self, Self::RateLimit | Self::Unknown)
+    }
+
+    /// Whether the chat or the question is too large for the server.
+    pub(super) fn is_size(self) -> bool {
+        matches!(self, Self::ContextOverflow | Self::PayloadTooLarge)
     }
 
     /// Whether the server should be back soon.
@@ -278,20 +324,7 @@ const LOST_CONNECTION: [&str; 10] = [
 impl LlmError {
     pub(super) fn reason(&self) -> Reason {
         match self {
-            Self::Refused {
-                status, summary, ..
-            } => match status.as_u16() {
-                401 | 403 => Reason::Auth,
-                402 => Reason::Billing,
-                400 | 404 if names_missing_model(&summary.to_lowercase()) => Reason::ModelNotFound,
-                404 => Reason::Unknown,
-                408 => Reason::Timeout,
-                429 => Reason::RateLimit,
-                503 | 529 => Reason::Overloaded,
-                400..500 => Reason::FormatError,
-                500..600 => Reason::ServerError,
-                _ => Reason::Unknown,
-            },
+            Self::Refused { reason, .. } => *reason,
             Self::Unanswered { .. } | Self::Broken(_) => Reason::Timeout,
             Self::Reported(_) if self.is_lost_connection() => Reason::Timeout,
             Self::Empty | Self::Reported(_) | Self::NotJson(_) | Self::EmptyFrame => {
@@ -359,9 +392,19 @@ impl LlmError {
         }
     }
 
-    pub(super) fn retry_after(&self) -> Option<Duration> {
+    /// When the server takes requests again.
+    pub(super) fn limit(&self) -> Limit {
         match self {
-            Self::Refused { retry_after, .. } => *retry_after,
+            Self::Refused { limit, .. } => *limit,
+            _ => Limit::default(),
+        }
+    }
+
+    pub(super) fn largest_request(&self) -> Option<usize> {
+        match self {
+            Self::Refused {
+                largest_request, ..
+            } => *largest_request,
             _ => None,
         }
     }
@@ -521,7 +564,7 @@ impl LlmClient {
             let chunk: Chunk = serde_json::from_str(&data)
                 .map_err(|_| LlmError::NotJson(shorten(&route.key.redact(&data))))?;
             if let Some(problem) = chunk.error {
-                return Err(reported(route, &problem));
+                return Err(reported(route, &read_json(problem.get())));
             }
             let choice = chunk.choices.into_iter().next();
             let new = choice.map(|choice| (choice.delta.read_part(), choice.finish_reason));
@@ -563,7 +606,8 @@ impl LlmClient {
             }
             usage = chunk.usage.or(usage);
         }
-        let has_thoughts = watches.saw_thoughts();
+        // Hermes takes a text between marks as thoughts here, but not in a whole answer.
+        let has_thoughts = watches.saw_thoughts() || thoughts::has_pair(&text);
         let is_broken = reason.is_empty();
         if is_broken && text.is_empty() && refusal.is_empty() && !has_thoughts {
             return Err(LlmError::Empty);
@@ -691,42 +735,41 @@ fn is_this_computer(url: &Url) -> bool {
 
 async fn refusal(route: &Route, response: Response) -> LlmError {
     let status = response.status();
-    let retry_after_header = response
-        .headers()
-        .get(header::RETRY_AFTER)
-        .and_then(|value| retry_after(value.to_str().ok()?));
+    let head = response.headers().clone();
     let mut body = Vec::new();
     let mut parts = response.bytes_stream();
     // The status is the important part. A body that breaks off gives a shorter message.
     while let Some(Ok(part)) = parts.next().await {
         body.extend_from_slice(&part);
-        if body.len() >= LONGEST_ERROR_BODY {
-            break;
-        }
     }
+    let is_long = body.len() > LONGEST_BODY_OF_A_LIMIT;
     let body = String::from_utf8_lossy(&body);
     // The person sees a body that is not JSON as it is.
-    let json: Value = serde_json::from_str(&body).unwrap_or_default();
+    let mut json = read_json(&body);
     let code = status.as_u16();
     let summary = if let Some(title) = title_of_page(&route.key.redact(&body)) {
         format!("HTTP {code} — {title}")
     } else {
-        let message = match (&json["error"]["message"], &json["message"]) {
-            (Value::String(message), _) | (_, Value::String(message)) if !message.is_empty() => {
-                message.clone()
-            }
-            _ if body.trim().is_empty() => format!("Error code: {code}"),
-            _ => body.trim().to_owned(),
-        };
+        let error = &json["error"];
+        let places = [limits::details(error), error, &json];
+        let message = places.iter().find_map(|place| message_of(place));
+        let message = message.unwrap_or_else(|| match body.trim() {
+            "" => format!("Error code: {code}"),
+            body => body.to_owned(),
+        });
         format!("HTTP {code}: {}", shorten(&route.key.redact(&message)))
     };
+    let words = Words::of_body(&json, &body);
+    if is_long && let Some(error) = json.get("error") {
+        json = json!({"error": error});
+    }
     LlmError::Refused {
         status,
+        reason: Reason::new(status, &summary, &words.all),
         summary,
-        retry_after: retry_after_header
-            .or_else(|| retry_after_in(&json["error"]))
-            .or_else(|| retry_after_in(&json)),
-        rejects_usage: matches!(code, 400 | 422) && rejects_usage(&body),
+        limit: Limit::read(status, &head, &json, &words),
+        largest_request: limits::largest_request(&words.error),
+        rejects_usage: matches!(code, 400 | 422) && rejects_usage(&words.all),
     }
 }
 
@@ -750,47 +793,42 @@ fn title_of_page(body: &str) -> Option<String> {
 
 /// A problem that the server describes in the stream. It can have the status of an error.
 fn reported(route: &Route, problem: &Value) -> LlmError {
-    let summary = shorten(&route.key.redact(&text_of(problem)));
-    let code = problem["code"]
-        .as_u64()
-        .or_else(|| problem["code"].as_str()?.parse().ok());
-    let status = code
-        .and_then(|code| StatusCode::from_u16(u16::try_from(code).ok()?).ok())
-        .filter(|status| status.is_client_error() || status.is_server_error());
-    match status {
-        Some(status) => LlmError::Refused {
-            status,
-            summary,
-            retry_after: retry_after_in(problem),
-            rejects_usage: false,
-        },
-        None => LlmError::Reported(summary),
-    }
-}
-
-/// Reads the pause that a server asks for: a number of seconds, or a date. HTTP has two older forms of a date.
-fn retry_after(value: &str) -> Option<Duration> {
-    let value = value.trim();
-    let seconds = value.parse().or_else(|_| {
-        let old_form = |form| NaiveDateTime::parse_from_str(value, form).map(|then| then.and_utc());
-        DateTime::parse_from_rfc2822(value)
-            .map(|then| then.to_utc())
-            .or_else(|_| old_form("%A, %d-%b-%y %T GMT"))
-            .or_else(|_| old_form("%a %b %e %T %Y"))
-            .map(|then| (then - Utc::now()).as_seconds_f64())
+    // As in Hermes, only a number is a status, and only an error in this error has other names for it.
+    let inner = limits::details(problem);
+    let names = ["status_code", "status", "http_status", "code"];
+    let numbers = names.iter().map(|name| &problem["error"][*name]);
+    let mut numbers = numbers.chain([&problem["code"]]);
+    let status = numbers.find_map(|number| {
+        let status = StatusCode::from_u16(u16::try_from(number.as_u64()?).ok()?).ok()?;
+        (status.is_client_error() || status.is_server_error()).then_some(status)
     });
-    // A pause of zero, and a date in the past, say nothing.
-    let seconds = seconds
-        .ok()
-        .filter(|seconds: &f64| *seconds > 0.0 && seconds.is_finite())?;
-    Duration::try_from_secs_f64(seconds.min(LONGEST_RETRY_AFTER.as_secs_f64())).ok()
+    let outer = message_of(problem).unwrap_or_else(|| UNKNOWN_PROBLEM.to_owned());
+    let message = message_of(inner).unwrap_or_else(|| outer.clone());
+    let summary = shorten(&route.key.redact(&message));
+    let Some(status) = status else {
+        return LlmError::Reported(summary);
+    };
+    let words = Words::new(outer, problem);
+    LlmError::Refused {
+        status,
+        reason: Reason::new(status, &summary, &words.all),
+        summary,
+        limit: Limit::read(
+            status,
+            &HeaderMap::new(),
+            &json!({"error": problem}),
+            &words,
+        ),
+        largest_request: limits::largest_request(&words.error),
+        rejects_usage: false,
+    }
 }
 
-fn retry_after_in(body: &Value) -> Option<Duration> {
-    match &body["retry_after"] {
-        Value::String(value) => retry_after(value),
-        value => retry_after(&value.to_string()),
-    }
+fn message_of(error: &Value) -> Option<String> {
+    let message = error["message"]
+        .as_str()
+        .filter(|message| !message.is_empty());
+    message.map(str::to_owned)
 }
 
 /// Whether a server that checks all fields of a request does not know `stream_options`.
@@ -809,14 +847,6 @@ fn rejects_usage(body: &str) -> bool {
         .any(|word| body.contains(word))
 }
 
-/// The text of a problem that a server describes in JSON.
-fn text_of(problem: &Value) -> String {
-    match (problem, &problem["message"]) {
-        (Value::String(message), _) | (_, Value::String(message)) => message.clone(),
-        _ => problem.to_string(),
-    }
-}
-
 fn shorten(text: &str) -> String {
     text.chars().take(LONGEST_ERROR_TEXT).collect()
 }
@@ -826,7 +856,7 @@ struct Chunk {
     #[serde(default, deserialize_with = "null_as_default")]
     choices: Vec<Choice>,
     usage: Option<TokenUsage>,
-    error: Option<Value>,
+    error: Option<Box<RawValue>>,
     /// Some servers mark the last chunk with it, and send no reason for the end.
     #[serde(default, rename = "lastOne")]
     last_one: Value,
@@ -969,7 +999,6 @@ fn readable_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{Datelike, TimeDelta};
 
     /// `_stale_elapsed` in Hermes: only a part of the answer ends the silence, not a comment in the stream.
     #[tokio::test(start_paused = true)]
@@ -998,171 +1027,6 @@ mod tests {
         assert!(matches!(answered, Err(LlmError::Broken(Break::Silent))));
         let silence = began.elapsed().as_secs();
         assert!((900..=915).contains(&silence), "{silence}");
-    }
-
-    /// The cases are from `tests/agent/test_retry_utils.py` in Hermes.
-    #[test]
-    fn a_pause_is_a_number_of_seconds_or_a_date() {
-        let seconds = |value: &str| retry_after(value).map(|pause| pause.as_secs_f64());
-        assert_eq!(seconds("120"), Some(120.0));
-        assert_eq!(seconds(" 4.5 "), Some(4.5));
-        assert_eq!(seconds("86400"), Some(86400.0));
-        assert_eq!(seconds("1e300"), Some(1e9));
-        for nothing in ["0", "-1", "nan", "inf", "soon", ""] {
-            assert_eq!(seconds(nothing), None, "{nothing}");
-        }
-        let date = |offset: i64| {
-            let then = Utc::now() + TimeDelta::seconds(offset);
-            then.format("%a, %d %b %Y %H:%M:%S GMT").to_string()
-        };
-        let pause = seconds(&date(90)).unwrap();
-        assert!((80.0..=91.0).contains(&pause), "{pause}");
-        assert_eq!(seconds(&date(-90)), None);
-    }
-
-    async fn pause_from_response(header: Option<&str>, body: &Value) -> Option<Duration> {
-        let mut response = axum::http::Response::builder().status(429);
-        if let Some(header) = header {
-            response = response.header(header::RETRY_AFTER, header);
-        }
-        refusal(
-            &Route::example(),
-            response.body(body.to_string()).unwrap().into(),
-        )
-        .await
-        .retry_after()
-    }
-
-    /// Hermes `test_numeric_value`, `test_429_sdk_unwrap_keeps_sibling_wait_and_header_precedence`,
-    /// and `test_invalid_retry_after_does_not_mask_a_usable_outer_wait`.
-    #[tokio::test]
-    async fn a_pause_can_be_in_the_body() {
-        use serde_json::json;
-
-        for (body, milliseconds) in [
-            (json!({"retry_after": 1.5}), Some(1500)),
-            (json!({"retry_after": "2"}), Some(2000)),
-            (json!({"retry_after": 45}), Some(45000)),
-            (json!({"retry_after": 3.25}), Some(3250)),
-            (
-                json!({"error": {"retry_after": "3.25"}, "retry_after": 19}),
-                Some(3250),
-            ),
-            (
-                json!({"error": {"retry_after": 86400}, "retry_after": 19}),
-                Some(86_400_000),
-            ),
-            (json!({"retry_after": null}), None),
-            (json!({"retry_after": true}), None),
-            (json!("retry_after"), None),
-            (json!({}), None),
-        ] {
-            assert_eq!(
-                pause_from_response(None, &body).await,
-                milliseconds.map(Duration::from_millis),
-                "{body}"
-            );
-        }
-        for (inner, fallback) in [
-            (json!({"message": "rate limit exceeded"}), 19),
-            (json!("rate limit exceeded"), 19),
-            (json!({"retry_after": 7}), 7),
-        ] {
-            let body = json!({"error": inner, "retry_after": 19});
-            for (header, expected) in [
-                (None, fallback),
-                (Some("3"), 3),
-                (Some("0"), fallback),
-                (Some("-1"), fallback),
-                (Some("Sun, 06 Nov 1994 08:49:37 GMT"), fallback),
-                (Some("NaN"), fallback),
-                (Some("inf"), fallback),
-                (Some("soon"), fallback),
-                (Some(""), fallback),
-                (Some("86400"), 86400),
-            ] {
-                assert_eq!(
-                    pause_from_response(header, &body).await,
-                    Some(Duration::from_secs(expected)),
-                    "{header:?}: {body}"
-                );
-            }
-        }
-        for invalid in [
-            json!("inf"),
-            json!("NaN"),
-            json!(0),
-            json!(-1),
-            json!(null),
-            json!(true),
-            json!([]),
-            json!({}),
-            json!(""),
-        ] {
-            assert_eq!(
-                pause_from_response(
-                    None,
-                    &json!({"error": {"retry_after": invalid}, "retry_after": 19})
-                )
-                .await,
-                Some(Duration::from_secs(19)),
-                "{invalid}"
-            );
-            assert_eq!(
-                pause_from_response(None, &json!({"error": {"retry_after": invalid}})).await,
-                None,
-                "{invalid}"
-            );
-        }
-    }
-
-    /// The date cases of `tests/agent/test_retry_utils.py` in Hermes.
-    #[tokio::test]
-    async fn retry_dates_in_headers_and_bodies_use_all_http_date_forms() {
-        let folder = tempfile::tempdir().unwrap();
-        std::fs::write(
-            folder.path().join("config.yaml"),
-            "model: {provider: custom, default: small, base_url: 'http://127.0.0.1:1/v1', api_key: test-key}",
-        )
-        .unwrap();
-        let route = crate::gateway::config::Config::read(folder.path())
-            .await
-            .unwrap()
-            .route(None)
-            .unwrap();
-        let then = (Utc::now() + TimeDelta::days(370)).with_day(1).unwrap();
-        let dates = [
-            then.format("%a, %d %b %Y %H:%M:%S GMT").to_string(),
-            then.format("%A, %d-%b-%y %H:%M:%S GMT").to_string(),
-            then.format("%a %b %e %H:%M:%S %Y").to_string(),
-            then.format("%a %b %-d %H:%M:%S %Y").to_string(),
-            then.with_timezone(&chrono::FixedOffset::east_opt(7200).unwrap())
-                .to_rfc2822(),
-        ];
-        for date in &dates {
-            let response = axum::http::Response::builder()
-                .status(429)
-                .header(header::RETRY_AFTER, date)
-                .body(String::new())
-                .unwrap();
-            let error = refusal(&route, response.into()).await;
-            // The first day of a month in about a year.
-            let days = error.retry_after().unwrap().as_secs() / 86_400;
-            assert!((335..=370).contains(&days), "{date}: {days}");
-        }
-        for body in [
-            serde_json::json!({"error": {"retry_after": dates[2]}}),
-            serde_json::json!({"retry_after": dates[3]}),
-        ] {
-            let response = axum::http::Response::builder()
-                .status(429)
-                .body(body.to_string())
-                .unwrap();
-            let error = refusal(&route, response.into()).await;
-            // The first day of a month in about a year.
-            let days = error.retry_after().unwrap().as_secs() / 86_400;
-            assert!((335..=370).contains(&days), "{body}: {days}");
-        }
     }
 
     #[test]

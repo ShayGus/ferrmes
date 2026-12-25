@@ -6,17 +6,19 @@
 use std::{
     mem,
     ops::ControlFlow,
+    slice,
     time::{Duration, Instant},
 };
 
-use chrono::Local;
+use chrono::{DateTime, Local, Utc};
 
 use super::{
     config::Route,
     ids::random_hex,
     llm::{Answered, Ending, LlmError, Message, Reason, Role},
     recovery::{self, EmptyAnswer, Health, Notice, Recovery, Sent, Step},
-    repetition, unix_seconds,
+    repetition,
+    thoughts::{self, Filter, without_thoughts},
     usage::TokenUsage,
     wire::Outcome,
 };
@@ -42,12 +44,25 @@ const NO_TEXT_BEFORE_LIMIT: &str = "⚠️ **No visible answer was produced.** T
     limit on every continuation attempt — its reasoning consumed the entire budget each time.\n\n\
     To fix this:\n→ Lower reasoning effort: `/reasoning low` or `/reasoning none`\n\
     → Or raise max_tokens for this model";
+const ONLY_THOUGHTS: &str = "⚠️ **Thinking Budget Exhausted**\n\nThe model used all its output tokens on \
+    reasoning and had none left for the actual response.\n\nTo fix this:\n\
+    → Lower reasoning effort: `/reasoning low` or `/reasoning minimal`\n\
+    → Or switch to a larger/non-reasoning model with `/model`";
 /// Asks for an answer after one that had only thoughts.
 const ANSWER_NOW: &str = "[System: Your previous response contained only internal reasoning and never produced \
     a visible answer or tool call. Do not keep thinking. Produce your final answer as plain text now (or make \
     the tool call you were planning).]";
 /// Stands for a stopped answer that repeats itself.
 const STOPPED_REPEATS: &str = "[the reply degenerated into a repetition loop and was interrupted]";
+
+/// Stands after a text that only the marks for thoughts make incomplete.
+const RECOVERED: &str = "⚠️ No reply: streaming stopped early and only a partial response was recovered. Send \
+    `continue` to resume from where it stopped.";
+const TOO_LARGE_TO_GO_ON: &str = "The request no longer fits the model's context window, so the partial response \
+    was not continued. Run /compress to shrink this session, or /new to continue in a fresh one.";
+/// Ends the text of a turn after which the chat starts new.
+const NEW_CHAT: &str = "🔄 Session auto-reset — the conversation exceeded the maximum context size and could \
+    not be compressed further. Your next message will start a fresh session.";
 
 /// The line that says that the model works.
 const FACES: [&str; 15] = [
@@ -116,6 +131,8 @@ pub(super) struct Turn {
     has_begun: bool,
     /// The line of the running request still says that the model works.
     shows_face: bool,
+    /// Takes the thoughts out of the text of the running request.
+    filter: Filter,
     /// White space at the start of an answer. The clients get it with the first word.
     unseen: String,
     /// The length of all text that the clients have, in UTF-16 units.
@@ -148,6 +165,10 @@ pub(super) enum Stop {
     Refused(String),
     /// The model gave no text, also after more requests.
     Empty,
+    /// The whole answer has no text without its thoughts, but the person saw this text of it.
+    Recovered(String),
+    /// The chat became too large for the model during the answer. A request for the next part would be larger.
+    TooLargeToGoOn,
     Failed(LlmError),
     /// The settings name no model server that this port can use.
     NoRoute(String),
@@ -158,7 +179,12 @@ pub(super) enum Stop {
 #[derive(Debug)]
 pub(super) enum Incomplete {
     TooManyParts,
-    ContextIsFull { prompt: u64, context: u64 },
+    ContextIsFull {
+        prompt: u64,
+        context: u64,
+    },
+    /// The thoughts took all the space for the answer.
+    OnlyThoughts,
     RepeatsItself(Found),
 }
 
@@ -170,6 +196,16 @@ pub(super) enum Found {
     InTheWholeAnswer,
 }
 
+/// What the model gets of the chat with the next question.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Kept {
+    All,
+    /// The model did not want to answer. It does not get the question again.
+    AllButTheQuestion,
+    /// The chat is too large for the model server, so the next question starts a new one.
+    Nothing,
+}
+
 /// The end of a turn as the clients see it.
 pub(super) struct TurnEnd {
     pub(super) outcome: Outcome,
@@ -179,8 +215,7 @@ pub(super) struct TurnEnd {
     pub(super) added: Vec<Message>,
     /// The text to put after the question.
     pub(super) after_question: String,
-    /// The model did not want to answer. It does not get the question again.
-    pub(super) is_refused: bool,
+    pub(super) kept: Kept,
     pub(super) failure_reason: Option<&'static str>,
     pub(super) can_retry: bool,
     /// When the limit of the model server ends, in seconds from 1970.
@@ -206,12 +241,7 @@ impl Turn {
             if message.role == Role::Assistant && message.content.is_empty() {
                 continue;
             }
-            match chat.last_mut() {
-                Some(last) if last.role == Role::User && message.role == Role::User => {
-                    last.append(&format!("\n\n{}", message.content));
-                }
-                _ => chat.push(message),
-            }
+            add_message(&mut chat, message);
         }
         Self {
             id: random_hex(),
@@ -225,6 +255,7 @@ impl Turn {
             shown: String::new(),
             has_begun: false,
             shows_face: false,
+            filter: Filter::new(),
             unseen: String::new(),
             sent_utf16: 0,
             asked_at: None,
@@ -268,23 +299,29 @@ impl Turn {
         self.has_begun = false;
         self.shows_face = true;
         self.unseen.clear();
+        self.last_limit = self.limit;
+        (self.messages(), self.limit)
+    }
+
+    /// The chat for the model.
+    fn messages(&self) -> Vec<Message> {
         let mut chat = self.chat.clone();
         if let Some(question) = chat.last_mut() {
             question.append(&self.after_question);
         }
-        chat.extend(self.added.iter().cloned().map(|mut message| {
-            if message.role == Role::Assistant && message.content.is_empty() {
+        for message in self.added.iter().filter(|part| !part.has_only_thoughts) {
+            let mut message = message.clone();
+            if message.content.is_empty() {
                 message.content = EMPTY_PART.into();
             }
-            message
-        }));
+            add_message(&mut chat, message);
+        }
         if self.reminds
             && let Some(last) = chat.last_mut().filter(|last| last.role == Role::User)
         {
             last.append(&format!("\n\n{ANSWER_NOW}"));
         }
-        self.last_limit = self.limit;
-        (chat, self.limit)
+        chat
     }
 
     /// Adds a part of the answer. Returns the text for the clients, and the length of the text before it in
@@ -293,22 +330,30 @@ impl Turn {
     /// Hermes counts in these units because some of its clients are JavaScript programs.
     pub(super) fn add_text(&mut self, part: &str) -> Option<(String, usize)> {
         self.hide_face();
-        let mut text = mem::take(&mut self.unseen) + part;
+        let text = mem::take(&mut self.unseen) + &self.filter.add(part);
         if !self.has_begun && text.trim().is_empty() {
             self.unseen = text;
             return None;
         }
         self.has_begun = true;
+        let text = self.without_first_lines(text);
+        (!text.is_empty()).then(|| self.count(text))
+    }
+
+    /// Line breaks before the first text of an answer are not for the clients.
+    fn without_first_lines(&self, mut text: String) -> String {
         if self.shown.is_empty() {
             let lines = text.len() - text.trim_start_matches('\n').len();
             text.drain(..lines);
         }
-        if text.is_empty() {
-            return None;
-        }
+        text
+    }
+
+    /// Returns a text for the clients in the form of [`Self::add_text`].
+    fn count(&mut self, text: String) -> (String, usize) {
         let offset = self.sent_utf16;
         self.sent_utf16 += text.encode_utf16().count();
-        Some((text, offset))
+        (text, offset)
     }
 
     /// The model began to write or to think, so the line does not say it any more.
@@ -318,17 +363,33 @@ impl Turn {
         }
     }
 
-    /// The answer of a request is over. Returns its text if it was only white space, in the form of
-    /// [`Self::add_text`].
-    pub(super) fn end_text(&mut self) -> Option<(String, usize)> {
+    /// The model says nothing more, so the line is empty.
+    pub(super) fn end_line(&mut self) {
         self.recovery.say_now(String::new());
-        let text = mem::take(&mut self.unseen);
-        if text.is_empty() {
-            return None;
+    }
+
+    /// The answer of a request is over. Returns the text of a complete answer if it was only white space, in the
+    /// form of [`Self::add_text`].
+    pub(super) fn end_text(
+        &mut self,
+        answered: &Result<Answered, LlmError>,
+    ) -> Option<(String, usize)> {
+        if answered.is_ok() || self.has_shown_text() {
+            self.end_line();
         }
-        let offset = self.sent_utf16;
-        self.sent_utf16 += text.encode_utf16().count();
-        Some((text, offset))
+        let is_complete = matches!(answered, Ok(answer) if answer.ending == Ending::Finished);
+        let text = mem::take(&mut self.unseen);
+        (is_complete && !text.is_empty()).then(|| {
+            let text = self.without_first_lines(text);
+            self.count(text)
+        })
+    }
+
+    /// The turn sends a new request. Returns the end of the text before it that was no mark for thoughts, in the
+    /// form of [`Self::add_text`]. As in Hermes, the clients do not get this end in the last answer of a turn.
+    pub(super) fn end_filter(&mut self) -> Option<(String, usize)> {
+        let text = self.filter.end();
+        (!text.is_empty()).then(|| self.count(text))
     }
 
     /// Whether a request of the turn runs now.
@@ -371,18 +432,27 @@ impl Turn {
             // The person already sees a part of the answer, so the question is not asked again.
             Err(error) if self.has_shown_text() => {
                 let text = self.shown.trim().to_owned();
+                let length = text.chars().count();
                 tracing::warn!(
                     target: "agent.chat_completion_helpers",
                     parent: None,
                     "Streaming failed after partial delivery, not retrying: {error}"
                 );
+                if error.reason() == Reason::ContextOverflow {
+                    tracing::warn!(
+                        target: "agent.chat_completion_helpers",
+                        "Partial stream ended on a context-overflow error after {length} chars; NOT seeding a \
+                         continuation stub (transcript is already over budget): {error}"
+                    );
+                    self.log_cut();
+                    return ControlFlow::Break(Stop::TooLargeToGoOn);
+                }
                 tracing::warn!(
                     target: "agent.chat_completion_helpers",
-                    "Partial stream delivered before error; returning length-truncated stub with {} chars of \
-                     recovered content so the loop can continue from where the stream died: {error}",
-                    text.chars().count()
+                    "Partial stream delivered before error; returning length-truncated stub with {length} chars of \
+                     recovered content so the loop can continue from where the stream died: {error}"
                 );
-                self.go_on(text, true, None)
+                self.go_on(text, false, true, None)
             }
             Err(error) => {
                 if error.name_of_drop().is_none() {
@@ -459,13 +529,27 @@ impl Turn {
                 let Route {
                     provider, model, ..
                 } = route;
-                if error.reason().can_retry() {
-                    tracing::error!(
+                match error.reason() {
+                    Reason::PayloadTooLarge if self.is_over_limit(&error) => tracing::error!(
+                        target: "agent.conversation_loop",
+                        "413 payload too large: current user turn exceeds declared limit ({error})."
+                    ),
+                    Reason::PayloadTooLarge => tracing::error!(
+                        target: "agent.conversation_loop",
+                        "413 payload too large. Cannot compress further."
+                    ),
+                    Reason::ContextOverflow => tracing::error!(
+                        target: "agent.conversation_loop",
+                        "Context length exceeded. Cannot compress further."
+                    ),
+                    reason if reason.can_retry() => tracing::error!(
                         target: "agent.conversation_loop",
                         "API call failed after {tries} retries. {error} | provider={provider} model={model}"
-                    );
-                } else {
-                    tracing::error!(target: "agent.conversation_loop", "Non-retryable client error: {error}");
+                    ),
+                    _ => tracing::error!(
+                        target: "agent.conversation_loop",
+                        "Non-retryable client error: {error}"
+                    ),
                 }
                 self.recovery.show_trail(last_line(&error, route, tries));
                 ControlFlow::Break(Stop::Failed(error))
@@ -504,18 +588,33 @@ impl Turn {
                     );
                 }
                 let context = answer.usage.zip(route.context_length);
-                self.go_on(answer.text, is_from_broken_stream, context)
+                let has_thoughts = answer.has_thoughts;
+                self.go_on(answer.text, has_thoughts, is_from_broken_stream, context)
             }
             Ending::Finished => {
                 self.log_answer(&answer, route, now);
                 self.usage += answer.usage.unwrap_or_default();
-                if !answer.text.trim().is_empty() {
+                if !without_thoughts(&answer.text).trim().is_empty() {
                     return self.add_last_part(answer.text);
+                }
+                let seen = without_thoughts(&self.shown);
+                if !seen.trim().is_empty() {
+                    let seen = seen.trim().to_owned();
+                    tracing::info!(
+                        target: "agent.conversation_loop",
+                        "Partial stream content delivered ({} chars) — using as final response",
+                        seen.chars().count()
+                    );
+                    self.recovery.show(
+                        "↻ Stream interrupted — using delivered content as final response"
+                            .to_owned(),
+                    );
+                    return ControlFlow::Break(Stop::Recovered(seen));
                 }
                 let tokens = answer.usage.filter(|usage| usage.prompt_tokens > 0);
                 let answer = EmptyAnswer {
                     reason: answer.reason,
-                    has_thoughts: answer.has_thoughts,
+                    has_thoughts: answer.has_thoughts || thoughts::has_mark(&answer.text),
                     has_tokens: tokens
                         .map(|usage| usage.completion_tokens > 0 || usage.reasoning_tokens > 0),
                 };
@@ -557,27 +656,25 @@ impl Turn {
     }
 
     fn add_last_part(&mut self, text: String) -> ControlFlow<Stop, Step> {
-        let last = text.trim().to_owned();
+        let last = without_thoughts(&text).trim().to_owned();
         self.parts.push(Part {
             text,
             is_from_broken_stream: false,
         });
-        let answer = join(&self.parts);
-        let answer = answer.trim();
-        if answer.chars().count() >= repetition::RUNAWAY_LENGTH && repetition::only_repeats(answer)
+        let answer = self.text();
+        if answer.chars().count() >= repetition::RUNAWAY_LENGTH && repetition::only_repeats(&answer)
         {
             return repeats_itself(Found::InTheWholeAnswer);
         }
         ControlFlow::Break(Stop::Answered(last))
     }
 
-    /// Keeps a part of an answer that was cut, and asks for the next part if that makes sense.
-    fn go_on(
-        &mut self,
-        text: String,
-        is_from_broken_stream: bool,
-        context: Option<(TokenUsage, u64)>,
-    ) -> ControlFlow<Stop, Step> {
+    /// The answer so far, without the thoughts.
+    fn text(&self) -> String {
+        without_thoughts(&join(&self.parts)).trim().to_owned()
+    }
+
+    fn log_cut(&self) {
         tracing::info!(
             target: "agent.conversation_loop",
             "API call #{} truncated: finish_reason=length cap={}",
@@ -585,11 +682,31 @@ impl Turn {
             self.last_limit
                 .map_or_else(|| "None".to_owned(), |limit| limit.to_string())
         );
-        if repetition::fills(&text) {
+    }
+
+    /// Keeps a part of an answer that was cut, and asks for the next part if that makes sense.
+    fn go_on(
+        &mut self,
+        text: String,
+        has_thoughts: bool,
+        is_from_broken_stream: bool,
+        context: Option<(TokenUsage, u64)>,
+    ) -> ControlFlow<Stop, Step> {
+        self.log_cut();
+        let visible = without_thoughts(&text);
+        let visible = visible.trim();
+        if visible.is_empty() && thoughts::has_open_mark(&text) {
+            return ControlFlow::Break(Stop::Incomplete(Incomplete::OnlyThoughts));
+        }
+        if repetition::fills(visible) {
             return repeats_itself(Found::AfterACut);
         }
         if !text.is_empty() {
-            self.added.push(Message::new(Role::Assistant, text.trim()));
+            self.added.push(Message {
+                has_only_thoughts: visible.is_empty()
+                    && (has_thoughts || thoughts::has_pair(&text)),
+                ..Message::new(Role::Assistant, visible)
+            });
             self.parts.push(Part {
                 text,
                 is_from_broken_stream,
@@ -631,18 +748,16 @@ impl Turn {
         route: Option<&Route>,
         now: Instant,
     ) -> (TurnEnd, Health) {
-        let text = join(&self.parts).trim().to_owned();
-        let mut messages = mem::take(&mut self.added);
-        let all_and = |last: Message| {
-            messages.push(last);
-            messages
-        };
+        let text = self.text();
+        let is_question_too_large =
+            matches!(&stop, Stop::Failed(problem) if self.is_question_too_large(problem));
+        let messages = mem::take(&mut self.added);
         let after_question = mem::take(&mut self.after_question);
         let end = TurnEnd::failed(&text, after_question, self.calls, self.usage);
         let end = match stop {
             Stop::Answered(last) => TurnEnd {
                 outcome: Outcome::Completed,
-                added: all_and(Message::new(Role::Assistant, &last)),
+                added: with(messages, Message::new(Role::Assistant, &last)),
                 exit_reason: Some("text_response(finish_reason=stop)"),
                 response: text,
                 ..end
@@ -652,8 +767,8 @@ impl Turn {
                 TurnEnd {
                     response,
                     added: match why {
-                        Incomplete::RepeatsItself(_) => {
-                            all_and(Message::new(Role::Assistant, NOT_PROCESSED))
+                        Incomplete::OnlyThoughts | Incomplete::RepeatsItself(_) => {
+                            with(messages, Message::new(Role::Assistant, NOT_PROCESSED))
                         }
                         Incomplete::TooManyParts | Incomplete::ContextIsFull { .. } => end.added,
                     },
@@ -668,22 +783,32 @@ impl Turn {
             Stop::Empty => TurnEnd {
                 outcome: Outcome::Completed,
                 response: no_reply(route),
-                added: all_and(Message::new(Role::Assistant, EMPTY_ANSWER)),
+                added: with(messages, Message::new(Role::Assistant, EMPTY_ANSWER)),
                 failure_reason: Some("empty_response"),
                 can_retry: true,
                 exit_reason: Some("empty_response_exhausted"),
                 ..end
             },
+            Stop::Recovered(text) => TurnEnd {
+                outcome: Outcome::Completed,
+                response: with_note(&text, RECOVERED),
+                added: with(messages, Message::new(Role::Assistant, &text)),
+                exit_reason: Some("partial_stream_recovery"),
+                ..end
+            },
+            Stop::TooLargeToGoOn => TurnEnd {
+                response: TOO_LARGE_TO_GO_ON.to_owned(),
+                added: messages,
+                failure_reason: Some(Reason::ContextOverflow.name()),
+                error: Some(TOO_LARGE_TO_GO_ON.to_owned()),
+                ..end
+            },
             Stop::Failed(problem) => {
                 let explanation = explain(&problem, route, self.recovery.tries());
-                TurnEnd {
-                    response: with_note(&text, &explanation),
-                    failure_reason: Some(problem.reason().name()),
-                    can_retry: problem.reason().can_retry(),
-                    resets_at: limit_of(&problem).map(|limit| unix_seconds() + limit.as_secs_f64()),
-                    is_partial: !text.is_empty(),
-                    error: Some(problem.to_string()),
-                    ..end
+                if problem.reason().is_size() {
+                    end.too_large(explanation, is_question_too_large)
+                } else {
+                    end.because_of(&problem, &explanation, &text)
                 }
             }
             Stop::NoRoute(problem) => TurnEnd {
@@ -695,7 +820,8 @@ impl Turn {
             },
             Stop::Interrupted => {
                 self.health.was_stopped();
-                let shown = self.shown.trim();
+                let shown = without_thoughts(&self.shown);
+                let shown = shown.trim();
                 let waits_for = self.recovery.waits_for();
                 let (response, last) = if let Some(waits_for) = waits_for {
                     let response = format!("Operation interrupted: {waits_for}.");
@@ -711,14 +837,58 @@ impl Turn {
                 TurnEnd {
                     outcome: Outcome::Interrupted,
                     response,
-                    added: all_and(last),
+                    added: with(messages, last),
                     exit_reason: waits_for.is_none().then_some("interrupted_during_api_call"),
                     ..end
                 }
             }
         };
-        (end, self.health)
+        // A new chat learns again what its model server can do.
+        let health = match end.kept {
+            Kept::Nothing => Health::default(),
+            Kept::All | Kept::AllButTheQuestion => self.health,
+        };
+        (end, health)
     }
+
+    /// Whether the last question alone is too large for the model server, and not the chat.
+    fn is_question_too_large(&self, problem: &LlmError) -> bool {
+        if problem.reason() != Reason::PayloadTooLarge {
+            return false;
+        }
+        let (question, chat) = self.sizes();
+        2 * question >= chat || self.is_over_limit(problem)
+    }
+
+    /// Whether the last question alone is larger than the server says that a request can be.
+    fn is_over_limit(&self, problem: &LlmError) -> bool {
+        let largest = problem.largest_request();
+        largest.is_some_and(|largest| self.sizes().0 >= largest)
+    }
+
+    /// The bytes of the last question and of the whole chat.
+    fn sizes(&self) -> (usize, usize) {
+        let size = |messages: &[Message]| serde_json::to_vec(messages).map_or(0, |json| json.len());
+        let chat = self.messages();
+        let question = chat.iter().rfind(|message| message.role == Role::User);
+        let question = question.map_or(0, |question| size(slice::from_ref(question)));
+        (question, size(&chat))
+    }
+}
+
+/// Adds a message to the chat for the model. Some model servers refuse a chat with two messages of the person in a row.
+fn add_message(chat: &mut Vec<Message>, message: Message) {
+    match chat.last_mut() {
+        Some(last) if last.role == Role::User && message.role == Role::User => {
+            last.append(&format!("\n\n{}", message.content));
+        }
+        _ => chat.push(message),
+    }
+}
+
+fn with(mut messages: Vec<Message>, last: Message) -> Vec<Message> {
+    messages.push(last);
+    messages
 }
 
 /// Hermes `boosted_output_cap` in `agent/turn_truncation.py`.
@@ -741,6 +911,12 @@ impl Incomplete {
             &Self::ContextIsFull { prompt, context } => (
                 with_note(answer, &context_is_full(prompt, context)),
                 format!("Prompt used {prompt} of {context} context tokens; no room to answer"),
+            ),
+            Self::OnlyThoughts => (
+                ONLY_THOUGHTS.to_owned(),
+                "Model used all output tokens on reasoning with none left for the response. Try lowering \
+                 reasoning effort or increasing max_tokens."
+                    .to_owned(),
             ),
             Self::RepeatsItself(found) => {
                 let (result, refusal) = match found {
@@ -788,7 +964,7 @@ impl TurnEnd {
             response: String::new(),
             added: vec![Message::new(Role::Assistant, one_message)],
             after_question,
-            is_refused: false,
+            kept: Kept::All,
             failure_reason: None,
             can_retry: false,
             resets_at: None,
@@ -807,17 +983,62 @@ impl TurnEnd {
             response,
             added: Vec::new(),
             after_question: String::new(),
-            is_refused: true,
+            kept: Kept::AllButTheQuestion,
             failure_reason: Some("content_policy_blocked"),
             error: Some(error),
             ..self
         }
     }
 
+    /// Another problem. The person also sees the `answer` so far.
+    fn because_of(self, problem: &LlmError, explanation: &str, answer: &str) -> Self {
+        Self {
+            response: with_note(answer, explanation),
+            failure_reason: Some(problem.reason().name()),
+            can_retry: problem.reason().can_retry(),
+            resets_at: end_of_limit(problem).map(seconds_since_1970),
+            is_partial: !answer.is_empty(),
+            error: Some(problem.to_string()),
+            ..self
+        }
+    }
+
+    /// The question or the chat is too large for the model server. In Hermes this follows after it tried to make the
+    /// chat shorter, which this port cannot do yet.
+    fn too_large(self, explanation: String, is_question: bool) -> Self {
+        let end = Self {
+            error: Some(explanation.clone()),
+            response: explanation,
+            is_partial: true,
+            ..self
+        };
+        if is_question {
+            Self {
+                failure_reason: Some(Reason::PayloadTooLarge.name()),
+                ..end
+            }
+        } else {
+            Self {
+                failure_reason: Some(Reason::ContextOverflow.name()),
+                added: Vec::new(),
+                kept: Kept::Nothing,
+                ..end
+            }
+        }
+    }
+
     /// The text of the last event of the turn. It says when the request was not carried out.
     pub(super) fn closing_text(&self) -> String {
-        if self.outcome == Outcome::Failed && self.failure_reason != Some(CUT) {
-            format!("{}\n\n{NOT_PROCESSED}", self.response)
+        let is_closed = [
+            CUT,
+            Reason::PayloadTooLarge.name(),
+            Reason::ContextOverflow.name(),
+        ];
+        let is_closed = is_closed.map(Some);
+        if self.kept == Kept::Nothing {
+            with_note(&self.response, NEW_CHAT)
+        } else if self.outcome == Outcome::Failed && !is_closed.contains(&self.failure_reason) {
+            with_note(&self.response, NOT_PROCESSED)
         } else {
             self.response.clone()
         }
@@ -919,52 +1140,62 @@ fn explain_refusal(reason: &str, route: Option<&Route>) -> (String, String) {
 }
 
 /// The last line about the tries of a turn that fails.
-fn last_line(problem: &LlmError, route: &Route, tries: u32) -> String {
+fn last_line(problem: &LlmError, route: &Route, tries: u32) -> Option<String> {
     let reason = problem.reason();
+    if reason.is_size() {
+        return None;
+    }
     if !reason.can_retry() {
         let provider = &route.provider;
-        return format!("❌ {provider} rejected the request and retrying won't help: {problem}");
+        return Some(format!(
+            "❌ {provider} rejected the request and retrying won't help: {problem}"
+        ));
     }
     if reason != Reason::RateLimit {
-        return format!("❌ API failed after {tries} retries — {problem}");
+        return Some(format!("❌ API failed after {tries} retries — {problem}"));
     }
     let times = if tries == 1 { "attempt" } else { "retries" };
-    let reset = problem.retry_after().and_then(recovery::until_reset);
+    let reset = problem.limit().end.and_then(recovery::until_reset);
     let reset = reset.map(|reset| format!(" (resets in {reset})"));
-    format!(
+    Some(format!(
         "❌ Rate limited after {tries} {times} — {problem}{}",
         reset.unwrap_or_default()
-    )
+    ))
 }
 
-/// How long the limit of the server goes on, if the problem is a limit.
-fn limit_of(problem: &LlmError) -> Option<Duration> {
-    matches!(problem.reason(), Reason::RateLimit | Reason::Billing)
-        .then(|| problem.retry_after())
-        .flatten()
+/// When the limit of the server ends, if the problem is a limit.
+fn end_of_limit(problem: &LlmError) -> Option<DateTime<Utc>> {
+    let end = problem.limit().end;
+    end.filter(|_| problem.reason() == Reason::RateLimit)
+}
+
+fn seconds_since_1970(time: DateTime<Utc>) -> f64 {
+    (time - DateTime::UNIX_EPOCH).as_seconds_f64()
 }
 
 /// What a problem means for the person, and when a limit ends.
 fn explain(problem: &LlmError, route: Option<&Route>, tries: u32) -> String {
     let explanation = explain_problem(problem, route, tries);
+    let end = end_of_limit(problem).map(|end| (end, time_until(end).as_secs()));
     // A limit that ends in less than a second is over when a person reads this.
-    let limit = limit_of(problem).filter(|limit| limit.as_secs_f64() > 1.01);
-    let Some(limit) = limit else {
+    let Some((end, seconds)) = end.filter(|(_, seconds)| *seconds > 0) else {
         return explanation;
     };
-    let minutes = limit
-        .saturating_sub(Duration::from_millis(10))
-        .as_secs()
-        .div_ceil(60);
+    let minutes = seconds.div_ceil(60);
     let wait = match (minutes / 60, minutes % 60) {
         (0, minutes) => format!("{minutes}m"),
         (hours, minutes) => format!("{hours}h {minutes:02}m"),
     };
-    let end = Local::now() + limit;
+    let end = end.with_timezone(&Local);
     format!(
         "{explanation}\n\nLimit resets at {} (in {wait}).",
         end.format("%H:%M")
     )
+}
+
+/// The time until a moment, or zero.
+fn time_until(moment: DateTime<Utc>) -> Duration {
+    (moment - Utc::now()).to_std().unwrap_or_default()
 }
 
 fn explain_problem(problem: &LlmError, route: Option<&Route>, tries: u32) -> String {
@@ -1004,6 +1235,20 @@ fn explain_problem(problem: &LlmError, route: Option<&Route>, tries: u32) -> Str
                  model` in a terminal).\n\nProvider said: {problem}"
             );
         }
+        Reason::PayloadTooLarge => {
+            return format!(
+                "This conversation (including attachments) has grown too large to send to {model}, and Hermes \
+                 couldn't shrink it enough automatically. Start a new session with /new (your history is kept), \
+                 or try /compress once more."
+            );
+        }
+        Reason::ContextOverflow => {
+            return format!(
+                "This conversation has grown too long for {model} to read, and Hermes couldn't shrink it enough \
+                 automatically. Start a new session with /new (your history is kept), or try /compress once more. \
+                 Switching to a model with a bigger context window also works."
+            );
+        }
         Reason::RateLimit if tries == 1 => "is rate-limiting requests right now".to_owned(),
         Reason::RateLimit => format!("rate-limited every one of {tries} attempts"),
         Reason::Overloaded => format!("reported it was overloaded on all {tries} attempts"),
@@ -1011,15 +1256,14 @@ fn explain_problem(problem: &LlmError, route: Option<&Route>, tries: u32) -> Str
         Reason::Timeout => format!("didn't respond in time on any of {tries} attempts"),
         Reason::Unknown => format!("didn't answer after {tries} attempts"),
     };
-    let limit = problem.retry_after().filter(|limit| {
-        problem.reason() == Reason::RateLimit && (*limit >= LONG_LIMIT || tries == 1)
-    });
+    let limit = problem.limit().end_of_use.map(time_until);
+    let limit = limit.filter(|limit| *limit >= LONG_LIMIT || tries == 1 && !limit.is_zero());
     let now = limit.map_or_else(
         || format!("it looks temporarily unavailable. {NEXT}"),
         |limit| {
             format!(
                 "its usage limit resets in {}. Send /retry after that, or switch models with /model.",
-                rounded_up(limit)
+                rounded_up(limit.as_secs())
             )
         },
     );
@@ -1050,8 +1294,7 @@ fn explain_problem(problem: &LlmError, route: Option<&Route>, tries: u32) -> Str
 }
 
 /// A time in full hours or minutes.
-fn rounded_up(time: Duration) -> String {
-    let seconds = time.as_secs();
+fn rounded_up(seconds: u64) -> String {
     if seconds >= 3600 {
         format!("~{}h", seconds.div_ceil(3600))
     } else {
@@ -1064,7 +1307,7 @@ mod tests {
     use reqwest::StatusCode;
 
     use super::*;
-    use crate::gateway::llm::Break;
+    use crate::gateway::{limits::Limit, llm::Break};
 
     const REPEATED: &str = "This repeated sentence is longer than thirty-two characters.";
 
@@ -1094,7 +1337,9 @@ mod tests {
         LlmError::Refused {
             status,
             summary: format!("HTTP {}: no", status.as_u16()),
-            retry_after: None,
+            reason: Reason::new(status, "", ""),
+            limit: Limit::default(),
+            largest_request: None,
             rejects_usage: false,
         }
     }
@@ -1493,7 +1738,8 @@ mod tests {
             end.error.as_deref(),
             Some("content_policy_blocked: I won't help with that.")
         );
-        assert!(end.is_refused && end.added.is_empty() && end.after_question.is_empty());
+        assert_eq!(end.kept, Kept::AllButTheQuestion);
+        assert!(end.added.is_empty() && end.after_question.is_empty());
     }
 
     #[test]
