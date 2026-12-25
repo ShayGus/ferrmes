@@ -4,6 +4,7 @@
 use std::{
     collections::HashMap,
     path::Path,
+    thread::sleep,
     time::{Duration, SystemTime},
 };
 
@@ -13,6 +14,7 @@ use regex::{Captures, Regex};
 use rusqlite::{Connection, types::ValueRef};
 use rustix::process::Signal;
 use serde_json::{Map, Value, json};
+use tokio::task::spawn_blocking;
 
 use crate::{
     hermes::{CONFIG, Case, as_str, cases, model_of},
@@ -335,8 +337,8 @@ impl Player<'_> {
                 let file = self.open_the_file();
                 file.execute_batch("BEGIN IMMEDIATE").unwrap();
                 let pause = Duration::from_secs(value.as_u64().unwrap());
-                tokio::spawn(async move {
-                    tokio::time::sleep(pause).await;
+                spawn_blocking(move || {
+                    sleep(pause);
                     drop(file);
                 });
             }
@@ -348,8 +350,9 @@ impl Player<'_> {
                 if pause.is_zero() {
                     file.execute_batch(&statements).unwrap();
                 } else {
-                    tokio::spawn(async move {
-                        tokio::time::sleep(pause).await;
+                    // A thread of its own is on time, also while the other chats keep this one busy.
+                    spawn_blocking(move || {
+                        sleep(pause);
                         file.execute_batch(&statements).unwrap();
                     });
                 }
