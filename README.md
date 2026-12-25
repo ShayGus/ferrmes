@@ -53,8 +53,8 @@ The [gateway and storage test tool](test-kit/README.md#parity-of-the-gateway-and
 A channel connects a chat app with the gateway. `crates/channels` has the part that all channels share, and SMS as the first channel. **The gateway does not use it yet, so nobody can chat with ferrmes by SMS.**
 
 - SMS uses Twilio, with the same variables as Hermes, for example `TWILIO_ACCOUNT_SID` and `SMS_WEBHOOK_PORT`. The web hook checks Twilio signatures by default. The answers go out as plain text, in parts of at most 1,600 characters.
-- The shared part has the form of a message, the splitting of long texts, the removal of Markdown, retries for failed sends, the list of messages that were already seen, the notices in 17 languages, and the folder for files that came in.
-- A saved [comparison with Hermes](test-kit/README.md#answers-for-the-channels-in-rust) checks the answers, the requests, the notices and the log lines.
+- The shared part has the form of a message, the splitting of long texts, the removal of Markdown, retries for failed sends, the list of messages that were already seen, [translated notices](crates/channels/src/notices.json), and the folder for files that came in.
+- A saved [comparison with Hermes](test-kit/README.md#answers-for-the-channels-in-rust) checks requests, replies, selected notices and log lines.
 
 The library can send SMS without starting the web hook. Sending SMS from timed jobs and tools without a running gateway is still unported. Support is also missing for SMS settings in `config.yaml`, `SMS_HOME_CHANNEL`, sharing one port across profiles and keeping the list of seen messages when a new channel replaces the old one.
 

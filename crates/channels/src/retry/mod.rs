@@ -22,7 +22,8 @@ const PLAIN_TEXT: usize = 3500;
 ///
 /// # Errors
 ///
-/// If the last try fails. Some parts of a long message can arrive before that. Then nobody sends it again.
+/// Returns the last send error, including its retry information if the plain-text fallback fails.
+/// Once the channel reports partial delivery, this helper stops to avoid duplicating the parts that arrived.
 pub async fn send_with_retry(channel: &dyn Channel, to: &Recipient, text: &str) -> SendResult {
     let name = channel.platform().log_name();
     let mut error = match channel.send(to, text).await {
