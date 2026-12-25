@@ -183,7 +183,7 @@ test-kit/venv/bin/python test-kit/json_oracle.py crates/types/tests/json_test_su
 
 ## Answers for the channels in Rust
 
-`channel_oracle.py` does the same steps on the channels of Hermes that the tests of `crates/channels` do in Rust. The steps and the answers of Hermes are in `crates/channels/hermes`. The Rust tests need no Python. All names, numbers and keys in the steps are made up. A false Twilio server on this computer takes the requests, and the script looks up no name, so no request can leave the computer.
+`channel_oracle.py` does the same steps on the channels of Hermes that the tests of `crates/channels` do in Rust. The steps and the answers of Hermes are in `crates/channels/hermes`. The Rust tests need no Python. All names, numbers and keys in the steps are made up. A local server stands in for Twilio. The script maps `one.test` and `two.test` to loopback addresses and blocks connections outside loopback.
 
 Run it from the root of the repository after a change of the steps, with the environment from the [first section](#make-the-test-environment-one-time):
 

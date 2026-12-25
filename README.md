@@ -35,7 +35,7 @@ These things work with the `hermes` command of Hermes v1.0.8:
 
 These things are not ported:
 
-- Tools, skills, plugins, MCP, memory, the system prompt, `SOUL.md`, images, chat apps and timed jobs. The model gets only the text of the chat.
+- Tools, skills, plugins, MCP, memory, the system prompt, `SOUL.md`, images, [chat app integration](#the-channels-today) and timed jobs. The model gets only the text of the chat.
 - The use of the database. Chats live in the memory of the gateway. They end when it stops, and `hermes sessions list` and `hermes --resume` do not find them.
 - Model providers other than custom endpoints that speak the "chat completions" format. See the [supported settings](#contract-of-the-program-today) below.
 - Named profiles. ferrmes serves only the default one, or the home in `HERMES_HOME`.
@@ -52,11 +52,11 @@ The [gateway and storage test tool](test-kit/README.md#parity-of-the-gateway-and
 
 A channel connects a chat app with the gateway. `crates/channels` has the part that all channels share, and SMS as the first channel. **The gateway does not use it yet, so nobody can chat with ferrmes by SMS.**
 
-- SMS uses Twilio, with the same variables as Hermes, for example `TWILIO_ACCOUNT_SID` and `SMS_WEBHOOK_PORT`. A web hook takes the messages and checks their signature. The answers go out as plain text, in parts of at most 1,600 characters.
-- The shared part has the form of a message, the splitting of long texts, the removal of Markdown, the second try after a failed message, the list of messages that were already seen, the notices in 17 languages, and the folder for files that came in.
+- SMS uses Twilio, with the same variables as Hermes, for example `TWILIO_ACCOUNT_SID` and `SMS_WEBHOOK_PORT`. The web hook checks Twilio signatures by default. The answers go out as plain text, in parts of at most 1,600 characters.
+- The shared part has the form of a message, the splitting of long texts, the removal of Markdown, retries for failed sends, the list of messages that were already seen, the notices in 17 languages, and the folder for files that came in.
 - A saved [comparison with Hermes](test-kit/README.md#answers-for-the-channels-in-rust) checks the answers, the requests, the notices and the log lines.
 
-These parts of SMS are not ported yet: messages without a running gateway (for timed jobs and tools), the settings in `config.yaml`, `SMS_HOME_CHANNEL`, one port for several profiles, and the list of seen messages after a new connection.
+The library can send SMS without starting the web hook. Sending SMS from timed jobs and tools without a running gateway is still unported. Support is also missing for SMS settings in `config.yaml`, `SMS_HOME_CHANNEL`, sharing one port across profiles and keeping the list of seen messages when a new channel replaces the old one.
 
 ## The database today
 

@@ -28,7 +28,7 @@ pub struct PortError(String);
 impl SmsSettings {
     /// Reads the variables of the profile that the channel belongs to. `bots` is `bot_users` from `config.yaml`.
     ///
-    /// The gateway makes a new channel for each new connection, as Hermes does, so a changed setting counts then.
+    /// The channel keeps these settings across reconnects. To apply changes, read them again and create a new channel.
     ///
     /// # Errors
     ///
