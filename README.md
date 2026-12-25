@@ -26,7 +26,7 @@ These things work with the `hermes` command of Hermes v1.0.8:
 
 - `hermes -z "question"`, `hermes chat -q "question"` and a typed `hermes chat`, with the answer as it comes and Ctrl-C to stop it.
 - More than one chat at the same time, and messages that wait for the running one.
-- An answer that comes in parts. When the model reaches its limit for one answer, or the connection breaks, the gateway asks the model to go on, up to three times. It checks cut answers for repetition and discards a repetitive answer instead of continuing. `hermes -z` and `hermes chat -q` show only the whole answer. So when the connection breaks there, the gateway asks the same question again, as Hermes does.
+- When the model reaches its output limit, the gateway can ask it to continue up to three times. It discards repetitive cut answers. If the connection breaks mid-answer, the gateway asks the model to continue from the text a client could show. With no visible text it retries the request instead. `hermes -z` and `hermes chat -q` show only the final answer, so they also discard the unfinished part on interruption.
 - A model that does not want to answer. The person sees the reason, and the model does not get that question again.
 - The numbers of tokens after each step of an answer, which the command reads for its status bar.
 - `hermes gateway status` and `hermes gateway stop`, if ferrmes was started under the name `hermes-gateway`. Hermes knows a gateway by the name of its program.
@@ -39,7 +39,7 @@ These things are not ported:
 - Model providers other than custom endpoints that speak the "chat completions" format. See the [supported settings](#contract-of-the-program-today) below.
 - Named profiles. ferrmes serves only the default one, or the home in `HERMES_HOME`.
 - The start with a mistake in `config.yaml`. Hermes starts with its defaults, and ferrmes does not start.
-- The long recovery when the connection to the model keeps breaking. ferrmes sends a question up to 3 times. Hermes sends it more than 20 times, with longer and longer pauses.
+- The long recovery when the connection to the model keeps breaking. Hermes can send a question more than 20 times, with longer and longer pauses. For the ferrmes limit, see `agent.api_max_retries` below.
 - Options such as `--toolsets` and `--reasoning`. The gateway refuses them with a clear message.
 - Windows. ferrmes is tested only on Linux, not on macOS.
 
@@ -81,10 +81,10 @@ Two differences remain. Python stops at JSON with too many levels. The number de
 
 | Exit code | Meaning |
 | --- | --- |
-| 0 | The gateway ran and stopped as asked: Ctrl-C, `hermes gateway stop`, a full gateway that took its place, or no work with `--idle-exit`. Also: a gateway of this user already serves the home, so nothing had to start |
-| 1 | It could not start. Or a stop signal came that nobody announced, such as a plain `kill`. Then `gateway_state.json` keeps the state `running`, and a supervisor starts the gateway again |
+| 0 | A planned stop (Ctrl-C, `hermes gateway stop`, takeover or idle exit) writes `stopped` to `gateway_state.json`. An unsupervised launch also exits successfully if the existing gateway confirms it serves the profile |
+| 1 | Startup failed, or the gateway received an unplanned SIGTERM (such as a plain `kill`). In the latter case it writes `running` so a supervisor can restart it |
 | 2 | The arguments are wrong, or the command is not ported |
-| 75 | Another gateway has the place now. A supervisor can try again later |
+| 75 | Another gateway holds the lock or could not confirm whether it serves the profile. A supervised launch also returns 75 when the existing gateway already serves the profile. A supervisor can retry later |
 | 78 | Another gateway has the place and will not serve this home. A supervisor must not try again |
 
 The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The path can have a `~` or a `$NAME`. The gateway uses these settings from `config.yaml`, and takes keys from `.env` and the environment:
@@ -103,7 +103,9 @@ The server URL is the first non-empty value in this order: `model.base_url`, top
 
 The key comes from `model.api_key`, then the variable named by `model.key_env`, then the variable that belongs to the host of the server. For example, `api.deepseek.com` gets `DEEPSEEK_API_KEY`. Without one, the server gets no real key.
 
-The work for a single question (`hermes -z`) stops when its last client goes away, as in Hermes. A client that reads slowly does not stop the work. For each chat, 16,384 events or 4 MiB can wait for it. When more waits, the client loses these events and its subscription to the chat, and the event `session.replay_gap` tells it to open the chat again. A client that takes nothing for 30 seconds gets nothing more, and the close code 1011.
+A single question (`hermes -z`) stops when the last subscribed client disconnects. Each client can queue up to 16,384 events or 4 MiB per chat. Exceeding either limit drops that chat's queued events and subscription. The turn continues even if the client then disconnects. The client can use `session.resume` after `session.replay_gap`.
+
+If sending a frame stalls for 30 seconds, the gateway stops sending data. If a reply to a request is still pending, it drops the connection without a close code. Otherwise it tries to send close code 1011. The turn can continue while that close is blocked.
 
 A gateway that a supervisor started, such as systemd, does not stop by itself when nobody uses it.
 
@@ -111,15 +113,19 @@ When a server asks for a pause, the gateway reads it as Hermes does: a number of
 
 Each continuation's token cap follows Hermes's `boosted_output_cap` rule, using the preceding request's cap or 4096 when it had none. Rate-limit and empty-answer retries carry no cap.
 
-One gateway runs for each user of the computer, as in Hermes. It has a lock and a record in `hermes/gateway-locks` below `$XDG_STATE_HOME` or `~/.local/state`, or in `$HERMES_GATEWAY_LOCK_DIR`. These variables, and those that show a supervisor, can be in `.env` too. A second gateway, in Rust or in Python, prints who has the place and ends with one of the exit codes above. There are two exceptions. A gateway of another Hermes install starts beside the first one. A full gateway takes the place of one with `--sessions-only`, if that one has no work.
+At startup the gateway looks for another gateway of the same user. The shared lock and record live in `$HERMES_GATEWAY_LOCK_DIR`, or in `hermes/gateway-locks` under an absolute `$XDG_STATE_HOME` or `~/.local/state`. The lock directory and supervisor variables can also come from `.env`.
 
-The gateway writes `gateway_state.json` when it starts and stops, when a turn begins or ends, and once a minute. `hermes gateway status` and the dashboard read there if it still works, and how many turns run (`active_agents`).
+A second gateway normally exits with one of the codes above. It can run alongside a gateway of another Hermes installation or one serving only a different profile. A full gateway can replace an idle `--sessions-only` gateway in the same home.
+
+The gateway updates `gateway_state.json` at startup, shutdown and each turn boundary. After a minute without an update it refreshes `updated_at` so `hermes gateway status` and the dashboard can tell it is still running. `active_agents` counts running turns.
+
+The gateway requests mode 0777 for a new `gateway.pid` and 0666 for a new `gateway_state.json`, subject to the system's file creation rules. Updates preserve the existing state file's permissions.
 
 The control socket is `gateway.sock` in the home. If the path is too long for a socket, or the file system cannot have a private one, the socket is in a private folder with a short path, and `gateway.sock.path` in the home names it. The usual fallback folder has a fixed name for each home and remains after shutdown; the socket and pointer file are removed.
 
-The gateway closes the home for other users at its start (mode 0700), or gives it the mode in `HERMES_HOME_MODE`. It leaves the mode alone in a container, with `HERMES_SKIP_CHMOD`, for a home of a package manager, and for a home behind a link. It starts in each case, but a client gets no ticket while another user can write to the home.
+At startup the gateway tries to set the home to mode 0700. In a container or with `HERMES_SKIP_CHMOD` set, it leaves the mode alone unless you specify an octal `HERMES_HOME_MODE`. It skips permission changes for a package-managed home or a home that is itself a symbolic link. The gateway can start even if another user can still write to the home. It refuses client tickets until the home passes the following check.
 
-For this check, the home must belong to the gateway user and must not be writable by others. Read and search permissions for others are allowed. Group write is allowed only for the owner's private group: the owner's primary group, with the same name and no other explicit or primary members, and no POSIX access ACL. On Linux, this exception requires `getent` to query the system account databases; missing, failed or invalid queries reject group write. The ACL check uses the existing `rustix` filesystem feature, with no new crate dependency.
+The home must belong to the gateway user and must not be writable by others. Read and search permissions for others are allowed. Group write is allowed only for the owner's private group: the owner's primary group, with the same name and no other explicit or primary members, and no POSIX access ACL. On Linux, this exception requires `getent` to query the system account databases; missing, failed or invalid queries reject group write. The ACL check uses the existing `rustix` filesystem feature, with no new crate dependency.
 
 ## Try it
 

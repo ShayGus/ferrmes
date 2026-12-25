@@ -136,7 +136,7 @@ test-kit/venv/bin/python test-kit/store_oracle.py test-kit/hermes read HOME ID  
 
 ## Answers for the gateway in Rust
 
-`gateway_oracle.py` starts real gateways of Hermes and does the steps of `tests/gateway/hermes/cases.json` with them. The answers of Hermes are in six files beside it, and `cargo test` compares ferrmes with them. The Rust tests need no Python.
+`gateway_oracle.py` runs the cases in `tests/gateway/hermes/cases.json` against Hermes v1.0.8. The answers of Hermes are in six files beside it, and `cargo test` compares ferrmes with them. The Rust tests need no Python.
 
 | Part | Answers | What it asks |
 |---|---|---|
@@ -147,20 +147,20 @@ test-kit/venv/bin/python test-kit/store_oracle.py test-kit/hermes read HOME ID  
 | `notes` | `notes.json` | Notes in the home that announce a stop |
 | `records` | `records.json` | Records of the first gateway of a user: does it still run? |
 
-Run a part from the root of the repository after a change of its cases. A part of a name after the command does only the cases with this text in their name:
+Run a part from the repository root after changing its cases. Use the [test environment](#make-the-test-environment-one-time). Set `part` to a name from the table. Redirect to a temporary file so a failed run leaves the saved answers intact.
 
-```
-test-kit/venv/bin/python test-kit/gateway_oracle.py test-kit/hermes tests/gateway/hermes/cases.json gateways > tests/gateway/hermes/gateways.json
-test-kit/venv/bin/python test-kit/gateway_oracle.py test-kit/hermes tests/gateway/hermes/cases.json firsts > tests/gateway/hermes/firsts.json
-test-kit/venv/bin/python test-kit/gateway_oracle.py test-kit/hermes tests/gateway/hermes/cases.json readers > tests/gateway/hermes/readers.json
-test-kit/venv/bin/python test-kit/gateway_oracle.py test-kit/hermes tests/gateway/hermes/cases.json answers > tests/gateway/hermes/answers.json
-test-kit/venv/bin/python test-kit/gateway_oracle.py test-kit/hermes tests/gateway/hermes/cases.json notes > tests/gateway/hermes/notes.json
-test-kit/venv/bin/python test-kit/gateway_oracle.py test-kit/hermes tests/gateway/hermes/cases.json records > tests/gateway/hermes/records.json
+```sh
+part=gateways
+dir=tests/gateway/hermes
+test-kit/venv/bin/python test-kit/gateway_oracle.py test-kit/hermes "$dir/cases.json" "$part" > "$dir/$part.json.tmp" &&
+  mv "$dir/$part.json.tmp" "$dir/$part.json"
 ```
 
-The homes are in `~/.cache/ferrmes-gateway-oracle`, and each one goes away after its case. A first start of Hermes takes about 20 seconds, so `gateways`, `firsts`, `readers` and `answers` take some minutes. When a case fails, the script writes no answers and ends with an error.
+For `gateways`, `firsts`, `readers` and `answers`, you can pass a substring of a case name after the part name. Inspect filtered output on stdout and keep the full saved answers unchanged.
 
-When a full gateway takes the place of one with `--sessions-only`, Hermes mostly ends with 75: it looks before the last threads of the old process let go of the lock. The script asks again until the new gateway stays, and saves that answer.
+The first four parts start gateways in temporary homes under `~/.cache/ferrmes-gateway-oracle`. The `answers` cases share one gateway. The other three parts start a gateway per case. A first start takes about 20 seconds. The `notes` and `records` parts call Hermes directly without starting a gateway.
+
+When a full gateway replaces one with `--sessions-only`, it can exit with 75 while the old gateway still holds the lock. The script allows up to eight attempts for this case and saves only a run in which the new gateway stays.
 
 ## Answers for JSON in Rust
 

@@ -7,8 +7,8 @@
     gateway_oracle.py HERMES CASES notes                        reads the notes of the JSON file as a gateway does
     gateway_oracle.py HERMES CASES records                      judges the records of a first gateway in the JSON file
 
-HERMES is the folder with the source of Hermes. Run it with the Python of the test environment (see README.md). Each
-case starts one gateway in a new home, does its steps, and waits until the gateway ends.
+HERMES is the Hermes source directory. See test-kit/README.md, "Answers for the gateway in Rust",
+for the test environment and how to save a complete set of answers.
 """
 
 import asyncio
