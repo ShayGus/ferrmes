@@ -128,7 +128,7 @@ Two more lists are about the file itself. Their tests are in the source of the p
 - `file_cases.json` has cases such as a deleted log, a damaged table or a lock of another program. Each case runs in a program of its own, on both sides. `file_answers.json` has the results, the log, and the names and rights of the files. The Rust side is `crates/storage/src/store/file_cases.rs`.
 - `journal_cases.json` has a connection that gives prepared answers and errors, as a network disk or a bad disk does. `journal_answers.json` has the mode that Hermes chooses, its statements and its log. The Rust side is in `crates/storage/src/journal/mod.rs`.
 
-A fix of the Rust code never changes the steps, the cases or the answers.
+Keep existing steps, cases and expected results intact when fixing Rust. See [Random steps](#random-steps) for adding regression cases.
 
 Run it from the root of the repository after a change of the steps or the cases, with the environment from the [first section](#make-the-test-environment-one-time):
 

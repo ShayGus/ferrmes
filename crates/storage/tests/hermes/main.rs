@@ -1,7 +1,7 @@
 //! The same steps on Hermes and on this package must give the same rows and the same reads.
 //!
-//! `test-kit/store_oracle.py` does the steps of `steps.json` on Hermes v1.0.8 and writes `answers.json`.
-//! This test does the same steps on this package. So it needs no Python and no Hermes.
+//! The default test runs the steps in `steps.json` on Rust and checks the results against `answers.json` without Python.
+//! The ignored random test runs Hermes directly. See `test-kit/README.md` for instructions.
 
 #![expect(
     clippy::unwrap_used,
