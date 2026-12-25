@@ -103,7 +103,7 @@ fn restrict(path: &Path) -> io::Result<()> {
 
 /// Changes rights through the pinned file so a replaced path cannot redirect the change.
 #[cfg(target_os = "linux")]
-fn restrict_pinned(fd: &OwnedFd, path: &Path) -> io::Result<()> {
+pub(super) fn restrict_pinned(fd: &OwnedFd, path: &Path) -> io::Result<()> {
     match FileType::from_raw_mode(fstat(fd)?.st_mode) {
         FileType::Symlink => Err(Errno::LOOP.into()),
         FileType::RegularFile => {

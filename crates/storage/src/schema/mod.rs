@@ -121,10 +121,7 @@ pub(crate) fn name_file(conn: &Connection) -> Result<u32, StoreError> {
     let generation = || {
         conn.prepare_cached("SELECT value FROM state_meta WHERE key = ?")?
             .query_row([GENERATION], |row| match row.get_ref(0)? {
-                ValueRef::Null
-                | ValueRef::Blob([])
-                | ValueRef::Integer(0)
-                | ValueRef::Real(0.0) => Ok(String::new()),
+                ValueRef::Null | ValueRef::Blob([]) => Ok(String::new()),
                 ValueRef::Text(_) => row.get(0),
                 cell => Ok(crate::hermes_format::repr::cell_repr(cell)),
             })

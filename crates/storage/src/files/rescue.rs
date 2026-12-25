@@ -57,7 +57,14 @@ pub(crate) fn save(path: &Path, lost: SideFiles, moment: Moment) -> Result<PathB
             log.device, log.inode
         )
     };
-    let open_log = open_log(log).ok_or_else(missing)?;
+    let open_log = open_log(log)
+        .map_err(|error| {
+            format!(
+                "cannot open the retired WAL of {shown}: {}",
+                os_error(&error, &[])
+            )
+        })?
+        .ok_or_else(missing)?;
     let metadata = open_log.metadata().map_err(|error| {
         let error = os_error(&error, &[]);
         format!("cannot stat the retired WAL of {shown}: {error}")
@@ -156,14 +163,31 @@ fn descriptor(id: FileId) -> Option<std::os::fd::RawFd> {
 }
 
 #[cfg(target_os = "linux")]
-fn open_log(id: FileId) -> Option<File> {
-    let number = descriptor(id)?;
-    File::open(format!("/proc/self/fd/{number}")).ok()
+fn open_log(id: FileId) -> io::Result<Option<File>> {
+    use rustix::fs::{Mode, OFlags, fstat, open};
+    use std::os::fd::AsRawFd;
+
+    let Some(number) = descriptor(id) else {
+        return Ok(None);
+    };
+    let path = PathBuf::from(format!("/proc/self/fd/{number}"));
+    match File::open(&path) {
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+            let pinned = open(&path, OFlags::PATH | OFlags::CLOEXEC, Mode::empty())?;
+            let stat = fstat(&pinned)?;
+            if stat.st_dev != id.device || stat.st_ino != id.inode {
+                return Ok(None);
+            }
+            super::private::restrict_pinned(&pinned, &path)?;
+            File::open(format!("/proc/self/fd/{}", pinned.as_raw_fd())).map(Some)
+        }
+        result => result.map(Some),
+    }
 }
 
 #[cfg(not(target_os = "linux"))]
-fn open_log(_id: FileId) -> Option<File> {
-    None
+fn open_log(_id: FileId) -> io::Result<Option<File>> {
+    Ok(None)
 }
 
 struct Rescue<'a> {
@@ -415,6 +439,43 @@ mod tests {
         let text: String = saved.query_one("SELECT b FROM a", [], |row| row.get(0))?;
         assert_eq!(text, "own");
         assert_ne!(save(&path, lost, Moment::Close)?, folder);
+        Ok(())
+    }
+
+    #[test]
+    fn close_saves_an_unreadable_deleted_log() -> Result<(), Box<dyn std::error::Error>> {
+        use crate::{Store, StoreOptions};
+        use std::os::unix::fs::PermissionsExt;
+
+        let home = tempfile::tempdir()?;
+        let path = home.path().join("state.db");
+        let mut store = Store::open(&path, StoreOptions::default())?;
+        store.write(|tx| {
+            tx.execute(
+                "INSERT INTO sessions (id, source, started_at) VALUES ('retired', 'cli', 1)",
+                [],
+            )?;
+            Ok(())
+        })?;
+        let log = beside(&path, LOG);
+        let bytes = fs::read(&log)?;
+        assert!(!bytes.is_empty());
+        fs::set_permissions(&log, fs::Permissions::from_mode(0))?;
+        fs::remove_file(log)?;
+        store.close().unwrap();
+        let folder = fs::read_dir(home.path())?
+            .collect::<io::Result<Vec<_>>>()?
+            .into_iter()
+            .map(|entry| entry.path())
+            .find(|path| path.join("manifest.json").is_file())
+            .unwrap();
+        assert_eq!(fs::read(folder.join("state.db-wal"))?, bytes);
+        let saved = Connection::open(folder.join("state.db"))?;
+        assert!(
+            saved
+                .prepare("SELECT 1 FROM sessions WHERE id='retired'")?
+                .exists([])?
+        );
         Ok(())
     }
 

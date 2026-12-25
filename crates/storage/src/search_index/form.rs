@@ -86,7 +86,11 @@ impl SearchIndex {
             && !meta::has(conn, HIGH_WATER)?
             && !has_old_tables(conn)?
             && !is_empty_by_mistake(conn)?;
-        if is_settled && meta::get(conn, VERSION_KEY)?.as_deref() != Some(VERSION) {
+        if is_settled
+            && !conn
+                .prepare("SELECT 1 FROM state_meta WHERE key = ? AND value = ?")?
+                .exists([VERSION_KEY, VERSION])?
+        {
             meta::set(conn, VERSION_KEY, VERSION)?;
         }
         Ok(())
@@ -161,6 +165,29 @@ mod tests {
     use crate::{Store, StoreOptions};
 
     use super::*;
+
+    #[test]
+    fn opening_replaces_a_blob_version_with_text() -> Result<(), Box<dyn std::error::Error>> {
+        let home = tempfile::tempdir()?;
+        let path = home.path().join("state.db");
+        let _first = Store::open(&path, StoreOptions::default())?;
+        let conn = Connection::open(&path)?;
+        assert_eq!(
+            conn.execute(
+                "UPDATE state_meta SET value = X'33' WHERE key = 'fts_storage_version'",
+                []
+            )?,
+            1
+        );
+        let _second = Store::open(&path, StoreOptions::default())?;
+        let version: String = conn.query_one(
+            "SELECT value FROM state_meta WHERE key = 'fts_storage_version'",
+            [],
+            |row| row.get(0),
+        )?;
+        assert_eq!(version, "3");
+        Ok(())
+    }
 
     /// Such a file is from a change to the current form that did not end.
     #[test]

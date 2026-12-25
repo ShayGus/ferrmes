@@ -394,6 +394,31 @@ mod tests {
     }
 
     #[test]
+    fn read_only_promotion_preserves_the_original_and_the_attempt()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let home = tempfile::tempdir()?;
+        let path = home.path().join("state.db");
+        let scratch = beside(&path, ".repair-scratch");
+        let backup = home.path().join("backup");
+        drop(crate::Store::open(&path, StoreOptions::default())?);
+        Connection::open(&path)?.execute_batch(
+            "PRAGMA journal_mode=DELETE; PRAGMA writable_schema=ON;
+             INSERT INTO sqlite_master SELECT * FROM sqlite_master WHERE name = 'messages_fts'",
+        )?;
+        fs::copy(&path, &backup)?;
+        let mut guard = LiveConnection::open(&path)?;
+        *guard = Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        assert_eq!(
+            repair_copy(&path, &scratch, &mut guard, &backup),
+            Err(Stopped::Untried)
+        );
+        drop(guard);
+        assert!(is_healthy(&scratch));
+        assert_eq!(fs::read(&path)?, fs::read(&backup)?);
+        Ok(())
+    }
+
+    #[test]
     fn only_damage_counts_as_a_try() {
         let error = |code| rusqlite::Error::SqliteFailure(ffi::Error::new(code), None);
         for (cause, expected) in [
