@@ -304,9 +304,9 @@ impl Player<'_> {
                 assert_eq!(now["result"]["message_count"], 0);
             }
             "restart" => self.start_again().await,
-            "default_model" => {
-                let model = format!("default: {}", as_str(value));
-                let config = config_for(self.model).replace("default: small", &model);
+            "settings" => {
+                let (old, new) = (as_str(&value[0]), as_str(&value[1]));
+                let config = config_for(self.model).replace(old, new);
                 std::fs::write(self.prepared.home.join("config.yaml"), config).unwrap();
             }
             "hold" => {

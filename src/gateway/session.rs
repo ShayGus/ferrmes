@@ -344,6 +344,11 @@ impl Session {
             subscription
         };
         let route = self.about.route.as_ref().ok();
+        let model = route.map(|route| route.model.as_str());
+        let model = model.or(match &self.about.request {
+            Request::FromFile { model, .. } => model.as_deref(),
+            Request::Known(_) => None,
+        });
         Ok(to_raw_value(&Snapshot {
             session_id: &self.about.id,
             stored_session_id: &self.about.id,
@@ -359,7 +364,7 @@ impl Session {
             pending: self.pending(&state),
             prompts: [],
             info: SnapshotInfo {
-                model: route.map(|route| route.model.as_str()),
+                model,
                 provider: route.map(|route| route.provider.as_str()),
                 source: &self.about.source,
                 profile_id: &self.about.gateway.profile_id,

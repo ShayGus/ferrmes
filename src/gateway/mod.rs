@@ -638,11 +638,14 @@ impl Gateway {
         };
         // An older Hermes had another name for its desktop app.
         let source = if source == "desktop" { "gui" } else { source }.to_owned();
-        let config = Config::read(self.home.path()).await?;
         let model = session.details.model;
-        let route = config
-            .route(model.as_deref())
-            .map_err(|error| error.to_string());
+        // A person can read a chat also when the settings have a mistake.
+        let route = match Config::read(self.home.path()).await {
+            Ok(config) => config
+                .route(model.as_deref())
+                .map_err(|error| error.to_string()),
+            Err(error) => Err(error.to_string()),
+        };
         let about = About {
             id: session.id.to_string().into(),
             saved_id: session.id,

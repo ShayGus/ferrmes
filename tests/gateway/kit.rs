@@ -266,6 +266,14 @@ impl Gateway {
         gateway
     }
 
+    /// Stops the program, and starts it for the same home.
+    pub async fn start_again(&mut self) {
+        self.send_signal(rustix::process::Signal::TERM);
+        self.wait().await;
+        self.process = command(&self.home).spawn().unwrap();
+        self.wait_for_the_socket().await;
+    }
+
     /// The gateway of a test that started the program itself.
     pub fn of(folder: TempDir, home: PathBuf, process: Child) -> Self {
         Self {

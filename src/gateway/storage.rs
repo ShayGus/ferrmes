@@ -66,9 +66,13 @@ impl StorageError {
             StoreError::ClosedByCompression(_) => "compression_closed",
             error => match error.sqlite_problem() {
                 Some(SqliteProblem::DiskFull | SqliteProblem::DiskError) => "disk",
-                Some(SqliteProblem::Busy) => "locked",
                 Some(SqliteProblem::DamagedIndex) => "fts_index",
                 Some(SqliteProblem::Damaged | SqliteProblem::DamagedSchema) => "corrupt",
+                Some(SqliteProblem::Permanent) => match error.to_string().as_str() {
+                    "attempt to write a readonly database" => "disk",
+                    "FOREIGN KEY constraint failed" => "session_row_missing",
+                    _ => "unknown",
+                },
                 _ => "unknown",
             },
         }
@@ -142,6 +146,53 @@ impl Storage {
         if let Err(error) = spawn_blocking(move || store.close().map_err(|(_, error)| error)).await
         {
             tracing::error!(target: "gateway.run", "Closing the session store failed: {error}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rusqlite::ffi;
+
+    use super::*;
+
+    /// The causes come from `classify_persistence_error` of Hermes, for the errors of Python with these codes and texts.
+    #[test]
+    fn an_error_has_the_cause_of_hermes() {
+        for (code, text, cause) in [
+            (13, "database or disk is full", "disk"),
+            (10, "disk I/O error", "disk"),
+            (5, "database is locked", "locked"),
+            (8, "attempt to write a readonly database", "disk"),
+            (11, "database disk image is malformed", "corrupt"),
+            (26, "file is not a database", "corrupt"),
+            (267, "database disk image is malformed", "fts_index"),
+            (14, "unable to open database file", "unknown"),
+            (787, "FOREIGN KEY constraint failed", "session_row_missing"),
+            (1, "no such table: messages", "unknown"),
+            (1811, "no room", "unknown"),
+            (1, "malformed JSON", "corrupt"),
+            (101, "no more rows available", "unknown"),
+        ] {
+            let error = ffi::Error::new(code);
+            let error = rusqlite::Error::SqliteFailure(error, Some(text.to_owned()));
+            let error = StorageError::from(StoreError::from(error));
+            assert_eq!(error.cause(), cause, "{code} {text}");
+            assert_eq!(error.is_disk_full(), code == 13, "{text}");
+        }
+    }
+
+    #[tokio::test]
+    async fn work_after_the_close_gets_an_error() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let storage = Storage::open(path, StoreOptions::default()).await.unwrap();
+        storage.close().await;
+        let read = storage.read(|_| Ok(())).await.unwrap_err();
+        let write = storage.write(|_| Ok(())).await.unwrap_err();
+        for error in [read, write] {
+            assert_eq!(error.to_string(), "Cannot operate on a closed database.");
+            assert!(!error.can_pass());
         }
     }
 }

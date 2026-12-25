@@ -1,0 +1,107 @@
+//! Saved chats in cases that the answers of Hermes in `chats.rs` do not have.
+
+use std::time::Duration;
+
+use rusqlite::Connection;
+use serde_json::{Value, json};
+
+use crate::kit::{Client, Gateway, Model, Reply, command, output_of, soon};
+
+/// The time for one answer of the gateway when it waits for nothing. Another program holds the file for longer.
+const AT_ONCE: Duration = Duration::from_secs(5);
+
+/// Hermes: `gateway/test_session_store_lock_off_io.py` and `hermes_cli/test_transcript_read_pool.py`.
+#[tokio::test]
+async fn a_chat_that_waits_for_the_file_does_not_stop_the_others() {
+    let model = Model::start([
+        Reply::Text(&["One."]),
+        Reply::Held(vec!["Two".to_owned(), ".".to_owned()]),
+        Reply::Text(&["Three."]),
+    ])
+    .await;
+    let mut gateway = Gateway::start(&model).await;
+    let mut client = gateway.connect().await;
+    let closed = client.new_chat_of("closed", "cli").await;
+    client.ask(&closed, "One?").await;
+    gateway.start_again().await;
+    let (mut client, mut other) = (gateway.connect().await, gateway.connect().await);
+    let running = client.new_chat_of("running", "cli").await;
+    let waiting = other.new_chat_of("waiting", "cli").await;
+    let question = json!({"session_id": running, "input_id": "a", "text": "Two?"});
+    client.call("prompt.submit", question).await;
+    client.event_of_type("message.delta").await;
+
+    let file = Connection::open(gateway.home().join("state.db")).unwrap();
+    file.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let question = json!({"session_id": waiting, "input_id": "b", "text": "Three?"});
+    let waits = tokio::spawn(async move { other.call("prompt.submit", question).await });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+
+    // The other chats answer: the one with the running turn, and one that the gateway reads from the file.
+    let others = async {
+        let now = client.resume(&running).await;
+        assert_eq!(now["running"], true);
+        let saved = client.resume(&closed).await;
+        assert_eq!(texts(&saved["messages"]), ["One?", "One."]);
+    };
+    tokio::time::timeout(AT_ONCE, others).await.unwrap();
+    assert!(!waits.is_finished());
+
+    file.execute_batch("ROLLBACK").unwrap();
+    let accepted = soon(waits).await.unwrap();
+    assert_eq!(accepted["result"]["status"], "queued", "{accepted}");
+    model.go_on();
+    client.event_of_type("message.complete").await;
+}
+
+fn texts(messages: &Value) -> Vec<&str> {
+    let messages = messages.as_array().unwrap().iter();
+    messages
+        .map(|message| message["content"].as_str().unwrap())
+        .collect()
+}
+
+/// The texts, the code and the state are those of Hermes when `state.db` is a folder.
+#[tokio::test]
+async fn the_gateway_does_not_start_without_its_file() {
+    let folder = tempfile::tempdir().unwrap();
+    let home = folder.path().join("home");
+    std::fs::create_dir_all(home.join("state.db")).unwrap();
+    let (code, output) = output_of(command(&home)).await;
+    assert_eq!(code, Some(1));
+    let warning = "[gateway] Warning: SQLite session store unavailable, falling back to JSONL: unable to open \
+                   database file";
+    assert!(output.lines().any(|line| line == warning), "{output}");
+    let state = std::fs::read(home.join("gateway_state.json")).unwrap();
+    let state: Value = serde_json::from_slice(&state).unwrap();
+    let state = ["gateway_state", "exit_reason", "session_store"].map(|name| &state[name]);
+    let expected = [
+        json!("starting"),
+        Value::Null,
+        json!({"status": "unavailable"}),
+    ];
+    assert_eq!(state, expected.each_ref());
+}
+
+/// Hermes can also ask the model then, because it saves the settings of each chat (ferrmes-9ac.4).
+#[tokio::test]
+async fn a_saved_chat_opens_with_a_mistake_in_the_settings() {
+    let model = Model::start([Reply::Text(&["One."])]).await;
+    let mut gateway = Gateway::start(&model).await;
+    let mut client = gateway.connect().await;
+    let chat = client.new_chat().await;
+    client.ask(&chat, "One?").await;
+    std::fs::write(gateway.home().join("config.yaml"), "model: [").unwrap();
+    gateway.start_again().await;
+    let mut client: Client = gateway.connect().await;
+    let now = client.resume(&chat).await;
+    assert_eq!(texts(&now["messages"]), ["One?", "One."]);
+    assert_eq!(now["info"]["model"], "small");
+    let receipt = client.ask(&chat, "Two?").await;
+    assert_eq!(receipt["outcome"], "failed");
+    let answer = receipt["result"]["final_response"].as_str().unwrap();
+    assert!(
+        answer.starts_with("This chat cannot ask a model: "),
+        "{answer}"
+    );
+}

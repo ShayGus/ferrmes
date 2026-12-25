@@ -1434,8 +1434,8 @@ async def play_a_chat(run, case, outage):
         elif kind == "restart":
             run.process.send_signal(signal.SIGTERM)
             await start_again()
-        elif kind == "default_model":
-            run.write_settings("config.yaml", CONFIG.replace("default: small", f"default: {value}"))
+        elif kind == "settings":
+            run.write_settings("config.yaml", CONFIG.replace(*value))
         elif kind == "hold":
             db = sqlite3.connect(run.home / "state.db", isolation_level=None, check_same_thread=False)
             db.execute("BEGIN IMMEDIATE")

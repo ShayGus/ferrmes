@@ -3,6 +3,7 @@
 mod chats;
 mod hermes;
 mod kit;
+mod saved;
 
 use std::{os::unix::fs::PermissionsExt, time::Duration};
 
