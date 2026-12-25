@@ -33,7 +33,7 @@ pub(super) struct TokenUsage {
 
 impl TokenUsage {
     pub(super) fn total(self) -> u64 {
-        self.prompt_tokens + self.completion_tokens
+        self.prompt_tokens.saturating_add(self.completion_tokens)
     }
 }
 
@@ -94,13 +94,15 @@ fn count(sent: &Value) -> u64 {
     .unwrap_or_default()
 }
 
+/// A server can send a wrong number of any size. Then the sum is the largest number.
 impl AddAssign for TokenUsage {
     fn add_assign(&mut self, other: Self) {
-        self.prompt_tokens += other.prompt_tokens;
-        self.completion_tokens += other.completion_tokens;
-        self.cache_read_tokens += other.cache_read_tokens;
-        self.cache_write_tokens += other.cache_write_tokens;
-        self.reasoning_tokens += other.reasoning_tokens;
+        let add = |sum: &mut u64, more| *sum = sum.saturating_add(more);
+        add(&mut self.prompt_tokens, other.prompt_tokens);
+        add(&mut self.completion_tokens, other.completion_tokens);
+        add(&mut self.cache_read_tokens, other.cache_read_tokens);
+        add(&mut self.cache_write_tokens, other.cache_write_tokens);
+        add(&mut self.reasoning_tokens, other.reasoning_tokens);
     }
 }
 
@@ -148,7 +150,11 @@ impl ChatUsage {
         let context_length = route.and_then(|route| route.context_length);
         let in_context = self.last_answer.total();
         let time: Duration = self.recent.iter().map(|(took, _)| took).sum();
-        let tokens = self.recent.iter().map(|(_, tokens)| tokens).sum();
+        let tokens = self
+            .recent
+            .iter()
+            .map(|(_, tokens)| to_f64(*tokens))
+            .sum::<f64>();
         let speed = |value: f64| {
             let is_known = 0.0 < value && value < 1e6;
             is_known.then(|| rounded(value, 2)).flatten()
@@ -163,7 +169,7 @@ impl ChatUsage {
             context_source: route.map(|_| FROM_THE_MODEL_SERVER),
             compression_count: 0,
             avg_latency_s: speed(time.as_secs_f64() / to_f64(self.recent.len() as u64)),
-            tokens_per_s: speed(to_f64(tokens) / time.as_secs_f64()),
+            tokens_per_s: speed(tokens / time.as_secs_f64()),
             last_turn_tokens: self.tokens.completion_tokens - self.completion_tokens_before_turn,
             rate_limit: None,
             active_subagents: 0,
@@ -305,6 +311,21 @@ mod tests {
         assert_eq!(bar["compressions"], 0);
         for unknown in ["context_used", "cache_hit_pct", "avg_latency_s", "avg_tps"] {
             assert_eq!(bar.get(unknown), None, "{unknown}");
+        }
+    }
+
+    #[test]
+    fn numbers_of_any_size_can_be_added() {
+        let mut usage = ChatUsage::default();
+        for _ in 0..2 {
+            usage.start_turn();
+            let text = r#"{"prompt_tokens": 123456789012345678901, "completion_tokens": 123456789012345678901}"#;
+            let answer = serde_json::from_str(text).unwrap();
+            usage.add(Some(answer), Duration::from_secs(1));
+            let route = route(1_000);
+            let stats = usage.stats(Some(&route));
+            assert_eq!(stats.tokens.total_tokens, u64::MAX);
+            assert_eq!(StatusBar::from(&stats).total, u64::MAX);
         }
     }
 
