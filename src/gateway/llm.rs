@@ -571,7 +571,10 @@ impl LlmClient {
             .bytes()
             .await
             .map_err(|error| LlmError::broken(&error))?;
-        let not_json = || LlmError::NotJson(shorten(&String::from_utf8_lossy(&body)));
+        let not_json = || {
+            let body = String::from_utf8_lossy(&body);
+            LlmError::NotJson(shorten(&route.key.redact(&body)))
+        };
         let answer: WholeAnswer = serde_json::from_slice(&body).map_err(|_| not_json())?;
         let choice = answer.choices.into_iter().next().ok_or_else(not_json)?;
         let reason = choice.finish_reason.unwrap_or_default();
