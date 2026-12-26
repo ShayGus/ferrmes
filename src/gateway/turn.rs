@@ -1145,8 +1145,11 @@ impl TurnEnd {
         }
     }
 
+    /// Adds the error to its note in the chat, so that a client can show it again after a restart.
     fn note_error(&mut self, route: Option<&Route>) {
-        let note = self.error_note(route);
+        let error = self.error.iter().flat_map(|error| error.trim().chars());
+        let error: String = error.take(LONGEST_ERROR).collect();
+        let note = json!({"error": error, "error_surface": self.error_surface(route)});
         let last = self.added.last_mut();
         let is_failed = self.outcome == Outcome::Failed;
         let is_note = |last: &&mut Added| is_failed && last.display_kind == Some(FAILED_TURN);
@@ -1155,32 +1158,29 @@ impl TurnEnd {
         }
     }
 
-    /// What a client needs to show the error again after a restart, as in `agent/error_surface.py` of Hermes.
-    fn error_note(&self, route: Option<&Route>) -> Value {
-        let error: String = self
-            .error
-            .iter()
-            .flat_map(|error| error.trim().chars())
-            .take(LONGEST_ERROR)
-            .collect();
-        let is_disk_full = self.error.as_deref().is_some_and(says_disk_full);
-        let code = match self.failure_reason {
-            _ if is_disk_full => "disk_full",
-            reason => reason.unwrap_or("unknown"),
+    /// What a client needs to show the error, as in `agent/error_surface.py` of Hermes.
+    pub(super) fn error_surface(&self, route: Option<&Route>) -> Value {
+        let error = if self.has_run {
+            self.error.clone().unwrap_or_default()
+        } else {
+            self.closing_text()
         };
         let words = error.to_lowercase();
-        let layer = match code {
-            "disk_full" => "disk",
-            "auth" | "billing" => code,
-            "timeout" => "endpoint",
-            _ if STREAM_WORDS.iter().any(|word| words.contains(word)) => "streaming",
-            _ => "provider",
+        let is_drop = STREAM_WORDS.iter().any(|word| words.contains(word));
+        let (layer, code, can_retry) = match self.failure_reason {
+            _ if says_disk_full(&error) => ("disk", "disk_full", false),
+            None if is_drop => ("streaming", "stream_drop", true),
+            None => ("provider", "unknown", true),
+            Some(code @ ("auth" | "billing")) => (code, code, self.can_retry),
+            Some("timeout") => ("endpoint", "timeout", self.can_retry),
+            Some(code) if is_drop => ("streaming", code, self.can_retry),
+            Some(code) => ("provider", code, self.can_retry),
         };
-        let can_retry = self.can_retry && !is_disk_full;
         let mut surface = json!({"layer": layer, "code": code, "retryable": can_retry});
+        // A turn that did not begin has no model server.
         if let Some(Route {
             provider, model, ..
-        }) = route
+        }) = route.filter(|_| self.has_run)
         {
             surface["provider"] = provider.as_str().into();
             surface["model"] = model.as_str().into();
@@ -1189,10 +1189,10 @@ impl TurnEnd {
                 surface["auth_kind"] = "api_key".into();
             }
         }
-        if let Some(resets_at) = self.resets_at.filter(|_| !is_disk_full) {
+        if let Some(resets_at) = self.resets_at.filter(|_| layer != "disk") {
             surface["resets_at"] = resets_at.into();
         }
-        json!({"error": error, "error_surface": surface})
+        surface
     }
 
     /// The model did not want to answer, so nothing of the turn stays for it.
@@ -1870,8 +1870,8 @@ mod tests {
         end.resets_at = Some(5.0);
         for (error, resets_at) in [("HTTP 429: wait", json!(5.0)), ("Disk full", Value::Null)] {
             end.error = Some(error.to_owned());
-            let note = end.error_note(None);
-            assert_eq!(note["error_surface"]["resets_at"], resets_at, "{error}");
+            let surface = end.error_surface(None);
+            assert_eq!(surface["resets_at"], resets_at, "{error}");
         }
     }
 

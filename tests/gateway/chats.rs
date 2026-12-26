@@ -22,8 +22,9 @@ use crate::{
 };
 
 /// What a row or a message has from parts that ferrmes does not have yet. The script has the same list.
-const OF_OTHER_PARTS: [&str; 11] = [
+const OF_OTHER_PARTS: [&str; 12] = [
     "_db_row_snapshot",
+    "context_max",
     "display_identity",
     "git_metadata_generation",
     "last_activity_at",
@@ -452,8 +453,10 @@ impl Player<'_> {
         }
         let chat = &mut answer["result"];
         self.chat = Some(as_str(&chat["session_id"]).to_owned());
-        let names = ["source", "model", "provider", "cwd", "started_at"];
-        let mut found = json!({"info": part_of(&chat["info"], &names)});
+        let names = ["source", "model", "provider", "cwd", "started_at", "usage"];
+        let mut info = part_of(&chat["info"], &names);
+        remove_times(&mut info["usage"]);
+        let mut found = json!({"info": info});
         for name in [
             "message_count",
             "running",
@@ -513,7 +516,9 @@ impl Player<'_> {
             "text",
             "outcome",
             "status",
+            "usage",
             "failure_reason",
+            "error_surface",
             "warning",
             "unsaved",
             "persisted_turn",
@@ -523,6 +528,9 @@ impl Player<'_> {
             .as_object_mut()
             .unwrap()
             .retain(|_, value| !value.is_null());
+        if let Some(usage) = event.get_mut("usage") {
+            remove_times(usage);
+        }
         event
     }
 
@@ -572,6 +580,12 @@ impl Player<'_> {
         self.gateway.wait_for_the_socket().await;
         self.client = self.gateway.connect().await;
     }
+}
+
+/// The time of an answer is different in each run.
+fn remove_times(usage: &mut Value) {
+    let usage = usage.as_object_mut().unwrap();
+    usage.retain(|name, _| !["avg_latency_s", "avg_tps"].contains(&name.as_str()));
 }
 
 /// These values of an object. One that is not there is `null`.

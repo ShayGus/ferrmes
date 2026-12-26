@@ -30,7 +30,8 @@ const SHOWN: &str = "SELECT * FROM messages AS message WHERE session_id = ? AND 
              AND (copy.active = 1 OR copy.compacted = 1)
              AND (copy.message_uid = message.message_uid OR copy.display_identity = message.display_identity)
      ))) ORDER BY id";
-const ACTIVE: &str = "SELECT * FROM messages WHERE session_id = ? AND active = 1 ORDER BY id";
+pub(super) const ACTIVE: &str =
+    "SELECT * FROM messages WHERE session_id = ? AND active = 1 ORDER BY id";
 
 impl Reader {
     /// Reads the messages that a person sees, in order. The texts have no space around them, and no notes from the
@@ -84,7 +85,7 @@ impl Reader {
     }
 }
 
-fn messages_of(
+pub(super) fn messages_of(
     conn: &Connection,
     session: &SessionId,
     query: &str,
@@ -96,7 +97,14 @@ fn messages_of(
     while let Some(row) = rows.next()? {
         let cells = Cells::new(row)?;
         let is_archived = !cells.flag("active")?;
+        let known = warnings.len();
         let mut message = read::message(cells, warnings)?;
+        for warning in &mut warnings[known..] {
+            if *warning == read::NO_TOOL_CALLS {
+                *warning =
+                    "Failed to deserialize tool_calls in conversation replay, falling back to []";
+            }
+        }
         clean(&mut message.body);
         messages.push(ShownMessage {
             message,
@@ -108,7 +116,7 @@ fn messages_of(
 
 /// Removes the questions with which an older Hermes looked back at a chat, and the answer to each. The rule and the texts
 /// are from Hermes (MIT, see test-kit/HERMES-LICENSE).
-fn remove_reviews(messages: &mut Vec<ShownMessage>) {
+pub(super) fn remove_reviews(messages: &mut Vec<ShownMessage>) {
     const REVIEWS: [&str; 2] = [
         "Review the conversation above and update the skill library",
         "Review the conversation above and consider saving to memory",

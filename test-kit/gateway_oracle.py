@@ -1316,10 +1316,12 @@ def in_records(cases):
 
 
 # What a row or a message has from parts that ferrmes does not have yet: titles, signs of life, the system prompt, the
-# names of the tools, the settings of the model server, and the print of a row that one Hermes program checks.
+# names of the tools, the settings of the model server, the size of the context for each model, and the print of a row
+# that one Hermes program checks.
 OF_OTHER_PARTS = {
-    "_db_row_snapshot", "display_identity", "git_metadata_generation", "last_activity_at", "last_activity_description",
-    "last_activity_provenance", "prompt_cache_clock", "system_prompt_hash", "title", "title_source", "tool_names",
+    "_db_row_snapshot", "context_max", "display_identity", "git_metadata_generation", "last_activity_at",
+    "last_activity_description", "last_activity_provenance", "prompt_cache_clock", "system_prompt_hash", "title",
+    "title_source", "tool_names",
 }
 
 
@@ -1369,8 +1371,11 @@ async def play_a_chat(run, case, outage):
     def of_chat(answer):
         if "error" in answer:
             return answer["error"]
-        info = {name: answer["info"].get(name) for name in ("source", "model", "provider", "cwd", "started_at")}
-        return {name: answer[name] for name in generations} | {"info": info}
+        info = {name: answer["info"].get(name) for name in ("source", "model", "provider", "cwd", "started_at", "usage")}
+        return {name: answer[name] for name in generations} | {"info": info | {"usage": without_times(info["usage"])}}
+
+    def without_times(usage):  # they are different in each run
+        return {name: value for name, value in usage.items() if name not in ("avg_latency_s", "avg_tps")}
 
     async def start_again():
         nonlocal client
@@ -1383,8 +1388,9 @@ async def play_a_chat(run, case, outage):
     async def last_event():
         while (event := await client.next_event())["type"] != "message.complete":
             pass
-        names = ("text", "outcome", "status", "failure_reason", "warning", "unsaved", "persisted_turn")
-        return {"event": {name: event["payload"][name] for name in names if event["payload"].get(name) is not None}}
+        names = ("text", "outcome", "status", "usage", "failure_reason", "error_surface", "warning", "unsaved", "persisted_turn")
+        event = {name: event["payload"][name] for name in names if event["payload"].get(name) is not None}
+        return {"event": event | {"usage": without_times(event["usage"])} if "usage" in event else event}
 
     async def end_of(accepted):
         end = await last_event()

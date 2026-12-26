@@ -47,11 +47,25 @@ pub struct Session {
     pub message_count: Option<i64>,
     pub tool_call_count: Option<i64>,
     /// How many turns the gateway ended in this chat.
-    pub revision: u64,
+    pub revision: i64,
     /// How many turns the gateway started in this chat.
-    pub generation: u64,
+    pub generation: i64,
+    pub usage: SessionUsage,
     /// The field of each of these values is empty.
     pub unusual: UnusualValues,
+}
+
+/// What all answers of a chat used.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SessionUsage {
+    /// The tokens of the questions that did not come from the cache of the model server or go into it.
+    pub input: i64,
+    pub output: i64,
+    pub cache_read: i64,
+    pub cache_write: i64,
+    pub reasoning: i64,
+    /// The number of answers.
+    pub calls: i64,
 }
 
 /// What the program that makes a chat knows about it.

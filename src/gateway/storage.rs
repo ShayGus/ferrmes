@@ -3,12 +3,19 @@
 //! One connection writes, one change after the other. A few more connections read, so that a chat opens while another
 //! one waits for the disk.
 
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    mem,
+    path::PathBuf,
+    sync::{Arc, PoisonError},
+};
 
 use ferrmes_storage::{Reader, SqliteProblem, Store, StoreError, StoreOptions, str_repr};
-use tokio::{sync::Mutex, task::spawn_blocking};
+use tokio::{
+    sync::{Mutex, Semaphore},
+    task::spawn_blocking,
+};
 
-const READERS: usize = 4;
+const READERS: u32 = 4;
 
 /// Why the gateway cannot use the file.
 #[derive(Debug, thiserror::Error)]
@@ -129,10 +136,12 @@ fn cause_in(text: &str) -> &'static str {
     found.map_or("unknown", |(_, cause)| cause)
 }
 
-/// Closed connections are `None`.
 pub(super) struct Storage {
+    /// `None` after the close.
     writer: Arc<Mutex<Option<Store>>>,
-    readers: Vec<Arc<Mutex<Option<Reader>>>>,
+    /// The connections that nobody uses now. Each one has a permit in `free`.
+    readers: Arc<std::sync::Mutex<Vec<Reader>>>,
+    free: Arc<Semaphore>,
 }
 
 impl Storage {
@@ -144,12 +153,10 @@ impl Storage {
             Ok((store, readers))
         };
         let (store, readers) = spawn_blocking(open).await??;
-        let readers = readers.into_iter();
         Ok(Self {
             writer: Arc::new(Mutex::new(Some(store))),
-            readers: readers
-                .map(|reader| Arc::new(Mutex::new(Some(reader))))
-                .collect(),
+            free: Arc::new(Semaphore::new(readers.len())),
+            readers: Arc::new(std::sync::Mutex::new(readers)),
         })
     }
 
@@ -169,26 +176,28 @@ impl Storage {
         &self,
         work: impl FnOnce(&Reader) -> Result<T, StoreError> + Send + 'static,
     ) -> Result<T, StorageError> {
-        let mut readers = self.readers.iter();
-        let free = readers.find_map(|reader| Arc::clone(reader).try_lock_owned().ok());
-        let reader = if let Some(reader) = free {
-            reader
-        } else {
-            let any = &self.readers[fastrand::usize(..self.readers.len())];
-            Arc::clone(any).lock_owned().await
-        };
+        let permit = Arc::clone(&self.free).acquire_owned().await;
+        let permit = permit.map_err(|_| StorageError::Closed)?;
+        let readers = Arc::clone(&self.readers);
         spawn_blocking(move || {
-            let reader = reader.as_ref().ok_or(StorageError::Closed)?;
-            Ok(work(reader)?)
+            let readers = || readers.lock().unwrap_or_else(PoisonError::into_inner);
+            let reader = readers().pop().ok_or(StorageError::Closed)?;
+            let result = work(&reader);
+            readers().push(reader);
+            // The next one takes the connection that is there now.
+            drop(permit);
+            Ok(result?)
         })
         .await?
     }
 
     /// Closes the file after the work that runs. Later work gets an error.
     pub(super) async fn close(&self) {
-        for reader in &self.readers {
-            reader.lock().await.take();
-        }
+        let all = self.free.acquire_many(READERS).await;
+        self.free.close();
+        drop(all);
+        let readers = mem::take(&mut *self.readers.lock().unwrap_or_else(PoisonError::into_inner));
+        drop(readers);
         let Some(store) = self.writer.lock().await.take() else {
             return;
         };
@@ -202,7 +211,13 @@ impl Storage {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use rusqlite::ffi;
+    use tokio::{
+        sync::{mpsc, oneshot},
+        time::timeout,
+    };
 
     use super::*;
 
@@ -323,6 +338,38 @@ mod tests {
         let error = StorageError::from(StoreError::NoSession(chat));
         assert_eq!(error.repr(), None);
         assert!(!error.can_pass());
+    }
+
+    /// As in Hermes, a read does not wait for one certain connection.
+    #[tokio::test]
+    async fn a_read_takes_the_first_connection_that_is_free() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let storage = Storage::open(path, StoreOptions::default()).await.unwrap();
+        let storage = Arc::new(storage);
+        for first in 0..4 {
+            let (began, mut begins) = mpsc::unbounded_channel();
+            let mut slow = Vec::new();
+            for _ in 0..READERS {
+                let (end, ends) = oneshot::channel::<()>();
+                let (storage, began) = (Arc::clone(&storage), began.clone());
+                slow.push(end);
+                tokio::spawn(async move {
+                    let read = storage.read(move |_| {
+                        began.send(()).unwrap();
+                        ends.blocking_recv().ok();
+                        Ok(())
+                    });
+                    read.await.unwrap();
+                });
+                begins.recv().await.unwrap();
+            }
+            let next = timeout(Duration::from_millis(20), storage.read(|_| Ok(())));
+            assert!(next.await.is_err());
+            drop(slow.swap_remove(first));
+            let next = timeout(Duration::from_secs(20), storage.read(|_| Ok(())));
+            next.await.unwrap().unwrap();
+        }
     }
 
     #[tokio::test]

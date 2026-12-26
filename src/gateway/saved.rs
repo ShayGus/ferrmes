@@ -222,9 +222,10 @@ pub(super) fn shown(shown: &ShownMessage) -> Value {
     let metadata = &details.display_metadata;
     let metadata = (!metadata.is_empty()).then(|| to_value(&metadata.into()));
     fields.set_some("display_metadata", metadata);
+    let time = stored.timestamp.map(Timestamp::as_secs_f64);
     fields.set_some(
         "timestamp",
-        stored.timestamp.map(|time| time.as_secs_f64().into()),
+        time.filter(|time| *time != 0.0).map(Value::from),
     );
     let call_id = body.call_id.as_ref();
     fields.set_some(
@@ -258,13 +259,18 @@ pub(super) fn shown(shown: &ShownMessage) -> Value {
             ("codex_reasoning_items", &reasoning.codex_reasoning_items),
             ("codex_message_items", &reasoning.codex_message_items),
         ] {
-            fields.set_some(
-                name,
-                json.as_ref().map(|json| match json {
-                    ProviderJson::Text(text) => read_json(text),
-                    ProviderJson::Value(json) => to_value(json),
-                }),
-            );
+            let value = json.as_ref().and_then(|json| match json {
+                ProviderJson::Text(text) if text.is_empty() => None,
+                ProviderJson::Text(text) => Json::parse(text).map_or_else(
+                    |_| {
+                        tracing::warn!(target: "hermes_state", "Failed to deserialize {name}, falling back to None");
+                        None
+                    },
+                    |json| Some(to_value(&json)),
+                ),
+                ProviderJson::Value(json) => Some(to_value(json)),
+            });
+            fields.set_some(name, value.filter(|value| !value.is_null()));
         }
     }
     if shown.is_archived {

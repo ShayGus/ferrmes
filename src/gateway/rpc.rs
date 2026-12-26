@@ -5,7 +5,8 @@ use std::{collections::HashMap, ops::ControlFlow, path::Path, sync::Arc};
 use axum::extract::ws::Utf8Bytes;
 use ferrmes_storage::{Store, str_repr};
 use ferrmes_types::{
-    NewSession as SavedChat, Route as SavedRoute, SessionDetails, SessionId as SavedId, Timestamp,
+    Json, NewSession as SavedChat, Route as SavedRoute, SessionDetails, SessionId as SavedId,
+    Timestamp,
 };
 use indexmap::IndexMap;
 use serde::{
@@ -669,7 +670,7 @@ impl Client {
             .entry("source")
             .or_insert(serde_json::to_value(Source::default())?);
         let identity = &self.gateway.identity;
-        let id = session_id(identity, &request_id)?;
+        let id = session_id(identity, &request_id);
         match self.gateway.open_session(&id).await {
             Ok(session) => {
                 session.check_request(&request)?;
@@ -805,10 +806,13 @@ fn shorten(text: &str) -> String {
 
 /// Makes the name of a chat from the profile, the user and the request, as Hermes does. A client that
 /// got no answer sends the request again, and then gets the same chat.
-fn session_id(identity: &Identity, request_id: &str) -> serde_json::Result<SessionId> {
-    let origin = serde_json::to_vec(&(&identity.profile_id, &identity.user, request_id))?;
+fn session_id(identity: &Identity, request_id: &str) -> SessionId {
+    let profile = identity.profile_id.to_string();
+    // `Json` writes letters that are not ASCII as Python does.
+    let [profile, user, request] = [&*profile, &*identity.user, request_id].map(Json::from);
+    let origin = format!("[{profile},{user},{request}]");
     let digest = base16ct::lower::encode_string(&Sha256::digest(origin));
-    Ok(SessionId::from(format!("local-{digest}")))
+    SessionId::from(format!("local-{digest}"))
 }
 
 #[cfg(test)]
@@ -887,6 +891,33 @@ mod tests {
     }
 
     /// `hermes gateway status` warns when the file is two minutes old.
+    /// The names come from `local_session_id` of Hermes.
+    #[test]
+    fn a_chat_has_the_name_of_hermes() {
+        for (profile, request, name) in [
+            (
+                "/h",
+                "1",
+                "local-8f5f8cdef4bd7fa0a933a98bf59cd5178b4316781a8673939b0824b646075cce",
+            ),
+            (
+                "/h/\u{5d0}",
+                "a \"\u{e9}\u{1f600}",
+                "local-3d667daf4d54e0e5fa4cc0a62c2e30a253133aa70b064c26c1c75b05c4210f8a",
+            ),
+        ] {
+            let identity = Identity {
+                instance_id: random_hex().into(),
+                profile_id: profile.to_owned().into(),
+                profile_name: String::new(),
+                user: "uid:1".to_owned(),
+                home: PathBuf::new(),
+                shown_home: String::new(),
+            };
+            assert_eq!(session_id(&identity, request).to_string(), name);
+        }
+    }
+
     #[tokio::test(start_paused = true)]
     async fn the_state_file_is_written_each_minute() {
         let folder = tempfile::tempdir().unwrap();

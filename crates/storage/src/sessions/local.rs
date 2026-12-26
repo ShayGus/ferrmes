@@ -2,11 +2,16 @@
 
 use std::{collections::BTreeMap, time::Duration};
 
-use ferrmes_types::{Json, JsonObject, NewSession, Route, Session, SessionId, Timestamp};
+use ferrmes_types::{
+    BatchMessage, Json, JsonObject, NewSession, Route, Session, SessionId, Timestamp,
+};
 use rusqlite::{OptionalExtension, Transaction, named_params};
 
-use super::{RESET_FROM, check_not_retired};
-use crate::{Reader, Store, StoreError};
+use super::{RESET_FROM, check_not_retired, leases::earlier_parts};
+use crate::{
+    Reader, Store, StoreError,
+    messages::{check_open, turn::add_stop_note},
+};
 
 const CREATE: &str = include_str!("create_local.sql");
 const ADD_USAGE: &str = include_str!("usage.sql");
@@ -40,6 +45,17 @@ pub struct TurnUsage {
     pub cache_read: u64,
     pub cache_write: u64,
     pub reasoning: u64,
+}
+
+/// What the file gets at the end of a turn.
+#[derive(Clone, Debug, Default)]
+pub struct EndOfTurn {
+    /// A turn that did not begin has none.
+    pub route: Option<Route>,
+    pub usage: Option<TurnUsage>,
+    /// Says that the gateway stopped the turn, with the last row before the turn. It takes the place of another note of
+    /// the turn.
+    pub stop_note: Option<(i64, BatchMessage)>,
 }
 
 /// The part of a chat that starts new.
@@ -116,22 +132,20 @@ impl Store {
     /// # Errors
     ///
     /// If the chat is missing, or if the file does not work.
-    pub fn start_turn(&mut self, chat: &SessionId, part: &SessionId) -> Result<u64, StoreError> {
+    pub fn start_turn(&mut self, chat: &SessionId, part: &SessionId) -> Result<i64, StoreError> {
         self.write_for(WAIT, |tx| {
-            let found = tx
-                .prepare_cached(
-                    "UPDATE sessions SET ended_at = NULL, end_reason = NULL WHERE id = ?",
-                )?
-                .execute([part.as_str()])?;
-            if found == 0 {
-                return Err(StoreError::NoSession(part.clone()));
+            let has_ended = tx
+                .prepare_cached("SELECT end_reason IS NOT NULL FROM sessions WHERE id = ?")?
+                .query_row([part.as_str()], |row| row.get(0))
+                .optional()?;
+            if has_ended.ok_or_else(|| StoreError::NoSession(part.clone()))? {
+                open_again(tx, part.as_str())?;
             }
             count(tx, chat, "runtime_generation")
         })
     }
 
-    /// Ends a turn, and returns the number of changes of the chat. The newest `part` of the chat gets the `route` of a
-    /// turn that really ran, and what the turn used.
+    /// Ends a turn, and returns the number of changes of the chat. The newest `part` of the chat gets the `end`.
     ///
     /// # Errors
     ///
@@ -140,15 +154,17 @@ impl Store {
         &mut self,
         chat: &SessionId,
         part: &SessionId,
-        route: Option<&Route>,
-        usage: Option<&TurnUsage>,
-    ) -> Result<u64, StoreError> {
+        end: &EndOfTurn,
+    ) -> Result<i64, StoreError> {
         let profile = self.profile.clone();
         self.write_for(WAIT, |tx| {
-            if let Some(usage) = usage {
+            if let Some((last_row, note)) = &end.stop_note {
+                add_stop_note(tx, part, *last_row, note)?;
+            }
+            if let Some(usage) = &end.usage {
                 add_usage(tx, part, usage)?;
             }
-            if let Some(route) = route {
+            if let Some(route) = &end.route {
                 tx.prepare_cached(SET_ROUTE)?.execute(named_params! {
                     ":chat": chat.as_str(),
                     ":part": part.as_str(),
@@ -169,15 +185,16 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// If the chat is missing, or if the file does not work.
+    /// If the chat is missing, if it goes on in another one, or if the file does not work.
     pub fn reset_local_session(
         &mut self,
         chat: &SessionId,
         part: &SessionId,
         next: &NextPart,
-    ) -> Result<(u64, u64), StoreError> {
+    ) -> Result<(i64, i64), StoreError> {
         let config = JsonObject::from_iter([(RESET_FROM.into(), Json::from(part.as_str()))]);
         self.write_for(WAIT, |tx| {
+            check_open(tx, part)?;
             let added = tx.prepare_cached(RESET)?.execute(named_params! {
                 ":next": next.id.as_str(),
                 ":part": part.as_str(),
@@ -232,8 +249,26 @@ impl Reader {
     }
 }
 
+/// Lets a chat go on that ended, and takes it out of the archive. A chat that a person put there stays there.
+fn open_again(tx: &Transaction<'_>, part: &str) -> rusqlite::Result<()> {
+    tx.prepare_cached("UPDATE sessions SET ended_at = NULL, end_reason = NULL WHERE id = ?")?
+        .execute([part])?;
+    let mut parts = earlier_parts(tx, part)?;
+    parts.push(part.to_owned());
+    let parts = Json::from_iter(parts.iter().map(|part| Json::from(part.as_str())));
+    tx.prepare_cached(
+        "WITH parts AS (SELECT value AS id FROM json_each(?))
+         UPDATE sessions SET archived = 0, auto_archived = 0
+         WHERE id IN parts AND archived != 0 AND NOT EXISTS (
+             SELECT 1 FROM sessions WHERE id IN parts AND archived != 0 AND COALESCE(auto_archived, 0) = 0
+         )",
+    )?
+    .execute([parts.as_str()])?;
+    Ok(())
+}
+
 /// Adds one to a counter of the chat, and returns it. The first part has the counters for all parts.
-fn count(tx: &Transaction<'_>, chat: &SessionId, counter: &str) -> Result<u64, StoreError> {
+fn count(tx: &Transaction<'_>, chat: &SessionId, counter: &str) -> Result<i64, StoreError> {
     let number = tx
         .prepare_cached(&format!(
             "UPDATE sessions SET {counter} = {counter} + 1 WHERE id = ? RETURNING {counter}"

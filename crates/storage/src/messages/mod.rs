@@ -210,7 +210,7 @@ fn uid_or_random(message: &NewMessage) -> MessageUid {
 }
 
 /// Refuses a chat that goes on under another id.
-fn check_open(tx: &Transaction<'_>, session: &SessionId) -> Result<(), StoreError> {
+pub(crate) fn check_open(tx: &Transaction<'_>, session: &SessionId) -> Result<(), StoreError> {
     let mut query = tx.prepare_cached("SELECT ended_at, end_reason FROM sessions WHERE id = ?")?;
     if let Some(row) = query.query([session.as_str()])?.next()? {
         let cells = Cells::new(row)?;

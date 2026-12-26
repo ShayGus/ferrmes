@@ -655,7 +655,7 @@ impl Gateway {
     }
 
     /// Adds a chat, or returns the chat that has the same name.
-    fn add_session(&self, about: About, generation: u64, revision: u64) -> Arc<Session> {
+    fn add_session(&self, about: About, generation: i64, revision: i64) -> Arc<Session> {
         let mut sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
         let session = sessions.entry(about.id.clone()).or_insert_with(|| {
             Arc::new(Session::new(

@@ -33,6 +33,6 @@ pub use message::{
 };
 /// Text that can have half of a surrogate pair, as a text of Python can.
 pub use rustpython_wtf8::{Wtf8, Wtf8Buf};
-pub use session::{ModelConfig, NewSession, Route, Session, SessionDetails};
+pub use session::{ModelConfig, NewSession, Route, Session, SessionDetails, SessionUsage};
 pub use timestamp::Timestamp;
 pub use unusual::{StoredValue, UnusualValues};

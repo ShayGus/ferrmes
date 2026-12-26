@@ -121,6 +121,7 @@ pub(super) struct SnapshotInfo<'a> {
     pub(super) cwd: Option<&'a str>,
     /// Seconds from 1970 to the start of the chat.
     pub(super) started_at: f64,
+    pub(super) usage: StatusBar<'a>,
 }
 
 /// The answer to `session.interrupt`.
@@ -236,6 +237,9 @@ pub(super) struct TurnComplete<'a> {
     pub(super) status: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) failure_reason: Option<&'static str>,
+    /// What a client needs to show the error.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) error_surface: Option<Value>,
     /// Tells the person that the answer is not in the database.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) warning: Option<String>,
@@ -244,7 +248,9 @@ pub(super) struct TurnComplete<'a> {
     pub(super) unsaved: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) persisted_turn: Option<SavedTurnEvent<'a>>,
-    pub(super) usage: StatusBar<'a>,
+    /// A turn that did not begin has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) usage: Option<StatusBar<'a>>,
 }
 
 /// The rows of a turn in the database.
@@ -358,7 +364,8 @@ pub(super) struct StatusBar<'a> {
     pub(super) avg_latency_s: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) avg_tps: Option<f64>,
-    pub(super) active_subagents: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) active_subagents: Option<u32>,
 }
 
 /// How full the chat is.

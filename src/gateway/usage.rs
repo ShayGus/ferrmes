@@ -2,6 +2,7 @@
 
 use std::{collections::VecDeque, ops::AddAssign, str::FromStr, time::Duration};
 
+use ferrmes_types::Session;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -129,6 +130,10 @@ impl ChatUsage {
         self.tokens
     }
 
+    pub(super) fn has_answers(&self) -> bool {
+        self.answers > 0
+    }
+
     pub(super) fn start_turn(&mut self) {
         self.has_run = true;
         self.completion_tokens_of_turn = 0;
@@ -192,9 +197,6 @@ impl ChatUsage {
 impl<'a> From<&SessionUsage<'a>> for StatusBar<'a> {
     fn from(stats: &SessionUsage<'a>) -> Self {
         let tokens = &stats.tokens;
-        let percent = |part: u64, whole: u64| {
-            rounded(to_f64(part) / to_f64(whole) * 100.0, 0).map(|percent: u64| percent.min(100))
-        };
         let context = stats
             .context_length
             .filter(|&length| length > 0 && stats.last_prompt_tokens > 0)
@@ -227,9 +229,47 @@ impl<'a> From<&SessionUsage<'a>> for StatusBar<'a> {
                 .flatten(),
             avg_latency_s: stats.avg_latency_s.and_then(|value| rounded(value, 1)),
             avg_tps: stats.tokens_per_s.and_then(|value| rounded(value, 1)),
-            active_subagents: stats.active_subagents,
+            active_subagents: Some(stats.active_subagents),
         }
     }
+}
+
+/// The numbers of a chat from the file, for a chat whose model did not answer since the start of the gateway.
+pub(super) fn saved(chat: &Session) -> StatusBar<'_> {
+    let usage = &chat.usage;
+    let [input, output, cache_read, cache_write, reasoning, calls] = [
+        usage.input,
+        usage.output,
+        usage.cache_read,
+        usage.cache_write,
+        usage.reasoning,
+        usage.calls,
+    ]
+    .map(|number| u64::try_from(number).unwrap_or_default());
+    let prompt = input.saturating_add(cache_read).saturating_add(cache_write);
+    StatusBar {
+        model: chat.details.model.as_deref().unwrap_or_default(),
+        input: if input == 0 { prompt } else { input },
+        output,
+        reasoning,
+        prompt,
+        completion: output,
+        total: input.saturating_add(output),
+        calls,
+        context: None,
+        compressions: None,
+        cache_hit_pct: (cache_read > 0)
+            .then(|| percent(cache_read, prompt))
+            .flatten(),
+        avg_latency_s: None,
+        avg_tps: None,
+        active_subagents: None,
+    }
+}
+
+fn percent(part: u64, whole: u64) -> Option<u64> {
+    let percent = rounded(to_f64(part) / to_f64(whole) * 100.0, 0);
+    percent.map(|percent: u64| percent.min(100))
 }
 
 /// Rounds as `round` in Python does: from the exact value, and a half to the even digit.

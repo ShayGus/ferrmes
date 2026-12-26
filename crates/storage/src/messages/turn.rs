@@ -1,14 +1,19 @@
 //! What a turn of the gateway changes in the messages of its chat.
 
-use std::iter;
+use std::{iter, slice};
 
 use ferrmes_types::{
-    BatchMessage, Content, Json, JsonObject, MessageDetails, MessageId, SessionId, Timestamp,
+    BatchMessage, Content, Json, JsonObject, Message, MessageDetails, MessageId, SessionId,
+    Timestamp,
 };
 use rusqlite::{OptionalExtension, Transaction};
 
 use super::{
-    Appended, Fields, append_group, check_open, identity::display_identity, read, warn_all,
+    Appended, Fields, append_group, check_open,
+    identity::display_identity,
+    read,
+    view::{ACTIVE, ShownMessage, messages_of, remove_reviews},
+    warn_all,
 };
 use crate::{
     Store, StoreError,
@@ -32,7 +37,7 @@ impl Store {
     /// Saves the answers of a turn: all of them, or none. A `question` that is not in the file, or has another text there,
     /// is saved too. If it gets a new row, that row is the first one in the list.
     ///
-    /// If another program changed the text of the question in the meantime, that text stays.
+    /// If another program changed the question in the meantime, it stays as it is.
     ///
     /// # Errors
     ///
@@ -72,24 +77,18 @@ impl Store {
     ) -> Result<bool, StoreError> {
         let mut warnings = Vec::new();
         let is_there = self.write_for(WAIT, |tx| {
-            // Questions in a row are one for the model, and the first of them stands for all.
-            let found = tx
+            let is_there = tx
                 .prepare_cached(
-                    "SELECT id, display_metadata FROM messages AS question
-                     WHERE session_id = ?1 AND active = 1 AND role = 'user' AND (id = ?2 OR (
-                         SELECT role FROM messages
-                         WHERE session_id = ?1 AND active = 1 AND id < question.id ORDER BY id DESC LIMIT 1
-                     ) IS NOT 'user')
-                     ORDER BY id = ?2 DESC, id DESC LIMIT 1",
+                    "SELECT 1 FROM messages WHERE id = ? AND session_id = ? AND active = 1 AND role = 'user'",
                 )?
-                .query_row((session.as_str(), question.map(MessageId::get)), |row| {
-                    let metadata = read::metadata(row.get_ref(1)?, &mut warnings);
-                    Ok((row.get::<_, i64>(0)?, metadata))
-                })
-                .optional()?;
-            let Some((question, metadata)) = found else {
+                .exists((question.map(MessageId::get), session.as_str()))?;
+            let question = question.filter(|_| is_there).map(MessageId::get);
+            let Some(question) = question.map_or_else(|| last_question(tx, session), |id| Ok(Some(id)))? else {
                 return Ok(false);
             };
+            let metadata = tx
+                .prepare_cached("SELECT display_metadata FROM messages WHERE id = ?")?
+                .query_row([question], |row| Ok(read::metadata(row.get_ref(0)?, &mut warnings)))?;
             if is_busy(tx, session.as_str())? {
                 return Err(StoreError::InUse(session.clone()));
             }
@@ -118,7 +117,65 @@ impl Store {
     }
 }
 
-/// Gives a question its new text, but not if its row has another text than the turn left there. A message with another
+/// Says at the end of a turn why it stopped. The note takes the place of the one that the turn has already, or comes
+/// after the messages of the turn. `last_row` is the last row before the turn.
+pub(crate) fn add_stop_note(
+    tx: &Transaction<'_>,
+    session: &SessionId,
+    last_row: i64,
+    note: &BatchMessage,
+) -> Result<(), StoreError> {
+    let last_note = tx
+        .prepare_cached(
+            "SELECT id, role = 'assistant' AND display_kind IS ? AND id > ? FROM messages
+             WHERE session_id = ? AND active = 1 AND role NOT IN ('session_meta', 'system')
+             ORDER BY id DESC LIMIT 1",
+        )?
+        .query_row(
+            (
+                &note.message.details.display_kind,
+                last_row,
+                session.as_str(),
+            ),
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Option<bool>>(1)?)),
+        )
+        .optional()?;
+    if let Some((id, Some(true))) = last_note {
+        let cell = content_to_cell(Fields::from(&note.message.body).content)?;
+        tx.prepare_cached("UPDATE messages SET content = ?, display_metadata = NULL WHERE id = ?")?
+            .execute((cell, id))?;
+    } else {
+        append_group(tx, session, slice::from_ref(note))?;
+    }
+    Ok(())
+}
+
+/// The last question of a person that the model gets. Questions in a row are one for the model, and the first of them
+/// stands for all.
+fn last_question(tx: &Transaction<'_>, session: &SessionId) -> Result<Option<i64>, StoreError> {
+    // A person does not write these (Hermes, MIT, see test-kit/HERMES-LICENSE).
+    const NOTES: [&str; 2] = [
+        "[System: The previous response was cut off by a network error mid-stream",
+        "[System: Your previous response was truncated by the output length limit.",
+    ];
+    let is_from_user = |shown: &ShownMessage| matches!(shown.message.body, Message::User(_));
+    let is_question = |shown: &ShownMessage| {
+        let kind = shown.message.details.display_kind.as_deref();
+        let is_note = matches!(&shown.message.body, Message::User(message)
+            if matches!(&message.content, Content::Text(text)
+                if text.is_empty() || NOTES.iter().any(|note| text.starts_with(note))));
+        is_from_user(shown)
+            && !is_note
+            && kind.is_none_or(|kind| kind.is_empty() || kind == "steer")
+    };
+    let mut messages = messages_of(tx, session, ACTIVE, &mut Vec::new())?;
+    remove_reviews(&mut messages);
+    let mut turns = messages.chunk_by(|one, next| is_from_user(one) && is_from_user(next));
+    let last = turns.rfind(|turn| is_question(&turn[0]));
+    Ok(last.map(|turn| turn[0].message.id.get()))
+}
+
+/// Gives a question its new text, but not if its row has other values than the turn left there. A message with another
 /// text is another message for a person. Returns `false` if the question has no row.
 fn change_question(
     tx: &Transaction<'_>,
@@ -136,10 +193,15 @@ fn change_question(
     }
     let fields = Fields::from(&question.message.message.body);
     let cell = content_to_cell(fields.content)?;
-    // Hermes writes all values of the row again, so both triggers that count the changes of a chat see it.
+    // Hermes writes all values of the row again, so both triggers that count the changes of a chat see it. A question has
+    // none of the values after its text, but another program can add one.
     let timestamp = tx
         .prepare_cached(
             "UPDATE messages SET content = ?, display_metadata = display_metadata WHERE id = ? AND content IS ?
+                 AND COALESCE(tool_call_id, tool_calls, tool_name, effect_disposition, token_count, finish_reason,
+                     reasoning, reasoning_content, reasoning_details, codex_message_items, absorbed_message_uids,
+                     tool_call_uids) IS NULL
+                 AND NOT COALESCE(observed, 0) AND NOT COALESCE(_compressed_summary, 0)
              RETURNING timestamp",
         )?
         .query_row(

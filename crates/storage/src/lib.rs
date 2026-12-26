@@ -44,5 +44,5 @@ pub use messages::{
 };
 pub use options::{DatabaseSettings, StoreOptions, profile_option};
 pub use search_index::renewal::{FileSize, Renewal, Unfinished};
-pub use sessions::local::{NextPart, TurnUsage};
+pub use sessions::local::{EndOfTurn, NextPart, TurnUsage};
 pub use store::{Store, reader::Reader};
