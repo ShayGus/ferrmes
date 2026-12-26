@@ -696,21 +696,42 @@ async fn start_beside_a_first(case: &Value) -> Value {
     found
 }
 
-/// Stops gateways while a turn runs.
+/// Stops gateways while a turn runs. The times are those of `stops.json`.
+///
+/// On a busy computer, the end of a process takes a second or more, and so does the work of a turn after the model
+/// answers. Neither says how long the gateway waits. So the limits are for the time in the log of the gateway,
+/// without that work. A fault in the rest makes each case slow, but a busy computer does not, so the fastest case judges
+/// the rest.
 #[tokio::test]
 async fn a_stop_treats_a_running_turn_as_in_hermes() {
     let cases = cases("stops", include_str!("hermes/stops.json"));
     let compared = cases.iter().map(async |(case, expected)| {
         let mut expected = expected.clone();
         let seconds = expected["seconds"].take().as_f64().unwrap();
-        let mut found = stop_during_a_turn(case).await;
+        let (mut found, rest) = stop_during_a_turn(case).await;
         let took = found["seconds"].take().as_f64().unwrap();
         // Hermes needs up to two seconds more to stop a turn.
         let good = seconds - 2.5..seconds + 1.0;
         assert!(good.contains(&took), "{took} s, not {seconds}: {expected}");
         assert_eq!(found, expected);
+        rest
     });
-    join_all(compared).await;
+    let rests = join_all(compared).await;
+    let fastest = rests.into_iter().min().unwrap();
+    assert!(
+        fastest < Duration::from_secs(1),
+        "{fastest:?} beside the stop"
+    );
+}
+
+/// The seconds in the log of the gateway from the signal until its clients were gone.
+fn seconds_in_the_log(home: &Path) -> f64 {
+    let log = std::fs::read_to_string(home.join("logs/gateway.log")).unwrap();
+    let time_of = |words: &str| {
+        let line = log.lines().find(|line| line.contains(words)).unwrap();
+        NaiveDateTime::parse_from_str(&line[..23], "%F %T,%3f").unwrap()
+    };
+    (time_of("Gateway stopped (") - time_of("SIG")).as_seconds_f64()
 }
 
 /// What a gateway does for other clients while it waits for a turn.
@@ -767,7 +788,8 @@ async fn what_it_still_does(
     found
 }
 
-async fn stop_during_a_turn(case: &Value) -> Value {
+/// Returns what happened, and the time from the signal to the end of the process that is not in its `seconds`.
+async fn stop_during_a_turn(case: &Value) -> (Value, Duration) {
     let parts = ["bhgce", "efhaa"].map(ToOwned::to_owned).to_vec();
     let model = Model::start([Reply::Held(parts), Reply::Text(&["bhgceefhaa"])]).await;
     let mut facts = case.clone();
@@ -804,36 +826,40 @@ async fn stop_during_a_turn(case: &Value) -> Value {
         what_it_still_does(&gateway, &mut other, &chat).await
     };
     let answer = async {
-        if let Some(seconds) = case.get("answers_after") {
-            tokio::time::sleep(Duration::from_secs(seconds.as_u64().unwrap())).await;
-            model.go_on();
-        }
+        let seconds = case.get("answers_after")?.as_u64().unwrap();
+        tokio::time::sleep(Duration::from_secs(seconds)).await;
+        model.go_on();
+        Some(began.elapsed())
     };
     let watch = async {
-        let mut ends = Vec::new();
+        let (mut ends, mut last_end) = (Vec::new(), Duration::ZERO);
         loop {
             let event = client.event().await;
             if event.is_null() {
-                return ends;
+                return (ends, last_end);
             }
             if event["type"] == "message.complete" {
+                last_end = began.elapsed();
                 let end = &event["payload"];
                 ends.push(json!({"status": end["status"], "text": end["text"]}));
             }
         }
     };
-    let (looked, (), ends) = tokio::join!(look, answer, watch);
+    let (looked, answered, (ends, last_end)) = tokio::join!(look, answer, watch);
     found.as_object_mut().unwrap().extend(looked);
     found["ends"] = ends.into();
     found["close"] = json!([client.close_code, ""]);
     found["exit_code"] = gateway.wait().await.code().into();
-    found["seconds"] = began.elapsed().as_secs_f64().into();
+    let took = began.elapsed();
+    let work = answered.map_or(Duration::ZERO, |answered| last_end.saturating_sub(answered));
+    let seconds = seconds_in_the_log(&prepared.home) - work.as_secs_f64();
+    found["seconds"] = seconds.into();
     let state = gateway.state();
     found["last_state"] = STATE
         .map(|name| (name, state[name].clone()))
         .into_iter()
         .collect();
-    found
+    (found, took.saturating_sub(Duration::from_secs_f64(seconds)))
 }
 
 #[tokio::test]
