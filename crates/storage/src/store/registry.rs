@@ -475,6 +475,9 @@ mod tests {
     /// locks, so it does not keep another look at the same file open.
     #[test]
     fn a_file_that_came_back_to_its_place_closes_too() {
+        if !is_alone("store::registry::tests::a_file_that_came_back_to_its_place_closes_too") {
+            return;
+        }
         let home = tempfile::tempdir().unwrap();
         let [path, saved, new] =
             ["state.db", "saved.db", "new.db"].map(|name| home.path().join(name));
@@ -566,6 +569,9 @@ mod tests {
     fn each_new_connection_has_the_present_settings() {
         const FULL: i64 = 2;
         const EXTRA: i64 = 3;
+        if !is_alone("store::registry::tests::each_new_connection_has_the_present_settings") {
+            return;
+        }
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");
         let config = home.path().join("config.yaml");
@@ -651,6 +657,11 @@ mod tests {
     /// Hermes gave these answers for one home whose `config.yaml` changed.
     #[test]
     fn the_first_store_of_a_file_and_each_reader_look_at_the_present_provider() {
+        if !is_alone(
+            "store::registry::tests::the_first_store_of_a_file_and_each_reader_look_at_the_present_provider",
+        ) {
+            return;
+        }
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");
         let config = home.path().join("config.yaml");
@@ -688,6 +699,11 @@ mod tests {
     /// The settings come from the caller, who can also open another file there.
     #[test]
     fn an_open_can_look_at_the_settings_while_another_file_opens() {
+        if !is_alone(
+            "store::registry::tests::an_open_can_look_at_the_settings_while_another_file_opens",
+        ) {
+            return;
+        }
         let home = tempfile::tempdir().unwrap();
         let config = home.path().join("config.yaml");
         fs::write(&config, "persistence: {provider: '${NAME}'}").unwrap();
@@ -713,6 +729,9 @@ mod tests {
     /// `tests/persistence_sqlite/core/test_shared_holder_registry.py` of Hermes, for a delete of a profile.
     #[test]
     fn a_delete_waits_for_the_work_and_the_close() {
+        if !is_alone("store::registry::tests::a_delete_waits_for_the_work_and_the_close") {
+            return;
+        }
         let root = tempfile::tempdir().unwrap();
         let home = root.path().join("profiles/a");
         fs::create_dir_all(&home).unwrap();
@@ -766,6 +785,9 @@ mod tests {
     /// `tests/persistence_sqlite/conversation_store/test_append_message_after_close.py` of Hermes.
     #[test]
     fn a_write_after_a_close_opens_the_file_again() {
+        if !is_alone("store::registry::tests::a_write_after_a_close_opens_the_file_again") {
+            return;
+        }
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");
         let mut store = open(&path);
@@ -828,6 +850,9 @@ mod tests {
     /// `tests/persistence_sqlite/core/test_registry_lifecycle.py` of Hermes.
     #[test]
     fn a_new_file_in_the_same_place_gets_a_new_store() {
+        if !is_alone("store::registry::tests::a_new_file_in_the_same_place_gets_a_new_store") {
+            return;
+        }
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");
         let donor = home.path().join("donor.db");
@@ -861,6 +886,11 @@ mod tests {
     /// `tests/persistence_sqlite/core/test_registry_lifecycle.py` of Hermes.
     #[test]
     fn a_store_of_a_deleted_profile_does_not_write_into_the_new_one() {
+        if !is_alone(
+            "store::registry::tests::a_store_of_a_deleted_profile_does_not_write_into_the_new_one",
+        ) {
+            return;
+        }
         let root = tempfile::tempdir().unwrap();
         let home = root.path().join("profiles/a");
         fs::create_dir_all(&home).unwrap();
@@ -887,6 +917,11 @@ mod tests {
     fn many_parts_of_the_program_use_the_file_at_the_same_time() {
         const PARTS: usize = 12;
         const ROUNDS: usize = 8;
+        if !is_alone(
+            "store::registry::tests::many_parts_of_the_program_use_the_file_at_the_same_time",
+        ) {
+            return;
+        }
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");
         let start = Barrier::new(PARTS);

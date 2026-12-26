@@ -1118,14 +1118,16 @@ unknown_section: {a: [1, 2]}
             database: config.database(home.path()),
             ..StoreOptions::default()
         };
-        let open = || Store::open(&home.path().join("state.db"), options.clone());
-        drop(open().unwrap());
+        // Another test can start a program at any time. It has the log of a closed store for a moment, and then nobody can
+        // open the same file.
+        let open = |name| Store::open(&home.path().join(name), options.clone());
+        drop(open("first.db").unwrap());
         fs::remove_file(&env).unwrap();
         fs::create_dir(&env).unwrap();
-        drop(open().unwrap());
+        drop(open("second.db").unwrap());
         fs::remove_dir(&env).unwrap();
         fs::write(&env, "PROVIDER_OF_THE_TEST=").unwrap();
-        drop(open().unwrap());
+        drop(open("third.db").unwrap());
         // Hermes takes the value as it is, at the start and later.
         fs::write(&env, "PROVIDER_OF_THE_TEST=' sqlite '").unwrap();
         let config = Config::read(home.path()).await.unwrap();
@@ -1133,8 +1135,8 @@ unknown_section: {a: [1, 2]}
             database: config.database,
             ..StoreOptions::default()
         };
-        let path = home.path().join("state.db");
-        for refused in [open(), Store::open(&path, at_start)] {
+        let path = home.path().join("at the start.db");
+        for refused in [open("later.db"), Store::open(&path, at_start)] {
             let refused = refused.unwrap_err().to_string();
             assert!(refused.contains("provider ' sqlite '"), "{refused}");
         }
