@@ -2,7 +2,7 @@
 
     names.py imports    each module of the list can be imported alone
     names.py missing    each missing name gives an error with its full name, also a function of a class
-    names.py submodules a package has the modules that it has in a gateway of Hermes, and no other ones
+    names.py submodules a package has the modules that it has in Hermes, and no other ones
     names.py programs   a module that is a program in Hermes gives an error with its full name when Python starts it
     names.py fit        a module has exactly the names that the list says
 """
@@ -22,6 +22,8 @@ import ferrmes_library
 FOLDER = Path(ferrmes_library.__file__).parent
 MODULES = ferrmes_library.name_list()["modules"]
 MOVED = ferrmes_library.name_list()["moved"]
+# The answers of Hermes, see the first lines of the file.
+LOADED = set(Path(__file__).parents[1].joinpath("loaded_modules.txt").read_text(encoding="utf-8").splitlines())
 # The modules with copied code that Hermes also starts as programs.
 PROGRAMS = ["hermes_cli.source_check", "pm.cli", "pm.environments", "tools.skills_sync"]
 # Python and the script put these into each module.
@@ -73,16 +75,21 @@ def imports() -> list[str]:
 
 
 def modules_in(package: str) -> str:
-    """Before and after the import of the module, `from package import name` gives the same module."""
-    wrong, loaded, listed = [], importlib.import_module(package), MODULES[package].get("submodules", "").split()
+    """Before and after the import of a module, `from package import name` gives the same."""
+    wrong, loaded = [], importlib.import_module(package)
     for full in MODULES:
-        name = full.removeprefix(f"{package}.")
-        if full == name or "." in name or {name} & (has(package) | {*MODULES[package].get("missing", "").split()}):
+        name = full.rpartition(".")[2]
+        if full != f"{package}.{name}" or name in has(package):
             continue
-        if name not in listed and full not in sys.modules and hasattr(loaded, name):
-            wrong.append(f"{full} is there without an import")
-        if name in listed and getattr(loaded, name, None) is not sys.modules.get(full, "not loaded"):
+        if name in MODULES[package].get("missing", "").split():
+            importlib.import_module(full)
+            if found(loaded, name):
+                wrong.append(f"{full} stands for the missing name")
+            continue
+        if full in LOADED and getattr(loaded, name, None) is not sys.modules.get(full, "not loaded"):
             wrong.append(f"{full} is not there")
+        if full not in LOADED and full not in sys.modules and hasattr(loaded, name):
+            wrong.append(f"{full} is there without an import")
         if getattr(__import__(package, fromlist=[name]), name) is not importlib.import_module(full):
             wrong.append(f"`from {package} import {name}` does not give {full}")
     return "\n".join(wrong)

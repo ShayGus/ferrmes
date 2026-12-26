@@ -63,6 +63,15 @@ class MissingMember:
         raise missing_name(self.module, self.name)
 
 
+class Package(ModuleType):
+    """A package that takes a function from a module with the same name, and the function is missing. Python puts each
+    loaded module into its package. There it would stand for the function."""
+
+    def __setattr__(self, name: str, value: object) -> None:
+        if name not in names_of(self.__name__, "missing") or value is not sys.modules.get(f"{self.__name__}.{name}"):
+            super().__setattr__(name, value)
+
+
 def watch(module: str) -> None:
     """Makes each name of Hermes that the module does not have give an error with its full name."""
     namespace = sys.modules[module].__dict__
@@ -73,7 +82,7 @@ def watch(module: str) -> None:
         # Python asks for `__all__` to import all names. A part of them would look like all of them.
         if name in missing or (name == "__all__" and any(not other.startswith("_") for other in missing)):
             raise missing_name(module, name)
-        # In Hermes, the package or the gateway has imported the submodule before.
+        # In Hermes, the package or the gateway has imported this module before.
         if name in names_of(module, "submodules"):
             return importlib.import_module(f"{module}.{name}")
         if of_hermes is not None:
@@ -81,6 +90,8 @@ def watch(module: str) -> None:
         raise AttributeError(f"module {module!r} has no attribute {name!r}")
 
     namespace["__getattr__"] = __getattr__
+    if any(f"{module}.{name}" in name_list()["modules"] for name in names_of(module, "missing")):
+        sys.modules[module].__class__ = Package
 
 
 class EmptyModules(importlib.abc.MetaPathFinder, importlib.abc.Loader):

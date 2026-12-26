@@ -356,7 +356,15 @@ def processes() -> int:
 
 def differences(part: dict) -> list[dict]:
     """The names and the calls with another answer than Hermes."""
+    import ferrmes_library
     from ferrmes_library import HOME
+
+    def library_answer(call: dict) -> dict:
+        """Code of Hermes often catches each error. So the error for a missing name counts also when nobody sees it."""
+        asked, missing_name = [], ferrmes_library.missing_name
+        ferrmes_library.missing_name = lambda *name: asked.append(":".join(name)) or missing_name(*name)
+        result = fenced_answer(call, home, HOME.set)
+        return {**result, "asked": asked} if asked else result
 
     found = []
     with tempfile.TemporaryDirectory() as folder:
@@ -370,7 +378,7 @@ def differences(part: dict) -> list[dict]:
                   if checksum(name) != saved]
         HOME.reset(no_profile)
         for call in part["calls"]:
-            answers = in_new_process(home, lambda tell, call=call: tell(fenced_answer(call, home, HOME.set)))
+            answers = in_new_process(home, lambda tell, call=call: tell(library_answer(call)))
             if answers != [call["answer"]]:
                 found.append({**call, "library": answers})
     return found

@@ -129,8 +129,18 @@ fn a_missing_name_gives_an_error_with_its_full_name() {
 }
 
 #[test]
-fn a_package_has_the_modules_that_a_gateway_loaded() {
+fn a_package_has_the_modules_that_it_has_in_hermes() {
     run("names.py", "submodules");
+}
+
+#[test]
+fn the_file_of_a_package_does_its_work_at_the_import() {
+    run("effects.py", "import");
+}
+
+#[test]
+fn an_old_file_goes_away_in_a_process_of_its_own() {
+    run("effects.py", "scratch");
 }
 
 #[test]

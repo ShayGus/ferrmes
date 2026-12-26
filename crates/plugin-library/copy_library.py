@@ -385,6 +385,10 @@ class StatementStudy:
         first = node.args[0] if node.args else None
         if name == "getLogger" and first is not None:
             self.explained.add(id(first))
+        elif name in ("getattr", "hasattr") and first is not None and (module := self.module_of(first)) is not None:
+            if isinstance(node.args[1], ast.Constant):
+                self.explained |= {id(part) for part in ast.walk(first)}
+                self.statement.uses.add((module, node.args[1].value))
         elif name in LOADERS:
             if isinstance(first, ast.Constant) and isinstance(first.value, str):
                 if first.value in self.reader.modules:
@@ -513,7 +517,7 @@ class Library:
         self.own = self.read_own()
         self.lazy = self.read_lazy()
         self.made_at_runtime = {tuple(line.split(":")) for line in read_lines(CRATE / "runtime_names.txt")}
-        self.in_gateway = frozenset(read_lines(CRATE / "gateway_modules.txt"))
+        self.loaded = frozenset(read_lines(CRATE / "loaded_modules.txt"))
         self.changed_by: dict[Name, set[tuple[str, int]]] = defaultdict(set)
         self.filled_by: dict[Name, set[int]] = defaultdict(set)
         for module in self.modules.values():
@@ -849,15 +853,11 @@ class Library:
         return result
 
     def submodules(self, package: str) -> set[str]:
-        """The modules of a package that are in it without an import by the plugin: a gateway of Hermes has loaded them,
-        or the package loads them itself."""
-        source, loaded = self.modules.get(package), self.in_gateway
-        if source is not None:
-            loaded = loaded | {full for statement in source.statements for _, full in statement.loads}
-        found = {full.removeprefix(f"{package}.").partition(".")[0] for full in loaded if full.startswith(f"{package}.")}
-        # Such as the function `register` that a package takes from its module `register`.
-        return {name for name in found
-                if source is None or name not in source.binds or self.is_submodule(source, name)}
+        """The modules of a package that a plugin finds in it without importing them."""
+        found = {full.rpartition(".")[2] for full in self.loaded if full.rpartition(".")[0] == package}
+        source = self.modules.get(package)
+        # A package can take a function from a module with the same name. Then the name stands for the function.
+        return {name for name in found if source is None or name not in source.binds or self.is_submodule(source, name)}
 
     @staticmethod
     def is_submodule(source: Module, name: str) -> bool:

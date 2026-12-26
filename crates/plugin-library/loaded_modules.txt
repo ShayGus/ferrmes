@@ -1,6 +1,7 @@
-# The modules of Hermes v1.0.8 that a gateway has loaded. Python puts each loaded module into its package, so a plugin
-# finds `hermes_cli.config` after `import hermes_cli`. To find them, a plugin wrote down `sys.modules` in a gateway with a
-# new home, 90 seconds after the first answer in a chat. Modules without a package are not here.
+# The modules of Hermes v1.0.8 that a plugin finds in their package without importing them, such as `hermes_cli.config`
+# after `import hermes_cli`. Python puts each loaded module into its package. The list has two answers of Hermes:
+# 1. A plugin in a gateway with a new home wrote down `sys.modules`, 90 seconds after the first answer in a chat.
+# 2. For each package, a new Python imported only this package.
 acp_adapter.edit_approval
 agent.account_usage
 agent.account_usage_nous
@@ -228,6 +229,12 @@ agent.outbound_files
 agent.outbound_webhooks
 agent.periodic_scheduler
 agent.persisted_turn_receipt
+agent.pet.constants
+agent.pet.generate.atlas
+agent.pet.generate.imagegen
+agent.pet.generate.orchestrate
+agent.pet.generate.prompts
+agent.pet.state
 agent.plugin_live_notes
 agent.plugin_session_fork
 agent.plugin_stream_hooks
@@ -446,6 +453,9 @@ agent.vault_backends.unlock
 agent.vault_store
 agent.verification_evidence
 agent.verification_stop
+agent.verify.environment
+agent.verify.recipes
+agent.verify.runner
 agent.verify_hooks
 agent.video_gen_provider
 agent.video_gen_registry
@@ -954,6 +964,9 @@ hermes_cli.backend_retirement
 hermes_cli.backup
 hermes_cli.backup_atomic
 hermes_cli.backup_integrity
+hermes_cli.backup_keep_host.messaging
+hermes_cli.backup_keep_host.policy
+hermes_cli.backup_keep_host.undo
 hermes_cli.backup_restore
 hermes_cli.backup_sqlite
 hermes_cli.backup_staging
@@ -962,10 +975,24 @@ hermes_cli.boot_bootstrap
 hermes_cli.browser_connect
 hermes_cli.browser_credential
 hermes_cli.build_info
+hermes_cli.bundle_migration._paths
+hermes_cli.bundle_migration.cleanup
+hermes_cli.bundle_migration.cli
+hermes_cli.bundle_migration.git_safety
+hermes_cli.bundle_migration.inspect
+hermes_cli.bundle_migration.launchers
+hermes_cli.bundle_migration.live_cli
+hermes_cli.bundle_migration.models
+hermes_cli.bundle_migration.pending_state
+hermes_cli.bundle_migration.profile_wrappers
+hermes_cli.bundle_migration.service_handoff
+hermes_cli.bundle_migration.services
+hermes_cli.bundle_migration.shim_repair
 hermes_cli.catalog_platform_listing
 hermes_cli.catalog_platforms
 hermes_cli.cli_config_load
 hermes_cli.cli_output
+hermes_cli.cli_tui.inline_commands
 hermes_cli.cloud_agents
 hermes_cli.cloud_agents.accounts
 hermes_cli.cloud_agents.machines
@@ -1267,6 +1294,10 @@ hermes_cli.profiles_run_elsewhere
 hermes_cli.program_resume
 hermes_cli.projects_db
 hermes_cli.providers
+hermes_cli.proxy.adapters
+hermes_cli.proxy.adapters.base
+hermes_cli.proxy.adapters.nous_portal
+hermes_cli.proxy.adapters.xai
 hermes_cli.prune_advisor
 hermes_cli.pty_bridge
 hermes_cli.pty_session
@@ -1459,6 +1490,7 @@ hermes_platform.resolver.git
 hermes_platform.resolver.known_dirs
 hermes_platform.resolver.windows_package
 hermes_platform.resolver.windows_system
+hermes_secret_port.base
 persistence.authority
 persistence.authority.admissions
 persistence.authority.bindings
@@ -1647,14 +1679,24 @@ plugins.browser.firecrawl
 plugins.browser.firecrawl.provider
 plugins.computer_use
 plugins.computer_use.cua
+plugins.config_backends.remote.backend
+plugins.config_backends.remote.client
+plugins.config_backends.remote.credentials
+plugins.config_backends.remote.destination
+plugins.config_backends.remote.diff
+plugins.config_backends.remote.paths
+plugins.config_backends.remote.values
 plugins.context_engine
+plugins.cron_providers.chronos._nas_client
 plugins.dashboard_auth
 plugins.dashboard_auth._shared
 plugins.image_gen
 plugins.image_gen._common
+plugins.image_gen.xai.storage
 plugins.memory
 plugins.memory.config_schema
 plugins.platforms
+plugins.platforms.bluebubbles.adapter
 plugins.platforms.buzz
 plugins.platforms.buzz.adapter
 plugins.platforms.buzz.buzz_cursors
@@ -1681,6 +1723,11 @@ plugins.platforms.discord.voice
 plugins.platforms.discord.voice.grok_voice
 plugins.platforms.discord.voice.receiver
 plugins.platforms.discord.voice.speaker
+plugins.platforms.email.adapter
+plugins.platforms.google_chat.adapter
+plugins.platforms.google_chat.cards
+plugins.platforms.irc.adapter
+plugins.platforms.line.adapter
 plugins.platforms.matrix
 plugins.platforms.matrix.adapter
 plugins.platforms.matrix.adapter_catch_up
@@ -1689,6 +1736,12 @@ plugins.platforms.matrix.adapter_sync
 plugins.platforms.matrix.media_download
 plugins.platforms.matrix.session_proxy
 plugins.platforms.matrix.voice_mention
+plugins.platforms.mattermost.adapter
+plugins.platforms.ntfy.adapter
+plugins.platforms.photon.adapter
+plugins.platforms.photon.auth
+plugins.platforms.photon.sidecar_paths
+plugins.platforms.raft.adapter
 plugins.platforms.signal
 plugins.platforms.signal.adapter
 plugins.platforms.signal.gateway_env
@@ -1696,6 +1749,7 @@ plugins.platforms.signal.setup
 plugins.platforms.signal.signal_format
 plugins.platforms.signal.signal_rate_limit
 plugins.platforms.signal.standalone
+plugins.platforms.simplex.adapter
 plugins.platforms.slack
 plugins.platforms.slack.adapter
 plugins.platforms.slack.adapter_authorship
@@ -1710,6 +1764,8 @@ plugins.platforms.slack.adapter_socket_lifecycle
 plugins.platforms.slack.adapter_vault_code
 plugins.platforms.slack.block_kit
 plugins.platforms.slack.file_urls
+plugins.platforms.sms.adapter
+plugins.platforms.teams.adapter
 plugins.platforms.telegram
 plugins.platforms.telegram.adapter
 plugins.platforms.telegram.callback_answer
@@ -1757,7 +1813,11 @@ plugins.platforms.telegram.telegram_topic_transfer
 plugins.platforms.telegram.telegram_typing_gate
 plugins.platforms.telegram.telegram_vault_code
 plugins.platforms.telegram.telegram_voice_mention
+plugins.platforms.whatsapp.adapter
+plugins.platforms.whatsapp_cloud.adapter
 plugins.plugin_loader
+plugins.video_gen.fal.media_ops
+plugins.video_gen.fal.references
 plugins.web
 plugins.web._common
 plugins.web.brave_free
