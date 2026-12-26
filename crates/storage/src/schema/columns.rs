@@ -222,12 +222,17 @@ mod tests {
     #[test]
     fn a_check_does_not_wait_for_the_one_of_another_file() -> Result<(), Box<dyn std::error::Error>>
     {
-        static OTHER: Mutex<Option<mpsc::Receiver<bool>>> = Mutex::new(None);
+        type Other = (mpsc::Sender<()>, mpsc::Receiver<bool>);
+        const LIMIT: Duration = Duration::from_secs(20);
+        static OTHER: Mutex<Option<Other>> = Mutex::new(None);
         static HAS_ANSWER: AtomicBool = AtomicBool::new(false);
         // `SQLite` calls this while the first check waits.
         fn other_check(_: i32) -> bool {
             let other = OTHER.lock().unwrap().take();
-            let answer = other.and_then(|other| other.recv_timeout(Duration::from_secs(20)).ok());
+            let answer = other.and_then(|(say_start, answer)| {
+                say_start.send(()).ok()?;
+                answer.recv_timeout(LIMIT).ok()
+            });
             HAS_ANSWER.store(answer == Some(true), Ordering::Relaxed);
             false
         }
@@ -242,15 +247,14 @@ mod tests {
         let mut waiting = Connection::open(&paths[0])?;
         waiting.busy_handler(Some(other_check))?;
         let (say_answer, answer) = mpsc::channel();
-        *OTHER.lock().unwrap() = Some(answer);
+        let (say_start, start) = mpsc::channel();
+        *OTHER.lock().unwrap() = Some((say_start, answer));
         let [first, second] = homes.each_ref().map(tempfile::TempDir::path);
+        let other_path = &paths[1];
         thread::scope(|scope| {
-            scope.spawn(|| {
-                // After the first check has begun to wait, the list of the statements is there.
-                while OTHER.lock().unwrap().is_some() {
-                    thread::yield_now();
-                }
-                let conn = Connection::open(&paths[1]).unwrap();
+            scope.spawn(move || {
+                start.recv_timeout(LIMIT).unwrap();
+                let conn = Connection::open(other_path).unwrap();
                 conn.busy_timeout(Duration::ZERO).unwrap();
                 say_answer.send(check(&conn, second).is_ok()).unwrap();
             });
