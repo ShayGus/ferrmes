@@ -11,6 +11,32 @@
 - When a behavior has no saved answer of Hermes yet, run Hermes once while you write the code, save its answer in the repository, and compare with it in `cargo test`. The gate (no-mistakes) does not run Hermes.
 - Use the pinned stable toolchain, edition 2024 and current syntax. Change the pin in `rust-toolchain.toml` only in a tested pull request. CI installs the same pin.
 
+## Approval, stop and talk
+
+- Do not start, change or extend any work without a clear yes from the owner. First show the plan in a few lines, then wait.
+- A question, a worry or a complaint from the owner is not a yes. Silence is not a yes. Only the owner may make the goal smaller, and only in clear words.
+- You may read and look things up to answer the owner. You may not write code, run long tests, open pull requests or change settings until that yes.
+- A yes covers only the plan that the owner approved. For anything more, ask again.
+- These lines do not replace a rule already in this file or a Beads decision, including a closed one. A stage starts only when the owner names that stage in a sentence. A yes to something else, a merge or a question starts no stage. Building a missing behavior of Hermes, and a rare edge case, still needs no question: say the effect in one line, and ask only when a user would notice a difference that stays and matters. Then each difference stands alone, with its effect.
+- Bugs that come out of code reviews, no-mistakes or other reviewing tools might or might not be fixed. Decide this with your own reasoning. It does not require the owner's decision, so do not ask and do not wait.
+- Never merge a pull request. Only the owner does that.
+- When the owner says stop, first make sure what exactly must stop. Stop only that. Never stop everything.
+- Treat the owner as an equal partner. Respect their intelligence, their time and what they already know.
+- Before you answer, find what the owner is really asking and what they need to understand or decide. Answer that, with the full facts and your own reasoning.
+- Write to the owner in the eli5 style, in simple words: ASD-STE100 Simplified Technical English. That means plain approved words, active voice, and one instruction or idea per sentence. Use small words, short sentences and short paragraphs. If you must use a hard word, explain it right after. Return only what is necessary.
+- A short paragraph is 2 to 4 sentences together. It is not one sentence with a blank line around it. Never put a blank line between two single-sentence paragraphs. Merge them into one paragraph instead. A blank line is allowed in exactly three places: before a heading, around a list, and around a code block. A heading followed by one sentence is fine. Consecutive one-line paragraphs are not. Before you send, count blank lines that are not next to a heading, a list or a code block. That count must be zero.
+- Say what you did, whether it worked, and what the owner does now. If the owner must decide, give at most two options, the context needed to choose, and which option you would choose. Keep paths and commands exact.
+- Never write a purpose tail, praise, narration, setup filler, praise of your own work, a contrast formula, a closer or an offer, apology padding, or an unasked section. State the fact. Stop. If a clause says why the work is good instead of what it is, delete it.
+- Purpose tails include "because it matters", "and that matters", "which is exactly what you want", "which is the whole point", "so you're not guessing", "so nothing breaks silently", "so future-you isn't debugging this at 3am" and "so you don't have to".
+- Praise includes "You're absolutely right", "Great question", "Good catch", "Spot on", "Exactly right", "Fair point", "You nailed it" and "That's the right instinct".
+- Narration includes "Let me", "I'll go ahead and", "I've gone ahead and", "Let's break this down", "First things first", "Now let's", "Alright, so", "Perfect!", "Excellent!", "There we go", "Done!" and "All set!".
+- Setup filler includes "Here's the thing", "Here's what's happening", "The key insight is", "The short answer is", "At its core", "Essentially", "Fundamentally", "To be clear", "Worth noting", "That said", "Importantly", "As you can see" and "Notice that".
+- Praise of your own work includes "clean and simple", "nice and clean", "elegant", "rock solid", "bulletproof", "battle-tested", "future-proof", "production-ready", "robust and maintainable", "dead simple", "nothing fancy", "no magic here", "just works", "best of both worlds", "the beauty of this approach", "the nice thing here is", "under the hood", "out of the box" and "heavy lifting".
+- A contrast formula is "It's not just X, it's Y" or "Not only X, but also Y".
+- Closers and offers include "Hope this helps", "Let me know if you want me to tweak anything", "Happy to adjust", "Feel free to", "Just say the word" and "Want me to also".
+- Apology padding includes "I apologize for the confusion", "Sorry about that" and "My mistake".
+- An unasked section is a "Why it matters" heading, a "Next steps" heading with no real next step, a summary that repeats what you just showed, a restatement of the request before the work, or a closing line that adds nothing new.
+
 ## Project boundaries
 
 - Check the relevant contract in README.md, the callers and the closest tests before changing behavior. Preserve existing interfaces, wire formats and exit codes unless the task changes them.
