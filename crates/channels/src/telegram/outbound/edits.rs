@@ -183,7 +183,7 @@ impl Outbound {
         match api.call("editMessageText", &form).await {
             Ok(_) => self.record(&to.chat_id, id, head).await,
             Err(error) if error.has(&["not modified"]) => (),
-            Err(error) if self.rejected_rich(&error) => return None,
+            Err(error) if self.rejected_rich(&error, false) => return None,
             Err(error) => return Some(Err(error.delivery(&to.chat_id))),
         }
         let mut landed = Landed {
@@ -191,7 +191,10 @@ impl Outbound {
             editing: true,
             ..Landed::default()
         };
-        let result = match self.rich_parts_into(api, to, tail, &mut landed).await {
+        let result = match self
+            .rich_parts_into(api, to, tail, &mut landed, false)
+            .await
+        {
             Err(error) => {
                 return Some(Err(super::partial::prefix(
                     error,

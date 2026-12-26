@@ -212,10 +212,20 @@ impl RelayChannel {
             result = self.request(action, route.platform).await;
         }
         seal.finished = true;
-        (truth(&result["success"]) || declined(&result)).then(|| {
-            let raw = declined(&result);
-            send_result(result, None, raw)
-        })
+        if truth(&result["success"]) {
+            return Some(send_result(result, None, false));
+        }
+        if declined(&result) {
+            tracing::warn!(
+                "relay draft seal DECLINED for {chat} — not falling back to a plain send (the destination is not approved for this connection)"
+            );
+            return Some(send_result(result, None, true));
+        }
+        tracing::warn!(
+            "relay seal failed ({}); delivering turn-final as plain send",
+            super::settings::text(&result["error"])
+        );
+        None
     }
     pub async fn send_native_task_card_progress(
         &self,

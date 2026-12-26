@@ -41,6 +41,8 @@ pub(super) fn send_delay(attempt: usize) -> Option<Duration> {
     (attempt < 2).then(|| Duration::from_secs(1 << attempt))
 }
 
+const SPLIT_CAP: usize = 8;
+
 pub(super) struct Outbound {
     pub options: Output,
     pub gateway: Arc<dyn crate::Gateway>,
@@ -238,7 +240,7 @@ impl Outbound {
             && let Some(parts) = self.rich_parts(text)
         {
             let sent = self
-                .rich_parts_into(api, to, &parts, &mut landed)
+                .rich_parts_into(api, to, &parts, &mut landed, false)
                 .await
                 .map_err(|e| partial::prefix(e, text, &parts, landed.ids.len(), false))?;
             if sent == parts.len() {
@@ -246,6 +248,9 @@ impl Outbound {
             }
             if sent > 0 {
                 // Only the missing tail is eligible for the legacy fallback.
+                warn!(
+                    "Telegram: a rich part was refused after {sent} part(s) landed; sending the rest as MarkdownV2"
+                );
                 let rest = parts[sent..].join("\n\n");
                 let chunks = markdown::chunks(&markdown::format(&rest), LIMIT);
                 return self
@@ -266,19 +271,35 @@ impl Outbound {
         chunks: &[String],
         landed: Landed,
     ) -> SendResult {
-        if chunks.len() + landed.ids.len() > 8
-            && let Some(result) = self.as_document(api, to, text).await
-        {
-            if result.is_ok() {
-                for id in &landed.ids {
-                    if let Ok(message) = id.parse() {
-                        self.remove(api, &to.chat_id, message).await;
-                    }
-                }
-            }
-            return result;
+        if let Some(sent) = self.handoff(api, to, text, chunks.len(), &landed).await {
+            return Ok(sent);
         }
         self.legacy(api, to, chunks, landed).await
+    }
+
+    async fn handoff(
+        &self,
+        api: &Api,
+        to: &Recipient,
+        text: &str,
+        count: usize,
+        landed: &Landed,
+    ) -> Option<Sent> {
+        if count + landed.ids.len() <= SPLIT_CAP {
+            return None;
+        }
+        let Some(sent) = self.as_document(api, to, text).await else {
+            warn!("Long reply could not be sent as a file; sending it as messages");
+            return None;
+        };
+        for id in &landed.ids {
+            if let Ok(message) = id.parse()
+                && !self.remove(api, &to.chat_id, message).await
+            {
+                warn!("Long reply: could not delete earlier part {id}");
+            }
+        }
+        Some(sent)
     }
 
     fn rich_parts(&self, text: &str) -> Option<Vec<String>> {
@@ -295,9 +316,11 @@ impl Outbound {
         form
     }
 
-    fn rejected_rich(&self, error: &Error) -> bool {
+    fn rejected_rich(&self, error: &Error, standalone: bool) -> bool {
         if error.capability() {
-            self.rich_disabled.store(true, Ordering::Relaxed);
+            if !standalone {
+                self.rich_disabled.store(true, Ordering::Relaxed);
+            }
             return true;
         }
         error.kind == Kind::BadRequest || error.has(&["unsupported", "not implemented"])
@@ -309,6 +332,7 @@ impl Outbound {
         to: &Recipient,
         parts: &[String],
         landed: &mut Landed,
+        standalone: bool,
     ) -> Result<usize, SendError> {
         for (position, text) in parts.iter().enumerate() {
             let mut route = Route::new(to, &self.options, position, parts.len())?;
@@ -332,7 +356,7 @@ impl Outbound {
                 .and_then(|value| message_id(&value, "sendRichMessage"))
             {
                 Ok(id) => id,
-                Err(error) if self.rejected_rich(&error) => return Ok(position),
+                Err(error) if self.rejected_rich(&error, standalone) => return Ok(position),
                 Err(error) => {
                     let kind = error.kind;
                     let mut failure = error.delivery(&to.chat_id);
@@ -371,10 +395,11 @@ impl Outbound {
         allow_rich: bool,
     ) -> SendResult {
         let mut landed = Landed::default();
-        let rich = allow_rich.then(|| self.rich_parts(text)).flatten();
-        if allow_rich
-            && text.len() > LIMIT
-            && rich.as_ref().map_or_else(
+        let rich = allow_rich
+            .then(|| rich::parts(text, self.options.rich, false))
+            .flatten();
+        let count = if allow_rich && text.len() > LIMIT {
+            rich.as_ref().map_or_else(
                 || {
                     let formatted = if html {
                         std::borrow::Cow::Owned(markdown::format(text))
@@ -384,18 +409,16 @@ impl Outbound {
                     crate::text::split(&formatted, LIMIT, crate::text::TextUnit::Utf16).len()
                 },
                 Vec::len,
-            ) > 8
-            && let Some(result) = self.as_document(api, to, text).await
-        {
-            let mut sent = result?;
-            sent.raw_response = Some(Box::new(
-                json!({"warnings":["Message was longer than the Telegram split cap; sent it as a file"]}),
-            ));
+            )
+        } else {
+            0
+        };
+        if let Some(sent) = self.handoff(api, to, text, count, &landed).await {
             return Ok(sent);
         }
         if let Some(parts) = rich {
             let sent = self
-                .rich_parts_into(api, to, &parts, &mut landed)
+                .rich_parts_into(api, to, &parts, &mut landed, true)
                 .await
                 .map_err(|error| {
                     let ambiguous = error
@@ -408,8 +431,16 @@ impl Outbound {
                 return Ok(landed.rich_sent());
             }
             if sent > 0 {
+                warn!(
+                    "Telegram: a rich part was refused after {sent} part(s) landed; sending the rest as MarkdownV2"
+                );
                 let chunks =
                     markdown::chunks(&markdown::format(&parts[sent..].join("\n\n")), LIMIT);
+                if count <= SPLIT_CAP
+                    && let Some(file) = self.handoff(api, to, text, chunks.len(), &landed).await
+                {
+                    return Ok(file);
+                }
                 return self
                     .formatted_chunks(api, to, &chunks, landed, Some(MARKDOWN))
                     .await;
@@ -427,6 +458,27 @@ impl Outbound {
             .await
     }
 
+    pub(super) async fn missing_caption(
+        &self,
+        api: &Api,
+        to: &Recipient,
+        text: &str,
+        html: bool,
+    ) -> SendResult {
+        let route = Route::new(to, &self.options, 0, 1)?;
+        self.standalone_post(
+            api,
+            to,
+            text,
+            route,
+            Some(if html { "HTML" } else { MARKDOWN }),
+            &mut false,
+        )
+        .await
+        .map(Sent::new)
+        .map_err(|error| error.delivery(&to.chat_id))
+    }
+
     async fn standalone_chunk(
         &self,
         api: &Api,
@@ -439,43 +491,39 @@ impl Outbound {
         let mut mode = Some(initial);
         let mut text = std::borrow::Cow::Borrowed(chunk);
         let mut ambiguous = false;
-        let mut attempt = 0;
         loop {
-            let error = match self.post(api, to, &text, route, mode).await {
+            let error = match self
+                .standalone_post(api, to, &text, route, mode, &mut ambiguous)
+                .await
+            {
                 Ok(id) => return Ok(id),
                 Err(error) => error,
             };
-            ambiguous |= matches!(error.kind, Kind::Server | Kind::Uncertain);
-            let wait = match error.kind {
-                Kind::Flood(wait) if attempt < 2 => Some(wait),
-                Kind::Server | Kind::Unsent => send_delay(attempt),
-                _ => None,
-            };
-            if let Some(wait) = wait {
-                warn!(
-                    "Transient Telegram send failure (attempt {}/3), retrying in {:.1}s: {}",
-                    attempt + 1,
-                    wait.as_secs_f64(),
-                    error.text
-                );
-                sleep(wait).await;
-                attempt += 1;
-                continue;
-            }
-            attempt = 0;
             if mode == Some(initial)
-                && matches!(route.topic, Some(Topic::Thread(_)))
+                && let Some(Topic::Thread(thread)) = route.topic
                 && error.thread_not_found()
                 && !to
                     .telegram
                     .as_ref()
                     .is_some_and(|route| route.dm_topic_created_for_send)
             {
+                warn!(
+                    "Thread {thread} not found in _send_telegram, retrying without message_thread_id"
+                );
                 route.clear_topic(&to.chat_id);
                 landed.lost_thread = true;
-                continue;
+                return self
+                    .standalone_post(api, to, chunk, route, mode, &mut ambiguous)
+                    .await
+                    .map_err(|e| landed.standalone_error(e.delivery(&to.chat_id), ambiguous));
             }
             if mode.is_some() && error.bad_format() {
+                if mode == Some(initial) {
+                    warn!(
+                        "Parse mode {initial} failed in _send_telegram, falling back: {}",
+                        error.text
+                    );
+                }
                 if mode == Some("HTML") {
                     let md = markdown::format(chunk);
                     if md.encode_utf16().count() <= LIMIT {
@@ -493,6 +541,42 @@ impl Outbound {
                 continue;
             }
             return Err(landed.standalone_error(error.delivery(&to.chat_id), ambiguous));
+        }
+    }
+
+    async fn standalone_post(
+        &self,
+        api: &Api,
+        to: &Recipient,
+        text: &str,
+        route: Route,
+        mode: Option<&str>,
+        ambiguous: &mut bool,
+    ) -> Result<String, Error> {
+        let mut attempt = 0;
+        loop {
+            let error = match self.post(api, to, text, route, mode).await {
+                Ok(id) => return Ok(id),
+                Err(error) => error,
+            };
+            *ambiguous |= matches!(error.kind, Kind::Server | Kind::Uncertain);
+            let wait = match error.kind {
+                Kind::Flood(wait) if attempt < 2 => Some(wait),
+                Kind::Server | Kind::Unsent => send_delay(attempt),
+                _ => None,
+            };
+            if let Some(wait) = wait {
+                warn!(
+                    "Transient Telegram send failure (attempt {}/3), retrying in {:.1}s: {}",
+                    attempt + 1,
+                    wait.as_secs_f64(),
+                    error.text
+                );
+                sleep(wait).await;
+                attempt += 1;
+                continue;
+            }
+            return Err(error);
         }
     }
 

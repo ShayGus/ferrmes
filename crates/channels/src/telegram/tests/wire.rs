@@ -499,3 +499,144 @@ async fn hermes_standalone_html_keeps_receipts_in_memory() {
     assert!(!peer.home.path().join("state/rich_sent_index.json").exists());
     peer.close().await;
 }
+
+#[tokio::test]
+async fn hermes_partial_rich_handoff_replaces_confirmed_parts_only_after_upload() {
+    let input = json!({"extra":{"rich_messages":true},"errors":[null,[400,"unsupported"]]});
+    let peer = Peer::new(&input).await;
+    let channel = peer.channel(&input, recorder());
+    let text = format!(
+        "<details>\n<summary>Example</summary>\n\n{}\n</details>\n\n",
+        "x".repeat(18000)
+    )
+    .repeat(4);
+    let sent = channel
+        .standalone_send(&recipient(&input), &text, &[], false)
+        .await
+        .unwrap();
+    let calls = peer.take();
+    assert_eq!(
+        calls
+            .iter()
+            .map(|c| c[0].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        [
+            "sendRichMessage",
+            "sendRichMessage",
+            "sendDocument",
+            "deleteMessage"
+        ]
+    );
+    assert_eq!(calls[3][1]["message_id"], "211");
+    assert_eq!(sent.message_id.as_deref(), Some("212"));
+    assert_eq!(
+        sent.raw_response.unwrap()["warnings"][0],
+        "Message was longer than the Telegram split cap; sent it as a file"
+    );
+    peer.close().await;
+}
+
+#[tokio::test]
+async fn hermes_connected_document_reports_the_file_receipt() {
+    let input = json!({});
+    let peer = Peer::new(&input).await;
+    let channel = peer.channel(&input, recorder());
+    let api = Arc::new(Api::new(&channel.core.settings, None).await.unwrap());
+    channel.live.send_replace(Link::Live(Arc::clone(&api)));
+    let sent = channel
+        .send(&recipient(&input), &"x".repeat(40000))
+        .await
+        .unwrap();
+    assert_eq!(
+        *sent.raw_response.unwrap(),
+        json!({"message_ids":["211"],"sent_as_file":true})
+    );
+    assert_eq!(peer.take()[0][0], "sendDocument");
+    api.close().await;
+    peer.close().await;
+}
+
+#[tokio::test]
+async fn hermes_rich_capability_is_local_to_each_standalone_send() {
+    let input = json!({"extra":{"rich_messages":true},"errors":[[400,"no such method"],null,null,[400,"no such method"]]});
+    let peer = Peer::new(&input).await;
+    let channel = peer.channel(&input, recorder());
+    let api = Arc::new(Api::new(&channel.core.settings, None).await.unwrap());
+    channel.live.send_replace(Link::Live(Arc::clone(&api)));
+    let to = recipient(&input);
+    for (standalone, method) in [
+        (true, "sendRichMessage"),
+        (true, "sendRichMessage"),
+        (false, "sendRichMessage"),
+        (false, "sendMessage"),
+        (true, "sendRichMessage"),
+    ] {
+        if standalone {
+            channel
+                .standalone_send(&to, "- [x] done", &[], false)
+                .await
+                .unwrap();
+        } else {
+            channel.send(&to, "- [x] done").await.unwrap();
+        }
+        assert_eq!(peer.take()[0][0], method);
+    }
+    api.close().await;
+    peer.close().await;
+}
+
+#[tokio::test]
+async fn hermes_threadless_retry_does_not_cascade_to_plain_text_or_caption() {
+    for media in [false, true] {
+        let input = json!({"chat":"-10042","metadata":{"thread_id":"7"},"errors":[[400,"message thread not found"],[400,"cannot parse entities"]]});
+        let peer = Peer::new(&input).await;
+        let channel = peer.channel(&input, recorder());
+        let file = peer.home.path().join("test.pdf");
+        std::fs::write(&file, b"upload").unwrap();
+        let files = vec![(file.display().to_string(), false); usize::from(media)];
+        assert!(
+            channel
+                .standalone_send(&recipient(&input), "hello", &files, false)
+                .await
+                .is_err()
+        );
+        let calls = peer.take();
+        assert_eq!(calls.len(), 2);
+        assert_eq!(calls[0][1]["message_thread_id"], "7");
+        assert!(calls[1][1].get("message_thread_id").is_none());
+        peer.close().await;
+    }
+}
+
+#[tokio::test]
+async fn hermes_caption_refusal_retries_plain_only_on_upload() {
+    for exists in [false, true] {
+        let input = json!({"errors":[[400,if exists {"caption is too long"} else {"cannot parse entities"}]]});
+        let peer = Peer::new(&input).await;
+        let channel = peer.channel(&input, recorder());
+        let file = peer.home.path().join("test.pdf");
+        if exists {
+            std::fs::write(&file, b"upload").unwrap();
+        }
+        let result = channel
+            .standalone_send(
+                &recipient(&input),
+                "hello",
+                &[(file.display().to_string(), false)],
+                false,
+            )
+            .await;
+        let calls = peer.take();
+        assert_eq!(result.is_ok(), exists);
+        if exists {
+            assert_eq!(calls.len(), 2);
+            assert_eq!(calls[0][1]["parse_mode"], "MarkdownV2");
+            assert!(calls[1][1].get("parse_mode").is_none());
+            assert_eq!(calls[1][1]["caption"], "hello");
+        } else {
+            assert_eq!(calls.len(), 1);
+            assert_eq!(calls[0][0], "sendMessage");
+        }
+        peer.close().await;
+    }
+}

@@ -118,7 +118,10 @@ impl Outbound {
         if !rich {
             return Some(self.legacy(api, to, &parts, landed).await);
         }
-        match self.rich_parts_into(api, to, &parts, &mut landed).await {
+        match self
+            .rich_parts_into(api, to, &parts, &mut landed, false)
+            .await
+        {
             Err(err) => Some(Err(err)),
             Ok(count) if count == parts.len() => Some(Ok(landed.rich_sent())),
             Ok(count) => {

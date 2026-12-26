@@ -492,7 +492,7 @@ async fn hermes_slack_draft_seals_once_and_cards_share_identity() {
                 }
                 result(&mut peer, &frame, &json!({"success":true})).await;
                 if *op == "prompt" {
-                    assert!(action["reply_to"].is_null());
+                    assert_eq!(action.get("reply_to"), Some(&Value::Null));
                     let event = json!({"source":{"platform":"slack","chat_id":"C1"},"prompt_response":{"prompt_id":action["prompt_id"],"option_id":"other"}});
                     for id in ["tap", "repeat"] {
                         put(
@@ -541,7 +541,7 @@ async fn hermes_slack_draft_seals_once_and_cards_share_identity() {
             }
             let frame = next(&mut peer).await;
             assert_eq!(frame["action"]["op"], "prompt");
-            assert!(frame["action"]["reply_to"].is_null());
+            assert_eq!(frame["action"].get("reply_to"), Some(&Value::Null));
             let choices = frame["action"]["options"]
                 .as_array()
                 .unwrap()

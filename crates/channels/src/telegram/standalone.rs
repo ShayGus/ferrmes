@@ -80,12 +80,22 @@ impl TelegramChannel {
         let mut delivery = Delivery::default();
         let token = &self.core.settings.token;
         if !caption && !text.trim().is_empty() {
-            delivery.sent = Some(
-                self.core
-                    .output
-                    .standalone_text(api, to, text, &formatted, html.is_some(), media.is_empty())
-                    .await?,
-            );
+            let mut sent = self
+                .core
+                .output
+                .standalone_text(api, to, text, &formatted, html.is_some(), media.is_empty())
+                .await?;
+            if sent
+                .raw_response
+                .as_ref()
+                .is_some_and(|raw| raw["sent_as_file"] == true)
+            {
+                sent.raw_response = None;
+                delivery.warnings.push(
+                    "Message was longer than the Telegram split cap; sent it as a file".into(),
+                );
+            }
+            delivery.sent = Some(sent);
         }
         let refused;
         let to = &mut to.clone();
@@ -120,14 +130,7 @@ impl TelegramChannel {
                     match self
                         .core
                         .output
-                        .standalone_text(
-                            api,
-                            to,
-                            text,
-                            &formatted,
-                            html.is_some(),
-                            media.is_empty(),
-                        )
+                        .missing_caption(api, to, &formatted, html.is_some())
                         .await
                     {
                         Ok(sent) => delivery.sent = Some(sent),

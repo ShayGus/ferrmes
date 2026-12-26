@@ -19,6 +19,7 @@ use crate::telegram::{
     route::Route,
 };
 use crate::{Image, Recipient, SendError, SendResult, Sent, text::first_characters};
+use tracing::{info, warn};
 
 use super::{MARKDOWN, Outbound, message_id};
 
@@ -176,33 +177,57 @@ impl Outbound {
                 Err(err) => err,
             };
             let has = |field: &str| form.fields.iter().any(|(k, _)| k == field);
-            if err.bad_format() && has("parse_mode") {
+            if standalone
+                && !retried
+                && err.thread_not_found()
+                && let Some((_, thread)) = form
+                    .fields
+                    .iter()
+                    .find(|(key, _)| key == "message_thread_id")
+                && !to
+                    .telegram
+                    .as_ref()
+                    .is_some_and(|v| v.dm_topic_created_for_send)
+            {
+                warn!(
+                    "Thread {thread} not found for media send, retrying without message_thread_id"
+                );
+                form.fields.retain(|(key, _)| key != "message_thread_id");
+                attempts = 0;
+                retried = true;
+                continue;
+            }
+            let bad_caption = if standalone {
+                !retried
+                    && matches!(err.kind, Kind::BadRequest | Kind::Local)
+                    && err.has(&["parse", "caption"])
+            } else {
+                err.bad_format()
+            };
+            if bad_caption && has("parse_mode") {
+                if standalone {
+                    warn!(
+                        "Caption parse failed for media send, retrying plain: {}",
+                        err.text
+                    );
+                    attempts = 0;
+                    retried = true;
+                }
                 form.fields.retain(|(key, _)| key != "parse_mode");
                 if let Some((_, text)) = form.fields.iter_mut().find(|(key, _)| key == "caption") {
                     first_characters(caption.unwrap_or_default(), 1024).clone_into(text);
                 }
                 continue;
             }
-            if to
-                .telegram
-                .as_ref()
-                .is_some_and(|v| v.dm_topic_reply_fallback)
+            if !standalone
+                && to
+                    .telegram
+                    .as_ref()
+                    .is_some_and(|v| v.dm_topic_reply_fallback)
                 && err.missing_anchor()
                 && has("reply_parameters")
             {
                 form.fields.retain(|(key, _)| key != "reply_parameters");
-                continue;
-            }
-            if standalone
-                && err.thread_not_found()
-                && has("message_thread_id")
-                && !to
-                    .telegram
-                    .as_ref()
-                    .is_some_and(|v| v.dm_topic_created_for_send)
-            {
-                form.fields.retain(|(key, _)| key != "message_thread_id");
-                attempts = 0;
                 continue;
             }
             if !standalone
@@ -233,18 +258,38 @@ impl Outbound {
             }) else {
                 return Err(err);
             };
+            if method == "sendMediaGroup" {
+                warn!(
+                    "[Telegram] Telegram 5xx on media group (attempt {}/3), resending it in {:.1}s: {}",
+                    attempts + 1,
+                    wait.as_secs_f64(),
+                    err.text
+                );
+            } else {
+                let what = match method {
+                    _ if standalone => "media upload",
+                    "sendPhoto" if form.files.is_empty() => "URL photo",
+                    "sendPhoto" => "photo",
+                    "sendVideo" => "video",
+                    "sendVoice" => "voice",
+                    "sendAudio" => "audio",
+                    "sendAnimation" => "animation",
+                    _ => "document",
+                };
+                warn!(
+                    "[Telegram] {what} not sent (attempt {}/3), retrying in {}s: {}",
+                    attempts + 1,
+                    wait.as_secs(),
+                    err.text
+                );
+            }
             sleep(wait).await;
             attempts += 1;
         }
     }
 
     /// Long message uploads run under the text lane's existing peer lock.
-    pub(super) async fn as_document(
-        &self,
-        api: &Api,
-        to: &Recipient,
-        text: &str,
-    ) -> Option<SendResult> {
+    pub(super) async fn as_document(&self, api: &Api, to: &Recipient, text: &str) -> Option<Sent> {
         let parts = reply_parts(text, 45 * 1024 * 1024);
         let stem = format!("reply-{:08x}", rand::random::<u32>());
         let mut landed = super::Landed::default();
@@ -283,7 +328,12 @@ impl Outbound {
             landed.ids.push(message_id(&message, "sendDocument").ok()?);
             target.reply_to = None;
         }
-        Some(Ok(landed.sent()))
+        Some(Sent {
+            raw_response: Some(Box::new(
+                json!({"message_ids":landed.ids,"sent_as_file":true}),
+            )),
+            ..landed.sent()
+        })
     }
 
     async fn transmit(
@@ -728,6 +778,7 @@ impl Core {
         api: &Arc<Api>,
         to: &mut Recipient,
         images: &[&'a Image],
+        (index, total): (usize, usize),
         batch: &mut Batch,
     ) -> Vec<&'a Image> {
         let mut prepared = Vec::new();
@@ -744,6 +795,7 @@ impl Core {
                     Ok(data) => data,
                     Err(err) => {
                         let reason = if err.kind() == std::io::ErrorKind::NotFound {
+                            warn!("[Telegram] Skipping missing image in media group: {path}");
                             "file not found".into()
                         } else {
                             err.to_string()
@@ -781,6 +833,10 @@ impl Core {
         };
         route.address(&mut form);
         route.reply(&mut form);
+        info!(
+            "[Telegram] Sending media group of {} photo(s) (chunk {index}/{total})",
+            prepared.len()
+        );
         let mut result = self
             .output
             .native(api, to, "sendMediaGroup", &mut form, None, false)
@@ -788,12 +844,15 @@ impl Core {
         if let Err(err) = &result
             && err.kind == Kind::BadRequest
             && err.thread_not_found()
-            && matches!(route.topic, Some(crate::telegram::route::Topic::Thread(_)))
+            && let Some(crate::telegram::route::Topic::Thread(thread)) = route.topic
             && !to
                 .telegram
                 .as_ref()
                 .is_some_and(|v| v.dm_topic_reply_fallback || v.dm_topic_created_for_send)
         {
+            warn!(
+                "[Telegram] Thread {thread} not found for media group, retrying without message_thread_id"
+            );
             self.output.prune(to, true);
             form.fields.retain(|(key, _)| key != "message_thread_id");
             result = self
@@ -807,6 +866,19 @@ impl Core {
         let lost = result
             .as_ref()
             .is_err_and(|error| matches!(error.kind, Kind::Uncertain | Kind::Server));
+        if let Err(error) = &result {
+            if lost {
+                warn!(
+                    "[Telegram] send_media_group reply lost (chunk {index}/{total}); not resending, it may have been posted: {}",
+                    error.text
+                );
+            } else {
+                warn!(
+                    "[Telegram] send_media_group refused (chunk {index}/{total}), falling back to per-image: {}",
+                    error.text
+                );
+            }
+        }
         if result.is_ok() || lost {
             batch.delivered = true;
             batch.ambiguous |= lost;
@@ -845,7 +917,15 @@ impl Core {
             if i > 0 && !pause.is_zero() {
                 sleep(pause).await;
             }
-            let refused = self.album(api, to, chunk, &mut batch).await;
+            let refused = self
+                .album(
+                    api,
+                    to,
+                    chunk,
+                    (i + 1, photos.len().div_ceil(10)),
+                    &mut batch,
+                )
+                .await;
             if !per_photo_fallback && !refused.is_empty() {
                 batch.refused = refused
                     .into_iter()

@@ -140,7 +140,7 @@ impl RelayChannel {
         let route = self.context.route(chat);
         let mut metadata = recipient_metadata(to, json!({}));
         route.scope(chat, &mut metadata, None);
-        let action = json!({"op":"prompt","chat_id":chat,"content":body,"prompt_kind":kind,"prompt_id":id,"options":options,"metadata":metadata});
+        let action = json!({"op":"prompt","chat_id":chat,"content":body,"prompt_kind":kind,"prompt_id":id,"options":options,"reply_to":null,"metadata":metadata});
         let result = self.request(action, route.platform).await;
         if !truth(&result["success"]) {
             self.context.routing().prompts.pending.remove(&id);
@@ -176,6 +176,9 @@ impl Context {
             .get(&id)
             .filter(|(expires, _, _)| *expires >= Instant::now())
         else {
+            tracing::info!(
+                "relay prompt_response for unknown/expired prompt {id} (option={option})"
+            );
             if !src.chat_id.is_empty() {
                 prompts.acks.push((
                     src.chat_id.clone(),
