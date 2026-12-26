@@ -406,7 +406,7 @@ mod tests {
         let mut other = open_in_other_program(&path, "BEGIN IMMEDIATE").unwrap();
         drop(first);
         assert!(!has(&second, "a"));
-        assert!(!open_files_in(home.path()).is_empty());
+        assert_ne!(open_files_in(home.path()), Vec::<PathBuf>::new());
         second.close().unwrap();
         assert_eq!(users(&path), [0; 0]);
         Store::close_all_in(home.path());

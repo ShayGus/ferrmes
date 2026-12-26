@@ -652,7 +652,7 @@ mod tests {
 
     use super::*;
     use crate::{
-        ReadOptions, Reader, SqliteProblem, Store, StoreError, StoreOptions,
+        Notices, ReadOptions, Reader, SqliteProblem, Store, StoreError, StoreOptions,
         store::reader::Source as ReaderSource,
         testing::{Log, is_alone},
     };
@@ -1060,13 +1060,21 @@ mod tests {
         fs::rename(&saved, &path).unwrap();
         assert!(has_own_connection(&store.long_reader().unwrap()));
         assert_eq!(Store::last_open_error().as_deref(), first_error);
+        assert_eq!(
+            Notices::new("research", home.path(), "~/.hermes").store_unavailable(None, true),
+            "Hermes can't open its session history right now: the session database could not be opened. Sessions will \
+             not be saved until this is fixed. Run `hermes -p research doctor --fix` to diagnose and repair.\nDetails: \
+             OperationalError: unable to open database file",
+        );
 
         // An open that works keeps the error, and the next one that fails has its place.
-        let folder = home.path().join("folder/state.db");
-        fs::create_dir_all(&folder).unwrap();
-        let error = Store::open(&folder, StoreOptions::default()).unwrap_err();
-        let expected = format!("{}: {error}", error.name_in_python());
-        assert_eq!(Store::last_open_error(), Some(expected));
+        let text = home.path().join("text.db");
+        fs::write(&text, "no database ".repeat(100)).unwrap();
+        Reader::open(&text, &StoreOptions::default(), ReadOptions::default()).unwrap_err();
+        assert_eq!(
+            Store::last_open_error().as_deref(),
+            Some("DatabaseError: file is not a database"),
+        );
     }
 
     /// LOCKF-017: `test_low_descriptor_headroom_yields_the_store_without_opening_a_reader` of the same file.

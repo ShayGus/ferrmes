@@ -220,4 +220,37 @@ mod tests {
             assert_eq!(profile_option("coder", home), "-p coder ");
         }
     }
+
+    /// The rules are those of `_provider_for_home` in `persistence_assembly.py` of Hermes, and the names are its answers.
+    #[test]
+    fn a_provider_without_a_name_is_sqlite_and_each_other_one_is_refused() {
+        for (value, refused) in [
+            ("sqlite", None),
+            ("''", None),
+            ("null", None),
+            ("false", None),
+            ("0", None),
+            ("0.0", None),
+            ("[]", None),
+            ("{}", None),
+            ("true", Some("'True'")),
+            ("5", Some("'5'")),
+            ("1.5", Some("'1.5'")),
+            ("[a]", Some("\"['a']\"")),
+            ("{a: 1}", Some("\"{'a': 1}\"")),
+            ("SQLite", Some("'SQLite'")),
+        ] {
+            let config = format!("persistence: {{provider: {value}}}");
+            let options = StoreOptions {
+                home: Some("/home".into()),
+                database: DatabaseSettings::from_config(&config, |text| text),
+                ..StoreOptions::default()
+            };
+            let error = options.check_provider(Path::new("/home/state.db")).err();
+            let expected = refused.map(|name| {
+                format!("unknown persistence provider {name} for /home (known: sqlite)")
+            });
+            assert_eq!(error.map(|error| error.to_string()), expected, "{value}");
+        }
+    }
 }
