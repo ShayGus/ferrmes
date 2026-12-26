@@ -1,23 +1,6 @@
-# The packages that the copied code of Hermes imports. requirements.txt has their versions, from the uv.lock of Hermes.
-aiohttp
+# The packages that the copied code imports and that Hermes installs only with an extra. requirements.txt has them and all
+# packages that Hermes always installs, with the versions from the uv.lock of Hermes.
 aiohttp-socks
 anthropic
-certifi
-fastapi
-httpx[socks]
 jsonschema
 mcp
-openai
-packaging
-pillow
-prompt-toolkit
-psutil ; sys_platform != 'android'
-pydantic
-pyjwt
-pywin32 ; sys_platform == 'win32'
-python-dotenv
-ruamel.yaml
-ruamel.yaml.clib
-starlette
-truststore
-websockets

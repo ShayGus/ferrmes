@@ -346,6 +346,7 @@ def import_all(names: Iterable[str]) -> None:
     before its first call, and an answer does not depend on the number of processes."""
     for module in sorted({name.partition(":")[0] for name in names}):
         importlib.import_module(module)
+    importlib.import_module("urllib3")  # truststore imports it in a call, and it opens a socket to look for IPv6
 
 
 def processes() -> int:

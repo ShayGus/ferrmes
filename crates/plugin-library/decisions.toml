@@ -250,8 +250,8 @@ pm.packages:_release_digest_cache utils.files:_YAML_FILE_CACHE
 [[same]]
 reason = "It is a fact about this process or this computer, and this code finds it out for itself."
 names = """
-agent.ssl_verify:_installed agent.ssl_verify:_reload_certifi_bundle hermes_cli.clipboard:_ps_exe
-
+agent.jiter_preload:_JITER_PRELOADED agent.jiter_preload:_JITER_PRELOAD_ERROR agent.ssl_verify:_installed
+agent.ssl_verify:_reload_certifi_bundle hermes_cli.clipboard:_ps_exe hermes_cli:_stdio_repaired
 hermes_constants_scratch:_HAS_PROC hermes_constants_scratch:_launcher_lineage hermes_dir_acl:_granted
 hermes_platform.host.runtime:_container_detected hermes_platform.host.runtime:_wsl_detected
 process_identity:_LOCAL_PID_NS
@@ -362,11 +362,23 @@ reason = "It is a file or a name of the copied module itself."
 names = "hermes_cli.oauth_callback_page:_ASSETS_DIR persistence.core.aio:_refusal"
 
 # ----------------------------------------------------------------------------------------------------------------------
-# skip and keep: a line of a copied file that does something when Python imports the module. The key has the first word.
+# at_import: names of a package file that do something when Python makes them. Python runs this file before each module in
+# the package. The names of `agent` load `jiter` in the first thread. The name of `hermes_cli` makes `print` write UTF-8.
+
+[at_import]
+names = "agent:_jiter_preload agent.jiter_preload:preload_jiter_native_extension hermes_cli:_stdio_repaired"
+
+# ----------------------------------------------------------------------------------------------------------------------
+# skip and keep: a line of a copied file, or of the file of a package, that does something when Python imports the module.
+# The key has the first word.
 
 [[keep]]
 reason = "It stops the process from making the folder of a deleted profile again."
 names = "hermes_constants:if"
+
+[[keep]]
+reason = "It is the work of this module."
+names = "agent.jiter_preload:preload_jiter_native_extension"
 
 [[skip]]
 reason = "It fills a list of the program that Rust has. No copied name reads the list."
@@ -386,7 +398,19 @@ tools.tts_tool:registry.register tools.vision_tools:registry.register
 
 [[skip]]
 reason = "It repairs a process that goes on after an update of Hermes replaced its files."
-names = "hermes_cli.config:drop_stale_root_modules hermes_cli.managed_scope:drop_stale_root_modules"
+names = """
+approval.detection:rebind_loaded_modules approval:rebind_loaded_modules bots.desktop:rebind_loaded_modules
+bots:rebind_loaded_modules browser:rebind_loaded_modules hermes_cli.config:drop_stale_root_modules
+hermes_cli.managed_scope:drop_stale_root_modules terminal_backends:rebind_loaded_modules
+"""
+
+[[skip]]
+reason = "It does something only in a process that Hermes starts for one timed job."
+names = "cron:_boot_external_worker"
+
+[[skip]]
+reason = "It is the word `pass`."
+names = "tools.connectors.portal:pass"
 
 [[skip]]
 reason = "It checks a fixed value of Hermes, and the check always passes."

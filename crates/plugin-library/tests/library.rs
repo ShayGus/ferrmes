@@ -129,6 +129,11 @@ fn a_missing_name_gives_an_error_with_its_full_name() {
 }
 
 #[test]
+fn a_package_has_the_modules_that_a_gateway_loaded() {
+    run("names.py", "submodules");
+}
+
+#[test]
 fn a_missing_program_gives_an_error_with_its_full_name() {
     run("names.py", "programs");
 }

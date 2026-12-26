@@ -7,56 +7,98 @@ annotated-types==0.8.0
 anthropic==0.125.0
 anyio==4.16.0
 attrs==26.1.0
+browser-harness==0.1.16
+cdp-use==1.4.5
 certifi==2026.11.20
 cffi==2.1.1 ; platform_python_implementation != 'PyPy'
-click==8.5.1 ; sys_platform != 'emscripten'
+charset-normalizer==3.5.3
+click==8.5.1
 colorama==0.4.6 ; sys_platform == 'win32'
+concurrent-log-handler==0.9.31 ; sys_platform == 'win32'
+croniter==6.2.4
 cryptography==50.0.2
+defusedxml==0.7.1
 distro==1.9.0
 docstring-parser==0.18.0
 fastapi==0.133.1
+fetch-use==0.4.0
+fire==0.7.1
+firecrawl-anydoc==0.2.5
 frozenlist==1.8.0
 h11==0.16.0
 httpcore==1.0.9
 httpcore2==2.18.1 ; sys_platform != 'emscripten'
+httptools==0.8.0
 httpx==0.28.1
 httpx2==2.18.1
 httpx2-jsfetch==1.0 ; sys_platform == 'emscripten'
 idna==3.22
+jinja2==3.1.6
 jiter==0.17.0
 jsonschema==4.26.0
 jsonschema-specifications==2025.9.1
+markdown==3.11.4
+markdown-it-py==4.3.0
+markupsafe==3.0.4
 mcp==2.3.0
 mcp-types==2.3.0
+mdurl==0.1.2
 multidict==6.9.1
+nemo-relay==1.0.0 ; (platform_machine == 'aarch64' and 'android' not in platform_release and sys_platform == 'linux') or (platform_machine == 'x86_64' and 'android' not in platform_release and sys_platform == 'linux') or (platform_machine == 'arm64' and sys_platform == 'darwin') or (platform_machine == 'AMD64' and sys_platform == 'win32') or (platform_machine == 'ARM64' and sys_platform == 'win32')
 openai==2.54.0
 opentelemetry-api==1.46.1
 packaging==26.4
+pathspec==1.1.1
 pillow==13.0.0
+pillow-heif==1.9.0
+portalocker==3.2.0 ; sys_platform == 'win32'
 prompt-toolkit==3.0.53
 propcache==0.5.4
 psutil==7.2.2 ; sys_platform != 'android'
+psutil @ git+https://github.com/giampaolo/psutil.git@380bd2b59c67b0e1b04bbf3a90b11744f4f96644 ; sys_platform == 'android'
+ptyprocess==0.7.0 ; sys_platform != 'win32'
 pycparser==3.12 ; implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'
 pydantic==2.14.4
 pydantic-core==2.50.5
+pygments==2.21.0
 pyjwt==2.15.1
+pypng==0.20220715.0
+python-dateutil==2.9.0.post0
 python-dotenv==1.2.4
 python-multipart==0.0.34
-python-socks==2.8.2
+python-socks==2.8.2 ; sys_platform == 'linux'
+python-socks==3.2.2 ; sys_platform != 'linux'
 pywin32==311 ; sys_platform == 'win32'
+pywinpty==3.1.2 ; sys_platform == 'win32'
+qrcode==7.4.2
 referencing==0.37.0
+requests==2.34.2
+resvg-py==0.5.0
+rich==14.3.4
 rpds-py==2026.9.1
 ruamel-yaml==0.18.16
-ruamel-yaml-clib==0.2.15
+ruamel-yaml-clib==0.2.15 ; (platform_machine in 'x86_64 aarch64 i686' and platform_python_implementation == 'CPython' and sys_platform == 'linux') or (platform_machine in 'AMD64 x86' and platform_python_implementation == 'CPython' and sys_platform == 'win32') or (platform_python_implementation == 'CPython' and sys_platform == 'darwin')
+six==1.17.0
 sniffio==1.3.1
+snowballstemmer==3.2.1
 socksio==1.0.0
 sse-starlette==3.8.0
 starlette==1.10.0
+termcolor==3.4.0
+tomli-w==1.2.0
 tqdm==4.70.1
 truststore==0.10.5
 typing-extensions==4.16.0
 typing-inspection==0.4.5
-uvicorn==0.54.0 ; sys_platform != 'emscripten'
+tzdata==2026.6 ; sys_platform == 'win32'
+urllib3==2.8.0
+uvicorn==0.54.0
+watchfiles==1.3.0
 wcwidth==0.9.6
 websockets==15.0.1
+winrt-runtime==3.2.1 ; sys_platform == 'win32'
+winrt-windows-applicationmodel==3.2.1 ; sys_platform == 'win32'
+winrt-windows-foundation==3.2.1 ; sys_platform == 'win32'
+winrt-windows-foundation-collections==3.2.1 ; sys_platform == 'win32'
+winrt-windows-services-store==3.2.1 ; sys_platform == 'win32'
 yarl==1.25.1

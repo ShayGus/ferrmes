@@ -28,9 +28,8 @@ class MissingName(ImportError):
     It is no AttributeError, because `hasattr` and `getattr` with a default value hide those.
     """
 
-    def __init__(self, name: str, waits_for: str | None = None):
-        reason = f" It waits for {waits_for}." if waits_for else ""
-        super().__init__(f"ferrmes does not have {name} of Hermes v1.0.8 yet.{reason}", name=name)
+    def __init__(self, name: str, reason: str = ""):
+        super().__init__(f"ferrmes does not have {name} of Hermes v1.0.8 yet.{reason and f" {reason}"}", name=name)
 
 
 @cache
@@ -39,13 +38,19 @@ def name_list() -> dict:
 
 
 @cache
-def missing_names(module: str) -> frozenset[str]:
-    return frozenset(name_list()["modules"].get(module, {}).get("missing", "").split())
+def names_of(module: str, kind: str) -> frozenset[str]:
+    return frozenset(name_list()["modules"].get(module, {}).get(kind, "").split())
 
 
 def missing_name(module: str, name: str) -> MissingName:
-    waits_for = name_list()["waits_for"].get(f"{module}:{name}")
-    return MissingName(f"{module}.{"*" if name == "__all__" else name}", waits_for)
+    match name_list()["waits_for"].get(f"{module}:{name}"):
+        case None:
+            reason = ""
+        case waits_for if waits_for == f"{module}:{name}":
+            reason = "It needs a version of its own for ferrmes."
+        case waits_for:
+            reason = f"It waits for {waits_for}."
+    return MissingName(f"{module}.{"*" if name == "__all__" else name}", reason)
 
 
 class MissingMember:
@@ -64,12 +69,12 @@ def watch(module: str) -> None:
     of_hermes = namespace.get("__getattr__")
 
     def __getattr__(name: str) -> object:
-        missing = missing_names(module)
+        missing = names_of(module, "missing")
         # Python asks for `__all__` to import all names. A part of them would look like all of them.
         if name in missing or (name == "__all__" and any(not other.startswith("_") for other in missing)):
             raise missing_name(module, name)
-        # In Hermes, another module has imported the submodule before.
-        if f"{module}.{name}" in name_list()["modules"]:
+        # In Hermes, the package or the gateway has imported the submodule before.
+        if name in names_of(module, "submodules"):
             return importlib.import_module(f"{module}.{name}")
         if of_hermes is not None:
             return of_hermes(name)

@@ -2,6 +2,7 @@
 
     names.py imports    each module of the list can be imported alone
     names.py missing    each missing name gives an error with its full name, also a function of a class
+    names.py submodules a package has the modules that it has in a gateway of Hermes, and no other ones
     names.py programs   a module that is a program in Hermes gives an error with its full name when Python starts it
     names.py fit        a module has exactly the names that the list says
 """
@@ -11,7 +12,9 @@ import importlib
 import os
 import runpy
 import sys
+from collections.abc import Callable, Iterable
 from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 from pathlib import Path
 
 import ferrmes_library
@@ -19,6 +22,8 @@ import ferrmes_library
 FOLDER = Path(ferrmes_library.__file__).parent
 MODULES = ferrmes_library.name_list()["modules"]
 MOVED = ferrmes_library.name_list()["moved"]
+# The modules with copied code that Hermes also starts as programs.
+PROGRAMS = ["hermes_cli.source_check", "pm.cli", "pm.environments", "tools.skills_sync"]
 # Python and the script put these into each module.
 OF_PYTHON = {"__annotate__", "__annotations__", "__builtins__", "__cached__", "__conditional_annotations__", "__dir__",
              "__doc__", "__file__", "__getattr__", "__loader__", "__name__", "__package__", "__path__", "__spec__"}
@@ -34,15 +39,14 @@ def file_of(module: str) -> Path | None:
     return next((file for file in (path / "__init__.py", path.with_suffix(".py")) if file.is_file()), None)
 
 
-def import_alone(module: str) -> str | None:
-    """Imports a module in a copy of this process, in which no other module of the library is loaded."""
+def alone(look: Callable[[str], str], module: str) -> str | None:
+    """Looks at a module in a copy of this process, in which no other module of the library is loaded."""
     read, write = os.pipe()
     child = os.fork()
     if child == 0:
         os.close(read)
         try:
-            file = getattr(importlib.import_module(module), "__file__", None)
-            text = "" if file is None or Path(file).is_relative_to(FOLDER) else f"{module} is not from the library: {file}"
+            text = look(module)
         except BaseException as error:  # the parent prints it
             text = f"{module}: {type(error).__name__}: {error}"
         os.write(write, text.encode()[:4000])
@@ -54,18 +58,43 @@ def import_alone(module: str) -> str | None:
     return text or (f"{module}: the process ended with {status}" if status else None)
 
 
-def imports() -> list[str]:
+def all_alone(look: Callable[[str], str], modules: Iterable[str]) -> list[str]:
     with ProcessPoolExecutor() as pool:
-        return [text for text in pool.map(import_alone, [*MODULES, *MOVED], chunksize=50) if text]
+        return [text for text in pool.map(partial(alone, look), modules, chunksize=20) if text]
+
+
+def place(module: str) -> str:
+    file = getattr(importlib.import_module(module), "__file__", None)
+    return "" if file is None or Path(file).is_relative_to(FOLDER) else f"{module} is not from the library: {file}"
+
+
+def imports() -> list[str]:
+    return all_alone(place, [*MODULES, *MOVED])
+
+
+def modules_in(package: str) -> str:
+    """Before and after the import of the module, `from package import name` gives the same module."""
+    wrong, loaded, listed = [], importlib.import_module(package), MODULES[package].get("submodules", "").split()
+    for full in MODULES:
+        name = full.removeprefix(f"{package}.")
+        if full == name or "." in name or {name} & (has(package) | {*MODULES[package].get("missing", "").split()}):
+            continue
+        if name not in listed and full not in sys.modules and hasattr(loaded, name):
+            wrong.append(f"{full} is there without an import")
+        if name in listed and getattr(loaded, name, None) is not sys.modules.get(full, "not loaded"):
+            wrong.append(f"{full} is not there")
+        if getattr(__import__(package, fromlist=[name]), name) is not importlib.import_module(full):
+            wrong.append(f"`from {package} import {name}` does not give {full}")
+    return "\n".join(wrong)
+
+
+def submodules() -> list[str]:
+    return all_alone(modules_in, {module.rpartition(".")[0] for module in MODULES} - {""})
 
 
 def missing() -> list[str]:
     wrong = []
     for module, entry in MODULES.items():
-        package, _, last = module.rpartition(".")
-        if package and last not in MODULES[package].get("missing", "").split():
-            if not found(importlib.import_module(package), last):
-                wrong.append(f"{package} does not have its module {last}")
         loaded = importlib.import_module(module)
         names = entry.get("missing", "").split()
         # Python asks for `__all__` at `from module import *`. A module has it when all names in it are here.
@@ -97,9 +126,7 @@ def missing() -> list[str]:
 def programs() -> list[str]:
     """Without the error, `python -m pm.cli` would end as if it had done its work."""
     wrong = []
-    with_a_file = [module for module in MODULES
-                   if (file := file_of(module)) and 'if __name__ == "__main__":' in file.read_text(encoding="utf-8")]
-    for module in ["pm.cli", *with_a_file, *(module for module in MODULES if file_of(module) is None)]:
+    for module in [*PROGRAMS, *(module for module in MODULES if file_of(module) is None)]:
         try:
             runpy.run_module(module, run_name="__main__")
         except ImportError as error:
@@ -147,6 +174,7 @@ def is_module(module: str, name: str) -> bool:
 
 
 if __name__ == "__main__":
-    differences = {"imports": imports, "missing": missing, "programs": programs, "fit": fit}[sys.argv[1]]()
+    differences = {"imports": imports, "missing": missing, "submodules": submodules, "programs": programs,
+                   "fit": fit}[sys.argv[1]]()
     print("\n".join(differences))
     sys.exit(1 if differences else 0)

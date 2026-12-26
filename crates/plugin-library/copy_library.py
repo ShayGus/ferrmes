@@ -455,6 +455,7 @@ class Decisions:
         self.skip = self.answers(data["skip"])
         self.split = frozenset(name_of(text) for text in self.answers(data["split"]))
         self.lazy = data["lazy"]
+        self.at_import = [name_of(text) for text in data["at_import"]["names"].split()]
         self.data = data["data"]["files"].split()
         self.used: set[str] = set()
 
@@ -512,6 +513,7 @@ class Library:
         self.own = self.read_own()
         self.lazy = self.read_lazy()
         self.made_at_runtime = {tuple(line.split(":")) for line in read_lines(CRATE / "runtime_names.txt")}
+        self.in_gateway = frozenset(read_lines(CRATE / "gateway_modules.txt"))
         self.changed_by: dict[Name, set[tuple[str, int]]] = defaultdict(set)
         self.filled_by: dict[Name, set[int]] = defaultdict(set)
         for module in self.modules.values():
@@ -761,6 +763,7 @@ class Library:
     def choose(self) -> set[Name]:
         start = {self.place(name) for name in self.wanted.values()}
         start = {name for name in start if self.exists(name)}
+        start |= set(self.decisions.at_import)
         start |= {(module, f"{cls}.{member}") for module, cls in self.decisions.split
                   for member in self.split_class((module, cls)).members}
 
@@ -775,17 +778,19 @@ class Library:
                 for other in self.needs(name):
                     used_by[other].add(name)
         todo = [(name, name) for name in sorted(everything, key=str) if stop(name)]
+        self.waits_for |= todo  # a live name waits only for its own version
         for name, _ in todo:
             if not self.exists(name):
                 self.problems.append(f"{name[0]}:{name[1]}: copied code uses it, and it is not in the source text")
         while todo:
             name, reason = todo.pop(0)
             for other in sorted(used_by[name], key=str):
-                if other not in self.waits_for and not stop(other):
+                if other not in self.waits_for:
                     self.waits_for[other] = reason
                     todo.append((other, reason))
-        clean = {name for name in start if name not in self.waits_for and not stop(name)}
-        copied = self.closure(clean, lambda name: False)
+        copied = self.closure(start - self.waits_for.keys(), lambda name: False)
+        for module, inner in sorted(set(self.decisions.at_import) - copied):
+            self.problems.append(f"{module}:{inner}: it must run at the import, and it is not here")
         self.check_decisions(copied)
         return copied
 
@@ -804,12 +809,15 @@ class Library:
                     why.add("changed by " + ", ".join(sorted(self.changers(name))))
                 if why and not self.decisions.is_same(module, {inner, *statement.binds}):
                     self.problems.append(f"{module}:{inner} line {statement.first}: {'; '.join(sorted(why))}")
-        for module in sorted({module for module, inner in copied if module in self.modules and inner is not None}):
+        with_names = {module for module, inner in copied if module in self.modules and inner is not None}
+        # Python runs the file of a package before each module in it.
+        packages = {name for name, module in self.modules.items() if module.is_package and self.current(name) == name}
+        for module in sorted(with_names | packages):
             for statement in self.modules[module].statements:
                 key = self.effect_key(module, statement)
                 if not self.is_effect(module, statement):
                     continue
-                if key in self.decisions.keep or key in self.decisions.skip:
+                if key in self.decisions.skip or (key in self.decisions.keep and module in with_names):
                     self.decisions.used.add(key)
                     continue
                 self.problems.append(f"{key} line {statement.first}: it does something at the import")
@@ -839,6 +847,22 @@ class Library:
         result["ferrmes_library.py"] = (CRATE / "own/ferrmes_library.py").read_bytes()
         result["names.json"] = self.name_list(names).encode()
         return result
+
+    def submodules(self, package: str) -> set[str]:
+        """The modules of a package that are in it without an import by the plugin: a gateway of Hermes has loaded them,
+        or the package loads them itself."""
+        source, loaded = self.modules.get(package), self.in_gateway
+        if source is not None:
+            loaded = loaded | {full for statement in source.statements for _, full in statement.loads}
+        found = {full.removeprefix(f"{package}.").partition(".")[0] for full in loaded if full.startswith(f"{package}.")}
+        # Such as the function `register` that a package takes from its module `register`.
+        return {name for name in found
+                if source is None or name not in source.binds or self.is_submodule(source, name)}
+
+    @staticmethod
+    def is_submodule(source: Module, name: str) -> bool:
+        """The package imports its own module, such as `from cron import notepad` in `cron`."""
+        return source.imports.get(name) == (f"{source.name}.{name}", None)
 
     def loaded_modules(self, module: str, names: set[str]) -> set[str]:
         """The modules of Hermes that the kept imports of a file load."""
@@ -907,7 +931,7 @@ class Library:
     def missing_members(self, module: str, statement: Statement) -> dict[str, Name]:
         """The members of a split class that are not here, with the name that each one waits for."""
         names = {member: (module, f"{cls}.{member}") for cls in statement.binds for member in statement.members}
-        return {member: self.waits_for.get(name, name) for member, name in names.items() if name not in self.copied}
+        return {member: self.waits_for[name] for member, name in names.items() if name not in self.copied}
 
     def class_text(self, source: Module, statement: Statement, text: str) -> str:
         """The lines of a split class, with a line for each member that is not here."""
@@ -952,11 +976,12 @@ class Library:
             everything = set(served[module])
             if source is not None:
                 everything |= {name for name, indexes in source.binds.items()
-                               if not source.statements[indexes[-1]].deletes}
+                               if not source.statements[indexes[-1]].deletes and not self.is_submodule(source, name)}
             own = self.own.get(module, ("", set()))[1]
             everything -= {"__getattr__", "__dir__"}  # Python calls these two; no plugin asks for them by name
             copied = names.get(module, set()) & everything - own
-            groups = {"copied": copied, "own": own, "missing": everything - copied - own, "missing_members": set()}
+            groups = {"copied": copied, "own": own, "missing": everything - copied - own, "missing_members": set(),
+                      "submodules": self.submodules(module)}
             for cls in copied:
                 if (module, cls) in self.decisions.split:
                     for member, reason in self.missing_members(module, self.split_class((module, cls))).items():
@@ -965,7 +990,7 @@ class Library:
             modules[module] = {key: " ".join(sorted(group)) for key, group in groups.items() if group}
         for name in self.wanted.values():
             place = self.place(name)
-            if place in self.waits_for:
+            if self.exists(place) and place not in self.copied:
                 waits[f"{place[0]}:{place[1]}"] = "{}:{}".format(*self.waits_for[place])
         lines = ["{", f' "hermes": "{VERSION}",', ' "moved": {', *json_lines(self.moves), " },",
                  ' "modules": {', *json_lines(modules), " },", ' "waits_for": {', *json_lines(waits), " }", "}"]
