@@ -173,3 +173,40 @@ async fn the_file_opens_with_the_settings_of_the_person() {
         .unwrap();
     assert_eq!(mode, "delete");
 }
+
+/// As in Hermes, the first reason for the end of a turn counts. The question comes slowly into the file here, so both
+/// reasons are there before the turn ends.
+#[tokio::test]
+async fn a_person_who_stops_a_turn_gets_no_notice_of_the_gateway() {
+    let model = Model::start([]).await;
+    let mut gateway = Gateway::start(&model).await;
+    let mut client = gateway.connect().await;
+    let chat = client.new_chat().await;
+    let file = Connection::open(gateway.home().join("state.db")).unwrap();
+    let slow = "CREATE TRIGGER slow BEFORE INSERT ON messages WHEN new.role = 'user' BEGIN
+             SELECT count(*) FROM (WITH RECURSIVE number(n) AS
+                 (SELECT 1 UNION ALL SELECT n + 1 FROM number WHERE n < 5000000) SELECT n FROM number);
+         END";
+    file.execute_batch(slow).unwrap();
+    let request = json!({"session_id": chat, "input_id": "1", "text": "One?"});
+    client.call("prompt.submit", request).await;
+    let turn = loop {
+        let now = client.resume(&chat).await;
+        if now["running"] == true {
+            break now["execution_generation"].clone();
+        }
+    };
+    let request = json!({"session_id": chat, "execution_generation": turn});
+    client.call("session.interrupt", request).await;
+    gateway.send_signal(Signal::TERM);
+    let end = client.event_of_type("message.complete").await;
+    assert_eq!(end["outcome"], "cancelled");
+    assert!(end.get("warning").is_none(), "{end}");
+    gateway.wait().await;
+    let last = "SELECT content FROM messages ORDER BY id DESC LIMIT 1";
+    let last: String = file.query_row(last, [], |row| row.get(0)).unwrap();
+    assert!(
+        last.starts_with("Your request was not processed."),
+        "{last}"
+    );
+}
