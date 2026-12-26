@@ -8,7 +8,7 @@
 - Judge a ported part with `test-kit/`. Read `test-kit/README.md` first. Use `quick.sh` while you work and `full.sh` only for milestones. Never change a list, a result or a recorded session just to make the port pass.
 - Hermes stores text that can contain half of a surrogate pair. A Rust `String` cannot hold it, so keep such text as raw data. Frames for a client and messages of a chat are different: Hermes puts U+FFFD in place of each half (`_sanitize_ws_text`, `_encode_content`), and so does the port.
 - When you copy text or code from Hermes, keep its MIT notice.
-- When a behavior has no saved answer of Hermes yet, run Hermes once while you write the code, save its answer in the repository, and compare with it in `cargo test`. The gate (no-mistakes) does not run Hermes.
+- When a behavior has no saved answer of Hermes yet, run Hermes once while you write the code, save its answer in the repository, and compare with it in `cargo test`. CI does not run Hermes.
 - Use the pinned stable toolchain, edition 2024 and current syntax. Change the pin in `rust-toolchain.toml` only in a tested pull request. CI installs the same pin.
 
 ## Project boundaries
@@ -51,13 +51,11 @@ Report the behavior changed, checks actually run and any gaps. Update the docume
 
 ## Pull requests
 
-- [no-mistakes](https://github.com/kunchenguid/no-mistakes) is the gate for pull requests: an independent review of finished work. Judge each time whether that review can find something that is worth its cost. When you leave it out, open the pull request yourself and give your reason in it.
-- A push to the remote of the gate starts it: `git push no-mistakes <branch>`. The gate reviews, tests and lints the branch, updates the docs, pushes it to GitHub and opens the pull request. Do not open it yourself then. `no-mistakes init` adds the remote and its hooks, once per clone.
-- Push to `no-mistakes` only when the work is finished and all checks above pass. Until then, commit locally. Each push starts a full run, which uses the quota of the owner, and stops a run that is still active on the branch.
-- Give the reviewer what was asked for, the decisions so far and each known difference from Hermes, in a file: `git push -o "no-mistakes.intent=$(base64 -w0 <file>)" no-mistakes <branch>`. For a difference that the owner allowed, quote the approval. The gate reports every other difference. The pull request shows this text. Use `no-mistakes axi` only to follow the run and to answer its findings.
-- The gate needs a signed-in coding agent and a signed-in `gh`. Where they are missing, as in a cloud session, push the branch to GitHub, open no pull request, and hand the branch over to someone on a computer that has the gate. They check the branch out there and push it to `no-mistakes`.
-- After a run, change the branch only through the gate. Take over the commits that the gate added (`no-mistakes axi sync`, or `git pull` in another clone), commit on top of them, and push to `no-mistakes` when the work is finished again. After a direct push the GitHub check `PR must be raised via no-mistakes` fails.
-- Do not skip a step or approve a failed one unless the owner of the project says so. Decide yourself whether to fix a finding, also one marked `ask-user`. Do not wait for the owner. Name in the pull request what you did not fix, and why. The merge is the owner's too.
+- Open the pull request on GitHub yourself, when the work is finished and all checks above pass. Until then, commit locally. The GitHub check `check` runs the same checks again, and `main` takes no merge without it.
+- Before you open a pull request that changes behavior ported from Hermes, compare the code with the Python source of Hermes v1.0.8 in `test-kit/hermes`. `test-kit/README.md` says how to get it. Never judge from memory. For each ported behavior, compare every branch, check, limit, error and file permission. Then find the Hermes tests of that source: each one runs on the Rust code, or a Rust test has the same cases. Behavior that Hermes does not have is a difference too.
+- Say in the pull request what you compared, and name each known difference from Hermes. For a difference that the owner allowed, quote the approval. Fix every other difference.
+- An independent review is done by an agent that did not write the change, in Infinitary. Judge each time whether it can find something that is worth its cost, and ask for it before you open the pull request. When you leave it out, give your reason in the pull request. The reviewer makes the same comparison with Hermes, and reports an error when it cannot read the source.
+- Decide yourself whether to fix a finding of a review. Do not wait for the owner. Name in the pull request what you did not fix, and why. Do not skip a check unless the owner of the project says so. The merge is the owner's too.
 
 ## Tasks
 
