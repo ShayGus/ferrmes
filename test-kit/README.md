@@ -250,7 +250,7 @@ After changing cases, review the differences before replacing the corresponding 
 
 `plugin_oracle.py` asks Hermes about the names that `crates/plugin-library` copies. `cargo test` compares the library with the saved answers in `crates/plugin-library/tests/hermes/answers.json`: a checksum of each name as it is after the import, and calls of functions with what they give back, raise, print and change in their arguments.
 
-The calls come from the tests of Hermes. The script records them while the tests run. It adds calls with simple values, such as an empty text or `-1`. Then it makes each call again in Hermes, two times: the second time in another year, as another user and in another folder. It keeps a call when both answers are the same and when the call reaches a line of code that no other kept call reaches. It stops a call that uses the network, another program or a file outside of its own folder. When a call asks for the home of the profile, the script also makes it for two profiles in one process: the first one, the second one and the first one again.
+The calls come from the tests of Hermes. The script records them while the tests run. It adds calls with simple values, such as an empty text or `-1`. Then it makes each call again in Hermes, two times. The second time is in another year, as another user, in another folder and as if on another computer: the files of this one are hidden, such as the ones in `/etc`. It keeps a call when both answers are the same and when the call reaches a line of code that no other kept call reaches. It stops a call that uses the network, another program or a file outside of its own folder. When a call asks for the home of the profile, the script also makes it for two profiles in one process: the first one, the second one and the first one again.
 
 Use the [test environment](#make-the-test-environment-one-time) with one more package: `uv pip install --python test-kit/venv time-machine`. After a change of the library, make the answers again. This takes about 3 minutes on 4 cores. From the root of the repository:
 
@@ -259,6 +259,8 @@ answers=crates/plugin-library/tests/hermes/answers.json
 test-kit/venv/bin/python test-kit/plugin_oracle.py answers test-kit/hermes "$answers" > "$answers.new"
 mv "$answers.new" "$answers"
 ```
+
+The answers hold the version of Python that gave them, and the test runs with that version. When it changes, change `PYTHON` in `crates/plugin-library/tests/library.rs` too.
 
 New names have only the calls with simple values then. To add calls from the tests of Hermes, record them first, and give the files to the script after `"$answers"`:
 

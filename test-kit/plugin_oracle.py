@@ -7,14 +7,16 @@
 
 A file has recorded calls, or it is a file of answers from before. For each function the second command also tries simple
 values. It keeps a call only when its answer is the same each time: no clock, no chance, no network, no other program and
-no file outside of the test folder. From those calls it keeps each one that reaches a line of the copied code that no kept
+no file of this computer. From those calls it keeps each one that reaches a line of the copied code that no kept
 call reached.
 """
 
+import errno
 import hashlib
 import inspect
 import json
 import os
+import platform
 import pwd
 import random
 import re
@@ -209,14 +211,14 @@ def ask(root: Path) -> None:
         home = Path(folder).resolve() / "home"
         home.mkdir()
         cases.set_surroundings(home)
-        for name in asked["names"]:
-            cases.find(name)
+        cases.import_all(asked["all"])
         values = {name: cases.checksum(name) for name in asked["names"]}
         if other:
             import time_machine  # the tests of Hermes run without it
 
             time_machine.travel(datetime(2031, 5, 6, 7, 8, 9, tzinfo=UTC)).start()
             os.geteuid = os.getuid = lambda: 12345
+            hide_this_computer(home)
         answered = []
         for name in asked["names"]:
             calls = asked["calls"].get(name, [])
@@ -231,6 +233,30 @@ def ask(root: Path) -> None:
                     if result := isolated(call, home, root):
                         answered.append({**call, **result})
     json.dump({"values": values, "calls": answered}, out)
+
+
+def hide_this_computer(home: Path) -> None:
+    """The files of this computer are gone, also for calls that Python does not report to the fence."""
+    folders = [os.path.abspath(folder) for folder in cases.Fence(home).readable]
+
+    def without(function, error: bool):
+        def hidden(path, *args, **named):
+            if isinstance(path, str | bytes | os.PathLike) and named.get("dir_fd") is None:
+                full = os.path.abspath(os.fsdecode(path))
+                # The folders above a visible folder are there on each computer.
+                if not any(os.path.commonpath([full, folder]) in (full, folder) for folder in folders):
+                    if error:
+                        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), os.fspath(path))
+                    return False
+            return function(path, *args, **named)
+        return hidden
+
+    for name in ("stat", "lstat", "readlink", "statvfs"):
+        setattr(os, name, without(getattr(os, name), error=True))
+    os.access = without(os.access, error=False)
+    os.cpu_count = os.process_cpu_count = lambda: 61
+    real = os.uname()
+    os.uname = lambda: os.uname_result((real.sysname, "another-computer", "1.2.3", "#1", real.machine))
 
 
 def isolated(call: dict, home: Path, root: Path) -> dict | None:
@@ -259,13 +285,13 @@ def of_this_computer(text: str) -> bool:
 
 
 def ask_all(root: Path, names: list[str], calls: dict[str, list[dict]], other: bool) -> tuple[dict, list[dict]]:
-    """The same as `ask`, in one process for each processor. `other` asks at another time, as another user and in
-    another place."""
-    count = os.cpu_count() or 1
+    """The same as `ask`, in some processes. `other` asks at another time, as another user, in another place and on
+    another computer."""
+    count = cases.processes()
     running = []
     for index in range(count):
         mine = names[index::count]
-        part = {"names": mine, "calls": {name: calls.get(name, []) for name in mine}, "other": other}
+        part = {"all": names, "names": mine, "calls": {name: calls.get(name, []) for name in mine}, "other": other}
         # The order of a set depends on PYTHONHASHSEED. The test of the library uses 0 too.
         surroundings = {**os.environ, "PYTHONHASHSEED": str(int(other)), "PYTHONDONTWRITEBYTECODE": "1"}
         child = subprocess.Popen([sys.executable, __file__, "ask", str(root)], env=surroundings, text=True,
@@ -320,7 +346,7 @@ def answers(root: Path, files: list[str]) -> dict:
                 known.add(call["name"])
                 kept.append({part: call[part] for part in (*ASKED, "answer") if part in call})
         print(f"Kept {len(kept)} calls, the last of {len(known)} names", file=sys.stderr)
-    return {"values": {name: values[name] for name in copied if values[name] == values_again[name]}, "calls": kept}
+    return {"python": platform.python_version(), "values": {name: values[name] for name in copied if values[name] == values_again[name]}, "calls": kept}
 
 
 def calls_in(file: Path) -> list[dict]:
@@ -342,7 +368,7 @@ def main() -> None:
             found = answers(Path(root).resolve(), files)
             values = [f'"{name}":"{value}"' for name, value in found["values"].items()]
             calls = [json.dumps(call, separators=(",", ":")) for call in found["calls"]]
-            print('{"values":{\n' + ",\n".join(values) + '\n},\n"calls":[\n' + ",\n".join(calls) + "\n]}")
+            print(f'{{"python":"{found["python"]}",\n"values":{{\n' + ",\n".join(values) + '\n},\n"calls":[\n' + ",\n".join(calls) + "\n]}")
         case _:
             sys.exit(__doc__)
 

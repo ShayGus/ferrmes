@@ -21,15 +21,18 @@ import importlib
 import inspect
 import io
 import json
+import mimetypes
 import multiprocessing
 import os
+import platform
 import re
 import shutil
 import signal
 import sys
 import tempfile
+import time
 import types
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ProcessPoolExecutor
 from functools import cache
 from pathlib import Path, PurePath
@@ -333,6 +336,21 @@ def set_surroundings(home: Path) -> None:
     os.environ.clear()
     os.environ.update(HOME=str(home), HERMES_HOME=str(home), PATH=str(home / "bin"), TMPDIR=str(home), TZ="UTC",
                       LANG="C.UTF-8", USER="user")
+    time.tzset()
+    os.umask(0o022)
+    mimetypes.knownfiles = []  # these are files of the computer
+
+
+def import_all(names: Iterable[str]) -> None:
+    """Some functions import a package when they run, and that import can leave the home. So each process has all modules
+    before its first call, and an answer does not depend on the number of processes."""
+    for module in sorted({name.partition(":")[0] for name in names}):
+        importlib.import_module(module)
+
+
+def processes() -> int:
+    """Each process holds all modules, so more of them need much memory."""
+    return min(os.cpu_count() or 1, 8)
 
 
 def differences(part: dict) -> list[dict]:
@@ -346,6 +364,7 @@ def differences(part: dict) -> list[dict]:
         set_surroundings(home)
         # A plugin can be the first to import a module, in a call for any profile.
         no_profile = HOME.set("/the/profile/of/the/first/import")
+        import_all(part["all"])
         found += [{"name": name, "library": describe(find(name))} for name, saved in part["values"].items()
                   if checksum(name) != saved]
         HOME.reset(no_profile)
@@ -358,9 +377,13 @@ def differences(part: dict) -> list[dict]:
 
 def main() -> int:
     saved = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-    count = os.cpu_count() or 1
+    if platform.python_version() != saved["python"]:
+        sys.exit(f"Python {saved["python"]} gave the answers, and this is {platform.python_version()}. Names and texts of "
+                 "Python itself are different then.")
+    count = processes()
     names = list(saved["values"].items())
-    parts = [{"values": dict(names[index::count]), "calls": saved["calls"][index::count]} for index in range(count)]
+    parts = [{"all": list(saved["values"]), "values": dict(names[index::count]), "calls": saved["calls"][index::count]}
+             for index in range(count)]
     with ProcessPoolExecutor(count, mp_context=multiprocessing.get_context("fork")) as pool:
         found = [difference for part in pool.map(differences, parts) for difference in part]
     for difference in found:
