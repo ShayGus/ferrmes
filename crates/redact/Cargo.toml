@@ -18,6 +18,8 @@ percent-encoding = "2.3.2"
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+# For `str.casefold` of Python.
+unicase = "2.10.0"
 unicode-general-category = "1.1.0"
 # For `str.isidentifier` of Python: the name of a group in a pattern of a plugin.
 unicode-ident = "1.0.27"

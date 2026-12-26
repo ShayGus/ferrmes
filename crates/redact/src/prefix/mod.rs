@@ -45,7 +45,7 @@ impl Prefixes {
         Arc::clone(&KNOWN)
     }
 
-    fn new(patterns: &[&str]) -> std::result::Result<Self, PatternError> {
+    pub(crate) fn new(patterns: &[&str]) -> std::result::Result<Self, PatternError> {
         let keys: Vec<Key<'_>> = patterns.iter().map(|pattern| Key::new(pattern)).collect();
         let alone = |each: Vec<String>| format!("(?<![A-Za-z0-9_-])({})", each.join("|"));
         // An error names its place in the pattern of Hermes.
@@ -191,25 +191,34 @@ enum Longest {
     Whole,
     /// For each repetition, in the other patterns of Hermes.
     Each,
+    /// For the repetition at the end: none of its signs can follow a key.
+    Last,
     Unknown,
 }
 
 impl<'p> Key<'p> {
     fn new(pattern: &'p str) -> Self {
-        let class = last_class(pattern).and_then(|class| Pattern::whole(class, Flags::NONE).ok());
+        let last = last_class(pattern);
+        let class = last
+            .clone()
+            .and_then(|class| Pattern::whole(&pattern[class], Flags::NONE).ok());
         let takes = |sign: char| {
             let class = class.as_ref()?;
             class.is_match(sign.encode_utf8(&mut [0; 4])).ok()
         };
         let mut letters = ('0'..='9').chain('A'..='Z').chain('a'..='z');
-        let longest =
-            if repeats_last_class(pattern) && letters.all(|sign| takes(sign) == Some(true)) {
-                Longest::Whole
-            } else if known::KNOWN.contains(&pattern) {
-                Longest::Each
-            } else {
-                Longest::Unknown
-            };
+        let end = last.map_or(End::Other, |class| End::of(pattern, &class));
+        let longest = if end != End::Other && letters.all(|sign| takes(sign) == Some(true)) {
+            Longest::Whole
+        } else if known::KNOWN.contains(&pattern) {
+            Longest::Each
+        } else if end == End::Letters
+            && ('\0'..='\x7f').all(|sign| is_in_key(sign) || takes(sign) == Some(false))
+        {
+            Longest::Last
+        } else {
+            Longest::Unknown
+        };
         Self {
             pattern,
             signs: ['_', '-']
@@ -229,35 +238,61 @@ impl<'p> Key<'p> {
         let pattern = match self.longest {
             Longest::Whole => format!("(?>{pattern})"),
             Longest::Each => format!("(?:{})", pattern.replace(",}", ",}+")),
+            Longest::Last => format!("(?:{pattern}+)"),
             Longest::Unknown => format!("(?:{pattern})"),
         };
         format!("{pattern}(?![A-Za-z0-9{}])", self.signs)
     }
 }
 
-/// If a pattern ends with its last class, which can come as often as the text has it. In `sk-…`, each letter can have a
-/// dot before it.
-fn repeats_last_class(pattern: &str) -> bool {
-    let Some((repeated, least)) = pattern
-        .strip_suffix(",}")
-        .and_then(|rest| rest.rsplit_once('{'))
-    else {
-        return false;
-    };
-    let class = last_class(repeated).unwrap_or_default();
-    least.bytes().all(|byte| byte.is_ascii_digit())
-        && (repeated.ends_with(class) || repeated.ends_with(&format!(r"(?:\.?{class})")))
+/// If a sign can be in each key. After a key, a letter or a digit cannot follow.
+pub(crate) fn is_in_key(sign: char) -> bool {
+    sign.is_ascii_alphanumeric() || matches!(sign, '_' | '-')
 }
 
-/// The last class such as `[a-z]` of a pattern.
-fn last_class(pattern: &str) -> Option<&str> {
+/// What a pattern has at its end.
+#[derive(PartialEq, Eq)]
+enum End {
+    /// Its last class, as often as the text has it. The class has only letters, digits, `_` and `-`.
+    Letters,
+    /// The same with other signs. In `sk-…`, each letter can also have a dot before it.
+    Signs,
+    Other,
+}
+
+impl End {
+    fn of(pattern: &str, class: &Range<usize>) -> Self {
+        let (before, count) = (&pattern[..class.start], &pattern[class.end..]);
+        let (has_dots, count) = match count.strip_prefix(')') {
+            Some(count) if before.ends_with(r"(?:\.?") => (true, count),
+            _ => (false, count),
+        };
+        let least = count
+            .strip_prefix('{')
+            .and_then(|count| count.strip_suffix(",}"));
+        if !matches!(count, "+" | "*")
+            && !least.is_some_and(|least| least.bytes().all(|byte| byte.is_ascii_digit()))
+        {
+            return Self::Other;
+        }
+        let signs = &pattern[class.start + 1..class.end - 1];
+        if !has_dots && signs.chars().all(is_in_key) {
+            Self::Letters
+        } else {
+            Self::Signs
+        }
+    }
+}
+
+/// The place of the last class such as `[a-z]` of a pattern.
+fn last_class(pattern: &str) -> Option<Range<usize>> {
     let bytes = pattern.as_bytes();
     let mut last = None;
     let mut at = 0;
     while at < bytes.len() {
         let end = if bytes[at] == b'[' {
             let end = end_of_class(bytes, at, true);
-            last = pattern.get(at..(end + 1).min(bytes.len()));
+            last = (end < bytes.len()).then_some(at..end + 1);
             end
         } else {
             at + usize::from(bytes[at] == b'\\')

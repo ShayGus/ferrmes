@@ -7,9 +7,10 @@ HERMES is the folder with the source of Hermes. Run it with the Python of the te
 HERMES_HOME set to an empty folder.
 
 A case has one text under the name of the function that gets it, and settings such as "always". A "long" text is a list
-of parts, each with the number of times that it comes. The texts are the ones of the tests of Hermes (MIT, see
-HERMES-LICENSE) and some more, and all keys in them are made up. So that no scanner takes one for a real key, each long
-word of the files has a `¦` after eight letters. The program takes it out again.
+of parts, each with the number of times that it comes, and it can have the "patterns" of a plugin. The texts are the
+ones of the tests of Hermes (MIT, see HERMES-LICENSE) and some more, and all keys in them are made up. So that no
+scanner takes one for a real key, each long word of the files has a `¦` after eight letters. The program takes it out
+again.
 """
 
 import importlib
@@ -36,11 +37,17 @@ def answer(case):
     keeps_phone_numbers = bool(case.get("keeps_phone_numbers"))
     redact_phone_policy.chat_keeps_phone_numbers = lambda: keeps_phone_numbers
     force = bool(case.get("always"))
+
+    def redacted(text):
+        return redact.redact_sensitive_text(text, force=force, redact_url_credentials=bool(case.get("in_addresses")), keep_phone_numbers=keeps_phone_numbers)
+
     match case:
         case {"redact": text}:
-            return redact.redact_sensitive_text(text, force=force, redact_url_credentials=bool(case.get("in_addresses")), keep_phone_numbers=keeps_phone_numbers)
+            return redacted(text)
         case {"long": parts}:
-            text = redact.redact_sensitive_text("".join(part * times for part, times in parts), force=force)
+            redact.register_redaction_patterns(case.get("patterns"))
+            text = redacted("".join(part * times for part, times in parts))
+            redact._reset_plugin_redaction_patterns()
             return {"length": len(text), "start": text[:100], "end": text[-100:]}
         case {"outgoing": text}:
             return redact_phone_policy.redact_for_chat_egress(text)
@@ -58,7 +65,7 @@ def answer(case):
         case {"part": text, "shown": shown, "done": done}:
             return part(text, shown, done)
         case {"plugins": plugins, "texts": texts}:
-            return with_plugins(plugins, texts)
+            return with_plugins(plugins, texts, redacted)
     raise ValueError(case)
 
 
@@ -100,11 +107,13 @@ def part(text, shown, done):
     return {"clear": end, "text": text}
 
 
-def with_plugins(plugins, texts):
-    """Each plugin adds its patterns to the ones before it. The answer has the log and the texts after each plugin."""
+def with_plugins(plugins, texts, redacted):
+    """Each plugin adds its patterns to the ones before it. The answer has the log and the texts after each plugin. The
+    log is as in its file, so its lines have no keys either."""
     lines = []
+    formatter = redact.RedactingFormatter("%(levelname)s %(message)s")
     handler = logging.Handler()
-    handler.emit = lambda record: lines.append(f"{record.levelname} {record.getMessage()}")
+    handler.emit = lambda record: lines.append(formatter.format(record))
     redact.logger.addHandler(handler)
     redact.logger.setLevel(logging.DEBUG)
     answers = []
@@ -114,7 +123,7 @@ def with_plugins(plugins, texts):
                 count = redact.register_redaction_patterns(patterns, source)
             except Exception as error:
                 count = str(error)
-            answers.append({"count": count, "log": lines[:], "texts": [redact.redact_sensitive_text(text) for text in texts]})
+            answers.append({"count": count, "log": lines[:], "texts": [redacted(text) for text in texts]})
             lines.clear()
         return answers
     finally:

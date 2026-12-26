@@ -300,8 +300,57 @@ const STARTS: &[&str] = &[
     "AGE-",
 ];
 
+/// Letters, and others that are the same for Python in some of its functions: `lower`, `casefold`, `isdigit`, `isspace`,
+/// or a search for which the case does not count.
+const OTHER_FORMS: &[(&str, &str)] = &[
+    ("s", "ſ"),
+    ("ss", "ß"),
+    ("ss", "ẞ"),
+    ("st", "\u{fb06}"),
+    ("k", "\u{212a}"),
+    ("K", "\u{212a}"),
+    ("i", "ı"),
+    ("I", "İ"),
+    ("a", "\u{ff41}"),
+    ("e", "é"),
+    ("E", "É"),
+    ("1", "\u{b9}"),
+    ("2", "\u{ff12}"),
+    (" ", "\u{a0}"),
+    (" ", "\u{1c}"),
+    ("\n", "\u{2028}"),
+    ("-", "\u{2010}"),
+];
+/// Patterns of plugins, and parts of the texts that they find.
+const PLUGINS: &[&str] = &[
+    "foo-foo-[A-Za-z0-9]{8,}",
+    "a_a_[a-z]{4}",
+    "aab[a-z]{4,}",
+    "zz[A-Z_]+",
+    "x-x-(?:\\.?[A-Za-z0-9_-]){6,}",
+    "zz[a-z.]{5,}",
+    "one_(?i:[a-z]{4,})(?:-[0-9]+)?",
+    "sk-x[0-9]{3,}",
+];
+const PARTS_OF_PLUGINS: &[&str] = &[
+    "foo-", "foo-foo-", "fo", "a_", "a_a_", "aa", "b", "zz", "ZZ_A", "x-", "x-x-", "one_", "sk-x",
+    "abcd", "ABCD", "12345", "Zq7mW2xV", "-", "_", ".", " ", " ", "é", "\u{200b}",
+];
+
 fn text() -> impl Strategy<Value = String> {
-    prop_oneof![new_text(), changed_text()]
+    let text = prop_oneof![new_text(), changed_text()];
+    (text, prop::option::weighted(0.2, select(OTHER_FORMS))).prop_map(|(text, form)| match form {
+        Some((letter, other)) => text.replace(letter, other),
+        None => text,
+    })
+}
+
+/// What two plugins add, and a text with parts of their keys.
+fn text_of_plugins() -> impl Strategy<Value = ([Value; 2], String)> {
+    let patterns = || vec(select(PLUGINS), 0..3).prop_map(|patterns| json!([["p", patterns]]));
+    let part = prop_oneof![8 => select(PARTS_OF_PLUGINS), 1 => select(PARTS)];
+    let text = vec(part, 1..12).prop_map(|parts| parts.concat());
+    ([patterns(), patterns()], text)
 }
 
 /// A text of parts. Every eighth part or so is a key.
@@ -321,7 +370,8 @@ fn new_text() -> impl Strategy<Value = String> {
 fn changed_text() -> impl Strategy<Value = String> {
     let texts = cases().into_iter().filter_map(|case| {
         let text = case.as_object()?.values().find_map(Value::as_str)?;
-        (text.len() < 500).then(|| text.to_owned())
+        // A Rust text cannot have half of a sign, which `"\ud800"` in JSON is.
+        (text.len() < 500 && !text.contains(r"\ud")).then(|| text.to_owned())
     });
     let change = (any::<prop::sample::Index>(), 0..4_usize, select(PARTS));
     (select(texts.collect::<Vec<_>>()), vec(change, 0..4)).prop_map(|(text, changes)| {
@@ -342,7 +392,9 @@ fn case() -> impl Strategy<Value = Value> {
         any::<bool>(),
         prop::bool::weighted(0.05),
     );
-    (0..12, text(), options, vec(1..9_usize, 1..4)).prop_map(|(kind, text, options, steps)| {
+    let texts = (text(), text_of_plugins());
+    (0..14, texts, options, vec(1..9_usize, 1..4)).prop_map(|(kind, texts, options, steps)| {
+        let (text, ([first, later], text_of_plugins)) = texts;
         let (always, in_addresses, keeps_phone_numbers, off) = options;
         let mut case = match kind {
             0 => json!({"outgoing": text}),
@@ -351,6 +403,8 @@ fn case() -> impl Strategy<Value = Value> {
             3 => json!({"question": text}),
             4 => json!({"log": text, "head": "INFO [chat] gateway.run: ", "logger": "gateway.run"}),
             5 => json!({"growing": text, "steps": steps}),
+            6 => json!({"growing": text_of_plugins, "steps": steps, "plugins": [first, later]}),
+            7 => json!({"plugins": first, "texts": [text_of_plugins, text]}),
             _ => json!({"redact": text, "in_addresses": in_addresses}),
         };
         case["always"] = always.into();

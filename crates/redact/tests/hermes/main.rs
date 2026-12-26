@@ -10,7 +10,9 @@ mod random;
 
 use std::{
     io,
+    num::NonZero,
     sync::{Arc, Mutex},
+    thread,
     time::{Duration, Instant},
 };
 
@@ -48,6 +50,9 @@ enum Call {
     /// A long text: each part, and how many times it comes.
     Long {
         long: Vec<(String, usize)>,
+        /// The patterns of a plugin.
+        #[serde(default)]
+        patterns: Vec<String>,
     },
     Outgoing {
         outgoing: String,
@@ -101,13 +106,18 @@ fn answer(case: &Value) -> Value {
     let outgoing = redactor.outgoing(case.keeps_phone_numbers);
     match case.call {
         Call::Redact { redact } => redactor.redact(&redact, options).into(),
-        Call::Long { long } => {
+        Call::Long { long, patterns } => {
+            let patterns: Vec<&str> = patterns.iter().map(String::as_str).collect();
+            redactor.add_patterns("plugin", &patterns).unwrap();
             let parts = long.iter().map(|(part, times)| part.repeat(*times));
             let text = parts.collect::<String>();
+            // The tests of Hermes have a limit of 2 seconds. But this build is slower, other programs can run beside it,
+            // and some texts here have more than a million letters. The time must not grow faster than the text.
+            let megabytes = u32::try_from(text.len() / 1_000_000).unwrap();
+            let limit = Duration::from_secs(10) * (1 + megabytes);
             let start = Instant::now();
             let text = redactor.redact(&text, options);
-            // The tests of Hermes have a limit of 2 seconds. But this build is slower, and other tests run beside it.
-            assert!(start.elapsed() < Duration::from_secs(10), "{long:?}");
+            assert!(start.elapsed() < limit, "{long:?}");
             let letters: Vec<char> = text.chars().collect();
             let start: String = letters.iter().take(100).collect();
             let end: String = letters[letters.len().saturating_sub(100)..]
@@ -180,13 +190,11 @@ fn with_log<T>(redactor: &Arc<Redactor>, work: impl FnOnce() -> T) -> (T, Vec<St
     struct Line(Arc<Redactor>, Arc<Mutex<Vec<String>>>);
     impl io::Write for Line {
         fn write(&mut self, line: &[u8]) -> io::Result<usize> {
-            let text = self
-                .0
-                .redact(str::from_utf8(line).unwrap().trim(), Options::default());
-            self.1
-                .lock()
-                .unwrap()
-                .push(text.replacen("WARN", "WARNING", 1));
+            let text = str::from_utf8(line).unwrap().trim();
+            let (level, message) = text.split_once(' ').unwrap();
+            let head = level.replace("WARN", "WARNING") + " ";
+            let line_without_keys = self.0.log_line("agent.redact", &head, message);
+            self.1.lock().unwrap().push(line_without_keys);
             Ok(line.len())
         }
         fn flush(&mut self) -> io::Result<()> {
@@ -223,23 +231,16 @@ fn each_text_is_the_same_as_in_hermes() {
     let cases = cases();
     let answers = read(include_str!("answers.json"));
     assert_eq!(cases.len(), answers.len());
-    for (case, of_hermes) in cases.iter().zip(answers) {
-        assert_eq!(answer(case), of_hermes, "{case}");
-    }
-}
-
-/// Hermes has no such limit, but it writes the same when its search has an error. The patterns of Hermes stay below the
-/// limit, so this needs one of a plugin.
-#[test]
-fn nothing_of_a_text_is_shown_after_a_failed_search() {
-    let redactor = Redactor::new(true);
-    let count = redactor.add_patterns("one", &["one_[a-z]{4,}"]);
-    assert!(count.is_ok_and(|count| count == 1));
-    let text = format!("one_{} and more", "a".repeat(1_100_000));
-    let hidden = "[redaction-unavailable]";
-    assert_eq!(redactor.redact(&text, Options::default()), hidden);
-    assert_eq!(redactor.redact_shown(&text, Shown::Command, false), hidden);
-    assert_eq!(redactor.outgoing(false).redact(&text), hidden);
-    let line = redactor.log_line("gateway.run", "INFO gateway.run: ", &text);
-    assert_eq!(line, format!("INFO gateway.run: {hidden}"));
+    let all: Vec<_> = cases.iter().zip(&answers).collect();
+    let threads = thread::available_parallelism().map_or(1, NonZero::get);
+    thread::scope(|scope| {
+        for first in 0..threads {
+            let part = all.iter().skip(first).step_by(threads);
+            scope.spawn(move || {
+                for (case, of_hermes) in part {
+                    assert_eq!(answer(case), **of_hermes, "{case}");
+                }
+            });
+        }
+    });
 }

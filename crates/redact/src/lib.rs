@@ -209,3 +209,24 @@ impl Outgoing<'_> {
             .unwrap_or_else(|_| UNAVAILABLE.to_owned())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nothing_of_a_text_is_shown_after_a_failed_search() {
+        // `fancy-regex` cannot build so many groups inside each other, so `add_patterns` refuses this pattern.
+        let pattern = format!("one_{}a{}", "(?:".repeat(61), ")".repeat(61));
+        let redactor = Redactor::new(true);
+        let prefixes = Prefixes::new(&[&pattern]).expect("a pattern of Python");
+        *redactor.prefixes.write().expect("no other thread") = Arc::new(prefixes);
+        let hidden = "[redaction-unavailable]";
+        let text = "one_a and more";
+        assert_eq!(redactor.redact(text, Options::default()), hidden);
+        assert_eq!(redactor.redact_shown(text, Shown::Command, false), hidden);
+        assert_eq!(redactor.outgoing(false).redact(text), hidden);
+        let line = redactor.log_line("gateway.run", "INFO gateway.run: ", text);
+        assert_eq!(line, format!("INFO gateway.run: {hidden}"));
+    }
+}

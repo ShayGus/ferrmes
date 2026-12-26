@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use crate::{
     Outgoing,
     pattern::{Flags, Pattern, Result, anywhere, whole},
-    prefix::without_noise,
+    prefix::{is_in_key, without_noise},
     python::{back, forward, is_word},
 };
 
@@ -147,7 +147,6 @@ impl Outgoing<'_> {
             word
         } else {
             // In a word that is longer than all keys, no key goes across one of these signs.
-            let is_in_key = |sign: char| sign.is_ascii_alphanumeric() || matches!(sign, '_' | '-');
             match text[last..].find(|sign| !is_in_key(sign)) {
                 Some(at) => last + at,
                 None => return Ok(true),
@@ -185,19 +184,21 @@ impl Outgoing<'_> {
     fn has_start(&self, word: &str) -> bool {
         let prefixes = self.redactor.prefixes_of_growing();
         let starts = || prefixes.starts().iter().map(String::as_str);
-        let is_alone = |at: usize| !word[..at].ends_with(|sign: char| sign.is_ascii_alphanumeric());
-        let has_whole = starts().any(|start| word.match_indices(start).any(|(at, _)| is_alone(at)));
-        has_whole
-            || word.char_indices().any(|(at, _)| {
-                let end = &word[at..];
-                let is_after_letter = word[..at].ends_with(|sign| is_word(sign) && sign != '_');
-                // A number alone can be the start of a key of Google, whose first letters can be seen anyway.
+        word.char_indices().any(|(at, _)| {
+            let (before, end) = word.split_at(at);
+            let has_whole = !before.ends_with(|sign: char| sign.is_ascii_alphanumeric())
+                && starts().any(|start| end.starts_with(start));
+            let is_after_letter = before.ends_with(|sign| is_word(sign) && sign != '_');
+            // A number alone can be the start of a key of Google, whose first letters can be seen anyway.
+            let can_grow = || {
                 !is_after_letter
                     && !end.bytes().all(|byte| byte.is_ascii_digit())
                     && starts()
                         .chain(OTHER_STARTS)
                         .any(|start| start.starts_with(end))
-            })
+            };
+            has_whole || can_grow()
+        })
     }
 }
 

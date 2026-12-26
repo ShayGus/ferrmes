@@ -440,12 +440,26 @@ impl<'p> Translator<'p> {
             }
             return Ok(());
         }
+        // `fancy-regex` keeps a step for each round of a loop until its end, also if the loop gives nothing back. With
+        // blocks of a thousand rounds, it keeps one for each block. Without such a group, `regex` searches for the loop
+        // and needs no steps.
+        let is_long_loop = is_possessive
+            && most == NO_LIMIT
+            && least <= 1
+            && !keeps_each
+            && ["(?=", "(?!", "(?<", "(?>"]
+                .iter()
+                .any(|group| self.text[start..].contains(group));
         if is_possessive && keeps_each {
             self.text.insert_str(start, "(?>");
             self.text.push(')');
-        } else if is_large || takes_nothing {
+        } else if is_large || takes_nothing || is_long_loop {
             self.text.insert_str(start, "(?:(?>)");
             self.text.push(')');
+        }
+        if is_long_loop {
+            self.text.insert_str(start, "(?>");
+            self.text.push_str("{1,1000})");
         }
         self.push_count(least, most);
         if is_lazy {

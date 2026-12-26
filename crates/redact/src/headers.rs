@@ -241,7 +241,7 @@ fn redact_cookies(mut text: String) -> Result<String> {
             format!(r#"{COOKIE_NAME}(?:"[^"\r\n]*+"|(?:[^\s;\\"'`]++|'(?![\s'"`;&|<>()]|$))*+)"#);
         anywhere(
             &format!(
-                r#"(\b(?P<set>Set-)?Cookie:[ \t]*)((?:{pair}(?:;[ \t]*{pair})*|(?(set)[^\s\\"';&|<>()$`*=]{{16,}}+(?![^\s;])|(?!))))"#
+                r#"(\b(?P<set>Set-)?Cookie:[ \t]*)((?:{pair}(?:;[ \t]*{pair})*+|(?(set)[^\s\\"';&|<>()$`*=]{{16,}}+(?![^\s;])|(?!))))"#
             ),
             Flags::IGNORE_CASE,
         )

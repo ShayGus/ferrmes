@@ -1,5 +1,6 @@
 //! What Python does with a text in another way than Rust.
 
+use unicase::UniCase;
 use unicode_general_category::{GeneralCategory, get_general_category};
 
 /// `ch.isalpha()`
@@ -46,9 +47,9 @@ pub(crate) fn is_space(ch: char) -> bool {
     ch.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&ch)
 }
 
-/// `text.casefold()`, as far as the result is compared with words of ASCII.
+/// `text.casefold()`
 pub(crate) fn fold_case(text: &str) -> String {
-    text.to_lowercase().replace('ß', "ss").replace('ſ', "s")
+    UniCase::new(text).to_folded_case()
 }
 
 /// `text.splitlines(keepends=True)`. Python knows more line ends than Rust.
