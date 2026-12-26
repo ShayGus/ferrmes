@@ -22658,6 +22658,7 @@
           "session_id": "CHAT1"
         }
       },
+      null,
       "WARNING gateway.session_settlement_recovery: Settlement of admission ID2 deferred by storage (DiskFull('database or disk is full')); retrying in 0.5s",
       "WARNING gateway.session_settlement_recovery: Admission ID2: the disk is full; its reply is shown unsaved and settlement retries with backoff up to 30s until space is freed",
       {
@@ -22958,6 +22959,7 @@
           "session_id": "CHAT1"
         }
       },
+      "The disk holding HERMES_HOME is full, so this reply was not saved to the session history. Free some disk space before you send another message.",
       {
         "execution_generation": 2,
         "info": {

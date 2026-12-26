@@ -1362,7 +1362,7 @@ def saved_rows(path):
 
 async def play_a_chat(run, case, outage):
     client = await Client.connect(run)
-    chat, count, found = None, 0, []
+    chat, asked, found = None, [], []
     generations = ("message_count", "running", "revision", "execution_generation", "messages")
 
     def of_chat(answer):
@@ -1395,11 +1395,10 @@ async def play_a_chat(run, case, outage):
         return end | {name: receipt[name] for name in ("outcome", "execution_generation")} | {"result": result}
 
     async def submit(step, text):
-        nonlocal count
-        count += 1
         more = {name: step[name] for name in ("api_text", "finite") if name in step}
         text = json.loads(f'"{text}"') if step.get("escaped") else text
-        return await client.call("prompt.submit", session_id=chat, input_id=str(count), text=text, **more)
+        asked.append(await client.call("prompt.submit", session_id=chat, input_id=str(len(asked) + 1), text=text, **more))
+        return asked[-1]
 
     async def begin(step, text):
         requests = len(outage.chats) + step.get("requests", 1)
@@ -1462,6 +1461,10 @@ async def play_a_chat(run, case, outage):
                 threading.Timer(step.get("in_seconds", 0), change).start()
             else:
                 change()
+        elif kind == "receipt":  # the warning that the receipt of an older question has now
+            old = asked[value - 1]["admission_id"]
+            receipt = await client.call("prompt.receipt", session_id=chat, admission_id=old, include_result=True)
+            found.append(receipt["result"].get("storage_warning"))
         elif kind == "log":  # the first line with this text, without its time
             lines = (run.home / "logs/agent.log").read_text().splitlines()
             found.append(next((line[24:] for line in lines if value in line), None))

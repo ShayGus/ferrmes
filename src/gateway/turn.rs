@@ -1863,6 +1863,18 @@ mod tests {
         );
     }
 
+    /// `build_error_surface_from_result` of Hermes.
+    #[test]
+    fn an_error_has_the_end_of_its_limit_but_not_for_a_full_disk() {
+        let mut end = TurnEnd::failed("", "error", String::new(), 1, usage(0));
+        end.resets_at = Some(5.0);
+        for (error, resets_at) in [("HTTP 429: wait", json!(5.0)), ("Disk full", Value::Null)] {
+            end.error = Some(error.to_owned());
+            let note = end.error_note(None);
+            assert_eq!(note["error_surface"]["resets_at"], resets_at, "{error}");
+        }
+    }
+
     /// Hermes v1.0.8 sends this chat after a first part with thoughts and a space.
     #[test]
     fn a_part_with_only_thoughts_is_not_for_the_model() {

@@ -92,7 +92,7 @@ async fn play(case: &Value) -> Value {
         gateway,
         client,
         chat: None,
-        questions: 0,
+        asked: Vec::new(),
         found: Vec::new(),
     };
     for step in case["do"].as_array().unwrap() {
@@ -264,7 +264,8 @@ struct Player<'a> {
     gateway: Gateway,
     client: Client,
     chat: Option<String>,
-    questions: u32,
+    /// What the gateway said to each question.
+    asked: Vec<Value>,
     /// What the client saw in each step.
     found: Vec<Value>,
 }
@@ -312,17 +313,7 @@ impl Player<'_> {
                     self.found.push(end);
                 }
             }
-            "stop" => {
-                let answer = self.begin(step, value).await;
-                let request = json!({"session_id": self.chat});
-                let now = self.client.call("session.resume", request).await;
-                let turn = &now["result"]["execution_generation"];
-                let request = json!({"session_id": self.chat, "execution_generation": turn});
-                self.client.call("session.interrupt", request).await;
-                self.show(now);
-                let end = self.end_of(&answer).await;
-                self.found.push(end);
-            }
+            "stop" => self.ask_and_stop(step, value).await,
             "end_in" => {
                 self.begin(step, value).await;
                 let signal = match step["signal"].as_str() {
@@ -360,12 +351,38 @@ impl Player<'_> {
                 });
             }
             "sql" => self.change_the_file(step, as_str(value)),
+            "receipt" => {
+                let warning = self.warning_of(value.as_u64().unwrap()).await;
+                self.found.push(warning);
+            }
             "log" => {
                 let line = self.line_of_the_log(as_str(value)).await;
                 self.found.push(line.into());
             }
             other => panic!("unknown step: {other}"),
         }
+    }
+
+    /// Asks a question, and stops its turn.
+    async fn ask_and_stop(&mut self, step: &Value, text: &Value) {
+        let answer = self.begin(step, text).await;
+        let request = json!({"session_id": self.chat});
+        let now = self.client.call("session.resume", request).await;
+        let turn = &now["result"]["execution_generation"];
+        let request = json!({"session_id": self.chat, "execution_generation": turn});
+        self.client.call("session.interrupt", request).await;
+        self.show(now);
+        let end = self.end_of(&answer).await;
+        self.found.push(end);
+    }
+
+    /// The warning that the receipt of an older question has now.
+    async fn warning_of(&mut self, question: u64) -> Value {
+        let place = usize::try_from(question).unwrap() - 1;
+        let admission = &self.asked[place]["result"]["admission_id"];
+        let chat = self.chat.as_deref().unwrap_or_default();
+        let receipt = self.client.receipt(chat, admission).await;
+        receipt["result"]["storage_warning"].clone()
     }
 
     /// Changes the file as another program: now, or after some seconds, or when the log has a text.
@@ -441,8 +458,7 @@ impl Player<'_> {
     }
 
     async fn submit(&mut self, step: &Value, text: &Value) -> Value {
-        self.questions += 1;
-        let id = self.questions.to_string();
+        let id = (self.asked.len() + 1).to_string();
         let mut request = json!({"session_id": self.chat, "input_id": id, "text": text});
         for name in ["api_text", "finite"] {
             if let Some(value) = step.get(name) {
@@ -453,7 +469,9 @@ impl Player<'_> {
         if step.get("escaped").is_some() {
             request = request.replace(r"\\u", r"\u");
         }
-        self.client.call_raw(&request).await
+        let answer = self.client.call_raw(&request).await;
+        self.asked.push(answer.clone());
+        answer
     }
 
     /// Asks a question whose answer does not end by itself.
