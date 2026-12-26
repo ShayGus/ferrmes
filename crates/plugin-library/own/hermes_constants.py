@@ -4,4 +4,4 @@ def get_hermes_home_override() -> str | None:
     """Return the active context-local Hermes home override, if any."""
     from ferrmes_library import HOME
 
-    return HOME.get()
+    return HOME.get() or None

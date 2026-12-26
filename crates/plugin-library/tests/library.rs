@@ -147,6 +147,11 @@ fn an_old_file_goes_away_in_a_process_of_its_own() {
 }
 
 #[test]
+fn an_empty_home_is_no_home() {
+    run("effects.py", "home");
+}
+
+#[test]
 fn a_missing_program_gives_an_error_with_its_full_name() {
     run("names.py", "programs");
 }

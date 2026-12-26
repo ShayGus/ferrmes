@@ -16,9 +16,9 @@ from functools import cache
 from pathlib import Path
 from types import ModuleType
 
-# The home of the profile that the running call serves. One Python serves all profiles, so ferrmes sets it before each
-# call into a plugin. As in Hermes, it follows the tasks of Python, a new thread starts without it, and without it the
-# home is the one in HERMES_HOME.
+# The home of the profile that the running call serves, as a full path. One Python serves all profiles, so ferrmes sets it
+# before each call into a plugin. As in Hermes, it follows the tasks of Python, a new thread starts without it, and
+# without it, or with an empty text, the home is the one in HERMES_HOME.
 HOME: ContextVar[str | None] = ContextVar("ferrmes_home", default=None)
 
 

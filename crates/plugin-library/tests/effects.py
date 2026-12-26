@@ -2,6 +2,7 @@
 
     effects.py import     the files of the packages `agent` and `hermes_cli` do their work at the import
     effects.py scratch    the clean-up of the scratch folder runs in a process of its own
+    effects.py home       an empty home of a profile is no home
 """
 
 import importlib
@@ -84,5 +85,22 @@ def scratch() -> None:
         assert not prune_scratch_dir_if_due(folder, running_service=running_service)  # one time in an hour
 
 
+def empty_home() -> None:
+    try:
+        from ferrmes_library import HOME
+        set_home = HOME.set
+    except ModuleNotFoundError:
+        from hermes_constants import set_hermes_home_override as set_home
+    from agent.secret_scope import override_names_routed_home
+    from hermes_cli.profiles import current_profile_name
+    from hermes_constants import get_hermes_home_override
+
+    os.environ["HERMES_PROFILE_NAME"] = "worker"
+    set_home("")
+    assert get_hermes_home_override() is None
+    assert current_profile_name() == "worker"
+    assert not override_names_routed_home()
+
+
 if __name__ == "__main__":
-    {"import": at_the_import, "scratch": scratch}[sys.argv[1]]()
+    {"import": at_the_import, "scratch": scratch, "home": empty_home}[sys.argv[1]]()
