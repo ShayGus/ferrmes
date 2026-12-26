@@ -25,7 +25,7 @@ const USAGE: &str = "usage: hermes [-h] [--version] [-z PROMPT] [--usage-file PA
 #[derive(Debug, Parser)]
 #[command(version)]
 pub struct Cli {
-    /// The Hermes profile. Only `default` works today.
+    /// The Hermes profile.
     #[arg(short, long, global = true)]
     profile: Option<String>,
     #[command(subcommand)]
@@ -85,27 +85,38 @@ impl Cli {
     /// Returns a [`GatewayError`] when the gateway cannot start.
     pub async fn run(self) -> Result<ExitCode, GatewayError> {
         let home = HomeSources::from_env(self.profile);
-        let options = match self.command {
-            Command::Gateway(Gateway::Run(options)) => options,
-            Command::WhatsApp(options) => return options.run(home).await,
-            Command::Webhook(options) => return options.run(home).await,
-        };
-        let level_of_stderr = match (options.quiet, options.verbose) {
-            (true, _) => LevelFilter::OFF,
-            (false, 0) => LevelFilter::WARN,
-            (false, 1) => LevelFilter::INFO,
-            (false, _) => LevelFilter::DEBUG,
-        };
-        gateway::run(
-            home,
-            level_of_stderr,
-            options.idle_exit,
-            Manner {
-                is_only_for_chats: options.sessions_only,
-                replaces: options.replace,
-                is_forced: options.force,
+        let result = match self.command {
+            Command::Gateway(Gateway::Run(options)) => return run_gateway(home, options).await,
+            Command::WhatsApp(options) => match home.setup_path().await {
+                Ok(path) => return Ok(options.run(path).await),
+                Err(error) => error,
             },
-        )
-        .await
+            Command::Webhook(options) => match home.setup_path().await {
+                Ok(path) => return Ok(options.run(path).await),
+                Err(error) => error,
+            },
+        };
+        eprintln!("Error: {result}");
+        Ok(ExitCode::FAILURE)
     }
+}
+
+async fn run_gateway(home: HomeSources, options: Run) -> Result<ExitCode, GatewayError> {
+    let level_of_stderr = match (options.quiet, options.verbose) {
+        (true, _) => LevelFilter::OFF,
+        (false, 0) => LevelFilter::WARN,
+        (false, 1) => LevelFilter::INFO,
+        (false, _) => LevelFilter::DEBUG,
+    };
+    gateway::run(
+        home,
+        level_of_stderr,
+        options.idle_exit,
+        Manner {
+            is_only_for_chats: options.sessions_only,
+            replaces: options.replace,
+            is_forced: options.force,
+        },
+    )
+    .await
 }

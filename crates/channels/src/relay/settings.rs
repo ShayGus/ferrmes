@@ -47,7 +47,6 @@ pub struct RelaySettings {
     pub(super) extra: Value,
     variable: Arc<Variable>,
     pub(super) session_authority: bool,
-    pub(super) admins: Vec<String>,
     pub(super) identity: Option<Arc<dyn RelayIdentityProvider>>,
     pub(super) hostname: String,
     pub(super) branding: Option<String>,
@@ -94,7 +93,6 @@ impl RelaySettings {
             hostname,
             branding: None,
             session_authority: false,
-            admins: Vec::new(),
             provision: Arc::default(),
             auth: watch::Sender::new(None),
             problem: watch::Sender::new(None),
@@ -104,13 +102,6 @@ impl RelaySettings {
     #[must_use]
     pub fn with_identity_provider(mut self, provider: Arc<dyn RelayIdentityProvider>) -> Self {
         self.identity = Some(provider);
-        self
-    }
-
-    /// Set the authenticated admin ids supplied by the gateway's answer policy.
-    #[must_use]
-    pub fn with_admin_ids(mut self, ids: Vec<String>) -> Self {
-        self.admins = ids;
         self
     }
 
@@ -250,29 +241,22 @@ impl RelaySettings {
         }
         let platform = source.platform.as_str();
         let extra = &self.config["platforms"][platform]["extra"];
-        let dm = source.chat_kind == crate::ChatKind::Direct;
-        let key = if dm {
-            "allow_admin_from"
-        } else {
-            "group_allow_admin_from"
-        };
-        let admins = if self.admins.is_empty() {
-            policy_list(&extra[key])
-        } else {
-            self.admins.clone()
-        };
-        let mut allowed = if dm {
-            commands(&extra["user_allowed_commands"])
-        } else {
-            Vec::new()
-        };
-        if allowed.is_empty() {
-            allowed = commands(&extra["group_user_allowed_commands"]);
-        }
-        crate::RelayAnswerPolicy {
-            enabled: !admins.is_empty(),
-            admins,
-            allowed_commands: allowed,
+        match source.chat_kind {
+            crate::ChatKind::Direct => scoped_policy(extra, true),
+            crate::ChatKind::Ambiguous => {
+                let mut dm = scoped_policy(extra, true);
+                let group = scoped_policy(extra, false);
+                if !dm.enabled {
+                    return group;
+                }
+                if group.enabled {
+                    dm.admins.retain(|id| group.admins.contains(id));
+                    dm.allowed_commands
+                        .retain(|key| group.allowed_commands.contains(key));
+                }
+                dm
+            }
+            _ => scoped_policy(extra, false),
         }
     }
 
@@ -422,4 +406,26 @@ fn commands(value: &Value) -> Vec<String> {
             })
         })
         .collect()
+}
+
+fn scoped_policy(extra: &Value, dm: bool) -> crate::RelayAnswerPolicy {
+    let key = if dm {
+        "allow_admin_from"
+    } else {
+        "group_allow_admin_from"
+    };
+    let admins = policy_list(&extra[key]);
+    let mut allowed = if dm {
+        commands(&extra["user_allowed_commands"])
+    } else {
+        Vec::new()
+    };
+    if allowed.is_empty() {
+        allowed = commands(&extra["group_user_allowed_commands"]);
+    }
+    crate::RelayAnswerPolicy {
+        enabled: !admins.is_empty(),
+        admins,
+        allowed_commands: allowed,
+    }
 }

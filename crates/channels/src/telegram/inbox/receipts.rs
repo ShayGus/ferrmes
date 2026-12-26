@@ -19,6 +19,7 @@ use tracing::warn;
 
 use crate::wire_json;
 
+const LOG: &str = "plugins.platforms.telegram.update_admission";
 const LIMIT: usize = 4096;
 const TTL: f64 = 86_400.;
 
@@ -97,16 +98,17 @@ fn write(path: &Path, mut data: IndexMap<i64, f64>) -> io::Result<()> {
 
 async fn flush(path: PathBuf, entries: Arc<Mutex<Entries>>, mut dirty: mpsc::Receiver<()>) {
     while dirty.recv().await.is_some() {
-        let mut snapshot = entries
+        let snapshot = entries
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .seen
             .clone();
         let file = path.clone();
-        match spawn_blocking(move || write(&file, std::mem::take(&mut snapshot))).await {
-            Ok(Ok(())) => (),
-            Ok(Err(err)) => warn!("Failed to persist Telegram update receipts: {err}"),
-            Err(err) => warn!("Telegram receipt writer stopped: {err}"),
+        if !matches!(
+            spawn_blocking(move || write(&file, snapshot)).await,
+            Ok(Ok(()))
+        ) {
+            warn!(target:LOG,"[Telegram] Failed to persist update receipts to {}",path.display());
         }
     }
 }
@@ -124,12 +126,8 @@ impl Cache {
             let input = path.clone();
             let data = match spawn_blocking(move || read(&input)).await {
                 Ok(Ok(entries)) => entries,
-                Ok(Err(err)) => {
-                    warn!("Ignoring unreadable Telegram update receipts: {err}");
-                    Entries::default()
-                }
-                Err(err) => {
-                    warn!("Could not load Telegram update receipts: {err}");
+                Ok(Err(_)) | Err(_) => {
+                    warn!(target:LOG,"[Telegram] Ignoring unreadable update receipts at {}",path.display());
                     Entries::default()
                 }
             };
@@ -181,5 +179,32 @@ impl Drop for Claim {
             .unwrap_or_else(PoisonError::into_inner)
             .pending
             .remove(&self.id);
+    }
+}
+
+#[tokio::test]
+async fn hermes_receipt_failures_report_the_bot_file() {
+    use crate::testing::Log;
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("telegram_update_receipts_12.json");
+    fs::create_dir(&path).unwrap();
+    Log::start();
+    let mut jobs = JoinSet::new();
+    let receipts = Cache::default().open(home.path(), 12, &mut jobs).await;
+    receipts.claim(1).unwrap().complete();
+    drop(receipts);
+    jobs.join_next().await.unwrap().unwrap();
+    let lines = Log::lines();
+    for message in [
+        "Ignoring unreadable update receipts at",
+        "Failed to persist update receipts to",
+    ] {
+        assert!(
+            lines.contains(&format!(
+                "WARNING plugins.platforms.telegram.update_admission: [Telegram] {message} {}",
+                path.display()
+            )),
+            "{lines:?}"
+        );
     }
 }

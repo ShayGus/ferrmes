@@ -158,7 +158,6 @@ impl File {
                         .to_owned(),
                 )
             }
-            MessageKind::Sticker => (cache.save_image(bytes, ".webp"), "image/webp".to_owned()),
             MessageKind::Voice => (cache.save_audio(bytes, ".ogg"), "audio/ogg".to_owned()),
             MessageKind::Audio => (cache.save_audio(bytes, ".mp3"), "audio/mp3".to_owned()),
             _ => return self.document(cache, bytes, command),
@@ -332,10 +331,25 @@ impl Core {
         limit: u64,
         command: bool,
     ) -> Result<Saved, &'static str> {
+        let (path, bytes) = self
+            .fetch_file(api, &file, limit)
+            .await
+            .map_err(|error| class(&error))?;
+        let cache = self.cache.clone();
+        spawn_blocking(move || file.save(&cache, &path, &bytes, command))
+            .await
+            .map_err(|_| "RuntimeError")?
+    }
+
+    async fn fetch_file(
+        &self,
+        api: &Api,
+        file: &File,
+        limit: u64,
+    ) -> Result<(String, Vec<u8>), Error> {
         let mut waits = [2, 5].into_iter();
-        let (path, bytes) = loop {
-            match self.download(api, &file, limit).await {
-                Ok(data) => break data,
+        loop {
+            match self.download(api, file, limit).await {
                 Err(error)
                     if matches!(error.kind, Kind::Uncertain | Kind::Server | Kind::Unsent)
                         && !error.has(&["pool timeout"])
@@ -343,13 +357,9 @@ impl Core {
                 {
                     sleep(Duration::from_secs(wait)).await;
                 }
-                Err(error) => return Err(class(&error)),
+                result => return result,
             }
-        };
-        let cache = self.cache.clone();
-        spawn_blocking(move || file.save(&cache, &path, &bytes, command))
-            .await
-            .map_err(|_| "RuntimeError")?
+        }
     }
 
     pub(super) async fn spoken(

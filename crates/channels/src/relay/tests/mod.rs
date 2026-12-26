@@ -363,9 +363,12 @@ async fn hermes_single_profile_keeps_egress_only() {
 async fn hermes_discord_labels_survive_restart_by_scope() {
     let home = tempfile::tempdir().unwrap();
     let gateway = recorder();
-    let profile = settings(home.path(), &Value::Null, &Value::Null)
-        .with_session_authority(true)
-        .with_admin_ids(vec!["sender".into()]);
+    let profile = settings(
+        home.path(),
+        &json!({"platforms":{"discord":{"extra":{"allow_admin_from":"sender"}}}}),
+        &Value::Null,
+    )
+    .with_session_authority(true);
     let first = Context::new(profile.clone(), gateway.clone());
     let mut event = json!({"source":{"platform":"discord","chat_id":"c","user_id":"sender","scope_id":"tenant","chat_name":"garden","chat_topic":"flowers"},"text":"hi"});
     assert!(first.inbound(Incoming::decode(&event)).await);

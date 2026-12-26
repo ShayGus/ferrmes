@@ -77,3 +77,57 @@ fn whatsapp_matches_the_offline_hermes_command() {
         assert!(!profile.exists(), "do not start pairing without a terminal");
     }
 }
+
+#[test]
+fn hermes_standalone_commands_resolve_existing_profiles_only() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path();
+    let work = root.join("profiles/work");
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::write(
+        work.join("config.yaml"),
+        "platforms:\n  webhook:\n    enabled: true\n",
+    )
+    .unwrap();
+    std::fs::write(
+        work.join("webhook_subscriptions.json"),
+        r#"{"only-work":{"deliver":"log"}}"#,
+    )
+    .unwrap();
+    let run = |flags: &[&str], args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_ferrmes"))
+            .env_clear()
+            .env("HOME", root)
+            .env("HERMES_HOME", root)
+            .args(flags)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    for flags in [&["-p", "Work"][..], &[]] {
+        std::fs::write(
+            root.join("active_profile"),
+            if flags.is_empty() { "work" } else { "missing" },
+        )
+        .unwrap();
+        let list = run(flags, &["webhook", "list"]);
+        assert!(list.status.success(), "{list:?}");
+        assert!(
+            String::from_utf8_lossy(&list.stdout).contains("only-work"),
+            "{list:?}"
+        );
+        let setup = run(flags, &["whatsapp"]);
+        assert!(
+            String::from_utf8_lossy(&setup.stderr).contains("requires an interactive terminal"),
+            "{setup:?}"
+        );
+    }
+    for args in [&["whatsapp"][..], &["webhook", "list"]] {
+        let result = run(&["--profile", "missing"], args);
+        assert_eq!(result.status.code(), Some(1));
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains("Profile 'missing' does not exist.")
+        );
+        assert!(!root.join("profiles/missing").exists());
+    }
+}

@@ -7,7 +7,6 @@ use clap::Args;
 use ferrmes_channels::WhatsAppChannel;
 
 use super::USAGE;
-use crate::gateway::{GatewayError, HomeSources};
 
 pub(super) const HELP: &str = "usage: hermes whatsapp [-h] [--passkey-browser EXECUTABLE]
 
@@ -32,7 +31,7 @@ pub(super) struct Setup {
 }
 
 impl Setup {
-    pub(super) async fn run(self, home: HomeSources) -> Result<ExitCode, GatewayError> {
+    pub(super) async fn run(self, home: PathBuf) -> ExitCode {
         let browser = match self.passkey_browser {
             None => None,
             Some(Some(path)) => Some(path),
@@ -40,7 +39,7 @@ impl Setup {
                 eprintln!(
                     "usage: hermes whatsapp [-h] [--passkey-browser EXECUTABLE]\nhermes whatsapp: error: argument --passkey-browser: expected one argument"
                 );
-                return Ok(ExitCode::from(2));
+                return ExitCode::from(2);
             }
         };
         if !self.unexpected.is_empty() {
@@ -49,8 +48,8 @@ impl Setup {
                 "{USAGE}\nhermes: error: unrecognized arguments: {}",
                 args.to_string_lossy()
             );
-            return Ok(ExitCode::from(2));
+            return ExitCode::from(2);
         }
-        Ok(WhatsAppChannel::setup(home.setup_path().await?, browser).await)
+        WhatsAppChannel::setup(home, browser).await
     }
 }

@@ -346,7 +346,7 @@ impl Channel for RelayChannel {
         };
         ChatInfo::new(
             info["name"].as_str().unwrap_or(chat_id),
-            event::chat_kind(info["type"].as_str().unwrap_or_default()),
+            event::chat_kind(info["type"].as_str().unwrap_or("dm")),
         )
     }
 

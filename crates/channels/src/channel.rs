@@ -197,8 +197,10 @@ pub trait Gateway: Send + Sync {
         &'a self,
         _path: &'a std::path::Path,
         _prompt: &'a str,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<String>> + Send + 'a>> {
-        Box::pin(async { None })
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<Option<String>, String>> + Send + 'a>,
+    > {
+        Box::pin(async { Ok(None) })
     }
 
     /// Localized commands for Telegram's menu, when the registry is ready.

@@ -3,12 +3,10 @@
 
 mod help;
 
-use std::{fmt, process::ExitCode};
+use std::{fmt, path::PathBuf, process::ExitCode};
 
 use clap::Args;
 use ferrmes_channels::{WebhookSubscription, WebhookSubscriptions};
-
-use crate::gateway::{GatewayError, HomeSources};
 
 #[derive(Args)]
 pub(super) struct Options {
@@ -26,27 +24,23 @@ impl fmt::Debug for Options {
 }
 
 impl Options {
-    pub(super) async fn run(self, home: HomeSources) -> Result<ExitCode, GatewayError> {
-        self.dispatch(home.setup_path(), None).await
+    pub(super) async fn run(self, home: PathBuf) -> ExitCode {
+        self.dispatch(home, None).await
     }
 
-    async fn dispatch(
-        self,
-        home: impl Future<Output = Result<std::path::PathBuf, GatewayError>>,
-        registered: Option<fn(&str) -> bool>,
-    ) -> Result<ExitCode, GatewayError> {
+    async fn dispatch(self, home: PathBuf, registered: Option<fn(&str) -> bool>) -> ExitCode {
         match parse(self.arguments) {
-            Ok(Parsed::Command(command)) => Ok(match registered {
-                Some(lookup) => command.run_with_plugins(home.await?, lookup).await,
-                None => command.run(home.await?).await,
-            }),
+            Ok(Parsed::Command(command)) => match registered {
+                Some(lookup) => command.run_with_plugins(home, lookup).await,
+                None => command.run(home).await,
+            },
             Ok(Parsed::Help(text)) => {
                 print!("{text}");
-                Ok(ExitCode::SUCCESS)
+                ExitCode::SUCCESS
             }
             Err(error) => {
                 eprintln!("{error}");
-                Ok(ExitCode::from(2))
+                ExitCode::from(2)
             }
         }
     }
@@ -300,14 +294,13 @@ async fn hermes_webhook_cli_checks_registered_destinations_for_add_and_list() {
         };
         let result = options
             .dispatch(
-                std::future::ready(Ok(home.path().to_owned())),
+                home.path().to_owned(),
                 Some(|target| {
                     CALLS.fetch_add(1, Ordering::Relaxed);
                     target == "custom_chat"
                 }),
             )
-            .await
-            .unwrap();
+            .await;
         assert_eq!(result, ExitCode::SUCCESS);
     }
     let saved: serde_json::Value = serde_json::from_slice(

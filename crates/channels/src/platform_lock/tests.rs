@@ -283,3 +283,29 @@ async fn hermes_scoped_process_reservations_require_live_owners() {
     drop(child.stdin.take());
     assert!(child.wait().unwrap().success());
 }
+
+#[test]
+fn hermes_inline_gateway_is_owned_by_the_launcher_only() {
+    use base64::{Engine as _, prelude::BASE64_STANDARD};
+    let payload = "import os, site, sys; sys.argv[0]='hermes'; site.addsitedir(os.environ['HERMES_SITE']); from hermes_cli.main import main; sys.exit(main())";
+    let script = "import os, re, sys\nfrom hermes_cli.main import main\nsys.exit(main())\n";
+    let encoded = format!(
+        "import base64; exec(base64.b64decode('{}'))",
+        BASE64_STANDARD.encode(script)
+    );
+    let store = "import os, sys, runpy; sys.path.insert(0, '/opt/app'); runpy.run_module('hermes_cli.main', run_name='__main__', alter_sys=True)";
+    for source in [payload, script, &encoded, store] {
+        let cmd = format!("python\0-P\0-c\0{source}\0-p\0work\0gateway\0run");
+        assert!(gateway_command(cmd.as_bytes()));
+        assert!(!gateway_command(
+            cmd.replace("gateway\0run", "gateway\0status").as_bytes()
+        ));
+        assert!(!gateway_command(
+            format!("python\0-X\0utf8\0-c\0import os, sys, time\x001234\0{cmd}").as_bytes()
+        ));
+    }
+    assert!(gateway_command(b"python\0-I\0-c\0import sys, runpy; sys.path.insert(0, '/app'); sys.argv = ['main.py', 'gateway', 'run']; runpy.run_module('hermes_cli.main', run_name='__main__', alter_sys=True)"));
+    assert!(!gateway_command(
+        b"python\0-c\0print(1)\0python\0-m\0hermes_cli.main\0gateway\0run"
+    ));
+}

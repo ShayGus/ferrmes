@@ -9,9 +9,10 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+use crate::telegram::{api::sanitized, runtime::LOG};
 use serde_json::{Value, json};
 use tokio::task::spawn_blocking;
-use tracing::warn;
+use tracing::{info, warn};
 
 use super::{Api, Core, File, MessageKind};
 use crate::python::is_whitespace;
@@ -67,23 +68,29 @@ impl Core {
         emoji: &str,
         pack: &str,
         limit: u64,
-    ) -> Option<String> {
-        let file = File::read(raw, MessageKind::Sticker)?;
-        let image = self.store_file(api, file.into(), limit, false).await.ok()?;
-        let description = self
-            .gateway
-            .describe_sticker(&image.file.path, PROMPT)
-            .await?;
+    ) -> Result<Option<String>, String> {
+        let file = File::read(raw, MessageKind::Sticker).ok_or("File path unavailable")?;
+        let (_, bytes) = self
+            .fetch_file(api, &file, limit)
+            .await
+            .map_err(|error| error.text)?;
+        let cache = self.cache.clone();
+        let image = spawn_blocking(move || cache.save_image(&bytes, ".webp"))
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())?;
+        info!(target:LOG,"[Telegram] Analyzing sticker at {}",image.display());
+        let Some(description) = self.gateway.describe_sticker(&image, PROMPT).await? else {
+            return Ok(None);
+        };
         let path = self.cache.home().join(CACHE);
-        let entry = json!({"description":description,"emoji":emoji,"set_name":pack,"cached_at":SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs_f64()});
+        let entry = json!({"description":description,"emoji":emoji,"set_name":pack,"cached_at":SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e|e.to_string())?.as_secs_f64()});
         let key = key.to_owned();
-        let saved = spawn_blocking(move || remember(&path, &key, entry)).await;
-        if matches!(saved, Ok(Ok(()))) {
-            Some(description)
-        } else {
-            warn!("Telegram sticker description could not be cached");
-            None
-        }
+        spawn_blocking(move || remember(&path, &key, entry))
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())?;
+        Ok(Some(description))
     }
 
     pub(super) async fn sticker(&self, api: &Api, raw: &Value, limit: u64) -> String {
@@ -104,6 +111,7 @@ impl Core {
                 let cache = load(&content);
                 let prior = &cache[key];
                 if let Some(description) = prior["description"].as_str() {
+                    info!(target:LOG,"[Telegram] Sticker cache hit: {key}");
                     return describe(
                         description,
                         prior["emoji"].as_str().unwrap_or(emoji),
@@ -111,11 +119,15 @@ impl Core {
                     );
                 }
             }
-            if let Some(description) = self
+            match self
                 .analyze_sticker(api, raw, key, emoji, pack, limit)
                 .await
             {
-                return describe(&description, emoji, pack);
+                Ok(Some(description)) => return describe(&description, emoji, pack),
+                Ok(None) => (),
+                Err(error) => {
+                    warn!(target:LOG,"[Telegram] Sticker analysis error: {}",sanitized(&error,&self.settings.token))
+                }
             }
         }
         if emoji.is_empty() {

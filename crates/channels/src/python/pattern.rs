@@ -242,6 +242,9 @@ pub(crate) fn compile(pattern: &str, insensitive: bool) -> Result<fancy_regex::R
                 class = true;
                 translated.push(ch);
             }
+            ']' if class && matches!(&translated[class_start..], "[" | "[^") => {
+                translated.push_str(r"\]")
+            }
             ']' if class => {
                 class = false;
                 translated.push(ch);
@@ -286,8 +289,8 @@ fn regex_error(pattern: &str, error: &fancy_regex::Error) -> String {
             return format!("nothing to repeat at position {i}");
         }
         repeatable = !matches!(ch, '(' | '^' | '$' | '|');
-        if brackets.is_some() {
-            if ch == ']' {
+        if let Some(open) = brackets {
+            if ch == ']' && i != open + 1 && !(i == open + 2 && previous == Some('^')) {
                 brackets = None;
                 previous = None;
                 range = None;
@@ -411,5 +414,24 @@ fn python_ascii_ignorecase_keeps_unicode_literals_exact() {
     assert!(re.is_match("KÉsKÉ").unwrap());
     for text in ["KÉsKÉ", "KÉSKÉ", "KÉsKÉ"] {
         assert!(!re.is_match(text).unwrap());
+    }
+}
+
+#[test]
+fn python_leading_close_bracket_is_a_class_member() {
+    for flags in ["(?ai)", "(?i)", "(?a)"] {
+        for (class, positive) in [("[]a]", true), ("[^]a]", false)] {
+            let re = compile(&format!("{flags}^{class}$"), true).unwrap();
+            for input in ["]", "a", "A"] {
+                assert_eq!(re.is_match(input).unwrap(), positive);
+            }
+            assert_ne!(re.is_match("b").unwrap(), positive);
+        }
+    }
+    for invalid in ["[]", "[^]"] {
+        assert_eq!(
+            compile(invalid, false).unwrap_err(),
+            "unterminated character set at position 0"
+        );
     }
 }

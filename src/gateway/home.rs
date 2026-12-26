@@ -23,12 +23,27 @@ pub(crate) struct HomeSources {
 impl HomeSources {
     /// Resolve the same profile for interactive setup without creating a directory
     /// before the command has checked that its input is a terminal.
-    pub(crate) async fn setup_path(self) -> Result<PathBuf, super::GatewayError> {
-        let (path, _) = tokio::task::spawn_blocking(move || locate(self))
-            .await
-            .map_err(super::Problem::HomeTask)?
-            .map_err(super::Problem::Home)?;
-        Ok(path)
+    pub(crate) async fn setup_path(self) -> Result<PathBuf, String> {
+        tokio::task::spawn_blocking(move || {
+            let home = self
+                .hermes_home
+                .or_else(|| self.user_home.map(|user| user.join(".hermes")))
+                .ok_or_else(|| HomeError::NoHome.to_string())?;
+            let named = named_profile(&home);
+            let explicit = self.profile.is_some();
+            let requested = match self.profile {
+                Some(name) => name,
+                None if named.is_some() => return Ok(home),
+                None => match active_profile(&home) {
+                    Ok(Some(name)) => name,
+                    _ => return Ok(home),
+                },
+            };
+            let root = named.map_or(home.as_path(), |(root, _)| root);
+            ferrmes_channels::select_profile(root, &requested, !explicit)
+        })
+        .await
+        .map_err(|error| error.to_string())?
     }
 
     /// Reads the environment. A `HERMES_HOME` with only space in it is the same as none.

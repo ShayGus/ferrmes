@@ -316,7 +316,7 @@ async fn settlement_waits_for_batched_text_and_rolls_back_a_denied_handoff() {
 
 struct Vision {
     prompts: Mutex<Vec<String>>,
-    response: Option<String>,
+    response: Result<Option<String>, String>,
 }
 
 impl Gateway for Vision {
@@ -329,7 +329,7 @@ impl Gateway for Vision {
         &'a self,
         path: &'a std::path::Path,
         prompt: &'a str,
-    ) -> std::pin::Pin<Box<dyn Future<Output = Option<String>> + Send + 'a>> {
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<Option<String>, String>> + Send + 'a>> {
         Box::pin(async move {
             assert_eq!(path.extension().unwrap(), "webp");
             assert_eq!(tokio::fs::read(path).await.unwrap(), b"RIFF0000WEBPSAMPLE");
@@ -345,12 +345,12 @@ async fn sticker_analysis_caches_only_successful_descriptions_and_quotes_them_as
         let peer = Peer::new(&input).await;
         let gateway = Arc::new(Vision {
             prompts: Mutex::default(),
-            response: (input["response"]["success"] == true).then(|| {
+            response: Ok((input["response"]["success"] == true).then(|| {
                 input["response"]["analysis"]
                     .as_str()
                     .unwrap_or("a sticker")
                     .to_owned()
-            }),
+            })),
         });
         let channel = peer.channel(&input, gateway.clone());
         let api = Api::new(&channel.core.settings, None).await.unwrap();
@@ -637,5 +637,57 @@ async fn hermes_commands_bypass_pending_private_and_group_vault_prompts() {
         assert_eq!(event.text, "/help");
     }
     channel.disconnect().await;
+    peer.close().await;
+}
+
+#[tokio::test]
+async fn hermes_sticker_logs_distinguish_analysis_hits_and_redacted_failures() {
+    use crate::testing::Log;
+    let input = json!({});
+    let peer = Peer::new(&input).await;
+    for response in [
+        Err("vision failed for 123456:made-up".to_owned()),
+        Ok(Some("cat".to_owned())),
+    ] {
+        let failed = response.is_err();
+        let gateway = Arc::new(Vision {
+            prompts: Mutex::default(),
+            response,
+        });
+        let channel = peer.channel(&input, gateway);
+        let api = Api::new(&channel.core.settings, None).await.unwrap();
+        peer.state
+            .lock()
+            .unwrap()
+            .files
+            .push_back(b"RIFF0000WEBPSAMPLE".to_vec());
+        let mut event = MessageEvent::new(
+            SessionSource::new(Platform::Telegram, "42"),
+            "",
+            MessageKind::Sticker,
+            RawMessage::Json(json!({"sticker":{"file_id":"test","file_unique_id":"sample"}})),
+        );
+        Log::start();
+        channel.core.attach(&api, &mut event, false).await;
+        let lines = Log::lines();
+        let prefix = "INFO plugins.platforms.telegram.adapter: [Telegram] Analyzing sticker at ";
+        assert!(
+            lines.iter().any(|line| line
+                .strip_prefix(prefix)
+                .is_some_and(|path| std::path::Path::new(path).is_file())),
+            "{lines:?}"
+        );
+        if failed {
+            assert!(lines.contains(&"WARNING plugins.platforms.telegram.adapter: [Telegram] Sticker analysis error: vision failed for 123456:***".to_owned()),"{lines:?}");
+        } else {
+            Log::start();
+            channel.core.attach(&api, &mut event, false).await;
+            assert_eq!(
+                Log::lines(),
+                ["INFO plugins.platforms.telegram.adapter: [Telegram] Sticker cache hit: sample"]
+            );
+        }
+        api.close().await;
+    }
     peer.close().await;
 }

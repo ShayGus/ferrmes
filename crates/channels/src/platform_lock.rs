@@ -509,10 +509,126 @@ fn start_conflict(record: &Value, time: Option<u64>) -> bool {
         .is_some_and(|(old, now)| old != now)
 }
 
+fn inline_source(words: &[&str]) -> Option<usize> {
+    let mut index = 1;
+    while let Some(&word) = words.get(index) {
+        index += 1;
+        match word {
+            "--" | "-" => return None,
+            "--jit" | "--check-hash-based-pycs" => index += 1,
+            _ if word.starts_with("--") => (),
+            _ => {
+                let flags = word.strip_prefix('-')?;
+                for (i, c) in flags.char_indices() {
+                    match c {
+                        'c' => return Some(index),
+                        'X' | 'W' | 'Q' => {
+                            index += usize::from(i + 1 == flags.len());
+                            break;
+                        }
+                        _ => (),
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+fn launcher(source: &str, args: &[&str]) -> Option<String> {
+    use base64::{Engine as _, prelude::BASE64_STANDARD};
+    let mut source = source.trim().replace(r"\n", "\n");
+    if let Some(encoded) = source
+        .strip_prefix("import base64; exec(base64.b64decode(")
+        .and_then(|s| s.strip_suffix("))"))
+    {
+        source = String::from_utf8(
+            BASE64_STANDARD
+                .decode(encoded.trim_matches(['\'', '"', '\\']))
+                .ok()?,
+        )
+        .ok()?;
+    }
+    let mut argv = args;
+    let entry = if source.starts_with("import os, re, sys")
+        && source.trim_end().ends_with("sys.exit(main())")
+        && source.contains("from hermes_cli.main import main")
+    {
+        if let ["--run-module", module, tail @ ..] = args {
+            argv = tail;
+            *module
+        } else {
+            "hermes_cli.main"
+        }
+    } else if source.starts_with("import os, sys, runpy;")
+        || source.starts_with("import sys, runpy; sys.path.insert(")
+    {
+        let target=regex::Regex::new(r#"runpy\.run_(?:module|path)\(['"]([^'"]+)['"], run_name=['"]__main__['"](?:, alter_sys=True)?\)$"#).ok()?;
+        target.captures(&source)?.get(1)?.as_str()
+    } else if source.starts_with("import os, site, sys;") {
+        let payload=regex::Regex::new(r#"^import os, site, sys;\s*sys\.argv\[0\]\s*=\s*['"][\w.-]+['"];\s*site\.addsitedir\(os\.environ\[['"]HERMES_SITE['"]\]\);\s*from hermes_cli\.main import main;\s*sys\.exit\(main\(\)\)$"#).ok()?;
+        if !payload.is_match(&source) {
+            return None;
+        }
+        "hermes_cli.main"
+    } else {
+        return None;
+    };
+    let entry = if entry == "gateway.run" {
+        "gateway/run.py"
+    } else {
+        entry
+    };
+    Some(format!("{entry}\0{}", argv.join("\0")))
+}
+
+fn bootstrap(words: &[&str]) -> Option<String> {
+    if !words.first()?.starts_with("import") {
+        return None;
+    }
+    let mut source = String::new();
+    for (index, word) in words.iter().enumerate() {
+        if index > 0 {
+            source.push(' ');
+        }
+        source.push_str(word);
+        if !word.trim_end().ends_with(')') {
+            continue;
+        }
+        if source.starts_with("import sys, runpy; sys.path.insert(")
+            && let Some((values, body)) = source
+                .split_once("sys.argv = [")
+                .and_then(|(_, s)| s.split_once("]; "))
+        {
+            let args = values
+                .split(',')
+                .skip(1)
+                .map(|s| s.trim().trim_matches(['\'', '"']))
+                .collect::<Vec<_>>();
+            if let Some(inner) = body.strip_prefix("exec(").and_then(|s| s.strip_suffix(')')) {
+                return launcher(inner.trim_matches(['\'', '"']), &args);
+            }
+            return launcher(&source, &args);
+        }
+        if let Some(command) = launcher(&source, &words[index + 1..]) {
+            return Some(command);
+        }
+    }
+    None
+}
+
 fn gateway_command(input: &[u8]) -> bool {
-    let args = String::from_utf8_lossy(input)
-        .replace('\\', "/")
-        .to_lowercase();
+    let raw = String::from_utf8_lossy(input);
+    let words = raw.split('\0').collect::<Vec<_>>();
+    let command = if let Some(start) = inline_source(&words) {
+        let Some(command) = bootstrap(&words[start..]) else {
+            return false;
+        };
+        command.into()
+    } else {
+        raw
+    };
+    let args = command.replace('\\', "/").to_lowercase();
     let words: Vec<_> = args
         .split('\0')
         .map(|s| s.trim_matches(['"', '\'']))

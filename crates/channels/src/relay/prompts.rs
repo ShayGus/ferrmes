@@ -701,8 +701,11 @@ async fn hermes_press_authority_uses_owner_requester_admission_and_choice() {
     }
     let home = tempfile::tempdir().unwrap();
     let context = Context::new(
-        super::RelaySettings::read(home.path().into(), &json!({}), |_| None)
-            .with_admin_ids(vec!["satellite-admin".into()]),
+        super::RelaySettings::read(
+            home.path().into(),
+            &json!({"platforms":{"discord":{"extra":{"allow_admin_from":"satellite-admin","group_allow_admin_from":"satellite-admin"}}}}),
+            |_| None,
+        ),
         std::sync::Arc::new(Owner),
     );
     for (kind, session, actor, option, inbound, allowed) in [
@@ -813,6 +816,39 @@ fn hermes_slash_access_coerces_discord_policy_before_wildcard_approval() {
                     actor == id
                 );
             }
+        }
+    }
+}
+
+#[test]
+fn hermes_blank_chat_type_grants_only_common_permissions() {
+    for kind in [Value::Null, json!(""), json!("  ")] {
+        let source = super::event::Incoming::decode(&json!({"source":{"platform":"discord","chat_id":"c","chat_type":kind},"text":"button"})).event.source;
+        assert_eq!(source.chat_kind, crate::ChatKind::Ambiguous);
+        for (dm, group, expected) in [("", "g", "g"), ("d", "", "d"), ("d,both", "g,both", "both")]
+        {
+            let config = json!({"platforms":{"discord":{"extra":{"allow_admin_from":dm,"group_allow_admin_from":group,"user_allowed_commands":"help,approve","group_user_allowed_commands":"deny,help"}}}});
+            let policy = super::RelaySettings::read(std::path::PathBuf::new(), &config, |_| None)
+                .answer_policy(&source);
+            assert!(policy.enabled);
+            assert_eq!(policy.admins, [expected]);
+            if expected == "both" {
+                assert_eq!(policy.allowed_commands, ["help"]);
+            }
+            let authority = crate::RelayPromptAuthority::default();
+            assert_eq!(
+                authority
+                    .refusal(
+                        RelayPromptKind::Approval,
+                        "once",
+                        "member",
+                        true,
+                        &policy,
+                        "en"
+                    )
+                    .is_none(),
+                expected == "d"
+            );
         }
     }
 }

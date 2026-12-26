@@ -60,6 +60,34 @@ fn normalize(input: &str) -> Result<String, String> {
 }
 
 pub(super) fn select(home: &Path, input: &str) -> Result<String, String> {
+    checked_name(&profiles(home), input, |name| {
+        format!("Profile '{name}' does not exist.")
+    })
+}
+
+pub fn select_profile(root: &Path, input: &str, saved: bool) -> Result<PathBuf, String> {
+    let profiles = root.join("profiles");
+    let name = checked_name(&profiles, input, |name| {
+        if saved {
+            format!(
+                "Saved profile '{input}' no longer exists. Switch back with: hermes profile use default"
+            )
+        } else {
+            format!("Profile '{name}' does not exist. Create it with: hermes profile create {name}")
+        }
+    })?;
+    Ok(if name == "default" {
+        root.to_owned()
+    } else {
+        profiles.join(name)
+    })
+}
+
+fn checked_name(
+    profiles: &Path,
+    input: &str,
+    missing: impl FnOnce(&str) -> String,
+) -> Result<String, String> {
     let name = normalize(input)?;
     if name == "default" {
         return Ok(name);
@@ -69,7 +97,6 @@ pub(super) fn select(home: &Path, input: &str) -> Result<String, String> {
             "Profile name '{name}' is reserved — it collides with either the Hermes installation itself or a common system binary.  Pick a different name."
         ));
     }
-    let profiles = profiles(home);
     let path = profiles.join(&name);
     let markers = [
         "config.yaml",
@@ -86,7 +113,7 @@ pub(super) fn select(home: &Path, input: &str) -> Result<String, String> {
             marker.is_file() || marker.is_symlink()
         })
     {
-        return Err(format!("Profile '{name}' does not exist."));
+        return Err(missing(&name));
     }
     Ok(name)
 }

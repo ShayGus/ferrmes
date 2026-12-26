@@ -365,6 +365,7 @@ impl SessionSource {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChatKind {
+    Ambiguous,
     /// A chat with one person.
     Direct,
     Group,
@@ -381,6 +382,7 @@ impl ChatKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Direct => "dm",
+            Self::Ambiguous => "",
             Self::Group => "group",
             Self::Channel => "channel",
             Self::Thread => "thread",

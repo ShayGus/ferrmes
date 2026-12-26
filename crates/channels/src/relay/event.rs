@@ -183,14 +183,15 @@ pub(super) fn optional(value: &Value) -> Option<String> {
 }
 
 pub(super) fn chat_kind(kind: &str) -> ChatKind {
-    match kind {
-        "group" => ChatKind::Group,
+    match strip(kind).to_lowercase().as_str() {
+        "" => ChatKind::Ambiguous,
+        "dm" | "private" | "direct" => ChatKind::Direct,
         "channel" => ChatKind::Channel,
         "thread" => ChatKind::Thread,
         "webhook" => ChatKind::Webhook,
         "forum" => ChatKind::Forum,
         "api" => ChatKind::Api,
-        _ => ChatKind::Direct,
+        _ => ChatKind::Group,
     }
 }
 
@@ -216,7 +217,9 @@ fn source(src: &Value) -> SessionSource {
         .and_then(Platform::from_name)
         .unwrap_or(Platform::Relay);
     let mut source = SessionSource::new(platform, text(&src["chat_id"]));
-    source.chat_kind = chat_kind(src["chat_type"].as_str().unwrap_or_default());
+    source.chat_kind = src.get("chat_type").map_or(ChatKind::Direct, |v| {
+        chat_kind(&optional(v).unwrap_or_default())
+    });
     source.chat_name = optional(&src["chat_name"]);
     source.chat_topic = optional(&src["chat_topic"]);
     source.user_id = optional(&src["user_id"]);
