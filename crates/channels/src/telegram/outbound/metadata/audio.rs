@@ -131,7 +131,7 @@ fn mp3(mut data: &[u8]) -> Option<u64> {
     duration(u64::try_from(data.len()).ok()?.checked_mul(8)?, bitrate)
 }
 
-fn atom<'a>(mut data: &'a [u8], kind: &[u8; 4]) -> Option<&'a [u8]> {
+fn atom(mut data: &[u8], kind: [u8; 4]) -> Option<&[u8]> {
     while !data.is_empty() {
         let (start, end) = match big(data, 0)? {
             0 => (8, data.len()),
@@ -151,11 +151,11 @@ fn atom<'a>(mut data: &'a [u8], kind: &[u8; 4]) -> Option<&'a [u8]> {
 }
 
 fn m4a(data: &[u8]) -> Option<u64> {
-    let media = atom(atom(atom(data, b"moov")?, b"trak")?, b"mdia")?;
-    if atom(media, b"hdlr")?.get(8..12)? != b"soun" {
+    let media = atom(atom(atom(data, *b"moov")?, *b"trak")?, *b"mdia")?;
+    if atom(media, *b"hdlr")?.get(8..12)? != b"soun" {
         return None;
     }
-    let time = atom(media, b"mdhd")?;
+    let time = atom(media, *b"mdhd")?;
     match time.first()? {
         0 => duration(big(time, 16)?, big(time, 12)?),
         1 => duration(u64::from_be_bytes(bytes(time, 24)?), big(time, 20)?),

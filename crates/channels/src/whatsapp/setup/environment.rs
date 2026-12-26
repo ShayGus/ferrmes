@@ -472,8 +472,7 @@ mod tests {
             }
             let variables = case
                 .get("variables")
-                .map(|vars| serde_json::from_value(vars.clone()).unwrap())
-                .unwrap_or_default();
+                .map_or_default(|vars| serde_json::from_value(vars.clone()).unwrap());
             Log::start();
             let mut extra = config(home, Some(&managed), &variables);
             let raw = extra.remove("web_version").unwrap_or_default();
