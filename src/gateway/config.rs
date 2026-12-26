@@ -358,7 +358,7 @@ impl Config {
                     text => text.ok()?,
                 };
                 let env = Environment::from_bytes(text);
-                Some(move |name: &str| env.get(name))
+                Some(move |name: &str| env.value(name))
             })
     }
 
@@ -609,17 +609,18 @@ impl Environment {
     }
 
     pub(super) fn get(&self, name: &str) -> Option<String> {
-        let value = self
-            .file
-            .get(name)
-            .cloned()
-            .or_else(|| env::var(name).ok())?;
-        Some(value.trim().to_owned()).filter(|value| !value.is_empty())
+        Some(self.value(name)?.trim().to_owned()).filter(|value| !value.is_empty())
+    }
+
+    /// The value as it is, also an empty one.
+    fn value(&self, name: &str) -> Option<String> {
+        let value = self.file.get(name).cloned();
+        value.or_else(|| env::var(name).ok())
     }
 
     /// Replaces `${NAME}` and `${env:NAME}`. A name that has no value stays as it is.
     fn expand(&self, text: &str) -> String {
-        ferrmes_storage::expand_variables(text, |name| self.get(name))
+        ferrmes_storage::expand_variables(text, |name| self.value(name))
     }
 
     /// A key that belongs to the host of the address. A key never goes to another host.
@@ -1123,9 +1124,20 @@ unknown_section: {a: [1, 2]}
         fs::create_dir(&env).unwrap();
         drop(open().unwrap());
         fs::remove_dir(&env).unwrap();
-        fs::write(&env, "PROVIDER_OF_THE_TEST=bogus").unwrap();
-        let refused = open().unwrap_err().to_string();
-        assert!(refused.contains("provider 'bogus'"), "{refused}");
+        fs::write(&env, "PROVIDER_OF_THE_TEST=").unwrap();
+        drop(open().unwrap());
+        // Hermes takes the value as it is, at the start and later.
+        fs::write(&env, "PROVIDER_OF_THE_TEST=' sqlite '").unwrap();
+        let config = Config::read(home.path()).await.unwrap();
+        let at_start = StoreOptions {
+            database: config.database,
+            ..StoreOptions::default()
+        };
+        let path = home.path().join("state.db");
+        for refused in [open(), Store::open(&path, at_start)] {
+            let refused = refused.unwrap_err().to_string();
+            assert!(refused.contains("provider ' sqlite '"), "{refused}");
+        }
     }
 
     #[test]

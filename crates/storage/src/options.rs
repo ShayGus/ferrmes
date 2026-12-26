@@ -228,7 +228,10 @@ impl DatabaseSettings {
     }
 }
 
-/// Replaces `${NAME}` and `${env:NAME}`. A name that has no value stays as it is.
+/// Replaces `${NAME}` and `${env:NAME}` with the value as it is, also an empty one. A name that has no value stays, and so
+/// does a name from another source, such as `${vault:NAME}`.
+///
+/// The rules are those of `_env_expand_match` in `hermes_cli/config.py` of Hermes.
 #[must_use]
 pub fn expand_variables(text: &str, variable: impl Fn(&str) -> Option<String>) -> String {
     let mut expanded = String::with_capacity(text.len());
@@ -238,13 +241,29 @@ pub fn expand_variables(text: &str, variable: impl Fn(&str) -> Option<String>) -
             break;
         };
         expanded.push_str(before);
-        match variable(name.trim().trim_start_matches("env:")) {
+        match name_of_variable(name).and_then(&variable) {
             Some(value) => expanded.push_str(&value),
             None => expanded.extend(["${", name, "}"]),
         }
         rest = after;
     }
     expanded + rest
+}
+
+fn name_of_variable(name: &str) -> Option<&str> {
+    let name = name.trim_matches(is_whitespace);
+    let name = match name.split_once(':') {
+        Some(("env", name)) => name.trim_matches(is_whitespace),
+        Some((source, _)) if is_source(source) => return None,
+        _ => name,
+    };
+    (!name.is_empty()).then_some(name)
+}
+
+/// The form of a name for a store of secrets.
+fn is_source(name: &str) -> bool {
+    let is_part = |sign: char| matches!(sign, 'a'..='z' | '0'..='9' | '_' | '-');
+    name.starts_with(|sign: char| sign.is_ascii_lowercase()) && name.chars().all(is_part)
 }
 
 fn provider_in(file: &Yaml, expand: &impl Fn(String) -> String) -> Option<String> {
@@ -296,6 +315,8 @@ fn expanded(value: &Yaml, expand: &impl Fn(String) -> String) -> Yaml {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use super::*;
 
     /// The rules are those of `profile_cli_selector` in Hermes.
@@ -316,6 +337,76 @@ mod tests {
             let home = Some(home.path());
             assert_eq!(profile_option("default", home), of_default, "{chosen:?}");
             assert_eq!(profile_option("coder", home), "-p coder ");
+        }
+    }
+
+    /// `_expand_env_vars` in `hermes_cli/config.py` of Hermes gave these answers.
+    #[test]
+    fn a_name_gets_its_value_as_in_hermes() {
+        let variable = |name: &str| {
+            let value = match name {
+                "DB" => "sqlite",
+                "EMPTY" => "",
+                "PADDED" => " sqlite ",
+                "env:DB" => "twice",
+                "file:DB" => "file",
+                "A:B" => "ab",
+                _ => return None,
+            };
+            Some(value.to_owned())
+        };
+        for (text, expected) in [
+            ("${DB}", "sqlite"),
+            ("${env:DB}", "sqlite"),
+            ("${env: DB}", "sqlite"),
+            ("${ env:DB }", "sqlite"),
+            ("${ DB }", "sqlite"),
+            ("${env:env:DB}", "twice"),
+            ("a${EMPTY}b", "ab"),
+            ("${env:EMPTY}", ""),
+            ("${PADDED}", " sqlite "),
+            ("${A:B}", "ab"),
+            ("${DB}$${DB}", "sqlite$sqlite"),
+        ] {
+            assert_eq!(expand_variables(text, variable), expected, "{text}");
+        }
+        for text in [
+            "${}",
+            "${ }",
+            "${env:}",
+            "${env: }",
+            "${NONE}",
+            "${env:NONE}",
+            "${file:DB}",
+            "${vault:DB}",
+            "${1a:DB}",
+            "${x${DB}}",
+            "${DB",
+        ] {
+            assert_eq!(expand_variables(text, variable), text);
+        }
+    }
+
+    /// `one_override_scope_per_read` in `hermes_cli/config_env_refs.py` of Hermes: all names of one read have their values
+    /// from the same time.
+    #[test]
+    fn one_read_of_the_settings_reads_the_variables_one_time() {
+        let home = tempfile::tempdir().unwrap();
+        let config = home.path().join("config.yaml");
+        fs::write(
+            &config,
+            "database: {synchronous: '${A}', cache_size: '${B}'}",
+        )
+        .unwrap();
+        let reads = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&reads);
+        let settings = DatabaseSettings::default().following(config, move || {
+            count.fetch_add(1, Ordering::Relaxed);
+            Some(|_: &str| None)
+        });
+        for read in 1..3 {
+            settings.now();
+            assert_eq!(reads.load(Ordering::Relaxed), read);
         }
     }
 
