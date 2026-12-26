@@ -132,7 +132,7 @@ fn leave_out_effects_of_log_size(mut steps: Vec<Value>) -> Vec<Value> {
         let later = steps.split_off(start);
         steps.extend(later.into_iter().filter(|step| !is_file_change(step)));
     }
-    let is_log_damage = |step: &Value| step["can_fail"]["write_at"][0] == "state.db-wal";
+    let is_log_damage = |step: &Value| step["can_fail"]["flip_at"][0] == "state.db-wal";
     // ferrmes-7th.32 is open: many messages put the new number from the log into the file one message earlier in Hermes,
     // and only a number in the file stops the writes.
     let is_new_number = |step: &Value| {
@@ -264,10 +264,12 @@ fn of_others() -> impl Strategy<Value = Value> {
     // Not place 18 of the file: a strange value there makes it read-only, and then the SQLite of this package, which is
     // newer than that of Hermes, also refuses to make a trigger that is there already.
     let place_in_file = prop_oneof![0..18, 19..100];
-    let place = prop_oneof![
-        (Just("state.db"), place_in_file),
-        (Just("state.db-wal"), 0..32)
-    ];
+    let in_file = (place_in_file, any::<u8>())
+        .prop_map(|(place, byte)| json!({"write_at": [FILE, place, format!("{byte:02x}")]}));
+    // The salt and the checksum of the log are random, so a fixed byte can be there already in one of the two programs.
+    let in_log = (0..32, 1..=u8::MAX).prop_map(
+        |(place, bits)| json!({"flip_at": ["state.db-wal", place, format!("{bits:02x}")]}),
+    );
     let change = prop_oneof![
         8 => select(CHANGES.to_vec()).prop_map(|change| json!({"sql": [FILE, change]})),
         4 => select(OLDER.to_vec()).prop_map(|change| json!({"sql": [FILE, change]})),
@@ -276,7 +278,7 @@ fn of_others() -> impl Strategy<Value = Value> {
         2 => select(moves).prop_map(|(from, to)| json!({"rename": [from, to]})),
         1 => select(copies).prop_map(|(from, to)| json!({"copy": [from, to]})),
         1 => (new_content, select(vec!["", "no database"])).prop_map(|(file, text)| json!({"write": [file, text]})),
-        2 => (place, any::<u8>()).prop_map(|((file, place), byte)| json!({"write_at": [file, place, format!("{byte:02x}")]})),
+        2 => prop_oneof![in_file, in_log],
         1 => (table, select(vec!["first", "last"])).prop_map(|(table, page)| json!({"damage": [table, page]})),
     ];
     change.prop_map(|change| json!({"can_fail": change}))

@@ -705,6 +705,12 @@ class FileCase:
             file.seek(place, os.SEEK_SET if place >= 0 else os.SEEK_END)
             file.write(bytes.fromhex(digits))
 
+    def flip_at(self, value):
+        """Changes some bits of one byte. A byte after the end counts as 0."""
+        file, place, bits = value
+        byte = self.path(file).read_bytes()[place:place + 1] or b"\0"
+        self.write_at([file, place, f"{byte[0] ^ int(bits, 16):02x}"])
+
     def damage(self, value):
         """Destroys the first or the last page of a table, as a bad disk does."""
         table, place = value

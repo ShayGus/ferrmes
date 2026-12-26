@@ -704,6 +704,14 @@ impl Run {
                 let place = value[1].as_i64().unwrap();
                 write_at(&self.path(text(&value[0])), place, text(&value[2]))?;
             }
+            "flip_at" => {
+                let path = self.path(text(&value[0]));
+                let bytes = in_file(&path, fs::read(&path))?;
+                let place = value[1].as_i64().unwrap();
+                let byte = bytes.get(usize::try_from(place).unwrap()).unwrap_or(&0);
+                let byte = byte ^ u8::from_str_radix(text(&value[2]), 16).unwrap();
+                write_at(&path, place, &format!("{byte:02x}"))?;
+            }
             "damage" => {
                 let path = self.path("state.db");
                 let conn = Connection::open(&path)?;
