@@ -110,7 +110,8 @@ impl Redactor {
             .unwrap_or_else(|_| UNAVAILABLE.to_owned())
     }
 
-    /// A line of the log without keys: `head`, and the message after it. `logger` is its name in Hermes.
+    /// Formats a log entry using the current redaction setting. `head` includes the separator before the message.
+    /// `logger` is the Hermes logger name. Access logs also get strict URL filtering when redaction is off.
     #[must_use]
     pub fn log_line(&self, logger: &str, head: &str, message: &str) -> String {
         // A text from outside cannot make a line that looks like another event.

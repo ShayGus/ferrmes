@@ -209,7 +209,7 @@ fn fields() -> impl for<'writer> FormatFields<'writer> + 'static {
     })
 }
 
-/// The form of a line: `2026-12-25 10:10:24,667 INFO [chat] gateway.run: text`. It has no keys.
+/// The form of a line: `2026-12-25 10:10:24,667 INFO [chat] gateway.run: text`.
 struct Line {
     names_chat: bool,
     redactor: Arc<Redactor>,

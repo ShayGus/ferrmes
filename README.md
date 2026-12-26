@@ -45,7 +45,7 @@ These things are not ported:
 - Shortening a chat to fit the model before trying again. See [how the gateway handles status 413](#when-the-server-returns-status-413).
 - Most of the text of a refusal. Hermes also reads there that no money is left, or that a firewall refused the request. ferrmes looks at the status. It reads the text only for the end of a limit, a model that does not exist, and the reason of status 413.
 - A separate view of the model’s thoughts as they arrive.
-- The search for keys in the messages to a client. ferrmes [hides keys in the log](#keys-in-the-log), but in a message only the key that it uses itself. The settings `security.redact_secrets` and `security.redact_phone_numbers` do nothing yet.
+- The [log filter](#keys-in-the-log) does not yet apply to client messages or stored chats. The gateway separately hides its own API key in model server errors.
 - The start of a question, and of a message that is not JSON, in the log.
 - Options such as `--toolsets` and `--reasoning`. The gateway refuses them with a clear message.
 - Windows. ferrmes is tested only on Linux, not on macOS.
@@ -216,7 +216,9 @@ The home must belong to the gateway user and must not be writable by others. Rea
 
 ### Keys in the log
 
-Each line of the log files and of stderr goes through the search for keys of Hermes. It knows the signs of many services, such as `ghp_`, and names such as `password=`, headers, addresses with a password, private keys and phone numbers. `***` stands for a short key. A key of 18 letters or more keeps its first six and its last four letters. A line that the search cannot read becomes `[redaction-unavailable]`, as in Hermes. The search is always on, which is the default of Hermes.
+The gateway checks each log entry before writing it to a file or stderr. This filter is always on. The gateway does not yet read `HERMES_REDACT_SECRETS`, `security.redact_secrets` or `security.redact_phone_numbers`. Diagnostics written directly to stderr, such as a warning that a log file cannot be written, bypass the filter.
+
+The filter recognizes service prefixes such as `ghp_`, fields such as `password=`, credentials in headers and URLs, private keys and phone numbers. The usual mask is `***` for short keys. For keys with at least 18 visible characters, it keeps the first six and last four, as in `sk-abc...uvwx`. If a search fails, `[redaction-unavailable]` replaces the affected message or the whole log line.
 
 A saved [comparison with Hermes](test-kit/README.md#answers-for-the-search-for-keys-in-rust) checks the results.
 
