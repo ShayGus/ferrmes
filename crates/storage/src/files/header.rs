@@ -24,8 +24,8 @@ pub(crate) const HEADER_LENGTH: usize = 100;
 /// Where the number is that Hermes gives to each new file.
 const FILE_NUMBER: usize = 68;
 
-/// The databases that this program looks into while it has a connection to them. It opens each one time and never closes
-/// it, because a close would drop the locks of `SQLite`.
+/// The databases that this program looks into while it has a connection to them. It opens each one time and leaves it open,
+/// because a close would drop the locks of `SQLite`. Only [`release_open_files_in`] closes those that nobody else has open.
 static OPEN: LazyLock<Mutex<OpenFiles>> = LazyLock::new(Mutex::default);
 
 #[derive(Default)]

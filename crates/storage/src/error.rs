@@ -162,7 +162,9 @@ pub enum SqliteProblem {
 }
 
 impl StoreError {
-    /// The problem behind [`StoreError::Sqlite`]. Each other error says what is wrong by itself.
+    /// The problem behind [`StoreError::Sqlite`]. If another user keeps the file or its connection busy, this is
+    /// [`SqliteProblem::Busy`]. A failed open after a close has the problem of its reason, or [`SqliteProblem::Permanent`]
+    /// if the reason has none. Each other error says what is wrong by itself, and gives `None`.
     #[must_use]
     pub fn sqlite_problem(&self) -> Option<SqliteProblem> {
         match self {
