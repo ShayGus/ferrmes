@@ -86,11 +86,13 @@ impl Log {
         for line in text.lines() {
             let (level, rest) = line.split_at_checked(6).unwrap_or(("", line));
             match level.trim() {
-                "" => lines.push(line.to_owned()),
                 "WARN" => lines.push(format!("WARNING {rest}")),
                 level @ ("DEBUG" | "INFO" | "ERROR") => lines.push(format!("{level} {rest}")),
-                // The second line of a text.
-                _ => lines.last_mut().unwrap().extend(["\n", line]),
+                // Blank and indented lines belong to the preceding diagnostic.
+                _ => match lines.last_mut() {
+                    Some(previous) => previous.extend(["\n", line]),
+                    None => lines.push(line.to_owned()),
+                },
             }
         }
         lines.retain(|line| {
