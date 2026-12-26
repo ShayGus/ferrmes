@@ -305,19 +305,26 @@ fn problem_of_bytes(
 }
 
 /// The bytes of the text that `SQLite` has for a look at this table. A copy of the list of tables gives the same text, and
-/// there each broken part has a mark. The same part always has the same mark, so equal names stay equal.
+/// there each broken part has a mark. The same part always has the same mark, so equal names stay equal. A name can have
+/// such a sign itself, and then the sign gets a mark too.
 fn bytes_of_message(conn: &Connection, table: &str) -> rusqlite::Result<Option<Vec<u8>>> {
     // These signs have no meaning of their own. As all signs outside of ASCII, they are a part of a name for `SQLite`.
     const MARKS: RangeInclusive<char> = '\u{100000}'..='\u{10fffd}';
     let mut free = MARKS;
     let mut marks: HashMap<Vec<u8>, char> = HashMap::new();
+    let mut mark = |bytes: &[u8]| {
+        let mark = marks.entry(bytes.into());
+        *mark.or_insert_with(|| free.next().unwrap_or_default())
+    };
     let mut marked = |bytes: &[u8]| {
         let mut text = String::new();
         for chunk in bytes.utf8_chunks() {
-            text.push_str(chunk.valid());
+            text.extend(chunk.valid().chars().map(|sign| match sign {
+                sign if MARKS.contains(&sign) => mark(sign.encode_utf8(&mut [0; 4]).as_bytes()),
+                sign => sign,
+            }));
             if !chunk.invalid().is_empty() {
-                let mark = marks.entry(chunk.invalid().into());
-                text.push(*mark.or_insert_with(|| free.next().unwrap_or_default()));
+                text.push(mark(chunk.invalid()));
             }
         }
         Value::Text(text)
@@ -605,6 +612,19 @@ mod tests {
             b"messages_fts",
             b"CREATE VIRTUAL TABLE messages_fts USING a\x81(content)",
             Ok("byte 0x81 in position 17: invalid start byte"),
+        ),
+        // The sign U+100000 is no broken part.
+        (
+            WORDS,
+            b"messages_fts",
+            b"CREATE VIRTUAL TABLE messages_fts USING a\xf4\x80\x80\x80\x81(content)",
+            Ok("byte 0x81 in position 21: invalid start byte"),
+        ),
+        (
+            WORDS,
+            b"messages_fts",
+            b"CREATE VIRTUAL TABLE messages_fts USING a\xf4\x80\x80\x80\xef\xbf\xbd(content) -- \x81",
+            Err("no such module: a\u{100000}\u{fffd}"),
         ),
     ];
 
