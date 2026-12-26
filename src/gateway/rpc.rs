@@ -767,13 +767,12 @@ impl Client {
         let drain = self.gateway.drain.clone();
         let refused = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let flag = std::sync::Arc::clone(&refused);
-        let receipt = creation_receipt(
-            &about,
-            &request_id,
-            &request,
-            &config,
+        let policy_env = super::policy::PolicyEnv::for_home(
+            self.gateway.policy_host,
             self.gateway.home.path(),
-        )?;
+            config.env_file(),
+        );
+        let receipt = creation_receipt(&about, &request_id, &request, &config, &policy_env)?;
         let create = move |store: &mut Store| {
             let new_receipt = NewReceipt {
                 receipt: &receipt.receipt,
@@ -862,7 +861,7 @@ fn creation_receipt(
     request_id: &str,
     request: &Map<String, Value>,
     config: &Config,
-    home: &Path,
+    policy_env: &super::policy::PolicyEnv<'_>,
 ) -> Result<PreparedReceipt, Refusal> {
     let id = about.saved_id.to_string();
     let key = format!("agent:main:local:dm:{id}");
@@ -874,7 +873,6 @@ fn creation_receipt(
     let when = iso_local(about.part.started_at);
     let entry = new_entry(&key, &id, &when, &about.gateway.user);
     let profile_id = about.gateway.profile_id.to_string();
-    let policy_env = super::policy::PolicyEnv::from_host(home, config.env_file());
     let policy = super::policy::build_local_policy(
         &profile_id,
         &id,
@@ -883,7 +881,7 @@ fn creation_receipt(
         about.route.as_ref().ok(),
         request,
         config.raw_yaml(),
-        &policy_env,
+        policy_env,
     )?;
     let sorted_entry = sort_value(&entry);
     let receipt = json!({
@@ -1061,6 +1059,7 @@ mod tests {
             refused: Mutex::default(),
             used: Notify::new(),
             ending: std::sync::OnceLock::new(),
+            policy_host: super::super::policy::PolicyHost::clean(),
             patience: Patience {
                 drain: Duration::ZERO,
                 restart_warning: Duration::ZERO,
@@ -1971,7 +1970,7 @@ mod tests {
             std::fs::write(folder.path().join(".env"), env).unwrap();
         }
         let config = Config::read(folder.path()).await.unwrap();
-        let route = config.route(Some("small")).map_err(|e| e.to_string());
+        let route = config.route(None).map_err(|e| e.to_string());
         let about = About {
             id: SessionId::from(session_id.to_owned()),
             saved_id: SavedId::new(session_id).unwrap(),
@@ -1992,7 +1991,12 @@ mod tests {
             cwd: Some(cwd.to_owned()),
             route,
         };
-        let prepared = creation_receipt(&about, "1", &req, &config, folder.path()).unwrap();
+        let policy_env = super::super::policy::PolicyEnv::for_home(
+            super::super::policy::PolicyHost::clean(),
+            folder.path(),
+            config.env_file(),
+        );
+        let prepared = creation_receipt(&about, "1", &req, &config, &policy_env).unwrap();
         let actual_ts = iso_local(1000.0);
         let normalized = prepared.receipt.replace(&actual_ts, create_ts);
         assert_eq!(
@@ -2206,6 +2210,7 @@ terminal:
             ("source", json!("oneshot")),
         ]);
         let z_req = req_map(&[("cwd", json!("/")), ("source", json!("oneshot"))]);
+        let readme_cfg = "model:\n  provider: custom\n  base_url: http://127.0.0.1:8080/v1\n  default: my-model\n";
         assert_receipt_case(
             fixture,
             "cli",
@@ -2250,10 +2255,20 @@ terminal:
             fixture,
             "oneshot",
             "/",
-            z_req,
+            z_req.clone(),
             std_cfg,
             None,
             "oneshot_z_state_meta",
+        )
+        .await;
+        assert_receipt_case(
+            fixture,
+            "oneshot",
+            "/",
+            z_req,
+            readme_cfg,
+            None,
+            "readme_example_state_meta",
         )
         .await;
     }
@@ -2419,6 +2434,48 @@ terminal:
             "invalid YAML must fail instead of returning an empty policy"
         );
         assert_unfrozen_chat_reopens(&unfrozen).await;
+    }
+
+    /// An `auth.json` carrying `xai-oauth` under `providers` or `credential_pool` (or damaged
+    /// JSON) forces the unfrozen record so Hermes does not see a policy missing `x_search`.
+    #[tokio::test]
+    async fn xai_oauth_in_auth_json_saves_an_unfrozen_record() {
+        let unfrozen = json!({ super::super::policy::UNFROZEN_POLICY_KEY: true });
+        let mut wrong = Vec::new();
+        for (label, auth_json) in [
+            (
+                "providers_xai_oauth",
+                r#"{"providers":{"xai-oauth":{"tokens":{"access_token":"a","refresh_token":"r"}}}}"#,
+            ),
+            (
+                "credential_pool_xai_oauth",
+                r#"{"credential_pool":{"xai-oauth":[{"access_token":"a","refresh_token":"r"}]}}"#,
+            ),
+            ("corrupt_auth_json", "{not valid json"),
+        ] {
+            let folder = tempfile::tempdir().unwrap();
+            settings(folder.path());
+            std::fs::write(folder.path().join("auth.json"), auth_json).unwrap();
+            let gateway = gateway(folder.path()).await;
+            let client = client(&gateway);
+            let create = read_request(&json!({
+                "method": "session.create",
+                "params": {"request_id": "1", "cwd": "/", "row_cwd": "/"}
+            }));
+            let id = client.create(&create).await.unwrap().id().to_string();
+            let raw: String = Connection::open(folder.path().join("state.db"))
+                .unwrap()
+                .query_row(
+                    "SELECT value FROM state_meta WHERE key = ?1",
+                    [format!("gateway.local_policy.v1:{id}")],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            if serde_json::from_str::<Value>(&raw).unwrap()["policy"] != unfrozen {
+                wrong.push(label);
+            }
+        }
+        assert!(wrong.is_empty(), "expected unfrozen policy for: {wrong:?}");
     }
 
     /// A compressed chat (`end_reason = 'compression'`) answers `not_found` without logging a

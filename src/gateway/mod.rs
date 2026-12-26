@@ -212,6 +212,7 @@ struct Gateway {
     /// The methods that a client used without a subscription. The log has one warning for each.
     refused: Mutex<HashSet<String>>,
     ending: OnceLock<Ending>,
+    policy_host: policy::PolicyHost,
     patience: Patience,
     /// The gateway takes no more work, and waits for its turns.
     drain: CancellationToken,
@@ -323,6 +324,7 @@ async fn serve(
         used: Notify::new(),
         refused: Mutex::default(),
         ending: OnceLock::new(),
+        policy_host: policy::PolicyHost::from_host(),
         patience: Patience {
             drain: config.drain_time(),
             restart_warning: config.restart_warning_time(),

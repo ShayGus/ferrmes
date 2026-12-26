@@ -17,7 +17,7 @@
 //! open while ferrmes still opens it), until `ferrmes-9ac.4` and Steps 11–12 port full policy,
 //! plugin, managed scope, and coding-workspace resolution.
 
-use std::{collections::BTreeSet, env, path::Path};
+use std::{collections::BTreeSet, env, io, path::Path};
 
 use ferrmes_types::{Json, JsonObject};
 use indexmap::IndexMap;
@@ -36,8 +36,33 @@ use super::{config::Route, rpc::sort_value};
 /// fields, while ferrmes opens the chat and still enforces owner, origin, route, and lineage.
 pub(super) const UNFROZEN_POLICY_KEY: &str = "ferrmes_unfrozen";
 
-/// Host environment inputs checked when deciding whether a profile stays inside the verified
-/// Hermes v1.0.8 policy allowlist.
+/// Process- and host-level environment facts sampled once at gateway startup so tests never
+/// depend on the developer's `XAI_API_KEY`, `HERMES_MANAGED_DIR`, or `/etc/hermes`.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct PolicyHost {
+    pub(super) managed_dir_exists: bool,
+    pub(super) xai_env_set: bool,
+}
+
+impl PolicyHost {
+    pub(super) fn from_host() -> Self {
+        Self {
+            managed_dir_exists: host_managed_dir_exists(),
+            xai_env_set: env::var("XAI_API_KEY").is_ok_and(|v| !v.trim().is_empty()),
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) const fn clean() -> Self {
+        Self {
+            managed_dir_exists: false,
+            xai_env_set: false,
+        }
+    }
+}
+
+/// Host and profile environment inputs checked when deciding whether a profile stays inside the
+/// verified Hermes v1.0.8 policy allowlist.
 pub(super) struct PolicyEnv<'a> {
     pub(super) env_file: &'a IndexMap<String, String>,
     pub(super) managed_dir_exists: bool,
@@ -45,11 +70,16 @@ pub(super) struct PolicyEnv<'a> {
 }
 
 impl<'a> PolicyEnv<'a> {
-    pub(super) fn from_host(home: &Path, env_file: &'a IndexMap<String, String>) -> Self {
+    pub(super) fn for_home(
+        host: PolicyHost,
+        home: &Path,
+        env_file: &'a IndexMap<String, String>,
+    ) -> Self {
         Self {
             env_file,
-            managed_dir_exists: host_managed_dir_exists(),
-            xai_credentials_present: host_xai_credentials_present(home, env_file),
+            managed_dir_exists: host.managed_dir_exists,
+            xai_credentials_present: host.xai_env_set
+                || home_xai_credentials_present(home, env_file),
         }
     }
 }
@@ -64,30 +94,33 @@ fn host_managed_dir_exists() -> bool {
     Path::new("/etc/hermes").is_dir()
 }
 
-fn host_xai_credentials_present(home: &Path, env_file: &IndexMap<String, String>) -> bool {
+fn home_xai_credentials_present(home: &Path, env_file: &IndexMap<String, String>) -> bool {
     if env_file
         .get("XAI_API_KEY")
         .is_some_and(|v| !v.trim().is_empty())
     {
         return true;
     }
-    if env::var("XAI_API_KEY").is_ok_and(|v| !v.trim().is_empty()) {
-        return true;
-    }
     let auth_path = home.join("auth.json");
-    if let Ok(text) = std::fs::read_to_string(auth_path)
-        && let Ok(Value::Object(root)) = serde_json::from_str::<Value>(&text)
-    {
-        if root.get("xai_grok").is_some_and(|v| !v.is_null()) {
-            return true;
-        }
-        if let Some(Value::Object(providers)) = root.get("providers")
-            && providers.get("xai_grok").is_some_and(|v| !v.is_null())
-        {
-            return true;
-        }
-    }
-    false
+    let text = match std::fs::read_to_string(auth_path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return false,
+        Err(_) => return true,
+    };
+    let Ok(Value::Object(root)) = serde_json::from_str::<Value>(&text) else {
+        return true;
+    };
+    let in_providers = root
+        .get("providers")
+        .and_then(Value::as_object)
+        .and_then(|providers| providers.get("xai-oauth"))
+        .is_some_and(|v| !v.is_null());
+    let in_pool = root
+        .get("credential_pool")
+        .and_then(Value::as_object)
+        .and_then(|pool| pool.get("xai-oauth"))
+        .is_some_and(|v| !v.is_null() && !matches!(v, Value::Array(items) if items.is_empty()));
+    in_providers || in_pool
 }
 
 #[derive(Clone, Debug)]
