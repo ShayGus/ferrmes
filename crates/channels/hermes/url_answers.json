@@ -1,0 +1,891 @@
+{
+  "addresses": [
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> 0.0.0.0"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> 0.0.0.0"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> 10.0.0.1"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> 10.0.0.1"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> 100.64.1.1"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> 100.64.1.1"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> 127.0.0.1"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> 127.0.0.1"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to cloud metadata address: one.test -> 169.254.0.5"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to cloud metadata address during connect: one.test -> 169.254.0.5"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to cloud metadata address: one.test -> 169.254.169.254"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to cloud metadata address during connect: one.test -> 169.254.169.254"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> 172.20.0.1"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> 172.20.0.1"
+    },
+    {
+      "allowed": true,
+      "log": [],
+      "safe": "https://one.test/.../photo.png",
+      "connect": [
+        "192.0.0.9"
+      ]
+    },
+    {
+      "allowed": true,
+      "log": [],
+      "safe": "https://one.test/.../photo.png",
+      "connect": [
+        "192.0.0.10"
+      ]
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> 192.0.0.11"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> 192.0.0.11"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> 192.0.2.1"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> 192.0.2.1"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> 192.168.0.1"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> 192.168.0.1"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> 198.18.1.2"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> 198.18.1.2"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> 198.51.100.1"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> 198.51.100.1"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> 203.0.113.3"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> 203.0.113.3"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> 224.0.0.2"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> 224.0.0.2"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> 255.255.255.255"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> 255.255.255.255"
+    },
+    {
+      "allowed": true,
+      "log": [],
+      "safe": "https://one.test/.../photo.png",
+      "connect": [
+        "8.8.4.4"
+      ]
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> ::"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> ::"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> ::1"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> ::1"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> ::ffff:7f00:1"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> ::ffff:7f00:1"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> ::ffff:0:7f00:1"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> ::ffff:0:7f00:1"
+    },
+    {
+      "allowed": true,
+      "log": [],
+      "safe": "https://one.test/.../photo.png",
+      "connect": [
+        "64:ff9b::808:808"
+      ]
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> 64:ff9b::a00:1"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> 64:ff9b::a00:1"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> 100::1"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> 100::1"
+    },
+    {
+      "allowed": true,
+      "log": [],
+      "safe": "https://one.test/.../photo.png",
+      "connect": [
+        "2001:1::2"
+      ]
+    },
+    {
+      "allowed": true,
+      "log": [],
+      "safe": "https://one.test/.../photo.png",
+      "connect": [
+        "2001:3::1"
+      ]
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> 2001:20::5"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> 2001:20::5"
+    },
+    {
+      "allowed": true,
+      "log": [],
+      "safe": "https://one.test/.../photo.png",
+      "connect": [
+        "2001:30::1"
+      ]
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> 2001:db8::3"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> 2001:db8::3"
+    },
+    {
+      "allowed": true,
+      "log": [],
+      "safe": "https://one.test/.../photo.png",
+      "connect": [
+        "2001:4860:4860::8888"
+      ]
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> fe80::2"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> fe80::2"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> ff02::1"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> ff02::1"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> fc00::1"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> fc00::1"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> fec0::1"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> fec0::1"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> 3fff::1"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> 3fff::1"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> ::7f00:1"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> ::7f00:1"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> 64:ff9b:1::1"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> 64:ff9b:1::1"
+    },
+    {
+      "allowed": true,
+      "log": [
+        "DEBUG utils.url_safety: Allowing private/internal resolution (security.allow_private_urls=true): one.test"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect": [
+        "127.0.0.1"
+      ]
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to cloud metadata address: one.test -> 169.254.170.2"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to cloud metadata address during connect: one.test -> 169.254.170.2"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to cloud metadata address: one.test -> 169.254.169.253"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to cloud metadata address during connect: one.test -> 169.254.169.253"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to cloud metadata address: one.test -> 100.100.100.200"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to cloud metadata address during connect: one.test -> 100.100.100.200"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to cloud metadata address: one.test -> fd00:ec2::254"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to cloud metadata address during connect: one.test -> fd00:ec2::254"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to cloud metadata address: one.test -> ::ffff:a9fe:a9fe"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to cloud metadata address during connect: one.test -> ::ffff:a9fe:a9fe"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to cloud metadata address: one.test -> ::ffff:0:a9fe:a9fe"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to cloud metadata address during connect: one.test -> ::ffff:0:a9fe:a9fe"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to cloud metadata address: one.test -> 64:ff9b::a9fe:a9fe"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to cloud metadata address during connect: one.test -> 64:ff9b::a9fe:a9fe"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to cloud metadata address: one.test -> 2002:a9fe:a9fe::1"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to cloud metadata address during connect: one.test -> 2002:a9fe:a9fe::1"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to cloud metadata address: one.test -> 2001:0:a9fe:a9fe::"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to cloud metadata address during connect: one.test -> 2001:0:a9fe:a9fe::"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to cloud metadata address: one.test -> ::a9fe:a9fe"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to cloud metadata address during connect: one.test -> ::a9fe:a9fe"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to cloud metadata address: one.test -> 64:ff9b:1:a9fe:a9:fe00::"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to cloud metadata address during connect: one.test -> 64:ff9b:1:a9fe:a9:fe00::"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request \u2014 unsupported URL scheme: <empty>"
+      ],
+      "safe": "<unparseable URL redacted>"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request \u2014 unsupported URL scheme: ftp"
+      ],
+      "safe": "ftp://one.test"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request \u2014 ambiguous URL authority: authority not introduced by //"
+      ],
+      "safe": "<unparseable URL redacted>"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request \u2014 ambiguous URL authority: invalid port"
+      ],
+      "safe": "<unparseable URL redacted>"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request \u2014 ambiguous URL authority: userinfo in authority"
+      ],
+      "safe": "http://one.test/.../file.jpg"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request \u2014 ambiguous URL authority: percent-encoding in host"
+      ],
+      "safe": "<unparseable URL redacted>"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request \u2014 ambiguous URL authority: backslash in authority"
+      ],
+      "safe": "<unparseable URL redacted>"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request \u2014 ambiguous URL authority: control character in URL"
+      ],
+      "safe": "https://one.test/..."
+    },
+    {
+      "allowed": true,
+      "log": [],
+      "safe": "<unparseable URL redacted>"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request \u2014 ambiguous URL authority: whitespace in host"
+      ],
+      "safe": "<unparseable URL redacted>"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request \u2014 URL safety check error for https://[::1: Invalid IPv6 URL"
+      ],
+      "safe": "<unparseable URL redacted>"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request \u2014 unsupported URL scheme: file"
+      ],
+      "safe": "file:///cache/a.png"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to internal hostname: metadata.google.internal"
+      ],
+      "safe": "https://metadata.google.internal/.../photo.png",
+      "connect_error": "Blocked request to internal hostname: metadata.google.internal"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to internal hostname: metadata.goog"
+      ],
+      "safe": "https://metadata.goog/.../photo.png",
+      "connect_error": "Blocked request to internal hostname: metadata.goog"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to internal hostname: metadata.goog"
+      ],
+      "safe": "https://metadata.goog./.../photo.png",
+      "connect_error": "Blocked request to internal hostname: metadata.goog"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request \u2014 DNS resolution failed for: one.test"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request - DNS resolution failed for: one.test"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request \u2014 DNS resolution failed for: 127.0.0.1"
+      ],
+      "safe": "https://127.0.0.1/.../photo.png",
+      "connect_error": "Blocked request - DNS resolution failed for: 127.0.0.1"
+    },
+    {
+      "allowed": true,
+      "log": [
+        "DEBUG utils.url_safety: DNS resolution failed for one.test \u2014 proxy configured, allowing through for proxy-side resolution"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request - DNS resolution failed for: one.test"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request \u2014 DNS resolution failed for: 127.0.0.1"
+      ],
+      "safe": "https://127.0.0.1/.../photo.png",
+      "connect_error": "Blocked request - DNS resolution failed for: 127.0.0.1"
+    },
+    {
+      "allowed": true,
+      "log": [
+        "DEBUG utils.url_safety: Allowing trusted hostname despite private/internal resolution: multimedia.nt.qq.com.cn"
+      ],
+      "safe": "https://multimedia.nt.qq.com.cn/.../photo.png",
+      "connect": [
+        "198.18.0.1"
+      ]
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: multimedia.nt.qq.com.cn -> 198.18.0.1"
+      ],
+      "safe": "http://multimedia.nt.qq.com.cn/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: multimedia.nt.qq.com.cn -> 198.18.0.1"
+    },
+    {
+      "allowed": true,
+      "log": [],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request - DNS returned no results for: one.test"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> 10.0.0.1"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> 10.0.0.1"
+    },
+    {
+      "allowed": true,
+      "log": [],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> 127.0.0.1"
+    },
+    {
+      "allowed": true,
+      "log": [],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> 10.0.0.1"
+    },
+    {
+      "allowed": true,
+      "log": [],
+      "safe": "https://one.test/.../photo.png",
+      "connect": [
+        "1.1.1.1",
+        "1.1.1.2",
+        "1.1.1.3",
+        "1.1.1.4",
+        "1.1.1.5",
+        "1.1.1.6",
+        "1.1.1.7",
+        "1.1.1.8"
+      ]
+    },
+    {
+      "allowed": true,
+      "log": [],
+      "safe": "https://one.test/.../photo.png",
+      "connect": [
+        "198.18.7.1"
+      ]
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Ignoring security.fake_ip_ranges entry '10.0.0.0/8': it overlaps 10.0.0.0/8, which stays blocked",
+        "WARNING utils.url_safety: Ignoring unparseable security.fake_ip_ranges entry: 'broken'",
+        "WARNING utils.url_safety: Ignoring security.fake_ip_ranges entry '0.0.0.0/0': it overlaps 0.0.0.0/32, which stays blocked",
+        "WARNING utils.url_safety: Ignoring security.fake_ip_ranges entry '::/0': it overlaps ::/128, which stays blocked",
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> 198.18.7.1"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> 198.18.7.1"
+    },
+    {
+      "allowed": true,
+      "log": [],
+      "safe": "https://one.test/.../photo.png",
+      "connect": [
+        "198.18.7.1"
+      ]
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> 127.0.0.1"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> 127.0.0.1"
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> 127.0.0.1"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> 127.0.0.1"
+    },
+    {
+      "allowed": true,
+      "log": [
+        "DEBUG utils.url_safety: Allowing private/internal resolution (security.allow_private_urls=true): one.test"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect": [
+        "127.0.0.1"
+      ]
+    },
+    {
+      "allowed": true,
+      "log": [
+        "DEBUG utils.url_safety: Allowing private/internal resolution (security.allow_private_urls=true): one.test"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect": [
+        "127.0.0.1"
+      ]
+    },
+    {
+      "allowed": false,
+      "log": [
+        "WARNING utils.url_safety: Blocked request to private/internal address: one.test -> 127.0.0.1"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect_error": "Blocked request to private/internal address during connect: one.test -> 127.0.0.1"
+    },
+    {
+      "allowed": true,
+      "log": [
+        "DEBUG utils.url_safety: Allowing private/internal resolution (security.allow_private_urls=true): one.test"
+      ],
+      "safe": "https://one.test/.../photo.png",
+      "connect": [
+        "127.0.0.1"
+      ]
+    }
+  ],
+  "downloads": [
+    {
+      "requests": [
+        [
+          "GET /file HTTP/1.1",
+          "Mozilla/5.0 (compatible; HermesAgent/1.0)",
+          "image/*,*/*;q=0.8"
+        ]
+      ],
+      "delays": [],
+      "body": "89504e470d0a1a0a000000000000000000000000",
+      "extension": ".jpg",
+      "log": [
+        "DEBUG utils.url_safety: Allowing private/internal resolution (security.allow_private_urls=true): one.test"
+      ]
+    },
+    {
+      "requests": [
+        [
+          "GET /file HTTP/1.1",
+          "Mozilla/5.0 (compatible; HermesAgent/1.0)",
+          "audio/*,*/*;q=0.8"
+        ]
+      ],
+      "delays": [],
+      "body": "524946467878787857415645616263646566",
+      "extension": ".wav",
+      "log": [
+        "DEBUG utils.url_safety: Allowing private/internal resolution (security.allow_private_urls=true): one.test"
+      ]
+    },
+    {
+      "requests": [
+        [
+          "GET /file HTTP/1.1",
+          "Mozilla/5.0 (compatible; HermesAgent/1.0)",
+          "image/*,*/*;q=0.8"
+        ],
+        [
+          "GET /file HTTP/1.1",
+          "Mozilla/5.0 (compatible; HermesAgent/1.0)",
+          "image/*,*/*;q=0.8"
+        ],
+        [
+          "GET /file HTTP/1.1",
+          "Mozilla/5.0 (compatible; HermesAgent/1.0)",
+          "image/*,*/*;q=0.8"
+        ]
+      ],
+      "delays": [
+        1.5,
+        3.0
+      ],
+      "body": "89504e470d0a1a0a000000000000000000000000",
+      "extension": ".jpg",
+      "log": [
+        "DEBUG utils.url_safety: Allowing private/internal resolution (security.allow_private_urls=true): one.test",
+        "DEBUG gateway.platforms.base: Media cache retry 1/2 for http://one.test:$PORT/... (1.5s): Client error '429 Too Many Requests' for url 'http://one.test:$PORT/file'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/429",
+        "DEBUG gateway.platforms.base: Media cache retry 2/2 for http://one.test:$PORT/... (3.0s): Server error '503 Service Unavailable' for url 'http://one.test:$PORT/file'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/503"
+      ]
+    },
+    {
+      "requests": [
+        [
+          "GET /file HTTP/1.1",
+          "Mozilla/5.0 (compatible; HermesAgent/1.0)",
+          "audio/*,*/*;q=0.8"
+        ],
+        [
+          "GET /file HTTP/1.1",
+          "Mozilla/5.0 (compatible; HermesAgent/1.0)",
+          "audio/*,*/*;q=0.8"
+        ],
+        [
+          "GET /file HTTP/1.1",
+          "Mozilla/5.0 (compatible; HermesAgent/1.0)",
+          "audio/*,*/*;q=0.8"
+        ]
+      ],
+      "delays": [
+        1.5,
+        3.0
+      ],
+      "error": "Client error '429 Too Many Requests' for url 'http://one.test:$PORT/file'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/429",
+      "log": [
+        "DEBUG utils.url_safety: Allowing private/internal resolution (security.allow_private_urls=true): one.test",
+        "DEBUG gateway.platforms.base: Audio cache retry 1/2 for http://one.test:$PORT/... (1.5s): Client error '429 Too Many Requests' for url 'http://one.test:$PORT/file'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/429",
+        "DEBUG gateway.platforms.base: Audio cache retry 2/2 for http://one.test:$PORT/... (3.0s): Client error '429 Too Many Requests' for url 'http://one.test:$PORT/file'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/429"
+      ]
+    },
+    {
+      "requests": [
+        [
+          "GET /file HTTP/1.1",
+          "Mozilla/5.0 (compatible; HermesAgent/1.0)",
+          "image/*,*/*;q=0.8"
+        ]
+      ],
+      "delays": [],
+      "error": "Client error '404 Not Found' for url 'http://one.test:$PORT/file'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/404",
+      "log": [
+        "DEBUG utils.url_safety: Allowing private/internal resolution (security.allow_private_urls=true): one.test"
+      ]
+    },
+    {
+      "requests": [
+        [
+          "GET /file HTTP/1.1",
+          "Mozilla/5.0 (compatible; HermesAgent/1.0)",
+          "image/*,*/*;q=0.8"
+        ],
+        [
+          "GET /photo HTTP/1.1",
+          "Mozilla/5.0 (compatible; HermesAgent/1.0)",
+          "image/*,*/*;q=0.8"
+        ]
+      ],
+      "delays": [],
+      "body": "89504e470d0a1a0a000000000000000000000000",
+      "extension": ".jpg",
+      "log": [
+        "DEBUG utils.url_safety: Allowing private/internal resolution (security.allow_private_urls=true): one.test",
+        "DEBUG utils.url_safety: Allowing private/internal resolution (security.allow_private_urls=true): one.test"
+      ]
+    },
+    {
+      "requests": [
+        [
+          "GET /file HTTP/1.1",
+          "Mozilla/5.0 (compatible; HermesAgent/1.0)",
+          "image/*,*/*;q=0.8"
+        ]
+      ],
+      "delays": [],
+      "error": "Blocked redirect to private/internal address: http://metadata.goog/...",
+      "log": [
+        "DEBUG utils.url_safety: Allowing private/internal resolution (security.allow_private_urls=true): one.test",
+        "WARNING utils.url_safety: Blocked request to internal hostname: metadata.goog"
+      ]
+    },
+    {
+      "requests": [
+        [
+          "GET /file HTTP/1.1",
+          "Mozilla/5.0 (compatible; HermesAgent/1.0)",
+          "image/*,*/*;q=0.8"
+        ]
+      ],
+      "delays": [],
+      "error": "Inbound image payload is too large (20 bytes > 8 bytes)",
+      "log": [
+        "DEBUG utils.url_safety: Allowing private/internal resolution (security.allow_private_urls=true): one.test"
+      ]
+    },
+    {
+      "requests": [
+        [
+          "GET /file HTTP/1.1",
+          "Mozilla/5.0 (compatible; HermesAgent/1.0)",
+          "image/*,*/*;q=0.8"
+        ]
+      ],
+      "delays": [],
+      "error": "Inbound image payload is too large (20 bytes > 10 bytes)",
+      "log": [
+        "DEBUG utils.url_safety: Allowing private/internal resolution (security.allow_private_urls=true): one.test"
+      ]
+    },
+    {
+      "requests": [
+        [
+          "GET /file HTTP/1.1",
+          "Mozilla/5.0 (compatible; HermesAgent/1.0)",
+          "image/*,*/*;q=0.8"
+        ]
+      ],
+      "delays": [],
+      "error": "Refusing to cache non-image data as .jpg (starts with: '<html>')",
+      "log": [
+        "DEBUG utils.url_safety: Allowing private/internal resolution (security.allow_private_urls=true): one.test"
+      ]
+    },
+    {
+      "requests": [],
+      "delays": [],
+      "error": "Blocked unsafe URL (SSRF protection): file:///path/img.png",
+      "log": [
+        "WARNING utils.url_safety: Blocked request \u2014 unsupported URL scheme: file"
+      ]
+    },
+    {
+      "requests": [
+        [
+          "GET /file HTTP/1.1",
+          "Mozilla/5.0 (compatible; HermesAgent/1.0)",
+          "image/*,*/*;q=0.8"
+        ]
+      ],
+      "delays": [],
+      "body": "89504e470d0a1a0a000000000000000000000000",
+      "extension": ".jpg",
+      "log": [
+        "DEBUG utils.url_safety: Allowing private/internal resolution (security.allow_private_urls=true): one.test"
+      ]
+    }
+  ]
+}

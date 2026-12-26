@@ -36,6 +36,7 @@ mod store;
 mod testing;
 
 pub use error::{SqliteProblem, StoreError, says_disk_full};
+pub use files::folder::make as make_profile_dir;
 pub use hermes_format::repr::str_repr;
 pub use messages::{
     Appended,
@@ -45,4 +46,4 @@ pub use messages::{
 pub use options::{DatabaseSettings, StoreOptions, profile_option};
 pub use search_index::renewal::{FileSize, Renewal, Unfinished};
 pub use sessions::local::{NextPart, TurnUsage};
-pub use store::{Store, reader::Reader};
+pub use store::{StorageProbe, Store, reader::Reader};

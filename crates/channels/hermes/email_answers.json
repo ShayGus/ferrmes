@@ -1,0 +1,2420 @@
+{
+ "settings": [
+  {
+   "address": "",
+   "imap_host": "",
+   "imap_port": 993,
+   "imap_security": "tls",
+   "imap_tls_verify": true,
+   "smtp_host": "",
+   "smtp_port": 587,
+   "smtp_security": "starttls",
+   "smtp_tls_verify": true,
+   "poll_interval": 15,
+   "require_authenticated_sender": true,
+   "authserv_id": "",
+   "skip_attachments": false,
+   "requirements": false,
+   "allow_all": false,
+   "answer_unknown": false,
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Adapter initialized for "
+   ]
+  },
+  {
+   "address": "agent@test.example",
+   "imap_host": "imap.example",
+   "imap_port": 993,
+   "imap_security": "tls",
+   "imap_tls_verify": true,
+   "smtp_host": "smtp.example",
+   "smtp_port": 465,
+   "smtp_security": "tls",
+   "smtp_tls_verify": true,
+   "poll_interval": 42,
+   "require_authenticated_sender": true,
+   "authserv_id": "mx.example",
+   "skip_attachments": false,
+   "requirements": true,
+   "allow_all": false,
+   "answer_unknown": false,
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Adapter initialized for agent@test.example"
+   ]
+  },
+  {
+   "address": "",
+   "imap_host": "imap.example",
+   "imap_port": 993,
+   "imap_security": "tls",
+   "imap_tls_verify": true,
+   "smtp_host": "smtp.example",
+   "smtp_port": 587,
+   "smtp_security": "starttls",
+   "smtp_tls_verify": true,
+   "poll_interval": 15,
+   "require_authenticated_sender": true,
+   "authserv_id": "",
+   "skip_attachments": false,
+   "requirements": false,
+   "allow_all": false,
+   "answer_unknown": false,
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Adapter initialized for "
+   ]
+  },
+  {
+   "address": "mail@example.org",
+   "imap_host": "imap.example.org",
+   "imap_port": 143,
+   "imap_security": "starttls",
+   "imap_tls_verify": false,
+   "smtp_host": "smtp.example.org",
+   "smtp_port": 25,
+   "smtp_security": "plain",
+   "smtp_tls_verify": true,
+   "poll_interval": 15,
+   "require_authenticated_sender": true,
+   "authserv_id": "mx.example.org",
+   "skip_attachments": true,
+   "requirements": false,
+   "allow_all": false,
+   "answer_unknown": false,
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Adapter initialized for mail@example.org"
+   ]
+  },
+  {
+   "address": "over@ride.test",
+   "imap_host": "first.test",
+   "imap_port": 993,
+   "imap_security": "tls",
+   "imap_tls_verify": false,
+   "smtp_host": "second.test",
+   "smtp_port": 587,
+   "smtp_security": "starttls",
+   "smtp_tls_verify": false,
+   "poll_interval": 15,
+   "require_authenticated_sender": false,
+   "authserv_id": "first.test",
+   "skip_attachments": false,
+   "requirements": false,
+   "allow_all": true,
+   "answer_unknown": true,
+   "log": [
+    "WARNING hermes_plugins.platforms__email.adapter: Unknown email security mode 'typo'; using 'tls'",
+    "WARNING hermes_plugins.platforms__email.adapter: Unknown email security mode 't_typo'; using 'starttls'",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Adapter initialized for over@ride.test"
+   ]
+  },
+  {
+   "address": "",
+   "imap_host": "",
+   "imap_port": 0,
+   "imap_security": "plain",
+   "imap_tls_verify": true,
+   "smtp_host": "",
+   "smtp_port": -1,
+   "smtp_security": "tls",
+   "smtp_tls_verify": true,
+   "poll_interval": 0,
+   "require_authenticated_sender": false,
+   "authserv_id": "",
+   "skip_attachments": false,
+   "requirements": false,
+   "allow_all": true,
+   "answer_unknown": false,
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Adapter initialized for "
+   ]
+  },
+  {
+   "address": "",
+   "imap_host": "",
+   "imap_port": 993,
+   "imap_security": "tls",
+   "imap_tls_verify": false,
+   "smtp_host": "",
+   "smtp_port": 587,
+   "smtp_security": "starttls",
+   "smtp_tls_verify": false,
+   "poll_interval": 15,
+   "require_authenticated_sender": false,
+   "authserv_id": "",
+   "skip_attachments": false,
+   "requirements": false,
+   "allow_all": false,
+   "answer_unknown": false,
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Adapter initialized for "
+   ]
+  }
+ ],
+ "identity": [
+  "a@example.test",
+  "a@example.test",
+  "a@example.test",
+  "a@example.test",
+  "a@example.test",
+  "b@example.test",
+  "a@example.test",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "",
+  "a@\u212ax.test",
+  "\u212aevin@example.test",
+  "a@example.test",
+  "a@example.test",
+  "a@example.test",
+  "test+tag@example.test",
+  "a@x.test",
+  "\"a b\"@x.test",
+  "",
+  "a@example.test",
+  "first.last@x",
+  "local@example",
+  "a..b@x.test",
+  ""
+ ],
+ "authentication": [
+  [
+   false,
+   "no Authentication-Results header"
+  ],
+  [
+   false,
+   "authserv-id is not configured; refusing to trust Authentication-Results"
+  ],
+  [
+   false,
+   "no Authentication-Results from trusted authserv-id"
+  ],
+  [
+   false,
+   "no Authentication-Results from trusted authserv-id"
+  ],
+  [
+   false,
+   "authentication failed (mx.test; spf=fail)"
+  ],
+  [
+   false,
+   "authentication failed (mx.test; dmarc=pass header.from=kx.test)"
+  ],
+  [
+   false,
+   "missing From domain"
+  ],
+  [
+   true,
+   "dmarc=pass"
+  ],
+  [
+   true,
+   "spf=pass aligned"
+  ],
+  [
+   true,
+   "dmarc=pass"
+  ],
+  [
+   true,
+   "dmarc=pass"
+  ],
+  [
+   false,
+   "authentication failed (mx.test; dmarc=pass header.from=other.test)"
+  ],
+  [
+   false,
+   "authentication failed (mx.test; dmarc=pass header.from=other.test; dkim=pass header.d=unrelated.test header.from=example.test)"
+  ],
+  [
+   false,
+   "authentication failed (mx.test; dmarc=pass (p=none; sp=none) header.from=other.test)"
+  ],
+  [
+   false,
+   "ambiguous dmarc result"
+  ],
+  [
+   false,
+   "authentication failed (mx.test; dmarc=pass header.from=other.test header.from=example.test)"
+  ],
+  [
+   false,
+   "authentication failed (mx.test; spf=pass smtp.mailfrom=\"name;dmarc=pass header.from=example.test x\"@other.test; dmarc=fail header.from=example.)"
+  ],
+  [
+   false,
+   "authentication failed (mx.test; dmarc=pass (a (b) ; header.from=example.test) header.from=other.test)"
+  ],
+  [
+   false,
+   "authentication failed (mx.test; dmarc=pass reason=\"a;b\" header.from=other.test)"
+  ],
+  [
+   false,
+   "unbalanced quote or comment in Authentication-Results"
+  ],
+  [
+   false,
+   "ambiguous dmarc result"
+  ],
+  [
+   false,
+   "unbalanced quote or comment in Authentication-Results"
+  ],
+  [
+   false,
+   "ambiguous dmarc result"
+  ],
+  [
+   false,
+   "authentication failed (mx.test; spf=fail smtp.mailfrom=\"x spf=pass smtp.mailfrom=example.test \"@other.test; dmarc=fail header.from=example.test)"
+  ],
+  [
+   false,
+   "authentication failed (mx.test; spf=fail (spf=pass) smtp.mailfrom=a@example.test)"
+  ],
+  [
+   false,
+   "authentication failed (mx.test; spf=fail smtp.mailfrom=a.spf=pass@example.test; dmarc=fail header.from=example.test)"
+  ],
+  [
+   false,
+   "authentication failed (mx.test; dkim=pass header.d=other.test header.i=\"x header.d=example.test y\"@other.test)"
+  ],
+  [
+   false,
+   "authentication failed (mx.test; spf=pass smtp.mailfrom=example.test; spf=fail smtp.mailfrom=other.test)"
+  ],
+  [
+   false,
+   "authentication failed (mx.test; spf=fail smtp.mailfrom=other.test; spf=pass smtp.mailfrom=example.test)"
+  ],
+  [
+   false,
+   "authentication failed (mx.test; dkim=pass header.d=other.test; dkim=fail header.d=example.test)"
+  ],
+  [
+   false,
+   "authentication failed (mx.test; dkim=pass header.i=\"x header.d=example.test\"@other.test)"
+  ],
+  [
+   false,
+   "authentication failed (mx.test; spf=fail smtp.mailfrom=\"a\\\";dmarc=pass header.from=example.test;x=\\\"\"@other.test)"
+  ],
+  [
+   true,
+   "dmarc=pass"
+  ],
+  [
+   true,
+   "dmarc=pass"
+  ],
+  [
+   true,
+   "dmarc=pass"
+  ],
+  [
+   true,
+   "dmarc=pass"
+  ],
+  [
+   true,
+   "dmarc=pass"
+  ],
+  [
+   true,
+   "dmarc=pass"
+  ],
+  [
+   true,
+   "spf=pass aligned"
+  ],
+  [
+   true,
+   "dkim=pass aligned"
+  ],
+  [
+   true,
+   "dkim=pass aligned"
+  ],
+  [
+   false,
+   "authentication failed (mx.test; spf=pass smtp.mailfrom=bounce@other.test)"
+  ],
+  [
+   true,
+   "dkim=pass aligned"
+  ],
+  [
+   true,
+   "spf=pass aligned"
+  ],
+  [
+   true,
+   "dkim=pass aligned"
+  ],
+  [
+   false,
+   "authentication failed (mx.test; spf=pass)"
+  ],
+  [
+   false,
+   "authentication failed (mx.test; spf=pass smtp.mailfrom=example.test smtp.from=wrong.test)"
+  ],
+  [
+   false,
+   "authentication failed (mx.test; dmarc=pass header.from=unrelatedexample.test)"
+  ],
+  [
+   false,
+   "unbalanced quote or comment in Authentication-Results"
+  ],
+  [
+   true,
+   "dmarc=pass"
+  ]
+ ],
+ "decode": [
+  "\u4f60\u597d",
+  "Hello",
+  "Hello",
+  "h\u00e9llo",
+  "\u9555",
+  "ok \ufffd\ufffd bad",
+  "\ufffd\ufffd",
+  "\u0091quote\u0092 \u0080",
+  "\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd",
+  "\u05e9\u05dc\u05d5\u05dd",
+  "\u043f\u0440\u0438\u0432\u0435\u0442",
+  "\u65e5\u672c",
+  "\u0141\u00f3d\u017a",
+  "\u00e9",
+  "\u00e9",
+  "\ud55c\uad6d \ub620",
+  "\u00e9",
+  "\ud83d\ude42"
+ ],
+ "header": [
+  "Merhaba",
+  "Hello",
+  "Hello",
+  "Just a subject",
+  "\u4f60\u597d",
+  "Re:  \u05e9\u05dc\u05d5\u05dd",
+  "\u05e9\u05dc\u05d5\u05dd  (2)",
+  "Fwd:  \u05e9\u05dc\u05d5\u05dd caf\u00e9",
+  "ab",
+  "Re: plain  text",
+  "RE:  caf\u00e9  x  y",
+  "\u05e9\u05dc\u05d5\u05dd .pdf",
+  "Re: \u05e9\u05dc\u05d5\u05dd\u05e9\u05dc",
+  "\u05e9",
+  "one two",
+  "a",
+  "=?utf-8?B?X?=",
+  "abc  suffix",
+  "raw\r\n subject",
+  "a b c",
+  "f na\u00efve"
+ ],
+ "policy": [
+  {
+   "accepted": false,
+   "asked": [
+    [
+     "person@example.test",
+     "dm",
+     "person@example.test"
+    ]
+   ],
+   "log": [
+    "WARNING gateway.platforms.base: [Email] Authorization check returned NoneType for user person@example.test; treating as unknown",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Dropping unauthorized sender at dispatch (unknown senders are ignored): person@example.test"
+   ]
+  },
+  {
+   "accepted": true,
+   "asked": [
+    [
+     "person@example.test",
+     "dm",
+     "person@example.test"
+    ]
+   ],
+   "log": [
+    "WARNING gateway.platforms.base: [Email] Authorization check returned NoneType for user person@example.test; treating as unknown"
+   ]
+  },
+  {
+   "accepted": true,
+   "asked": [
+    [
+     "person@example.test",
+     "dm",
+     "person@example.test"
+    ]
+   ],
+   "log": [
+    "WARNING gateway.platforms.base: [Email] Authorization check returned NoneType for user person@example.test; treating as unknown"
+   ]
+  },
+  {
+   "accepted": true,
+   "asked": [
+    [
+     "person@example.test",
+     "dm",
+     "person@example.test"
+    ]
+   ],
+   "log": []
+  },
+  {
+   "accepted": false,
+   "asked": [
+    [
+     "person@example.test",
+     "dm",
+     "person@example.test"
+    ]
+   ],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Dropping unauthorized sender at dispatch (unknown senders are ignored): person@example.test"
+   ]
+  },
+  {
+   "accepted": true,
+   "asked": [],
+   "log": []
+  },
+  {
+   "accepted": true,
+   "asked": [],
+   "log": []
+  },
+  {
+   "accepted": false,
+   "asked": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Dropping sender whose local part alone matches an allowlist entry: person@example.test"
+   ]
+  },
+  {
+   "accepted": true,
+   "asked": [],
+   "log": []
+  },
+  {
+   "accepted": true,
+   "asked": [
+    [
+     "person@example.test",
+     "dm",
+     "person@example.test"
+    ]
+   ],
+   "log": [
+    "WARNING gateway.platforms.base: [Email] Authorization check returned NoneType for user person@example.test; treating as unknown"
+   ]
+  },
+  {
+   "accepted": true,
+   "asked": [
+    [
+     "person@example.test",
+     "dm",
+     "person@example.test"
+    ]
+   ],
+   "log": [
+    "WARNING gateway.platforms.base: [Email] Authorization check returned NoneType for user person@example.test; treating as unknown"
+   ]
+  },
+  {
+   "accepted": false,
+   "asked": [
+    [
+     "person@example.test",
+     "dm",
+     "person@example.test"
+    ]
+   ],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Dropping unauthorized sender at dispatch (unknown senders are ignored): person@example.test"
+   ]
+  },
+  {
+   "accepted": false,
+   "asked": [
+    [
+     "person@example.test",
+     "dm",
+     "person@example.test"
+    ]
+   ],
+   "log": [
+    "WARNING gateway.platforms.base: [Email] Authorization check returned NoneType for user person@example.test; treating as unknown",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Dropping unauthorized sender at dispatch (unknown senders are ignored): person@example.test"
+   ]
+  },
+  {
+   "accepted": false,
+   "asked": [],
+   "log": []
+  },
+  {
+   "accepted": false,
+   "asked": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Dropping automated sender at dispatch: auto-reply@example.test"
+   ]
+  },
+  {
+   "accepted": false,
+   "asked": [
+    [
+     "\u212aevin@example.test",
+     "dm",
+     "\u212aevin@example.test"
+    ]
+   ],
+   "log": [
+    "WARNING gateway.platforms.base: [Email] Authorization check returned NoneType for user \u212aevin@example.test; treating as unknown",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Dropping unauthorized sender at dispatch (unknown senders are ignored): \u212aevin@example.test"
+   ]
+  },
+  {
+   "accepted": false,
+   "asked": [],
+   "log": [
+    "WARNING hermes_plugins.platforms__email.adapter: [Email] Dropping sender h:ec93d1afa5 with unauthenticated From (no Authentication-Results header). If your mail server does not stamp Authentication-Results, set platforms.email.require_authenticated_sender: false (or EMAIL_TRUST_FROM_HEADER=true) to accept the risk.",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Unauthenticated From address: person@example.test"
+   ]
+  },
+  {
+   "accepted": false,
+   "asked": [
+    [
+     "person@example.test",
+     "dm",
+     "person@example.test"
+    ]
+   ],
+   "log": [
+    "WARNING gateway.platforms.base: [Email] Authorization check returned NoneType for user person@example.test; treating as unknown",
+    "WARNING hermes_plugins.platforms__email.adapter: [Email] Dropping sender h:ec93d1afa5 with unauthenticated From (no Authentication-Results header). If your mail server does not stamp Authentication-Results, set platforms.email.require_authenticated_sender: false (or EMAIL_TRUST_FROM_HEADER=true) to accept the risk.",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Unauthenticated From address: person@example.test"
+   ]
+  },
+  {
+   "accepted": false,
+   "asked": [
+    [
+     "person@example.test",
+     "dm",
+     "person@example.test"
+    ]
+   ],
+   "log": [
+    "WARNING gateway.platforms.base: [Email] Authorization check returned NoneType for user person@example.test; treating as unknown",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Dropping unknown sender with unauthenticated From: person@example.test (no Authentication-Results header)"
+   ]
+  },
+  {
+   "accepted": false,
+   "asked": [],
+   "log": [
+    "WARNING hermes_plugins.platforms__email.adapter: [Email] Dropping sender h:ec93d1afa5 with unauthenticated From (no Authentication-Results from trusted authserv-id). Check that platforms.email.authserv_id (EMAIL_AUTHSERV_ID) names your mail server.",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Unauthenticated From address: person@example.test"
+   ]
+  },
+  {
+   "accepted": false,
+   "asked": [
+    [
+     "person@example.test",
+     "dm",
+     "person@example.test"
+    ]
+   ],
+   "log": [
+    "WARNING gateway.platforms.base: [Email] Authorization check returned NoneType for user person@example.test; treating as unknown",
+    "WARNING hermes_plugins.platforms__email.adapter: [Email] Dropping sender h:ec93d1afa5 with unauthenticated From (no Authentication-Results from trusted authserv-id). Check that platforms.email.authserv_id (EMAIL_AUTHSERV_ID) names your mail server.",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Unauthenticated From address: person@example.test"
+   ]
+  },
+  {
+   "accepted": false,
+   "asked": [
+    [
+     "person@example.test",
+     "dm",
+     "person@example.test"
+    ]
+   ],
+   "log": [
+    "WARNING gateway.platforms.base: [Email] Authorization check returned NoneType for user person@example.test; treating as unknown",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Dropping unknown sender with unauthenticated From: person@example.test (no Authentication-Results from trusted authserv-id)"
+   ]
+  },
+  {
+   "accepted": false,
+   "asked": [],
+   "log": [
+    "WARNING hermes_plugins.platforms__email.adapter: [Email] Dropping sender h:ec93d1afa5 with unauthenticated From (authentication failed (mx.test; dmarc=fail)).",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Unauthenticated From address: person@example.test"
+   ]
+  },
+  {
+   "accepted": false,
+   "asked": [
+    [
+     "person@example.test",
+     "dm",
+     "person@example.test"
+    ]
+   ],
+   "log": [
+    "WARNING gateway.platforms.base: [Email] Authorization check returned NoneType for user person@example.test; treating as unknown",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Dropping authorized sender with unauthenticated From: person@example.test (authentication failed (mx.test; dmarc=fail))"
+   ]
+  },
+  {
+   "accepted": false,
+   "asked": [
+    [
+     "person@example.test",
+     "dm",
+     "person@example.test"
+    ]
+   ],
+   "log": [
+    "WARNING gateway.platforms.base: [Email] Authorization check returned NoneType for user person@example.test; treating as unknown",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Dropping unknown sender with unauthenticated From: person@example.test (authentication failed (mx.test; dmarc=fail))"
+   ]
+  },
+  {
+   "accepted": true,
+   "asked": [
+    [
+     "person@example.test",
+     "dm",
+     "person@example.test"
+    ]
+   ],
+   "log": [
+    "WARNING gateway.platforms.base: [Email] Authorization check returned NoneType for user person@example.test; treating as unknown"
+   ]
+  },
+  {
+   "accepted": true,
+   "asked": [
+    [
+     "person@example.test",
+     "dm",
+     "person@example.test"
+    ]
+   ],
+   "log": [
+    "WARNING gateway.platforms.base: [Email] Authorization check returned NoneType for user person@example.test; treating as unknown"
+   ]
+  },
+  {
+   "accepted": false,
+   "asked": [
+    [
+     "person@example.test",
+     "dm",
+     "person@example.test"
+    ]
+   ],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Dropping authorized sender with unauthenticated From: person@example.test (missing)"
+   ]
+  }
+ ],
+ "messages": [
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "A subject",
+    "message_id": "<abc@example.test>",
+    "in_reply_to": "<xyz@example.test>",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": " **Hello**\r\n "
+   },
+   "events": [
+    {
+     "text": "[Subject: A subject]\n\n**Hello**",
+     "kind": "text",
+     "message_id": "<abc@example.test>",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": "<abc@example.test>",
+     "reply_to": "<xyz@example.test>",
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "A subject"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (9 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: A subject"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "\r\nbody\r\n"
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\nbody",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (4 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "Re: A subject",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "   "
+   },
+   "events": [
+    {
+     "text": "(empty email)",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "Re: A subject"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (0 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: Re: A subject"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": ""
+   },
+   "events": [
+    {
+     "text": "(empty email)",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": ""
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (0 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: "
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "abc@example.test",
+    "sender_name": "ABC@example.test",
+    "subject": "hello",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "abc"
+   },
+   "events": [
+    {
+     "text": "[Subject: hello]\n\nabc",
+     "kind": "text",
+     "message_id": "",
+     "chat": "abc@example.test",
+     "chat_kind": "dm",
+     "chat_name": "ABC@example.test",
+     "sender": "abc@example.test",
+     "name": "ABC@example.test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "abc@example.test",
+    "type": "dm",
+    "chat_id": "abc@example.test",
+    "subject": "hello"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:ec30fb32f6 (3 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from abc@example.test, subject: hello"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "first",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "abc"
+   },
+   "events": [
+    {
+     "text": "[Subject: first]\n\nabc",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "first"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (3 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: first"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "Hi & hello there!\n\n<bye>"
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\nHi & hello there!\n\n<bye>",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (24 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": null,
+   "events": [],
+   "chat": null,
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Dropping message with no parseable From address: ''"
+   ]
+  },
+  {
+   "parsed": null,
+   "events": [],
+   "chat": null,
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Dropping message with no parseable From address: 'a@example.test, b@example.test'"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Name",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "body"
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\nbody",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Name",
+     "sender": "a@example.test",
+     "name": "Name",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (4 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "\u05e9\u05e8\u05d4",
+    "subject": "\u05e9\u05dc\u05d5\u05dd",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "\u05e9\u05dc\u05d5\u05dd"
+   },
+   "events": [
+    {
+     "text": "[Subject: \u05e9\u05dc\u05d5\u05dd]\n\n\u05e9\u05dc\u05d5\u05dd",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "\u05e9\u05e8\u05d4",
+     "sender": "a@example.test",
+     "name": "\u05e9\u05e8\u05d4",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "\u05e9\u05dc\u05d5\u05dd"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (4 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: \u05e9\u05dc\u05d5\u05dd"
+   ]
+  },
+  {
+   "parsed": null,
+   "events": [],
+   "chat": null,
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Skipping automated sender: notifications@example.test"
+   ]
+  },
+  {
+   "parsed": null,
+   "events": [],
+   "chat": null,
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Skipping automated sender: a@example.test"
+   ]
+  },
+  {
+   "parsed": null,
+   "events": [],
+   "chat": null,
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Skipping automated sender: a@example.test"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "body"
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\nbody",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (4 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": null,
+   "events": [],
+   "chat": null,
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Skipping automated sender: a@example.test"
+   ]
+  },
+  {
+   "parsed": null,
+   "events": [],
+   "chat": null,
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Skipping automated sender: a@example.test"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "body"
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\nbody",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (4 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "\u6b63\u6587\u5185\u5bb9"
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\n\u6b63\u6587\u5185\u5bb9",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (4 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "abc"
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\nabc",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (3 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "text \ufffd\ufffd"
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\ntext \ufffd\ufffd",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (7 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": false,
+    "auth_reason": "no Authentication-Results header",
+    "body": "not delivered"
+   },
+   "events": [],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": ""
+   },
+   "log": [
+    "WARNING hermes_plugins.platforms__email.adapter: [Email] Dropping sender h:0102a6ee30 with unauthenticated From (no Authentication-Results header). If your mail server does not stamp Authentication-Results, set platforms.email.require_authenticated_sender: false (or EMAIL_TRUST_FROM_HEADER=true) to accept the risk.",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Unauthenticated From address: a@example.test"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "hello"
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\nhello",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (5 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "plain text"
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\nplain text",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (10 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "HTML\nbody"
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\nHTML\nbody",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (9 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "plain text"
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\nplain text",
+     "kind": "photo",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": [
+      {
+       "path": "cache/images/img_RANDOM.png",
+       "hex": "89504e470d0a1a0a6f6e65",
+       "type": "image/png"
+      }
+     ]
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (10 chars, 1 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "plain text"
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\nplain text",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: Skipping non-image attachment image.png (invalid magic bytes)",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (10 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "plain text"
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\nplain text",
+     "kind": "document",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": [
+      {
+       "path": "cache/images/img_RANDOM.png",
+       "hex": "89504e470d0a1a0a6f6e65",
+       "type": "image/png"
+      },
+      {
+       "path": "cache/documents/doc_RANDOM_test report.pdf",
+       "hex": "255044462d",
+       "type": "application/pdf"
+      }
+     ]
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (10 chars, 2 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": ""
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\n",
+     "kind": "document",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": [
+      {
+       "path": "cache/documents/doc_RANDOM_test report.pdf",
+       "hex": "255044462d",
+       "type": "application/pdf"
+      }
+     ]
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (0 chars, 1 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": ""
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\n",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (0 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": ""
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\n",
+     "kind": "document",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": [
+      {
+       "path": "cache/documents/doc_RANDOM_offer.pdf",
+       "hex": "255044462d",
+       "type": "application/pdf"
+      }
+     ]
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (0 chars, 1 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": ""
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\n",
+     "kind": "document",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": [
+      {
+       "path": "cache/documents/doc_RANDOM_\u05e9\u05dc.pdf",
+       "hex": "255044462d",
+       "type": "application/pdf"
+      }
+     ]
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (0 chars, 1 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": ""
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\n",
+     "kind": "document",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": [
+      {
+       "path": "cache/documents/doc_RANDOM_test report.pdf",
+       "hex": "255044462d",
+       "type": "application/pdf"
+      }
+     ]
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (0 chars, 1 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": ""
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\n",
+     "kind": "document",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": [
+      {
+       "path": "cache/documents/doc_RANDOM_\"offer.pdf",
+       "hex": "255044462d",
+       "type": "application/pdf"
+      }
+     ]
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (0 chars, 1 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": ""
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\n",
+     "kind": "document",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": [
+      {
+       "path": "cache/documents/doc_RANDOM_\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd.pdf",
+       "hex": "255044462d",
+       "type": "application/pdf"
+      }
+     ]
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (0 chars, 1 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "inner body"
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\ninner body",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (10 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "--B\r\nContent-Type: text/plain; charset=unknown-8bit\r\n\r\nplain text\r\n--B\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=\"test report.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0=\r\n--B--\r\n"
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\n--B\r\nContent-Type: text/plain; charset=unknown-8bit\r\n\r\nplain text\r\n--B\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=\"test report.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0=\r\n--B--",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (216 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "--B\r\nContent-Type: text/plain; charset=unknown-8bit\r\n\r\nplain text\r\n--B\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=\"test report.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0=\r\n--B--\r\n"
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\n--B\r\nContent-Type: text/plain; charset=unknown-8bit\r\n\r\nplain text\r\n--B\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=\"test report.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0=\r\n--B--",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (216 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "plain text"
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\nplain text",
+     "kind": "document",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": [
+      {
+       "path": "cache/documents/doc_RANDOM_data.bin",
+       "hex": "616263",
+       "type": "application/octet-stream"
+      }
+     ]
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (10 chars, 1 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "bWFpbA==Sent from my phone"
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\nbWFpbA==Sent from my phone",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (26 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "bWFpList footer: https://example.test/"
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\nbWFpList footer: https://example.test/",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (38 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "bWFpbA==\r\n"
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\nbWFpbA==",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (8 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "mail"
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\nmail",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (4 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "\u20ac = \r\nnextline\r\n"
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\n\u20ac = \r\nnextline",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (14 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "fallback"
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\nfallback",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (8 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "later"
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\nlater",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (5 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": ""
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\n",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (0 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  },
+  {
+   "parsed": {
+    "sender_addr": "a@example.test",
+    "sender_name": "Test",
+    "subject": "(no subject)",
+    "message_id": "",
+    "in_reply_to": "",
+    "sender_authenticated": true,
+    "auth_reason": "dmarc=pass",
+    "body": "later"
+   },
+   "events": [
+    {
+     "text": "[Subject: (no subject)]\n\nlater",
+     "kind": "text",
+     "message_id": "",
+     "chat": "a@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "a@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": null,
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "chat": {
+    "name": "a@example.test",
+    "type": "dm",
+    "chat_id": "a@example.test",
+    "subject": "(no subject)"
+   },
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (5 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from a@example.test, subject: (no subject)"
+   ]
+  }
+ ]
+}

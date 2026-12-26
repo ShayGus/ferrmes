@@ -1,0 +1,1636 @@
+{
+ "files": {
+  "a b.png": "89504e470d0a1a0a31",
+  "data.txt": "68656c6c6f"
+ },
+ "wire": [
+  {
+   "name": "imap_id_and_threads",
+   "steps": [
+    {
+     "do": "connect",
+     "reconnect": false,
+     "imap": [
+      {
+       "id": "accept",
+       "uids": "2 9"
+      }
+     ],
+     "smtp": [
+      {}
+     ]
+    },
+    {
+     "do": "check",
+     "imap": [
+      {
+       "messages": {
+        "2": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: old\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n"
+        },
+        "7": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: Question\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n"
+        },
+        "9": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: old\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n"
+        }
+       },
+       "id": "reject"
+      }
+     ]
+    },
+    {
+     "do": "send",
+     "smtp": [
+      {}
+     ],
+     "text": "**bold**\nplain\n\nreply"
+    },
+    {
+     "do": "document",
+     "smtp": [
+      {}
+     ],
+     "path": "<HOME>/a b.png",
+     "text": "document",
+     "name": "wide file.png",
+     "reply": "<explicit@test>"
+    },
+    {
+     "do": "check",
+     "imap": [
+      {
+       "messages": {
+        "7": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: old\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n"
+        },
+        "10": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: Re: Once\r\nMessage-ID: <message10@example.test>\r\n\r\nHello 10\r\n"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "do": "send",
+     "smtp": [
+      {}
+     ],
+     "text": "body"
+    },
+    {
+     "do": "image",
+     "smtp": [
+      {}
+     ],
+     "text": "  example  ",
+     "url": "https://cdn.test/photo.jpg",
+     "reply": "<other@test>"
+    },
+    {
+     "do": "connect",
+     "reconnect": true,
+     "imap": [
+      {}
+     ],
+     "smtp": [
+      {}
+     ],
+     "new": true
+    },
+    {
+     "do": "check",
+     "imap": [
+      {
+       "messages": {
+        "2": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: old\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n"
+        },
+        "7": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: old\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n"
+        },
+        "10": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: old\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n"
+        },
+        "11": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: New\r\nMessage-ID: <message11@example.test>\r\n\r\nHello 11\r\n"
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "preflight",
+   "steps": [
+    {
+     "do": "check",
+     "imap": [
+      {
+       "messages": {
+        "1": {
+         "mail": "From: Test <nobody@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: not allowed\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n"
+        },
+        "2": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=fail\r\nSubject: hello\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n"
+        },
+        "3": {
+         "mail": "From: Test <noreply@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n"
+        },
+        "4": {
+         "malformed": "headers"
+        },
+        "5": {
+         "headers": "<OVERSIZE>"
+        },
+        "6": {
+         "header_status": "NO try later"
+        },
+        "7": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n",
+         "status": "NO try again"
+        },
+        "8": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n",
+         "malformed": "body"
+        },
+        "9": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: ok\r\nMessage-ID: <message9@example.test>\r\n\r\nHello 9\r\n"
+        },
+        "10": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=fail\r\nSubject: changed\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n",
+         "headers": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n"
+        },
+        "11": {
+         "headers": "From: Sender <sender@example.test>\r\nAuto-Submitted: auto-replied\r\n\r\n"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "do": "check",
+     "imap": [
+      {
+       "messages": {
+        "1": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n"
+        },
+        "4": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n"
+        },
+        "5": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n"
+        },
+        "6": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message6@example.test>\r\n\r\nHello 6\r\n"
+        },
+        "7": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message7@example.test>\r\n\r\nHello 7\r\n"
+        },
+        "8": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n"
+        },
+        "9": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n"
+        },
+        "10": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n"
+        },
+        "11": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "do": "check",
+     "imap": [
+      {
+       "messages": {
+        "15": {
+         "mail": "From: Test <other@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n"
+        }
+       },
+       "store_error": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "partial_failure",
+   "steps": [
+    {
+     "do": "connect",
+     "reconnect": true,
+     "imap": [
+      {
+       "uids": "1 2"
+      }
+     ],
+     "smtp": [
+      {}
+     ]
+    },
+    {
+     "do": "check",
+     "imap": [
+      {
+       "messages": {
+        "50": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message50@example.test>\r\n\r\nHello 50\r\n"
+        },
+        "3": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message3@example.test>\r\n\r\nHello 3\r\n",
+         "status": "BAD gone"
+        },
+        "4": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message4@example.test>\r\n\r\nHello 4\r\n"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "do": "connect",
+     "reconnect": true,
+     "imap": [
+      {}
+     ],
+     "smtp": [
+      {}
+     ],
+     "new": true
+    },
+    {
+     "do": "check",
+     "imap": [
+      {
+       "messages": {
+        "1": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n"
+        },
+        "50": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n"
+        },
+        "3": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message3@example.test>\r\n\r\nHello 3\r\n"
+        },
+        "4": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message4@example.test>\r\n\r\nHello 4\r\n"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "do": "check",
+     "imap": [
+      {
+       "messages": {},
+       "search_error": true,
+       "broken_logout": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "trim",
+   "steps": [
+    {
+     "do": "connect",
+     "reconnect": false,
+     "imap": [
+      {
+       "uids": "<UIDS>"
+      }
+     ],
+     "smtp": [
+      {}
+     ]
+    },
+    {
+     "do": "check",
+     "imap": [
+      {
+       "messages": {
+        "1001": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1001@example.test>\r\n\r\nHello 1001\r\n"
+        },
+        "1002": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n"
+        },
+        "2001": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n"
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "bad_login",
+   "steps": [
+    {
+     "do": "connect",
+     "imap": [
+      {
+       "login": "NO credentials rejected",
+       "broken_logout": true
+      }
+     ]
+    },
+    {
+     "do": "connect",
+     "reconnect": true,
+     "imap": [
+      {}
+     ],
+     "smtp": [
+      {}
+     ],
+     "new": true
+    },
+    {
+     "do": "connect",
+     "reconnect": true,
+     "imap": [
+      {}
+     ],
+     "smtp": [
+      {}
+     ],
+     "new": true
+    }
+   ],
+   "env": {
+    "EMAIL_AUTHSERV_ID": ""
+   }
+  },
+  {
+   "name": "invalid_settings",
+   "steps": [
+    {
+     "do": "connect"
+    }
+   ],
+   "env": {
+    "EMAIL_ADDRESS": " ",
+    "EMAIL_PASSWORD": "",
+    "EMAIL_IMAP_HOST": "\n"
+   }
+  },
+  {
+   "name": "temporary_and_sustained_auth_failures",
+   "steps": [
+    {
+     "do": "connect",
+     "reconnect": false,
+     "imap": [
+      {}
+     ],
+     "smtp": [
+      {
+       "login": "535 refused",
+       "broken_quit": true
+      }
+     ],
+     "new": true
+    },
+    {
+     "do": "connect",
+     "reconnect": true,
+     "imap": [
+      {}
+     ],
+     "smtp": [
+      {
+       "login": "454 refused",
+       "broken_quit": true
+      }
+     ],
+     "new": true
+    },
+    {
+     "do": "connect",
+     "reconnect": true,
+     "imap": [
+      {}
+     ],
+     "smtp": [
+      {
+       "login": "535 refused",
+       "broken_quit": true
+      }
+     ],
+     "new": true
+    },
+    {
+     "do": "connect",
+     "reconnect": true,
+     "imap": [
+      {}
+     ],
+     "smtp": [
+      {
+       "login": "535 refused",
+       "broken_quit": true
+      }
+     ],
+     "new": true
+    },
+    {
+     "do": "connect",
+     "reconnect": true,
+     "imap": [
+      {}
+     ],
+     "smtp": [
+      {
+       "login": "535 refused",
+       "broken_quit": true
+      }
+     ],
+     "new": true
+    },
+    {
+     "do": "connect",
+     "reconnect": true,
+     "imap": [
+      {}
+     ],
+     "smtp": [
+      {
+       "login": "535 refused",
+       "broken_quit": true
+      }
+     ],
+     "new": true
+    },
+    {
+     "do": "connect",
+     "reconnect": true,
+     "imap": [
+      {}
+     ],
+     "smtp": [
+      {
+       "login": "535 refused",
+       "broken_quit": true
+      }
+     ],
+     "new": true
+    },
+    {
+     "do": "connect",
+     "reconnect": true,
+     "imap": [
+      {}
+     ],
+     "smtp": [
+      {
+       "login": "235 refused",
+       "broken_quit": true
+      }
+     ],
+     "new": true
+    },
+    {
+     "do": "connect",
+     "reconnect": true,
+     "imap": [
+      {}
+     ],
+     "smtp": [
+      {
+       "login": "535 refused",
+       "broken_quit": true
+      }
+     ],
+     "new": true
+    }
+   ]
+  },
+  {
+   "name": "smtp_methods",
+   "steps": [
+    {
+     "do": "connect",
+     "reconnect": false,
+     "imap": [
+      {}
+     ],
+     "smtp": [
+      {
+       "auth": "LOGIN PLAIN CRAM-MD5",
+       "CRAM-MD5": "535 try PLAIN",
+       "PLAIN": "535 try LOGIN"
+      }
+     ]
+    },
+    {
+     "do": "connect",
+     "reconnect": true,
+     "imap": [
+      {}
+     ],
+     "smtp": [
+      {
+       "auth": "CRAM-MD5"
+      }
+     ],
+     "new": true
+    },
+    {
+     "do": "connect",
+     "reconnect": true,
+     "imap": [
+      {}
+     ],
+     "smtp": [
+      {
+       "auth": "OAUTHBEARER"
+      }
+     ],
+     "new": true
+    },
+    {
+     "do": "connect",
+     "reconnect": true,
+     "imap": [
+      {}
+     ],
+     "smtp": [
+      {
+       "auth": ""
+      }
+     ],
+     "new": true
+    }
+   ]
+  },
+  {
+   "name": "starttls",
+   "steps": [
+    {
+     "do": "connect",
+     "reconnect": false,
+     "imap": [
+      {
+       "id": "accept"
+      }
+     ],
+     "smtp": [
+      {}
+     ]
+    },
+    {
+     "do": "send",
+     "smtp": [
+      {}
+     ],
+     "text": "private"
+    }
+   ],
+   "env": {
+    "EMAIL_IMAP_SECURITY": "starttls",
+    "EMAIL_SMTP_SECURITY": "starttls",
+    "EMAIL_IMAP_TLS_VERIFY": "false",
+    "EMAIL_SMTP_TLS_VERIFY": "false"
+   }
+  },
+  {
+   "name": "implicit_tls",
+   "steps": [
+    {
+     "do": "connect",
+     "reconnect": false,
+     "imap": [
+      {}
+     ],
+     "smtp": [
+      {}
+     ]
+    },
+    {
+     "do": "send",
+     "smtp": [
+      {}
+     ],
+     "text": "private"
+    }
+   ],
+   "env": {
+    "EMAIL_IMAP_SECURITY": "tls",
+    "EMAIL_SMTP_SECURITY": "tls",
+    "EMAIL_IMAP_TLS_VERIFY": "false",
+    "EMAIL_SMTP_TLS_VERIFY": "false"
+   }
+  },
+  {
+   "name": "imap_no_starttls",
+   "steps": [
+    {
+     "do": "connect",
+     "imap": [
+      {
+       "unsupported": true
+      }
+     ]
+    }
+   ],
+   "env": {
+    "EMAIL_IMAP_SECURITY": "starttls"
+   }
+  },
+  {
+   "name": "smtp_no_starttls",
+   "steps": [
+    {
+     "do": "connect",
+     "imap": [
+      {}
+     ],
+     "smtp": [
+      {
+       "unsupported": true
+      },
+      {
+       "unsupported": true
+      }
+     ]
+    }
+   ],
+   "env": {
+    "EMAIL_SMTP_SECURITY": "starttls"
+   }
+  },
+  {
+   "name": "reply_and_files",
+   "steps": [
+    {
+     "do": "send",
+     "smtp": [
+      {}
+     ],
+     "text": ""
+    },
+    {
+     "do": "send",
+     "smtp": [
+      {}
+     ],
+     "text": "body\n\u00e6\n\u2665\n",
+     "repeat": 5600
+    },
+    {
+     "do": "check",
+     "imap": [
+      {
+       "messages": {
+        "1": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: =?utf-8?B?Y2Fmw6kg5a2X?=\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "do": "document",
+     "smtp": [
+      {}
+     ],
+     "path": "<HOME>/a b.png",
+     "name": "r\u00e9sum\u00e9 very long english file name.pdf"
+    },
+    {
+     "do": "document",
+     "smtp": [
+      {}
+     ],
+     "path": "<HOME>/data.txt",
+     "reply": "<override@test>"
+    },
+    {
+     "do": "document",
+     "smtp": [],
+     "path": "<HOME>/missing"
+    },
+    {
+     "do": "images",
+     "smtp": [
+      {}
+     ],
+     "images": [
+      [
+       "file://<HOME>/a%20b.png",
+       "Some text"
+      ],
+      [
+       "https://cdn.test/man.jpg",
+       "Example"
+      ],
+      [
+       "file://<HOME>/not-here",
+       ""
+      ],
+      [
+       "file://<HOME>/data.txt",
+       ""
+      ]
+     ]
+    },
+    {
+     "do": "images",
+     "smtp": [],
+     "images": [
+      [
+       "file://<HOME>/missing",
+       ""
+      ]
+     ]
+    },
+    {
+     "do": "images",
+     "smtp": [],
+     "images": []
+    },
+    {
+     "do": "standalone",
+     "smtp": [
+      {}
+     ],
+     "text": "Tool delivery"
+    }
+   ]
+  },
+  {
+   "name": "smtp_errors",
+   "steps": [
+    {
+     "do": "send",
+     "smtp": [
+      {
+       "login": "535 error",
+       "broken_quit": true
+      }
+     ],
+     "text": "test"
+    },
+    {
+     "do": "send",
+     "smtp": [
+      {
+       "from": "550 not authorized"
+      }
+     ],
+     "text": "test"
+    },
+    {
+     "do": "send",
+     "smtp": [
+      {
+       "rcpt": "552 mailbox full"
+      }
+     ],
+     "text": "test"
+    },
+    {
+     "do": "send",
+     "smtp": [
+      {
+       "data": "554 unavailable"
+      }
+     ],
+     "text": "test"
+    },
+    {
+     "do": "images",
+     "smtp": [
+      {
+       "login": "535 error"
+      },
+      {}
+     ],
+     "images": [
+      [
+       "https://cdn.test/img.jpg",
+       "caption"
+      ]
+     ]
+    },
+    {
+     "do": "send",
+     "smtp": [
+      {
+       "broken_quit": true
+      }
+     ],
+     "text": "test"
+    }
+   ]
+  },
+  {
+   "name": "standalone_missing",
+   "steps": [
+    {
+     "do": "standalone",
+     "smtp": [],
+     "text": "no account"
+    }
+   ],
+   "env": {
+    "EMAIL_PASSWORD": ""
+   }
+  },
+  {
+   "name": "smtp_recipients",
+   "steps": [
+    {
+     "do": "send",
+     "to": "Jo Reed <Jo@Example.test>",
+     "text": "Report",
+     "smtp": [
+      {}
+     ]
+    },
+    {
+     "do": "send",
+     "to": "\"Reed, Jo\" <Jo@Example.test>, admin@example.test",
+     "text": "Report",
+     "smtp": [
+      {}
+     ]
+    },
+    {
+     "do": "send",
+     "to": "owner@example.test (owner)",
+     "text": "Report",
+     "smtp": [
+      {}
+     ]
+    },
+    {
+     "do": "send",
+     "to": "\u00c9lodie <owner@example.test>",
+     "text": "Report",
+     "smtp": [
+      {}
+     ]
+    },
+    {
+     "do": "send",
+     "to": "\"Reed, Jo\" <Jo@Example.test>, admin@example.test",
+     "text": "Report",
+     "smtp": [
+      {
+       "recipients": [
+        "550 user missing",
+        "250 accepted"
+       ]
+      }
+     ]
+    },
+    {
+     "do": "send",
+     "to": "\"Reed, Jo\" <Jo@Example.test>, admin@example.test",
+     "text": "Report",
+     "smtp": [
+      {
+       "recipients": [
+        "552 mailbox full",
+        "550 user missing"
+       ]
+      }
+     ]
+    },
+    {
+     "do": "send",
+     "to": "\"Reed, Jo\" <Jo@Example.test>, admin@example.test",
+     "text": "Report",
+     "smtp": [
+      {
+       "recipients": [
+        "421 closed"
+       ]
+      }
+     ]
+    },
+    {
+     "do": "standalone",
+     "to": "first@example.test, second@example.test",
+     "text": "Report",
+     "smtp": [
+      {}
+     ]
+    },
+    {
+     "do": "send",
+     "to": "Friends: a@example.test, b@example.test;",
+     "text": "Report",
+     "smtp": [
+      {}
+     ]
+    },
+    {
+     "do": "send",
+     "to": "\"two, parts\"@example.test",
+     "text": "Report",
+     "smtp": [
+      {}
+     ]
+    },
+    {
+     "do": "send",
+     "to": "jos\u00e9@example.test",
+     "text": "Report",
+     "smtp": [
+      {}
+     ]
+    },
+    {
+     "do": "send",
+     "to": "one@example.test, one@example.test",
+     "text": "Report",
+     "smtp": [
+      {}
+     ]
+    },
+    {
+     "do": "send",
+     "to": "",
+     "text": "Report",
+     "smtp": [
+      {}
+     ]
+    },
+    {
+     "do": "send",
+     "to": "local",
+     "text": "Report",
+     "smtp": [
+      {}
+     ]
+    },
+    {
+     "do": "send",
+     "to": "Only <local>",
+     "text": "Report",
+     "smtp": [
+      {}
+     ]
+    },
+    {
+     "do": "send",
+     "to": "no-reply@example.test (John Doe), <two@example.test>",
+     "text": "Report",
+     "smtp": [
+      {}
+     ]
+    },
+    {
+     "do": "send",
+     "to": "Broken >",
+     "text": "Report",
+     "smtp": [
+      {}
+     ]
+    },
+    {
+     "do": "send",
+     "to": "a@example.test, b@example.test",
+     "smtp": [
+      {
+       "recipients": [
+        "251 forwarded",
+        "550 missing"
+       ]
+      }
+     ],
+     "text": "Report"
+    },
+    {
+     "do": "send",
+     "to": "ab@example.test",
+     "smtp": [
+      {
+       "from": "421 closed"
+      }
+     ],
+     "text": "Report"
+    },
+    {
+     "do": "send",
+     "to": "ab@example.test",
+     "smtp": [
+      {
+       "data": "421 closed"
+      }
+     ],
+     "text": "Report"
+    }
+   ]
+  },
+  {
+   "name": "smtp_sender_display_name",
+   "env": {
+    "EMAIL_ADDRESS": "Example Person <Me@EXAMPLE.test>"
+   },
+   "steps": [
+    {
+     "do": "standalone",
+     "to": "User <user@example.test>",
+     "text": "hello",
+     "smtp": [
+      {}
+     ]
+    }
+   ]
+  },
+  {
+   "name": "imap_untrusted_tls",
+   "env": {
+    "EMAIL_IMAP_SECURITY": "tls"
+   },
+   "steps": [
+    {
+     "do": "connect",
+     "imap": [
+      {
+       "reject_certificate": true
+      }
+     ]
+    },
+    {
+     "do": "check",
+     "imap": [
+      {
+       "reject_certificate": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "smtp_untrusted_tls",
+   "env": {
+    "EMAIL_SMTP_SECURITY": "tls"
+   },
+   "steps": [
+    {
+     "do": "connect",
+     "smtp": [
+      {
+       "reject_certificate": true
+      }
+     ],
+     "imap": [
+      {}
+     ]
+    },
+    {
+     "do": "send",
+     "smtp": [
+      {
+       "reject_certificate": true
+      }
+     ],
+     "text": "Report"
+    },
+    {
+     "do": "standalone",
+     "smtp": [
+      {
+       "reject_certificate": true
+      }
+     ],
+     "text": "Report"
+    }
+   ]
+  },
+  {
+   "name": "imap_untrusted_starttls",
+   "env": {
+    "EMAIL_IMAP_SECURITY": "starttls"
+   },
+   "steps": [
+    {
+     "do": "connect",
+     "imap": [
+      {
+       "reject_certificate": true
+      }
+     ]
+    },
+    {
+     "do": "check",
+     "imap": [
+      {
+       "reject_certificate": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "smtp_untrusted_starttls",
+   "env": {
+    "EMAIL_SMTP_SECURITY": "starttls"
+   },
+   "steps": [
+    {
+     "do": "connect",
+     "smtp": [
+      {
+       "reject_certificate": true
+      }
+     ],
+     "imap": [
+      {}
+     ]
+    },
+    {
+     "do": "send",
+     "smtp": [
+      {
+       "reject_certificate": true
+      }
+     ],
+     "text": "Report"
+    },
+    {
+     "do": "standalone",
+     "smtp": [
+      {
+       "reject_certificate": true
+      }
+     ],
+     "text": "Report"
+    }
+   ]
+  },
+  {
+   "name": "mail_certificate_ip_mismatch",
+   "trust_peer": true,
+   "env": {
+    "EMAIL_IMAP_SECURITY": "starttls",
+    "EMAIL_SMTP_SECURITY": "tls",
+    "EMAIL_IMAP_HOST": "127.0.0.1",
+    "EMAIL_SMTP_HOST": "127.0.0.1"
+   },
+   "steps": [
+    {
+     "do": "connect",
+     "imap": [
+      {
+       "reject_certificate": true
+      }
+     ]
+    },
+    {
+     "do": "check",
+     "imap": [
+      {
+       "reject_certificate": true
+      }
+     ]
+    },
+    {
+     "do": "send",
+     "text": "Report",
+     "smtp": [
+      {
+       "reject_certificate": true
+      }
+     ]
+    },
+    {
+     "do": "standalone",
+     "text": "Report",
+     "smtp": [
+      {
+       "reject_certificate": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "mail_certificate_hostname_mismatch",
+   "trust_peer": true,
+   "env": {
+    "EMAIL_IMAP_SECURITY": "starttls",
+    "EMAIL_SMTP_SECURITY": "tls",
+    "EMAIL_IMAP_HOST": "one.test",
+    "EMAIL_SMTP_HOST": "one.test"
+   },
+   "steps": [
+    {
+     "do": "connect",
+     "imap": [
+      {
+       "reject_certificate": true
+      }
+     ]
+    },
+    {
+     "do": "check",
+     "imap": [
+      {
+       "reject_certificate": true
+      }
+     ]
+    },
+    {
+     "do": "send",
+     "text": "Report",
+     "smtp": [
+      {
+       "reject_certificate": true
+      }
+     ]
+    },
+    {
+     "do": "standalone",
+     "text": "Report",
+     "smtp": [
+      {
+       "reject_certificate": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "mail_trusted_certificate",
+   "trust_peer": true,
+   "env": {
+    "EMAIL_IMAP_SECURITY": "tls",
+    "EMAIL_SMTP_SECURITY": "starttls",
+    "EMAIL_IMAP_HOST": "localhost",
+    "EMAIL_SMTP_HOST": "localhost"
+   },
+   "steps": [
+    {
+     "do": "connect",
+     "imap": [
+      {}
+     ],
+     "smtp": [
+      {}
+     ]
+    },
+    {
+     "do": "send",
+     "smtp": [
+      {}
+     ],
+     "text": "Report"
+    }
+   ]
+  },
+  {
+   "name": "smtp_client_name",
+   "steps": [
+    {
+     "do": "send",
+     "client": {
+      "host": "peer.test"
+     },
+     "smtp": [
+      {
+       "literal_hello": true
+      }
+     ],
+     "text": "Hello"
+    },
+    {
+     "do": "send",
+     "client": {
+      "host": "relay",
+      "reverse": [
+       "relay",
+       "first.test",
+       "second.test"
+      ],
+      "ipv4": "127.0.0.7"
+     },
+     "smtp": [
+      {
+       "literal_hello": true
+      }
+     ],
+     "text": "Hello"
+    },
+    {
+     "do": "send",
+     "client": {
+      "host": "relay",
+      "reverse": [
+       "relay"
+      ],
+      "ipv4": "127.0.0.7"
+     },
+     "smtp": [
+      {
+       "literal_hello": true
+      }
+     ],
+     "text": "Hello"
+    },
+    {
+     "do": "send",
+     "client": {
+      "host": "relay"
+     },
+     "smtp": [
+      {
+       "literal_hello": true
+      }
+     ],
+     "text": "Hello"
+    },
+    {
+     "do": "send",
+     "client": {
+      "host": "relay.test",
+      "reverse": [
+       "canonical.test",
+       "second.test"
+      ],
+      "ipv4": "127.0.0.8"
+     },
+     "smtp": [
+      {
+       "literal_hello": true,
+       "refuse_ehlo": true
+      }
+     ],
+     "text": "Hello"
+    },
+    {
+     "do": "send",
+     "client": {
+      "host": "relay",
+      "ipv4": "127.0.0.9"
+     },
+     "smtp": [
+      {
+       "literal_hello": true,
+       "refuse_ehlo": true
+      }
+     ],
+     "text": "Hello"
+    }
+   ]
+  },
+  {
+   "name": "smtp_starttls_client_name",
+   "steps": [
+    {
+     "do": "send",
+     "client": {
+      "host": "case",
+      "reverse": [
+       "smtp.Example.test",
+       "alias.test"
+      ],
+      "ipv4": "127.0.0.4"
+     },
+     "smtp": [
+      {
+       "literal_hello": true
+      }
+     ],
+     "text": "Hello"
+    }
+   ],
+   "env": {
+    "EMAIL_SMTP_SECURITY": "starttls",
+    "EMAIL_SMTP_TLS_VERIFY": "false"
+   }
+  },
+  {
+   "name": "imap_inline_capabilities",
+   "steps": [
+    {
+     "do": "connect",
+     "imap": [
+      {
+       "greeting": "* OK [CAPABILITY IMAP4rev1] ready",
+       "login": "OK [CAPABILITY IMAP4rev1 ID] logged in",
+       "id": "accept"
+      }
+     ],
+     "smtp": [
+      {}
+     ]
+    },
+    {
+     "do": "check",
+     "imap": [
+      {
+       "before_login_reply": "* OK [CAPABILITY IMAP4rev1 ID] capabilities\r\n",
+       "id": "accept"
+      }
+     ]
+    },
+    {
+     "do": "check",
+     "imap": [
+      {
+       "greeting": "* OK [CAPABILITY IMAP4rev1 ID] ready",
+       "login": "OK [CAPABILITY IMAP4rev1] logged in"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "imap_missing_capabilities",
+   "steps": [
+    {
+     "do": "connect",
+     "imap": [
+      {
+       "empty_capability": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "imap_starttls_refused",
+   "steps": [
+    {
+     "do": "connect",
+     "imap": [
+      {
+       "starttls": "NO disabled"
+      }
+     ]
+    },
+    {
+     "do": "connect",
+     "imap": [
+      {
+       "starttls": "BAD TLS refused"
+      }
+     ]
+    }
+   ],
+   "env": {
+    "EMAIL_IMAP_SECURITY": "starttls"
+   }
+  },
+  {
+   "name": "imap_bye_greeting",
+   "steps": [
+    {
+     "do": "connect",
+     "imap": [
+      {
+       "greeting": "* BYE closed"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "smtp_client_unicode",
+   "steps": [
+    {
+     "do": "send",
+     "client": {
+      "host": "caf\u00e9.test"
+     },
+     "smtp": [
+      {
+       "literal_hello": true
+      }
+     ],
+     "text": "Hello"
+    },
+    {
+     "do": "send",
+     "client": {
+      "host": "relay",
+      "reverse": [
+       "relay",
+       "m\u00e9l.example.test"
+      ]
+     },
+     "smtp": [
+      {
+       "literal_hello": true
+      }
+     ],
+     "text": "Hello"
+    }
+   ]
+  },
+  {
+   "name": "smtp_starttls_unicode",
+   "steps": [
+    {
+     "do": "send",
+     "client": {
+      "host": "caf\u00e9.test"
+     },
+     "smtp": [
+      {
+       "literal_hello": true
+      }
+     ],
+     "text": "Hello"
+    }
+   ],
+   "env": {
+    "EMAIL_SMTP_SECURITY": "starttls"
+   }
+  },
+  {
+   "name": "imap_legacy_inline",
+   "steps": [
+    {
+     "do": "connect",
+     "imap": [
+      {
+       "greeting": "* OK [CAPABILITY IMAP4] ready",
+       "login": "OK [CAPABILITY ID] logged in",
+       "id": "accept"
+      }
+     ],
+     "smtp": [
+      {}
+     ]
+    }
+   ]
+  },
+  {
+   "name": "imap_invalid_inline",
+   "steps": [
+    {
+     "do": "connect",
+     "imap": [
+      {
+       "greeting": "* OK [CAPABILITY STARTTLS] ready"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "imap_legacy_capabilities",
+   "steps": [
+    {
+     "do": "connect",
+     "imap": [
+      {
+       "capabilities": [
+        "IMAP4",
+        "IMAP4 ID"
+       ],
+       "id": "accept"
+      }
+     ],
+     "smtp": [
+      {}
+     ]
+    },
+    {
+     "do": "check",
+     "imap": [
+      {
+       "capabilities": [
+        "IMAP4rev1",
+        "ID"
+       ],
+       "id": "accept"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "imap_unversioned_capabilities",
+   "steps": [
+    {
+     "do": "connect",
+     "imap": [
+      {
+       "capabilities": [
+        "STARTTLS ID"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

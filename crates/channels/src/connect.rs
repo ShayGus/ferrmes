@@ -10,11 +10,14 @@ pub struct Connected {
 /// A channel that cannot receive messages.
 #[derive(Debug, thiserror::Error)]
 pub enum ConnectError {
+    /// A nonfatal transport or handshake failure the gateway can retry.
+    #[error("{0}")]
+    Connection(String),
     /// The channel knows the reason. Hermes writes the code into the state of the gateway.
     #[error("{text}")]
     Fatal {
         code: &'static str,
-        text: &'static str,
+        text: String,
         /// If the gateway tries again later.
         is_retryable: bool,
     },

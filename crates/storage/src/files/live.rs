@@ -33,17 +33,21 @@ pub(crate) struct LiveConnection {
 
 impl LiveConnection {
     pub(crate) fn open(path: &Path) -> rusqlite::Result<Self> {
-        let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE;
-        Self::open_with(path, flags)
+        let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+            | OpenFlags::SQLITE_OPEN_CREATE
+            | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        Self::with_flags(path, flags)
     }
 
-    pub(crate) fn open_to_read(path: &Path) -> rusqlite::Result<Self> {
-        Self::open_with(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+    pub(crate) fn read_only(path: &Path) -> rusqlite::Result<Self> {
+        Self::with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
     }
 
-    fn open_with(path: &Path, flags: OpenFlags) -> rusqlite::Result<Self> {
+    fn with_flags(path: &Path, flags: OpenFlags) -> rusqlite::Result<Self> {
         let entry = Entry::new(path);
-        let flags = flags | OpenFlags::SQLITE_OPEN_NO_MUTEX;
         Ok(Self {
             conn: Connection::open_with_flags(path, flags)?,
             _entry: entry,

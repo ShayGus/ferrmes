@@ -1,0 +1,5856 @@
+{
+ "imap_id_and_threads": [
+  {
+   "result": true,
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP connection test passed. 2 existing messages skipped.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] SMTP connection test passed.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Disconnected."
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1 ID\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1 ID\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "ID (\"name\" \"hermes-agent\" \"version\" \"1.0.8\" \"vendor\" \"NousResearch\" \"support-email\" \"noreply@nousresearch.com\")",
+      "* ID NIL\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH ALL",
+      "* SEARCH 2 9\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": null,
+   "events": [
+    {
+     "text": "[Subject: Question]\n\nHello 1",
+     "kind": "text",
+     "message_id": "<message1@example.test>",
+     "chat": "sender@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "sender@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": "<message1@example.test>",
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] IMAP ID command not accepted: ID command error: BAD [b'ID rejected']",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:99aa3f9383 (7 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from sender@example.test, subject: Question"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1 ID\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1 ID\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "ID (\"name\" \"hermes-agent\" \"version\" \"1.0.8\" \"vendor\" \"NousResearch\" \"support-email\" \"noreply@nousresearch.com\")",
+      "<TAG> BAD ID rejected\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH UNSEEN",
+      "* SEARCH 2 7 9\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 7 (BODY.PEEK[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0.65537>)",
+      "* 1 FETCH (UID 7 BODY[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0> {137}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: Question\r\nMessage-ID: <message1@example.test>\r\n\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 7 (RFC822)",
+      "* 1 FETCH (UID 7 RFC822 {146}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: Question\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": []
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:99aa3f9383",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to sender@example.test, subject: Re: Question"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=547",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<sender@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: sender@example.test\r\nSubject: Re: Question\r\nIn-Reply-To: <message1@example.test>\r\nReferences: <message1@example.test>\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nKipib2xkKioKcGxhaW4KCnJlcGx5\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=724",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<sender@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: sender@example.test\r\nSubject: Re: Question\r\nIn-Reply-To: <explicit@test>\r\nReferences: <explicit@test>\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nZG9jdW1lbnQ=\r\n\r\n--<BOUNDARY>\r\nContent-Type: application/octet-stream\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=wide file.png\r\n\r\niVBORw0KGgox\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": null,
+   "events": [
+    {
+     "text": "Hello 10",
+     "kind": "text",
+     "message_id": "<message10@example.test>",
+     "chat": "sender@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "sender@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": "<message10@example.test>",
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:99aa3f9383 (8 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from sender@example.test, subject: Re: Once"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH UNSEEN",
+      "* SEARCH 7 10\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 10 (BODY.PEEK[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0.65537>)",
+      "* 1 FETCH (UID 10 BODY[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0> {138}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: Re: Once\r\nMessage-ID: <message10@example.test>\r\n\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 10 (RFC822)",
+      "* 1 FETCH (UID 10 RFC822 {148}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: Re: Once\r\nMessage-ID: <message10@example.test>\r\n\r\nHello 10\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": []
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:99aa3f9383",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to sender@example.test, subject: Re: Once"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=525",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<sender@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: sender@example.test\r\nSubject: Re: Once\r\nIn-Reply-To: <message10@example.test>\r\nReferences: <message10@example.test>\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nYm9keQ==\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:99aa3f9383",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to sender@example.test, subject: Re: Once"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=553",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<sender@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: sender@example.test\r\nSubject: Re: Once\r\nIn-Reply-To: <other@test>\r\nReferences: <other@test>\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nZXhhbXBsZSAgCgpJbWFnZTogaHR0cHM6Ly9jZG4udGVzdC9waG90by5qcGc=\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": true,
+   "events": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP reconnect test passed. Restored 4 seen UIDs; messages received during the outage will be processed.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] SMTP connection test passed.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Disconnected."
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": null,
+   "events": [
+    {
+     "text": "[Subject: New]\n\nHello 11",
+     "kind": "text",
+     "message_id": "<message11@example.test>",
+     "chat": "sender@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "sender@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": "<message11@example.test>",
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:99aa3f9383 (8 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from sender@example.test, subject: New"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH UNSEEN",
+      "* SEARCH 2 7 10 11\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 11 (BODY.PEEK[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0.65537>)",
+      "* 1 FETCH (UID 11 BODY[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0> {133}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: New\r\nMessage-ID: <message11@example.test>\r\n\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 11 (RFC822)",
+      "* 1 FETCH (UID 11 RFC822 {143}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: New\r\nMessage-ID: <message11@example.test>\r\n\r\nHello 11\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": []
+  }
+ ],
+ "preflight": [
+  {
+   "result": null,
+   "events": [
+    {
+     "text": "[Subject: ok]\n\nHello 9",
+     "kind": "text",
+     "message_id": "<message9@example.test>",
+     "chat": "sender@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "sender@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": "<message9@example.test>",
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Dropping unauthorized sender at dispatch (unknown senders are ignored): nobody@example.test",
+    "WARNING hermes_plugins.platforms__email.adapter: [Email] Dropping sender h:99aa3f9383 with unauthenticated From (authentication failed (mx.test; dmarc=fail)).",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Unauthenticated From address: sender@example.test",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Skipping automated sender: noreply@example.test",
+    "WARNING hermes_plugins.platforms__email.adapter: [Email] Unusable pre-authorization headers for UID b'4', skipping",
+    "WARNING hermes_plugins.platforms__email.adapter: [Email] Unusable pre-authorization headers for UID b'5', skipping",
+    "WARNING hermes_plugins.platforms__email.adapter: [Email] Unexpected IMAP response structure for UID b'8', skipping",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Skipping automated sender: sender@example.test",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:99aa3f9383 (7 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from sender@example.test, subject: ok",
+    "WARNING hermes_plugins.platforms__email.adapter: [Email] Dropping sender h:99aa3f9383 with unauthenticated From (authentication failed (mx.test; dmarc=fail)).",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Unauthenticated From address: sender@example.test"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH UNSEEN",
+      "* SEARCH 1 2 3 4 5 6 7 8 9 10 11\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 1 (BODY.PEEK[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0.65537>)",
+      "* 1 FETCH (UID 1 BODY[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0> {140}\r\nFrom: Test <nobody@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: not allowed\r\nMessage-ID: <message1@example.test>\r\n\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID STORE 1 +FLAGS.SILENT (\\Seen)",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 2 (BODY.PEEK[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0.65537>)",
+      "* 1 FETCH (UID 2 BODY[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0> {134}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=fail\r\nSubject: hello\r\nMessage-ID: <message1@example.test>\r\n\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID STORE 2 +FLAGS.SILENT (\\Seen)",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 3 (BODY.PEEK[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0.65537>)",
+      "* 1 FETCH (UID 3 BODY[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0> {135}\r\nFrom: Test <noreply@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1@example.test>\r\n\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID STORE 3 +FLAGS.SILENT (\\Seen)",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 4 (BODY.PEEK[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0.65537>)",
+      "* 1 FETCH (UID 4)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID STORE 4 +FLAGS.SILENT (\\Seen)",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 5 (BODY.PEEK[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0.65537>)",
+      "* 1 FETCH (UID 5 BODY[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0> {65537}\r\n<OVERSIZE>)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID STORE 5 +FLAGS.SILENT (\\Seen)",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 6 (BODY.PEEK[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0.65537>)",
+      "<TAG> NO try later\r\n"
+     ],
+     [
+      "UID FETCH 7 (BODY.PEEK[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0.65537>)",
+      "* 1 FETCH (UID 7 BODY[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0> {134}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1@example.test>\r\n\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 7 (RFC822)",
+      "<TAG> NO try again\r\n"
+     ],
+     [
+      "UID FETCH 8 (BODY.PEEK[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0.65537>)",
+      "* 1 FETCH (UID 8 BODY[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0> {134}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1@example.test>\r\n\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 8 (RFC822)",
+      "* 1 FETCH (UID 8)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 9 (BODY.PEEK[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0.65537>)",
+      "* 1 FETCH (UID 9 BODY[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0> {131}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: ok\r\nMessage-ID: <message9@example.test>\r\n\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 9 (RFC822)",
+      "* 1 FETCH (UID 9 RFC822 {140}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: ok\r\nMessage-ID: <message9@example.test>\r\n\r\nHello 9\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 10 (BODY.PEEK[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0.65537>)",
+      "* 1 FETCH (UID 10 BODY[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0> {143}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 10 (RFC822)",
+      "* 1 FETCH (UID 10 RFC822 {145}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=fail\r\nSubject: changed\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 11 (BODY.PEEK[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0.65537>)",
+      "* 1 FETCH (UID 11 BODY[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0> {68}\r\nFrom: Sender <sender@example.test>\r\nAuto-Submitted: auto-replied\r\n\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID STORE 11 +FLAGS.SILENT (\\Seen)",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": []
+  },
+  {
+   "result": null,
+   "events": [
+    {
+     "text": "[Subject: hello]\n\nHello 6",
+     "kind": "text",
+     "message_id": "<message6@example.test>",
+     "chat": "sender@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "sender@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": "<message6@example.test>",
+     "reply_to": null,
+     "attachments": []
+    },
+    {
+     "text": "[Subject: hello]\n\nHello 7",
+     "kind": "text",
+     "message_id": "<message7@example.test>",
+     "chat": "sender@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "sender@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": "<message7@example.test>",
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:99aa3f9383 (7 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from sender@example.test, subject: hello",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:99aa3f9383 (7 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from sender@example.test, subject: hello"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH UNSEEN",
+      "* SEARCH 1 4 5 6 7 8 9 10 11\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 6 (BODY.PEEK[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0.65537>)",
+      "* 1 FETCH (UID 6 BODY[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0> {134}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message6@example.test>\r\n\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 6 (RFC822)",
+      "* 1 FETCH (UID 6 RFC822 {143}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message6@example.test>\r\n\r\nHello 6\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 7 (BODY.PEEK[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0.65537>)",
+      "* 1 FETCH (UID 7 BODY[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0> {134}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message7@example.test>\r\n\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 7 (RFC822)",
+      "* 1 FETCH (UID 7 RFC822 {143}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message7@example.test>\r\n\r\nHello 7\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": []
+  },
+  {
+   "result": null,
+   "events": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Dropping unauthorized sender at dispatch (unknown senders are ignored): other@example.test",
+    "WARNING hermes_plugins.platforms__email.adapter: [Email] Could not mark rejected UID b'15' seen"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH UNSEEN",
+      "* SEARCH 15\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 15 (BODY.PEEK[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0.65537>)",
+      "* 1 FETCH (UID 15 BODY[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0> {133}\r\nFrom: Test <other@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1@example.test>\r\n\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID STORE 15 +FLAGS.SILENT (\\Seen)",
+      "<TAG> NO store failed\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": []
+  }
+ ],
+ "partial_failure": [
+  {
+   "result": true,
+   "events": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP connection test passed. 2 existing messages skipped.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] SMTP connection test passed.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Disconnected."
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH ALL",
+      "* SEARCH 1 2\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": null,
+   "events": [
+    {
+     "text": "[Subject: hello]\n\nHello 50",
+     "kind": "text",
+     "message_id": "<message50@example.test>",
+     "chat": "sender@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "sender@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": "<message50@example.test>",
+     "reply_to": null,
+     "attachments": []
+    },
+    {
+     "fatal": {
+      "code": "email_imap_fetch_failed",
+      "text": "UID command error: BAD [b'gone']",
+      "retry": true
+     }
+    }
+   ],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] IMAP fetch error: UID command error: BAD [b'gone']",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:99aa3f9383 (8 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from sender@example.test, subject: hello"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH UNSEEN",
+      "* SEARCH 50 3 4\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 50 (BODY.PEEK[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0.65537>)",
+      "* 1 FETCH (UID 50 BODY[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0> {135}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message50@example.test>\r\n\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 50 (RFC822)",
+      "* 1 FETCH (UID 50 RFC822 {145}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message50@example.test>\r\n\r\nHello 50\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 3 (BODY.PEEK[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0.65537>)",
+      "* 1 FETCH (UID 3 BODY[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0> {134}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message3@example.test>\r\n\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 3 (RFC822)",
+      "<TAG> BAD gone\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": []
+  },
+  {
+   "result": true,
+   "events": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP reconnect test passed. Restored 3 seen UIDs; messages received during the outage will be processed.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] SMTP connection test passed.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Disconnected."
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": null,
+   "events": [
+    {
+     "text": "[Subject: hello]\n\nHello 3",
+     "kind": "text",
+     "message_id": "<message3@example.test>",
+     "chat": "sender@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "sender@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": "<message3@example.test>",
+     "reply_to": null,
+     "attachments": []
+    },
+    {
+     "text": "[Subject: hello]\n\nHello 4",
+     "kind": "text",
+     "message_id": "<message4@example.test>",
+     "chat": "sender@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "sender@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": "<message4@example.test>",
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:99aa3f9383 (7 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from sender@example.test, subject: hello",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:99aa3f9383 (7 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from sender@example.test, subject: hello"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH UNSEEN",
+      "* SEARCH 1 50 3 4\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 3 (BODY.PEEK[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0.65537>)",
+      "* 1 FETCH (UID 3 BODY[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0> {134}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message3@example.test>\r\n\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 3 (RFC822)",
+      "* 1 FETCH (UID 3 RFC822 {143}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message3@example.test>\r\n\r\nHello 3\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 4 (BODY.PEEK[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0.65537>)",
+      "* 1 FETCH (UID 4 BODY[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0> {134}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message4@example.test>\r\n\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 4 (RFC822)",
+      "* 1 FETCH (UID 4 RFC822 {143}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message4@example.test>\r\n\r\nHello 4\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": []
+  },
+  {
+   "result": null,
+   "events": [
+    {
+     "fatal": {
+      "code": "email_imap_fetch_failed",
+      "text": "UID command error: BAD [b'search failed']",
+      "retry": true
+     }
+    }
+   ],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] IMAP fetch error: UID command error: BAD [b'search failed']"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH UNSEEN",
+      "<TAG> BAD search failed\r\n"
+     ],
+     [
+      "LOGOUT",
+      ""
+     ]
+    ]
+   ],
+   "smtp": []
+  }
+ ],
+ "trim": [
+  {
+   "result": true,
+   "events": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Trimmed seen UIDs to 1000 entries",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP connection test passed. 1000 existing messages skipped.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] SMTP connection test passed.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Disconnected."
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH ALL",
+      "* SEARCH <UIDS>\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": null,
+   "events": [
+    {
+     "text": "[Subject: hello]\n\nHello 1001",
+     "kind": "text",
+     "message_id": "<message1001@example.test>",
+     "chat": "sender@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "sender@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": "<message1001@example.test>",
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:99aa3f9383 (10 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from sender@example.test, subject: hello"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH UNSEEN",
+      "* SEARCH 1001 1002 2001\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 1001 (BODY.PEEK[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0.65537>)",
+      "* 1 FETCH (UID 1001 BODY[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0> {137}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1001@example.test>\r\n\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 1001 (RFC822)",
+      "* 1 FETCH (UID 1001 RFC822 {149}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1001@example.test>\r\n\r\nHello 1001\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": []
+  }
+ ],
+ "bad_login": [
+  {
+   "result": {
+    "code": "email_imap_connect_error",
+    "text": "IMAP connection to 127.0.0.1:PORT failed: credentials rejected",
+    "retry": true
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] IMAP connection failed: credentials rejected"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> NO credentials rejected\r\n"
+     ],
+     [
+      "LOGOUT",
+      ""
+     ]
+    ]
+   ],
+   "smtp": []
+  },
+  {
+   "result": true,
+   "events": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP connection test passed. 0 existing messages skipped.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] SMTP connection test passed.",
+    "WARNING hermes_plugins.platforms__email.adapter: [Email] me@example.test: authserv-id is not configured; refusing to trust Authentication-Results. Set EMAIL_AUTHSERV_ID (or platforms.email.authserv_id) to the receiving MTA's exact authserv-id, or set platforms.email.require_authenticated_sender: false (or EMAIL_TRUST_FROM_HEADER=true) to accept the risk.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Disconnected."
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH ALL",
+      "* SEARCH\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": true,
+   "events": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP reconnect test passed. Restored 0 seen UIDs; messages received during the outage will be processed.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] SMTP connection test passed.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Disconnected."
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  }
+ ],
+ "invalid_settings": [
+  {
+   "result": {
+    "code": "email_missing_configuration",
+    "text": "Not configured \u2014 missing EMAIL_ADDRESS, EMAIL_PASSWORD, EMAIL_IMAP_HOST. Set it via `hermes gateway setup` (env) or platforms.email in config.yaml.",
+    "retry": false
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] Not configured \u2014 missing EMAIL_ADDRESS, EMAIL_PASSWORD, EMAIL_IMAP_HOST. Set it via `hermes gateway setup` (env) or platforms.email in config.yaml."
+   ],
+   "imap": [],
+   "smtp": []
+  }
+ ],
+ "temporary_and_sustained_auth_failures": [
+  {
+   "result": {
+    "code": "email_auth_error",
+    "text": "SMTP authentication failed for me@example.test: (535, b'refused') (consecutive failure 1/5). Check EMAIL_PASSWORD (for Gmail/Outlook this must be an app password, not the account password).",
+    "retry": true
+   },
+   "events": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP connection test passed. 0 existing messages skipped.",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] SMTP QUIT after probe failed",
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] SMTP authentication failed: (535, b'refused')"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH ALL",
+      "* SEARCH\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "535 refused\r\n"
+     ],
+     [
+      "quit",
+      ""
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "code": "email_auth_error",
+    "text": "SMTP authentication failed for me@example.test: (454, b'refused') (temporary 4xx rejection; will retry). Check EMAIL_PASSWORD (for Gmail/Outlook this must be an app password, not the account password).",
+    "retry": true
+   },
+   "events": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP reconnect test passed. Restored 0 seen UIDs; messages received during the outage will be processed.",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] SMTP QUIT after probe failed",
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] SMTP authentication failed: (454, b'refused')"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "454 refused\r\n"
+     ],
+     [
+      "quit",
+      ""
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "code": "email_auth_error",
+    "text": "SMTP authentication failed for me@example.test: (535, b'refused') (consecutive failure 2/5). Check EMAIL_PASSWORD (for Gmail/Outlook this must be an app password, not the account password).",
+    "retry": true
+   },
+   "events": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP reconnect test passed. Restored 0 seen UIDs; messages received during the outage will be processed.",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] SMTP QUIT after probe failed",
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] SMTP authentication failed: (535, b'refused')"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "535 refused\r\n"
+     ],
+     [
+      "quit",
+      ""
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "code": "email_auth_error",
+    "text": "SMTP authentication failed for me@example.test: (535, b'refused') (consecutive failure 3/5). Check EMAIL_PASSWORD (for Gmail/Outlook this must be an app password, not the account password).",
+    "retry": true
+   },
+   "events": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP reconnect test passed. Restored 0 seen UIDs; messages received during the outage will be processed.",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] SMTP QUIT after probe failed",
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] SMTP authentication failed: (535, b'refused')"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "535 refused\r\n"
+     ],
+     [
+      "quit",
+      ""
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "code": "email_auth_error",
+    "text": "SMTP authentication failed for me@example.test: (535, b'refused') (consecutive failure 4/5). Check EMAIL_PASSWORD (for Gmail/Outlook this must be an app password, not the account password).",
+    "retry": true
+   },
+   "events": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP reconnect test passed. Restored 0 seen UIDs; messages received during the outage will be processed.",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] SMTP QUIT after probe failed",
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] SMTP authentication failed: (535, b'refused')"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "535 refused\r\n"
+     ],
+     [
+      "quit",
+      ""
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "code": "email_auth_error",
+    "text": "SMTP authentication failed for me@example.test: (535, b'refused') (consecutive failure 5/5). Check EMAIL_PASSWORD (for Gmail/Outlook this must be an app password, not the account password).",
+    "retry": false
+   },
+   "events": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP reconnect test passed. Restored 0 seen UIDs; messages received during the outage will be processed.",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] SMTP QUIT after probe failed",
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] SMTP authentication failed: (535, b'refused')"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "535 refused\r\n"
+     ],
+     [
+      "quit",
+      ""
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "code": "email_auth_error",
+    "text": "SMTP authentication failed for me@example.test: (535, b'refused') (consecutive failure 1/5). Check EMAIL_PASSWORD (for Gmail/Outlook this must be an app password, not the account password).",
+    "retry": true
+   },
+   "events": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP reconnect test passed. Restored 0 seen UIDs; messages received during the outage will be processed.",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] SMTP QUIT after probe failed",
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] SMTP authentication failed: (535, b'refused')"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "535 refused\r\n"
+     ],
+     [
+      "quit",
+      ""
+     ]
+    ]
+   ]
+  },
+  {
+   "result": true,
+   "events": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP reconnect test passed. Restored 0 seen UIDs; messages received during the outage will be processed.",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] SMTP QUIT after probe failed",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] SMTP connection test passed.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Disconnected."
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 refused\r\n"
+     ],
+     [
+      "quit",
+      ""
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "code": "email_auth_error",
+    "text": "SMTP authentication failed for me@example.test: (535, b'refused') (consecutive failure 1/5). Check EMAIL_PASSWORD (for Gmail/Outlook this must be an app password, not the account password).",
+    "retry": true
+   },
+   "events": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP reconnect test passed. Restored 0 seen UIDs; messages received during the outage will be processed.",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] SMTP QUIT after probe failed",
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] SMTP authentication failed: (535, b'refused')"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "535 refused\r\n"
+     ],
+     [
+      "quit",
+      ""
+     ]
+    ]
+   ]
+  }
+ ],
+ "smtp_methods": [
+  {
+   "result": true,
+   "events": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP connection test passed. 0 existing messages skipped.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] SMTP connection test passed.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Disconnected."
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH ALL",
+      "* SEARCH\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH LOGIN PLAIN CRAM-MD5\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH CRAM-MD5",
+      "334 c3ludGhldGljIG5vbmNl\r\n"
+     ],
+     [
+      "<CHALLENGE RESPONSE>",
+      "535 try PLAIN\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "535 try LOGIN\r\n"
+     ],
+     [
+      "AUTH LOGIN <ACCOUNT>",
+      "334 UGFzc3dvcmQ6\r\n"
+     ],
+     [
+      "<PASSWORD>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": true,
+   "events": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP reconnect test passed. Restored 0 seen UIDs; messages received during the outage will be processed.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] SMTP connection test passed.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Disconnected."
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH CRAM-MD5\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH CRAM-MD5",
+      "334 c3ludGhldGljIG5vbmNl\r\n"
+     ],
+     [
+      "<CHALLENGE RESPONSE>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "code": "email_smtp_connect_error",
+    "text": "SMTP connection to 127.0.0.1 failed: No suitable authentication method found.",
+    "retry": true
+   },
+   "events": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP reconnect test passed. Restored 0 seen UIDs; messages received during the outage will be processed.",
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] SMTP connection failed: No suitable authentication method found."
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH OAUTHBEARER\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "code": "email_smtp_connect_error",
+    "text": "SMTP connection to 127.0.0.1 failed: SMTP AUTH extension not supported by server.",
+    "retry": true
+   },
+   "events": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP reconnect test passed. Restored 0 seen UIDs; messages received during the outage will be processed.",
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] SMTP connection failed: SMTP AUTH extension not supported by server."
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  }
+ ],
+ "starttls": [
+  {
+   "result": true,
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP connection test passed. 0 existing messages skipped.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] SMTP connection test passed.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Disconnected."
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1 ID STARTTLS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "STARTTLS",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "<TLS>",
+      ""
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1 ID STARTTLS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1 ID STARTTLS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "ID (\"name\" \"hermes-agent\" \"version\" \"1.0.8\" \"vendor\" \"NousResearch\" \"support-email\" \"noreply@nousresearch.com\")",
+      "* ID NIL\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH ALL",
+      "* SEARCH\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-STARTTLS\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "STARTTLS",
+      "220 begin TLS\r\n"
+     ],
+     [
+      "<TLS>",
+      ""
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-STARTTLS\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:99aa3f9383",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to sender@example.test, subject: Re: Hermes Agent"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-STARTTLS\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "STARTTLS",
+      "220 begin TLS\r\n"
+     ],
+     [
+      "<TLS>",
+      ""
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-STARTTLS\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=460",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<sender@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: sender@example.test\r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\ncHJpdmF0ZQ==\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  }
+ ],
+ "implicit_tls": [
+  {
+   "result": true,
+   "events": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP connection test passed. 0 existing messages skipped.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] SMTP connection test passed.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Disconnected."
+   ],
+   "imap": [
+    [
+     [
+      "<TLS>",
+      ""
+     ],
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH ALL",
+      "* SEARCH\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "<TLS>",
+      ""
+     ],
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:99aa3f9383",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to sender@example.test, subject: Re: Hermes Agent"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "<TLS>",
+      ""
+     ],
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=460",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<sender@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: sender@example.test\r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\ncHJpdmF0ZQ==\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  }
+ ],
+ "imap_no_starttls": [
+  {
+   "result": {
+    "code": "email_imap_connect_error",
+    "text": "IMAP connection to 127.0.0.1:PORT failed: TLS not supported by server",
+    "retry": true
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] IMAP connection failed: TLS not supported by server"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": []
+  }
+ ],
+ "smtp_no_starttls": [
+  {
+   "result": {
+    "code": "email_smtp_connect_error",
+    "text": "SMTP connection to 127.0.0.1 failed: STARTTLS extension not supported by server.",
+    "retry": true
+   },
+   "events": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP connection test passed. 0 existing messages skipped.",
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] SMTP connection failed: STARTTLS extension not supported by server."
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH ALL",
+      "* SEARCH\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ]
+    ],
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ]
+    ]
+   ]
+  }
+ ],
+ "reply_and_files": [
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:99aa3f9383",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to sender@example.test, subject: Re: Hermes Agent"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=446",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<sender@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: sender@example.test\r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:99aa3f9383",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to sender@example.test, subject: Re: Hermes Agent"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=92404",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<sender@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "SHA256 481b09c02d87e45ced6d471188b16aa3b6091d9945e9b3979ebc71fceded432a",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": null,
+   "events": [
+    {
+     "text": "[Subject: caf\u00e9 \u5b57]\n\nHello 1",
+     "kind": "text",
+     "message_id": "<message1@example.test>",
+     "chat": "sender@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "sender@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": "<message1@example.test>",
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:99aa3f9383 (7 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from sender@example.test, subject: caf\u00e9 \u5b57"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH UNSEEN",
+      "* SEARCH 1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 1 (BODY.PEEK[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0.65537>)",
+      "* 1 FETCH (UID 1 BODY[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0> {153}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: =?utf-8?B?Y2Fmw6kg5a2X?=\r\nMessage-ID: <message1@example.test>\r\n\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 1 (RFC822)",
+      "* 1 FETCH (UID 1 RFC822 {162}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: =?utf-8?B?Y2Fmw6kg5a2X?=\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": []
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=673",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<sender@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: sender@example.test\r\nSubject: =?utf-8?b?UmU6IGNhZsOpIOWtlw==?=\r\nIn-Reply-To: <message1@example.test>\r\nReferences: <message1@example.test>\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: application/octet-stream\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: =?utf-8?q?attachment=3B_filename=3Dr=C3=A9sum=C3=A9_ver?=\r\n =?utf-8?q?y_long_english_file_name=2Epdf?=\r\n\r\niVBORw0KGgox\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=580",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<sender@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: sender@example.test\r\nSubject: =?utf-8?b?UmU6IGNhZsOpIOWtlw==?=\r\nIn-Reply-To: <override@test>\r\nReferences: <override@test>\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: application/octet-stream\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=data.txt\r\n\r\naGVsbG8=\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": false,
+    "id": "",
+    "error": "[Errno 2] No such file or directory: '<HOME>/missing'"
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] Send document failed: [Errno 2] No such file or directory: '<HOME>/missing'"
+   ],
+   "imap": [],
+   "smtp": []
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "WARNING hermes_plugins.platforms__email.adapter: [Email] Skipping missing image: <HOME>/not-here",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent multi-attachment email to h:99aa3f9383 (2 files)"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=1010",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<sender@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: sender@example.test\r\nSubject: =?utf-8?b?UmU6IGNhZsOpIOWtlw==?=\r\nIn-Reply-To: <message1@example.test>\r\nReferences: <message1@example.test>\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nU29tZSB0ZXh0CgpFeGFtcGxlCgpJbWFnZTogaHR0cHM6Ly9jZG4udGVzdC9tYW4uanBn\r\n\r\n--<BOUNDARY>\r\nContent-Type: application/octet-stream\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=a b.png\r\n\r\niVBORw0KGgox\r\n\r\n--<BOUNDARY>\r\nContent-Type: application/octet-stream\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=data.txt\r\n\r\naGVsbG8=\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": false,
+    "id": "",
+    "error": "no valid images in batch"
+   },
+   "events": [],
+   "log": [
+    "WARNING hermes_plugins.platforms__email.adapter: [Email] Skipping missing image: <HOME>/missing"
+   ],
+   "imap": [],
+   "smtp": []
+  },
+  {
+   "result": {
+    "ok": false,
+    "id": "",
+    "error": "no images to send"
+   },
+   "events": [],
+   "log": [],
+   "imap": [],
+   "smtp": []
+  },
+  {
+   "result": true,
+   "events": [],
+   "log": [],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=231",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<sender@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\nFrom: me@example.test\r\nTo: sender@example.test\r\nSubject: Hermes Agent\r\nDate: DATE\r\n\r\nVG9vbCBkZWxpdmVyeQ==\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  }
+ ],
+ "smtp_errors": [
+  {
+   "result": {
+    "ok": false,
+    "id": "",
+    "error": "(535, b'error')"
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] Send failed to sender@example.test: (535, b'error')"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "535 error\r\n"
+     ],
+     [
+      "quit",
+      ""
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": false,
+    "id": "",
+    "error": "(550, b'not authorized', 'me@example.test')"
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] Send failed to sender@example.test: (550, b'not authorized', 'me@example.test')"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=456",
+      "550 not authorized\r\n"
+     ],
+     [
+      "rset",
+      "250 reset\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": false,
+    "id": "",
+    "error": "{'sender@example.test': (552, b'mailbox full')}"
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] Send failed to sender@example.test: {'sender@example.test': (552, b'mailbox full')}"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=456",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<sender@example.test>",
+      "552 mailbox full\r\n"
+     ],
+     [
+      "rset",
+      "250 reset\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": false,
+    "id": "",
+    "error": "(554, b'unavailable')"
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] Send failed to sender@example.test: (554, b'unavailable')"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=456",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<sender@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: sender@example.test\r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\ndGVzdA==\r\n\r\n--<BOUNDARY>--\r\n",
+      "554 unavailable\r\n"
+     ],
+     [
+      "rset",
+      "250 reset\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] Multi-image send failed, falling back: (535, b'error')",
+    "INFO gateway.platforms.base: [Email] Sending image: https://cdn.test/.../img.jpg (alt=7 chars)",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:99aa3f9383",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to sender@example.test, subject: Re: Hermes Agent"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "535 error\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ],
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=504",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<sender@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: sender@example.test\r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nY2FwdGlvbgoKSW1hZ2U6IGh0dHBzOi8vY2RuLnRlc3QvaW1nLmpwZw==\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:99aa3f9383",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to sender@example.test, subject: Re: Hermes Agent"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=456",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<sender@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: sender@example.test\r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\ndGVzdA==\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      ""
+     ]
+    ]
+   ]
+  }
+ ],
+ "standalone_missing": [
+  {
+   "result": "Email not configured (EMAIL_ADDRESS, EMAIL_PASSWORD, EMAIL_SMTP_HOST required)",
+   "events": [],
+   "log": [],
+   "imap": [],
+   "smtp": []
+  }
+ ],
+ "smtp_recipients": [
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:49ac022e34",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to Jo Reed <Jo@Example.test>, subject: Re: Hermes Agent"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=462",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<Jo@Example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: Jo Reed <Jo@Example.test>\r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nUmVwb3J0\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:dd8f707f83",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to \"Reed, Jo\" <Jo@Example.test>, admin@example.test, subject: Re: Hermes Agent"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=485",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<Jo@Example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "rcpt to:<admin@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: \"Reed, Jo\" <Jo@Example.test>, admin@example.test\r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nUmVwb3J0\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:05662d61b6",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to owner@example.test (owner), subject: Re: Hermes Agent"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=463",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<owner@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: owner@example.test (owner)\r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nUmVwb3J0\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:78f5b9b7f6",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to \u00c9lodie <owner@example.test>, subject: Re: Hermes Agent"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=489",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<owner@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: =?utf-8?q?=C3=89lodie_=3Cowner=40example=2Etest=3E?=\r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nUmVwb3J0\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:dd8f707f83",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to \"Reed, Jo\" <Jo@Example.test>, admin@example.test, subject: Re: Hermes Agent"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=485",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<Jo@Example.test>",
+      "550 user missing\r\n"
+     ],
+     [
+      "rcpt to:<admin@example.test>",
+      "250 accepted\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: \"Reed, Jo\" <Jo@Example.test>, admin@example.test\r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nUmVwb3J0\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": false,
+    "id": "",
+    "error": "{'Jo@Example.test': (552, b'mailbox full'), 'admin@example.test': (550, b'user missing')}"
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] Send failed to \"Reed, Jo\" <Jo@Example.test>, admin@example.test: {'Jo@Example.test': (552, b'mailbox full'), 'admin@example.test': (550, b'user missing')}"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=485",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<Jo@Example.test>",
+      "552 mailbox full\r\n"
+     ],
+     [
+      "rcpt to:<admin@example.test>",
+      "550 user missing\r\n"
+     ],
+     [
+      "rset",
+      "250 reset\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": false,
+    "id": "",
+    "error": "{'Jo@Example.test': (421, b'closed')}"
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] Send failed to \"Reed, Jo\" <Jo@Example.test>, admin@example.test: {'Jo@Example.test': (421, b'closed')}"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=485",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<Jo@Example.test>",
+      "421 closed\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": true,
+   "events": [],
+   "log": [],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=239",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<first@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "rcpt to:<second@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\nFrom: me@example.test\r\nTo: first@example.test, second@example.test\r\nSubject: Hermes Agent\r\nDate: DATE\r\n\r\nUmVwb3J0\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:e2d1356320",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to Friends: a@example.test, b@example.test;, subject: Re: Hermes Agent"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=477",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<a@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "rcpt to:<b@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: Friends: a@example.test, b@example.test;\r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nUmVwb3J0\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:32ee688b67",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to \"two, parts\"@example.test, subject: Re: Hermes Agent"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=462",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<\"two, parts\"@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: \"two, parts\"@example.test\r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nUmVwb3J0\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": false,
+    "id": "",
+    "error": "One or more source or delivery addresses require internationalized email support, but the server does not advertise the required SMTPUTF8 capability"
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] Send failed to jos\u00e9@example.test: One or more source or delivery addresses require internationalized email support, but the server does not advertise the required SMTPUTF8 capability"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:c629b219b7",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to one@example.test, one@example.test, subject: Re: Hermes Agent"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=471",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<one@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "rcpt to:<one@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: one@example.test, one@example.test\r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nUmVwb3J0\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to <none>",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to , subject: Re: Hermes Agent"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=437",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: \r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nUmVwb3J0\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:d0be64b657",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to local, subject: Re: Hermes Agent"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=442",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<local>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: local\r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nUmVwb3J0\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:d93f1b38cf",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to Only <local>, subject: Re: Hermes Agent"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=449",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<local>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: Only <local>\r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nUmVwb3J0\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:7e6f99d10e",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to no-reply@example.test (John Doe), <two@example.test>, subject: Re: Hermes Agent"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=489",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<no-reply@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "rcpt to:<two@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: no-reply@example.test (John Doe), <two@example.test>\r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nUmVwb3J0\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:d22d4f4c21",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to Broken >, subject: Re: Hermes Agent"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=445",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: Broken >\r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nUmVwb3J0\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:bfc65a042e",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to a@example.test, b@example.test, subject: Re: Hermes Agent"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=467",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<a@example.test>",
+      "251 forwarded\r\n"
+     ],
+     [
+      "rcpt to:<b@example.test>",
+      "550 missing\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: a@example.test, b@example.test\r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nUmVwb3J0\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": false,
+    "id": "",
+    "error": "(421, b'closed', 'me@example.test')"
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] Send failed to ab@example.test: (421, b'closed', 'me@example.test')"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=452",
+      "421 closed\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": false,
+    "id": "",
+    "error": "(421, b'closed')"
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] Send failed to ab@example.test: (421, b'closed')"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=452",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<ab@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: ab@example.test\r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nUmVwb3J0\r\n\r\n--<BOUNDARY>--\r\n",
+      "421 closed\r\n"
+     ]
+    ]
+   ]
+  }
+ ],
+ "smtp_sender_display_name": [
+  {
+   "result": true,
+   "events": [],
+   "log": [],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<Me@EXAMPLE.test> size=241",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<user@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\nFrom: Example Person <Me@EXAMPLE.test>\r\nTo: User <user@example.test>\r\nSubject: Hermes Agent\r\nDate: DATE\r\n\r\naGVsbG8=\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  }
+ ],
+ "imap_untrusted_tls": [
+  {
+   "result": {
+    "code": "email_imap_connect_error",
+    "text": "IMAP connection to 127.0.0.1:PORT failed: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate (_ssl.c:1082)",
+    "retry": true
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] IMAP connection failed: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate (_ssl.c:1082)"
+   ],
+   "imap": [
+    [
+     [
+      "<TLS>",
+      "TLSV1_ALERT_UNKNOWN_CA"
+     ]
+    ]
+   ],
+   "smtp": []
+  },
+  {
+   "result": null,
+   "events": [
+    {
+     "fatal": {
+      "code": "email_imap_fetch_failed",
+      "text": "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate (_ssl.c:1082)",
+      "retry": true
+     }
+    }
+   ],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] IMAP fetch error: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate (_ssl.c:1082)"
+   ],
+   "imap": [
+    [
+     [
+      "<TLS>",
+      "TLSV1_ALERT_UNKNOWN_CA"
+     ]
+    ]
+   ],
+   "smtp": []
+  }
+ ],
+ "smtp_untrusted_tls": [
+  {
+   "result": {
+    "code": "email_smtp_connect_error",
+    "text": "SMTP connection to 127.0.0.1 failed: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate (_ssl.c:1082)",
+    "retry": true
+   },
+   "events": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP connection test passed. 0 existing messages skipped.",
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] SMTP connection failed: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate (_ssl.c:1082)"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH ALL",
+      "* SEARCH\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "<TLS>",
+      "TLSV1_ALERT_UNKNOWN_CA"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": false,
+    "id": "",
+    "error": "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate (_ssl.c:1082)"
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] Send failed to sender@example.test: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate (_ssl.c:1082)"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "<TLS>",
+      "TLSV1_ALERT_UNKNOWN_CA"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": "Email send failed: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate (_ssl.c:1082)",
+   "events": [],
+   "log": [],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "<TLS>",
+      "TLSV1_ALERT_UNKNOWN_CA"
+     ]
+    ]
+   ]
+  }
+ ],
+ "imap_untrusted_starttls": [
+  {
+   "result": {
+    "code": "email_imap_connect_error",
+    "text": "IMAP connection to 127.0.0.1:PORT failed: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate (_ssl.c:1082)",
+    "retry": true
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] IMAP connection failed: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate (_ssl.c:1082)"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1 STARTTLS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "STARTTLS",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "<TLS>",
+      "TLSV1_ALERT_UNKNOWN_CA"
+     ]
+    ]
+   ],
+   "smtp": []
+  },
+  {
+   "result": null,
+   "events": [
+    {
+     "fatal": {
+      "code": "email_imap_fetch_failed",
+      "text": "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate (_ssl.c:1082)",
+      "retry": true
+     }
+    }
+   ],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] IMAP fetch error: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate (_ssl.c:1082)"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1 STARTTLS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "STARTTLS",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "<TLS>",
+      "TLSV1_ALERT_UNKNOWN_CA"
+     ]
+    ]
+   ],
+   "smtp": []
+  }
+ ],
+ "smtp_untrusted_starttls": [
+  {
+   "result": {
+    "code": "email_smtp_connect_error",
+    "text": "SMTP connection to 127.0.0.1 failed: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate (_ssl.c:1082)",
+    "retry": true
+   },
+   "events": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP connection test passed. 0 existing messages skipped.",
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] SMTP connection failed: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate (_ssl.c:1082)"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH ALL",
+      "* SEARCH\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-STARTTLS\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "STARTTLS",
+      "220 begin TLS\r\n"
+     ],
+     [
+      "<TLS>",
+      "TLSV1_ALERT_UNKNOWN_CA"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": false,
+    "id": "",
+    "error": "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate (_ssl.c:1082)"
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] Send failed to sender@example.test: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate (_ssl.c:1082)"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-STARTTLS\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "STARTTLS",
+      "220 begin TLS\r\n"
+     ],
+     [
+      "<TLS>",
+      "TLSV1_ALERT_UNKNOWN_CA"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": "Email send failed: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate (_ssl.c:1082)",
+   "events": [],
+   "log": [],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-STARTTLS\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "STARTTLS",
+      "220 begin TLS\r\n"
+     ],
+     [
+      "<TLS>",
+      "TLSV1_ALERT_UNKNOWN_CA"
+     ]
+    ]
+   ]
+  }
+ ],
+ "mail_certificate_ip_mismatch": [
+  {
+   "result": {
+    "code": "email_imap_connect_error",
+    "text": "IMAP connection to 127.0.0.1:PORT failed: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: IP address mismatch, certificate is not valid for '127.0.0.1'. (_ssl.c:1082)",
+    "retry": true
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] IMAP connection failed: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: IP address mismatch, certificate is not valid for '127.0.0.1'. (_ssl.c:1082)"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1 STARTTLS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "STARTTLS",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "<TLS>",
+      "SSLV3_ALERT_BAD_CERTIFICATE"
+     ]
+    ]
+   ],
+   "smtp": []
+  },
+  {
+   "result": null,
+   "events": [
+    {
+     "fatal": {
+      "code": "email_imap_fetch_failed",
+      "text": "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: IP address mismatch, certificate is not valid for '127.0.0.1'. (_ssl.c:1082)",
+      "retry": true
+     }
+    }
+   ],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] IMAP fetch error: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: IP address mismatch, certificate is not valid for '127.0.0.1'. (_ssl.c:1082)"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1 STARTTLS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "STARTTLS",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "<TLS>",
+      "SSLV3_ALERT_BAD_CERTIFICATE"
+     ]
+    ]
+   ],
+   "smtp": []
+  },
+  {
+   "result": {
+    "ok": false,
+    "id": "",
+    "error": "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: IP address mismatch, certificate is not valid for '127.0.0.1'. (_ssl.c:1082)"
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] Send failed to sender@example.test: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: IP address mismatch, certificate is not valid for '127.0.0.1'. (_ssl.c:1082)"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "<TLS>",
+      "SSLV3_ALERT_BAD_CERTIFICATE"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": "Email send failed: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: IP address mismatch, certificate is not valid for '127.0.0.1'. (_ssl.c:1082)",
+   "events": [],
+   "log": [],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "<TLS>",
+      "SSLV3_ALERT_BAD_CERTIFICATE"
+     ]
+    ]
+   ]
+  }
+ ],
+ "mail_certificate_hostname_mismatch": [
+  {
+   "result": {
+    "code": "email_imap_connect_error",
+    "text": "IMAP connection to one.test:PORT failed: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: Hostname mismatch, certificate is not valid for 'one.test'. (_ssl.c:1082)",
+    "retry": true
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] IMAP connection failed: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: Hostname mismatch, certificate is not valid for 'one.test'. (_ssl.c:1082)"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1 STARTTLS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "STARTTLS",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "<TLS>",
+      "SSLV3_ALERT_BAD_CERTIFICATE"
+     ]
+    ]
+   ],
+   "smtp": []
+  },
+  {
+   "result": null,
+   "events": [
+    {
+     "fatal": {
+      "code": "email_imap_fetch_failed",
+      "text": "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: Hostname mismatch, certificate is not valid for 'one.test'. (_ssl.c:1082)",
+      "retry": true
+     }
+    }
+   ],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] IMAP fetch error: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: Hostname mismatch, certificate is not valid for 'one.test'. (_ssl.c:1082)"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1 STARTTLS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "STARTTLS",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "<TLS>",
+      "SSLV3_ALERT_BAD_CERTIFICATE"
+     ]
+    ]
+   ],
+   "smtp": []
+  },
+  {
+   "result": {
+    "ok": false,
+    "id": "",
+    "error": "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: Hostname mismatch, certificate is not valid for 'one.test'. (_ssl.c:1082)"
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] Send failed to sender@example.test: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: Hostname mismatch, certificate is not valid for 'one.test'. (_ssl.c:1082)"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "<TLS>",
+      "SSLV3_ALERT_BAD_CERTIFICATE"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": "Email send failed: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: Hostname mismatch, certificate is not valid for 'one.test'. (_ssl.c:1082)",
+   "events": [],
+   "log": [],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "<TLS>",
+      "SSLV3_ALERT_BAD_CERTIFICATE"
+     ]
+    ]
+   ]
+  }
+ ],
+ "mail_trusted_certificate": [
+  {
+   "result": true,
+   "events": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP connection test passed. 0 existing messages skipped.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] SMTP connection test passed.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Disconnected."
+   ],
+   "imap": [
+    [
+     [
+      "<TLS>",
+      ""
+     ],
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH ALL",
+      "* SEARCH\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-STARTTLS\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "STARTTLS",
+      "220 begin TLS\r\n"
+     ],
+     [
+      "<TLS>",
+      ""
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-STARTTLS\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:99aa3f9383",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to sender@example.test, subject: Re: Hermes Agent"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-STARTTLS\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "STARTTLS",
+      "220 begin TLS\r\n"
+     ],
+     [
+      "<TLS>",
+      ""
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-STARTTLS\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=456",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<sender@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: sender@example.test\r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nUmVwb3J0\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  }
+ ],
+ "smtp_client_name": [
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:99aa3f9383",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to sender@example.test, subject: Re: Hermes Agent"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo peer.test",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=456",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<sender@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: sender@example.test\r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nSGVsbG8=\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:99aa3f9383",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to sender@example.test, subject: Re: Hermes Agent"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo first.test",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=456",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<sender@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: sender@example.test\r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nSGVsbG8=\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:99aa3f9383",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to sender@example.test, subject: Re: Hermes Agent"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo [127.0.0.7]",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=456",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<sender@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: sender@example.test\r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nSGVsbG8=\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:99aa3f9383",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to sender@example.test, subject: Re: Hermes Agent"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo [127.0.0.1]",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=456",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<sender@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: sender@example.test\r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nSGVsbG8=\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": false,
+    "id": "",
+    "error": "SMTP AUTH extension not supported by server."
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] Send failed to sender@example.test: SMTP AUTH extension not supported by server."
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo canonical.test",
+      "500 Use HELO\r\n"
+     ],
+     [
+      "helo canonical.test",
+      "250 Hello\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": false,
+    "id": "",
+    "error": "SMTP AUTH extension not supported by server."
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] Send failed to sender@example.test: SMTP AUTH extension not supported by server."
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo [127.0.0.9]",
+      "500 Use HELO\r\n"
+     ],
+     [
+      "helo [127.0.0.9]",
+      "250 Hello\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  }
+ ],
+ "smtp_starttls_client_name": [
+  {
+   "result": {
+    "ok": true,
+    "id": "<hermes-ID@example.test>",
+    "error": ""
+   },
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Sent reply <hermes-ID@example.test> to h:99aa3f9383",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Reply to sender@example.test, subject: Re: Hermes Agent"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo smtp.Example.test",
+      "250-mail.test\r\n250-STARTTLS\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "STARTTLS",
+      "220 begin TLS\r\n"
+     ],
+     [
+      "<TLS>",
+      ""
+     ],
+     [
+      "ehlo smtp.Example.test",
+      "250-mail.test\r\n250-STARTTLS\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "mail from:<me@example.test> size=456",
+      "250 sender ok\r\n"
+     ],
+     [
+      "rcpt to:<sender@example.test>",
+      "250 recipient ok\r\n"
+     ],
+     [
+      "data",
+      "354 go ahead\r\n"
+     ],
+     [
+      "Content-Type: multipart/mixed; boundary=\"<BOUNDARY>\"\r\nMIME-Version: 1.0\r\nFrom: me@example.test\r\nTo: sender@example.test\r\nSubject: Re: Hermes Agent\r\nDate: DATE\r\nMessage-ID: <hermes-ID@example.test>\r\n\r\n--<BOUNDARY>\r\nContent-Type: text/plain; charset=\"utf-8\"\r\nMIME-Version: 1.0\r\nContent-Transfer-Encoding: base64\r\n\r\nSGVsbG8=\r\n\r\n--<BOUNDARY>--\r\n",
+      "250 delivered\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  }
+ ],
+ "imap_inline_capabilities": [
+  {
+   "result": true,
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP connection test passed. 0 existing messages skipped.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] SMTP connection test passed.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Disconnected."
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK [CAPABILITY IMAP4rev1] ready\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK [CAPABILITY IMAP4rev1 ID] logged in\r\n"
+     ],
+     [
+      "ID (\"name\" \"hermes-agent\" \"version\" \"1.0.8\" \"vendor\" \"NousResearch\" \"support-email\" \"noreply@nousresearch.com\")",
+      "* ID NIL\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH ALL",
+      "* SEARCH\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": null,
+   "events": [],
+   "log": [],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1 ID\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "* OK [CAPABILITY IMAP4rev1 ID] capabilities\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "ID (\"name\" \"hermes-agent\" \"version\" \"1.0.8\" \"vendor\" \"NousResearch\" \"support-email\" \"noreply@nousresearch.com\")",
+      "* ID NIL\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH UNSEEN",
+      "* SEARCH\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": []
+  },
+  {
+   "result": null,
+   "events": [],
+   "log": [
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Server does not advertise IMAP ID capability; skipping ID"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK [CAPABILITY IMAP4rev1 ID] ready\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK [CAPABILITY IMAP4rev1] logged in\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH UNSEEN",
+      "* SEARCH\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": []
+  }
+ ],
+ "imap_missing_capabilities": [
+  {
+   "result": {
+    "code": "email_imap_connect_error",
+    "text": "IMAP connection to 127.0.0.1:PORT failed: no CAPABILITY response from server",
+    "retry": true
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] IMAP connection failed: no CAPABILITY response from server"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": []
+  }
+ ],
+ "imap_starttls_refused": [
+  {
+   "result": {
+    "code": "email_imap_connect_error",
+    "text": "IMAP connection to 127.0.0.1:PORT failed: Couldn't establish TLS session",
+    "retry": true
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] IMAP connection failed: Couldn't establish TLS session"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1 STARTTLS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "STARTTLS",
+      "<TAG> NO disabled\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": []
+  },
+  {
+   "result": {
+    "code": "email_imap_connect_error",
+    "text": "IMAP connection to 127.0.0.1:PORT failed: STARTTLS command error: BAD [b'TLS refused']",
+    "retry": true
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] IMAP connection failed: STARTTLS command error: BAD [b'TLS refused']"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1 STARTTLS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "STARTTLS",
+      "<TAG> BAD TLS refused\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": []
+  }
+ ],
+ "imap_bye_greeting": [
+  {
+   "result": {
+    "code": "email_imap_connect_error",
+    "text": "IMAP connection to 127.0.0.1:PORT failed: invalid greeting: * BYE closed",
+    "retry": true
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] IMAP connection failed: invalid greeting: * BYE closed"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* BYE closed\r\n"
+     ]
+    ]
+   ],
+   "smtp": []
+  }
+ ],
+ "smtp_client_unicode": [
+  {
+   "result": {
+    "ok": false,
+    "id": "",
+    "error": "'ascii' codec can't encode character '\\xe9' in position 8: ordinal not in range(128)"
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] Send failed to sender@example.test: 'ascii' codec can't encode character '\\xe9' in position 8: ordinal not in range(128)"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": {
+    "ok": false,
+    "id": "",
+    "error": "'ascii' codec can't encode character '\\xe9' in position 6: ordinal not in range(128)"
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] Send failed to sender@example.test: 'ascii' codec can't encode character '\\xe9' in position 6: ordinal not in range(128)"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  }
+ ],
+ "smtp_starttls_unicode": [
+  {
+   "result": {
+    "ok": false,
+    "id": "",
+    "error": "'ascii' codec can't encode character '\\xe9' in position 8: ordinal not in range(128)"
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] Send failed to sender@example.test: 'ascii' codec can't encode character '\\xe9' in position 8: ordinal not in range(128)"
+   ],
+   "imap": [],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ]
+    ]
+   ]
+  }
+ ],
+ "imap_legacy_inline": [
+  {
+   "result": true,
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP connection test passed. 0 existing messages skipped.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] SMTP connection test passed.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Disconnected."
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK [CAPABILITY IMAP4] ready\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK [CAPABILITY ID] logged in\r\n"
+     ],
+     [
+      "ID (\"name\" \"hermes-agent\" \"version\" \"1.0.8\" \"vendor\" \"NousResearch\" \"support-email\" \"noreply@nousresearch.com\")",
+      "* ID NIL\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH ALL",
+      "* SEARCH\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  }
+ ],
+ "imap_invalid_inline": [
+  {
+   "result": {
+    "code": "email_imap_connect_error",
+    "text": "IMAP connection to 127.0.0.1:PORT failed: server not IMAP4 compliant",
+    "retry": true
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] IMAP connection failed: server not IMAP4 compliant"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK [CAPABILITY STARTTLS] ready\r\n"
+     ]
+    ]
+   ],
+   "smtp": []
+  }
+ ],
+ "imap_legacy_capabilities": [
+  {
+   "result": true,
+   "events": [],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] IMAP connection test passed. 0 existing messages skipped.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] SMTP connection test passed.",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] Disconnected."
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4 ID\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "ID (\"name\" \"hermes-agent\" \"version\" \"1.0.8\" \"vendor\" \"NousResearch\" \"support-email\" \"noreply@nousresearch.com\")",
+      "* ID NIL\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH ALL",
+      "* SEARCH\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": [
+    [
+     [
+      "",
+      "220 test server\r\n"
+     ],
+     [
+      "ehlo <CLIENT>",
+      "250-mail.test\r\n250-AUTH PLAIN\r\n250 SIZE 1000000\r\n"
+     ],
+     [
+      "AUTH PLAIN <CREDENTIALS>",
+      "235 authenticated\r\n"
+     ],
+     [
+      "quit",
+      "221 goodbye\r\n"
+     ]
+    ]
+   ]
+  },
+  {
+   "result": null,
+   "events": [],
+   "log": [],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY ID\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "ID (\"name\" \"hermes-agent\" \"version\" \"1.0.8\" \"vendor\" \"NousResearch\" \"support-email\" \"noreply@nousresearch.com\")",
+      "* ID NIL\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH UNSEEN",
+      "* SEARCH\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": []
+  }
+ ],
+ "imap_unversioned_capabilities": [
+  {
+   "result": {
+    "code": "email_imap_connect_error",
+    "text": "IMAP connection to 127.0.0.1:PORT failed: server not IMAP4 compliant",
+    "retry": true
+   },
+   "events": [],
+   "log": [
+    "ERROR hermes_plugins.platforms__email.adapter: [Email] IMAP connection failed: server not IMAP4 compliant"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY STARTTLS ID\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": []
+  }
+ ]
+}

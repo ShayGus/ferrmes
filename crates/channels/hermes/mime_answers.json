@@ -1,0 +1,445 @@
+{
+  "table": "audio/x-wav wav\naudio/ogg opus\ntext/vnd.trolltech.linguist ts\napplication/x-example abc def # ignored\ntext/example def\n",
+  "uploads": [
+    {
+      "name": "talk.wav",
+      "mime": "audio/x-wav",
+      "httpx": "audio/x-wav",
+      "telegram": "audio/x-wav"
+    },
+    {
+      "name": "note.opus",
+      "mime": "audio/ogg",
+      "httpx": "audio/ogg",
+      "telegram": "audio/ogg"
+    },
+    {
+      "name": "track.m4a",
+      "mime": "audio/mp4",
+      "httpx": "audio/mp4",
+      "telegram": "audio/mp4"
+    },
+    {
+      "name": "archive.tar.gz",
+      "mime": "application/x-tar",
+      "httpx": "application/x-tar",
+      "telegram": "application/x-tar"
+    },
+    {
+      "name": "file.TGZ",
+      "mime": "application/x-tar",
+      "httpx": "application/x-tar",
+      "telegram": "application/x-tar"
+    },
+    {
+      "name": "photo.SVGZ",
+      "mime": "image/svg+xml",
+      "httpx": "image/svg+xml",
+      "telegram": "image/svg+xml"
+    },
+    {
+      "name": "backup.tar.GZ",
+      "mime": "application/gzip",
+      "httpx": "application/gzip",
+      "telegram": "application/gzip"
+    },
+    {
+      "name": "report.txt.br",
+      "mime": "text/plain",
+      "httpx": "text/plain",
+      "telegram": "text/plain"
+    },
+    {
+      "name": "book.txz",
+      "mime": "application/x-tar",
+      "httpx": "application/x-tar",
+      "telegram": "application/x-tar"
+    },
+    {
+      "name": "copy.taz",
+      "mime": "application/x-tar",
+      "httpx": "application/x-tar",
+      "telegram": "application/x-tar"
+    },
+    {
+      "name": "old.tbz2",
+      "mime": "application/x-tar",
+      "httpx": "application/x-tar",
+      "telegram": "application/x-tar"
+    },
+    {
+      "name": "code.TS",
+      "mime": "text/vnd.trolltech.linguist",
+      "httpx": "text/vnd.trolltech.linguist",
+      "telegram": "text/vnd.trolltech.linguist"
+    },
+    {
+      "name": "script.js",
+      "mime": "text/javascript",
+      "httpx": "text/javascript",
+      "telegram": "text/javascript"
+    },
+    {
+      "name": "meta.yml",
+      "mime": "application/yaml",
+      "httpx": "application/yaml",
+      "telegram": "application/yaml"
+    },
+    {
+      "name": "notes.log",
+      "mime": null,
+      "httpx": "application/octet-stream",
+      "telegram": "application/octet-stream"
+    },
+    {
+      "name": "blob.gz",
+      "mime": null,
+      "httpx": "application/octet-stream",
+      "telegram": "application/octet-stream"
+    },
+    {
+      "name": "sample.midi",
+      "mime": null,
+      "httpx": "application/octet-stream",
+      "telegram": "audio/midi"
+    },
+    {
+      "name": "movie.mkv",
+      "mime": "video/matroska",
+      "httpx": "video/matroska",
+      "telegram": "video/matroska"
+    },
+    {
+      "name": "note.unknown",
+      "mime": null,
+      "httpx": "application/octet-stream",
+      "telegram": "application/octet-stream"
+    },
+    {
+      "name": "app.apk",
+      "mime": null,
+      "httpx": "application/octet-stream",
+      "telegram": "application/vnd.android.package-archive"
+    },
+    {
+      "name": "empty.",
+      "mime": null,
+      "httpx": "application/octet-stream",
+      "telegram": "application/octet-stream"
+    },
+    {
+      "name": ".txt",
+      "mime": null,
+      "httpx": "application/octet-stream",
+      "telegram": "application/octet-stream"
+    },
+    {
+      "name": "..jpg",
+      "mime": null,
+      "httpx": "application/octet-stream",
+      "telegram": "application/octet-stream"
+    },
+    {
+      "name": "a..jpg",
+      "mime": "image/jpeg",
+      "httpx": "image/jpeg",
+      "telegram": "image/jpeg"
+    },
+    {
+      "name": "a/.hidden.jpg",
+      "mime": "image/jpeg",
+      "httpx": "image/jpeg",
+      "telegram": "image/jpeg"
+    },
+    {
+      "name": "file.abc",
+      "mime": "application/x-example",
+      "httpx": "application/x-example",
+      "telegram": "application/x-example"
+    },
+    {
+      "name": "image.jpeg",
+      "mime": "image/jpeg",
+      "httpx": "image/jpeg",
+      "telegram": "image/jpeg"
+    },
+    {
+      "name": "\ud83d\udcc1.PDF",
+      "mime": "application/pdf",
+      "httpx": "application/pdf",
+      "telegram": "application/pdf"
+    },
+    {
+      "name": "raw.txt?x=1",
+      "mime": null,
+      "httpx": "application/octet-stream",
+      "telegram": "application/octet-stream"
+    },
+    {
+      "name": "https://files.test/image.png?s=1",
+      "mime": "image/png",
+      "httpx": "image/png",
+      "telegram": "image/png"
+    },
+    {
+      "name": "notes.MD",
+      "mime": "text/markdown",
+      "httpx": "text/markdown",
+      "telegram": "text/markdown"
+    },
+    {
+      "name": "sample.pict",
+      "mime": null,
+      "httpx": "application/octet-stream",
+      "telegram": "image/pict"
+    },
+    {
+      "name": "video.m4v",
+      "mime": "video/x-m4v",
+      "httpx": "video/x-m4v",
+      "telegram": "video/x-m4v"
+    },
+    {
+      "name": "data:text/csv;charset=utf-8,a,b",
+      "mime": "text/csv",
+      "httpx": "text/csv",
+      "telegram": "text/csv"
+    },
+    {
+      "name": "data:,hello",
+      "mime": "text/plain",
+      "httpx": "text/plain",
+      "telegram": "text/plain"
+    },
+    {
+      "name": "data:abc",
+      "mime": null,
+      "httpx": "application/octet-stream",
+      "telegram": "application/octet-stream"
+    },
+    {
+      "name": "other.def",
+      "mime": "text/example",
+      "httpx": "text/example",
+      "telegram": "text/example"
+    },
+    {
+      "name": "x.ignored",
+      "mime": null,
+      "httpx": "application/octet-stream",
+      "telegram": "application/octet-stream"
+    }
+  ],
+  "downloads": [
+    {
+      "name": null,
+      "mime": "audio/wav",
+      "suffix": ".bin",
+      "shown": ""
+    },
+    {
+      "name": null,
+      "mime": "audio/x-wav",
+      "suffix": ".wav",
+      "shown": ""
+    },
+    {
+      "name": null,
+      "mime": "AUDIO/MPEG",
+      "suffix": ".mp3",
+      "shown": ""
+    },
+    {
+      "name": null,
+      "mime": "audio/mp4",
+      "suffix": ".m4a",
+      "shown": ""
+    },
+    {
+      "name": null,
+      "mime": "audio/ogg",
+      "suffix": ".ogg",
+      "shown": ""
+    },
+    {
+      "name": null,
+      "mime": "audio/webm",
+      "suffix": ".weba",
+      "shown": ""
+    },
+    {
+      "name": null,
+      "mime": "image/jpeg",
+      "suffix": ".jpg",
+      "shown": ""
+    },
+    {
+      "name": null,
+      "mime": "VIDEO/MP4",
+      "suffix": ".mp4",
+      "shown": ""
+    },
+    {
+      "name": null,
+      "mime": "video/mpeg",
+      "suffix": ".mpeg",
+      "shown": ""
+    },
+    {
+      "name": null,
+      "mime": "video/quicktime",
+      "suffix": ".mov",
+      "shown": ""
+    },
+    {
+      "name": null,
+      "mime": "text/xml",
+      "suffix": ".xml",
+      "shown": ""
+    },
+    {
+      "name": null,
+      "mime": "text/markdown",
+      "suffix": ".md",
+      "shown": ""
+    },
+    {
+      "name": null,
+      "mime": "text/plain; charset=UTF-8",
+      "suffix": ".txt",
+      "shown": ""
+    },
+    {
+      "name": null,
+      "mime": "TEXT/PLAIN",
+      "suffix": ".txt",
+      "shown": ""
+    },
+    {
+      "name": null,
+      "mime": "text/plain ; charset=utf-8",
+      "suffix": ".bin",
+      "shown": ""
+    },
+    {
+      "name": null,
+      "mime": "application/zip",
+      "suffix": ".zip",
+      "shown": ""
+    },
+    {
+      "name": null,
+      "mime": "application/octet-stream",
+      "suffix": ".bin",
+      "shown": ""
+    },
+    {
+      "name": null,
+      "mime": "application/json",
+      "suffix": ".json",
+      "shown": ""
+    },
+    {
+      "name": null,
+      "mime": "application/pdf",
+      "suffix": ".pdf",
+      "shown": ""
+    },
+    {
+      "name": null,
+      "mime": "image/*",
+      "suffix": ".bin",
+      "shown": ""
+    },
+    {
+      "name": null,
+      "mime": "*/*",
+      "suffix": ".bin",
+      "shown": ""
+    },
+    {
+      "name": null,
+      "mime": "application/x-made-up",
+      "suffix": ".bin",
+      "shown": ""
+    },
+    {
+      "name": null,
+      "mime": "",
+      "suffix": ".bin",
+      "shown": ""
+    },
+    {
+      "name": "report.PDF",
+      "mime": "image/jpeg",
+      "suffix": ".PDF",
+      "shown": "report.PDF"
+    },
+    {
+      "name": ".hidden",
+      "mime": "image/jpeg",
+      "suffix": ".jpg",
+      "shown": ".hidden"
+    },
+    {
+      "name": "..hidden",
+      "mime": "image/jpeg",
+      "suffix": ".jpg",
+      "shown": "..hidden"
+    },
+    {
+      "name": "...abc",
+      "mime": "image/jpeg",
+      "suffix": ".jpg",
+      "shown": "...abc"
+    },
+    {
+      "name": "a..svg",
+      "mime": "image/jpeg",
+      "suffix": ".svg",
+      "shown": "a..svg"
+    },
+    {
+      "name": "noext",
+      "mime": "image/jpeg",
+      "suffix": ".jpg",
+      "shown": "noext"
+    },
+    {
+      "name": "a.a-b",
+      "mime": "image/jpeg",
+      "suffix": ".jpg",
+      "shown": "a.a-b"
+    },
+    {
+      "name": "pic.\u00e9",
+      "mime": "image/jpeg",
+      "suffix": ".jpg",
+      "shown": "pic.\u00e9"
+    },
+    {
+      "name": "x.0123456789abcde",
+      "mime": "image/jpeg",
+      "suffix": ".0123456789abcde",
+      "shown": "x.0123456789abcde"
+    },
+    {
+      "name": "x.0123456789abcdef",
+      "mime": "image/jpeg",
+      "suffix": ".jpg",
+      "shown": "x.0123456789abcdef"
+    },
+    {
+      "name": null,
+      "mime": "application/x-example",
+      "suffix": ".abc",
+      "shown": ""
+    },
+    {
+      "name": null,
+      "mime": "text/example",
+      "suffix": ".def",
+      "shown": ""
+    }
+  ]
+}

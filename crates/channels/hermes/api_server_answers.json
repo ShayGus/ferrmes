@@ -1,0 +1,2207 @@
+{
+  "settings": [
+    {
+      "host": "127.0.0.1",
+      "port": 8642,
+      "model": "hermes-agent",
+      "origins": [],
+      "enabled": true,
+      "key": "",
+      "valid": false,
+      "error": [
+        "api_server_key_invalid",
+        "API_SERVER_KEY was rejected by the startup guard (missing, placeholder/too short, or strength unverifiable \u2014 see the error logged above). Generate a strong secret (e.g. `openssl rand -hex 32`), set API_SERVER_KEY, then `/platforms resume api_server`.",
+        false
+      ]
+    },
+    {
+      "host": "127.0.0.1",
+      "port": 8642,
+      "model": "hermes-agent",
+      "origins": [],
+      "enabled": true,
+      "key": "",
+      "valid": false,
+      "error": [
+        "api_server_key_invalid",
+        "API_SERVER_KEY was rejected by the startup guard (missing, placeholder/too short, or strength unverifiable \u2014 see the error logged above). Generate a strong secret (e.g. `openssl rand -hex 32`), set API_SERVER_KEY, then `/platforms resume api_server`.",
+        false
+      ]
+    },
+    {
+      "host": "127.0.0.1",
+      "port": 8642,
+      "model": "hermes-agent",
+      "origins": [],
+      "enabled": true,
+      "key": "example",
+      "valid": false,
+      "error": [
+        "api_server_key_invalid",
+        "API_SERVER_KEY was rejected by the startup guard (missing, placeholder/too short, or strength unverifiable \u2014 see the error logged above). Generate a strong secret (e.g. `openssl rand -hex 32`), set API_SERVER_KEY, then `/platforms resume api_server`.",
+        false
+      ]
+    },
+    {
+      "host": "127.0.0.1",
+      "port": 8642,
+      "model": "hermes-agent",
+      "origins": [],
+      "enabled": true,
+      "key": "aaaaaaaaaaaaaaa",
+      "valid": false,
+      "error": [
+        "api_server_key_invalid",
+        "API_SERVER_KEY was rejected by the startup guard (missing, placeholder/too short, or strength unverifiable \u2014 see the error logged above). Generate a strong secret (e.g. `openssl rand -hex 32`), set API_SERVER_KEY, then `/platforms resume api_server`.",
+        false
+      ]
+    },
+    {
+      "host": "127.0.0.1",
+      "port": 8642,
+      "model": "hermes-agent",
+      "origins": [],
+      "enabled": true,
+      "key": "aaaaaaaaaaaaaaaa",
+      "valid": true,
+      "error": null
+    },
+    {
+      "host": "127.0.0.1",
+      "port": 8642,
+      "model": "hermes-agent",
+      "origins": [],
+      "enabled": true,
+      "key": "  aaaaaaaaaaaaaaa ",
+      "valid": false,
+      "error": [
+        "api_server_key_invalid",
+        "API_SERVER_KEY was rejected by the startup guard (missing, placeholder/too short, or strength unverifiable \u2014 see the error logged above). Generate a strong secret (e.g. `openssl rand -hex 32`), set API_SERVER_KEY, then `/platforms resume api_server`.",
+        false
+      ]
+    },
+    {
+      "host": "127.0.0.1",
+      "port": 8642,
+      "model": "hermes-agent",
+      "origins": [],
+      "enabled": true,
+      "key": "your_project_api_key_here",
+      "valid": false,
+      "error": [
+        "api_server_key_invalid",
+        "API_SERVER_KEY was rejected by the startup guard (missing, placeholder/too short, or strength unverifiable \u2014 see the error logged above). Generate a strong secret (e.g. `openssl rand -hex 32`), set API_SERVER_KEY, then `/platforms resume api_server`.",
+        false
+      ]
+    },
+    {
+      "host": "127.0.0.1",
+      "port": 8642,
+      "model": "hermes-agent",
+      "origins": [],
+      "enabled": true,
+      "key": "sk-xxxxxxxxxxxxxxxx",
+      "valid": false,
+      "error": [
+        "api_server_key_invalid",
+        "API_SERVER_KEY was rejected by the startup guard (missing, placeholder/too short, or strength unverifiable \u2014 see the error logged above). Generate a strong secret (e.g. `openssl rand -hex 32`), set API_SERVER_KEY, then `/platforms resume api_server`.",
+        false
+      ]
+    },
+    {
+      "host": "127.0.0.1",
+      "port": 8642,
+      "model": "hermes-agent",
+      "origins": [],
+      "enabled": true,
+      "key": "Xx_Xx-Xx Xx Xx Xx",
+      "valid": false,
+      "error": [
+        "api_server_key_invalid",
+        "API_SERVER_KEY was rejected by the startup guard (missing, placeholder/too short, or strength unverifiable \u2014 see the error logged above). Generate a strong secret (e.g. `openssl rand -hex 32`), set API_SERVER_KEY, then `/platforms resume api_server`.",
+        false
+      ]
+    },
+    {
+      "host": "127.0.0.1",
+      "port": 8642,
+      "model": "hermes-agent",
+      "origins": [],
+      "enabled": true,
+      "key": "\u05e9\u05dc\u05d5\u05dd\u05e9\u05dc\u05d5\u05dd\u05e9\u05dc\u05d5\u05dd\u05e9\u05dc\u05d5\u05dd",
+      "valid": true,
+      "error": null
+    },
+    {
+      "host": "127.0.0.1",
+      "port": 8642,
+      "model": "hermes-agent",
+      "origins": [],
+      "enabled": true,
+      "key": " example-profile-default ",
+      "valid": true,
+      "error": null
+    },
+    {
+      "host": "127.0.0.1",
+      "port": 8082,
+      "model": "example-model",
+      "origins": [
+        "https://app.test",
+        "*"
+      ],
+      "enabled": true,
+      "key": "",
+      "valid": false,
+      "error": [
+        "api_server_key_invalid",
+        "API_SERVER_KEY was rejected by the startup guard (missing, placeholder/too short, or strength unverifiable \u2014 see the error logged above). Generate a strong secret (e.g. `openssl rand -hex 32`), set API_SERVER_KEY, then `/platforms resume api_server`.",
+        false
+      ]
+    },
+    {
+      "host": "::1",
+      "port": 0,
+      "model": "hermes-agent",
+      "origins": [
+        "*"
+      ],
+      "enabled": true,
+      "key": "example-profile-default",
+      "valid": true,
+      "error": null
+    },
+    {
+      "host": "localhost",
+      "port": 8700,
+      "model": "hermes-agent",
+      "origins": [],
+      "enabled": true,
+      "key": "example-profile-default",
+      "valid": true,
+      "error": null
+    },
+    {
+      "host": "original.test",
+      "port": 1888,
+      "model": "hermes-agent",
+      "origins": [
+        "https://original.test"
+      ],
+      "enabled": true,
+      "key": "example-profile-default",
+      "valid": true,
+      "error": null
+    },
+    {
+      "host": "env.test",
+      "port": 2888,
+      "model": "hermes-agent",
+      "origins": [
+        "https://env.test",
+        "https://also.test"
+      ],
+      "enabled": true,
+      "key": "example-profile-secondary",
+      "valid": true,
+      "error": null
+    },
+    {
+      "host": "127.0.0.1",
+      "port": 8642,
+      "model": "hermes-agent",
+      "origins": [],
+      "enabled": false,
+      "key": "example-profile-default",
+      "valid": true,
+      "error": null
+    },
+    {
+      "host": "127.0.0.1",
+      "port": 123,
+      "model": "hermes-agent",
+      "origins": [],
+      "enabled": true,
+      "key": "example-profile-default",
+      "valid": true,
+      "error": null
+    },
+    {
+      "host": "127.0.0.1",
+      "port": 6500,
+      "model": "hermes-agent",
+      "origins": [],
+      "enabled": true,
+      "key": "example-profile-default",
+      "valid": true,
+      "error": null
+    },
+    {
+      "host": "localhost",
+      "port": 8642,
+      "model": "model-from-env",
+      "origins": [],
+      "enabled": true,
+      "key": "example-profile-default",
+      "valid": true,
+      "error": null
+    }
+  ],
+  "addresses": [
+    false,
+    false,
+    false,
+    false,
+    true,
+    true,
+    true,
+    true,
+    true,
+    false,
+    false,
+    true,
+    true
+  ],
+  "limits": [
+    {
+      "cap": 10,
+      "work": 0,
+      "limited": null
+    },
+    {
+      "cap": 10,
+      "work": 10,
+      "limited": {
+        "status": 429,
+        "headers": {
+          "retry-after": "1",
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": "{\"error\": {\"message\": \"Too many concurrent runs (max 10)\", \"type\": \"rate_limit_error\", \"param\": null, \"code\": \"rate_limit_exceeded\"}}"
+      }
+    },
+    {
+      "cap": 10,
+      "work": 10,
+      "limited": null
+    },
+    {
+      "cap": 10,
+      "work": 10,
+      "limited": {
+        "status": 429,
+        "headers": {
+          "retry-after": "1",
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": "{\"error\": {\"message\": \"Too many concurrent runs (max 10)\", \"type\": \"rate_limit_error\", \"param\": null, \"code\": \"rate_limit_exceeded\"}}"
+      }
+    },
+    {
+      "cap": 0,
+      "work": 23,
+      "limited": null
+    },
+    {
+      "cap": 0,
+      "work": 2,
+      "limited": null
+    },
+    {
+      "cap": 1,
+      "work": 1,
+      "limited": null
+    },
+    {
+      "cap": 1,
+      "work": 1,
+      "limited": {
+        "status": 429,
+        "headers": {
+          "retry-after": "1",
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": "{\"error\": {\"message\": \"Too many concurrent runs (max 1)\", \"type\": \"rate_limit_error\", \"param\": null, \"code\": \"rate_limit_exceeded\"}}"
+      }
+    },
+    {
+      "cap": 1,
+      "work": 1,
+      "limited": null
+    },
+    {
+      "cap": 1,
+      "work": 2,
+      "limited": {
+        "status": 429,
+        "headers": {
+          "retry-after": "1",
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": "{\"error\": {\"message\": \"Too many concurrent runs (max 1)\", \"type\": \"rate_limit_error\", \"param\": null, \"code\": \"rate_limit_exceeded\"}}"
+      }
+    },
+    {
+      "cap": 2,
+      "work": 3,
+      "limited": {
+        "status": 429,
+        "headers": {
+          "retry-after": "1",
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": "{\"error\": {\"message\": \"Too many concurrent runs (max 2)\", \"type\": \"rate_limit_error\", \"param\": null, \"code\": \"rate_limit_exceeded\"}}"
+      }
+    },
+    {
+      "cap": 2,
+      "work": 2,
+      "limited": null
+    },
+    {
+      "cap": 2,
+      "work": 4,
+      "limited": {
+        "status": 429,
+        "headers": {
+          "retry-after": "1",
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": "{\"error\": {\"message\": \"Too many concurrent runs (max 2)\", \"type\": \"rate_limit_error\", \"param\": null, \"code\": \"rate_limit_exceeded\"}}"
+      }
+    },
+    {
+      "cap": 3,
+      "work": 4,
+      "limited": {
+        "status": 429,
+        "headers": {
+          "retry-after": "1",
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": "{\"error\": {\"message\": \"Too many concurrent runs (max 3)\", \"type\": \"rate_limit_error\", \"param\": null, \"code\": \"rate_limit_exceeded\"}}"
+      }
+    },
+    {
+      "cap": 2,
+      "work": 4,
+      "limited": {
+        "status": 429,
+        "headers": {
+          "retry-after": "1",
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": "{\"error\": {\"message\": \"Too many concurrent runs (max 2)\", \"type\": \"rate_limit_error\", \"param\": null, \"code\": \"rate_limit_exceeded\"}}"
+      }
+    },
+    {
+      "cap": 0,
+      "work": 4,
+      "limited": null
+    },
+    {
+      "cap": 1,
+      "work": 4,
+      "limited": {
+        "status": 429,
+        "headers": {
+          "retry-after": "1",
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": "{\"error\": {\"message\": \"Too many concurrent runs (max 1)\", \"type\": \"rate_limit_error\", \"param\": null, \"code\": \"rate_limit_exceeded\"}}"
+      }
+    },
+    {
+      "cap": 10,
+      "work": 4,
+      "limited": null
+    },
+    {
+      "cap": 10,
+      "work": 4,
+      "limited": null
+    },
+    {
+      "cap": 10,
+      "work": 4,
+      "limited": null
+    }
+  ],
+  "info": {
+    "name": "API Server",
+    "type": "api",
+    "host": "127.0.0.1",
+    "port": 0
+  },
+  "send": [
+    false,
+    "API server uses HTTP request/response, not send()"
+  ],
+  "requests": [
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "64"
+      },
+      "body": "{\"status\": \"ok\", \"platform\": \"hermes-agent\", \"version\": \"1.0.8\"}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "64"
+      },
+      "body": "{\"status\": \"ok\", \"platform\": \"hermes-agent\", \"version\": \"1.0.8\"}",
+      "warnings": []
+    },
+    {
+      "status": 404,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8",
+        "content-length": "14"
+      },
+      "body": "404: Not Found",
+      "warnings": []
+    },
+    {
+      "status": 404,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8",
+        "content-length": "14"
+      },
+      "body": "404: Not Found",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "64"
+      },
+      "body": "{\"status\": \"ok\", \"platform\": \"hermes-agent\", \"version\": \"1.0.8\"}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "64"
+      },
+      "body": "{\"status\": \"ok\", \"platform\": \"hermes-agent\", \"version\": \"1.0.8\"}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "64"
+      },
+      "body": "{\"status\": \"ok\", \"platform\": \"hermes-agent\", \"version\": \"1.0.8\"}",
+      "warnings": []
+    },
+    {
+      "status": 404,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "71"
+      },
+      "body": "{\"error\": \"Unknown or unconfigured profile\", \"code\": \"profile_unknown\"}",
+      "warnings": []
+    },
+    {
+      "status": 404,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8",
+        "content-length": "31"
+      },
+      "body": "Unknown or unconfigured profile",
+      "warnings": []
+    },
+    {
+      "status": 404,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8",
+        "content-length": "14"
+      },
+      "body": "404: Not Found",
+      "warnings": []
+    },
+    {
+      "status": 404,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8",
+        "content-length": "14"
+      },
+      "body": "404: Not Found",
+      "warnings": []
+    },
+    {
+      "status": 404,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8",
+        "content-length": "31"
+      },
+      "body": "Unknown or unconfigured profile",
+      "warnings": []
+    },
+    {
+      "status": 401,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "127"
+      },
+      "body": "{\"error\": {\"message\": \"Invalid gateway API key (API_SERVER_KEY)\", \"type\": \"gateway_auth_error\", \"code\": \"gateway_auth_failed\"}}",
+      "warnings": [
+        "API server rejected invalid API key: remote='127.0.0.1' peer_ip='127.0.0.1' method='GET' path='/health/detailed'"
+      ]
+    },
+    {
+      "status": 405,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8",
+        "allow": "GET",
+        "content-length": "23"
+      },
+      "body": "",
+      "warnings": []
+    },
+    {
+      "status": 405,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8",
+        "allow": "GET",
+        "content-length": "23"
+      },
+      "body": "405: Method Not Allowed",
+      "warnings": []
+    },
+    {
+      "status": 403,
+      "headers": {
+        "content-length": "0"
+      },
+      "body": "",
+      "warnings": []
+    },
+    {
+      "status": 404,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8",
+        "content-length": "31"
+      },
+      "body": "",
+      "warnings": []
+    },
+    {
+      "status": 404,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8",
+        "content-length": "31"
+      },
+      "body": "Unknown or unconfigured profile",
+      "warnings": []
+    },
+    {
+      "status": 403,
+      "headers": {
+        "content-length": "0"
+      },
+      "body": "",
+      "warnings": []
+    },
+    {
+      "status": 405,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8",
+        "allow": "GET",
+        "content-length": "23"
+      },
+      "body": "",
+      "warnings": []
+    },
+    {
+      "status": 405,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8",
+        "allow": "GET",
+        "content-length": "23"
+      },
+      "body": "405: Method Not Allowed",
+      "warnings": []
+    },
+    {
+      "status": 403,
+      "headers": {
+        "content-length": "0"
+      },
+      "body": "",
+      "warnings": []
+    },
+    {
+      "status": 404,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8",
+        "content-length": "14"
+      },
+      "body": "",
+      "warnings": []
+    },
+    {
+      "status": 404,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8",
+        "content-length": "14"
+      },
+      "body": "404: Not Found",
+      "warnings": []
+    },
+    {
+      "status": 403,
+      "headers": {
+        "content-length": "0"
+      },
+      "body": "",
+      "warnings": []
+    },
+    {
+      "status": 405,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8",
+        "allow": "GET",
+        "content-length": "23"
+      },
+      "body": "",
+      "warnings": []
+    },
+    {
+      "status": 405,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8",
+        "allow": "GET",
+        "content-length": "23"
+      },
+      "body": "405: Method Not Allowed",
+      "warnings": []
+    },
+    {
+      "status": 403,
+      "headers": {
+        "content-length": "0"
+      },
+      "body": "",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+        "access-control-allow-headers": "Authorization, Content-Type, Idempotency-Key, X-Hermes-Session-Id",
+        "access-control-allow-origin": "https://client.test",
+        "vary": "Origin",
+        "access-control-max-age": "600",
+        "content-length": "64"
+      },
+      "body": "{\"status\": \"ok\", \"platform\": \"hermes-agent\", \"version\": \"1.0.8\"}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+        "access-control-allow-headers": "Authorization, Content-Type, Idempotency-Key, X-Hermes-Session-Id",
+        "access-control-allow-origin": "https://client.test",
+        "vary": "Origin",
+        "access-control-max-age": "600",
+        "content-length": "0"
+      },
+      "body": "",
+      "warnings": []
+    },
+    {
+      "status": 403,
+      "headers": {
+        "content-length": "0"
+      },
+      "body": "",
+      "warnings": []
+    },
+    {
+      "status": 403,
+      "headers": {
+        "content-length": "0"
+      },
+      "body": "",
+      "warnings": []
+    },
+    {
+      "status": 404,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8",
+        "content-length": "14"
+      },
+      "body": "404: Not Found",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+        "access-control-allow-headers": "Authorization, Content-Type, Idempotency-Key, X-Hermes-Session-Id",
+        "access-control-allow-origin": "https://client.test",
+        "vary": "Origin",
+        "access-control-max-age": "600",
+        "content-length": "0"
+      },
+      "body": "",
+      "warnings": []
+    },
+    {
+      "status": 403,
+      "headers": {
+        "content-length": "0"
+      },
+      "body": "",
+      "warnings": []
+    },
+    {
+      "status": 403,
+      "headers": {
+        "content-length": "0"
+      },
+      "body": "",
+      "warnings": []
+    },
+    {
+      "status": 404,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "71"
+      },
+      "body": "{\"error\": \"Unknown or unconfigured profile\", \"code\": \"profile_unknown\"}",
+      "warnings": []
+    },
+    {
+      "status": 404,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "71"
+      },
+      "body": "{\"error\": \"Unknown or unconfigured profile\", \"code\": \"profile_unknown\"}",
+      "warnings": []
+    },
+    {
+      "status": 404,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "71"
+      },
+      "body": "{\"error\": \"Unknown or unconfigured profile\", \"code\": \"profile_unknown\"}",
+      "warnings": []
+    },
+    {
+      "status": 404,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "71"
+      },
+      "body": "{\"error\": \"Unknown or unconfigured profile\", \"code\": \"profile_unknown\"}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+        "access-control-allow-headers": "Authorization, Content-Type, Idempotency-Key, X-Hermes-Session-Id",
+        "access-control-allow-origin": "https://client.test",
+        "vary": "Origin",
+        "access-control-max-age": "600",
+        "content-length": "64"
+      },
+      "body": "{\"status\": \"ok\", \"platform\": \"hermes-agent\", \"version\": \"1.0.8\"}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+        "access-control-allow-headers": "Authorization, Content-Type, Idempotency-Key, X-Hermes-Session-Id",
+        "access-control-allow-origin": "https://client.test",
+        "vary": "Origin",
+        "access-control-max-age": "600",
+        "content-length": "0"
+      },
+      "body": "",
+      "warnings": []
+    },
+    {
+      "status": 403,
+      "headers": {
+        "content-length": "0"
+      },
+      "body": "",
+      "warnings": []
+    },
+    {
+      "status": 403,
+      "headers": {
+        "content-length": "0"
+      },
+      "body": "",
+      "warnings": []
+    },
+    {
+      "status": 401,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+        "access-control-allow-headers": "Authorization, Content-Type, Idempotency-Key, X-Hermes-Session-Id",
+        "access-control-allow-origin": "https://client.test",
+        "vary": "Origin",
+        "access-control-max-age": "600",
+        "content-length": "127"
+      },
+      "body": "{\"error\": {\"message\": \"Invalid gateway API key (API_SERVER_KEY)\", \"type\": \"gateway_auth_error\", \"code\": \"gateway_auth_failed\"}}",
+      "warnings": [
+        "API server rejected invalid API key: remote='127.0.0.1' peer_ip='127.0.0.1' method='GET' path='/health/detailed'"
+      ]
+    },
+    {
+      "status": 200,
+      "headers": {
+        "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+        "access-control-allow-headers": "Authorization, Content-Type, Idempotency-Key, X-Hermes-Session-Id",
+        "access-control-allow-origin": "https://client.test",
+        "vary": "Origin",
+        "access-control-max-age": "600",
+        "content-length": "0"
+      },
+      "body": "",
+      "warnings": []
+    },
+    {
+      "status": 403,
+      "headers": {
+        "content-length": "0"
+      },
+      "body": "",
+      "warnings": []
+    },
+    {
+      "status": 403,
+      "headers": {
+        "content-length": "0"
+      },
+      "body": "",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+        "access-control-allow-headers": "Authorization, Content-Type, Idempotency-Key, X-Hermes-Session-Id",
+        "access-control-allow-origin": "*",
+        "access-control-max-age": "600",
+        "content-length": "64"
+      },
+      "body": "{\"status\": \"ok\", \"platform\": \"hermes-agent\", \"version\": \"1.0.8\"}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+        "access-control-allow-headers": "Authorization, Content-Type, Idempotency-Key, X-Hermes-Session-Id",
+        "access-control-allow-origin": "*",
+        "access-control-max-age": "600",
+        "content-length": "0"
+      },
+      "body": "",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+        "access-control-allow-headers": "Authorization, Content-Type, Idempotency-Key, X-Hermes-Session-Id",
+        "access-control-allow-origin": "https://client.test",
+        "vary": "Origin",
+        "access-control-max-age": "600",
+        "content-length": "64"
+      },
+      "body": "{\"status\": \"ok\", \"platform\": \"hermes-agent\", \"version\": \"1.0.8\"}",
+      "warnings": []
+    },
+    {
+      "status": 413,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+        "access-control-allow-headers": "Authorization, Content-Type, Idempotency-Key, X-Hermes-Session-Id",
+        "access-control-allow-origin": "https://client.test",
+        "vary": "Origin",
+        "access-control-max-age": "600",
+        "content-length": "123"
+      },
+      "body": "{\"error\": {\"message\": \"Request body too large.\", \"type\": \"invalid_request_error\", \"param\": null, \"code\": \"body_too_large\"}}",
+      "warnings": []
+    },
+    {
+      "status": 413,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+        "access-control-allow-headers": "Authorization, Content-Type, Idempotency-Key, X-Hermes-Session-Id",
+        "access-control-allow-origin": "https://client.test",
+        "vary": "Origin",
+        "access-control-max-age": "600",
+        "content-length": "123"
+      },
+      "body": "{\"error\": {\"message\": \"Request body too large.\", \"type\": \"invalid_request_error\", \"param\": null, \"code\": \"body_too_large\"}}",
+      "warnings": []
+    },
+    {
+      "status": 413,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+        "access-control-allow-headers": "Authorization, Content-Type, Idempotency-Key, X-Hermes-Session-Id",
+        "access-control-allow-origin": "https://client.test",
+        "vary": "Origin",
+        "access-control-max-age": "600",
+        "content-length": "123"
+      },
+      "body": "{\"error\": {\"message\": \"Request body too large.\", \"type\": \"invalid_request_error\", \"param\": null, \"code\": \"body_too_large\"}}",
+      "warnings": []
+    },
+    {
+      "status": 405,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8",
+        "allow": "GET",
+        "content-length": "23"
+      },
+      "body": "405: Method Not Allowed",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+        "access-control-allow-headers": "Authorization, Content-Type, Idempotency-Key, X-Hermes-Session-Id",
+        "access-control-allow-origin": "https://client.test",
+        "vary": "Origin",
+        "access-control-max-age": "600",
+        "content-length": "0"
+      },
+      "body": "",
+      "warnings": []
+    },
+    {
+      "status": 404,
+      "headers": {
+        "content-type": "text/plain; charset=utf-8",
+        "content-length": "14"
+      },
+      "body": "404: Not Found",
+      "warnings": []
+    },
+    {
+      "status": 403,
+      "headers": {
+        "content-length": "0"
+      },
+      "body": "",
+      "warnings": []
+    },
+    {
+      "status": 401,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "127"
+      },
+      "body": "{\"error\": {\"message\": \"Invalid gateway API key (API_SERVER_KEY)\", \"type\": \"gateway_auth_error\", \"code\": \"gateway_auth_failed\"}}",
+      "warnings": [
+        "API server rejected invalid API key: remote='127.0.0.1' peer_ip='127.0.0.1' forwarded_for='192.0.2.14' real_ip='192.0.2.15' method='GET' path='/health/detailed?test=1' user_agent=\"client's example\" peer_principal='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'"
+      ]
+    },
+    {
+      "status": 401,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "127"
+      },
+      "body": "{\"error\": {\"message\": \"Invalid gateway API key (API_SERVER_KEY)\", \"type\": \"gateway_auth_error\", \"code\": \"gateway_auth_failed\"}}",
+      "warnings": [
+        "API server rejected invalid API key: remote='127.0.0.1' peer_ip='127.0.0.1' method='GET' path='/health/detailed'"
+      ]
+    },
+    {
+      "status": 401,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "127"
+      },
+      "body": "{\"error\": {\"message\": \"Invalid gateway API key (API_SERVER_KEY)\", \"type\": \"gateway_auth_error\", \"code\": \"gateway_auth_failed\"}}",
+      "warnings": [
+        "API server rejected invalid API key: remote='127.0.0.1' peer_ip='127.0.0.1' method='GET' path='/p/alpha/health/detailed'"
+      ]
+    },
+    {
+      "status": 401,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "127"
+      },
+      "body": "{\"error\": {\"message\": \"Invalid gateway API key (API_SERVER_KEY)\", \"type\": \"gateway_auth_error\", \"code\": \"gateway_auth_failed\"}}",
+      "warnings": [
+        "API server rejected request for profile 'empty': no profile-scoped API_SERVER_KEY is configured; remote='127.0.0.1' peer_ip='127.0.0.1' method='GET' path='/p/empty/health/detailed'"
+      ]
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1471"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\", \"detail\": \"using defaults\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"degraded\", \"state\": \"unknown\", \"connected_platforms\": 0, \"platforms\": 0}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": null, \"platforms\": {\"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 0, \"gateway_busy\": false, \"gateway_drainable\": false, \"exit_reason\": null, \"updated_at\": null, \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 503,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "109"
+      },
+      "body": "{\"error\": {\"message\": \"configuration offline\", \"type\": \"server_error\", \"code\": \"config_backend_unavailable\"}}",
+      "warnings": []
+    },
+    {
+      "status": 404,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "127"
+      },
+      "body": "{\"error\": {\"message\": \"Profile 'hermes' exists on this host but this gateway does not serve it\", \"code\": \"profile_not_served\"}}",
+      "warnings": []
+    },
+    {
+      "status": 404,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "127"
+      },
+      "body": "{\"error\": {\"message\": \"Profile 'hermes' exists on this host but this gateway does not serve it\", \"code\": \"profile_not_served\"}}",
+      "warnings": []
+    },
+    {
+      "status": 404,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-length": "71"
+      },
+      "body": "{\"error\": \"Unknown or unconfigured profile\", \"code\": \"profile_unknown\"}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1471"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\", \"detail\": \"using defaults\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"degraded\", \"state\": \"unknown\", \"connected_platforms\": 0, \"platforms\": 0}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": null, \"platforms\": {\"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 0, \"gateway_busy\": false, \"gateway_drainable\": false, \"exit_reason\": null, \"updated_at\": null, \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1563"
+      },
+      "body": "{\"status\": \"ok\", \"readiness\": {\"status\": \"ok\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\", \"detail\": \"using defaults\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1574"
+      },
+      "body": "{\"status\": \"ok\", \"readiness\": {\"status\": \"ok\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\", \"detail\": \"using defaults\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"draining\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"draining\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 0, \"gateway_busy\": false, \"gateway_drainable\": false, \"exit_reason\": null, \"updated_at\": \"2023-11-14T22:13:20.125000+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1565"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\", \"detail\": \"using defaults\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"degraded\", \"state\": \"degraded\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"degraded\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": \"backoff\", \"updated_at\": null, \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1585"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\", \"detail\": \"using defaults\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"degraded\", \"state\": \"starting\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"starting\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 1, \"gateway_busy\": false, \"gateway_drainable\": false, \"exit_reason\": null, \"updated_at\": \"2024-12-01T00:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1471"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\", \"detail\": \"using defaults\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"degraded\", \"state\": \"unknown\", \"connected_platforms\": 0, \"platforms\": 0}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": null, \"platforms\": {\"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 0, \"gateway_busy\": false, \"gateway_drainable\": false, \"exit_reason\": null, \"updated_at\": null, \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1521"
+      },
+      "body": "{\"status\": \"ok\", \"readiness\": {\"status\": \"ok\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\", \"detail\": \"using defaults\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 0, \"platforms\": 1}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"api_server\": {\"state\": \"retrying\", \"note\": \"\\u05e9\\u05dc\\u05d5\\u05dd\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2024-02-03T04:05:06.789000-04:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1534"
+      },
+      "body": "{\"status\": \"ok\", \"readiness\": {\"status\": \"ok\", \"checks\": {\"state_db\": {\"status\": \"ok\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\", \"detail\": \"using defaults\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1534"
+      },
+      "body": "{\"status\": \"ok\", \"readiness\": {\"status\": \"ok\", \"checks\": {\"state_db\": {\"status\": \"ok\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\", \"detail\": \"using defaults\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1603"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"degraded\", \"detail\": \"corrupt\"}, \"session_store\": {\"status\": \"unavailable\", \"detail\": \"corrupt\"}, \"config\": {\"status\": \"ok\", \"detail\": \"using defaults\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1582"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"degraded\", \"detail\": \"OperationalError\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\", \"detail\": \"using defaults\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1603"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"degraded\", \"detail\": \"corrupt\"}, \"session_store\": {\"status\": \"unavailable\", \"detail\": \"corrupt\"}, \"config\": {\"status\": \"ok\", \"detail\": \"using defaults\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1535"
+      },
+      "body": "{\"status\": \"ok\", \"readiness\": {\"status\": \"ok\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1593"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"degraded\", \"detail\": \"top level is not a mapping\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1593"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"degraded\", \"detail\": \"top level is not a mapping\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1595"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"degraded\", \"detail\": \"invalid config (ParserError)\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1535"
+      },
+      "body": "{\"status\": \"ok\", \"readiness\": {\"status\": \"ok\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1535"
+      },
+      "body": "{\"status\": \"ok\", \"readiness\": {\"status\": \"ok\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1595"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"degraded\", \"detail\": \"invalid config (ParserError)\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1593"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"degraded\", \"detail\": \"config backend unavailable\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1581"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\", \"detail\": \"using defaults\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"degraded\", \"used_percent\": 90.0, \"free_bytes\": 100}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1563"
+      },
+      "body": "{\"status\": \"ok\", \"readiness\": {\"status\": \"ok\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\", \"detail\": \"using defaults\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 89.9, \"free_bytes\": 101}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1563"
+      },
+      "body": "{\"status\": \"ok\", \"readiness\": {\"status\": \"ok\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\", \"detail\": \"using defaults\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 0.0, \"free_bytes\": 1000}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1581"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\", \"detail\": \"using defaults\"}, \"model\": {\"status\": \"degraded\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1581"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"retrying\"}, \"config\": {\"status\": \"ok\", \"detail\": \"using defaults\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1584"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"unavailable\"}, \"config\": {\"status\": \"ok\", \"detail\": \"using defaults\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1603"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"degraded\", \"detail\": \"corrupt\"}, \"session_store\": {\"status\": \"unavailable\", \"detail\": \"corrupt\"}, \"config\": {\"status\": \"ok\", \"detail\": \"using defaults\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+        "access-control-allow-headers": "Authorization, Content-Type, Idempotency-Key, X-Hermes-Session-Id",
+        "access-control-allow-origin": "https://client.test",
+        "vary": "Origin",
+        "access-control-max-age": "600",
+        "content-length": "1563"
+      },
+      "body": "{\"status\": \"ok\", \"readiness\": {\"status\": \"ok\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\", \"detail\": \"using defaults\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1563"
+      },
+      "body": "{\"status\": \"ok\", \"readiness\": {\"status\": \"ok\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\", \"detail\": \"using defaults\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 0, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 0, \"stored_runs\": 0, \"last_request_at\": null, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1635"
+      },
+      "body": "{\"status\": \"ok\", \"readiness\": {\"status\": \"ok\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\", \"detail\": \"using defaults\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 25, \"messages\": 25, \"tokens\": 325, \"latency_p95_ms\": 24.0}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 25, \"messages\": 25, \"tokens\": 325, \"latency_p95_ms\": 24.0}}, \"metrics_today\": {\"day\": \"2026-01-01\", \"requests\": 25, \"messages\": 25, \"tokens\": 325, \"latency_p95_ms\": 24.0}, \"last_heartbeat\": \"2026-01-01T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1623"
+      },
+      "body": "{\"status\": \"ok\", \"readiness\": {\"status\": \"ok\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\", \"detail\": \"using defaults\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 401,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "127"
+      },
+      "body": "{\"error\": {\"message\": \"Invalid gateway API key (API_SERVER_KEY)\", \"type\": \"gateway_auth_error\", \"code\": \"gateway_auth_failed\"}}",
+      "warnings": [
+        "API server rejected invalid API key: remote='127.0.0.1' peer_ip='127.0.0.1' method='GET' path='/health/detailed'"
+      ]
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "64"
+      },
+      "body": "{\"status\": \"ok\", \"platform\": \"hermes-agent\", \"version\": \"1.0.8\"}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1595"
+      },
+      "body": "{\"status\": \"ok\", \"readiness\": {\"status\": \"ok\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1661"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"degraded\", \"detail\": \"invalid config (DuplicateKeyError)\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1656"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"degraded\", \"detail\": \"invalid config (ScannerError)\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1656"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"degraded\", \"detail\": \"invalid config (ScannerError)\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1656"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"degraded\", \"detail\": \"invalid config (ScannerError)\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1657"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"degraded\", \"detail\": \"invalid config (ComposerError)\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1660"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"degraded\", \"detail\": \"invalid config (ConstructorError)\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1595"
+      },
+      "body": "{\"status\": \"ok\", \"readiness\": {\"status\": \"ok\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1657"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"degraded\", \"detail\": \"invalid config (ComposerError)\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1656"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"degraded\", \"detail\": \"invalid config (ScannerError)\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1656"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"degraded\", \"detail\": \"invalid config (ScannerError)\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1656"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"degraded\", \"detail\": \"invalid config (ScannerError)\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1595"
+      },
+      "body": "{\"status\": \"ok\", \"readiness\": {\"status\": \"ok\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1595"
+      },
+      "body": "{\"status\": \"ok\", \"readiness\": {\"status\": \"ok\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1655"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"degraded\", \"detail\": \"invalid config (ReaderError)\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1653"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"degraded\", \"detail\": \"top level is not a mapping\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1595"
+      },
+      "body": "{\"status\": \"ok\", \"readiness\": {\"status\": \"ok\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1595"
+      },
+      "body": "{\"status\": \"ok\", \"readiness\": {\"status\": \"ok\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1595"
+      },
+      "body": "{\"status\": \"ok\", \"readiness\": {\"status\": \"ok\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1655"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"degraded\", \"detail\": \"invalid config (ParserError)\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1655"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"degraded\", \"detail\": \"invalid config (ParserError)\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1595"
+      },
+      "body": "{\"status\": \"ok\", \"readiness\": {\"status\": \"ok\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1656"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"degraded\", \"detail\": \"invalid config (ScannerError)\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1595"
+      },
+      "body": "{\"status\": \"ok\", \"readiness\": {\"status\": \"ok\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"ok\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1654"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"degraded\", \"detail\": \"invalid config (ValueError)\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1654"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"degraded\", \"detail\": \"invalid config (ValueError)\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1660"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"degraded\", \"detail\": \"invalid config (ConstructorError)\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    },
+    {
+      "status": 200,
+      "headers": {
+        "content-type": "application/json; charset=utf-8",
+        "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()",
+        "strict-transport-security": "max-age=31536000; includeSubDomains",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "x-xss-protection": "0",
+        "referrer-policy": "no-referrer",
+        "content-length": "1656"
+      },
+      "body": "{\"status\": \"degraded\", \"readiness\": {\"status\": \"degraded\", \"checks\": {\"state_db\": {\"status\": \"ok\", \"detail\": \"not initialized\"}, \"session_store\": {\"status\": \"ok\"}, \"config\": {\"status\": \"degraded\", \"detail\": \"invalid config (ScannerError)\"}, \"model\": {\"status\": \"ok\"}, \"disk\": {\"status\": \"ok\", \"used_percent\": 47.0, \"free_bytes\": 530}, \"gateway\": {\"status\": \"ok\", \"state\": \"running\", \"connected_platforms\": 2, \"platforms\": 3}, \"background_queues\": {\"status\": \"ok\", \"active_api_runs\": 4, \"process_completions\": 2, \"active_delegations\": 3}}}, \"platform\": \"hermes-agent\", \"version\": \"1.0.8\", \"gateway_state\": \"running\", \"platforms\": {\"email\": {\"state\": \"connected\"}, \"sms\": {\"status\": \"OK\"}, \"test\": {\"state\": \"off\"}, \"api_server\": {\"state\": \"connected\", \"metrics\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}}}, \"api_server\": {\"host\": \"127.0.0.1\", \"port\": 0, \"active_runs\": 7, \"stored_runs\": 6, \"last_request_at\": \"2026-01-01T00:00:00.250000+00:00\", \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}}, \"metrics_today\": {\"day\": \"2026-01-02\", \"requests\": 0, \"messages\": 0, \"tokens\": 0, \"latency_p95_ms\": null}, \"last_heartbeat\": \"2026-01-02T00:00:00.250000+00:00\", \"active_agents\": 3, \"gateway_busy\": true, \"gateway_drainable\": true, \"exit_reason\": null, \"updated_at\": \"2026-02-03T10:00:00+00:00\", \"pid\": 1234}",
+      "warnings": []
+    }
+  ]
+}

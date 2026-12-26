@@ -15,7 +15,7 @@ The goal is a program that does what the Hermes command line program does, with 
 | `src/`, `tests/` | The `ferrmes` library, a thin program, and their tests |
 | `crates/types/` | The `ferrmes-types` library: chats and messages, with one type for each role |
 | `crates/storage/` | The `ferrmes-storage` library: the database of a Hermes home |
-| `crates/channels/` | The `ferrmes-channels` library: the part that all channels share, and SMS |
+| `crates/channels/` | The `ferrmes-channels` library and its recorded comparisons with Hermes |
 | [`test-kit/`](test-kit/README.md) | Runs the original Hermes tests and recorded sessions against another gateway or store |
 | [`AGENTS.md`](AGENTS.md) | Rules for work on the code, for people and AI agents |
 
@@ -56,11 +56,25 @@ The [gateway and storage test tool](test-kit/README.md#parity-of-the-gateway-and
 
 ## The channels today
 
-A channel connects a chat app with the gateway. `crates/channels` has the part that all channels share, and SMS as the first channel. **The gateway does not use it yet, so nobody can chat with ferrmes by SMS.**
+A channel connects a chat app or another program with the gateway. **The gateway does not yet start these connections or run agent turns for them.** The library exposes the connections separately. The `whatsapp` setup command and the `webhook` subscription commands can run without the gateway.
+
+| Connection | What the library handles |
+| --- | --- |
+| Telegram | Bot setup, long polling, webhooks, private and group messages, topics, media, formatted replies and buttons. A gateway that replaces a disconnected adapter supplies the active channel for its profile through `Gateway::telegram_replacement`. |
+| WhatsApp | A personal account through `whatsapp-rust`, the local bridge HTTP interface, account files and delivery. The bridge is compiled into ferrmes without Node.js (ferrmes-h03), so setup checks the native transport and SQLite store before pairing and has no npm packages to refresh. Migrating an existing Hermes account requires scanning a new QR code once. Pairing and delivery with a real account **require a joint test with the owner before merge. This check is pending.** |
+| Email | IMAP, SMTP, message parsing, attachments, sender checks and replies |
+| Webhooks | Signed requests, subscriptions, duplicate delivery, admission and the HTTP response to the sender. The CLI follows redirects to FTP when testing a webhook or sending a batch, as Hermes does. Plugin destinations require a registration lookup through `run_with_plugins`. The standalone CLI does not yet load the Python plugin registry. It rejects plugin targets on subscribe and marks them invalid on list. The integration is tracked in ferrmes-e9y.6.3. |
+| Relay | WebSocket setup, provisioning, platform policies, incoming events, media, delivery and reconnects. The gateway supplies the default Nous login. Slack parent commands use the built-in command table and query the gateway for plugin commands through `Gateway::has_slack_plugin_command`. Connecting that lookup to the Python registry is pending (ferrmes-e9y.7.3). |
+| Agent2Agent | Agent cards, JSON-RPC, streaming updates, task records and push callbacks |
+| API server | Listener, key and profile checks, request limits, health, readiness and metrics. Run and chat routes are still pending. |
 
 - SMS uses Twilio, with the same variables as Hermes, for example `TWILIO_ACCOUNT_SID` and `SMS_WEBHOOK_PORT`. The web hook checks Twilio signatures by default. The answers go out as plain text, in parts of at most 1,600 characters. If the SMS client cannot decompress a Twilio response, the error names the encoding, such as `gzip`.
 - The shared part has the form of a message, the splitting of long texts, the removal of Markdown, retries for failed sends, the list of messages that were already seen, [translated notices](crates/channels/src/notices.json), and the folder for files that came in.
-- A saved [comparison with Hermes](test-kit/README.md#answers-for-the-channels-in-rust) checks requests, replies, selected notices and log lines.
+- Saved [comparisons with Hermes](test-kit/README.md#answers-for-the-channels-in-rust) check requests, replies, state files, command output, selected notices and log lines.
+
+The shared HTTP clients keep a successful response when its JSON contains a lone surrogate, a non-finite number or an integer outside the supported 64-bit range. A channel sees U+FFFD for each lone surrogate, the strings `"nan"`, `"inf"` or `"-inf"` for non-finite numbers, and decimal text for an oversized integer. This avoids retrying a successful send. The httpx recordings retain the original body and Python's parsed result separately.
+
+Email uses the [six approved replacements](crates/channels/hermes/email_decisions.json) for damaged filenames and body text. The Hermes recordings retain the original values. A malformed boundary that hides all text parts still gives the agent the raw mail.
 
 The library can send SMS without starting the web hook. Sending SMS from timed jobs and tools without a running gateway is still unported. Support is also missing for SMS settings in `config.yaml`, `SMS_HOME_CHANNEL`, sharing one port across profiles and keeping the list of seen messages when a new channel replaces the old one.
 

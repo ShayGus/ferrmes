@@ -25,7 +25,7 @@ pub use ids::{
     EmptyIdError, MessageId, MessageUid, PlatformMessageId, SessionId, Source, ToolCallId,
     ToolCallUid,
 };
-pub use json::{Json, JsonError, JsonObject};
+pub use json::{Json, JsonError, JsonObject, decode_json_text, python_float};
 pub use message::{
     AssistantMessage, BatchMessage, CallUids, Content, Effect, Message, MessageDetails,
     MessageLinks, NewMessage, OtherMessage, ProviderJson, Reasoning, Role, StoredMessage,

@@ -23,10 +23,10 @@ const PLAIN_TEXT: usize = 3500;
 /// # Errors
 ///
 /// Returns the last send error, including its retry information if the plain-text fallback fails.
-/// Once the channel reports partial delivery, this helper stops to avoid duplicating the parts that arrived.
 pub async fn send_with_retry(channel: &dyn Channel, to: &Recipient, text: &str) -> SendResult {
     let name = channel.platform().log_name();
-    let mut error = match channel.send(to, text).await {
+    let mut file_attempted = false;
+    let mut error = match channel.send_attempt(to, text, &mut file_attempted).await {
         Err(error) => error,
         sent @ Ok(_) => return sent,
     };
@@ -56,15 +56,16 @@ pub async fn send_with_retry(channel: &dyn Channel, to: &Recipient, text: &str) 
             wait.as_secs_f64(),
         );
         sleep(wait).await;
-        if error.delivered.is_some() {
-            warn!(
-                target: LOG,
-                "[{name}] Split send partly delivered and the remainder cannot be resumed safely; not re-sending the \
-                 whole payload (would duplicate the visible head): {error}",
-            );
-            return Err(error);
-        }
-        error = match channel.send(to, text).await {
+        let result = if error.delivered.is_some() {
+            let Some(result) = channel.resume_partial_send(to, &error).await else {
+                warn!(target: LOG, "[{name}] Split send partly delivered and the remainder cannot be resumed safely; not re-sending the whole payload (would duplicate the visible head): {error}");
+                return Err(error);
+            };
+            result
+        } else {
+            channel.send_attempt(to, text, &mut file_attempted).await
+        };
+        error = match result {
             Err(error) if error.is_final => return Err(error),
             Err(error) => error,
             sent @ Ok(_) => {
@@ -85,9 +86,11 @@ pub async fn send_with_retry(channel: &dyn Channel, to: &Recipient, text: &str) 
     let start = first_characters(text, PLAIN_TEXT);
     let settings = channel.gateway().settings();
     let sent = if settings.shows_warnings {
-        channel.send(to, &settings.notices.plain_text(start)).await
+        channel
+            .send_attempt(to, &settings.notices.plain_text(start), &mut file_attempted)
+            .await
     } else {
-        channel.send(to, start).await
+        channel.send_attempt(to, start, &mut file_attempted).await
     };
     if let Err(error) = &sent {
         error!(target: LOG, "[{name}] Fallback send also failed: {error}");

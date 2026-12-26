@@ -1,5 +1,9 @@
 //! What the tests of this package share.
 
+pub(crate) mod chain;
+mod oracle;
+pub(crate) mod tls;
+pub(crate) use oracle::{Oracle, compare_generated};
 use std::{
     cell::RefCell,
     collections::VecDeque,
@@ -64,17 +68,31 @@ impl Log {
 
     /// The lines of this package so far, in the form of Hermes: `WARNING gateway.platforms.base: text`.
     pub(crate) fn lines() -> Vec<String> {
-        const OWN: [&str; 3] = ["hermes_plugins", "gateway", "aiohttp"];
+        const OWN: [&str; 11] = [
+            "cron.jobs",
+            "hermes_cli.config",
+            "hermes_cli.managed_scope",
+            "hermes_plugins",
+            "plugins.platforms.telegram.adapter",
+            "plugins.platforms.telegram.update_admission",
+            "plugins.platforms.telegram.rich_parts",
+            "plugins.platforms.telegram.telegram_network",
+            "gateway",
+            "aiohttp",
+            "utils.url_safety",
+        ];
         let text = LINES.with_borrow(|lines| String::from_utf8(lines.clone()).unwrap());
         let mut lines = Vec::<String>::new();
         for line in text.lines() {
             let (level, rest) = line.split_at_checked(6).unwrap_or(("", line));
             match level.trim() {
-                "" => lines.push(line.to_owned()),
                 "WARN" => lines.push(format!("WARNING {rest}")),
                 level @ ("DEBUG" | "INFO" | "ERROR") => lines.push(format!("{level} {rest}")),
-                // The second line of a text.
-                _ => lines.last_mut().unwrap().extend(["\n", line]),
+                // Blank and indented lines belong to the preceding diagnostic.
+                _ => match lines.last_mut() {
+                    Some(previous) => previous.extend(["\n", line]),
+                    None => lines.push(line.to_owned()),
+                },
             }
         }
         lines.retain(|line| {

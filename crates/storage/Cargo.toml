@@ -14,7 +14,7 @@ base16ct.workspace = true
 chrono.workspace = true
 fastrand = "2.5.0"
 ferrmes-types.workspace = true
-indexmap = { version = "2.15.0", features = ["serde"] }
+indexmap = { workspace = true, features = ["serde"] }
 regex.workspace = true
 rusqlite = { workspace = true, features = ["backup", "fallible_uint"] }
 rustix = { workspace = true, features = ["process", "fs"] }
@@ -25,7 +25,7 @@ sha2.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
-unicode-general-category = "1.1.0"
+unicode-general-category.workspace = true
 uuid.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -35,7 +35,7 @@ procfs = { version = "0.18.0", default-features = false }
 
 [dev-dependencies]
 assert-json-diff.workspace = true
-proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+proptest.workspace = true
 # Without the feature, a number can change in its last digit.
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 tracing-subscriber.workspace = true

@@ -1,5 +1,8 @@
 //! What Python does in another way than Rust. The rest of the package does not know these rules.
 
+pub(crate) mod mime;
+pub(crate) mod pattern;
+
 use std::{fmt::Write as _, io, net::SocketAddr, str::Utf8Error};
 
 use serde_json::Value;
@@ -113,7 +116,7 @@ pub(crate) fn parse_int(text: &str) -> Result<String, String> {
 }
 
 /// The digit from 0 to 9 for a digit of another script. In Unicode, the ten digits of a script always stand together.
-fn decimal_digit(ch: char) -> Option<char> {
+pub(crate) fn decimal_digit(ch: char) -> Option<char> {
     if ch.is_ascii_digit() {
         return Some(ch);
     }
@@ -181,6 +184,33 @@ pub(crate) fn utf8_error(bytes: &[u8], error: Utf8Error) -> String {
         (Some(_), _) => "invalid continuation byte",
     };
     format!("'utf-8' codec can't decode {place}: {reason}")
+}
+
+pub(crate) fn integer(text: &str) -> Option<i64> {
+    parse_int(text).ok()?.parse().ok()
+}
+
+pub(crate) fn as_integer(value: &Value) -> Option<i64> {
+    match value {
+        Value::Bool(v) => Some(i64::from(*v)),
+        Value::String(v) => integer(v),
+        Value::Number(v) => v
+            .as_i64()
+            .or_else(|| format!("{:.0}", v.as_f64()?.trunc()).parse().ok()),
+        _ => None,
+    }
+}
+
+/// Python truth testing of a JSON value.
+pub(crate) fn truth(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(v) => *v,
+        Value::Number(n) => n.as_f64() != Some(0.0),
+        Value::String(s) => !s.is_empty(),
+        Value::Array(a) => !a.is_empty(),
+        Value::Object(o) => !o.is_empty(),
+    }
 }
 
 /// `str(value)`.
@@ -276,6 +306,51 @@ fn is_printable(ch: char) -> bool {
                 | SpaceSeparator
                 | Unassigned
         )
+}
+
+pub(crate) fn overlay(target: &mut Value, source: &Value) {
+    if let (Some(dst), Some(src)) = (target.as_object_mut(), source.as_object()) {
+        for (name, value) in src {
+            overlay(dst.entry(name.clone()).or_insert(Value::Null), value);
+        }
+    } else {
+        *target = source.clone();
+    }
+}
+
+pub(crate) fn float(input: &str) -> Option<f64> {
+    // Python accepts decimal digits from other scripts and one underscore
+    // between two digits. Keep leading zeroes in fractional parts.
+    let mut digits = String::new();
+    for ch in input.trim().chars() {
+        if ch.is_ascii() {
+            digits.push(ch);
+        } else {
+            digits.push_str(&parse_int(&ch.to_string()).ok()?);
+        }
+    }
+    let bytes = digits.as_bytes();
+    for (i, b) in bytes.iter().enumerate() {
+        if *b == b'_'
+            && (i == 0
+                || !bytes[i - 1].is_ascii_digit()
+                || !bytes.get(i + 1).is_some_and(u8::is_ascii_digit))
+        {
+            return None;
+        }
+    }
+    digits.replace('_', "").parse().ok()
+}
+
+pub(crate) fn managed_dir() -> Option<std::path::PathBuf> {
+    let dir = std::env::var("HERMES_MANAGED_DIR").unwrap_or_default();
+    if !dir.trim().is_empty() {
+        Some(dir.trim().into())
+    } else if cfg!(unix) && std::env::var_os("PYTEST_CURRENT_TEST").is_none() {
+        Some("/etc/hermes".into())
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]

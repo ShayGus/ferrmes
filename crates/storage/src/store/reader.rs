@@ -25,7 +25,7 @@ impl Store {
     /// If the file does not open.
     pub fn reader(&self) -> Result<Reader, StoreError> {
         let path = self.path().to_owned();
-        let conn = LiveConnection::open_to_read(&path)?;
+        let conn = LiveConnection::read_only(&path)?;
         Ok(Reader { conn, path })
     }
 }

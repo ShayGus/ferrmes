@@ -47,7 +47,10 @@ impl Twilio {
             }
         };
         match answer {
-            Answer::Taken(message_id) => Ok(Sent { message_id }),
+            Answer::Taken(message_id) => Ok(Sent {
+                message_id,
+                ..Sent::default()
+            }),
             Answer::Refused { status, reason } => {
                 error!(target: LOG, "[sms] send failed to {}: {status} {reason}", hide_phone(to));
                 Err(SendError::new(format!("Twilio {status}: {reason}")))

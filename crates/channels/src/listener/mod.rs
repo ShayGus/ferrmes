@@ -70,21 +70,72 @@ pub enum ListenError {
     Io(#[from] io::Error),
 }
 
+impl ListenError {
+    pub(crate) fn in_use(&self) -> bool {
+        match self {
+            Self::Address { number, .. } => {
+                io::Error::from_raw_os_error(*number).kind() == io::ErrorKind::AddrInUse
+            }
+            Self::Io(error) => error.kind() == io::ErrorKind::AddrInUse,
+            _ => false,
+        }
+    }
+}
+
+async fn refused(addrs: &[SocketAddr]) -> bool {
+    matches!(timeout(Duration::from_secs(1),TcpStream::connect(addrs)).await,
+        Ok(Err(error)) if error.kind()==io::ErrorKind::ConnectionRefused)
+}
+
 impl Listener {
     /// Opens the port on each address of the host. An empty host is each address of the computer.
     pub(crate) async fn open(app: Router, host: &str, port: &str) -> Result<Self, ListenError> {
-        let port = port.parse().map_err(|_| ListenError::Port)?;
-        let sockets = bind(&addresses(host, port).await?)?;
-        let bound = match sockets.first() {
-            Some(socket) => socket.local_addr()?.port(),
-            None => port,
-        };
         let app = app
             .fallback(async || (StatusCode::NOT_FOUND, "404: Not Found"))
             .method_not_allowed_fallback(async || {
                 (StatusCode::METHOD_NOT_ALLOWED, "405: Method Not Allowed")
-            })
-            .into_service::<Body>();
+            });
+        Self::start(app, host, port, None).await
+    }
+
+    /// As in `gateway/platforms/tcp_site.py`, webhooks and the API server
+    /// keep their own router, including its treatment of unknown methods.
+    pub(crate) async fn site(
+        app: Router,
+        host: &str,
+        port: &str,
+        tag: &str,
+    ) -> Result<Self, ListenError> {
+        Self::start(app, host, port, Some(tag)).await
+    }
+
+    async fn start(
+        app: Router,
+        host: &str,
+        port: &str,
+        site: Option<&str>,
+    ) -> Result<Self, ListenError> {
+        let port = port.parse().map_err(|_| ListenError::Port)?;
+        let addrs = addresses(host, port).await?;
+        let exclusive = site.is_some() && cfg!(target_os = "macos");
+        let sockets = match bind(&addrs, !exclusive) {
+            Err(error)
+                if exclusive
+                    && error.in_use()
+                    && !matches!(python::strip(host), "" | "0.0.0.0" | "::" | "*")
+                    && refused(&addrs).await =>
+            {
+                let tag = site.unwrap_or_default();
+                info!(target:"gateway.platforms.tcp_site","[{tag}] {host}:{port} busy without a live listener (TIME_WAIT from the previous gateway); rebinding with SO_REUSEADDR");
+                bind(&addrs, true)?
+            }
+            result => result?,
+        };
+        let bound = match sockets.first() {
+            Some(socket) => socket.local_addr()?.port(),
+            None => port,
+        };
+        let app = app.into_service::<Body>();
         // Around the whole router, so that the log sees each header of the answer.
         let app = Router::new()
             .fallback_service(app)
@@ -92,7 +143,13 @@ impl Listener {
         let stop = CancellationToken::new();
         let tasks = TaskTracker::new();
         for socket in sockets {
-            tasks.spawn(serve(socket, app.clone(), stop.clone(), tasks.clone()));
+            tasks.spawn(serve(
+                socket,
+                app.clone(),
+                stop.clone(),
+                tasks.clone(),
+                site == Some("webhook"),
+            ));
         }
         Ok(Self {
             base_url: base_url(host, bound),
@@ -116,25 +173,94 @@ impl Listener {
 
 /// Takes the connections of one port. `axum::serve` does this too, but when it stops it waits for each connection that
 /// has not sent a request yet, and a client can keep such a connection open for hours.
-async fn serve(mut port: TcpListener, app: Router, stop: CancellationToken, tasks: TaskTracker) {
+async fn serve(
+    mut port: TcpListener,
+    app: Router,
+    stop: CancellationToken,
+    tasks: TaskTracker,
+    preserve_names: bool,
+) {
     while let Some((stream, client)) = stop
         .run_until_cancelled(axum::serve::Listener::accept(&mut port))
         .await
     {
-        tasks.spawn(serve_connection(stream, client, app.clone(), stop.clone()));
+        tasks.spawn(serve_connection(
+            stream,
+            client,
+            app.clone(),
+            stop.clone(),
+            preserve_names,
+        ));
     }
 }
+
+#[derive(Clone)]
+pub(crate) struct HeaderNames(pub Vec<String>);
 
 async fn serve_connection(
     stream: TcpStream,
     client: SocketAddr,
     app: Router,
     stop: CancellationToken,
+    preserve_names: bool,
 ) {
+    let captured = std::sync::Mutex::new((Vec::<u8>::new(), 0usize));
+    let (read, write) = stream.into_split();
+    let reader = tokio_util::io::InspectReader::new(read, |data: &[u8]| {
+        if preserve_names {
+            let mut bytes = captured
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let skipped = bytes.1.min(data.len());
+            bytes.1 -= skipped;
+            bytes.0.extend_from_slice(&data[skipped..]);
+            let excess = bytes.0.len().saturating_sub(512 * 1024);
+            bytes.0.drain(..excess);
+        }
+    });
+    let stream = tokio::io::join(reader, write);
     let had_request = AtomicBool::new(false);
     let service = service_fn(|mut request: hyper::Request<Incoming>| {
         had_request.store(true, Ordering::Relaxed);
         request.extensions_mut().insert(ConnectInfo(client));
+        if preserve_names {
+            let mut bytes = captured
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let start = format!(
+                "{} {} {:?}\r\n",
+                request.method(),
+                request.uri(),
+                request.version()
+            );
+            if let Some(offset) = bytes
+                .0
+                .windows(start.len())
+                .position(|part| part == start.as_bytes())
+            {
+                let head = &bytes.0[offset + start.len()..];
+                if let Some(end) = head.windows(4).position(|part| part == b"\r\n\r\n") {
+                    let names = head[..end]
+                        .split(|&ch| ch == b'\n')
+                        .filter_map(|line| {
+                            let colon = line.iter().position(|&ch| ch == b':')?;
+                            let name = std::str::from_utf8(&line[..colon]).ok()?;
+                            Some(name.to_owned())
+                        })
+                        .collect();
+                    request.extensions_mut().insert(HeaderNames(names));
+                    let length = request
+                        .headers()
+                        .get(axum::http::header::CONTENT_LENGTH)
+                        .and_then(|s| s.to_str().ok()?.parse::<usize>().ok())
+                        .unwrap_or_default();
+                    let consumed = (offset + start.len() + end + 4).saturating_add(length);
+                    let buffered = bytes.0.len();
+                    bytes.1 = consumed.saturating_sub(buffered);
+                    bytes.0.drain(..consumed.min(buffered));
+                }
+            }
+        }
         app.clone().oneshot(request)
     });
     let connection = http1::Builder::new().serve_connection(TokioIo::new(stream), service);
@@ -188,7 +314,7 @@ fn lookup_error(error: &io::Error) -> ListenError {
 }
 
 /// Opens a socket for each address. An address that this computer does not have is left out.
-fn bind(addresses: &[SocketAddr]) -> Result<Vec<TcpListener>, ListenError> {
+fn bind(addresses: &[SocketAddr], reuse: bool) -> Result<Vec<TcpListener>, ListenError> {
     let mut listeners = Vec::new();
     for address in addresses {
         // The computer can be without IPv6.
@@ -199,7 +325,7 @@ fn bind(addresses: &[SocketAddr]) -> Result<Vec<TcpListener>, ListenError> {
         ) else {
             continue;
         };
-        socket.set_reuse_address(true)?;
+        socket.set_reuse_address(reuse)?;
         if address.is_ipv6() {
             // IPv4 has a socket of its own.
             socket.set_only_v6(true)?;

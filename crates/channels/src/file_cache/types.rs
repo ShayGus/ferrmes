@@ -61,6 +61,16 @@ const SOUNDS: [(&str, &str); 7] = [
     (".flac", "audio/flac"),
 ];
 
+pub(crate) fn document_extension(mime: &str) -> Option<&'static str> {
+    DOCUMENTS
+        .iter()
+        .rev()
+        .chain(VIDEOS.iter())
+        .chain(IMAGES.iter())
+        .find(|(_, value)| *value == mime)
+        .map(|(ext, _)| *ext)
+}
+
 fn table(kind: FileKind) -> &'static [(&'static str, &'static str)] {
     match kind {
         FileKind::Image => &IMAGES,
@@ -71,7 +81,7 @@ fn table(kind: FileKind) -> &'static [(&'static str, &'static str)] {
 }
 
 /// The media type of an extension, if a file of this kind can have it.
-pub(super) fn media_type(kind: FileKind, extension: &str) -> Option<&'static str> {
+pub(crate) fn media_type(kind: FileKind, extension: &str) -> Option<&'static str> {
     let mut types = table(kind).iter();
     types
         .find(|(name, _)| *name == extension)

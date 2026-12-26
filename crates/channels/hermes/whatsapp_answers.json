@@ -1,0 +1,3571 @@
+{
+  "setup": [
+    {
+      "output": "\nHow will you use WhatsApp with Hermes?\n\n  1. Separate bot number (recommended)\n     People message the bot's number directly \u2014 cleanest experience.\n     Requires a second phone number with WhatsApp installed on a device.\n\n  2. Personal number (self-chat)\n     You message yourself to talk to the agent.\n     Quick to set up, but the UX is less intuitive.\n\n  Choose [1/2]: \nSetup cancelled.\n",
+      "mode": null,
+      "variables": {}
+    },
+    {
+      "output": "\nHow will you use WhatsApp with Hermes?\n\n  1. Separate bot number (recommended)\n     People message the bot's number directly \u2014 cleanest experience.\n     Requires a second phone number with WhatsApp installed on a device.\n\n  2. Personal number (self-chat)\n     You message yourself to talk to the agent.\n     Quick to set up, but the UX is less intuitive.\n\n  Choose [1/2]:   \u2713 Mode: separate bot number\n\n  \u250c\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2510\n  \u2502  Getting a second number for the bot:           \u2502\n  \u2502                                                 \u2502\n  \u2502  Easiest: Install WhatsApp Business (free app)  \u2502\n  \u2502  on your phone with a second number:            \u2502\n  \u2502    \u2022 Dual-SIM: use your 2nd SIM slot            \u2502\n  \u2502    \u2022 Google Voice: free US number (voice.google) \u2502\n  \u2502    \u2022 Prepaid SIM: $3-10, verify once            \u2502\n  \u2502                                                 \u2502\n  \u2502  WhatsApp Business runs alongside your personal \u2502\n  \u2502  WhatsApp \u2014 no second phone needed.             \u2502\n  \u2514\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2518\n\n\n  Who should be allowed to message the bot?\n  Phone numbers (comma-separated, or * for anyone):   \u2713 Allowed users set: *\n\n  \u26a0 This bot answers anyone and has no home channel. Before opening it to customers, see\n    https://hermes-agent.nousresearch.com/docs/user-guide/messaging/whatsapp/#customer-facing-bot\n",
+      "mode": "bot",
+      "variables": {
+        "WHATSAPP_MODE": "bot",
+        "WHATSAPP_ALLOWED_USERS": "*"
+      }
+    },
+    {
+      "output": "\nHow will you use WhatsApp with Hermes?\n\n  1. Separate bot number (recommended)\n     People message the bot's number directly \u2014 cleanest experience.\n     Requires a second phone number with WhatsApp installed on a device.\n\n  2. Personal number (self-chat)\n     You message yourself to talk to the agent.\n     Quick to set up, but the UX is less intuitive.\n\n  Choose [1/2]:   \u2713 Mode: personal number (self-chat)\n\n\n  Your phone number (e.g. 15551234567):   \u2713 Allowed users set: 1555 000 0001\n",
+      "mode": "self-chat",
+      "variables": {
+        "WHATSAPP_MODE": "self-chat",
+        "WHATSAPP_ALLOWED_USERS": "15550000001"
+      }
+    },
+    {
+      "output": "\nHow will you use WhatsApp with Hermes?\n\n  1. Separate bot number (recommended)\n     People message the bot's number directly \u2014 cleanest experience.\n     Requires a second phone number with WhatsApp installed on a device.\n\n  2. Personal number (self-chat)\n     You message yourself to talk to the agent.\n     Quick to set up, but the UX is less intuitive.\n\n  Choose [1/2]:   \u2713 Mode: personal number (self-chat)\n\n\n  Your phone number (e.g. 15551234567):   \u26a0 No allowlist \u2014 the agent will respond to ALL incoming messages\n",
+      "mode": "self-chat",
+      "variables": {
+        "WHATSAPP_MODE": "self-chat"
+      }
+    },
+    {
+      "output": "\n\u2713 Mode: separate bot number\n\n\u2713 Allowed users: *\n\n  Update allowed users? [y/N] ",
+      "mode": "bot",
+      "variables": {
+        "WHATSAPP_MODE": "bot",
+        "WHATSAPP_ALLOWED_USERS": "*",
+        "WHATSAPP_HOME_CHANNEL": "15550000001"
+      }
+    },
+    {
+      "output": "\n\u2713 Mode: separate bot number\n\n\u2713 WhatsApp is already enabled\n\u2713 Allowed users: *\n\n  Update allowed users? [y/N]   Phone numbers that can message the bot (comma-separated):   \u2713 Updated to: 15550000002, 15550000003\n",
+      "mode": "bot",
+      "variables": {
+        "WHATSAPP_MODE": "bot",
+        "WHATSAPP_ALLOWED_USERS": "15550000002,15550000003",
+        "WHATSAPP_ENABLED": "true"
+      }
+    },
+    {
+      "output": "\n\u2713 Mode: personal number (self-chat)\n\n\u2713 Allowed users: 15550000001\n\n  Update allowed users? [y/N]   Your phone number (e.g. 15551234567): ",
+      "mode": "self-chat",
+      "variables": {
+        "WHATSAPP_MODE": "self-chat",
+        "WHATSAPP_ALLOWED_USERS": "15550000001"
+      }
+    }
+  ],
+  "format": [
+    "",
+    "plain",
+    "~deleted~",
+    "*Title*",
+    "*Strong*",
+    "*_Header_*",
+    "####### Header",
+    "_italic_ _one_ and *bold*",
+    "* list\n* word\n*bold*",
+    "_bold_ *bold* **both**",
+    "link (https://one.test/a) \n\u4e8c (b)",
+    "*a _b_ c* \n\n*bold text*",
+    "*underline* ~gone~ _example_",
+    "a *b* c\n*hello*",
+    "\u05e9\u05dc\u05d5\u05dd _your_ _name_",
+    "xa b c d ",
+    "\ud83d\udc69\u200d\ud83d\udcbb `**code**`",
+    "\n```py\n# Tag\n**abc**\n``` *after*",
+    "abc\n*_A_*\n> text",
+    "_i_ and * _words_",
+    "x\n\n~item~\n*Bold*\n\n"
+  ],
+  "targets": [
+    "",
+    "",
+    "15550000002@s.whatsapp.net",
+    "15550000002@s.whatsapp.net",
+    "15550000002@s.whatsapp.net",
+    "90002@lid",
+    "90002@lid",
+    "10001@g.us",
+    "SomeName",
+    "status@broadcast",
+    "..-",
+    "123:456",
+    "a@domain"
+  ],
+  "aliases": [
+    [],
+    [
+      "15550000002",
+      "90002"
+    ],
+    [
+      "15550000002",
+      "90002"
+    ],
+    [
+      "15550000002",
+      "90002"
+    ],
+    [
+      "15550000002",
+      "90002"
+    ],
+    [
+      "15550000002",
+      "90002"
+    ],
+    [
+      "10001"
+    ],
+    [],
+    [
+      "unmapped"
+    ],
+    [
+      "10",
+      "20",
+      "30"
+    ],
+    [
+      "10",
+      "20",
+      "30"
+    ],
+    [
+      "10",
+      "20",
+      "30"
+    ],
+    []
+  ],
+  "versions": [
+    "",
+    "",
+    "2.3000.1",
+    "2.3000.000789",
+    "2.3000.1",
+    {
+      "error": "whatsapp.web_version must be three dot-separated numbers such as 2.3000.1023456789; got '2.3000'. Fix it in config.yaml, or remove it to use automatic version resolution."
+    },
+    {
+      "error": "whatsapp.web_version must be three dot-separated numbers such as 2.3000.1023456789; got '3.2.1.0'. Fix it in config.yaml, or remove it to use automatic version resolution."
+    },
+    {
+      "error": "whatsapp.web_version must be three dot-separated numbers such as 2.3000.1023456789; got '[True, 2, 3]'. Fix it in config.yaml, or remove it to use automatic version resolution."
+    },
+    {
+      "error": "whatsapp.web_version must be three dot-separated numbers such as 2.3000.1023456789; got '2.3000.4294967296'. Fix it in config.yaml, or remove it to use automatic version resolution."
+    },
+    "2.3000.4294967295",
+    {
+      "error": "whatsapp.web_version must be three dot-separated numbers such as 2.3000.1023456789; got '1.\uff12.3'. Fix it in config.yaml, or remove it to use automatic version resolution."
+    },
+    "0.0.0",
+    {
+      "error": "whatsapp.web_version must be three dot-separated numbers such as 2.3000.1023456789; got '-1.2.3'. Fix it in config.yaml, or remove it to use automatic version resolution."
+    }
+  ],
+  "settings": [
+    {
+      "adapter_prefix": "\u2624 *Hermes Agent*\n\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n",
+      "limit": 4066,
+      "bridge_prefix": "\u2624 *Hermes Agent*\n\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n",
+      "dm": "pairing",
+      "group": "pairing",
+      "allowed": [],
+      "groups": [],
+      "receipts": false,
+      "mention": false,
+      "delay": 0.3,
+      "split_delay": 1.0
+    },
+    {
+      "adapter_prefix": "",
+      "limit": 4096,
+      "bridge_prefix": "\u2624 *Hermes Agent*\n\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n",
+      "dm": "pairing",
+      "group": "pairing",
+      "allowed": [],
+      "groups": [],
+      "receipts": false,
+      "mention": false,
+      "delay": 0.3,
+      "split_delay": 1.0
+    },
+    {
+      "adapter_prefix": "",
+      "limit": 4096,
+      "bridge_prefix": "",
+      "dm": "pairing",
+      "group": "pairing",
+      "allowed": [],
+      "groups": [],
+      "receipts": false,
+      "mention": false,
+      "delay": 0.3,
+      "split_delay": 1.0
+    },
+    {
+      "adapter_prefix": "from-config\n",
+      "limit": 4084,
+      "bridge_prefix": "from-env\n",
+      "dm": "open",
+      "group": "open",
+      "allowed": [],
+      "groups": [
+        "10001@g.us"
+      ],
+      "receipts": true,
+      "mention": true,
+      "delay": 0.3,
+      "split_delay": 4.0
+    },
+    {
+      "adapter_prefix": "\u2624 *Hermes Agent*\n\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n",
+      "limit": 4066,
+      "bridge_prefix": "\u2624 *Hermes Agent*\n\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n",
+      "dm": "open",
+      "group": "allowlist",
+      "allowed": [
+        "+15550000002",
+        "7"
+      ],
+      "groups": [
+        "10001@g.us"
+      ],
+      "receipts": false,
+      "mention": false,
+      "delay": 2.0,
+      "split_delay": 2.0
+    },
+    {
+      "adapter_prefix": "Hi\n",
+      "limit": 4093,
+      "bridge_prefix": "Hi\n",
+      "dm": "open",
+      "group": "open",
+      "allowed": [
+        "+1",
+        "2",
+        "3"
+      ],
+      "groups": [],
+      "receipts": false,
+      "mention": false,
+      "delay": 0.0,
+      "split_delay": 0.0
+    },
+    {
+      "adapter_prefix": "\u2624 *Hermes Agent*\n\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n",
+      "limit": 4066,
+      "bridge_prefix": "\u2624 *Hermes Agent*\n\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n",
+      "dm": "pairing",
+      "group": "pairing",
+      "allowed": [],
+      "groups": [],
+      "receipts": false,
+      "mention": false,
+      "delay": 0.3,
+      "split_delay": 1.0
+    },
+    {
+      "adapter_prefix": "\u2624 *Hermes Agent*\n\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n",
+      "limit": 4066,
+      "bridge_prefix": "\u2624 *Hermes Agent*\n\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n",
+      "dm": "allowlist",
+      "group": "open",
+      "allowed": [],
+      "groups": [],
+      "receipts": false,
+      "mention": false,
+      "delay": 0.3,
+      "split_delay": 1.0
+    },
+    {
+      "adapter_prefix": "\u2624 *Hermes Agent*\n\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n",
+      "limit": 4066,
+      "bridge_prefix": "\u2624 *Hermes Agent*\n\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n",
+      "dm": "disabled",
+      "group": "allowlist",
+      "allowed": [],
+      "groups": [],
+      "receipts": false,
+      "mention": false,
+      "delay": 0.3,
+      "split_delay": 1.0
+    }
+  ],
+  "inbound": [
+    [
+      {
+        "text": "Hello",
+        "kind": "text",
+        "chat_id": "15550000002@s.whatsapp.net",
+        "chat_name": null,
+        "chat_kind": "dm",
+        "user_id": "15550000002@s.whatsapp.net",
+        "user_name": null,
+        "id": "one",
+        "source_id": "one",
+        "attachments": [],
+        "inlined": [],
+        "reply": [
+          null,
+          null,
+          null,
+          false
+        ],
+        "metadata": {},
+        "reply_expected": null
+      },
+      null,
+      null,
+      null,
+      null,
+      {
+        "text": "[owner reply] Hello",
+        "kind": "text",
+        "chat_id": "15550000002@s.whatsapp.net",
+        "chat_name": null,
+        "chat_kind": "dm",
+        "user_id": "15550000002@s.whatsapp.net",
+        "user_name": null,
+        "id": "one",
+        "source_id": "one",
+        "attachments": [],
+        "inlined": [],
+        "reply": [
+          null,
+          null,
+          null,
+          false
+        ],
+        "metadata": {
+          "whatsapp_from_owner": true
+        },
+        "reply_expected": null
+      },
+      {
+        "text": "[owner reply] hi",
+        "kind": "text",
+        "chat_id": "15550000002@s.whatsapp.net",
+        "chat_name": null,
+        "chat_kind": "dm",
+        "user_id": "15550000002@s.whatsapp.net",
+        "user_name": null,
+        "id": "one",
+        "source_id": "one",
+        "attachments": [],
+        "inlined": [],
+        "reply": [
+          null,
+          null,
+          null,
+          false
+        ],
+        "metadata": {
+          "whatsapp_from_owner": true
+        },
+        "reply_expected": null
+      }
+    ],
+    [
+      null
+    ],
+    [
+      {
+        "text": "Hello",
+        "kind": "text",
+        "chat_id": "15550000002@s.whatsapp.net",
+        "chat_name": null,
+        "chat_kind": "dm",
+        "user_id": "15550000002@s.whatsapp.net",
+        "user_name": null,
+        "id": "one",
+        "source_id": "one",
+        "attachments": [],
+        "inlined": [],
+        "reply": [
+          null,
+          null,
+          null,
+          false
+        ],
+        "metadata": {},
+        "reply_expected": null
+      }
+    ],
+    [
+      null
+    ],
+    [
+      {
+        "text": "Hello",
+        "kind": "text",
+        "chat_id": "15550000002@s.whatsapp.net",
+        "chat_name": null,
+        "chat_kind": "dm",
+        "user_id": "15550000002@s.whatsapp.net",
+        "user_name": null,
+        "id": "one",
+        "source_id": "one",
+        "attachments": [],
+        "inlined": [],
+        "reply": [
+          null,
+          null,
+          null,
+          false
+        ],
+        "metadata": {},
+        "reply_expected": null
+      },
+      {
+        "text": "Hello",
+        "kind": "text",
+        "chat_id": "15550000002@s.whatsapp.net",
+        "chat_name": null,
+        "chat_kind": "dm",
+        "user_id": "90002@lid",
+        "user_name": null,
+        "id": "one",
+        "source_id": "one",
+        "attachments": [],
+        "inlined": [],
+        "reply": [
+          null,
+          null,
+          null,
+          false
+        ],
+        "metadata": {},
+        "reply_expected": null
+      },
+      null
+    ],
+    [
+      null,
+      null,
+      {
+        "text": "/go now",
+        "kind": "text",
+        "chat_id": "10001@g.us",
+        "chat_name": null,
+        "chat_kind": "group",
+        "user_id": "15550000002@s.whatsapp.net",
+        "user_name": "Test",
+        "id": "one",
+        "source_id": "one",
+        "attachments": [],
+        "inlined": [],
+        "reply": [
+          null,
+          null,
+          null,
+          false
+        ],
+        "metadata": {},
+        "reply_expected": null
+      },
+      {
+        "text": "HEY ROBOT",
+        "kind": "text",
+        "chat_id": "10001@g.us",
+        "chat_name": null,
+        "chat_kind": "group",
+        "user_id": "15550000002@s.whatsapp.net",
+        "user_name": "Test",
+        "id": "one",
+        "source_id": "one",
+        "attachments": [],
+        "inlined": [],
+        "reply": [
+          null,
+          null,
+          null,
+          false
+        ],
+        "metadata": {},
+        "reply_expected": null
+      },
+      {
+        "text": "Hello",
+        "kind": "text",
+        "chat_id": "10001@g.us",
+        "chat_name": null,
+        "chat_kind": "group",
+        "user_id": "15550000002@s.whatsapp.net",
+        "user_name": "Test",
+        "id": "one",
+        "source_id": "one",
+        "attachments": [],
+        "inlined": [],
+        "reply": [
+          null,
+          null,
+          null,
+          false
+        ],
+        "metadata": {},
+        "reply_expected": null
+      },
+      {
+        "text": "@90001",
+        "kind": "text",
+        "chat_id": "10001@g.us",
+        "chat_name": null,
+        "chat_kind": "group",
+        "user_id": "15550000002@s.whatsapp.net",
+        "user_name": "Test",
+        "id": "one",
+        "source_id": "one",
+        "attachments": [],
+        "inlined": [],
+        "reply": [
+          null,
+          null,
+          null,
+          false
+        ],
+        "metadata": {},
+        "reply_expected": null
+      },
+      {
+        "text": "Hello",
+        "kind": "text",
+        "chat_id": "10001@g.us",
+        "chat_name": null,
+        "chat_kind": "group",
+        "user_id": "15550000002@s.whatsapp.net",
+        "user_name": "Test",
+        "id": "one",
+        "source_id": "one",
+        "attachments": [],
+        "inlined": [],
+        "reply": [
+          null,
+          null,
+          null,
+          false
+        ],
+        "metadata": {},
+        "reply_expected": null
+      },
+      {
+        "text": "Hello",
+        "kind": "text",
+        "chat_id": "10001@g.us",
+        "chat_name": null,
+        "chat_kind": "group",
+        "user_id": "15550000002@s.whatsapp.net",
+        "user_name": "Test",
+        "id": "one",
+        "source_id": "one",
+        "attachments": [],
+        "inlined": [],
+        "reply": [
+          "old",
+          "before",
+          "15550000001@s.whatsapp.net",
+          true
+        ],
+        "metadata": {},
+        "reply_expected": null
+      }
+    ],
+    [
+      {
+        "text": "Hello",
+        "kind": "text",
+        "chat_id": "10001@g.us",
+        "chat_name": null,
+        "chat_kind": "group",
+        "user_id": "15550000002@s.whatsapp.net",
+        "user_name": "Test",
+        "id": "one",
+        "source_id": "one",
+        "attachments": [],
+        "inlined": [],
+        "reply": [
+          null,
+          null,
+          null,
+          false
+        ],
+        "metadata": {},
+        "reply_expected": null
+      }
+    ],
+    [
+      {
+        "text": "[Content of test.md]:\nTry **this**.\nline two\n\ncaption",
+        "kind": "document",
+        "chat_id": "15550000002@s.whatsapp.net",
+        "chat_name": null,
+        "chat_kind": "dm",
+        "user_id": "15550000002@s.whatsapp.net",
+        "user_name": null,
+        "id": "one",
+        "source_id": "one",
+        "attachments": [
+          [
+            "$HOME/cache/documents/doc_123_test.md",
+            "text/markdown"
+          ]
+        ],
+        "inlined": [
+          true
+        ],
+        "reply": [
+          null,
+          null,
+          null,
+          false
+        ],
+        "metadata": {},
+        "reply_expected": null
+      },
+      {
+        "text": "/list",
+        "kind": "document",
+        "chat_id": "15550000002@s.whatsapp.net",
+        "chat_name": null,
+        "chat_kind": "dm",
+        "user_id": "15550000002@s.whatsapp.net",
+        "user_name": null,
+        "id": "one",
+        "source_id": "one",
+        "attachments": [
+          [
+            "$HOME/cache/documents/doc_123_test.md",
+            "text/markdown"
+          ]
+        ],
+        "inlined": [],
+        "reply": [
+          null,
+          null,
+          null,
+          false
+        ],
+        "metadata": {},
+        "reply_expected": null
+      },
+      {
+        "text": "[Content of test.md]:\nTry **this**.\nline two",
+        "kind": "document",
+        "chat_id": "15550000002@s.whatsapp.net",
+        "chat_name": null,
+        "chat_kind": "dm",
+        "user_id": "15550000002@s.whatsapp.net",
+        "user_name": null,
+        "id": "one",
+        "source_id": "one",
+        "attachments": [
+          [
+            "$HOME/cache/documents/doc_123_test.md",
+            "text/markdown"
+          ]
+        ],
+        "inlined": [
+          true
+        ],
+        "reply": [
+          null,
+          null,
+          null,
+          false
+        ],
+        "metadata": {},
+        "reply_expected": null
+      },
+      {
+        "text": "Hello",
+        "kind": "photo",
+        "chat_id": "15550000002@s.whatsapp.net",
+        "chat_name": null,
+        "chat_kind": "dm",
+        "user_id": "15550000002@s.whatsapp.net",
+        "user_name": null,
+        "id": "one",
+        "source_id": "one",
+        "attachments": [
+          [
+            "$HOME/cache/images/a.jpg",
+            "image/jpeg"
+          ]
+        ],
+        "inlined": [],
+        "reply": [
+          null,
+          null,
+          null,
+          false
+        ],
+        "metadata": {},
+        "reply_expected": null
+      },
+      {
+        "text": "",
+        "kind": "voice",
+        "chat_id": "15550000002@s.whatsapp.net",
+        "chat_name": null,
+        "chat_kind": "dm",
+        "user_id": "15550000002@s.whatsapp.net",
+        "user_name": null,
+        "id": "one",
+        "source_id": "one",
+        "attachments": [
+          [
+            "$HOME/cache/audio/a.ogg",
+            "audio/ogg"
+          ]
+        ],
+        "inlined": [],
+        "reply": [
+          null,
+          null,
+          null,
+          false
+        ],
+        "metadata": {},
+        "reply_expected": null
+      },
+      {
+        "text": "Hello",
+        "kind": "text",
+        "chat_id": "15550000002@s.whatsapp.net",
+        "chat_name": null,
+        "chat_kind": "dm",
+        "user_id": "15550000002@s.whatsapp.net",
+        "user_name": null,
+        "id": "one",
+        "source_id": "one",
+        "attachments": [
+          [
+            "$HOME/cache/documents/b.pdf",
+            "application/octet-stream"
+          ]
+        ],
+        "inlined": [],
+        "reply": [
+          "orig",
+          null,
+          null,
+          false
+        ],
+        "metadata": {},
+        "reply_expected": null
+      },
+      {
+        "text": "[Contact: \uff20file:path]",
+        "kind": "text",
+        "chat_id": "15550000002@s.whatsapp.net",
+        "chat_name": null,
+        "chat_kind": "dm",
+        "user_id": "15550000002@s.whatsapp.net",
+        "user_name": null,
+        "id": "one",
+        "source_id": "one",
+        "attachments": [],
+        "inlined": [],
+        "reply": [
+          null,
+          null,
+          null,
+          false
+        ],
+        "metadata": {
+          "whatsapp_native_type": "contactMessage",
+          "whatsapp_native": {
+            "name": "name"
+          }
+        },
+        "reply_expected": null
+      },
+      {
+        "text": "[Location: \uff20staged]",
+        "kind": "location",
+        "chat_id": "15550000002@s.whatsapp.net",
+        "chat_name": null,
+        "chat_kind": "dm",
+        "user_id": "15550000002@s.whatsapp.net",
+        "user_name": null,
+        "id": "one",
+        "source_id": "one",
+        "attachments": [],
+        "inlined": [],
+        "reply": [
+          null,
+          null,
+          null,
+          false
+        ],
+        "metadata": {},
+        "reply_expected": null
+      },
+      {
+        "text": "Sticker",
+        "kind": "sticker",
+        "chat_id": "15550000002@s.whatsapp.net",
+        "chat_name": null,
+        "chat_kind": "dm",
+        "user_id": "15550000002@s.whatsapp.net",
+        "user_name": null,
+        "id": "one",
+        "source_id": "one",
+        "attachments": [],
+        "inlined": [],
+        "reply": [
+          null,
+          null,
+          null,
+          false
+        ],
+        "metadata": {},
+        "reply_expected": null
+      }
+    ],
+    [
+      {
+        "text": "What was that?",
+        "kind": "text",
+        "chat_id": "15550000002@s.whatsapp.net",
+        "chat_name": null,
+        "chat_kind": "dm",
+        "user_id": "15550000002@s.whatsapp.net",
+        "user_name": null,
+        "id": "cached",
+        "source_id": "cached",
+        "attachments": [],
+        "inlined": [],
+        "reply": [
+          null,
+          "retained from the cache",
+          null,
+          false
+        ],
+        "metadata": {},
+        "reply_expected": null
+      },
+      {
+        "text": "What was that?",
+        "kind": "text",
+        "chat_id": "15550000002@s.whatsapp.net",
+        "chat_name": null,
+        "chat_kind": "dm",
+        "user_id": "15550000002@s.whatsapp.net",
+        "user_name": null,
+        "id": "placeholder",
+        "source_id": "placeholder",
+        "attachments": [],
+        "inlined": [],
+        "reply": [
+          null,
+          "sent a document",
+          null,
+          false
+        ],
+        "metadata": {},
+        "reply_expected": null
+      },
+      {
+        "text": "What was that?",
+        "kind": "text",
+        "chat_id": "15550000002@s.whatsapp.net",
+        "chat_name": null,
+        "chat_kind": "dm",
+        "user_id": "15550000002@s.whatsapp.net",
+        "user_name": null,
+        "id": "blank",
+        "source_id": "blank",
+        "attachments": [],
+        "inlined": [],
+        "reply": [
+          null,
+          null,
+          null,
+          false
+        ],
+        "metadata": {},
+        "reply_expected": null
+      },
+      {
+        "text": "What was that?",
+        "kind": "text",
+        "chat_id": "15550000002@s.whatsapp.net",
+        "chat_name": null,
+        "chat_kind": "dm",
+        "user_id": "15550000002@s.whatsapp.net",
+        "user_name": null,
+        "id": "marked",
+        "source_id": "marked",
+        "attachments": [],
+        "inlined": [],
+        "reply": [
+          "old-message",
+          "marked reply",
+          "15550000001@s.whatsapp.net",
+          true
+        ],
+        "metadata": {},
+        "reply_expected": null
+      }
+    ]
+  ],
+  "bridge": [
+    {
+      "answers": [
+        {
+          "status": 400,
+          "body": {
+            "error": "Missing bridge challenge"
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "authProof": "962929a5f91666d2b13b7e738971f6cd53c9277a1bd225f3797d5a7450a0ce43"
+          }
+        },
+        {
+          "status": 400,
+          "body": {
+            "error": "Invalid Host header. Bridge accepts loopback hosts only."
+          }
+        },
+        {
+          "status": 401,
+          "body": {
+            "error": "Unauthorized"
+          }
+        },
+        {
+          "status": 401,
+          "body": {
+            "error": "Unauthorized"
+          }
+        },
+        {
+          "status": 401,
+          "body": {
+            "error": "Unauthorized"
+          }
+        },
+        {
+          "status": 401,
+          "body": {
+            "error": "Unauthorized"
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "status": "connected",
+            "healthy": true,
+            "decrypt": {
+              "state": "ok",
+              "failedMessages": 0,
+              "threshold": 5,
+              "lastError": null,
+              "lastFailureAt": null,
+              "lastSuccessAt": null
+            },
+            "queueLength": 0,
+            "sendReadReceipts": true,
+            "waVersion": "2.3000.1",
+            "waVersionSource": "whatsapp.web_version in config.yaml",
+            "versionRefusals": 0,
+            "session": "$HOME/platforms/whatsapp/session",
+            "capabilities": {
+              "outboundMentions": true
+            }
+          }
+        },
+        {
+          "status": 200,
+          "body": [
+            {
+              "event": "session_health",
+              "state": "ok",
+              "failedMessages": 0,
+              "threshold": 5,
+              "lastError": null,
+              "lastFailureAt": null,
+              "lastSuccessAt": null,
+              "hint": ""
+            }
+          ],
+          "events": []
+        },
+        {
+          "status": 200,
+          "body": {
+            "name": "15550000002",
+            "isGroup": false,
+            "participants": []
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "name": "Group",
+            "isGroup": true,
+            "participants": [
+              "15550000002@s.whatsapp.net"
+            ]
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "name": "unknown",
+            "isGroup": true,
+            "participants": []
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "status": "connected",
+            "healthy": true,
+            "decrypt": {
+              "state": "ok",
+              "failedMessages": 0,
+              "threshold": 5,
+              "lastError": null,
+              "lastFailureAt": null,
+              "lastSuccessAt": null
+            },
+            "queueLength": 4,
+            "sendReadReceipts": true,
+            "waVersion": "2.3000.1",
+            "waVersionSource": "whatsapp.web_version in config.yaml",
+            "versionRefusals": 0,
+            "session": "$HOME/platforms/whatsapp/session",
+            "capabilities": {
+              "outboundMentions": true
+            }
+          }
+        },
+        {
+          "status": 200,
+          "body": [
+            {
+              "messageId": "M1",
+              "chatId": "15550000002@s.whatsapp.net",
+              "senderId": "15550000002@s.whatsapp.net",
+              "senderName": "Test",
+              "chatName": "Test",
+              "isGroup": false,
+              "body": "Hello",
+              "hasMedia": false,
+              "mediaType": "",
+              "mime": "",
+              "fileName": "",
+              "nativeType": "conversation",
+              "nativeMetadata": {},
+              "mediaUrls": [],
+              "mentionedIds": [],
+              "quotedMessageId": null,
+              "quotedParticipant": null,
+              "quotedRemoteJid": null,
+              "quotedText": "",
+              "quotedMediaUrls": [],
+              "quotedMediaType": "",
+              "hasQuotedMessage": false,
+              "botIds": [
+                "15550000001@s.whatsapp.net",
+                "90001@lid"
+              ],
+              "readReceiptKey": {
+                "remoteJid": "15550000002@s.whatsapp.net",
+                "id": "M1",
+                "participant": "15550000002@s.whatsapp.net",
+                "fromMe": false
+              },
+              "timestamp": 123,
+              "fromOwner": false
+            },
+            {
+              "messageId": "M2",
+              "chatId": "10001@g.us",
+              "senderId": "15550000002@s.whatsapp.net",
+              "senderName": "Test",
+              "chatName": "10001",
+              "isGroup": true,
+              "body": "@15550000001 hello",
+              "hasMedia": false,
+              "mediaType": "",
+              "mime": "",
+              "fileName": "",
+              "nativeType": "extendedTextMessage",
+              "nativeMetadata": {},
+              "mediaUrls": [],
+              "mentionedIds": [
+                "15550000001@s.whatsapp.net"
+              ],
+              "quotedMessageId": "M1",
+              "quotedParticipant": "15550000001@s.whatsapp.net",
+              "quotedRemoteJid": null,
+              "quotedText": "Hello",
+              "quotedMediaUrls": [],
+              "quotedMediaType": "",
+              "hasQuotedMessage": true,
+              "botIds": [
+                "15550000001@s.whatsapp.net",
+                "90001@lid"
+              ],
+              "readReceiptKey": {
+                "remoteJid": "10001@g.us",
+                "id": "M2",
+                "participant": "15550000002@s.whatsapp.net",
+                "fromMe": false
+              },
+              "timestamp": 123,
+              "fromOwner": false
+            },
+            {
+              "messageId": "M3",
+              "chatId": "15550000002@s.whatsapp.net",
+              "senderId": "15550000002@s.whatsapp.net",
+              "senderName": "Test",
+              "chatName": "Test",
+              "isGroup": false,
+              "body": "owner",
+              "hasMedia": false,
+              "mediaType": "",
+              "mime": "",
+              "fileName": "",
+              "nativeType": "conversation",
+              "nativeMetadata": {},
+              "mediaUrls": [],
+              "mentionedIds": [],
+              "quotedMessageId": null,
+              "quotedParticipant": null,
+              "quotedRemoteJid": null,
+              "quotedText": "",
+              "quotedMediaUrls": [],
+              "quotedMediaType": "",
+              "hasQuotedMessage": false,
+              "botIds": [
+                "15550000001@s.whatsapp.net",
+                "90001@lid"
+              ],
+              "readReceiptKey": {
+                "remoteJid": "15550000002@s.whatsapp.net",
+                "id": "M3",
+                "participant": "15550000002@s.whatsapp.net",
+                "fromMe": true
+              },
+              "timestamp": 123,
+              "fromOwner": true
+            },
+            {
+              "messageId": "M6",
+              "chatId": "status@broadcast",
+              "senderId": "status@broadcast",
+              "senderName": "Test",
+              "chatName": "Test",
+              "isGroup": false,
+              "body": "broadcast",
+              "hasMedia": false,
+              "mediaType": "",
+              "mime": "",
+              "fileName": "",
+              "nativeType": "conversation",
+              "nativeMetadata": {},
+              "mediaUrls": [],
+              "mentionedIds": [],
+              "quotedMessageId": null,
+              "quotedParticipant": null,
+              "quotedRemoteJid": null,
+              "quotedText": "",
+              "quotedMediaUrls": [],
+              "quotedMediaType": "",
+              "hasQuotedMessage": false,
+              "botIds": [
+                "15550000001@s.whatsapp.net",
+                "90001@lid"
+              ],
+              "readReceiptKey": {
+                "remoteJid": "status@broadcast",
+                "id": "M6",
+                "participant": "status@broadcast",
+                "fromMe": false
+              },
+              "timestamp": 123,
+              "fromOwner": false
+            },
+            {
+              "event": "session_health",
+              "state": "ok",
+              "failedMessages": 0,
+              "threshold": 5,
+              "lastError": null,
+              "lastFailureAt": null,
+              "lastSuccessAt": null,
+              "hint": ""
+            }
+          ],
+          "events": [
+            {
+              "text": "Hello",
+              "kind": "text",
+              "chat_id": "15550000002@s.whatsapp.net",
+              "chat_name": "Test",
+              "chat_kind": "dm",
+              "user_id": "15550000002@s.whatsapp.net",
+              "user_name": "Test",
+              "id": "M1",
+              "source_id": "M1",
+              "attachments": [],
+              "inlined": [],
+              "reply": [
+                null,
+                null,
+                null,
+                false
+              ],
+              "metadata": {
+                "whatsapp_native_type": "conversation"
+              },
+              "reply_expected": null
+            },
+            {
+              "text": "hello",
+              "kind": "text",
+              "chat_id": "10001@g.us",
+              "chat_name": "10001",
+              "chat_kind": "group",
+              "user_id": "15550000002@s.whatsapp.net",
+              "user_name": "Test",
+              "id": "M2",
+              "source_id": "M2",
+              "attachments": [],
+              "inlined": [],
+              "reply": [
+                "M1",
+                "Hello",
+                "15550000001@s.whatsapp.net",
+                true
+              ],
+              "metadata": {
+                "whatsapp_native_type": "extendedTextMessage"
+              },
+              "reply_expected": null
+            },
+            {
+              "text": "[owner reply] owner",
+              "kind": "text",
+              "chat_id": "15550000002@s.whatsapp.net",
+              "chat_name": "Test",
+              "chat_kind": "dm",
+              "user_id": "15550000002@s.whatsapp.net",
+              "user_name": "Test",
+              "id": "M3",
+              "source_id": "M3",
+              "attachments": [],
+              "inlined": [],
+              "reply": [
+                null,
+                null,
+                null,
+                false
+              ],
+              "metadata": {
+                "whatsapp_native_type": "conversation",
+                "whatsapp_from_owner": true
+              },
+              "reply_expected": null
+            },
+            null
+          ]
+        },
+        {
+          "status": 200,
+          "body": [
+            {
+              "event": "session_health",
+              "state": "ok",
+              "failedMessages": 0,
+              "threshold": 5,
+              "lastError": null,
+              "lastFailureAt": null,
+              "lastSuccessAt": null,
+              "hint": ""
+            }
+          ],
+          "events": []
+        },
+        {
+          "status": 400,
+          "body": {
+            "error": "chatId and message are required"
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "success": true,
+            "messageId": "OUT1",
+            "messageIds": [
+              "OUT1"
+            ]
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "success": true,
+            "messageId": "OUT2",
+            "messageIds": [
+              "OUT2"
+            ]
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "success": true,
+            "messageId": "OUT5",
+            "messageIds": [
+              "OUT3",
+              "OUT4",
+              "OUT5"
+            ]
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "success": true,
+            "messageId": "OUT7",
+            "messageIds": [
+              "OUT6",
+              "OUT7"
+            ]
+          }
+        },
+        {
+          "status": 500,
+          "body": {
+            "error": "synthetic refusal"
+          }
+        },
+        {
+          "status": 400,
+          "body": {
+            "error": "chatId, messageId, and message are required"
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "success": true,
+            "messageIds": [
+              "OUT10",
+              "OUT11"
+            ]
+          }
+        },
+        {
+          "status": 400,
+          "body": {
+            "error": "chatId and filePath are required"
+          }
+        },
+        {
+          "status": 404,
+          "body": {
+            "error": "File not found: $HOME/missing"
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "success": true,
+            "messageId": "OUT12"
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "success": true,
+            "messageId": "OUT13"
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "success": true,
+            "messageId": "OUT14"
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "success": true,
+            "messageId": "OUT15"
+          }
+        },
+        {
+          "status": 400,
+          "body": {
+            "error": "chatId, latitude, and longitude are required"
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "success": true,
+            "messageId": "OUT16"
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "success": true,
+            "messageId": "OUT17"
+          }
+        },
+        {
+          "status": 400,
+          "body": {
+            "error": "latitude/longitude out of range"
+          }
+        },
+        {
+          "status": 400,
+          "body": {
+            "error": "latitude and longitude must be numbers"
+          }
+        },
+        {
+          "status": 400,
+          "body": {
+            "error": "chatId, question, and options are required"
+          }
+        },
+        {
+          "status": 400,
+          "body": {
+            "error": "at least two poll options are required"
+          }
+        },
+        {
+          "status": 400,
+          "body": {
+            "error": "question is required"
+          }
+        },
+        {
+          "status": 400,
+          "body": {
+            "error": "at most 12 poll options are supported"
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "success": true,
+            "messageId": "OUT18"
+          }
+        },
+        {
+          "status": 400,
+          "body": {
+            "error": "chatId required"
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "success": true
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "success": true,
+            "marked": false
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "success": true,
+            "marked": false
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "success": true,
+            "marked": true
+          }
+        },
+        {
+          "status": 200,
+          "body": [
+            {
+              "messageId": "M10",
+              "chatId": "15550000002@s.whatsapp.net",
+              "senderId": "15550000002@s.whatsapp.net",
+              "senderName": "Test",
+              "chatName": "Test",
+              "isGroup": false,
+              "body": "[Location: Park 1.5,2.25]",
+              "hasMedia": false,
+              "mediaType": "location",
+              "mime": "",
+              "fileName": "",
+              "nativeType": "locationMessage",
+              "nativeMetadata": {
+                "location": {
+                  "name": "Park",
+                  "address": "",
+                  "latitude": 1.5,
+                  "longitude": 2.25,
+                  "isLive": false
+                }
+              },
+              "mediaUrls": [],
+              "mentionedIds": [],
+              "quotedMessageId": null,
+              "quotedParticipant": null,
+              "quotedRemoteJid": null,
+              "quotedText": "",
+              "quotedMediaUrls": [],
+              "quotedMediaType": "",
+              "hasQuotedMessage": false,
+              "botIds": [
+                "15550000001@s.whatsapp.net",
+                "90001@lid"
+              ],
+              "readReceiptKey": {
+                "remoteJid": "15550000002@s.whatsapp.net",
+                "id": "M10",
+                "participant": "15550000002@s.whatsapp.net",
+                "fromMe": false
+              },
+              "timestamp": 123,
+              "fromOwner": false
+            },
+            {
+              "messageId": "M11",
+              "chatId": "15550000002@s.whatsapp.net",
+              "senderId": "15550000002@s.whatsapp.net",
+              "senderName": "Test",
+              "chatName": "Test",
+              "isGroup": false,
+              "body": "[Contact: @diff 123]",
+              "hasMedia": false,
+              "mediaType": "contact",
+              "mime": "",
+              "fileName": "",
+              "nativeType": "contactMessage",
+              "nativeMetadata": {
+                "contact": {
+                  "displayName": "@diff",
+                  "vcard": "FN:Test\nTEL:123"
+                }
+              },
+              "mediaUrls": [],
+              "mentionedIds": [],
+              "quotedMessageId": null,
+              "quotedParticipant": null,
+              "quotedRemoteJid": null,
+              "quotedText": "",
+              "quotedMediaUrls": [],
+              "quotedMediaType": "",
+              "hasQuotedMessage": false,
+              "botIds": [
+                "15550000001@s.whatsapp.net",
+                "90001@lid"
+              ],
+              "readReceiptKey": {
+                "remoteJid": "15550000002@s.whatsapp.net",
+                "id": "M11",
+                "participant": "15550000002@s.whatsapp.net",
+                "fromMe": false
+              },
+              "timestamp": 123,
+              "fromOwner": false
+            },
+            {
+              "messageId": "M12",
+              "chatId": "15550000002@s.whatsapp.net",
+              "senderId": "15550000002@s.whatsapp.net",
+              "senderName": "Test",
+              "chatName": "Test",
+              "isGroup": false,
+              "body": "caption\n[image could not be downloaded]",
+              "hasMedia": true,
+              "mediaType": "image",
+              "mime": "image/jpeg",
+              "fileName": "",
+              "nativeType": "imageMessage",
+              "nativeMetadata": {},
+              "mediaUrls": [],
+              "mentionedIds": [],
+              "quotedMessageId": null,
+              "quotedParticipant": null,
+              "quotedRemoteJid": null,
+              "quotedText": "",
+              "quotedMediaUrls": [],
+              "quotedMediaType": "",
+              "hasQuotedMessage": false,
+              "botIds": [
+                "15550000001@s.whatsapp.net",
+                "90001@lid"
+              ],
+              "readReceiptKey": {
+                "remoteJid": "15550000002@s.whatsapp.net",
+                "id": "M12",
+                "participant": "15550000002@s.whatsapp.net",
+                "fromMe": false
+              },
+              "timestamp": 123,
+              "fromOwner": false
+            },
+            {
+              "messageId": "M13",
+              "chatId": "15550000002@s.whatsapp.net",
+              "senderId": "15550000002@s.whatsapp.net",
+              "senderName": "Test",
+              "chatName": "Test",
+              "isGroup": false,
+              "body": "[ptt received]",
+              "hasMedia": true,
+              "mediaType": "ptt",
+              "mime": "audio/ogg",
+              "fileName": "",
+              "nativeType": "audioMessage",
+              "nativeMetadata": {
+                "audio": {
+                  "ptt": true
+                }
+              },
+              "mediaUrls": [
+                "$HOME/cache/audio/aud_ID.ogg"
+              ],
+              "mentionedIds": [],
+              "quotedMessageId": null,
+              "quotedParticipant": null,
+              "quotedRemoteJid": null,
+              "quotedText": "",
+              "quotedMediaUrls": [],
+              "quotedMediaType": "",
+              "hasQuotedMessage": false,
+              "botIds": [
+                "15550000001@s.whatsapp.net",
+                "90001@lid"
+              ],
+              "readReceiptKey": {
+                "remoteJid": "15550000002@s.whatsapp.net",
+                "id": "M13",
+                "participant": "15550000002@s.whatsapp.net",
+                "fromMe": false
+              },
+              "timestamp": 123,
+              "fromOwner": false
+            },
+            {
+              "messageId": "M14",
+              "chatId": "15550000002@s.whatsapp.net",
+              "senderId": "15550000002@s.whatsapp.net",
+              "senderName": "Test",
+              "chatName": "Test",
+              "isGroup": false,
+              "body": "[document received]",
+              "hasMedia": true,
+              "mediaType": "document",
+              "mime": "text/plain",
+              "fileName": "notes.txt",
+              "nativeType": "documentMessage",
+              "nativeMetadata": {},
+              "mediaUrls": [
+                "$HOME/cache/documents/doc_ID_notes.txt"
+              ],
+              "mentionedIds": [],
+              "quotedMessageId": null,
+              "quotedParticipant": null,
+              "quotedRemoteJid": null,
+              "quotedText": "",
+              "quotedMediaUrls": [],
+              "quotedMediaType": "",
+              "hasQuotedMessage": false,
+              "botIds": [
+                "15550000001@s.whatsapp.net",
+                "90001@lid"
+              ],
+              "readReceiptKey": {
+                "remoteJid": "15550000002@s.whatsapp.net",
+                "id": "M14",
+                "participant": "15550000002@s.whatsapp.net",
+                "fromMe": false
+              },
+              "timestamp": 123,
+              "fromOwner": false
+            },
+            {
+              "messageId": "M15",
+              "chatId": "15550000002@s.whatsapp.net",
+              "senderId": "15550000002@s.whatsapp.net",
+              "senderName": "Test",
+              "chatName": "Test",
+              "isGroup": false,
+              "body": "[Sticker]",
+              "hasMedia": true,
+              "mediaType": "sticker",
+              "mime": "image/webp",
+              "fileName": "",
+              "nativeType": "stickerMessage",
+              "nativeMetadata": {
+                "sticker": {
+                  "animated": true,
+                  "mimetype": "image/webp"
+                }
+              },
+              "mediaUrls": [
+                "$HOME/cache/images/sticker_ID.webp"
+              ],
+              "mentionedIds": [],
+              "quotedMessageId": null,
+              "quotedParticipant": null,
+              "quotedRemoteJid": null,
+              "quotedText": "",
+              "quotedMediaUrls": [],
+              "quotedMediaType": "",
+              "hasQuotedMessage": false,
+              "botIds": [
+                "15550000001@s.whatsapp.net",
+                "90001@lid"
+              ],
+              "readReceiptKey": {
+                "remoteJid": "15550000002@s.whatsapp.net",
+                "id": "M15",
+                "participant": "15550000002@s.whatsapp.net",
+                "fromMe": false
+              },
+              "timestamp": 123,
+              "fromOwner": false
+            },
+            {
+              "messageId": "M16",
+              "chatId": "15550000002@s.whatsapp.net",
+              "senderId": "15550000002@s.whatsapp.net",
+              "senderName": "Test",
+              "chatName": "Test",
+              "isGroup": false,
+              "body": "[gif received]",
+              "hasMedia": true,
+              "mediaType": "gif",
+              "mime": "video/mp4",
+              "fileName": "",
+              "nativeType": "videoMessage",
+              "nativeMetadata": {
+                "video": {
+                  "gifPlayback": true
+                }
+              },
+              "mediaUrls": [
+                "$HOME/cache/documents/vid_ID.mp4"
+              ],
+              "mentionedIds": [],
+              "quotedMessageId": null,
+              "quotedParticipant": null,
+              "quotedRemoteJid": null,
+              "quotedText": "",
+              "quotedMediaUrls": [],
+              "quotedMediaType": "",
+              "hasQuotedMessage": false,
+              "botIds": [
+                "15550000001@s.whatsapp.net",
+                "90001@lid"
+              ],
+              "readReceiptKey": {
+                "remoteJid": "15550000002@s.whatsapp.net",
+                "id": "M16",
+                "participant": "15550000002@s.whatsapp.net",
+                "fromMe": false
+              },
+              "timestamp": 123,
+              "fromOwner": false
+            },
+            {
+              "event": "session_health",
+              "state": "ok",
+              "failedMessages": 0,
+              "threshold": 5,
+              "lastError": null,
+              "lastFailureAt": null,
+              "lastSuccessAt": null,
+              "hint": ""
+            }
+          ],
+          "events": [
+            {
+              "text": "[Location: Park 1.5,2.25]",
+              "kind": "location",
+              "chat_id": "15550000002@s.whatsapp.net",
+              "chat_name": "Test",
+              "chat_kind": "dm",
+              "user_id": "15550000002@s.whatsapp.net",
+              "user_name": "Test",
+              "id": "M10",
+              "source_id": "M10",
+              "attachments": [],
+              "inlined": [],
+              "reply": [
+                null,
+                null,
+                null,
+                false
+              ],
+              "metadata": {
+                "whatsapp_native_type": "locationMessage",
+                "whatsapp_native": {
+                  "location": {
+                    "name": "Park",
+                    "address": "",
+                    "latitude": 1.5,
+                    "longitude": 2.25,
+                    "isLive": false
+                  }
+                }
+              },
+              "reply_expected": null
+            },
+            {
+              "text": "[Contact: \uff20diff 123]",
+              "kind": "text",
+              "chat_id": "15550000002@s.whatsapp.net",
+              "chat_name": "Test",
+              "chat_kind": "dm",
+              "user_id": "15550000002@s.whatsapp.net",
+              "user_name": "Test",
+              "id": "M11",
+              "source_id": "M11",
+              "attachments": [],
+              "inlined": [],
+              "reply": [
+                null,
+                null,
+                null,
+                false
+              ],
+              "metadata": {
+                "whatsapp_native_type": "contactMessage",
+                "whatsapp_native": {
+                  "contact": {
+                    "displayName": "@diff",
+                    "vcard": "FN:Test\nTEL:123"
+                  }
+                }
+              },
+              "reply_expected": null
+            },
+            {
+              "text": "caption\n[image could not be downloaded]",
+              "kind": "photo",
+              "chat_id": "15550000002@s.whatsapp.net",
+              "chat_name": "Test",
+              "chat_kind": "dm",
+              "user_id": "15550000002@s.whatsapp.net",
+              "user_name": "Test",
+              "id": "M12",
+              "source_id": "M12",
+              "attachments": [],
+              "inlined": [],
+              "reply": [
+                null,
+                null,
+                null,
+                false
+              ],
+              "metadata": {
+                "whatsapp_native_type": "imageMessage"
+              },
+              "reply_expected": null
+            },
+            {
+              "text": "",
+              "kind": "voice",
+              "chat_id": "15550000002@s.whatsapp.net",
+              "chat_name": "Test",
+              "chat_kind": "dm",
+              "user_id": "15550000002@s.whatsapp.net",
+              "user_name": "Test",
+              "id": "M13",
+              "source_id": "M13",
+              "attachments": [
+                [
+                  "$HOME/cache/audio/aud_ID.ogg",
+                  "audio/ogg"
+                ]
+              ],
+              "inlined": [],
+              "reply": [
+                null,
+                null,
+                null,
+                false
+              ],
+              "metadata": {
+                "whatsapp_native_type": "audioMessage",
+                "whatsapp_native": {
+                  "audio": {
+                    "ptt": true
+                  }
+                }
+              },
+              "reply_expected": null
+            },
+            {
+              "text": "[Content of notes.txt]:\nNotes\n\n[document received]",
+              "kind": "document",
+              "chat_id": "15550000002@s.whatsapp.net",
+              "chat_name": "Test",
+              "chat_kind": "dm",
+              "user_id": "15550000002@s.whatsapp.net",
+              "user_name": "Test",
+              "id": "M14",
+              "source_id": "M14",
+              "attachments": [
+                [
+                  "$HOME/cache/documents/doc_ID_notes.txt",
+                  "text/plain"
+                ]
+              ],
+              "inlined": [
+                true
+              ],
+              "reply": [
+                null,
+                null,
+                null,
+                false
+              ],
+              "metadata": {
+                "whatsapp_native_type": "documentMessage"
+              },
+              "reply_expected": null
+            },
+            {
+              "text": "[Sticker]",
+              "kind": "sticker",
+              "chat_id": "15550000002@s.whatsapp.net",
+              "chat_name": "Test",
+              "chat_kind": "dm",
+              "user_id": "15550000002@s.whatsapp.net",
+              "user_name": "Test",
+              "id": "M15",
+              "source_id": "M15",
+              "attachments": [
+                [
+                  "$HOME/cache/images/sticker_ID.webp",
+                  "unknown"
+                ]
+              ],
+              "inlined": [],
+              "reply": [
+                null,
+                null,
+                null,
+                false
+              ],
+              "metadata": {
+                "whatsapp_native_type": "stickerMessage",
+                "whatsapp_native": {
+                  "sticker": {
+                    "animated": true,
+                    "mimetype": "image/webp"
+                  }
+                }
+              },
+              "reply_expected": null
+            },
+            {
+              "text": "[gif received]",
+              "kind": "document",
+              "chat_id": "15550000002@s.whatsapp.net",
+              "chat_name": "Test",
+              "chat_kind": "dm",
+              "user_id": "15550000002@s.whatsapp.net",
+              "user_name": "Test",
+              "id": "M16",
+              "source_id": "M16",
+              "attachments": [
+                [
+                  "$HOME/cache/documents/vid_ID.mp4",
+                  "video/mp4"
+                ]
+              ],
+              "inlined": [
+                false
+              ],
+              "reply": [
+                null,
+                null,
+                null,
+                false
+              ],
+              "metadata": {
+                "whatsapp_native_type": "videoMessage",
+                "whatsapp_native": {
+                  "video": {
+                    "gifPlayback": true
+                  }
+                }
+              },
+              "reply_expected": null
+            }
+          ]
+        }
+      ],
+      "operations": [
+        {
+          "chat": "15550000002@s.whatsapp.net",
+          "payload": {
+            "text": "**Bold**",
+            "mentions": [
+              "15550000002@s.whatsapp.net"
+            ]
+          },
+          "quoted": "M1"
+        },
+        {
+          "chat": "15550000002@s.whatsapp.net",
+          "payload": {
+            "text": "no quote"
+          }
+        },
+        {
+          "chat": "15550000002@s.whatsapp.net",
+          "payload": {
+            "text": "1234567890",
+            "mentions": [
+              "15550000002@s.whatsapp.net"
+            ]
+          },
+          "quoted": "M1"
+        },
+        {
+          "chat": "15550000002@s.whatsapp.net",
+          "payload": {
+            "text": "hi hello"
+          }
+        },
+        {
+          "chat": "15550000002@s.whatsapp.net",
+          "payload": {
+            "text": "world"
+          }
+        },
+        {
+          "chat": "15550000002@s.whatsapp.net",
+          "payload": {
+            "text": "aa\nbb"
+          }
+        },
+        {
+          "chat": "15550000002@s.whatsapp.net",
+          "payload": {
+            "text": "cccccccccccc"
+          }
+        },
+        {
+          "chat": "refuse@g.us",
+          "payload": {
+            "text": "hi"
+          }
+        },
+        {
+          "chat": "15550000002@s.whatsapp.net",
+          "payload": {
+            "text": "new long",
+            "edit": {
+              "id": "OUT1",
+              "fromMe": true,
+              "remoteJid": "15550000002@s.whatsapp.net"
+            }
+          }
+        },
+        {
+          "chat": "15550000002@s.whatsapp.net",
+          "payload": {
+            "text": "message with"
+          }
+        },
+        {
+          "chat": "15550000002@s.whatsapp.net",
+          "payload": {
+            "text": "more words"
+          }
+        },
+        {
+          "chat": "15550000002@s.whatsapp.net",
+          "payload": {
+            "document": {
+              "type": "Buffer",
+              "data": [
+                37,
+                80,
+                68,
+                70
+              ]
+            },
+            "fileName": "sample.pdf",
+            "caption": "line",
+            "mimetype": "application/pdf",
+            "mentions": [
+              "15550000002@s.whatsapp.net"
+            ]
+          }
+        },
+        {
+          "chat": "15550000002@s.whatsapp.net",
+          "payload": {
+            "document": {
+              "type": "Buffer",
+              "data": [
+                79,
+                110,
+                101,
+                10,
+                84,
+                119,
+                111
+              ]
+            },
+            "fileName": "notes.txt",
+            "mimetype": "application/octet-stream"
+          }
+        },
+        {
+          "chat": "15550000002@s.whatsapp.net",
+          "payload": {
+            "image": {
+              "type": "Buffer",
+              "data": [
+                73,
+                77,
+                65,
+                71,
+                69
+              ]
+            },
+            "mimetype": "image/png"
+          }
+        },
+        {
+          "chat": "15550000002@s.whatsapp.net",
+          "payload": {
+            "audio": {
+              "type": "Buffer",
+              "data": [
+                79,
+                103,
+                103,
+                83
+              ]
+            },
+            "mimetype": "audio/ogg; codecs=opus",
+            "ptt": true
+          }
+        },
+        {
+          "chat": "15550000002@s.whatsapp.net",
+          "payload": {
+            "location": {
+              "degreesLatitude": 0,
+              "degreesLongitude": 0,
+              "name": "Home"
+            }
+          }
+        },
+        {
+          "chat": "15550000002@s.whatsapp.net",
+          "payload": {
+            "location": {
+              "degreesLatitude": 90,
+              "degreesLongitude": 180,
+              "address": "Place"
+            }
+          }
+        },
+        {
+          "chat": "15550000002@s.whatsapp.net",
+          "payload": {
+            "poll": {
+              "name": "Question?",
+              "values": [
+                "A",
+                "B"
+              ],
+              "selectableCount": 2
+            }
+          }
+        },
+        {
+          "chat": "15550000002@s.whatsapp.net",
+          "action": "composing"
+        },
+        {
+          "read": [
+            {
+              "id": "M2",
+              "remoteJid": "10001@g.us",
+              "participant": "15550000002@s.whatsapp.net",
+              "fromMe": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "answers": [
+        {
+          "status": 200,
+          "body": {
+            "success": true,
+            "messageId": "OUT1",
+            "messageIds": [
+              "OUT1"
+            ]
+          }
+        },
+        {
+          "status": 200,
+          "body": [
+            {
+              "messageId": "M2",
+              "chatId": "15550000001@s.whatsapp.net",
+              "senderId": "15550000001@s.whatsapp.net",
+              "senderName": "Test",
+              "chatName": "Test",
+              "isGroup": false,
+              "body": "message to self",
+              "hasMedia": false,
+              "mediaType": "",
+              "mime": "",
+              "fileName": "",
+              "nativeType": "conversation",
+              "nativeMetadata": {},
+              "mediaUrls": [],
+              "mentionedIds": [],
+              "quotedMessageId": null,
+              "quotedParticipant": null,
+              "quotedRemoteJid": null,
+              "quotedText": "",
+              "quotedMediaUrls": [],
+              "quotedMediaType": "",
+              "hasQuotedMessage": false,
+              "botIds": [
+                "15550000001@s.whatsapp.net",
+                "90001@lid"
+              ],
+              "readReceiptKey": {
+                "remoteJid": "15550000001@s.whatsapp.net",
+                "id": "M2",
+                "participant": "15550000001@s.whatsapp.net",
+                "fromMe": true
+              },
+              "timestamp": 123,
+              "fromOwner": false
+            },
+            {
+              "event": "session_health",
+              "state": "ok",
+              "failedMessages": 0,
+              "threshold": 5,
+              "lastError": null,
+              "lastFailureAt": null,
+              "lastSuccessAt": null,
+              "hint": ""
+            }
+          ],
+          "events": [
+            {
+              "text": "message to self",
+              "kind": "text",
+              "chat_id": "15550000001@s.whatsapp.net",
+              "chat_name": "Test",
+              "chat_kind": "dm",
+              "user_id": "15550000001@s.whatsapp.net",
+              "user_name": "Test",
+              "id": "M2",
+              "source_id": "M2",
+              "attachments": [],
+              "inlined": [],
+              "reply": [
+                null,
+                null,
+                null,
+                false
+              ],
+              "metadata": {
+                "whatsapp_native_type": "conversation"
+              },
+              "reply_expected": null
+            }
+          ]
+        }
+      ],
+      "operations": [
+        {
+          "chat": "15550000002@s.whatsapp.net",
+          "payload": {
+            "text": "Robot: hello"
+          }
+        }
+      ]
+    },
+    {
+      "answers": [
+        {
+          "status": 200,
+          "body": [
+            {
+              "messageId": "M1",
+              "chatId": "15550000002@s.whatsapp.net",
+              "senderId": "15550000002@s.whatsapp.net",
+              "senderName": "Test",
+              "chatName": "Test",
+              "isGroup": false,
+              "body": "allowed",
+              "hasMedia": false,
+              "mediaType": "",
+              "mime": "",
+              "fileName": "",
+              "nativeType": "conversation",
+              "nativeMetadata": {},
+              "mediaUrls": [],
+              "mentionedIds": [],
+              "quotedMessageId": null,
+              "quotedParticipant": null,
+              "quotedRemoteJid": null,
+              "quotedText": "",
+              "quotedMediaUrls": [],
+              "quotedMediaType": "",
+              "hasQuotedMessage": false,
+              "botIds": [
+                "15550000001@s.whatsapp.net",
+                "90001@lid"
+              ],
+              "readReceiptKey": {
+                "remoteJid": "15550000002@s.whatsapp.net",
+                "id": "M1",
+                "participant": "15550000002@s.whatsapp.net",
+                "fromMe": false
+              },
+              "timestamp": 123,
+              "fromOwner": false
+            },
+            {
+              "event": "session_health",
+              "state": "ok",
+              "failedMessages": 0,
+              "threshold": 5,
+              "lastError": null,
+              "lastFailureAt": null,
+              "lastSuccessAt": null,
+              "hint": ""
+            }
+          ],
+          "events": [
+            {
+              "text": "allowed",
+              "kind": "text",
+              "chat_id": "15550000002@s.whatsapp.net",
+              "chat_name": "Test",
+              "chat_kind": "dm",
+              "user_id": "15550000002@s.whatsapp.net",
+              "user_name": "Test",
+              "id": "M1",
+              "source_id": "M1",
+              "attachments": [],
+              "inlined": [],
+              "reply": [
+                null,
+                null,
+                null,
+                false
+              ],
+              "metadata": {
+                "whatsapp_native_type": "conversation"
+              },
+              "reply_expected": null
+            }
+          ]
+        },
+        {
+          "status": 200,
+          "body": {
+            "success": true,
+            "marked": false
+          }
+        }
+      ],
+      "operations": []
+    },
+    {
+      "answers": [
+        {
+          "status": 200,
+          "body": [
+            {
+              "messageId": "pair",
+              "chatId": "15550000003@s.whatsapp.net",
+              "senderId": "15550000003@s.whatsapp.net",
+              "senderName": "Test",
+              "chatName": "Test",
+              "isGroup": false,
+              "body": "Pair this direct chat",
+              "hasMedia": false,
+              "mediaType": "",
+              "mime": "",
+              "fileName": "",
+              "nativeType": "conversation",
+              "nativeMetadata": {},
+              "mediaUrls": [],
+              "mentionedIds": [],
+              "quotedMessageId": null,
+              "quotedParticipant": null,
+              "quotedRemoteJid": null,
+              "quotedText": "",
+              "quotedMediaUrls": [],
+              "quotedMediaType": "",
+              "hasQuotedMessage": false,
+              "botIds": [
+                "15550000001@s.whatsapp.net",
+                "90001@lid"
+              ],
+              "readReceiptKey": {
+                "remoteJid": "15550000003@s.whatsapp.net",
+                "id": "pair",
+                "participant": "15550000003@s.whatsapp.net",
+                "fromMe": false
+              },
+              "timestamp": 123,
+              "fromOwner": false
+            },
+            {
+              "event": "session_health",
+              "state": "ok",
+              "failedMessages": 0,
+              "threshold": 5,
+              "lastError": null,
+              "lastFailureAt": null,
+              "lastSuccessAt": null,
+              "hint": ""
+            }
+          ],
+          "events": [
+            {
+              "text": "Pair this direct chat",
+              "kind": "text",
+              "chat_id": "15550000003@s.whatsapp.net",
+              "chat_name": "Test",
+              "chat_kind": "dm",
+              "user_id": "15550000003@s.whatsapp.net",
+              "user_name": "Test",
+              "id": "pair",
+              "source_id": "pair",
+              "attachments": [],
+              "inlined": [],
+              "reply": [
+                null,
+                null,
+                null,
+                false
+              ],
+              "metadata": {
+                "whatsapp_native_type": "conversation"
+              },
+              "reply_expected": null
+            }
+          ]
+        }
+      ],
+      "operations": []
+    }
+  ],
+  "health": [
+    {
+      "snapshot": {
+        "state": "ok",
+        "failedMessages": 1,
+        "threshold": 5,
+        "lastError": "No session record",
+        "lastFailureAt": 1764700000000,
+        "lastSuccessAt": null
+      },
+      "degraded": null
+    },
+    {
+      "snapshot": {
+        "state": "ok",
+        "failedMessages": 1,
+        "threshold": 5,
+        "lastError": "Bad MAC",
+        "lastFailureAt": 1764700000001,
+        "lastSuccessAt": null
+      },
+      "degraded": null
+    },
+    {
+      "snapshot": {
+        "state": "ok",
+        "failedMessages": 1,
+        "threshold": 5,
+        "lastError": "Bad MAC",
+        "lastFailureAt": 1764700000001,
+        "lastSuccessAt": null
+      },
+      "degraded": null
+    },
+    {
+      "snapshot": {
+        "state": "ok",
+        "failedMessages": 2,
+        "threshold": 5,
+        "lastError": "No matching sessions",
+        "lastFailureAt": 1764700000003,
+        "lastSuccessAt": null
+      },
+      "degraded": null
+    },
+    {
+      "snapshot": {
+        "state": "ok",
+        "failedMessages": 3,
+        "threshold": 5,
+        "lastError": "No open session",
+        "lastFailureAt": 1764700000004,
+        "lastSuccessAt": null
+      },
+      "degraded": null
+    },
+    {
+      "snapshot": {
+        "state": "ok",
+        "failedMessages": 4,
+        "threshold": 5,
+        "lastError": "bad mac",
+        "lastFailureAt": 1764700000005,
+        "lastSuccessAt": null
+      },
+      "degraded": null
+    },
+    {
+      "snapshot": {
+        "state": "failing",
+        "failedMessages": 5,
+        "threshold": 5,
+        "lastError": "Bad MAC",
+        "lastFailureAt": 1764700000006,
+        "lastSuccessAt": null
+      },
+      "degraded": "WhatsApp is connected but cannot decrypt incoming messages (5 failed, last: Bad MAC); the paired session is out of sync. Re-pair from the dashboard or run `hermes whatsapp`."
+    },
+    {
+      "snapshot": {
+        "state": "failing",
+        "failedMessages": 5,
+        "threshold": 5,
+        "lastError": "Bad MAC",
+        "lastFailureAt": 1764700000007,
+        "lastSuccessAt": null
+      },
+      "degraded": "WhatsApp is connected but cannot decrypt incoming messages (5 failed, last: Bad MAC); the paired session is out of sync. Re-pair from the dashboard or run `hermes whatsapp`."
+    },
+    {
+      "snapshot": {
+        "state": "failing",
+        "failedMessages": 6,
+        "threshold": 5,
+        "lastError": "No open session",
+        "lastFailureAt": 1764700000008,
+        "lastSuccessAt": null
+      },
+      "degraded": "WhatsApp is connected but cannot decrypt incoming messages (6 failed, last: No open session); the paired session is out of sync. Re-pair from the dashboard or run `hermes whatsapp`."
+    },
+    {
+      "snapshot": {
+        "state": "failing",
+        "failedMessages": 7,
+        "threshold": 5,
+        "lastError": "Bad mac",
+        "lastFailureAt": 1764700000009,
+        "lastSuccessAt": null
+      },
+      "degraded": "WhatsApp is connected but cannot decrypt incoming messages (7 failed, last: Bad mac); the paired session is out of sync. Re-pair from the dashboard or run `hermes whatsapp`."
+    },
+    {
+      "snapshot": {
+        "state": "ok",
+        "failedMessages": 0,
+        "threshold": 5,
+        "lastError": "Bad mac",
+        "lastFailureAt": 1764700000009,
+        "lastSuccessAt": 1764700000010
+      },
+      "degraded": null
+    },
+    {
+      "snapshot": {
+        "state": "ok",
+        "failedMessages": 1,
+        "threshold": 5,
+        "lastError": "Bad MAC",
+        "lastFailureAt": 1764700000011,
+        "lastSuccessAt": 1764700000010
+      },
+      "degraded": null
+    },
+    {
+      "snapshot": {
+        "state": "ok",
+        "failedMessages": 0,
+        "threshold": 5,
+        "lastError": "Bad MAC",
+        "lastFailureAt": 1764700000011,
+        "lastSuccessAt": 1764700000012
+      },
+      "degraded": null
+    }
+  ],
+  "batch": [
+    [
+      {
+        "key": "agent:main:whatsapp:group:shared@g.us:from:15550000001@s.whatsapp.net",
+        "digest": "h:30c637f44e",
+        "messageId": "A1",
+        "text": "from Alice\nAlice again",
+        "sender": "15550000001@s.whatsapp.net",
+        "seconds": 0.3
+      },
+      {
+        "key": "agent:main:whatsapp:group:shared@g.us:from:15550000002@s.whatsapp.net",
+        "digest": "h:e738e521fc",
+        "messageId": "B1",
+        "text": "from Bob",
+        "sender": "15550000002@s.whatsapp.net",
+        "seconds": 0.3
+      }
+    ],
+    [
+      {
+        "key": "agent:main:whatsapp:group:shared@g.us:15550000001:from:15550000001@s.whatsapp.net",
+        "digest": "h:417490ba5d",
+        "messageId": "A1",
+        "text": "one",
+        "sender": "15550000001@s.whatsapp.net",
+        "seconds": 0.04
+      },
+      {
+        "key": "agent:main:whatsapp:group:shared@g.us:90001:from:90001@lid",
+        "digest": "h:a5778e9501",
+        "messageId": "B1",
+        "text": "two",
+        "sender": "90001@lid",
+        "seconds": 0.04
+      }
+    ],
+    [
+      {
+        "key": "agent:main:whatsapp:dm:15550000001:from:15550000001@s.whatsapp.net",
+        "digest": "h:f5f658d4a9",
+        "messageId": "A1",
+        "text": "incoming\ncontinued",
+        "sender": "15550000001@s.whatsapp.net",
+        "seconds": 0.05
+      }
+    ]
+  ],
+  "standalone": [
+    {
+      "result": {
+        "success": true,
+        "platform": "whatsapp",
+        "chat_id": "15550000002@s.whatsapp.net",
+        "message_id": "OUT5"
+      },
+      "calls": [
+        [
+          "GET",
+          "/auth-proof",
+          false,
+          null
+        ],
+        [
+          "GET",
+          "/health",
+          true,
+          null
+        ],
+        [
+          "POST",
+          "/send",
+          true,
+          {
+            "chatId": "15550000002@s.whatsapp.net",
+            "message": "hello",
+            "mentions": [
+              "15550000002@s.whatsapp.net",
+              "90001@lid"
+            ]
+          }
+        ],
+        [
+          "POST",
+          "/send-media",
+          true,
+          {
+            "chatId": "15550000002@s.whatsapp.net",
+            "filePath": "$HOME/image.png",
+            "mediaType": "image"
+          }
+        ],
+        [
+          "POST",
+          "/send-media",
+          true,
+          {
+            "chatId": "15550000002@s.whatsapp.net",
+            "filePath": "$HOME/movie.mp4",
+            "mediaType": "video"
+          }
+        ],
+        [
+          "POST",
+          "/send-media",
+          true,
+          {
+            "chatId": "15550000002@s.whatsapp.net",
+            "filePath": "$HOME/sound.ogg",
+            "mediaType": "audio"
+          }
+        ],
+        [
+          "POST",
+          "/send-media",
+          true,
+          {
+            "chatId": "15550000002@s.whatsapp.net",
+            "filePath": "$HOME/sample.pdf",
+            "mediaType": "document",
+            "fileName": "sample.pdf"
+          }
+        ]
+      ]
+    },
+    {
+      "result": {
+        "success": true,
+        "platform": "whatsapp",
+        "chat_id": "15550000002@s.whatsapp.net",
+        "message_id": "OUT1"
+      },
+      "calls": [
+        [
+          "GET",
+          "/auth-proof",
+          false,
+          null
+        ],
+        [
+          "GET",
+          "/health",
+          true,
+          null
+        ],
+        [
+          "POST",
+          "/send-media",
+          true,
+          {
+            "chatId": "15550000002@s.whatsapp.net",
+            "filePath": "$HOME/image.png",
+            "mediaType": "document",
+            "fileName": "image.png",
+            "mentions": [
+              "15550000002@s.whatsapp.net"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "result": {
+        "success": true,
+        "platform": "whatsapp",
+        "chat_id": "15550000002@s.whatsapp.net",
+        "message_id": "OUT1"
+      },
+      "calls": [
+        [
+          "GET",
+          "/auth-proof",
+          false,
+          null
+        ],
+        [
+          "GET",
+          "/health",
+          true,
+          null
+        ],
+        [
+          "POST",
+          "/send-media",
+          true,
+          {
+            "chatId": "15550000002@s.whatsapp.net",
+            "filePath": "$HOME/movie.mp4",
+            "mediaType": "audio",
+            "caption": "cover",
+            "mentions": [
+              "90001@lid"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "result": {
+        "error": "WhatsApp media file not found: $HOME/missing.png"
+      },
+      "calls": [
+        [
+          "GET",
+          "/auth-proof",
+          false,
+          null
+        ],
+        [
+          "GET",
+          "/health",
+          true,
+          null
+        ],
+        [
+          "POST",
+          "/send",
+          true,
+          {
+            "chatId": "15550000002@s.whatsapp.net",
+            "message": "no image",
+            "mentions": [
+              "90001@lid"
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "result": {
+        "error": "WhatsApp media file not found: $HOME/missing.pdf"
+      },
+      "calls": [
+        [
+          "GET",
+          "/auth-proof",
+          false,
+          null
+        ],
+        [
+          "GET",
+          "/health",
+          true,
+          null
+        ],
+        [
+          "POST",
+          "/send",
+          true,
+          {
+            "chatId": "15550000002@s.whatsapp.net",
+            "message": "first"
+          }
+        ]
+      ]
+    },
+    {
+      "result": {
+        "error": "WhatsApp bridge on port $PORT serves another profile's session ($HOME/foreign); nothing was sent. Give each profile its own platforms.whatsapp.extra.bridge_port."
+      },
+      "calls": [
+        [
+          "GET",
+          "/auth-proof",
+          false,
+          null
+        ],
+        [
+          "GET",
+          "/health",
+          true,
+          null
+        ]
+      ]
+    },
+    {
+      "result": {
+        "error": "WhatsApp bridge on port $PORT failed authentication or answered /health with an error; nothing was sent."
+      },
+      "calls": [
+        [
+          "GET",
+          "/auth-proof",
+          false,
+          null
+        ],
+        [
+          "GET",
+          "/health",
+          true,
+          null
+        ]
+      ]
+    },
+    {
+      "result": {
+        "error": "WhatsApp bridge on port $PORT failed authentication or answered /health with an error; nothing was sent."
+      },
+      "calls": [
+        [
+          "GET",
+          "/auth-proof",
+          false,
+          null
+        ]
+      ]
+    },
+    {
+      "result": {
+        "error": "WhatsApp bridge on port $PORT failed authentication or answered /health with an error; nothing was sent."
+      },
+      "calls": [
+        [
+          "GET",
+          "/auth-proof",
+          false,
+          null
+        ]
+      ]
+    },
+    {
+      "result": {
+        "success": true,
+        "platform": "whatsapp",
+        "chat_id": "15550000002@s.whatsapp.net",
+        "message_id": "OUT1"
+      },
+      "calls": [
+        [
+          "GET",
+          "/auth-proof",
+          false,
+          null
+        ],
+        [
+          "GET",
+          "/health",
+          true,
+          null
+        ],
+        [
+          "POST",
+          "/send",
+          true,
+          {
+            "chatId": "15550000002@s.whatsapp.net",
+            "message": "plain"
+          }
+        ]
+      ]
+    },
+    {
+      "result": {
+        "error": "WhatsApp bridge does not support native mentions; restart it from the same Hermes version."
+      },
+      "calls": [
+        [
+          "GET",
+          "/auth-proof",
+          false,
+          null
+        ],
+        [
+          "GET",
+          "/health",
+          true,
+          null
+        ]
+      ]
+    },
+    {
+      "result": {
+        "error": "No WhatsApp bridge token at $HOME/platforms/whatsapp/session/.bridge-token; start the gateway once so it spawns an authenticated bridge. Nothing was sent."
+      },
+      "calls": []
+    },
+    {
+      "result": {
+        "error": "WhatsApp bridge error (409): fixture error"
+      },
+      "calls": [
+        [
+          "GET",
+          "/auth-proof",
+          false,
+          null
+        ],
+        [
+          "GET",
+          "/health",
+          true,
+          null
+        ],
+        [
+          "POST",
+          "/send",
+          true,
+          {
+            "chatId": "15550000002@s.whatsapp.net",
+            "message": "plain"
+          }
+        ]
+      ]
+    },
+    {
+      "result": {
+        "error": "WhatsApp media error (409): fixture error"
+      },
+      "calls": [
+        [
+          "GET",
+          "/auth-proof",
+          false,
+          null
+        ],
+        [
+          "GET",
+          "/health",
+          true,
+          null
+        ],
+        [
+          "POST",
+          "/send-media",
+          true,
+          {
+            "chatId": "15550000002@s.whatsapp.net",
+            "filePath": "$HOME/sample.pdf",
+            "mediaType": "document",
+            "fileName": "sample.pdf"
+          }
+        ]
+      ]
+    }
+  ],
+  "extensions": [
+    "image",
+    "image",
+    "image",
+    "image",
+    "image",
+    "video",
+    "video",
+    "video",
+    "video",
+    "video",
+    "video",
+    "audio",
+    "audio",
+    "audio",
+    "audio",
+    "audio",
+    "audio",
+    "document",
+    "document",
+    "document"
+  ],
+  "pins": {
+    "versions": [
+      null,
+      "2.3000.1",
+      "2.3000.2",
+      "2.3000.2",
+      "2.3000.3",
+      "2.3000.1",
+      "2.3000.2",
+      "2.3000.2",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.5",
+      "2.3000.1",
+      "2.3000.2",
+      "2.3000.2",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.6",
+      "2.3000.1",
+      "2.3000.2",
+      "2.3000.2",
+      "2.3000.3",
+      "2.3000.1",
+      "2.3000.2",
+      "2.3000.2",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.8",
+      "2.3000.1",
+      "2.3000.2",
+      "2.3000.2",
+      "2.3000.8",
+      "2.3000.1",
+      "2.3000.2",
+      "2.3000.2",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.8",
+      "2.3000.1",
+      "2.3000.2",
+      "2.3000.2",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.8",
+      "2.3000.1",
+      "2.3000.2",
+      "2.3000.2",
+      "2.3000.8",
+      "2.3000.1",
+      "2.3000.2",
+      "2.3000.2",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.7",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.4",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5",
+      "2.3000.5"
+    ],
+    "overlays": [
+      "2.3000.111",
+      "2.3000.2",
+      "2.3000.111",
+      "2.3000.111",
+      "2.3000.111",
+      "2.3000.111",
+      "2.3000.111",
+      "2.3000.111"
+    ],
+    "legacy": [
+      "2.3000.333",
+      "2.3000.333"
+    ]
+  },
+  "group_mentions": [
+    {
+      "log": [],
+      "received": [
+        "quiet",
+        null,
+        "talk",
+        null,
+        null,
+        "talk",
+        "talk"
+      ]
+    },
+    {
+      "log": [],
+      "received": [
+        null,
+        "talk",
+        "talk",
+        null,
+        null,
+        "/status",
+        null
+      ]
+    },
+    {
+      "log": [
+        "WARNING gateway.platforms.whatsapp_common: [Whatsapp] Invalid WhatsApp mention pattern '(': missing ), unterminated subpattern at position 0",
+        "WARNING gateway.platforms.whatsapp_common: [Whatsapp] Invalid WhatsApp mention pattern '[test': unterminated character set at position 0",
+        "WARNING gateway.platforms.whatsapp_common: [Whatsapp] Invalid WhatsApp mention pattern '[z-a]': bad character range z-a at position 1",
+        "WARNING gateway.platforms.whatsapp_common: [Whatsapp] Invalid WhatsApp mention pattern 'bad)': unbalanced parenthesis at position 3",
+        "WARNING gateway.platforms.whatsapp_common: [Whatsapp] Invalid WhatsApp mention pattern '\\\\': bad escape (end of pattern) at position 0",
+        "INFO gateway.platforms.whatsapp_common: [Whatsapp] Loaded 3 WhatsApp mention pattern(s)"
+      ],
+      "received": [
+        "ChOmPy status",
+        null,
+        "task",
+        null,
+        "end",
+        "hello",
+        "quoted",
+        "first",
+        null
+      ]
+    },
+    {
+      "log": [
+        "INFO gateway.platforms.whatsapp_common: [Whatsapp] Loaded 2 WhatsApp mention pattern(s)"
+      ],
+      "received": [
+        "agent",
+        null,
+        "agent",
+        null
+      ]
+    },
+    {
+      "log": [
+        "WARNING gateway.platforms.whatsapp_common: [Whatsapp] whatsapp mention_patterns must be a list or string; got int"
+      ],
+      "received": [
+        null,
+        null
+      ]
+    },
+    {
+      "log": [],
+      "received": [
+        "hello",
+        null
+      ]
+    }
+  ],
+  "profile_pins": [
+    {
+      "raw": "${env:WA_BUILD}",
+      "version": {
+        "error": "whatsapp.web_version must be three dot-separated numbers such as 2.3000.1023456789; got '${env:WA_BUILD}'. Fix it in config.yaml, or remove it to use automatic version resolution."
+      },
+      "log": [
+        "INFO gateway.config: Loaded legacy $HOME/gateway.json \u2014 consider moving settings to config.yaml"
+      ]
+    },
+    {
+      "raw": "2.3000.123",
+      "version": "2.3000.123",
+      "log": []
+    },
+    {
+      "raw": "2.3000.123",
+      "version": "2.3000.123",
+      "log": [
+        "WARNING hermes_cli.config: Config ref '${env:UNKNOWN}': UNKNOWN is not set (check ~/.hermes/.env); keeping the literal placeholder"
+      ]
+    },
+    {
+      "raw": "${env:WA_BUILD}",
+      "version": {
+        "error": "whatsapp.web_version must be three dot-separated numbers such as 2.3000.1023456789; got '${env:WA_BUILD}'. Fix it in config.yaml, or remove it to use automatic version resolution."
+      },
+      "log": []
+    },
+    {
+      "raw": "${env:WA_BUILD}",
+      "version": {
+        "error": "whatsapp.web_version must be three dot-separated numbers such as 2.3000.1023456789; got '${env:WA_BUILD}'. Fix it in config.yaml, or remove it to use automatic version resolution."
+      },
+      "log": []
+    },
+    {
+      "raw": "${env: MISSING }",
+      "version": {
+        "error": "whatsapp.web_version must be three dot-separated numbers such as 2.3000.1023456789; got '${env: MISSING }'. Fix it in config.yaml, or remove it to use automatic version resolution."
+      },
+      "log": [
+        "WARNING hermes_cli.config: Config ref '${env: MISSING }': MISSING is not set (check ~/.hermes/.env); keeping the literal placeholder",
+        "WARNING hermes_cli.config: Config ref '${file:missing}' uses source 'file' which is not resolvable in config.yaml \u2014 external secret sources inject env vars at startup, so reference the variable as ${env:NAME} instead",
+        "WARNING hermes_cli.config: Config ref '${vault2-a:value}' uses source 'vault2-a' which is not resolvable in config.yaml \u2014 external secret sources inject env vars at startup, so reference the variable as ${env:NAME} instead"
+      ]
+    },
+    {
+      "raw": "2.3000.123",
+      "version": "2.3000.123",
+      "log": [
+        "WARNING gateway.config: Failed to load $HOME/gateway.json: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
+      ]
+    },
+    {
+      "raw": "2.3000.123",
+      "version": "2.3000.123",
+      "log": [
+        "WARNING gateway.config: Failed to load $HOME/gateway.json: [Errno 21] Is a directory: '$HOME/gateway.json'"
+      ]
+    },
+    {
+      "raw": "2.3000.123",
+      "version": "2.3000.123",
+      "log": [
+        "INFO gateway.config: Loaded legacy $HOME/gateway.json \u2014 consider moving settings to config.yaml",
+        "WARNING gateway.config: Failed to process config.yaml \u2014 falling back to .env / gateway.json values. Check $HOME/config.yaml for syntax errors. Error: [Errno 21] Is a directory: '$HOME/config.yaml'",
+        "INFO gateway.config: Loaded legacy $HOME/gateway.json \u2014 consider moving settings to config.yaml"
+      ]
+    },
+    {
+      "raw": "2.3000.123",
+      "version": "2.3000.123",
+      "log": [
+        "INFO gateway.config: Loaded legacy $HOME/gateway.json \u2014 consider moving settings to config.yaml",
+        "WARNING gateway.config: Failed to process config.yaml \u2014 falling back to .env / gateway.json values. Check $HOME/config.yaml for syntax errors. Error: 'NoneType' object is not a mapping",
+        "INFO gateway.config: Loaded legacy $HOME/gateway.json \u2014 consider moving settings to config.yaml"
+      ]
+    },
+    {
+      "raw": "2.3000.123",
+      "version": "2.3000.123",
+      "log": [
+        "WARNING hermes_cli.managed_scope: managed scope: failed to parse $HOME/managed/config.yaml: [Errno 21] Is a directory: '$HOME/managed/config.yaml' \u2014 IGNORING this managed file. Admin policy from this file is NOT being applied. Fix and restart.",
+        "WARNING hermes_cli.managed_scope: managed scope: failed to parse $HOME/managed/config.yaml: [Errno 21] Is a directory: '$HOME/managed/config.yaml' \u2014 IGNORING this managed file. Admin policy from this file is NOT being applied. Fix and restart."
+      ]
+    },
+    {
+      "raw": "${env:UNKNOWN}",
+      "version": {
+        "error": "whatsapp.web_version must be three dot-separated numbers such as 2.3000.1023456789; got '${env:UNKNOWN}'. Fix it in config.yaml, or remove it to use automatic version resolution."
+      },
+      "log": [
+        "WARNING hermes_cli.config: Config ref '${env:UNKNOWN}': UNKNOWN is not set (check ~/.hermes/.env); keeping the literal placeholder",
+        "WARNING hermes_cli.config: Config ref '${env:UNKNOWN}': UNKNOWN is not set (check ~/.hermes/.env); keeping the literal placeholder"
+      ]
+    },
+    {
+      "raw": "2.3000.123",
+      "version": "2.3000.123",
+      "log": [
+        "WARNING gateway.config: Failed to load $HOME/gateway.json: Expecting value: line 1 column 1 (char 0)"
+      ]
+    },
+    {
+      "raw": "2.3000.123",
+      "version": "2.3000.123",
+      "log": [
+        "INFO gateway.config: Loaded legacy $HOME/gateway.json \u2014 consider moving settings to config.yaml",
+        "WARNING gateway.config: Failed to process config.yaml \u2014 falling back to .env / gateway.json values. Check $HOME/config.yaml for syntax errors. Error: while parsing a flow node\nexpected the node content, but found '<stream end>'\n  in \"<unicode string>\", line 2, column 1:\n    \n    ^ (line: 2)",
+        "INFO gateway.config: Loaded legacy $HOME/gateway.json \u2014 consider moving settings to config.yaml"
+      ]
+    },
+    {
+      "raw": "2.3000.123",
+      "version": "2.3000.123",
+      "log": [
+        "INFO gateway.config: Loaded legacy $HOME/gateway.json \u2014 consider moving settings to config.yaml",
+        "WARNING hermes_cli.config: Config ref '${env:UNKNOWN}': UNKNOWN is not set (check ~/.hermes/.env); keeping the literal placeholder",
+        "WARNING gateway.config: Failed to process config.yaml \u2014 falling back to .env / gateway.json values. Check $HOME/config.yaml for syntax errors. Error: 'bool' object is not a mapping",
+        "INFO gateway.config: Loaded legacy $HOME/gateway.json \u2014 consider moving settings to config.yaml"
+      ]
+    }
+  ]
+}
