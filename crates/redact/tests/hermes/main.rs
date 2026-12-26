@@ -88,9 +88,9 @@ enum Call {
         shown: String,
         done: bool,
     },
-    /// Each plugin adds its patterns to the ones before it.
+    /// Each plugin adds its patterns to the ones before it. A plugin can also give something that is no text.
     Plugins {
-        plugins: Vec<(String, Vec<String>)>,
+        plugins: Vec<(String, Vec<Value>)>,
         texts: Vec<String>,
     },
 }
@@ -173,8 +173,11 @@ fn answer(case: &Value) -> Value {
             json!({"clear": clear, "text": part.text})
         }
         Call::Plugins { plugins, texts } => {
-            let add = |(source, patterns): &(String, Vec<String>)| {
-                let patterns: Vec<&str> = patterns.iter().map(String::as_str).collect();
+            let add = |(source, patterns): &(String, Vec<Value>)| {
+                let patterns = patterns.iter();
+                let patterns: Vec<&str> = patterns
+                    .map(|pattern| pattern.as_str().unwrap_or_default())
+                    .collect();
                 let (count, log) = with_log(&redactor, || redactor.add_patterns(source, &patterns));
                 let count = count.map_or_else(|error| error.to_string().into(), Value::from);
                 let texts = texts.iter().map(|text| redactor.redact(text, options));
