@@ -6,12 +6,13 @@ use std::{
 };
 
 use granit_parser::{
-    ErrorKind, Event, Options, Parser, ScalarStyle, Span, StructureStyle, Tag as WrittenTag,
+    ErrorKind, Event, Parser, ScalarStyle, ScanError, Span, StructureStyle, Tag as WrittenTag,
 };
 
 use crate::{
     YamlError,
     scalar::{Rules, Tag, resolve},
+    source::{Source, options},
 };
 
 pub(crate) type NodeId = usize;
@@ -34,62 +35,92 @@ pub(crate) struct Document {
     pub(crate) rules: Rules,
 }
 
-pub(crate) fn compose(text: &str) -> Result<Document, YamlError> {
-    if text.contains(is_forbidden) {
-        return Err(YamlError::Character);
-    }
-    // The parser wants a space before a comment, and Hermes does not need one after quotes, `]` or `}`.
-    let mut text = Cow::Borrowed(text);
-    loop {
-        match compose_strict(&text) {
-            Err(YamlError::Syntax(error)) if *error.kind() == ErrorKind::CommentNotSeparated => {
-                let place = error.marker().byte_offset();
-                let is_hash =
-                    |place: &usize| text.get(*place..).is_some_and(|rest| rest.starts_with('#'));
-                let Some(place) = place.filter(is_hash) else {
-                    return Err(error.into());
-                };
-                text.to_mut().insert(place, ' ');
-            }
-            result => return result,
-        }
-    }
+/// The two parsers of Hermes. They end the name of an anchor at different places, for example.
+#[derive(Clone, Copy, PartialEq)]
+enum Reader {
+    Libyaml,
+    Python,
 }
 
-fn compose_strict(text: &str) -> Result<Document, YamlError> {
-    let mut composer = Composer {
-        text,
-        ..Composer::default()
-    };
-    let mut options = Options::default();
-    // Without these two, the parser follows the specification and not `ruamel.yaml`.
-    options.bom_inside_document_as_content = true;
-    options.block_scalar_eof_without_line_feed = true;
-    options.emit_anchor_events = true;
-    for event in Parser::new_from_str_with_options(text, options) {
-        let (event, span) = event?;
-        composer.take(event, span)?;
-    }
-    Ok(composer.finish())
-}
+const UNREADABLE: YamlError = YamlError::Parser {
+    problem: "found a text that no reader of Hermes takes",
+    line: 1,
+};
 
 /// Hermes reads a text with `libyaml` and the rules of YAML 1.1. If `libyaml` refuses the text, Hermes reads it again
 /// with a parser in Python. After a `---`, that parser takes the rules of YAML 1.2, unless `%YAML 1.1` stands before
 /// it. So the list `[http://localhost]` changes the other values of a file that starts with `---`.
-#[derive(Default)]
+pub(crate) fn compose(text: &str) -> Result<Document, YamlError> {
+    if text.contains(is_forbidden) {
+        return Err(YamlError::Character);
+    }
+    let mut source = Source::new(text).ok_or(YamlError::Character)?;
+    match compose_as(Reader::Libyaml, source.clone()) {
+        Ok(Some(document)) => return Ok(document),
+        // `libyaml` reads the text in `[-]`. The parser in Python can find another value in it, so this error stays.
+        Err(YamlError::Syntax(error))
+            if *error.kind() == ErrorKind::PlainScalarStartsWithDashFlowIndicator =>
+        {
+            return Err(YamlError::Syntax(error));
+        }
+        _ => {}
+    }
+    if source.has_document_mark() {
+        let problem = "found a document mark after the character U+0085, U+2028 or U+2029";
+        return Err(YamlError::Parser { problem, line: 1 });
+    }
+    source.keep_columns();
+    compose_as(Reader::Python, source)?.ok_or(UNREADABLE)
+}
+
+/// `None` means that `libyaml` refuses the text and `granit-parser` does not.
+///
+/// `granit-parser` wants a space at some places where the parsers of Hermes need none, such as before a comment and
+/// after the `?` in `[?x]`. It also takes the `:` in `[x:]` for a mark. Each pass finds one such place. There are fewer
+/// of them than characters, so the passes end.
+fn compose_as(reader: Reader, mut source: Source<'_>) -> Result<Option<Document>, YamlError> {
+    for _ in 0..=source.text().len() {
+        let mut composer = Composer::new(reader, &source);
+        let result = composer.read();
+        let edit = composer.edit.or_else(|| match &result {
+            Err(YamlError::Syntax(error)) => composer.space_at_error(error).map(Edit::Space),
+            _ => None,
+        });
+        match edit {
+            Some(Edit::Space(place)) => source.insert_space(place),
+            Some(Edit::Colon(place)) => source.hide_colon(place),
+            None => {
+                result?;
+                return Ok(composer.finish());
+            }
+        }
+    }
+    Err(UNREADABLE)
+}
+
+/// What the text needs before `granit-parser` reads it as Hermes does.
+#[derive(Clone, Copy)]
+enum Edit {
+    Space(usize),
+    /// The `:` at this place is a part of the text before it.
+    Colon(usize),
+}
+
 struct Composer<'a> {
+    reader: Reader,
+    source: &'a Source<'a>,
     text: &'a str,
+    rules: Rules,
     nodes: Vec<Node>,
     anchors: HashMap<usize, NodeId>,
     anchor_names: HashSet<String>,
     open: Vec<Open>,
-    /// The scalars without a tag. Their rules are known only at the end of the text.
-    untagged: Vec<NodeId>,
-    /// A `!` without a text. It is a text for `libyaml` and no value for the parser in Python.
-    lone_marks: Vec<NodeId>,
     has_document: bool,
-    can_be_newer: bool,
-    libyaml_refuses: bool,
+    is_refused: bool,
+    /// The first edit that the text needs. What comes after its place can be wrong.
+    edit: Option<Edit>,
+    /// The line ends of a rare kind that stand in a text on more than one line.
+    rare_breaks: usize,
     /// The end of the last event.
     end: usize,
 }
@@ -103,11 +134,71 @@ struct Open {
     is_pair: bool,
 }
 
-impl Composer<'_> {
+impl<'a> Composer<'a> {
+    fn new(reader: Reader, source: &'a Source<'a>) -> Self {
+        Self {
+            reader,
+            source,
+            text: source.text(),
+            rules: Rules::Yaml11,
+            nodes: Vec::new(),
+            anchors: HashMap::new(),
+            anchor_names: HashSet::new(),
+            open: Vec::new(),
+            has_document: false,
+            is_refused: false,
+            edit: None,
+            rare_breaks: 0,
+            end: 0,
+        }
+    }
+
+    fn read(&mut self) -> Result<(), YamlError> {
+        for event in Parser::new_from_str_with_options(self.text, options()) {
+            let (event, span) = event?;
+            self.take(event, span)?;
+            if self.edit.is_some() {
+                break;
+            }
+        }
+        // The parser in Python loses count of its columns at such a line end, and then takes a text for a key.
+        if self.reader == Reader::Python && self.rare_breaks < self.source.rare_breaks() {
+            let problem = "found the character U+0085, U+2028 or U+2029 between two values";
+            return Err(YamlError::Parser { problem, line: 1 });
+        }
+        Ok(())
+    }
+
+    fn space_at_error(&self, error: &ScanError) -> Option<usize> {
+        let place = error.marker().byte_offset()?;
+        let rest = self.text.get(place..)?;
+        match error.kind() {
+            ErrorKind::CommentNotSeparated => rest.starts_with('#').then_some(place),
+            ErrorKind::UnknownAnchor if self.reader == Reader::Libyaml => {
+                let name = rest.strip_prefix('*')?;
+                let name = name
+                    .split(|ch: char| ch.is_whitespace() || ",[]{}".contains(ch))
+                    .next()?;
+                let end = place + 1 + name_end(name)?;
+                let is_flow = self.open.last().is_some_and(|parent| parent.is_flow);
+                // In brackets or braces, the `:` in `*r:x` is a mark and also needs a space after it.
+                let is_joined =
+                    is_flow && self.text[end..].starts_with(':') && !name.ends_with(':');
+                Some(if is_joined { end + 1 } else { end })
+            }
+            _ => None,
+        }
+    }
+
     fn take(&mut self, event: Event<'_>, span: Span) -> Result<(), YamlError> {
         // This event comes after the node that has the anchor, so its place is before the last end.
         if let Event::Anchor { name, .. } = event {
-            self.libyaml_refuses |= !self.anchor_names.insert(name.into_owned());
+            if self.reader == Reader::Libyaml && !name.chars().all(is_name_char) {
+                let start = span.start.byte_offset().unwrap_or(self.end);
+                self.edit = name_end(&name).map(|end| Edit::Space(start + 1 + end));
+                self.is_refused = true;
+            }
+            self.is_refused |= !self.anchor_names.insert(name.into_owned());
             return Ok(());
         }
         let line = span.start.line();
@@ -139,27 +230,7 @@ impl Composer<'_> {
                 anchor_id,
                 tag,
                 ..
-            } => {
-                if let ScalarStyle::Plain { implicit, .. } = style {
-                    let is_empty = implicit && anchor_id == 0 && tag.is_none();
-                    self.check_plain(&value, is_empty, marks, line)?;
-                }
-                let tag = match tag.as_deref() {
-                    None if !matches!(style, ScalarStyle::Plain { .. }) => Tag::Str,
-                    Some(tag) if !is_non_specific(tag) => Tag::from_written(tag),
-                    // Hermes also takes a text in quotes for a number if `!` stands before it.
-                    mark => {
-                        if mark.is_some()
-                            && matches!(style, ScalarStyle::Plain { implicit: true, .. })
-                        {
-                            self.lone_marks.push(self.nodes.len());
-                        }
-                        self.untagged.push(self.nodes.len());
-                        Tag::Str
-                    }
-                };
-                self.push(Kind::Scalar(value.into_owned()), tag, anchor_id, line);
-            }
+            } => self.take_scalar(value, style, anchor_id, tag.as_deref(), marks, span)?,
             Event::SequenceStart {
                 anchor_id,
                 tag,
@@ -199,6 +270,73 @@ impl Composer<'_> {
         Ok(())
     }
 
+    fn take_scalar(
+        &mut self,
+        value: Cow<'_, str>,
+        style: ScalarStyle,
+        anchor_id: usize,
+        tag: Option<&WrittenTag>,
+        marks: &str,
+        span: Span,
+    ) -> Result<(), YamlError> {
+        let line = span.start.line();
+        let start = span.start.byte_offset().unwrap_or(self.end);
+        let mut shown = None;
+        let has_properties = anchor_id != 0 || tag.is_some();
+        if let ScalarStyle::Plain { implicit, .. } = style {
+            if self.starts_with_mark(&value) {
+                self.edit = Some(Edit::Space(start + 1));
+                return Ok(());
+            }
+            if let Some(place) = self.colon_at_end(implicit) {
+                self.edit = Some(Edit::Colon(place));
+                return Ok(());
+            }
+            shown = self.source.show_colons(&value);
+            self.check_plain(
+                shown.as_deref().unwrap_or(&value),
+                implicit && !has_properties,
+                marks,
+                span,
+            )?;
+        }
+        let value = shown.map_or(value, Cow::Owned);
+        let is_block = matches!(
+            style,
+            ScalarStyle::Literal { .. } | ScalarStyle::Folded { .. }
+        );
+        if is_block && self.open.is_empty() && self.has_mark_in_root(&value, start) {
+            let problem = "a text block at the top level has a line that starts with a mark";
+            return Err(YamlError::Parser { problem, line });
+        }
+        self.is_refused |= is_block && self.has_tab_as_indentation(&value, start, marks);
+        if !is_block {
+            self.rare_breaks += self.source.rare_breaks_in(start..self.end);
+        }
+        let value = self
+            .source
+            .folded(&value, style, start..self.end, span.start.col())?
+            .map_or(value, Cow::Owned);
+        let tag = match tag {
+            None if !matches!(style, ScalarStyle::Plain { .. }) => Tag::Str,
+            Some(tag) if !is_non_specific(tag) => Tag::from_written(tag),
+            // Hermes also takes a text in quotes for a number if `!` stands before it.
+            mark => {
+                // A `!` without a text is a text for `libyaml` and no value for the parser in Python.
+                if mark.is_some()
+                    && self.reader == Reader::Libyaml
+                    && matches!(style, ScalarStyle::Plain { implicit: true, .. })
+                {
+                    Tag::Str
+                } else {
+                    resolve(&value, self.rules)
+                }
+            }
+        };
+        self.push(Kind::Scalar(value.into_owned()), tag, anchor_id, line);
+        Ok(())
+    }
+
     fn start_document(
         &mut self,
         is_explicit: bool,
@@ -217,34 +355,115 @@ impl Composer<'_> {
             return Err(YamlError::Value { class, line });
         }
         self.has_document = true;
-        self.can_be_newer = is_explicit && version != Some((1, 1));
+        if self.reader == Reader::Python && is_explicit && version != Some((1, 1)) {
+            self.rules = Rules::Yaml12;
+        }
         Ok(())
     }
 
-    /// Finds what the parser accepts and `libyaml` refuses, and gives an error if the parser in Python does it too.
+    /// In brackets or braces, the parsers of Hermes take a `?` or a `:` for a mark, also when no space comes after it.
+    fn starts_with_mark(&self, text: &str) -> bool {
+        self.open.last().is_some_and(|parent| parent.is_flow)
+            && (text.starts_with('?') || text.starts_with(':') && self.is_colon_a_mark())
+    }
+
+    /// Whether Hermes takes a `:` for a mark if it stands at the start of a text in brackets or braces.
+    fn is_colon_a_mark(&self) -> bool {
+        self.rules == Rules::Yaml11
+            || self.open.last().is_some_and(|parent| {
+                let is_map = matches!(self.nodes[parent.id].kind, Kind::Map(_));
+                is_map && !parent.is_pair
+            })
+    }
+
+    /// In brackets or braces, Hermes takes the last `:` in `[x:]` and `{x :, y: 1}` for a part of the text.
+    fn colon_at_end(&self, is_empty: bool) -> Option<usize> {
+        let parent = self.open.last().filter(|parent| parent.is_flow)?;
+        if is_empty && (parent.key.is_some() || self.is_colon_a_mark()) {
+            return None;
+        }
+        let rest = self.text[self.end..].trim_start_matches(|ch: char| ch.is_ascii_whitespace());
+        rest.strip_prefix(':')?
+            .starts_with([',', '[', ']', '{', '}'])
+            .then_some(self.text.len() - rest.len())
+    }
+
+    /// After a `?` in brackets without a key, `libyaml` skips the next mark. It then wants a `,` or a `]`. This gives the
+    /// first character after that mark, or `None` if there is no such mark.
+    fn after_empty_key(&self, question_mark: usize) -> Option<char> {
+        let rest = self.text[question_mark..].trim_start_matches('?');
+        let rest = without_blanks(rest).strip_prefix([':', ','])?;
+        without_blanks(rest).chars().next()
+    }
+
+    /// Finds what `granit-parser` accepts and Hermes refuses.
     fn check_plain(
         &mut self,
         text: &str,
         is_empty: bool,
         marks: &str,
-        line: usize,
+        span: Span,
     ) -> Result<(), YamlError> {
+        let line = span.start.line();
         let Some(parent) = self.open.last() else {
             return Ok(());
         };
         let is_key = parent.key.is_none() && matches!(self.nodes[parent.id].kind, Kind::Map(_));
+        let mut is_pair_refused = false;
+        let start = span.start.byte_offset().unwrap_or(self.end);
+        // The second `:` can have another character in its place.
+        let has_two_colons = text.starts_with("::") || self.text[start..].starts_with("::");
+        if parent.is_pair && is_key && has_question_mark(marks) && (is_empty || has_two_colons) {
+            let next = self.after_empty_key(start - marks.len());
+            if next == Some(':') || !is_empty {
+                // `libyaml` takes this `:` for the mark of the value. `granit-parser` cannot read it so.
+                let problem = "expected a key after a `?`";
+                return Err(YamlError::Parser { problem, line });
+            }
+            is_pair_refused = !matches!(next, Some(',' | ']'));
+        }
         let has_no_key = is_empty && is_key && !has_question_mark(marks);
-        // In YAML 1.1, a `?` ends a text in brackets or braces, and a `:` cannot start one.
-        let has_mark =
-            parent.is_flow && (text.starts_with(':') || text.chars().skip(1).any(|ch| ch == '?'));
-        if has_no_key && parent.is_pair || !self.can_be_newer && (has_no_key || has_mark) {
+        if self.reader == Reader::Libyaml {
+            self.is_refused |=
+                has_no_key || is_pair_refused || parent.is_flow && text.contains([':', '?']);
+            return Ok(());
+        }
+        // In YAML 1.1, a `?` ends a text in brackets or braces.
+        let has_mark = parent.is_flow && text.contains('?');
+        let is_older = self.rules == Rules::Yaml11;
+        if has_no_key && parent.is_pair || is_older && (has_no_key || has_mark) {
             let problem = "expected a key or a value";
             return Err(YamlError::Parser { problem, line });
         }
-        let is_explicit_pair = parent.is_pair && is_key && is_empty && has_question_mark(marks);
-        self.libyaml_refuses |=
-            has_no_key || is_explicit_pair || parent.is_flow && text.contains([':', '?']);
         Ok(())
+    }
+
+    /// Hermes takes such a line for a part of the text, for a comment or for the end of the document. A whole file that
+    /// is one text holds no settings, so an error is enough.
+    fn has_mark_in_root(&self, value: &str, start: usize) -> bool {
+        let is_end = |line: &&str| line.starts_with("---") || line.starts_with("...");
+        let lines = self.text[self.source.block_start(value, start)..].lines();
+        let first = lines
+            .clone()
+            .find(|line| !line.trim_matches(' ').is_empty());
+        first.as_ref().is_some_and(is_end)
+            || lines
+                .take_while(|line| !is_end(line))
+                .any(|line| line.trim_start_matches('\t').starts_with('#'))
+    }
+
+    /// `libyaml` refuses a tab in the blanks before a line of a block. The first line of text can start with a tab only
+    /// if the line with the `|` or the `>` has a number.
+    fn has_tab_as_indentation(&self, value: &str, start: usize, marks: &str) -> bool {
+        let header = without_comments(marks).filter(|line| !line.trim().is_empty());
+        let header = header.last().unwrap_or_default().trim_end();
+        let has_number = header
+            .trim_end_matches(['+', '-'])
+            .ends_with(|ch: char| ch.is_ascii_digit());
+        let block = &self.text[self.source.block_start(value, start)..];
+        let is_empty = value.trim_matches('\n').is_empty();
+        self.text[self.end..].starts_with('\t')
+            || (is_empty || !has_number) && block.trim_start_matches([' ', '\n']).starts_with('\t')
     }
 
     fn push(&mut self, kind: Kind, tag: Tag, anchor: usize, line: usize) -> NodeId {
@@ -272,28 +491,26 @@ impl Composer<'_> {
         }
     }
 
-    fn finish(mut self) -> Document {
-        let rules = if self.can_be_newer && self.libyaml_refuses {
-            Rules::Yaml12
-        } else {
-            Rules::Yaml11
-        };
-        for id in self.untagged {
-            let node = &mut self.nodes[id];
-            if let Kind::Scalar(text) = &node.kind {
-                node.tag = resolve(text, rules);
-            }
-        }
-        if !self.libyaml_refuses {
-            for id in self.lone_marks {
-                self.nodes[id].tag = Tag::Str;
-            }
-        }
-        Document {
+    fn finish(self) -> Option<Document> {
+        let is_refused = self.is_refused && self.reader == Reader::Libyaml;
+        (!is_refused).then_some(Document {
             nodes: self.nodes,
-            rules,
-        }
+            rules: self.rules,
+        })
     }
+}
+
+/// `libyaml` takes only these characters for the name of an anchor.
+fn is_name_char(ch: char) -> bool {
+    ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_')
+}
+
+/// The place where the name of an anchor ends for `libyaml`, or `None` if `libyaml` refuses the name.
+fn name_end(name: &str) -> Option<usize> {
+    let end = name.find(|ch| !is_name_char(ch)).filter(|end| *end > 0)?;
+    name[end..]
+        .starts_with(['?', ':', '%', '@', '`'])
+        .then_some(end)
 }
 
 fn no_document_start(line: usize) -> YamlError {
@@ -306,6 +523,15 @@ fn without_comments(marks: &str) -> impl Iterator<Item = &str> {
     marks
         .lines()
         .map(|line| line.split('#').next().unwrap_or_default())
+}
+
+/// The text after the blanks and comments at its start.
+fn without_blanks(text: &str) -> &str {
+    let text = text.trim_start_matches([' ', '\t', '\n']);
+    match text.strip_prefix('#') {
+        Some(comment) => without_blanks(comment.trim_start_matches(|ch| ch != '\n')),
+        None => text,
+    }
 }
 
 fn has_end_mark(marks: &str) -> bool {

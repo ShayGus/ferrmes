@@ -211,9 +211,11 @@ As in Hermes, a file that starts with `---` can get the rules of YAML 1.2 instea
 These differences remain:
 
 - ferrmes refuses `!!set`, `!!omap`, `!!pairs`, `!!binary`, half of a surrogate pair, and `!!int` with digits of another script. Hermes reads them.
-- Hermes also ends a line at U+0085 and U+2028.
+- Hermes also ends a line at U+0085, U+2028 and U+2029, and ferrmes does the same. But ferrmes refuses such a line end in a key. It also refuses one outside a text if the file has brackets such as `[a:b]`.
 - Hermes refuses a tab at some places before a key, a list item or a comment. ferrmes reads the file. Inside `{ }` it is the other way round.
-- In brackets, a `-` that stands alone, a `?` at the start of a text, and a key on more than one line give another result.
+- In brackets, ferrmes refuses a `-` that stands alone and some texts with two colons in a row. Hermes reads them. Hermes refuses a key on more than one line, and `['k':v]` if the file has the rules of YAML 1.2. ferrmes reads them.
+- ferrmes refuses an alias as a key without a space before the colon, such as `*name: 1`.
+- ferrmes refuses a file that is only one text block if a line in it starts with `---`, `...`, `#` or a tab.
 - ferrmes refuses a file with more than 250,000 values or 255 levels.
 - When Hermes saves the id of a Telegram topic, it writes other values in its own form, such as `90` for `1:30`. ferrmes leaves them as they are.
 

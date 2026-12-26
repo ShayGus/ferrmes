@@ -2227,5 +2227,1898 @@
 },
 {
 "value": "{'a': ['b:c', None]}"
+},
+{
+"value": "{'a': [{'x': None}], 'z': True}"
+},
+{
+"value": "{'a': {'x': 1}, 'z': True}"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': [{'x': 1}], 'z': True}"
+},
+{
+"value": "{'a': [{'x': None}, True], 'z': True}"
+},
+{
+"value": "{'a': [True, {'x': None}], 'z': True}"
+},
+{
+"value": "{'a': {'x': None}, 'z': True}"
+},
+{
+"value": "{'a': {'x': None, True: 2}, 'z': True}"
+},
+{
+"value": "{'a': [{'x': None}], 'z': True}"
+},
+{
+"value": "{'a': {'x': 1}, 'z': True}"
+},
+{
+"value": "{'a': [{('x',): None}], 'z': True}"
+},
+{
+"value": "{'a': [{None: None}], 'z': True}"
+},
+{
+"value": "{'a': {None: None}, 'z': True}"
+},
+{
+"value": "{'a': [{None: None}, 'x'], 'z': True}"
+},
+{
+"value": "{'a': [{'x y': None}], 'z': True}"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': [{None: 'x'}], 'z': True}"
+},
+{
+"value": "{'a': [{'-x': None}], 'z': True}"
+},
+{
+"value": "{'a': [{'http://h': None}], 'z': True}"
+},
+{
+"value": "{'a': {'': 'x'}, 'z': True}"
+},
+{
+"value": "{None: 1, 'z': True}"
+},
+{
+"value": "{'a': 1, 'b': {1: 1}, 'z': True}"
+},
+{
+"value": "{'a': [{None: 'x'}], 'z': True}"
+},
+{
+"value": "{'a': {None: 'x'}, 'z': True}"
+},
+{
+"value": "{'a': ':x 1', 'z': True}"
+},
+{
+"value": "{'a': ':x 1', 'b': ':x 1', 'z': True}"
+},
+{
+"value": "{'a': 1, 'b': [{1: 'x'}], 'z': True}"
+},
+{
+"value": "{'a': ':b 1', 'z': True}"
+},
+{
+"value": "{'a': {None: 1}, 'z': True}"
+},
+{
+"value": "{'a': [{None: 1}], 'z': True}"
+},
+{
+"value": "{'a': [{'x': None}], 'z': True}"
+},
+{
+"value": "{'a': {'x': 1}, 'z': True}"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': [{'x': 1}], 'z': True}"
+},
+{
+"value": "{'a': [{'x': None}, True], 'z': True}"
+},
+{
+"value": "{'a': [True, {'x': None}], 'z': True}"
+},
+{
+"value": "{'a': {'x': None}, 'z': True}"
+},
+{
+"value": "{'a': {'x': None, True: 2}, 'z': True}"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': [{'x': None}], 'z': True}"
+},
+{
+"value": "{'a': {'x': 1}, 'z': True}"
+},
+{
+"value": "{'a': [{('x',): None}], 'z': True}"
+},
+{
+"value": "{'a': [{None: None}], 'z': 'yes'}"
+},
+{
+"value": "{'a': {None: None}, 'z': True}"
+},
+{
+"value": "{'a': [{None: None}, 'x'], 'z': 'yes'}"
+},
+{
+"value": "{'a': [{'x y': None}], 'z': True}"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': [{':x': None}], 'z': 'yes'}"
+},
+{
+"value": "{'a': [{'-x': None}], 'z': True}"
+},
+{
+"value": "{'a': [{'http://h': None}], 'z': 'yes'}"
+},
+{
+"value": "{'a': {None: 'x'}, 'z': 'yes'}"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': {None: 'x', 'y': 1}, 'z': 'yes'}"
+},
+{
+"value": "{'a': {'y': None, None: 'x'}, 'z': 'yes'}"
+},
+{
+"value": "{'a': {None: 'x'}, 'z': 'yes'}"
+},
+{
+"value": "{'a': {None: 'x y'}, 'z': 'yes'}"
+},
+{
+"value": "{'a': [{None: 'x'}], 'z': 'yes'}"
+},
+{
+"value": "{'a': {'': 'x'}, 'z': True}"
+},
+{
+"value": "{'a': {'k': {None: 'x'}}, 'z': 'yes'}"
+},
+{
+"value": "{None: 1, 'z': True}"
+},
+{
+"value": "{'a': 1, 'z': 'yes'}"
+},
+{
+"value": "{'a': 1, 'z': 'yes'}"
+},
+{
+"value": "{'a': 1, 'b': 1, 'z': 'yes'}"
+},
+{
+"value": "{'a': 1, 'b': {1: 1}, 'z': True}"
+},
+{
+"value": "{'a': 1, 'z': 'yes'}"
+},
+{
+"value": "{'a': [None], 'z': 'yes'}"
+},
+{
+"value": "{'a': 1, 'z': 'yes'}"
+},
+{
+"value": "{'a': 1, 'z': 'yes'}"
+},
+{
+"value": "{'a': 1, 'z': 'yes'}"
+},
+{
+"value": "{'a': 1, 'z': 'yes'}"
+},
+{
+"value": "{'a': 1, 'z': 'yes'}"
+},
+{
+"value": "{'a': 1, 'b': 1, 'z': 'yes'}"
+},
+{
+"value": "{'a': [{None: 'x'}], 'z': True}"
+},
+{
+"value": "{'a': {None: 'x'}, 'z': True}"
+},
+{
+"value": "{'a': {1: None}, 'z': 'yes'}"
+},
+{
+"value": "{'a': ':x 1', 'z': True}"
+},
+{
+"value": "{'a': ':x 1', 'b': ':x 1', 'z': True}"
+},
+{
+"value": "{'a': 1, 'b': 1, 'z': 'yes'}"
+},
+{
+"value": "{'a': 1, 'b': [{1: 'x'}], 'z': True}"
+},
+{
+"value": "{'a': None, 'z': 'yes'}"
+},
+{
+"value": "{'a': None, 'z': 'yes'}"
+},
+{
+"value": "{'a': 1, 'z': 'yes'}"
+},
+{
+"value": "{'a': 1, 'z': 'yes'}"
+},
+{
+"value": "{'a': ':b 1', 'z': True}"
+},
+{
+"value": "{'a': ['x'], 'z': 'yes'}"
+},
+{
+"value": "{'a': 'x', 'z': 'yes'}"
+},
+{
+"value": "{'a': 'x', 'z': 'yes'}"
+},
+{
+"value": "{'a': 'x', 'z': 'yes'}"
+},
+{
+"value": "{'a': {None: 1}, 'z': True}"
+},
+{
+"value": "{'a': [{None: 1}], 'z': True}"
+},
+{
+"value": "{'a': {'b': 1}, 'z': 'yes'}"
+},
+{
+"value": "{'a': 1, 'z': 'yes'}"
+},
+{
+"value": "{'a': [None], 'z': 'yes'}"
+},
+{
+"value": "{'a': [None], 'z': 'yes'}"
+},
+{
+"value": "{'a': 2, 'z': 'yes'}"
+},
+{
+"value": "{'a': 1, 'z': 'yes'}"
+},
+{
+"value": "{None: 1, 'z': True}"
+},
+{
+"value": "{'a': [{'x': None}], 'z': 'yes', 'c': ['a:b']}"
+},
+{
+"value": "{'a': {'x': 1}, 'z': 'yes', 'c': ['a:b']}"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': [{'x': 1}], 'z': 'yes', 'c': ['a:b']}"
+},
+{
+"value": "{'a': [{'x': None}, 'y'], 'z': 'yes', 'c': ['a:b']}"
+},
+{
+"value": "{'a': ['y', {'x': None}], 'z': 'yes', 'c': ['a:b']}"
+},
+{
+"value": "{'a': {'x': None}, 'z': 'yes', 'c': ['a:b']}"
+},
+{
+"value": "{'a': {'x': None, 'y': 2}, 'z': 'yes', 'c': ['a:b']}"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': [{'x': None}], 'z': 'yes', 'c': ['a:b']}"
+},
+{
+"value": "{'a': {'x': 1}, 'z': 'yes', 'c': ['a:b']}"
+},
+{
+"value": "{'a': [{('x',): None}], 'z': 'yes', 'c': ['a:b']}"
+},
+{
+"value": "{'a': [{None: None}], 'z': 'yes', 'c': ['a:b']}"
+},
+{
+"value": "{'a': {None: None}, 'z': 'yes', 'c': ['a:b']}"
+},
+{
+"value": "{'a': [{None: None}, 'x'], 'z': 'yes', 'c': ['a:b']}"
+},
+{
+"value": "{'a': [{'x y': None}], 'z': 'yes', 'c': ['a:b']}"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': [{':x': None}], 'z': 'yes', 'c': ['a:b']}"
+},
+{
+"value": "{'a': [{'-x': None}], 'z': 'yes', 'c': ['a:b']}"
+},
+{
+"value": "{'a': [{'http://h': None}], 'z': 'yes', 'c': ['a:b']}"
+},
+{
+"value": "{'a': {None: 'x'}, 'z': 'yes', 'c': ['a:b']}"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': {None: 'x', 'y': 1}, 'z': 'yes', 'c': ['a:b']}"
+},
+{
+"value": "{'a': {'y': None, None: 'x'}, 'z': 'yes', 'c': ['a:b']}"
+},
+{
+"value": "{'a': {None: 'x'}, 'z': 'yes', 'c': ['a:b']}"
+},
+{
+"value": "{'a': {None: 'x y'}, 'z': 'yes', 'c': ['a:b']}"
+},
+{
+"value": "{'a': [{None: 'x'}], 'z': 'yes', 'c': ['a:b']}"
+},
+{
+"value": "{'a': {'': 'x'}, 'z': 'yes', 'c': ['a:b']}"
+},
+{
+"value": "{'a': {'k': {None: 'x'}}, 'z': 'yes', 'c': ['a:b']}"
+},
+{
+"value": "{'a': 1, 'b': 2}"
+},
+{
+"value": "{'a': 'b c'}"
+},
+{
+"value": "{'a': 'b c'}"
+},
+{
+"value": "{'a': 'b c'}"
+},
+{
+"value": "{'a': 'b\\nc'}"
+},
+{
+"value": "{'a': 'b\\nc'}"
+},
+{
+"value": "{'a': 'b\\nc'}"
+},
+{
+"value": "{'a': 'b c'}"
+},
+{
+"value": "{'a': 'b c'}"
+},
+{
+"value": "{'a': 'b\\nc'}"
+},
+{
+"value": "{'a': 'b\\nc'}"
+},
+{
+"value": "{'a': 'b c'}"
+},
+{
+"value": "{'a': 'bc'}"
+},
+{
+"value": "{'a': 'b  c'}"
+},
+{
+"value": "{'a': 'b\\nc'}"
+},
+{
+"value": "{'a': 'b\\nc'}"
+},
+{
+"value": "{'a': 'b\\nc'}"
+},
+{
+"value": "{'a': 'b\\\\ c'}"
+},
+{
+"value": "{'a': 'b\\n c'}"
+},
+{
+"value": "{'a': 'b\\nc'}"
+},
+{
+"value": "{'a': 'b\\nc\\n'}"
+},
+{
+"value": "{'a': 'b\\n\\nc\\n'}"
+},
+{
+"value": "{'a': 'b\\n', 'b': 1}"
+},
+{
+"value": "{'a': 'b\\n\\n', 'b': 1}"
+},
+{
+"value": "{'a': 'b\\nc'}"
+},
+{
+"value": "{'a': 'b c\\n'}"
+},
+{
+"value": "{'a': 'b\\nc\\n'}"
+},
+{
+"value": "{'a': 'b\\nc\\n'}"
+},
+{
+"value": "{'a': 'b\\n c\\nd\\n'}"
+},
+{
+"value": "{'a': 'b\\nc\\n'}"
+},
+{
+"value": "{'a': 1}"
+},
+{
+"value": "{'a': 1, 'b': 2}"
+},
+{
+"value": "{'a': {'b': 1}}"
+},
+{
+"value": "{'a': [1, 2]}"
+},
+{
+"value": "{'a': [1, 2]}"
+},
+{
+"value": "{'a': ['x y']}"
+},
+{
+"value": "{'a': {'x': 1}}"
+},
+{
+"value": "{'a': 1}"
+},
+{
+"value": "{'a': 'b'}"
+},
+{
+"value": "{'a': 'b'}"
+},
+{
+"value": "{'a': 1}"
+},
+{
+"value": "{'a': 1, 'b': 2}"
+},
+{
+"value": "{'a': 'b\\nc'}"
+},
+{
+"value": "{'a': 'b\\nc'}"
+},
+{
+"value": "{'a': 8}"
+},
+{
+"value": "{'a': 1}"
+},
+{
+"value": "{'a': ''}"
+},
+{
+"value": "{'a': 'b \\n c'}"
+},
+{
+"value": "{'a': 'b\\t c'}"
+},
+{
+"value": "{'a': \"b' 'c\"}"
+},
+{
+"value": "{'a': '\\nb'}"
+},
+{
+"value": "{'a': ' '}"
+},
+{
+"value": "{'a': '\\nb'}"
+},
+{
+"value": "{'a': ' b\\nc'}"
+},
+{
+"value": "{'a': '\\nb c'}"
+},
+{
+"value": "{'a': 'b'}"
+},
+{
+"value": "{'a': '1'}"
+},
+{
+"value": "{'a': 'b'}"
+},
+{
+"value": "{'a': 'b c d'}"
+},
+{
+"value": "{'a': 'b\\u2028\\nc'}"
+},
+{
+"value": "{'a': 'b\\n\\nc'}"
+},
+{
+"value": "{'a': 1, 'b': 2}"
+},
+{
+"value": "{'a': 'b\\u2028c'}"
+},
+{
+"value": "{'a': 'b\\u2028c'}"
+},
+{
+"value": "{'a': 'b\\u2028\\u2028c'}"
+},
+{
+"value": "{'a': 'b\\u2028c'}"
+},
+{
+"value": "{'a': 'b\\u2028\\nc'}"
+},
+{
+"value": "{'a': 'b\\u2028c'}"
+},
+{
+"value": "{'a': 'b\\u2028c'}"
+},
+{
+"value": "{'a': 'b\\u2028\\nc'}"
+},
+{
+"value": "{'a': 'b\\u2028c'}"
+},
+{
+"value": "{'a': 'bc'}"
+},
+{
+"value": "{'a': 'b \\u2028c'}"
+},
+{
+"value": "{'a': 'b\\nc'}"
+},
+{
+"value": "{'a': 'b\\u2028c'}"
+},
+{
+"value": "{'a': 'b\\u2028c'}"
+},
+{
+"value": "{'a': 'b\\\\\\u2028c'}"
+},
+{
+"value": "{'a': 'b\\n\\u2028c'}"
+},
+{
+"value": "{'a': 'b\\u2028c'}"
+},
+{
+"value": "{'a': 'b\\u2028c\\n'}"
+},
+{
+"value": "{'a': 'b\\n\\u2028c\\n'}"
+},
+{
+"value": "{'a': 'b\\u2028', 'b': 1}"
+},
+{
+"value": "{'a': 'b\\u2028\\u2028', 'b': 1}"
+},
+{
+"value": "{'a': 'b\\u2028c'}"
+},
+{
+"value": "{'a': 'b\\u2028c\\n'}"
+},
+{
+"value": "{'a': 'b\\u2028c\\n'}"
+},
+{
+"value": "{'a': 'b\\u2028\\nc\\n'}"
+},
+{
+"value": "{'a': 'b\\u2028 c\\nd\\n'}"
+},
+{
+"value": "{'a': 'b\\u2028\\u2028c\\n'}"
+},
+{
+"value": "{'a': 1}"
+},
+{
+"value": "{'a': 1, 'b': 2}"
+},
+{
+"value": "{'a': {'b': 1}}"
+},
+{
+"value": "{'a': [1, 2]}"
+},
+{
+"value": "{'a': [1, 2]}"
+},
+{
+"value": "{'a': {'x': 1}}"
+},
+{
+"value": "{'a': 1}"
+},
+{
+"value": "{'a': 'b'}"
+},
+{
+"value": "{'a': 'b'}"
+},
+{
+"value": "{'a': 1}"
+},
+{
+"value": "{'a': 1, 'b': 2}"
+},
+{
+"value": "{'a': 'b\\u2028c'}"
+},
+{
+"value": "{'a': 'b\\u2028c'}"
+},
+{
+"value": "{'a': 8}"
+},
+{
+"value": "{'a': 1}"
+},
+{
+"value": "{'a': ''}"
+},
+{
+"value": "{'a': 'b\\u2028\\n c'}"
+},
+{
+"value": "{'a': 'b\\t\\u2028c'}"
+},
+{
+"value": "{'a': '\\u2028b'}"
+},
+{
+"value": "{'a': ' b\\u2028c'}"
+},
+{
+"value": "{'a': '\\u2028b\\u2028c'}"
+},
+{
+"value": "{'a': 'b'}"
+},
+{
+"value": "{'a': '1'}"
+},
+{
+"value": "{'a': 'b'}"
+},
+{
+"value": "{'a': 'b\\u2028c\\u2028d'}"
+},
+{
+"value": "{'a': 'b\\u2028\\u2028\\nc'}"
+},
+{
+"value": "{'a': 'b\\n\\u2028c'}"
+},
+{
+"value": "{'a': 'b c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\nc', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\nc', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\nc', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\nc', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\nc', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'bc', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b  c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\nc', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\nc', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\nc', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\\\ c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\n c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': ['x y'], 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"error": "ComposerError"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ScannerError"
+},
+{
+"value": "{'a': 'b\\nc', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\nc', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': '', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b \\n c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\t c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': \"b' 'c\", 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': '\\nb', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': ' ', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b c d', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\u2028\\nc', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\u2028c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\u2028c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\u2028\\u2028c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\u2028c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\u2028\\nc', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\u2028c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\u2028c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\u2028\\nc', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\u2028c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'bc', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b \\u2028c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\nc', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\u2028c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\u2028c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\\\\\u2028c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\n\\u2028c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ComposerError"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ScannerError"
+},
+{
+"value": "{'a': 'b\\u2028c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\u2028c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': '', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\u2028\\n c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\t\\u2028c', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\u2028c\\u2028d', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\u2028\\u2028\\nc', 'c': ['a:b'], 'y': 'yes'}"
+},
+{
+"value": "{'a': 'b\\u2029c\\u2029'}"
+},
+{
+"value": "{'a': 'b\\u2029c'}"
+},
+{
+"value": "{'a': 'b\\u2029\\u2029c'}"
+},
+{
+"value": "{'a': 'b\\u2029c'}"
+},
+{
+"value": "[['b é']]"
+},
+{
+"value": "{'a': ''}"
+},
+{
+"value": "{'a': ''}"
+},
+{
+"value": "{'z': True}"
+},
+{
+"value": "{'a': '\\u2028\\na '}"
+},
+{
+"value": "{'a': '\\u2029]\\t\\n'}"
+},
+{
+"value": "{'a': ''}"
+},
+{
+"value": "{'a': 'a{'}"
+},
+{
+"value": "[[]]"
+},
+{
+"value": "{'a': None, 'é x': 1}"
+},
+{
+"value": "[['c d']]"
+},
+{
+"value": "{'a': ''}"
+},
+{
+"value": "{'a': '\\\\'}"
+},
+{
+"value": "'é'"
+},
+{
+"value": "{'a': ''}"
+},
+{
+"value": "''"
+},
+{
+"value": "[[{'x': 1}]]"
+},
+{
+"value": "{'k': 1}"
+},
+{
+"value": "{'a': ''}"
+},
+{
+"value": "['']"
+},
+{
+"value": "{'k': None}"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': \"'\\n\"}"
+},
+{
+"value": "None"
+},
+{
+"value": "{'a': 'a\\u2028,\\n11'}"
+},
+{
+"value": "{'a': '\\u2029\\n'}"
+},
+{
+"value": "{'k': None}"
+},
+{
+"value": "None"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "'c d'"
+},
+{
+"value": "{'a': ''}"
+},
+{
+"value": "{'a': ''}"
+},
+{
+"value": "[[{'': None}]]"
+},
+{
+"value": "[[1]]"
+},
+{
+"value": "{'a': ' '}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': [None, 6], 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': None, 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': 11, 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': [None], 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': [{None: None}], 'z': True}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': [{None: None}], 'z': True}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': {None: 1}, 'z': True}"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': {None: 1}, 'z': True}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': [None], 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': [None], 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': None, 'z': 'yes'}"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': None, 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': [None, 6], 'z': 'yes'}"
+},
+{
+"error": "ComposerError"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': [None, 6], 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': [None], 'z': 'yes'}"
+},
+{
+"error": "ComposerError"
+},
+{
+"error": "DuplicateKeyError"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': None, 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': [None], 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': [None, 6], 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': {'x*r:': None}, 'z': True}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': {1: None}, 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': {1: None}, 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': {None: None}, 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': {None: None}, 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': None, 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': None, 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': [None, 6], 'z': 'yes'}"
+},
+{
+"value": "{'w': ['a:b'], 'o': 5, 'p': 6, 'a': [{None: None}], 'z': True}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': [None, 6], 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': {None: None}, 'z': True}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': {'': None}, 'z': 'yes'}"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': {'k': [':', 'x']}, 'z': 'yes', 'y': 10}"
+},
+{
+"value": "{'a': [':', None], 'z': 'yes', 'y': 10}"
+},
+{
+"value": "{'a': {'x-#': None}, 'z': True, True: 8}"
+},
+{
+"value": "{'a': [{'x&r x': None}], 'z': True, True: 8}"
+},
+{
+"value": "{'a': [[{None: None}]], 'z': True, True: 8}"
+},
+{
+"value": "{'a': [{None: None}], 'z': True, True: 8}"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': {'x\"d\"': 1}, 'z': True, True: 8}"
+},
+{
+"value": "{'a': {'1:x:': None, 'a:b': None}, 'z': True, True: 8}"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': {'1:': None, None: 1}, 'z': 'yes', 'y': 10}"
+},
+{
+"value": "{'a': {'k': [':']}, 'z': 'yes', 'y': 10}"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': {None: None, 'x': None}, 'z': True, True: 8}"
+},
+{
+"value": "{'a': [['::']], 'z': 'yes', 'y': 10}"
+},
+{
+"value": "{'a': [{'x': None}], 'z': True, True: 8}"
+},
+{
+"value": "{'w': ['a:b'], 'a': [{None: None}], 'z': True, True: 8}"
+},
+{
+"value": "{'a': [[{None: None}]], 'z': True, True: 8}"
+},
+{
+"value": "{'a': [{None: 'x'}], 'z': True, True: 8}"
+},
+{
+"value": "{'a': [{None: None}], 'z': True, True: 8}"
+},
+{
+"value": "{'a': [{'1?x::': None}], 'z': 'yes', 'y': 10}"
+},
+{
+"value": "{'a': {'k': [{'a:b': None}]}, 'z': True, True: 8}"
+},
+{
+"value": "{'a': [{None: None}], 'z': True, True: 8}"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': {None: None}, 'z': True, True: 8}"
+},
+{
+"value": "{'a': [[{'x': None}]], 'z': True, True: 8}"
+},
+{
+"value": "{'a': [{None: None}], 'z': True, True: 8}"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': [{'xa:b:': None}], 'z': True, True: 8}"
+},
+{
+"value": "{'a': {None: 'x'}, 'z': 'yes', 'y': 10}"
+},
+{
+"value": "{'w': ['a:b'], 'a': {'x1': None}, 'z': True, True: 8}"
+},
+{
+"value": "{'a': [{'q': None}], 'z': True, True: 8}"
+},
+{
+"value": "{'a': ''}"
+},
+{
+"value": "{'a': ' a '}"
+},
+{
+"value": "{'a': '1a\\\\'}"
+},
+{
+"value": "{'a': '\\n\\u2028'}"
+},
+{
+"value": "{'a': ''}"
+},
+{
+"value": "{'a': '{\\n'}"
+},
+{
+"value": "['é']"
+},
+{
+"value": "{'a': ''}"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "'c d\\u2029\\n\\u2029]'"
+},
+{
+"value": "[[]]"
+},
+{
+"value": "{'a': '---'}"
+},
+{
+"value": "[[]]"
+},
+{
+"value": "'a\\u2029a'"
+},
+{
+"value": "{'a': '\\\\'}"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "None"
+},
+{
+"value": "[[]]"
+},
+{
+"value": "{'a': '\\u2028\\n\\n'}"
+},
+{
+"value": "{'a': ''}"
+},
+{
+"value": "{'k': None}"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': ''}"
+},
+{
+"value": "{'a': ' '}"
+},
+{
+"value": "{'a': ''}"
+},
+{
+"value": "{'a': '\\u2029b]\\\\'}"
+},
+{
+"value": "{'a': ''}"
+},
+{
+"value": "[[]]"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "None"
+},
+{
+"value": "{'a': '\\u2029'}"
+},
+{
+"value": "{'a': ''}"
+},
+{
+"error": "ScannerError"
+},
+{
+"value": "{'a': ': :\\u2029\\n'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': [None, 6], 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': [None, 6], 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': None, 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': [None, 6], 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': None, 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': None, 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': [{5: None}], 'z': True}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': {1: None}, 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': {'1&r%!!str &r:': None}, 'z': True}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': [{None: None}], 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': {1: None}, 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': [None, 6], 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': {None: 1}, 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': {None: None}, 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': None, 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': {None: None}, 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': {None: None}, 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': [None, 6], 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': {'x&r:': None}, 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': None, 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': [None, 6], 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': [None], 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': {1: None}, 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': None, 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': [':&r:'], 'z': 'yes'}"
+},
+{
+"value": "{'w': ['a:b'], 'o': 5, 'p': 6, 'a': {'x*r:': None}, 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': {None: None}, 'z': True}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': {None: None}, 'z': 'yes'}"
+},
+{
+"error": "DuplicateKeyError"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': None, 'z': 'yes'}"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': None, 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': [{'x*r*r': None}], 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': [None], 'z': 'yes'}"
+},
+{
+"value": "{'o': 5, 'p': 6, 'a': {5: None, 'q': None}, 'z': True}"
+},
+{
+"value": "{'a': {'x1-': None}, 'z': True, True: 8}"
+},
+{
+"value": "{'a': [[{'x1:': None}]], 'z': 'yes', 'y': 10}"
+},
+{
+"value": "{'a': {'k': [{None: None}]}, 'z': True, True: 8}"
+},
+{
+"value": "{'a': {'x :x': None}, 'z': True, True: 8}"
+},
+{
+"value": "{'a': {None: 'x?x#x'}, 'z': 'yes', 'y': 10}"
+},
+{
+"value": "{'a': [[':x', {11: None}]], 'z': 'yes', 'y': 10}"
+},
+{
+"value": "{'a': [[{None: 'x'}]], 'z': True, True: 8}"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': {'k': [{':x': None}]}, 'z': 'yes', 'y': 10}"
+},
+{
+"value": "{'a': [{\"a:b:'q'x\": None}], 'z': 'yes', 'y': 10}"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': {'': 1}, 'z': True, True: 8}"
+},
+{
+"value": "{'a': [{None: None}, {'x\"d\"': None}], 'z': True, True: 8}"
+},
+{
+"value": "{'a': {None: None, 'a:b': 1}, 'z': True, True: 8}"
+},
+{
+"value": "{'a': [[{'': None}]], 'z': True, True: 8}"
+},
+{
+"value": "{'a': [{\"x?'q'\": None}], 'z': 'yes', 'y': 10}"
+},
+{
+"value": "{'a': [{None: None}], 'z': 'yes', 'y': 10}"
+},
+{
+"value": "{'a': [{None: None}, {None: None}], 'z': True, True: 8}"
+},
+{
+"value": "{'a': {'x:': None, '-#': 1}, 'z': True, True: 8}"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': [['x:']], 'z': True, True: 8}"
+},
+{
+"value": "{'a': [[{'x:': None}, ':x']], 'z': 'yes', 'y': 10}"
+},
+{
+"value": "{'a': [':', {'x-?x': None}], 'z': 'yes', 'y': 10}"
+},
+{
+"error": "DuplicateKeyError"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': [':'], 'z': 'yes', 'y': 10}"
+},
+{
+"value": "{'a': {'k': [{None: None}, 'd']}, 'z': True, True: 8}"
+},
+{
+"value": "{'a': [{None: None}, ''], 'z': True, True: 8}"
+},
+{
+"value": "{'a': [{None: 'x1'}], 'z': 'yes', 'y': 10}"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': [':?', {None: None}], 'z': 'yes', 'y': 10}"
+},
+{
+"value": "{'a': [['-:', 'x:']], 'z': True, True: 8}"
+},
+{
+"value": "{'a': [{None: None}], 'z': 'yes', 'y': 10}"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'a': '\\tb\\n', 'z': 'yes'}"
+},
+{
+"value": "{'a': '\\tb\\n', 'z': True}"
+},
+{
+"value": "{'a': '\\tb', 'z': True}"
+},
+{
+"value": "{'a': '\\tb', 'z': True}"
+},
+{
+"value": "{'a': '\\tb\\n', 'c': ['d:e'], 'z': 'yes'}"
+},
+{
+"value": "{'a': 'b\\n', 'z': True}"
+},
+{
+"value": "{'a': '\\tb'}"
+},
+{
+"value": "{'a': '\\tb\\n', 'z': 'yes'}"
+},
+{
+"value": "{'a': '\\tb\\n', 'z': 'yes'}"
+},
+{
+"error": "ScannerError"
+},
+{
+"value": "{'b': ['x:y'], 'abcdefgh': 'i\\u2028j\\u2028k', 'z': 'yes'}"
+},
+{
+"value": "{'b': ['x:y'], 'a': {'b': 'c\\u2028d', 'e': 'f'}}"
+},
+{
+"value": "{'b': ['x:y'], 'a': {'b': 'c\\u2028d', 'e': 'f'}}"
+},
+{
+"value": "{'b': ['x:y'], 'a': 'c\\u2028d\\u2029e'}"
+},
+{
+"value": "{'a': ['x#y', 'b\\u2028c', {'x': None}]}"
+},
+{
+"value": "{'a': ['b\\u2028c', {'x': None}, 'd\\u2028e']}"
+},
+{
+"value": "{'a': [{'x': None}, 'b\\u2028c', 'd\\u2028e']}"
+},
+{
+"value": "{'a': ['b\\u2028c', {'x': None}]}"
+},
+{
+"value": "{'a': ['x:', 'b\\u2028c', 'd\\u2028e']}"
+},
+{
+"value": "{'a': ['b\\u2028c', 'x:', 'd\\u2028e']}"
+},
+{
+"error": "ScannerError"
+},
+{
+"value": "{'a': ['b\\u2028c', 'x:']}"
+},
+{
+"value": "{'a': ['b', {'x': None}]}"
+},
+{
+"value": "{'b': ['x:', 1], 'c': 'd\\u2028e', 'f': 'g\\u2028h'}"
+},
+{
+"value": "{'b': [{'x': None}], 'c': 'd\\u2028e', 'f': 'g\\u2028h'}"
+},
+{
+"value": "{'a': 'x\\u2028', 'b': 1}"
+},
+{
+"value": "{'a': 'x', 'b': 'c'}"
+},
+{
+"value": "{'a': 'b\\nc\\u2029d'}"
+},
+{
+"value": "{'a': 'b\\u2029\\n\\nc'}"
+},
+{
+"value": "{'a': 'b\\u2028\\nc\\u2029d'}"
+},
+{
+"value": "{'a': 'b\\u2028\\\\ c'}"
+},
+{
+"value": "{'a': 'b\\\\c'}"
+},
+{
+"value": "{'a': 'b\\u2028c d\\n'}"
+},
+{
+"value": "{'a': 'b c\\u2028d e\\n'}"
+},
+{
+"value": "{'a': 'b\\nc\\u2028d\\n'}"
+},
+{
+"value": "{'a': 'b\\nc\\u2028d\\n\\ne\\n'}"
+},
+{
+"value": "{'a': '\\u2028\\n\\n', 'b': 1}"
+},
+{
+"value": "{'a': '\\u2028\\n'}"
+},
+{
+"value": "{'a': '|b\\u2028c\\n'}"
+},
+{
+"value": "{'a': '\\n|b\\u2028c\\n'}"
+},
+{
+"value": "{'a': '>b\\u2028c\\n'}"
+},
+{
+"value": "{'a': 1}"
+},
+{
+"value": "{'a': 1}"
+},
+{
+"error": "ComposerError"
+},
+{
+"value": "{'a': [None]}"
+},
+{
+"value": "{'a': 1}"
+},
+{
+"value": "{'a': 1, 'z': 'yes'}"
+},
+{
+"error": "ComposerError"
+},
+{
+"value": "{'a': ':x 1', 'b': [{':x 1': 'x'}, 'c'], 'z': True}"
+},
+{
+"error": "ComposerError"
+},
+{
+"value": "{'a': 1, 'b': [1]}"
+},
+{
+"error": "ComposerError"
+},
+{
+"error": "ComposerError"
+},
+{
+"value": "{'a': {None: None}, 'z': 'yes'}"
+},
+{
+"value": "{'a': {None: 1}, 'z': 'yes'}"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "'a\\n'"
+},
+{
+"error": "ComposerError"
+},
+{
+"value": "'a\\n'"
+},
+{
+"value": "'a\\n# c\\n'"
+},
+{
+"value": "'a b\\n'"
+},
+{
+"value": "''"
+},
+{
+"value": "''"
+},
+{
+"value": "'a\\n'"
+},
+{
+"error": "ParserError"
+},
+{
+"error": "ParserError"
+},
+{
+"value": "{'b': ['x:y'], 'a': 'c\\u2028---d'}"
+},
+{
+"value": "{'b': ['x:y'], 'a': 'c ---\\u2028d'}"
+},
+{
+"value": "{'b': ['x:y'], 'a': 'c\\u2028d', 'f': '---'}"
+},
+{
+"error": "ComposerError"
+},
+{
+"value": "'a\\n'"
+},
+{
+"value": "'a\\nb#\\n'"
+},
+{
+"value": "'\\na\\n'"
+},
+{
+"value": "{'a': ''}"
+},
+{
+"value": "{'a': [{'x': None}, '::y']}"
+},
+{
+"value": "{'a': ['::y']}"
+},
+{
+"value": "{'a': 1, 'b': [{1: 'x'}]}"
+},
+{
+"value": "{'a': 1, 'b': 1, 'z': 'yes'}"
+},
+{
+"error": "ComposerError"
+},
+{
+"error": "ComposerError"
+},
+{
+"error": "ComposerError"
+},
+{
+"value": "{'a': '\\n\\u2028\\n\\n'}"
+},
+{
+"value": "{'a': 'b\\n\\nc\\n'}"
+},
+{
+"value": "{'a': 'b c', 'd': 1}"
+},
+{
+"value": "{'a': [{None: None}], 'z': True}"
+},
+{
+"value": "{'a': [{None: None}], 'z': True}"
+},
+{
+"value": "{'a': [{None: None}, 1], 'z': 'yes'}"
 }
 ]

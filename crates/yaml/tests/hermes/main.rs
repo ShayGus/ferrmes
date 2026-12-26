@@ -29,6 +29,37 @@ fn each_text_has_the_value_of_hermes() {
     );
 }
 
+/// Hermes reads these texts, or refuses them with another error. The owner accepts that ferrmes refuses them, but no
+/// other value without an error: decision `ferrmes-mma.29`.
+#[test]
+fn a_known_difference_is_an_error_and_no_other_value() {
+    for text in [
+        "|\n---\na",
+        "|\n---\n",
+        "|\n...\n",
+        "|\n\n...\n",
+        "|\n# c\n",
+        "|\r# c",
+        "|\na\n# c\nb",
+        "|\n a\n# c\n",
+        "|\n a\n\t# c\n",
+        "---\na: [?::x]",
+        "a: [?::]",
+        "---\na: [?:: ]",
+        "---\na: [!!str :-]",
+        "---\na: [?,:]",
+        "---\nb: [x:y]\na: 'c\u{2028}--- d'",
+        "---\nb: [x:y]\na: 'c\u{2028}... d'",
+        "---\nb: [x:y]\na: 'c\u{2028}---\n d'",
+        "---\na: |\n b\n\t\u{2028}\nz: yes",
+        "---\na: |\n \n\tb\nz: yes",
+        "---\nb: [x:y]\na: 'c'\u{2028}",
+        "---\nb: [x:y]\na: |\n c\u{2028} d",
+    ] {
+        assert!(safe_load(text).is_err(), "{text:?}: {:?}", safe_load(text));
+    }
+}
+
 /// What `str`, `float` and `int` of Python make of each value: `gateway/run_idle_exit.py` and the other parts of Hermes
 /// that YAML-001 of `ferrmes-7th.14.1` names use them.
 #[test]
