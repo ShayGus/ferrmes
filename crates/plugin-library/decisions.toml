@@ -7,6 +7,7 @@
 lazy = [
     { module = "agent.copilot_acp_client", table = "_COMPAT", values_of_the_module = true },
     { module = "agent.copilot_acp_client", table = "_FORWARDED", home = "agent.acp_client" },
+    { module = "agent.copilot_acp_client", names = "hermes_subprocess_env", home = "terminal_backends.local" },
     { module = "agent.lsp", names = "LSPService", home = "agent.lsp.manager" },
     { module = "cron.plugin_api", names = "CronSchedulerRegistrationError", home = "cron.scheduler" },
     { module = "gateway", table = "_EXPORTS", prefix = "gateway." },

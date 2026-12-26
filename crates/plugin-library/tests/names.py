@@ -26,6 +26,14 @@ MOVED = ferrmes_library.name_list()["moved"]
 LOADED = set(Path(__file__).parents[1].joinpath("loaded_modules.txt").read_text(encoding="utf-8").splitlines())
 # The modules with copied code that Hermes also starts as programs.
 PROGRAMS = ["hermes_cli.source_check", "pm.cli", "pm.environments", "tools.skills_sync"]
+# Names that only a line in `__getattr__` of their module gives, and no table. All were asked in Hermes. The list is here,
+# because `names.json` has them only when somebody wrote them into decisions.toml.
+IN_GETATTR = """
+agent.copilot_acp_client:hermes_subprocess_env agent.lsp:LSPService cron.plugin_api:CronSchedulerRegistrationError
+hermes_cli.config:CORE_DECLARED_ENV_NAMES hermes_cli.secrets_cli:bw tools.mcp.auth.flows:DeviceOAuthMetadata
+tools.skills_hub:AUDIT_LOG tools.skills_hub:HERMES_HOME tools.skills_hub:HUB_DIR tools.skills_hub:INDEX_CACHE_DIR
+tools.skills_hub:LOCK_FILE tools.skills_hub:QUARANTINE_DIR tools.skills_hub:SKILLS_DIR tools.skills_hub:TAPS_FILE
+"""
 # Python and the script put these into each module.
 OF_PYTHON = {"__annotate__", "__annotations__", "__builtins__", "__cached__", "__conditional_annotations__", "__dir__",
              "__doc__", "__file__", "__getattr__", "__loader__", "__name__", "__package__", "__path__", "__spec__"}
@@ -119,7 +127,7 @@ def submodules() -> list[str]:
 
 
 def missing() -> list[str]:
-    wrong = []
+    wrong = [f"{text} is in no list" for text in IN_GETATTR.split() if not known(*text.split(":"))]
     for module, entry in MODULES.items():
         loaded = importlib.import_module(module)
         names = entry.get("missing", "").split()
@@ -192,6 +200,14 @@ def found(module: object, name: str) -> bool:
     except (AttributeError, ferrmes_library.MissingName):
         return False
     return True
+
+
+def known(module: str, name: str) -> bool:
+    """`hasattr` says yes, or it gives the error for a missing name."""
+    try:
+        return hasattr(importlib.import_module(module), name)
+    except ferrmes_library.MissingName:
+        return True
 
 
 def is_module(module: str, name: str) -> bool:

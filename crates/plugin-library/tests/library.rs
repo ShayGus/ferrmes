@@ -50,6 +50,7 @@ fn run(script: &str, argument: &str) {
         .arg(argument)
         .current_dir(place.path())
         .env("PYTHONPATH", unpack(place.path()).unwrap())
+        .env("HERMES_HOME", place.path().join("home"))
         .env("PYTHONDONTWRITEBYTECODE", "1")
         // With it, Python leaves out each `assert`.
         .env_remove("PYTHONOPTIMIZE")
