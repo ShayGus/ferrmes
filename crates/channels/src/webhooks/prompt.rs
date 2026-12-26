@@ -13,7 +13,7 @@ static KEY: LazyLock<regex::Regex> = LazyLock::new(|| pattern(r"\{([a-zA-Z0-9_.]
 
 pub(super) struct Prompt<'a> {
     pub payload: &'a Value,
-    pub event: &'a str,
+    pub event: &'a Value,
     pub name: &'a str,
 }
 
@@ -22,12 +22,19 @@ fn truncate(s: &str, max: usize) -> &str {
 }
 
 impl Prompt<'_> {
-    pub(super) fn render(&self, template: &str) -> String {
+    pub(super) fn render(&self, template: &str) -> Result<String, ()> {
+        if !self.event.is_string() && template.contains("{event_type}") {
+            return Err(());
+        }
+        Ok(self.render_text(template))
+    }
+
+    fn render_text(&self, template: &str) -> String {
         if template.is_empty() {
             let raw = pretty(self.payload, true);
             return format!(
                 "Webhook event '{}' on route '{}':\n\n\x60\x60\x60json\n{}\n\x60\x60\x60",
-                self.event,
+                text(self.event),
                 self.name,
                 truncate(&raw, 4000)
             );
@@ -36,7 +43,7 @@ impl Prompt<'_> {
             let key = &caps[1];
             match key {
                 "__raw__" => truncate(&pretty(self.payload, true), 4000).to_owned(),
-                "event_type" => self.event.to_owned(),
+                "event_type" => text(self.event),
                 _ => {
                     let mut value = self.payload;
                     for part in key.split('.') {
@@ -56,7 +63,7 @@ impl Prompt<'_> {
         .into_owned()
     }
 
-    pub(super) fn message(&self, route: &Value) -> String {
+    pub(super) fn message(&self, route: &Value) -> Result<String, ()> {
         let template = route["prompt"].as_str().unwrap_or_default();
         if !route["mcp_event"].is_object()
             || !self.payload.is_object()
@@ -78,28 +85,28 @@ impl Prompt<'_> {
         if let Some(prefix) = parts.next()
             && !prefix.is_empty()
         {
-            out = self.render(prefix);
+            out = self.render(prefix)?;
         }
         for part in parts {
             out.push_str(&data);
             if !part.is_empty() {
-                out.push_str(&self.render(part));
+                out.push_str(&self.render(part)?);
             }
         }
-        out
+        Ok(out)
     }
 
     pub(super) fn extra(&self, values: &Value) -> Value {
-        let blank = Self {
+        let blank = Prompt {
             payload: self.payload,
-            event: "",
+            event: &Value::String(String::new()),
             name: "",
         };
         let mut extra = Map::new();
         if let Some(values) = values.as_object() {
             for (name, value) in values {
                 let rendered = if let Some(template) = value.as_str() {
-                    Value::String(blank.render(template))
+                    Value::String(blank.render_text(template))
                 } else {
                     value.clone()
                 };
@@ -109,14 +116,14 @@ impl Prompt<'_> {
         Value::Object(extra)
     }
 
-    pub(super) fn group_key(&self, key: &str) -> Option<String> {
+    pub(super) fn group_key(&self, key: &str) -> Result<Option<String>, ()> {
         let key = strip(key);
         let rendered = if key.contains('{') {
             self.render(key)
         } else {
             self.render(&format!("{{{key}}}"))
-        };
-        (!KEY.is_match(&rendered)).then(|| format!("{}|{rendered}", self.name))
+        }?;
+        Ok((!KEY.is_match(&rendered)).then(|| format!("{}|{rendered}", self.name)))
     }
 }
 

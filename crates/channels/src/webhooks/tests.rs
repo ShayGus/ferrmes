@@ -76,7 +76,7 @@ async fn transform(case: &Value, home: &Path) -> Value {
     };
     let render = Prompt {
         payload,
-        event,
+        event: &event_value,
         name: case["route"].as_str().unwrap_or("route"),
     };
     let template = case["template"].as_str().unwrap_or_default();
@@ -84,10 +84,11 @@ async fn transform(case: &Value, home: &Path) -> Value {
         render.message(&json!({"prompt":template,"mcp_event":{}}))
     } else {
         render.render(template)
-    };
+    }
+    .unwrap();
     let mut result = json!({"matched":matched,"prompt":prompt,"log":lines(home)});
     if let Some(key) = case["coalesce"].as_str() {
-        result["key"] = json!(render.group_key(key));
+        result["key"] = json!(render.group_key(key).unwrap());
     }
     if let Some(extra) = case.get("extra") {
         result["extra"] = render.extra(extra);

@@ -173,9 +173,15 @@ async def incoming(step):
         await adapter._handle_location_message(update, None)
     elif msg.entities and msg.entities[0].type == "bot_command" and msg.entities[0].offset == 0:
         await adapter._handle_command(update, None)
-    elif msg.caption or msg.photo:
-        if adapter._is_user_authorized_from_message(msg) and adapter._should_process_message(msg):
-            submitted.append(adapter._build_message_event(msg, MessageType.PHOTO, update.update_id))
+    elif msg.photo or msg.document or msg.audio or msg.video or msg.video_note or msg.voice:
+        adapter._enqueue_photo_event = lambda _, event: submitted.append(event)
+        adapter._queue_media_group_event = AsyncMock(side_effect=lambda _, event: submitted.append(event))
+        file = SimpleNamespace(file_path="sample.jpg" if msg.photo else "note.txt")
+        data = b"GIF89a" if msg.photo else b"example"
+        with patch(
+            TelegramAdapter.__module__ + ".fetch_telegram_file", new=AsyncMock(return_value=(file, data))
+        ), patch(TelegramAdapter.__module__ + ".cache_image_from_bytes_async", new=AsyncMock(return_value="sample.jpg")):
+            await adapter._handle_media_message(update, None)
     else:
         await adapter._handle_text_message(update, None)
     if stored:

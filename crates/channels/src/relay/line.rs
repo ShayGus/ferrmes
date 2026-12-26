@@ -337,7 +337,7 @@ impl Line {
             let channel = super::RelayChannel {
                 context: driver.context.clone(),
                 running,
-                launching: Default::default(),
+                lifecycle: Default::default(),
                 startup: Default::default(),
             };
             self.acknowledgements.spawn(async move {

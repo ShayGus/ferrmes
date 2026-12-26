@@ -11,10 +11,11 @@ use std::{
     },
 };
 
+use super::runtime::LOG;
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 use tokio::{fs, sync::Mutex as AsyncMutex, task::spawn_blocking};
-use tracing::debug;
+use tracing::{debug, info};
 
 use crate::{Channel, MessageEvent, Recipient, SendResult, text::first_characters};
 
@@ -150,10 +151,10 @@ async fn read(file: &Path) -> Value {
     }
 }
 
-async fn write_description(api: &Api, text: &str) -> bool {
+async fn write_description(api: &Api, text: &str) -> Result<(), super::api::Error> {
     let mut form = Form::new();
     form.set("short_description", first_characters(text, 120));
-    api.call("setMyShortDescription", &form).await.is_ok()
+    api.call("setMyShortDescription", &form).await.map(|_| ())
 }
 
 impl Description {
@@ -168,17 +169,15 @@ impl Description {
 
     async fn save(&self, data: Value) -> bool {
         let file = self.file.clone();
-        match spawn_blocking(move || persist(&file, &data)).await {
-            Ok(Ok(())) => true,
-            Ok(Err(error)) => {
-                debug!("Could not store Telegram short descriptions: {error}");
-                false
-            }
-            Err(error) => {
-                debug!("Telegram short description writer stopped: {error}");
-                false
-            }
+        if let Err(error) = spawn_blocking(move || persist(&file, &data))
+            .await
+            .map_err(io::Error::other)
+            .and_then(std::convert::identity)
+        {
+            debug!(target:LOG,"[Telegram] Bot short description capture/restore failed: {error}");
+            return false;
         }
+        true
     }
 
     pub async fn update(&self, api: &Api, online: bool) {
@@ -191,8 +190,12 @@ impl Description {
         if !options.enabled && !item.is_object() {
             return;
         }
-        let Ok(live) = api.call("getMyShortDescription", &Form::new()).await else {
-            return;
+        let live = match api.call("getMyShortDescription", &Form::new()).await {
+            Ok(live) => live,
+            Err(error) => {
+                debug!(target:LOG,"[Telegram] Bot short description capture/restore failed: {}",error.text);
+                return;
+            }
         };
         let live = live["short_description"].as_str().unwrap_or_default();
         let mut written: BTreeSet<_> = item["written"]
@@ -207,9 +210,12 @@ impl Description {
         if !options.enabled {
             if written.contains(live)
                 && let Some(original) = item["original"].as_str()
-                && !write_description(api, original).await
             {
-                return;
+                if let Err(error) = write_description(api, original).await {
+                    debug!(target:LOG,"[Telegram] Bot short description capture/restore failed: {}",error.text);
+                    return;
+                }
+                info!(target:LOG,"[Telegram] status_indicator is off: restored the bot's own short description");
             }
             if let Some(map) = data.as_object_mut() {
                 map.shift_remove(&self.owner);
@@ -229,7 +235,15 @@ impl Description {
         entry["written"] = labels;
         if self.save(data).await {
             self.saved.store(true, Ordering::Release);
-            let _updated = write_description(api, if online { on } else { off }).await;
+            let label = if online { on } else { off };
+            match write_description(api, label).await {
+                Ok(()) => {
+                    info!(target:LOG,"[Telegram] Set bot status indicator to {}",crate::python::str_repr(label))
+                }
+                Err(error) => {
+                    debug!(target:LOG,"[Telegram] Failed to set bot status indicator to {}: {}",crate::python::str_repr(label),error.text)
+                }
+            }
         }
     }
 }

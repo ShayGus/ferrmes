@@ -48,7 +48,8 @@ pub use runtime::{WebhookDelivery, WebhookProfile, WebhookRuntime};
 pub use settings::WebhookSettings;
 use signature::Identity;
 pub use subscriptions::{
-    WebhookSubscription, WebhookSubscriptions, default_channel_home, profile_layout, select_profile,
+    WebhookSubscription, WebhookSubscriptions, default_channel_home, normalize_profile,
+    profile_layout, select_profile,
 };
 
 const LOG: &str = "gateway.platforms.webhook";

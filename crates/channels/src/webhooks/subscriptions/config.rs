@@ -91,14 +91,8 @@ fn effective(home: &Path, managed: Option<&Path>) -> Value {
 }
 
 pub(super) fn settings(home: &Path) -> Value {
-    let dir = env::var("HERMES_MANAGED_DIR").unwrap_or_default();
-    let dir = if !dir.trim().is_empty() {
-        Some(Path::new(dir.trim()))
-    } else if cfg!(unix) && env::var_os("PYTEST_CURRENT_TEST").is_none() {
-        Some(Path::new("/etc/hermes"))
-    } else {
-        None
-    };
+    let managed = crate::python::managed_dir();
+    let dir = managed.as_deref();
     effective(home, dir)
 }
 

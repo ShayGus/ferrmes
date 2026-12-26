@@ -566,8 +566,10 @@ impl Routing {
         }
         let observed = delivery == Delivery::Observe;
         let (kind, mut text, immediate) = message_content(&message, &body, location, observed)?;
-        if matches!(kind, MessageKind::Text | MessageKind::Command)
-            && !(observed || immediate || group && trigger.address.names_others())
+        if !immediate
+            && (observed || !group || !trigger.address.names_others())
+            && (message.caption.as_deref().is_some_and(|s| !s.is_empty())
+                || !observed && matches!(kind, MessageKind::Text | MessageKind::Command))
         {
             text = bot.clean(&text);
         }

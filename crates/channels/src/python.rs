@@ -342,6 +342,17 @@ pub(crate) fn float(input: &str) -> Option<f64> {
     digits.replace('_', "").parse().ok()
 }
 
+pub(crate) fn managed_dir() -> Option<std::path::PathBuf> {
+    let dir = std::env::var("HERMES_MANAGED_DIR").unwrap_or_default();
+    if !dir.trim().is_empty() {
+        Some(dir.trim().into())
+    } else if cfg!(unix) && std::env::var_os("PYTEST_CURRENT_TEST").is_none() {
+        Some("/etc/hermes".into())
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::ops::Add as _;

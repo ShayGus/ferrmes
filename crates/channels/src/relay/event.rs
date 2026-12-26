@@ -59,7 +59,6 @@ pub fn slack_parent(input: &str, kind: MessageKind, config: &Value) -> (String, 
         .slack
         .binary_search_by(|c| c.as_str().cmp(command))
         .is_ok()
-        || command == "compact"
         || command == "verbose"
             && super::settings::flag(&config["display"]["tool_progress_command"], false)
         || command == "skills" && super::settings::flag(&config["skills"]["write_approval"], false)

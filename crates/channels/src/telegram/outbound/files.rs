@@ -92,6 +92,7 @@ fn missing(label: &str, path: &str) -> SendError {
 
 fn upload(name: &str, filename: String, bytes: Vec<u8>) -> Upload {
     Upload {
+        disk: true,
         name: name.to_owned(),
         filename,
         bytes,
@@ -102,7 +103,6 @@ async fn voice(path: &str) -> Option<Vec<u8>> {
     let output = Command::new("ffmpeg")
         .kill_on_drop(true)
         .stdin(Stdio::null())
-        .stderr(Stdio::null())
         .args([
             "-v",
             "error",
@@ -132,8 +132,17 @@ async fn voice(path: &str) -> Option<Vec<u8>> {
             "pipe:1",
         ])
         .output();
-    let result = timeout(Duration::from_secs(60), output).await.ok()?.ok()?;
-    (result.status.success() && !result.stdout.is_empty()).then_some(result.stdout)
+    match timeout(Duration::from_secs(60), output).await {
+        Ok(Ok(result)) if result.status.success() && !result.stdout.is_empty() => {
+            return Some(result.stdout);
+        }
+        Ok(Ok(result)) => {
+            warn!(target:"gateway.platforms.base","ffmpeg Ogg/Opus transcode of {path} failed (returncode={}): {}",result.status.code().unwrap_or(-1), first_characters(&String::from_utf8_lossy(&result.stderr),500))
+        }
+        Ok(Err(err)) if err.kind() == std::io::ErrorKind::NotFound => {}
+        _ => warn!(target:"gateway.platforms.base","voice transcode to Ogg/Opus failed for {path}"),
+    }
+    None
 }
 
 /// Own the encoded form and its bytes. The caller may delete the source
@@ -317,11 +326,10 @@ impl Outbound {
             let mut form = self
                 .media_form(&target, Media::Document, caption, None)
                 .ok()?;
-            form.files.push(upload(
-                "document",
-                filename.clone(),
-                part.as_bytes().to_vec(),
-            ));
+            form.files.push(Upload {
+                disk: false,
+                ..upload("document", filename.clone(), part.as_bytes().to_vec())
+            });
             let mut answer = self
                 .native(
                     api,
@@ -679,7 +687,7 @@ impl Core {
             .await
             .map_err(|e| SendError::new(e.to_string()))?;
         form.files.push(upload(field, filename(path), bytes));
-        super::metadata::attach(&mut form, kind, path).await;
+        super::metadata::attach(&mut form, kind, path, false).await;
         self.output
             .native(api, to, method, &mut form, plain.as_deref(), None)
             .await
@@ -742,6 +750,9 @@ impl Core {
                 Some("mp3" | "m4a") => Media::Audio,
                 _ => Media::Document,
             };
+            if kind == Media::Voice && method_kind != Media::Voice {
+                warn!(target:crate::telegram::runtime::LOG,"[Telegram] voice transcode unavailable for {} — sending original format (install ffmpeg for voice bubbles)",Path::new(path).file_name().unwrap_or_default().to_string_lossy());
+            }
         }
         loop {
             let (method, field) = method_kind.fields();
@@ -757,7 +768,7 @@ impl Core {
                 std::mem::take(&mut bytes)
             };
             form.files.push(upload(field, uploaded, contents));
-            super::metadata::attach(&mut form, method_kind, path).await;
+            super::metadata::attach(&mut form, method_kind, path, true).await;
             let display = if kind == Media::Photo {
                 Some(filename.as_str())
             } else {
@@ -872,11 +883,10 @@ impl Core {
                 .download_image(url, &self.gateway.settings())
                 .await
                 .map_err(SendError::new)?;
-            form.files.push(upload(
-                "photo",
-                "application.octet-stream".to_owned(),
-                bytes,
-            ));
+            form.files.push(Upload {
+                disk: false,
+                ..upload("photo", "application.octet-stream".to_owned(), bytes)
+            });
         }
         let method = kind.fields().0;
         self.output

@@ -153,48 +153,53 @@ pub(super) struct Environment {
     pub(super) extra: Map<String, Value>,
 }
 
-fn managed_values(dir: &Path) -> io::Result<BTreeMap<String, String>> {
+fn dotenv_values(dir: &Path) -> io::Result<BTreeMap<String, String>> {
     Ok(
         dotenvy::from_read_iter(env_text(&dir.join(".env"))?.as_bytes())
             .flatten()
-            .filter(|(k, _)| k.starts_with("WHATSAPP_"))
             .collect(),
     )
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "static expression exercised by the setup configuration test"
+)]
+fn expand(value: &mut Value, values: &BTreeMap<String, String>) {
+    static REF: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"\$\{([^}]+)\}").expect("environment reference pattern")
+    });
+    match value {
+        Value::String(s) => {
+            *s = REF
+                .replace_all(s, |m: &regex::Captures<'_>| {
+                    let raw = m[1].trim();
+                    let key = raw.strip_prefix("env:").map_or(raw, str::trim);
+                    values.get(key).cloned().unwrap_or_else(|| m[0].to_owned())
+                })
+                .into_owned()
+        }
+        Value::Array(a) => a.iter_mut().for_each(|v| expand(v, values)),
+        Value::Object(o) => o.values_mut().for_each(|v| expand(v, values)),
+        _ => {}
+    }
+}
+
 impl Environment {
     pub(super) fn load(home: PathBuf) -> io::Result<Self> {
-        let mut values = BTreeMap::new();
-        for assignment in dotenvy::from_read_iter(env_text(&home.join(".env"))?.as_bytes()) {
-            if let Ok((name, value)) = assignment
-                && name.starts_with("WHATSAPP_")
-            {
-                values.insert(name, value);
-            }
-        }
-        for (name, value) in std::env::vars_os() {
-            if let (Some(key), Some(text)) = (name.to_str(), value.to_str())
-                && key.starts_with("WHATSAPP_")
-            {
-                values.insert(key.into(), text.into());
-            }
-        }
-        let managed = std::env::var_os("HERMES_MANAGED_DIR")
-            .filter(|s| !s.is_empty())
-            .map(PathBuf::from);
+        let mut values: BTreeMap<_, _> = std::env::vars_os()
+            .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
+            .collect();
+        values.extend(dotenv_values(&home)?);
+        let managed = crate::python::managed_dir();
         if let Some(dir) = &managed {
-            values.extend(managed_values(dir)?);
+            values.extend(dotenv_values(dir)?);
         }
         let mut extra = config(&home, managed.as_deref())?;
-        if let Some(Value::String(pin)) = extra.get_mut("web_version")
-            && let Some(key) = pin
-                .strip_prefix("$")
-                .and_then(|s| s.strip_prefix('{'))
-                .and_then(|s| s.strip_suffix('}'))
-            && let Some(value) = values.get(key).cloned().or_else(|| std::env::var(key).ok())
-        {
-            *pin = value;
+        for value in extra.values_mut() {
+            expand(value, &values);
         }
+        values.retain(|k, _| k.starts_with("WHATSAPP_"));
         Ok(Self {
             home,
             values,
@@ -215,10 +220,8 @@ impl Environment {
             );
             return Ok(());
         }
-        if let Some(dir) = std::env::var_os("HERMES_MANAGED_DIR")
-            .filter(|d| !d.is_empty())
-            .map(PathBuf::from)
-            && managed_values(&dir)?.contains_key(key)
+        if let Some(dir) = crate::python::managed_dir()
+            && dotenv_values(&dir)?.contains_key(key)
         {
             eprintln!(
                 "Cannot set {key}: it is managed by your administrator ({}) and cannot be changed.",
@@ -376,4 +379,19 @@ fn hermes_wizard_normalizes_padded_and_damaged_assignments() {
             .unwrap()
             .starts_with("OTHER=ok\n # comment \nBAD=\u{fffd}\n")
     );
+}
+
+#[test]
+fn hermes_setup_expands_embedded_and_nested_profile_variables() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join(".env"),
+        "WA_BUILD=1023456789\nWA_USER=123\n",
+    )
+    .unwrap();
+    fs::write(dir.path().join("config.yaml"),"whatsapp:\n  web_version: '2.3000.${env:WA_BUILD}'\n  allow_from: ['${WA_USER}']\n  home_channel: 'room-${WA_USER}'\n").unwrap();
+    let env = Environment::load(dir.path().to_owned()).unwrap();
+    assert_eq!(env.extra["web_version"], "2.3000.1023456789");
+    assert_eq!(env.extra["allow_from"][0], "123");
+    assert_eq!(env.extra["home_channel"], "room-123");
 }

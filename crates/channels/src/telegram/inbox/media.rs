@@ -80,6 +80,9 @@ fn suffix(name: &str) -> String {
 }
 
 fn append(text: &mut String, note: &str) {
+    if note.is_empty() {
+        return;
+    }
     if !text.is_empty() {
         text.push_str("\n\n");
     }

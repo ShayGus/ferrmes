@@ -181,7 +181,7 @@ pub(super) fn disconnected() -> Value {
     json!({"success":false,"error":"relay transport not connected"})
 }
 
-fn closed() -> Value {
+pub(super) fn closed() -> Value {
     json!({"success":false,"error":"relay transport closed"})
 }
 

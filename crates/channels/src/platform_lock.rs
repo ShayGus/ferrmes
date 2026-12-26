@@ -4,8 +4,8 @@
 
 use std::env;
 use std::fs::{self, File};
-use std::io;
-use std::os::unix::fs::DirBuilderExt as _;
+use std::io::{self, Write as _};
+use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::{
@@ -754,6 +754,7 @@ fn try_acquire(file: &Path, record: &Value) -> io::Result<Option<Value>> {
         .mode(0o700)
         .recursive(true)
         .create(dir)?;
+    let _guard = lock_directory(dir)?;
     let existing = read_record(file)?;
     let pid = owner_pid(&existing);
     let owned = pid == Some(process::id()) && local_namespace(&existing);
@@ -770,11 +771,17 @@ fn try_acquire(file: &Path, record: &Value) -> io::Result<Option<Value>> {
             return Err(err);
         }
     }
-    let mut temp = NamedTempFile::new_in(dir)?;
-    serde_json::to_writer(&mut temp, record)?;
     let published = if owned {
+        let mut temp = NamedTempFile::new_in(dir)?;
+        serde_json::to_writer(&mut temp, record)?;
+        temp.as_file()
+            .set_permissions(fs::metadata(file)?.permissions())?;
         temp.persist(file)
     } else {
+        let mut temp = tempfile::Builder::new()
+            .permissions(fs::Permissions::from_mode(0o777))
+            .tempfile_in(dir)?;
+        temp.write_all(crate::wire_json::ascii(record).as_bytes())?;
         temp.persist_noclobber(file)
     };
     match published {
@@ -786,7 +793,16 @@ fn try_acquire(file: &Path, record: &Value) -> io::Result<Option<Value>> {
     }
 }
 
+fn lock_directory(dir: &Path) -> io::Result<File> {
+    let guard = File::open(dir)?;
+    guard.lock()?;
+    Ok(guard)
+}
+
 fn release(file: &Path) {
+    let Ok(_guard) = lock_directory(file.parent().unwrap_or(Path::new("."))) else {
+        return;
+    };
     let Ok(record) = read_record(file) else {
         return;
     };

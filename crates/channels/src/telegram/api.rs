@@ -70,12 +70,27 @@ pub(super) struct Form {
 }
 
 pub(super) struct Upload {
+    pub disk: bool,
     pub name: String,
     pub filename: String,
     pub bytes: Vec<u8>,
 }
 
 impl Form {
+    fn media_budget(&self) -> (Duration, Duration) {
+        let size: u64 = self
+            .files
+            .iter()
+            .filter(|f| f.disk)
+            .map(|f| f.bytes.len() as u64)
+            .sum();
+        let extra = Duration::from_secs(size) / 131_072;
+        (
+            MEDIA_WRITE_TIMEOUT + extra,
+            (Duration::from_secs(300) + extra + extra / 2).min(Duration::from_secs(3600)),
+        )
+    }
+
     pub fn new() -> Self {
         Self::default()
     }
@@ -419,19 +434,30 @@ impl Api {
         } else {
             &self.general
         };
-        if !form.files.is_empty() {
-            limits.write = MEDIA_WRITE_TIMEOUT;
-        }
-        let body = || form.body();
-        let request = paths.request(&url, Method::POST, &body, limits, None);
-        let deadline = if !form.files.is_empty() {
-            Duration::from_secs(180)
+        let deadline = if matches!(
+            operation,
+            "sendPhoto"
+                | "sendAnimation"
+                | "sendVoice"
+                | "sendAudio"
+                | "sendVideo"
+                | "sendDocument"
+                | "sendMediaGroup"
+                | "sendSticker"
+                | "sendVideoNote"
+        ) {
+            let (budget, deadline) = form.media_budget();
+            limits.read = budget;
+            limits.write = budget;
+            deadline
         } else if operation == "getUpdates" {
             // Leave the 150 second stall diagnosis to the heartbeat.
             Duration::from_secs(300)
         } else {
             Duration::from_secs(30)
         };
+        let body = || form.body();
+        let request = paths.request(&url, Method::POST, &body, limits, None);
         let result = timeout(deadline, request)
             .await
             .map_err(|_| Error::new(Kind::Uncertain, "Timed out"))?
@@ -549,4 +575,25 @@ impl Api {
 
         tokio::join!(self.general.close(), self.polling.close());
     }
+}
+
+#[test]
+fn hermes_media_budget_counts_disk_album_and_thumbnail_only() {
+    let mut form = Form::new();
+    assert_eq!(
+        form.media_budget(),
+        (Duration::from_secs(60), Duration::from_secs(300))
+    );
+    for (name, disk) in [("photo", true), ("thumbnail", true), ("document", false)] {
+        form.files.push(Upload {
+            disk,
+            name: name.into(),
+            filename: name.into(),
+            bytes: vec![0; 65536],
+        });
+    }
+    assert_eq!(
+        form.media_budget(),
+        (Duration::from_secs(61), Duration::from_millis(301500))
+    );
 }

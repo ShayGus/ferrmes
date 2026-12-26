@@ -381,6 +381,14 @@ async fn disconnect_drains_inflight_replies_and_a_silent_connector_cannot_strand
             }
             assert_eq!(raw(&mut peer).await.opcode(), OpCode::Close);
         });
+        assert_eq!(
+            channel
+                .edit_message("42", "1", "final", true)
+                .await
+                .unwrap_err()
+                .text,
+            "relay transport closed"
+        );
         let outcome = timeout(Duration::from_secs(1), sent)
             .await
             .unwrap()

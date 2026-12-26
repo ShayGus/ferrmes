@@ -104,6 +104,21 @@ fn hermes_standalone_commands_resolve_existing_profiles_only() {
             .output()
             .unwrap()
     };
+    for args in [&["webhook", "list"][..], &["whatsapp"]] {
+        let invalid = run(&["-p", "Work Bot"], args);
+        assert_eq!(invalid.status.code(), Some(2));
+        let error = String::from_utf8(invalid.stderr).unwrap();
+        assert!(error.contains("'Work Bot' is not a valid profile name"));
+        assert!(error.contains("hermes profile list"));
+    }
+    let folded = root.join("profiles/strasse");
+    std::fs::create_dir(&folded).unwrap();
+    std::fs::copy(work.join("config.yaml"), folded.join("config.yaml")).unwrap();
+    assert!(
+        run(&["-p", "Straße"], &["webhook", "list"])
+            .status
+            .success()
+    );
     for flags in [&["-p", "Work"][..], &[]] {
         std::fs::write(
             root.join("active_profile"),

@@ -132,7 +132,7 @@ impl Incoming {
             .unwrap_or_else(|| json!("log"));
         let prompt = Prompt {
             payload: &self.payload,
-            event: "",
+            event: &json!(""),
             name: "",
         };
         json!({"deliver":target,"profile":route.profile,"route":route.name,"mirror":route.config["mirror_to_session"]==true,

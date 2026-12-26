@@ -363,6 +363,9 @@ impl Adapter {
         };
         let event_type = text(&event);
         let allowed = &config["events"];
+        if truth(allowed) && allowed.is_string() && !event.is_string() {
+            return Err(server_error());
+        }
         if truth(allowed)
             && !allowed.as_array().map_or_else(
                 || allowed.as_str().is_some_and(|s| s.contains(&event_type)),
@@ -411,10 +414,11 @@ impl Adapter {
         }
         let rendered = Prompt {
             payload: &payload,
-            event: &event_type,
+            event: &event,
             name,
         }
-        .message(config);
+        .message(config)
+        .map_err(|()| server_error())?;
         let prompt = self.skills(&route, rendered).await;
         Ok(self
             .dispatch(Incoming {
@@ -520,10 +524,13 @@ impl Adapter {
         if let Some(key) = config["coalesce"]["key"].as_str() {
             let render = Prompt {
                 payload: &incoming.payload,
-                event: &event,
+                event: &incoming.event,
                 name,
             };
-            if let Some(group) = render.group_key(key) {
+            let Ok(group) = render.group_key(key) else {
+                return server_error();
+            };
+            if let Some(group) = group {
                 if ["window_seconds", "max_wait_seconds"]
                     .iter()
                     .any(|key| config["coalesce"].get(*key) == Some(&Value::Null))

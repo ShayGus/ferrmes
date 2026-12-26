@@ -49,30 +49,112 @@ impl Plugin {
         let label = self.label;
         let name = self.name;
         let intro = format!("{label} moved out of core into the '{name}' plugin");
-        if !fs::metadata(home.join("plugins").join(name))
+        let present = fs::metadata(home.join("plugins").join(name))
             .await
-            .is_ok_and(|m| m.is_dir())
-        {
+            .is_ok_and(|m| m.is_dir());
+        let mut config = layer(home).await;
+        if let Some(dir) = crate::python::managed_dir() {
+            let managed = layer(&dir).await;
+            if managed.is_object() {
+                crate::python::overlay(&mut config, &managed);
+            }
+        }
+        let key = format!("platforms/{name}");
+        let legacy = format!("{name}-platform");
+        let listed = |list: &str| {
+            config["plugins"][list].as_array().is_some_and(|names| {
+                names.iter().any(|entry| {
+                    entry == name
+                        || name != "homeassistant"
+                            && (entry == key.as_str() || entry == legacy.as_str())
+                })
+            })
+        };
+        let enabled = listed("enabled");
+        let disabled = listed("disabled");
+        if (!present || !(enabled || disabled)) && installing(home, name, present).await {
+            return format!(
+                "{intro}; another Hermes process is installing plugins right now: retry in a minute, once it finishes"
+            );
+        }
+        if !present {
             return format!("{intro}: install it with \x60{cmd} plugins install {name}\x60");
         }
-        // Unreadable YAML cannot enable a plugin. Hermes gives the same
-        // diagnostic as it does when the configuration is absent.
-        let config = match fs::read_to_string(home.join("config.yaml")).await {
-            Ok(raw) => serde_saphyr::from_str::<Value>(&raw).ok(),
-            Err(_) => None,
-        };
-        let listed = |list: &str| {
-            config
-                .as_ref()
-                .and_then(|c| c["plugins"][list].as_array())
-                .is_some_and(|names| names.iter().any(|entry| entry == name))
-        };
-        if listed("enabled") && !listed("disabled") {
+        if enabled && !disabled {
             format!(
                 "{intro}, which is enabled but did not load: see \x60{cmd} logs\x60 for the cause"
             )
         } else {
             format!("{intro}, which is installed but off: run \x60{cmd} plugins enable {name}\x60")
         }
+    }
+}
+
+async fn layer(home: &Path) -> Value {
+    match fs::read_to_string(home.join("config.yaml")).await {
+        Ok(raw) => serde_saphyr::from_str(&raw).unwrap_or_default(),
+        Err(_) => Value::Null,
+    }
+}
+
+async fn installing(home: &Path, name: &str, present: bool) -> bool {
+    use rustix::process::{Pid, test_kill_process};
+    let launch = std::env::var_os("HERMES_HOME")
+        .filter(|v| !v.is_empty())
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| home.to_owned());
+    let profiles = super::subscriptions::profile::profiles(&launch);
+    let root = profiles.parent().unwrap_or(&launch);
+    let Ok(raw) = fs::read_to_string(root.join("cache/default-plugins.lock")).await else {
+        return false;
+    };
+    let Some(pid) = raw
+        .trim_start_matches('\u{feff}')
+        .split_whitespace()
+        .next()
+        .and_then(|s| s.parse::<i32>().ok())
+        .filter(|p| *p > 0)
+        .and_then(Pid::from_raw)
+    else {
+        return false;
+    };
+    if pid == rustix::process::getpid() || test_kill_process(pid) == Err(rustix::io::Errno::SRCH) {
+        return false;
+    }
+    if !present {
+        return true;
+    }
+    for source in ["default-plugins", "left-core"] {
+        for state in ["placed", "installing"] {
+            if fs::try_exists(home.join(format!("cache/{source}.{state}-{name}")))
+                .await
+                .unwrap_or(false)
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+#[tokio::test]
+async fn hermes_legacy_plugin_identity_applies_to_both_lists() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    fs::create_dir_all(home.join("plugins/dingtalk"))
+        .await
+        .unwrap();
+    let plugin = plugin("dingtalk").unwrap();
+    for (disabled, expected) in [
+        ("[]", "hermes logs"),
+        ("[platforms/dingtalk]", "hermes plugins enable dingtalk"),
+    ] {
+        fs::write(
+            home.join("config.yaml"),
+            format!("plugins:\n  enabled: [dingtalk-platform]\n  disabled: {disabled}\n"),
+        )
+        .await
+        .unwrap();
+        assert!(plugin.hint(home, None).await.contains(expected));
     }
 }

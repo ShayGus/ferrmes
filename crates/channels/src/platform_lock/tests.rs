@@ -309,3 +309,66 @@ fn hermes_inline_gateway_is_owned_by_the_launcher_only() {
         b"python\0-c\0print(1)\0python\0-m\0hermes_cli.main\0gateway\0run"
     ));
 }
+
+#[test]
+fn hermes_scoped_lock_creation_and_refresh_preserve_file_contract() {
+    use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("lock");
+    let sample = File::options()
+        .create_new(true)
+        .write(true)
+        .mode(0o777)
+        .open(temp.path().join("sample"))
+        .unwrap();
+    let pid = process::id();
+    let record = json!({"pid":pid,"profile":"é"});
+    assert!(try_acquire(&path, &record).unwrap().is_none());
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        format!(r#"{{"pid": {pid}, "profile": "\u00e9"}}"#)
+    );
+    assert_eq!(
+        fs::metadata(&path).unwrap().permissions(),
+        sample.metadata().unwrap().permissions()
+    );
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
+    assert!(try_acquire(&path, &record).unwrap().is_none());
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        format!(r#"{{"pid":{pid},"profile":"é"}}"#)
+    );
+    assert_eq!(
+        fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o640
+    );
+}
+
+#[test]
+fn competing_starters_only_replace_stale_owner_once() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = &temp.path().join("lock");
+    fs::write(path, b"broken").unwrap();
+    let mut child = Command::new("cat").stdin(Stdio::piped()).spawn().unwrap();
+    let pid = child.id();
+    let barrier = &std::sync::Barrier::new(8);
+    let winners = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..8)
+            .map(|i| {
+                scope.spawn(move || {
+                    let record = json!({"pid":pid,"metadata":{"owner_kind":"process"},"index":i});
+                    barrier.wait();
+                    try_acquire(path, &record).unwrap().is_none()
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .map(|w| w.join().unwrap())
+            .filter(|won| *won)
+            .count()
+    });
+    drop(child.stdin.take());
+    child.wait().unwrap();
+    assert_eq!(winners, 1);
+}

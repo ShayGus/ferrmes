@@ -44,7 +44,7 @@ pub fn profile_layout(home: PathBuf) -> PathBuf {
     path
 }
 
-fn profiles(home: &Path) -> PathBuf {
+pub(in crate::webhooks) fn profiles(home: &Path) -> PathBuf {
     let home = profile_layout(home.to_owned());
     // A lexical child of the native home can be an alias for a standalone
     // installation. Compare real locations before choosing the profile set.
@@ -69,14 +69,19 @@ pub(super) fn valid_name(name: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'))
 }
 
-fn normalize(input: &str) -> Result<String, String> {
-    let name = strip(input).to_lowercase();
-    if name.is_empty() {
-        return Err("profile name cannot be empty".into());
+pub fn normalize_profile(input: &str) -> Result<String, String> {
+    let mut name = String::new();
+    let lower = strip(input).to_lowercase();
+    for ch in lower.chars() {
+        if ch == 'ı' {
+            name.push(ch);
+        } else {
+            name.extend(ch.to_uppercase().flat_map(char::to_lowercase));
+        }
     }
     if !valid_name(&name) || name.len() > 64 {
         static INVALID: LazyLock<regex::Regex> = LazyLock::new(|| pattern("[^a-z0-9_-]+"));
-        let suggestion = INVALID.replace_all(&name, "-");
+        let suggestion = INVALID.replace_all(&lower, "-");
         let suggestion = suggestion.trim_matches(['-', '_']);
         let suggestion = if suggestion.is_empty() {
             "my-work"
@@ -85,7 +90,7 @@ fn normalize(input: &str) -> Result<String, String> {
         };
         return Err(format!(
             "{} is not a valid profile name. Use lowercase letters, numbers, '-' or '_', starting with a letter or number, up to 64 characters (for example: {suggestion}). Then run \x60hermes profile create {suggestion}\x60.",
-            str_repr(&name)
+            str_repr(input)
         ));
     }
     Ok(name)
@@ -125,6 +130,13 @@ pub fn select_profile(
     } else {
         format!("Profile '{name}' does not exist. Create it with: hermes profile create {name}")
     })
+}
+
+fn normalize(input: &str) -> Result<String, String> {
+    if strip(input).is_empty() {
+        return Err("profile name cannot be empty".into());
+    }
+    normalize_profile(&strip(input).to_lowercase())
 }
 
 fn checked_name(input: &str) -> Result<String, String> {

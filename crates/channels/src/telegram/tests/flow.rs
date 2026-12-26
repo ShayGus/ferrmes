@@ -950,3 +950,54 @@ async fn hermes_photo_burst_logs_the_sender_lane_and_preserves_command_order() {
     assert!(crate::testing::Log::lines().iter().any(|line|line.ends_with("[Telegram] Flushing photo batch agent:main:telegram:dm:42:from:42:photo-burst with 2 image(s)")));
     peer.close().await;
 }
+
+#[tokio::test]
+async fn hermes_media_handler_cleans_commands_before_document_injection() {
+    for (caption, album, expected) in [
+        ("@ExampleBot /goal inspect", false, "/goal inspect"),
+        ("", false, "[Content of note.txt]:\nexample"),
+        (
+            "",
+            true,
+            "[Content of note.txt]:\nexample\n\n[Content of next.txt]:\nexample",
+        ),
+    ] {
+        let input = json!({"extra":{"require_mention":true}});
+        let peer = Peer::new(&input).await;
+        let gateway = Profile::new("en", true);
+        let channel = peer.channel(&input, gateway.clone());
+        let document = |id, name: &str| {
+            let mut update = update(id, "");
+            let msg = &mut update["message"];
+            msg.as_object_mut().unwrap().remove("text");
+            if !caption.is_empty() {
+                msg["chat"] = json!({"id":-200,"type":"supergroup","title":"group"});
+                msg["caption"] = json!(caption);
+                msg["caption_entities"] = json!([{"type":"mention","offset":0,"length":11}]);
+            }
+            if album {
+                msg["media_group_id"] = json!("group");
+            }
+            msg["document"] = json!({"file_id":name,"file_unique_id":name,"file_size":7,"file_name":name,"mime_type":"text/plain"});
+            update
+        };
+        {
+            let mut script = peer.state.lock().unwrap();
+            let mut updates = vec![document(1, "note.txt")];
+            if album {
+                updates.push(document(2, "next.txt"));
+            }
+            script
+                .files
+                .extend(updates.iter().map(|_| b"example".to_vec()));
+            script.updates.push_back(updates);
+        }
+        channel.connect(false).await.unwrap();
+        until(|| !gateway.arrivals.lock().unwrap().is_empty()).await;
+        channel.disconnect().await;
+        let event = gateway.arrivals.lock().unwrap().pop().unwrap();
+        assert_eq!(event.text, expected);
+        assert_eq!(event.attachments.len(), if album { 2 } else { 1 });
+        peer.close().await;
+    }
+}

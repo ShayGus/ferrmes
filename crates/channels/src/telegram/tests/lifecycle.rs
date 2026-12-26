@@ -23,6 +23,7 @@ async fn status_reactions_and_operator_descriptions_match_hermes() {
         // that getMe call before the first lifecycle notification.
         api.identify().await.unwrap();
         assert_eq!(peer.take().len(), 1);
+        crate::testing::Log::start();
         let mut status = Description::new(
             peer.home.path(),
             123_456,
@@ -79,6 +80,26 @@ async fn status_reactions_and_operator_descriptions_match_hermes() {
             }
         }
         api.close().await;
+        let lines = crate::testing::Log::lines();
+        if input["description"] == "A user description"
+            && input["actions"] == json!(["online", "offline", "disable", "online"])
+        {
+            for suffix in [
+                "Set bot status indicator to 'Online'",
+                "Set bot status indicator to 'Offline'",
+                "status_indicator is off: restored the bot's own short description",
+            ] {
+                assert!(lines.iter().any(|line| line.ends_with(suffix)), "{lines:?}");
+            }
+        }
+        if input["description"] == "Original" && input["errors"].is_array() {
+            assert!(
+                lines
+                    .iter()
+                    .any(|line| line.contains("Bot short description capture/restore failed:")),
+                "{lines:?}"
+            );
+        }
         assert_eq!(json!(snapshots), expected["snapshots"], "{input}");
         assert_eq!(json!(peer.take()), expected["calls"], "{input}");
         peer.close().await;

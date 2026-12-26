@@ -568,3 +568,31 @@ async fn hermes_immediate_cron_response_preserves_numeric_event_type() {
     assert_eq!(response(&answer)["event"], 7);
     channel.disconnect().await;
 }
+
+#[tokio::test]
+async fn hermes_numeric_event_cannot_replace_template_text() {
+    for route in [
+        json!({"prompt":"event {event_type}"}),
+        json!({"prompt":"{data} {event_type}","mcp_event":{}}),
+        json!({"events":"123"}),
+        json!({"coalesce":{"key":"event_type","window_seconds":2}}),
+    ] {
+        let fixture = Arc::new(Fixture::new(&json!({"extra":{"routes":{"r":route}}})));
+        let (channel, base) = fixture.start().await;
+        for field in ["type", "event_type"] {
+            let answer = request(
+                &client(),
+                &base,
+                &json!({"id":field,"body":json!({(field):2}).to_string()}),
+            )
+            .await;
+            if route["mcp_event"].is_object() && field == "type" {
+                assert_eq!(answer[0], 200);
+                assert_eq!(response(&answer), json!({"status":"ignored","type":null}));
+            } else {
+                assert_eq!(answer[0], 500, "{route}: {answer}");
+            }
+        }
+        channel.disconnect().await;
+    }
+}

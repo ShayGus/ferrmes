@@ -136,13 +136,14 @@ async fn thumbnail(form: &mut Form, path: &str, seek: Option<u64>) {
     let label = if seek.is_some() { "thumb" } else { "cover" };
     form.set("thumbnail", format!("attach://{name}"));
     form.files.push(Upload {
+        disk: true,
         name,
         filename: format!("hermes-tg-{label}-{:08x}.jpg", rand::random::<u32>()),
         bytes,
     });
 }
 
-pub(super) async fn attach(form: &mut Form, kind: Media, path: &str) {
+pub(super) async fn attach(form: &mut Form, kind: Media, path: &str, connected: bool) {
     if !matches!(kind, Media::Voice | Media::Audio | Media::Video) {
         return;
     }
@@ -163,7 +164,7 @@ pub(super) async fn attach(form: &mut Form, kind: Media, path: &str) {
     }
     if video {
         thumbnail(form, path, Some((duration.unwrap_or(3) / 4).max(1))).await;
-    } else if kind == Media::Audio {
+    } else if connected && kind == Media::Audio {
         for (name, value) in player(&data) {
             form.set(name, value);
         }

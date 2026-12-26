@@ -57,7 +57,7 @@ const SOCKET_LOG: &str = "gateway.relay.ws_transport";
 pub struct RelayChannel {
     context: Arc<Context>,
     running: Arc<Mutex<Option<Running>>>,
-    launching: Mutex<Option<CancellationToken>>,
+    lifecycle: Mutex<CancellationToken>,
     startup: tokio::sync::Mutex<()>,
 }
 
@@ -67,7 +67,7 @@ impl RelayChannel {
         Self {
             context: Arc::new(Context::new(settings, gateway)),
             running: Arc::default(),
-            launching: Mutex::default(),
+            lifecycle: Mutex::default(),
             startup: tokio::sync::Mutex::const_new(()),
         }
     }
@@ -167,7 +167,16 @@ impl RelayChannel {
 
     async fn request(&self, action: Value, platform: Option<String>) -> Value {
         let Some(wire) = self.wire() else {
-            return transport::disconnected();
+            return if self
+                .lifecycle
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .is_cancelled()
+            {
+                transport::closed()
+            } else {
+                transport::disconnected()
+            };
         };
         let operation = if action["op"] == "draft" && action["final"] == true {
             "draft_seal".into()
@@ -195,9 +204,9 @@ impl RelayChannel {
         }
         let cancellation = CancellationToken::new();
         *self
-            .launching
+            .lifecycle
             .lock()
-            .unwrap_or_else(PoisonError::into_inner) = Some(cancellation.clone());
+            .unwrap_or_else(PoisonError::into_inner) = cancellation.clone();
         let cancelled = || ConnectError::Connection("relay transport closed".into());
         let start = tokio::select! {
             ()=cancellation.cancelled()=>return Err(cancelled()),
@@ -206,15 +215,14 @@ impl RelayChannel {
         let (running, handshake) = start?;
         let guard = running.cancel.clone().drop_guard();
         {
-            let mut launch = self
-                .launching
+            let _launch = self
+                .lifecycle
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             if cancellation.is_cancelled() {
                 return Err(cancelled());
             }
             *self.running.lock().unwrap_or_else(PoisonError::into_inner) = Some(running);
-            *launch = None;
         }
         let handshake = timeout(Duration::from_secs(30), handshake).await;
         let timed_out = handshake.is_err();
@@ -292,19 +300,17 @@ impl Channel for RelayChannel {
     }
 
     async fn disconnect(&self) {
-        if let Some(launching) = self
-            .launching
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take()
-        {
-            launching.cancel();
-        }
-        let running = self
-            .running
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
+        let running = {
+            let lifecycle = self
+                .lifecycle
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            lifecycle.cancel();
+            self.running
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take()
+        };
         if let Some(running) = running {
             running.shutdown(&self.context).await;
         }
