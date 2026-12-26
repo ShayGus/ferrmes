@@ -1366,7 +1366,7 @@ def saved_rows(path):
 async def play_a_chat(run, case, outage):
     client = await Client.connect(run)
     chat, asked, found = None, [], []
-    generations = ("message_count", "running", "revision", "execution_generation", "messages")
+    generations = ("session_id", "message_count", "running", "revision", "execution_generation", "messages")
 
     def of_chat(answer):
         if "error" in answer:

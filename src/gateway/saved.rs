@@ -1,7 +1,5 @@
 //! The messages of a chat in their form in `state.db`: what a turn saves, and what the gateway reads back.
 
-use std::collections::VecDeque;
-
 use ferrmes_storage::{Appended, ShownMessage, has_notes};
 use ferrmes_types::{
     BatchMessage, Content, Effect, Json, JsonObject, Message as Body, MessageDetails, MessageLinks,
@@ -103,31 +101,9 @@ fn to_object(value: Value) -> JsonObject {
     Json::from(value).to_object().unwrap_or_default()
 }
 
-/// A message that the file did not take, and its place in the chat.
-#[derive(Clone)]
-pub(super) struct Placed {
-    /// The row before it, or zero.
-    pub(super) row: i64,
-    pub(super) message: Message,
-}
-
 /// The messages that the model gets of the chat with the next question.
-pub(super) fn for_model(messages: &[StoredMessage], unsaved: Vec<Placed>) -> Vec<Message> {
-    let mut unsaved = VecDeque::from(unsaved);
-    let mut all = Vec::new();
-    let mut add_after = |row: i64, all: &mut Vec<Message>| {
-        while let Some(placed) = unsaved.pop_front_if(|placed| placed.row == row) {
-            all.push(placed.message);
-        }
-    };
-    add_after(0, &mut all);
-    for stored in messages {
-        all.extend(message_for_model(stored));
-        add_after(stored.id.get(), &mut all);
-    }
-    // The model does not get the row before these any more.
-    all.extend(unsaved.into_iter().map(|placed| placed.message));
-    all
+pub(super) fn for_model(messages: &[StoredMessage]) -> Vec<Message> {
+    messages.iter().filter_map(message_for_model).collect()
 }
 
 /// A message without its details. `None` for a message that the model does not get.
@@ -333,39 +309,5 @@ impl Fields {
 
     fn set_text(&mut self, name: &str, text: Option<&str>) {
         self.set_some(name, text.filter(|text| !text.is_empty()).map(Value::from));
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use ferrmes_types::{MessageId, UnusualValues, UserMessage};
-
-    use super::*;
-
-    /// The numbers of the rows in a file of an older Hermes are texts, so `11022` comes before `5078`.
-    #[test]
-    fn an_unsaved_message_comes_after_its_row() {
-        let stored = |id: i64| StoredMessage {
-            id: MessageId::new(id),
-            uid: None,
-            timestamp: None,
-            body: UserMessage::new(id.to_string()).into(),
-            details: MessageDetails::default(),
-            links: MessageLinks::default(),
-            unusual: UnusualValues::default(),
-        };
-        let placed = |row, text| Placed {
-            row,
-            message: Message::new(Role::User, text),
-        };
-        let unsaved = vec![
-            placed(0, "first"),
-            placed(11022, "a"),
-            placed(11022, "b"),
-            placed(7, "lost"),
-        ];
-        let all = for_model(&[stored(11022), stored(5078)], unsaved);
-        let texts: Vec<_> = all.iter().map(|message| &*message.content).collect();
-        assert_eq!(texts, ["first", "11022", "a", "b", "5078", "lost"]);
     }
 }

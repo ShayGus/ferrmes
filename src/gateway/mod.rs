@@ -561,13 +561,27 @@ impl Gateway {
 
     /// Finds a chat, also one from an earlier run of the gateway or from another program of Hermes on this computer.
     async fn open_session(&self, id: &SessionId) -> Result<Arc<Session>, Refusal> {
-        if let Ok(session) = self.session(id) {
-            return Ok(session);
+        match self.session(id) {
+            Ok(session) => Ok(session),
+            Err(_) => self.open_saved_session(id).await,
         }
+    }
+
+    /// The same, but a chat that is open must also still belong to the person in the file.
+    async fn open_saved_session(&self, id: &SessionId) -> Result<Arc<Session>, Refusal> {
         let saved_id = id.to_string().try_into().map_err(|_| Refusal::NotFound)?;
+        let is_open = self.session(id).is_ok();
         let found = self.storage.read(move |reader| {
+            let Some(session) = reader.session(&saved_id)? else {
+                // Another program can remove a chat that is open here.
+                return Ok(Err(if is_open {
+                    Refusal::Unavailable
+                } else {
+                    Refusal::NotFound
+                }));
+            };
             // A client can name a later part, for example from the list of the chats.
-            let Some(first) = reader.session(&saved_id)?.as_ref().and_then(first_part) else {
+            let Some(first) = first_part(&session) else {
                 return Ok(Err(Refusal::NotFound));
             };
             Ok(match reader.parts(&first)? {
@@ -605,6 +619,9 @@ impl Gateway {
             return Err(Refusal::NotFound);
         }
         let session = parts.swap_remove(0);
+        if let Ok(open) = self.session(&session.id.to_string().into()) {
+            return Ok(open);
+        }
         let source = session.source.as_ref().map_or("", Source::as_str);
         let source = match (source, &session.created_source) {
             ("local", Some(created)) => created.as_str(),

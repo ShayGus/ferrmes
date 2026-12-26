@@ -260,7 +260,9 @@ pub(super) struct SavedTurn {
     /// Whether the turn is one question and its whole answer.
     pub(super) complete: bool,
     pub(super) user_row_id: i64,
-    pub(super) user_row_ids: Vec<i64>,
+    /// Missing if the file did not take all messages of the turn that have the role of the person.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) user_row_ids: Option<Vec<i64>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) final_assistant_row_id: Option<i64>,
 }

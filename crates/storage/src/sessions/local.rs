@@ -47,17 +47,6 @@ pub struct TurnUsage {
     pub reasoning: u64,
 }
 
-/// What the file gets at the end of a turn.
-#[derive(Clone, Debug, Default)]
-pub struct EndOfTurn {
-    /// A turn that did not begin has none.
-    pub route: Option<Route>,
-    pub usage: Option<TurnUsage>,
-    /// Says that the gateway stopped the turn, with the last row before the turn. It takes the place of another note of
-    /// the turn.
-    pub stop_note: Option<(i64, BatchMessage)>,
-}
-
 /// The part of a chat that starts new.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NextPart {
@@ -145,7 +134,45 @@ impl Store {
         })
     }
 
-    /// Ends a turn, and returns the number of changes of the chat. The newest `part` of the chat gets the `end`.
+    /// Adds what a turn used to the newest `part` of its chat.
+    ///
+    /// # Errors
+    ///
+    /// If the file does not work.
+    pub fn add_usage(&mut self, part: &SessionId, usage: &TurnUsage) -> Result<(), StoreError> {
+        self.write_for(WAIT, |tx| Ok(add_usage(tx, part, usage)?))
+    }
+
+    /// Writes the route of the chat into its newest `part`.
+    ///
+    /// # Errors
+    ///
+    /// If the file does not work.
+    pub fn set_route(
+        &mut self,
+        chat: &SessionId,
+        part: &SessionId,
+        route: &Route,
+    ) -> Result<(), StoreError> {
+        let profile = self.profile.clone();
+        self.write_for(WAIT, |tx| {
+            tx.prepare_cached(SET_ROUTE)?.execute(named_params! {
+                ":chat": chat.as_str(),
+                ":part": part.as_str(),
+                ":session_key": route.session_key,
+                ":user_id": route.user_id,
+                ":chat_id": route.chat_id,
+                ":chat_type": route.chat_type,
+                ":origin": Json::from(&route.origin).as_str(),
+                ":profile": profile,
+            })?;
+            Ok(())
+        })
+    }
+
+    /// Ends a turn, and returns the number of changes of the chat. If the gateway stopped the turn, the newest `part`
+    /// of the chat gets a note about it, with the last row before the turn. The note takes the place of another one of
+    /// the turn.
     ///
     /// # Errors
     ///
@@ -154,27 +181,11 @@ impl Store {
         &mut self,
         chat: &SessionId,
         part: &SessionId,
-        end: &EndOfTurn,
+        stop_note: Option<&(i64, BatchMessage)>,
     ) -> Result<i64, StoreError> {
-        let profile = self.profile.clone();
         self.write_for(WAIT, |tx| {
-            if let Some((last_row, note)) = &end.stop_note {
+            if let Some((last_row, note)) = stop_note {
                 add_stop_note(tx, part, *last_row, note)?;
-            }
-            if let Some(usage) = &end.usage {
-                add_usage(tx, part, usage)?;
-            }
-            if let Some(route) = &end.route {
-                tx.prepare_cached(SET_ROUTE)?.execute(named_params! {
-                    ":chat": chat.as_str(),
-                    ":part": part.as_str(),
-                    ":session_key": route.session_key,
-                    ":user_id": route.user_id,
-                    ":chat_id": route.chat_id,
-                    ":chat_type": route.chat_type,
-                    ":origin": Json::from(&route.origin).as_str(),
-                    ":profile": profile,
-                })?;
             }
             count(tx, chat, "runtime_revision")
         })

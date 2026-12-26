@@ -6,10 +6,10 @@ use ferrmes_types::{
     BatchMessage, Content, Json, JsonObject, Message, MessageDetails, MessageId, SessionId,
     Timestamp,
 };
-use rusqlite::{OptionalExtension, Transaction};
+use rusqlite::{Connection, OptionalExtension, Transaction, types::Value};
 
 use super::{
-    Appended, Fields, append_group, check_open,
+    Appended, Fields, append_group, author, check_open,
     identity::display_identity,
     read,
     view::{ACTIVE, ShownMessage, messages_of, remove_reviews},
@@ -62,9 +62,8 @@ impl Store {
         })
     }
 
-    /// Takes a question that the model did not want to answer, and all after it, away from the model. A person still
-    /// sees the question, with `notice`. If the question is not there for the model, this takes the last one that is, as
-    /// Hermes does. Returns `false` if there is none.
+    /// Takes the last question of a person, that the model did not want to answer, and all after it, away from the
+    /// model. A person still sees the question, with `notice`. Returns `false` if there is no question.
     ///
     /// # Errors
     ///
@@ -72,18 +71,16 @@ impl Store {
     pub fn refuse_question(
         &mut self,
         session: &SessionId,
-        question: Option<MessageId>,
         notice: &str,
     ) -> Result<bool, StoreError> {
         let mut warnings = Vec::new();
+        let before = self.read(|conn| Ok(active_rows(conn, session)?))?;
         let is_there = self.write_for(WAIT, |tx| {
-            let is_there = tx
-                .prepare_cached(
-                    "SELECT 1 FROM messages WHERE id = ? AND session_id = ? AND active = 1 AND role = 'user'",
-                )?
-                .exists((question.map(MessageId::get), session.as_str()))?;
-            let question = question.filter(|_| is_there).map(MessageId::get);
-            let Some(question) = question.map_or_else(|| last_question(tx, session), |id| Ok(Some(id)))? else {
+            // A message that came while this waited for the file is not a part of the refused turn.
+            if active_rows(tx, session)? != before {
+                return Err(StoreError::InUse(session.clone()));
+            }
+            let Some(question) = last_question(tx, session)? else {
                 return Ok(false);
             };
             let metadata = tx
@@ -150,29 +147,30 @@ pub(crate) fn add_stop_note(
     Ok(())
 }
 
+/// The numbers of the messages that the model gets. In a file of an older Hermes, they can be texts.
+fn active_rows(conn: &Connection, session: &SessionId) -> rusqlite::Result<Vec<Value>> {
+    conn.prepare_cached("SELECT id FROM messages WHERE session_id = ? AND active = 1 ORDER BY id")?
+        .query_map([session.as_str()], |row| row.get(0))?
+        .collect()
+}
+
 /// The last question of a person that the model gets. Questions in a row are one for the model, and the first of them
 /// stands for all.
 fn last_question(tx: &Transaction<'_>, session: &SessionId) -> Result<Option<i64>, StoreError> {
-    // A person does not write these (Hermes, MIT, see test-kit/HERMES-LICENSE).
-    const NOTES: [&str; 2] = [
-        "[System: The previous response was cut off by a network error mid-stream",
-        "[System: Your previous response was truncated by the output length limit.",
-    ];
     let is_from_user = |shown: &ShownMessage| matches!(shown.message.body, Message::User(_));
-    let is_question = |shown: &ShownMessage| {
-        let kind = shown.message.details.display_kind.as_deref();
-        let is_note = matches!(&shown.message.body, Message::User(message)
-            if matches!(&message.content, Content::Text(text)
-                if text.is_empty() || NOTES.iter().any(|note| text.starts_with(note))));
-        is_from_user(shown)
-            && !is_note
-            && kind.is_none_or(|kind| kind.is_empty() || kind == "steer")
-    };
     let mut messages = messages_of(tx, session, ACTIVE, &mut Vec::new())?;
     remove_reviews(&mut messages);
-    let mut turns = messages.chunk_by(|one, next| is_from_user(one) && is_from_user(next));
-    let last = turns.rfind(|turn| is_question(&turn[0]));
-    Ok(last.map(|turn| turn[0].message.id.get()))
+    let mut last = None;
+    for turn in messages.chunk_by(|one, next| is_from_user(one) && is_from_user(next)) {
+        for shown in turn.iter().filter(|shown| is_from_user(shown)) {
+            let content = Fields::from(&shown.message.body).content;
+            let kind = shown.message.details.display_kind.as_deref();
+            if !author::is_summary(content) && author::is_from_person(content, kind)? {
+                last = Some(turn[0].message.id.get());
+            }
+        }
+    }
+    Ok(last)
 }
 
 /// Gives a question its new text, but not if its row has other values than the turn left there. A message with another
@@ -223,6 +221,8 @@ fn change_question(
 
 #[cfg(test)]
 mod tests {
+    use std::{sync::mpsc, thread, time::Duration};
+
     use ferrmes_types::{
         AssistantMessage, MessageLinks, NewSession, OtherMessage, Role, Source, ToolCall,
         UserMessage,
@@ -256,19 +256,18 @@ mod tests {
     fn a_question_is_refused_one_time() {
         let (_home, mut store, chat) = store_with_chat();
         let mut turn = |text: &str, calls: &[&str]| {
-            let question = store.append(&chat, &UserMessage::new(text).into()).unwrap();
+            store.append(&chat, &UserMessage::new(text).into()).unwrap();
             let calls = calls.iter().map(|id| ToolCall::from(json!({"id": id})));
             let answer = AssistantMessage {
                 tool_calls: calls.collect(),
                 ..AssistantMessage::new("")
             };
             store.append(&chat, &answer.into()).unwrap();
-            question
         };
         turn("One?", &["a"]);
-        let question = turn("Two?", &["b", "c"]);
+        turn("Two?", &["b", "c"]);
         for (is_there, messages, calls) in [(true, 2, 1), (true, 0, 0), (false, 0, 0)] {
-            let refused = store.refuse_question(&chat, Some(question), "No.").unwrap();
+            let refused = store.refuse_question(&chat, "No.").unwrap();
             assert_eq!(refused, is_there);
             let session = store.session(&chat).unwrap().unwrap();
             assert_eq!(session.message_count, Some(messages));
@@ -293,5 +292,28 @@ mod tests {
         let messages = store.messages(&chat).unwrap();
         assert_eq!(messages.len(), 1);
         assert_eq!(messages[0].body, UserMessage::new("One?").into());
+    }
+
+    /// Hermes says "active transcript changed before the rewind could be persisted" then.
+    #[test]
+    fn a_message_that_came_in_the_meantime_is_not_refused() {
+        let (home, mut store, chat) = store_with_chat();
+        store.append(&chat, &asked("One?").message).unwrap();
+        let (holds, held) = mpsc::channel();
+        let path = home.path().join("state.db");
+        let other = thread::spawn(move || {
+            let file = Connection::open(path).unwrap();
+            let add = "BEGIN IMMEDIATE; INSERT INTO messages (session_id, role, content, timestamp)
+                 VALUES ('s', 'user', 'Another?', 1)";
+            file.execute_batch(add).unwrap();
+            holds.send(()).unwrap();
+            thread::sleep(Duration::from_millis(500));
+            file.execute_batch("COMMIT").unwrap();
+        });
+        held.recv().unwrap();
+        let refused = store.refuse_question(&chat, "No.");
+        other.join().unwrap();
+        assert!(matches!(refused, Err(StoreError::InUse(_))));
+        assert_eq!(store.messages(&chat).unwrap().len(), 2);
     }
 }

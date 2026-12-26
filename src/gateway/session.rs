@@ -15,7 +15,7 @@ use std::{
 use axum::extract::ws::Utf8Bytes;
 use chrono::Local;
 use ferrmes_storage::{
-    Appended, EndOfTurn, NextPart, Store, StoreError, TurnQuestion, TurnUsage, profile_option,
+    Appended, NextPart, Store, StoreError, TurnQuestion, TurnUsage, profile_option,
 };
 use ferrmes_types::{
     BatchMessage, MessageId, MessageUid, Route as SavedRoute, Session as SavedSession,
@@ -45,7 +45,7 @@ use super::{
     outbox::Outbox,
     recovery::{Health, Notice, Sent, Step},
     rpc::{Answer, Refusal},
-    saved::{self, Placed},
+    saved,
     storage::{Storage, StorageError},
     text::WireText,
     turn::{Added, GATEWAY_RESTARTS, GATEWAY_STOPS, Kept, Stop, Turn, TurnEnd},
@@ -151,8 +151,8 @@ struct State {
     has_worker: bool,
     /// How many times the watchers heard of a change in the file.
     changes: u64,
-    /// The messages that the file did not take. The model gets them until the gateway stops, as in Hermes.
-    unsaved: Vec<Placed>,
+    /// The chat with the last turn, if the file did not take that turn. The next turn uses it, as in Hermes.
+    kept: Option<Vec<Message>>,
     usage: ChatUsage,
     /// The model server refused a request that asked for the number of tokens.
     server_counts_no_tokens: bool,
@@ -234,7 +234,8 @@ impl Halt {
 /// The end of a turn that the file does not have yet.
 struct Settlement {
     admission: AdmissionId,
-    end: Arc<EndOfTurn>,
+    /// Says that the gateway stopped the turn.
+    stop_note: Option<Arc<(i64, BatchMessage)>>,
 }
 
 impl Saved {
@@ -255,6 +256,8 @@ struct Running {
     last_row: i64,
     /// The chat ended with a message of the person, so the model gets the question as a part of it.
     is_in_older_question: bool,
+    /// The chat before the question.
+    history: Vec<Message>,
     turn: Turn,
     cancel: CancellationToken,
     /// A person stopped the turn, or their program ended.
@@ -319,7 +322,7 @@ impl Session {
                 running: None,
                 has_worker: false,
                 changes: 0,
-                unsaved: Vec::new(),
+                kept: None,
                 usage: ChatUsage::default(),
                 server_counts_no_tokens: false,
                 health: Health::default(),
@@ -686,9 +689,13 @@ impl Session {
             Err(problem) => (Vec::new(), Some(problem)),
         };
         let last_row = history.last().map_or(0, |last| last.id.get());
-        let history = saved::for_model(&history, state.unsaved.clone());
+        let history = saved::for_model(&history);
+        // As in Hermes, the longer chat counts. Another program can add messages to the one in the file.
+        let kept = state.kept.take_if(|_| problem.is_none());
+        let kept = kept.filter(|kept| kept.len() > history.len());
+        let history = kept.unwrap_or(history);
         let is_in_older_question = history.last().is_some_and(|last| last.role == Role::User);
-        let turn = Turn::new(history, asked, mem::take(&mut state.health));
+        let turn = Turn::new(history.clone(), asked, mem::take(&mut state.health));
         tracing::info!(
             target: "gateway.run",
             parent: None,
@@ -727,6 +734,7 @@ impl Session {
             question_uid: MessageUid::random(),
             last_row,
             is_in_older_question,
+            history,
             turn,
             cancel: cancel.clone(),
             is_stopped: false,
@@ -1111,10 +1119,14 @@ impl Session {
         } else {
             Saved::default()
         };
+        self.save_usage(&end).await;
+        if end.has_run {
+            self.save_route().await;
+        }
         if is_in_older_question {
             saved.turn = None;
         }
-        let Some(settlement) = self.settlement(&end, stop_notice) else {
+        let Some(settlement) = self.settlement(stop_notice) else {
             return;
         };
         let settled = self.settle(&settlement).await;
@@ -1196,7 +1208,7 @@ impl Session {
                     id: next_id,
                     started_at: started_at.as_secs_f64(),
                 };
-                state.unsaved.clear();
+                state.kept = None;
                 state.usage = ChatUsage::default();
                 state.server_counts_no_tokens = false;
             }
@@ -1214,8 +1226,12 @@ impl Session {
     /// Writes the answers of the turn into the file.
     async fn save_end(&self, end: &TurnEnd, question: Option<MessageId>) -> Saved {
         if end.kept == Kept::AllButTheQuestion {
+            let is_hidden = self.refuse().await;
+            if !is_hidden && question.is_none() {
+                self.keep(end);
+            }
             return Saved {
-                is_hidden: self.refuse(question).await,
+                is_hidden,
                 ..Saved::default()
             };
         }
@@ -1237,7 +1253,7 @@ impl Session {
             Ok(rows) => (rows, None),
             Err(problem) => {
                 log_unsaved(&problem);
-                self.keep_unsaved(end, question);
+                self.keep(end);
                 (Vec::new(), Some(problem.cause()))
             }
         };
@@ -1255,10 +1271,10 @@ impl Session {
     /// Takes a question that the model did not want to answer away from the model. As in Hermes, the person does not
     /// hear of a problem with this. Returns whether it worked. The log lines are from Hermes (MIT, see
     /// test-kit/HERMES-LICENSE).
-    async fn refuse(&self, question: Option<MessageId>) -> bool {
+    async fn refuse(&self) -> bool {
         let part = self.part();
         let id = part.clone();
-        let work = move |store: &mut Store| store.refuse_question(&id, question, REFUSED_NOTE);
+        let work = move |store: &mut Store| store.refuse_question(&id, REFUSED_NOTE);
         match self.storage.write(work).await {
             Ok(true) => return true,
             Ok(false) => {}
@@ -1279,65 +1295,84 @@ impl Session {
         false
     }
 
-    /// Keeps the messages of the turn for the model, because the file does not have them.
-    fn keep_unsaved(&self, end: &TurnEnd, question: Option<MessageId>) {
-        if end.kept != Kept::All {
-            return;
-        }
+    /// Keeps the chat with the turn in memory for the next one, because the file did not take the turn.
+    fn keep(&self, end: &TurnEnd) {
         let mut state = self.state();
-        let Some(running) = &state.running else {
+        let Some(running) = &mut state.running else {
             return;
         };
-        let row = question.map_or(running.last_row, MessageId::get);
+        let mut chat = mem::take(&mut running.history);
+        let place = running.admission;
         let NewMessage {
             text,
             text_for_model,
             ..
-        } = &state.admissions[running.admission].message;
+        } = &state.admissions[place].message;
         let text = text_for_model.as_ref().unwrap_or(text).readable().trim();
-        let asked = Message::new(Role::User, &(text.to_owned() + &end.after_question));
-        let asked = question.is_none().then_some(asked);
-        let added = end.added.iter().map(Added::in_next_turn);
-        let messages = asked.into_iter().chain(added);
-        let unsaved: Vec<_> = messages.map(|message| Placed { row, message }).collect();
-        state.unsaved.extend(unsaved);
+        let asked = text.to_owned() + &end.after_question;
+        chat.push(Message::new(Role::User, &asked));
+        chat.extend(end.added.iter().map(Added::in_next_turn));
+        state.kept = Some(chat);
     }
 
-    fn settlement(&self, end: &TurnEnd, stop_notice: Option<&'static str>) -> Option<Settlement> {
-        let usage = self.about.route.as_ref().ok().filter(|_| end.counted > 0);
-        let usage = usage.map(|route| {
-            let tokens = wire::Usage::from(end.usage);
-            TurnUsage {
-                model: route.model.clone(),
-                provider: route.provider.clone(),
-                base_url: route.base_url.clone(),
-                calls: end.counted,
-                input: tokens.input_tokens,
-                output: tokens.output_tokens,
-                cache_read: tokens.cache_read_tokens,
-                cache_write: tokens.cache_write_tokens,
-                reasoning: tokens.reasoning_tokens,
-            }
-        });
+    /// Writes what the turn used into the file. The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
+    async fn save_usage(&self, end: &TurnEnd) {
+        let Some(route) = self.about.route.as_ref().ok().filter(|_| end.counted > 0) else {
+            return;
+        };
+        let tokens = wire::Usage::from(end.usage);
+        let usage = TurnUsage {
+            model: route.model.clone(),
+            provider: route.provider.clone(),
+            base_url: route.base_url.clone(),
+            calls: end.counted,
+            input: tokens.input_tokens,
+            output: tokens.output_tokens,
+            cache_read: tokens.cache_read_tokens,
+            cache_write: tokens.cache_write_tokens,
+            reasoning: tokens.reasoning_tokens,
+        };
+        let part = self.part();
+        let id = part.clone();
+        let work = move |store: &mut Store| store.add_usage(&id, &usage);
+        if let Err(problem) = self.storage.write(work).await {
+            tracing::debug!(
+                target: "agent.conversation_loop",
+                "Token persistence failed (session={part}, tokens={}): {problem}",
+                tokens.total_tokens
+            );
+        }
+    }
+
+    /// Writes the route of the chat into the file. The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
+    async fn save_route(&self) {
+        let (id, part) = (self.about.saved_id.clone(), self.part());
+        let route = SavedRoute::local(&id, &self.about.gateway.user);
+        let key = route.session_key.clone().unwrap_or_default();
+        let work = move |store: &mut Store| store.set_route(&id, &part, &route);
+        if let Err(problem) = self.storage.write(work).await {
+            tracing::debug!(
+                target: "gateway.session",
+                "Gateway session peer record failed for {key}: {problem}"
+            );
+        }
+    }
+
+    fn settlement(&self, stop_notice: Option<&'static str>) -> Option<Settlement> {
         let state = self.state();
         let running = state.running.as_ref()?;
-        let (chat, user) = (&self.about.saved_id, &self.about.gateway.user);
         let note = |text| (running.last_row, saved::answer(&Added::no_answer(text)));
         Some(Settlement {
             admission: state.admissions[running.admission].id.clone(),
-            end: Arc::new(EndOfTurn {
-                route: end.has_run.then(|| SavedRoute::local(chat, user)),
-                usage,
-                stop_note: stop_notice.map(note),
-            }),
+            stop_note: stop_notice.map(note).map(Arc::new),
         })
     }
 
-    /// Writes the end of the turn and its costs into the file. Returns the number of turns that ended.
+    /// Writes the end of the turn into the file. Returns the number of turns that ended.
     async fn write_end(&self, settlement: &Settlement) -> Result<i64, StorageError> {
         let (id, part) = (self.about.saved_id.clone(), self.part());
-        let end = Arc::clone(&settlement.end);
-        let work = move |store: &mut Store| store.end_turn(&id, &part, &end);
+        let note = settlement.stop_note.clone();
+        let work = move |store: &mut Store| store.end_turn(&id, &part, note.as_deref());
         self.storage.write(work).await
     }
 
@@ -1768,20 +1803,23 @@ fn question_in_result(message: &NewMessage, end: &TurnEnd) -> Option<Value> {
 
 fn saved_turn(end: &TurnEnd, question: MessageId, answers: &[Appended]) -> SavedTurn {
     let answers = || answers.iter().map(|row| row.id.get());
-    let of_the_person = end.added.iter().zip(answers());
-    let of_the_person = of_the_person
-        .filter(|(added, _)| added.message.role == Role::User)
+    let is_from_user = |added: &Added| added.message.role == Role::User;
+    let rows = answers().map(Some).chain(iter::repeat(None));
+    let of_the_user = end.added.iter().zip(rows);
+    let of_the_user = of_the_user
+        .filter(|(added, _)| is_from_user(added))
         .map(|(_, row)| row);
-    let user_row_ids: Vec<_> = iter::once(question.get()).chain(of_the_person).collect();
     // The person can see more than the last message has, for example an answer in two parts.
     let is_response = |added: &Added| *added.message.content == *end.response;
     let is_whole = end.outcome == Outcome::Completed && end.added.last().is_some_and(is_response);
     let final_row = answers().next_back().filter(|_| is_whole);
     SavedTurn {
         row_ids: iter::once(question.get()).chain(answers()).collect(),
-        complete: final_row.is_some() && user_row_ids.len() == 1,
+        complete: final_row.is_some() && !end.added.iter().any(is_from_user),
         user_row_id: question.get(),
-        user_row_ids,
+        user_row_ids: iter::once(Some(question.get()))
+            .chain(of_the_user)
+            .collect(),
         final_assistant_row_id: final_row,
     }
 }

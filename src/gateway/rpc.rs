@@ -535,7 +535,7 @@ impl Client {
             "session.resume" => {
                 let ResumeParams { session_id } = request.params(&[])?;
                 let session_id = self.full_id(session_id).await?;
-                let session = self.gateway.open_session(&session_id).await?;
+                let session = self.gateway.open_saved_session(&session_id).await?;
                 session.watch(&self.outbox).await
             }
             "session.detach" => {

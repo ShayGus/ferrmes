@@ -462,6 +462,7 @@ impl Player<'_> {
         remove_times(&mut info["usage"]);
         let mut found = json!({"info": info});
         for name in [
+            "session_id",
             "message_count",
             "running",
             "revision",
