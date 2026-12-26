@@ -147,37 +147,7 @@ class CDPSupervisor(DialogSupervisionMixin, FrameTrackingMixin):
                 active=self._active, cdp_url=self.cdp_url, task_id=self.task_id,
             )
 
-    def respond_to_dialog(self, action: str, *, prompt_text: Optional[str] = None,
-                          dialog_id: Optional[str] = None, timeout: float = 10.0) -> dict[str, Any]:
-        """Accept/dismiss a pending dialog (sync bridge onto the supervisor loop). Returns
-        ``{"ok": True, "dialog"}`` or ``{"ok": False, "error"}`` for recoverable errors."""
-        if action not in {"accept", "dismiss"}:
-            return _fail(f"action must be 'accept' or 'dismiss', got {action!r}")
-        with self._state_lock:
-            if not self._active:
-                return _fail("supervisor is not active")
-            pending = list(self._pending_dialogs.values())
-            if not pending:
-                return _fail("no dialog is currently open")
-            if dialog_id:
-                dialog = self._pending_dialogs.get(dialog_id)
-                if dialog is None:
-                    return _fail(f"dialog_id {dialog_id!r} not found (known: {sorted(self._pending_dialogs)})")
-            elif len(pending) > 1:
-                return _fail(f"{len(pending)} pending dialogs; specify dialog_id. Candidates: {[d.id for d in pending]}")
-            else:
-                dialog = pending[0]
-        loop = self._loop
-        if loop is None:
-            return _fail("supervisor loop is not running")
-        try:
-            coro = self._handle_dialog_cdp(dialog, accept=(action == "accept"), prompt_text=prompt_text or "")
-            _schedule(coro, loop, timeout=timeout)
-        except _LoopUnavailable as e:
-            return _fail(str(e))
-        except Exception as e:
-            return _err(e)
-        return {"ok": True, "dialog": dialog.to_dict()}
+    respond_to_dialog = __import__("ferrmes_library").MissingMember()
 
     def evaluate_runtime(self, expression: str, *, return_by_value: bool = True,
                          await_promise: bool = True, timeout: float = 10.0,

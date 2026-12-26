@@ -65,8 +65,11 @@ def use_channel() -> None:
 def use_browser() -> None:
     browser = Browser("a task", "ws://localhost:1/devtools")
     browser._loop, browser._page_session_id, browser._active = asyncio.new_event_loop(), "a page", True
-    thread = threading.Thread(target=browser._loop.run_forever)
+    running = threading.Event()
+    browser._loop.call_soon(running.set)
+    thread = threading.Thread(target=browser._loop.run_forever, daemon=True)
     thread.start()
+    running.wait()
     CALLS.append(["insert_text", browser.insert_text("a text", session_id="a page", document=0)])
     browser._loop.call_soon_threadsafe(browser._loop.stop)
     thread.join()

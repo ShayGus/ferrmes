@@ -11,6 +11,16 @@ import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import TextIO
+
+
+class OldStream:
+    """A stream that Python cannot change in place."""
+
+    encoding = "latin-1"
+
+    def __init__(self, file: TextIO):
+        self.fileno = file.fileno
 
 
 def at_the_import() -> None:
@@ -25,9 +35,26 @@ def at_the_import() -> None:
     assert preload._JITER_PRELOADED is False
     assert isinstance(preload._JITER_PRELOAD_ERROR, ModuleNotFoundError)
 
-    sys.stdout.reconfigure(encoding="ascii")
-    importlib.import_module("hermes_cli.colors")
-    assert sys.stdout.encoding == "utf-8"
+    streams, variables = (sys.stdout, sys.stderr), dict(os.environ)
+    for stream in streams:
+        stream.reconfigure(encoding="latin-1")
+    package = importlib.import_module("hermes_cli")
+    assert package._stdio_repaired is True
+    assert package._ensure_utf8() is False  # now both are good
+    assert (sys.stdout, sys.stderr) == streams
+    assert [stream.encoding for stream in streams] == ["utf-8"] * 2
+    assert dict(os.environ) == variables
+
+    with open("text", "w", encoding="latin-1") as file:
+        sys.stdout, sys.stderr = old = OldStream(file), OldStream(file)
+        repaired = package._ensure_utf8()
+        new = sys.stdout, sys.stderr
+        sys.stdout, sys.stderr = streams
+        assert repaired is True and not set(new) & set(old)
+        for stream in new:
+            stream.write("\u2624")
+            stream.flush()
+    assert Path("text").read_bytes() == "\u2624\u2624".encode()
 
 
 def wait_until(is_done: Callable[[], bool], what: str) -> None:

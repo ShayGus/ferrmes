@@ -426,7 +426,8 @@ tools.context:if
 # ----------------------------------------------------------------------------------------------------------------------
 # split: classes that are here before all of their functions are. Each function that needs a missing name gives an error
 # with its full name, and so does each function that calls it. All other classes are complete, or they are missing.
-# When code calls a public function of such a class, and it does not name the class, add the function to `needs` below.
+# When code calls a public function of such a class, and it does not name the class, the script stops. Then add the
+# function to `needs` below.
 
 [[split]]
 reason = "Plugins extend it, and write their own version of its private functions."
@@ -451,6 +452,10 @@ name = "gateway.wake:admit_internal_event"
 names = ["gateway.platforms.base:BasePlatformAdapter.handle_message"]
 
 [[needs]]
+name = "browser.supervisor:CDPSupervisor.respond_to_dialog"
+names = ["browser.supervisor_dialogs:PendingDialog.to_dict"]
+
+[[needs]]
 name = "agent.file_safety:_constants_path"
 names = ["hermes_constants:get_hermes_home", "hermes_constants:get_default_hermes_root"]
 
@@ -461,6 +466,14 @@ names = ["hermes_constants_scratch_detach:run"]
 [[needs]]
 name = "tools.deferral:_config_from_loader"
 names = ["hermes_cli.config:load_config", "hermes_cli.config:load_config_readonly"]
+
+# ----------------------------------------------------------------------------------------------------------------------
+# shared: missing functions of split classes with a name that many other classes have too. The script does not stop at
+# them. The copied code was read for each one, and `needs` has the places where the object is a split class.
+
+[shared]
+start = "Threads, web servers, sign-ins and matches of a pattern have it."
+to_dict = "FrameInfo, PlatformConfig and the classes of hermes_cli.projects_db have it."
 
 # ----------------------------------------------------------------------------------------------------------------------
 # data: files that copied code reads from the folder of its own module.

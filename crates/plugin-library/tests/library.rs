@@ -51,6 +51,8 @@ fn run(script: &str, argument: &str) {
         .current_dir(place.path())
         .env("PYTHONPATH", unpack(place.path()).unwrap())
         .env("PYTHONDONTWRITEBYTECODE", "1")
+        // With it, Python leaves out each `assert`.
+        .env_remove("PYTHONOPTIMIZE")
         // The saved answers have sets in the order of this number.
         .env("PYTHONHASHSEED", "0")
         .output()

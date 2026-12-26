@@ -83,7 +83,7 @@ class Statement:
     binds: set[str] = field(default_factory=set)
     uses: set[Name] = field(default_factory=set)
     calls: set[Name] = field(default_factory=set)
-    dots: set[str] = field(default_factory=set)  # the names after a dot, such as `send` in `adapter.send`
+    dots: set[str] = field(default_factory=set)  # such as `send` in `adapter.send` and in `getattr(adapter, "send")`
     changes: set[Name] = field(default_factory=set)
     called: str = ""  # the call that makes the value, unless its answer never changes
     questions: set[str] = field(default_factory=set)
@@ -385,8 +385,9 @@ class StatementStudy:
         first = node.args[0] if node.args else None
         if name == "getLogger" and first is not None:
             self.explained.add(id(first))
-        elif name in ("getattr", "hasattr") and first is not None and (module := self.module_of(first)) is not None:
-            if isinstance(node.args[1], ast.Constant):
+        elif name in ("getattr", "hasattr") and len(node.args) > 1 and isinstance(node.args[1], ast.Constant):
+            self.statement.dots.add(node.args[1].value)
+            if (module := self.module_of(first)) is not None:
                 self.explained |= {id(part) for part in ast.walk(first)}
                 self.statement.uses.add((module, node.args[1].value))
         elif name in LOADERS:
@@ -458,6 +459,7 @@ class Decisions:
         self.keep = self.answers(data["keep"])
         self.skip = self.answers(data["skip"])
         self.split = frozenset(name_of(text) for text in self.answers(data["split"]))
+        self.shared = data["shared"]
         self.lazy = data["lazy"]
         self.at_import = [name_of(text) for text in data["at_import"]["names"].split()]
         self.data = data["data"]["files"].split()
@@ -800,13 +802,15 @@ class Library:
 
     def check_decisions(self, copied: set[Name]) -> None:
         """Each place that the script cannot judge needs an answer."""
+        missing = {inner.partition(".")[2] for _, inner in self.waits_for if inner} - self.decisions.shared.keys()
         for name in sorted((name for name in copied if name[1] is not None), key=str):
             module, inner = name
             if module not in self.modules or self.is_own(name):
                 continue
             source = self.modules[module]
             for statement in [*(source.statements[index] for index in self.statements_for(name)), *self.member(name)]:
-                why = set(statement.questions)
+                why = statement.questions | {f"the object before .{dot} can be a class without it, see `split`"
+                                             for dot in statement.dots & missing}
                 if statement.called:
                     why.add(f"{statement.called}() makes the value")
                 if name in self.changed_by:

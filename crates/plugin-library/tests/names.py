@@ -95,8 +95,24 @@ def modules_in(package: str) -> str:
     return "\n".join(wrong)
 
 
+def all_names_of(package: str) -> str:
+    """`dir(package)` and `from package import *` give the modules that are in the package in Hermes."""
+    loaded, names = importlib.import_module(package), {}
+    in_hermes = {full.rpartition(".")[2] for full in LOADED if full.rpartition(".")[0] == package} - has(package)
+    in_hermes -= {*MODULES[package].get("missing", "").split()}
+    wrong = f"dir({package}) does not have {in_hermes - {*dir(loaded)}}\n" if in_hermes - {*dir(loaded)} else ""
+    try:
+        exec(f"from {package} import *", names)
+    except ferrmes_library.MissingName:
+        return wrong
+    given = {name for name in names if is_module(package, name)} - has(package)
+    expected = {name for name in in_hermes if not name.startswith("_")} if "__all__" not in vars(loaded) else set()
+    return wrong + (f"`from {package} import *`: {given ^ expected}" if given != expected else "")
+
+
 def submodules() -> list[str]:
-    return all_alone(modules_in, {module.rpartition(".")[0] for module in MODULES} - {""})
+    packages = {module.rpartition(".")[0] for module in MODULES} - {""}
+    return all_alone(modules_in, packages) + all_alone(all_names_of, packages)
 
 
 def missing() -> list[str]:

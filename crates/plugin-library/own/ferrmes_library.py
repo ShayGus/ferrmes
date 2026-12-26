@@ -82,14 +82,22 @@ def watch(module: str) -> None:
         # Python asks for `__all__` to import all names. A part of them would look like all of them.
         if name in missing or (name == "__all__" and any(not other.startswith("_") for other in missing)):
             raise missing_name(module, name)
-        # In Hermes, the package or the gateway has imported this module before.
-        if name in names_of(module, "submodules"):
+        # In Hermes, the package or the gateway has imported these modules before.
+        submodules = names_of(module, "submodules")
+        if name in submodules:
             return importlib.import_module(f"{module}.{name}")
+        if name == "__all__":  # when it gives an AttributeError, Python takes the names that are in the package
+            for submodule in sorted(submodules):
+                importlib.import_module(f"{module}.{submodule}")
         if of_hermes is not None:
             return of_hermes(name)
         raise AttributeError(f"module {module!r} has no attribute {name!r}")
 
-    namespace["__getattr__"] = __getattr__
+    def __dir__() -> list[str]:
+        kinds = "copied", "own", "missing", "submodules"
+        return sorted(set(namespace).union(*(names_of(module, kind) for kind in kinds)))
+
+    namespace |= {"__getattr__": __getattr__, "__dir__": __dir__}
     if any(f"{module}.{name}" in name_list()["modules"] for name in names_of(module, "missing")):
         sys.modules[module].__class__ = Package
 
