@@ -280,3 +280,51 @@ fn sorted_and_dense(route: &JsonObject) -> String {
     let members = members.map(|(name, value)| format!("{}:{value}", Json::from(name)));
     format!("{{{}}}", Vec::from_iter(members).join(","))
 }
+
+#[cfg(test)]
+mod tests {
+    use rusqlite::Connection;
+
+    use super::*;
+    use crate::StoreOptions;
+
+    /// Hermes refuses such a file in `validate_local_lineage`.
+    #[test]
+    fn the_parts_of_a_chat_must_fit() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let store = Store::open(&path, StoreOptions::default()).unwrap();
+        let file = Connection::open(&path).unwrap();
+        file.pragma_update(None, "foreign_keys", false).unwrap();
+        let add = "INSERT INTO sessions (id, source, started_at, end_reason, parent_session_id, model_config)
+             VALUES (?1, 'local', 1, ?2, ?3, json_object('_reset_from', ?3))";
+        for (id, end, before) in [
+            ("one", Some(RESET_END), None),
+            ("two", Some(RESET_END), Some("one")),
+            ("three", Some("cli_close"), Some("two")),
+            ("open", None, None),
+            ("after open", None, Some("open")),
+            ("lost", Some(RESET_END), None),
+            ("circle", Some(RESET_END), Some("ring")),
+            ("ring", Some(RESET_END), Some("circle")),
+        ] {
+            file.execute(add, (id, end, before)).unwrap();
+        }
+        let reader = store.reader().unwrap();
+        for (first, expected) in [
+            ("one", Some(vec!["one", "two", "three"])),
+            ("three", Some(vec!["three"])),
+            ("nobody", Some(vec![])),
+            ("open", None),
+            ("lost", None),
+            ("circle", None),
+        ] {
+            let parts = reader.parts(&SessionId::new(first).unwrap()).unwrap();
+            let parts = parts.as_ref().map(|parts| {
+                let ids = parts.iter().map(|part| part.id.as_str());
+                ids.collect::<Vec<_>>()
+            });
+            assert_eq!(parts, expected, "{first}");
+        }
+    }
+}

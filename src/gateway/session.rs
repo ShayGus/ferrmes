@@ -1094,8 +1094,8 @@ impl Session {
         let is_full = settled.as_ref().is_err_and(StorageError::is_disk_full);
         let storage_warning = is_full.then(|| self.explain_full_disk(&settlement, &saved));
         let unsaved_warning = match saved.problem {
-            Some(cause) if storage_warning.is_none() => Some(self.warn_unsaved(cause).await),
-            _ => None,
+            Some(cause) => Some(self.warn_unsaved(cause).await),
+            None => None,
         };
         let kept = end.kept;
         let warning = storage_warning
