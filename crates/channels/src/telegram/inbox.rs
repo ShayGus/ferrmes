@@ -536,6 +536,17 @@ impl Worker {
         }
     }
 
+    async fn flush(&self, batches: &Mutex<Batches>) {
+        let ready = batches
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .ready(Instant::now());
+        for (family, envelope) in ready {
+            family.log(&self.core, &envelope.event).await;
+            self.dispatch(envelope).await;
+        }
+    }
+
     async fn lane(self, mut queue: mpsc::UnboundedReceiver<Item>) {
         let batches = self.core.inbox.batches();
         loop {
@@ -554,7 +565,7 @@ impl Worker {
                         while let Some(item)=queue.recv().await{self.handle(item,&batches).await;}
                         break;
                     }
-                    let ready=batches.lock().unwrap_or_else(PoisonError::into_inner).ready(Instant::now());for envelope in ready{self.dispatch(envelope).await;}
+                    self.flush(&batches).await;
                 }
             }
         }
@@ -572,13 +583,7 @@ impl Worker {
             {
                 break;
             }
-            let ready = batches
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .ready(Instant::now());
-            for envelope in ready {
-                self.dispatch(envelope).await;
-            }
+            self.flush(&batches).await;
         }
         let inbox = &self.core.inbox;
         let mut held = inbox.held.lock().unwrap_or_else(PoisonError::into_inner);
@@ -601,8 +606,7 @@ impl Worker {
             tokio::select! {
                 biased;
                 ()=sleep_until(due)=>{
-                    let ready=batches.lock().unwrap_or_else(PoisonError::into_inner).ready(Instant::now());
-                    for envelope in ready {self.dispatch(envelope).await;}
+                    self.flush(batches).await;
                 }
                 ()=&mut work=>return,
             }

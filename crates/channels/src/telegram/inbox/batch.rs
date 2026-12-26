@@ -16,7 +16,7 @@ use crate::telegram::settings::Batching;
 use crate::{MessageEvent, MessageKind, text::caption_is_command};
 
 #[derive(Hash, PartialEq, Eq, Clone)]
-enum Family {
+pub(super) enum Family {
     Text,
     Photos,
     Album(String),
@@ -27,6 +27,68 @@ struct Key {
     sender: Option<String>,
     topic: Option<String>,
     family: Family,
+}
+
+impl Family {
+    pub(super) async fn log(&self, core: &crate::telegram::Core, event: &MessageEvent) {
+        use crate::telegram::runtime::LOG;
+        if matches!(self, Self::Album(_)) {
+            return;
+        }
+        let settings = &core.settings;
+        let profile = match settings.output.profile.as_deref() {
+            None | Some("default") => "main",
+            Some("main") => "main~",
+            Some(name) => name,
+        };
+        let source = &event.source;
+        let config = settings.batching;
+        let direct = source.chat_kind == crate::ChatKind::Direct;
+        let mut key = format!(
+            "agent:{profile}:telegram:{}:{}",
+            source.chat_kind.as_str(),
+            source.chat_id
+        );
+        if let Some(topic) = &source.thread_id {
+            let shared = direct
+                && config.shared_dm
+                && !settings.direct.iter().any(|chat| {
+                    chat.id == source.chat_id
+                        && chat
+                            .topics
+                            .iter()
+                            .any(|v| crate::python::json_str(&v["thread_id"]) == *topic)
+                });
+            if !shared || matches!(self, Self::Text) {
+                key.push_str(if shared { ":thread:" } else { ":" });
+                key.push_str(topic);
+            }
+        }
+        if !direct
+            && config.group_per_user
+            && !source.shared_session
+            && (source.thread_id.is_none() || config.thread_per_user)
+            && let Some(user) = &source.user_id
+        {
+            key.push(':');
+            key.push_str(user);
+        }
+        if let Some(actor) = event
+            .user_id
+            .as_ref()
+            .or(source.user_id.as_ref())
+            .filter(|s| !s.is_empty())
+        {
+            key.push_str(":from:");
+            key.push_str(actor);
+        }
+        if matches!(self, Self::Text) {
+            let hash = crate::log::hash_for_log(core.cache.home(), &key).await;
+            tracing::info!(target:LOG,"[Telegram] Flushing text batch {hash} ({} chars)",event.text.chars().count());
+        } else {
+            tracing::info!(target:LOG,"[Telegram] Flushing photo batch {key}:photo-burst with {} image(s)",event.attachments.len());
+        }
+    }
 }
 
 pub(super) struct Envelope {
@@ -71,10 +133,15 @@ fn caption(current: &str, other: &str) -> String {
     {
         return current.to_owned();
     }
-    if caption_is_command(other) && !caption_is_command(current) {
-        return caption(other, current);
-    }
     crate::python::strip(&format!("{current}\n\n{other}")).to_owned()
+}
+
+fn command_first(current: &str, other: &str) -> String {
+    if caption_is_command(other) && !caption_is_command(current) {
+        caption(other, current)
+    } else {
+        caption(current, other)
+    }
 }
 
 fn note<'a>(event: &'a MessageEvent, body: &str) -> &'a str {
@@ -141,7 +208,7 @@ impl Pending {
             }
         } else {
             let note = note(&next, body);
-            self.caption = with_note(caption(&self.caption, body), note);
+            self.caption = with_note(command_first(&self.caption, body), note);
             event.text = with_note(
                 caption(&event.text, if note.is_empty() { &next.text } else { body }),
                 note,
@@ -201,7 +268,7 @@ impl Batches {
         self.entries.values().map(|entry| entry.deadline).min()
     }
 
-    pub fn ready(&mut self, now: Instant) -> Vec<Envelope> {
+    pub fn ready(&mut self, now: Instant) -> Vec<(Family, Envelope)> {
         let keys: Vec<_> = self
             .entries
             .iter()
@@ -209,7 +276,11 @@ impl Batches {
             .map(|(key, _)| key.clone())
             .collect();
         keys.into_iter()
-            .filter_map(|key| self.entries.shift_remove(&key).map(|entry| entry.delivery))
+            .filter_map(|key| {
+                self.entries
+                    .shift_remove(&key)
+                    .map(|entry| (key.family, entry.delivery))
+            })
             .collect()
     }
 
@@ -270,8 +341,8 @@ impl Batches {
         {
             let comment = text.delivery.event;
             incoming.sequence = text.delivery.sequence;
-            body = caption(&comment.text, &body);
-            event.text = caption(&comment.text, &event.text);
+            body = command_first(&comment.text, &body);
+            event.text = command_first(&comment.text, &event.text);
             if event.reply_to.is_none() {
                 event.reply_to = comment.reply_to;
             }

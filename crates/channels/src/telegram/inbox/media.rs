@@ -52,8 +52,24 @@ struct File {
 struct Saved {
     file: Attachment,
     kind: MessageKind,
-    inline: Option<bool>,
+    generic: Option<FileKind>,
     injection: Option<String>,
+}
+
+fn cache_error(error: crate::CacheError) -> (&'static str, String) {
+    use std::io::ErrorKind;
+    let class = match &error {
+        crate::CacheError::Io(e) => match e.kind() {
+            ErrorKind::PermissionDenied => "PermissionError",
+            ErrorKind::NotFound => "FileNotFoundError",
+            ErrorKind::AlreadyExists => "FileExistsError",
+            ErrorKind::NotADirectory => "NotADirectoryError",
+            ErrorKind::IsADirectory => "IsADirectoryError",
+            _ => "OSError",
+        },
+        _ => "ValueError",
+    };
+    (class, error.to_string())
 }
 
 fn suffix(name: &str) -> String {
@@ -167,9 +183,9 @@ impl File {
             _ => return self.document(cache, bytes, command),
         };
         Ok(Saved {
-            file: Attachment::new(path.map_err(|e| ("ValueError", e.to_string()))?, mime),
+            file: Attachment::new(path.map_err(cache_error)?, mime),
             kind: self.kind,
-            inline: None,
+            generic: None,
             injection: None,
         })
     }
@@ -248,20 +264,29 @@ impl File {
             } else {
                 image_type
             };
-            let path = cache.save_image(bytes, ext).map_err(|e| {
+            let path = cache.save_image(bytes, ext).map_err(|error| {
+                let (class, detail) = cache_error(error);
                 (
-                    if matches!(e, crate::CacheError::Io(_)) {
-                        "OSError"
-                    } else {
+                    if class == "ValueError" {
                         "ImageUnreadable"
+                    } else {
+                        class
                     },
-                    e.to_string(),
+                    detail,
                 )
             })?;
             return Ok(Saved {
                 file: Attachment::new(path, mime),
                 kind: MessageKind::Photo,
-                inline: None,
+                generic: None,
+                injection: None,
+            });
+        }
+        if let Some(mime) = media_type(FileKind::Video, ext) {
+            return Ok(Saved {
+                file: Attachment::new(cache.save_video(bytes, ext).map_err(cache_error)?, mime),
+                kind: MessageKind::Video,
+                generic: None,
                 injection: None,
             });
         }
@@ -279,17 +304,14 @@ impl File {
         };
         let cached = cache
             .save(bytes, &hint)
-            .map_err(|e| ("ValueError", e.to_string()))?
+            .map_err(cache_error)?
             .ok_or_else(|| ("Unreadable", String::new()))?;
-        let kind = match cached.kind {
-            FileKind::Image => MessageKind::Photo,
-            FileKind::Audio => MessageKind::Audio,
-            FileKind::Video => MessageKind::Video,
-            FileKind::Document => MessageKind::Document,
+        let kind = if cached.kind == FileKind::Audio {
+            MessageKind::Audio
+        } else {
+            MessageKind::Document
         };
-        let can_inline = matches!(kind, MessageKind::Document | MessageKind::Audio);
-        let inject = can_inline
-            && !command
+        let inject = !command
             && bytes.len() <= 100 * 1024
             && (self.mime.starts_with("text/")
                 || TEXT
@@ -317,7 +339,7 @@ impl File {
         Ok(Saved {
             file: Attachment::new(cached.path, cached.media_type),
             kind,
-            inline: can_inline.then_some(injection.is_some()),
+            generic: Some(cached.kind),
             injection,
         })
     }
@@ -693,19 +715,20 @@ impl Core {
                     (MessageKind::Document, MessageKind::Video) => {
                         tracing::info!(target:LOG,"[Telegram] Cached user video document at {path}")
                     }
-                    (MessageKind::Document, kind) => {
-                        tracing::info!(target:LOG,"[Telegram] Cached user {} at {path} ({})",kind.as_str(),saved.file.media_type)
-                    }
                     (_, kind) => {
-                        tracing::info!(target:LOG,"[Telegram] Cached user {} at {path}",kind.as_str())
+                        if let Some(cached) = saved.generic {
+                            tracing::info!(target:LOG,"[Telegram] Cached user {} at {path} ({})",cached.as_str(),saved.file.media_type);
+                            event
+                                .media_text_inlined
+                                .push(Some(saved.injection.is_some()));
+                        } else {
+                            tracing::info!(target:LOG,"[Telegram] Cached user {} at {path}",kind.as_str())
+                        }
                     }
                 }
                 if let Some(mut body) = saved.injection {
                     append(&mut body, &event.text);
                     event.text = body;
-                }
-                if let Some(value) = saved.inline {
-                    event.media_text_inlined.push(Some(value));
                 }
                 event.kind = saved.kind;
                 event.attachments.push(saved.file);
@@ -757,8 +780,8 @@ impl Core {
             {
                 form.set_json("reply_parameters", &json!({"message_id":id}));
             }
-            if api.call("sendMessage", &form).await.is_err() {
-                tracing::warn!("Failed to notify user about {label} cache failure");
+            if let Err(cause) = api.call("sendMessage", &form).await {
+                tracing::warn!(target:LOG,"[Telegram] Failed to notify user about {label} cache failure: {}",sanitized(&cause.text,&self.settings.token));
             }
             format!(
                 "[The user attempted to send a {label}{named} but it could not be downloaded ({error}); they have been asked to retry.]"
@@ -816,5 +839,17 @@ fn hermes_document_formats_use_the_filename_then_mime() {
                 .injection
                 .is_none()
         );
+    }
+}
+
+#[test]
+fn telegram_cache_preserves_python_filesystem_exception_classes() {
+    use std::io::ErrorKind;
+    for (kind, expected) in [
+        (ErrorKind::PermissionDenied, "PermissionError"),
+        (ErrorKind::NotADirectory, "NotADirectoryError"),
+        (ErrorKind::StorageFull, "OSError"),
+    ] {
+        assert_eq!(cache_error(crate::CacheError::Io(kind.into())).0, expected);
     }
 }

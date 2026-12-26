@@ -108,23 +108,35 @@ fn letter(out: &mut String, c: char) {
     out.extend(['[', c.to_ascii_lowercase(), c.to_ascii_uppercase(), ']']);
 }
 
-fn fold_class(out: &mut String, start: usize) -> Result<(), String> {
+const I_VARIANTS: &str = "iIİı";
+
+fn fold_class(out: &mut String, start: usize, ascii: bool) {
     let class = &out[start..];
     let negated = class.starts_with("[^");
-    let set = regex::Regex::new(class).map_err(|e| e.to_string())?;
+    let Ok(set) = regex::Regex::new(class) else {
+        return;
+    };
     let mut extra = String::new();
-    for lower in 'a'..='z' {
-        let upper = lower.to_ascii_uppercase();
-        let has_lower = set.is_match(lower.encode_utf8(&mut [0; 4])) != negated;
-        let has_upper = set.is_match(upper.encode_utf8(&mut [0; 4])) != negated;
-        if has_lower != has_upper {
-            extra.push(if has_lower { upper } else { lower });
+    if !ascii {
+        if I_VARIANTS
+            .chars()
+            .any(|c| set.is_match(c.encode_utf8(&mut [0; 4])) != negated)
+        {
+            extra.push_str(I_VARIANTS);
+        }
+    } else {
+        for lower in 'a'..='z' {
+            let upper = lower.to_ascii_uppercase();
+            let has_lower = set.is_match(lower.encode_utf8(&mut [0; 4])) != negated;
+            let has_upper = set.is_match(upper.encode_utf8(&mut [0; 4])) != negated;
+            if has_lower != has_upper {
+                extra.push(if has_lower { upper } else { lower });
+            }
         }
     }
     let first = start + 1 + usize::from(negated);
     let offset = usize::from(out[first..].starts_with('-'));
     out.insert_str(first + offset, &extra);
-    Ok(())
 }
 
 fn translate_escape(
@@ -134,10 +146,12 @@ fn translate_escape(
     mode: Mode,
 ) -> Result<(), String> {
     if let Some(next) = chars.next() {
-        if mode.fold_ascii()
+        if mode.insensitive
             && let Some(code) = hex_literal(next, chars)
         {
-            if !class && code.is_ascii_alphabetic() {
+            if !class && !mode.ascii && I_VARIANTS.contains(code) {
+                translated.push_str("[iIİı]");
+            } else if !class && mode.ascii && code.is_ascii_alphabetic() {
                 letter(translated, code);
             } else {
                 use std::fmt::Write as _;
@@ -222,7 +236,7 @@ pub(crate) fn compile(pattern: &str, insensitive: bool) -> Result<fancy_regex::R
                 } else {
                     stack.push(mode);
                     translated.push(ch);
-                    if mode.fold_ascii()
+                    if mode.insensitive
                         && (rest.starts_with("?P<") || rest.starts_with("?P="))
                         && let Some(end) = rest.find(['>', ')'])
                     {
@@ -248,9 +262,12 @@ pub(crate) fn compile(pattern: &str, insensitive: bool) -> Result<fancy_regex::R
             ']' if class => {
                 class = false;
                 translated.push(ch);
-                if mode.fold_ascii() {
-                    fold_class(&mut translated, class_start)?;
+                if mode.insensitive {
+                    fold_class(&mut translated, class_start, mode.ascii);
                 }
+            }
+            c if !class && mode.insensitive && !mode.ascii && I_VARIANTS.contains(c) => {
+                translated.push_str("[iIİı]")
             }
             c if !class && mode.fold_ascii() && c.is_ascii_alphabetic() => {
                 letter(&mut translated, c)
@@ -433,5 +450,44 @@ fn python_leading_close_bracket_is_a_class_member() {
             compile(invalid, false).unwrap_err(),
             "unterminated character set at position 0"
         );
+    }
+}
+
+#[test]
+fn python_ignorecase_matches_dotted_and_dotless_i() {
+    assert!(
+        compile("^istanbul$", true)
+            .unwrap()
+            .is_match("İstanbul")
+            .unwrap()
+    );
+    for pattern in [
+        r"i",
+        "I",
+        "İ",
+        "ı",
+        r"\x49",
+        r"\u0130",
+        "[A-Z]",
+        "[h-j]",
+        "[ı]",
+        r"[\u0130]",
+        "(?P<id>i)",
+    ] {
+        let re = compile(&format!("(?i)^{pattern}$"), false).unwrap();
+        for input in ["i", "I", "İ", "ı"] {
+            assert!(re.is_match(input).unwrap(), "{pattern} {input}");
+        }
+    }
+    for pattern in [
+        "(?i)^[^a-z]$",
+        "(?i)^(?a:i)$",
+        "(?i)^(?-i:i)$",
+        "(?ai)^[A-Z]$",
+    ] {
+        let re = compile(pattern, false).unwrap();
+        for input in ["İ", "ı"] {
+            assert!(!re.is_match(input).unwrap(), "{pattern} {input}");
+        }
     }
 }

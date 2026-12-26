@@ -237,6 +237,9 @@ async fn hermes_reuses_matching_bridge_and_rejects_unverified_restart() {
             use axum::response::IntoResponse as _;
             let mode = selected.load(std::sync::atomic::Ordering::Relaxed);
             async move {
+                if request.uri().path().starts_with("/chat/") {
+                    return "malformed".into_response();
+                }
                 if request.uri().path() == "/messages" {
                     match mode {
                         1 => return axum::http::StatusCode::SERVICE_UNAVAILABLE.into_response(),
@@ -274,6 +277,9 @@ async fn hermes_reuses_matching_bridge_and_rejects_unverified_restart() {
         .await
         .unwrap();
     assert_eq!(socket.calls.lock().unwrap().len(), 1);
+    let fallback = profile.chat_info("15550000002").await;
+    assert_eq!(fallback.name, "15550000002");
+    assert!(fallback.participants.is_none());
     profile.disconnect().await;
     assert!(cfg.session.join("bridge.pid").exists());
     let probe = || {

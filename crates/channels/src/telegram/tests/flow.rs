@@ -814,10 +814,16 @@ async fn hermes_reply_download_does_not_delay_an_earlier_text() {
         script.files.push_back(b"GIF89a".to_vec());
         script.updates.push_back(vec![update(2, "first"), reply]);
     }
+    crate::testing::Log::start();
     channel.connect(false).await.unwrap();
     until(|| peer.state.lock().unwrap().file_gate.is_none()).await;
     until(|| !gateway.arrivals.lock().unwrap().is_empty()).await;
     assert_eq!(gateway.arrivals.lock().unwrap()[0].text, "first");
+    assert!(
+        crate::testing::Log::lines()
+            .iter()
+            .any(|line| line.contains("Flushing text batch h:") && line.ends_with("(5 chars)"))
+    );
     gate.notify_one();
     until(|| gateway.arrivals.lock().unwrap().len() == 2).await;
     channel.disconnect().await;
@@ -857,5 +863,90 @@ async fn hermes_spoken_wake_retries_transient_failure_and_redacts_token() {
         .unwrap();
     assert!(retry.ends_with("retrying in 2s") && !retry.contains("made-up"));
     assert_eq!(gateway.arrivals.lock().unwrap()[0].attachments.len(), 1);
+    peer.close().await;
+}
+
+#[tokio::test]
+async fn hermes_generic_video_document_keeps_its_event_kind_and_inline_flag() {
+    let input = json!({});
+    let peer = Peer::new(&input).await;
+    let channel = peer.channel(&input, Profile::new("en", true));
+    let api = Api::new(&channel.core.settings, None).await.unwrap();
+    for (name, kind, flags) in [
+        ("clip.bin", MessageKind::Document, vec![Some(false)]),
+        ("clip.mp4", MessageKind::Video, vec![]),
+    ] {
+        peer.state
+            .lock()
+            .unwrap()
+            .files
+            .push_back(b"video".to_vec());
+        let mut event = attachment("attachment");
+        event.raw = RawMessage::Json(
+            json!({"document":{"file_id":"a","file_size":5,"file_name":name,"mime_type":"video/mp4"}}),
+        );
+        crate::testing::Log::start();
+        channel.core.attach(&api, &mut event).await;
+        assert_eq!(event.kind, kind);
+        assert_eq!(event.media_text_inlined, flags);
+        assert_eq!(event.attachments[0].media_type, "video/mp4");
+        if kind == MessageKind::Document {
+            assert!(crate::testing::Log::lines().iter().any(|line| {
+                line.contains("Cached user video at ") && line.ends_with("(video/mp4)")
+            }));
+        }
+    }
+    api.close().await;
+    peer.close().await;
+}
+
+#[tokio::test]
+async fn hermes_failed_retry_notice_includes_telegram_and_redacted_cause() {
+    let input = json!({"errors":[[400,"Bad Request: file refused"],[400,"Bad Request: notice failed 123456:made-up"]]});
+    let peer = Peer::new(&input).await;
+    let channel = peer.channel(&input, Profile::new("en", true));
+    let api = Api::new(&channel.core.settings, None).await.unwrap();
+    let mut event = attachment("photo");
+    crate::testing::Log::start();
+    channel.core.attach(&api, &mut event).await;
+    assert!(crate::testing::Log::lines().iter().any(|line| {
+        line.contains("[Telegram] Failed to notify user about photo cache failure:")
+            && line.ends_with("Notice failed 123456:***")
+            && !line.contains("made-up")
+    }));
+    api.close().await;
+    peer.close().await;
+}
+
+#[tokio::test]
+async fn hermes_photo_burst_logs_the_sender_lane_and_preserves_command_order() {
+    let input = json!({});
+    let peer = Peer::new(&input).await;
+    let gateway = Profile::new("en", true);
+    let channel = peer.channel(&input, gateway.clone());
+    let photo = |id, caption: &str| {
+        let mut value = update(id, "");
+        let msg = &mut value["message"];
+        msg.as_object_mut().unwrap().remove("text");
+        msg["caption"] = json!(caption);
+        msg["photo"] =
+            json!([{"file_id":"a","file_unique_id":"b","width":1,"height":1,"file_size":6}]);
+        value
+    };
+    {
+        let mut script = peer.state.lock().unwrap();
+        script
+            .files
+            .extend([b"GIF89a".to_vec(), b"GIF89a".to_vec()]);
+        script
+            .updates
+            .push_back(vec![photo(1, "context"), photo(2, "/goal")]);
+    }
+    crate::testing::Log::start();
+    channel.connect(false).await.unwrap();
+    until(|| !gateway.arrivals.lock().unwrap().is_empty()).await;
+    channel.disconnect().await;
+    assert_eq!(gateway.arrivals.lock().unwrap()[0].text, "context\n\n/goal");
+    assert!(crate::testing::Log::lines().iter().any(|line|line.ends_with("[Telegram] Flushing photo batch agent:main:telegram:dm:42:from:42:photo-burst with 2 image(s)")));
     peer.close().await;
 }

@@ -286,13 +286,19 @@ impl Channel for WhatsAppChannel {
         let Ok(bridge) = self.bridge().await else {
             return ChatInfo::new("Unknown", ChatKind::Direct);
         };
-        let Ok(data) = timeout(
+        let data = timeout(
             Duration::from_secs(10),
             bridge.chat(&identity::target(chat)),
         )
         .await
-        else {
-            return ChatInfo::new(chat, ChatKind::Direct);
+        .map_err(|_| String::new())
+        .and_then(|reply| reply.map_err(|error| error.1));
+        let data = match data {
+            Ok(data) => data,
+            Err(reason) => {
+                tracing::debug!(target:LOG,"Could not get WhatsApp chat info for {chat}: {reason}");
+                return ChatInfo::new(chat, ChatKind::Direct);
+            }
         };
         let kind = if on(&data["isGroup"]) {
             ChatKind::Group

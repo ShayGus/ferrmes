@@ -143,6 +143,10 @@ fn hermes_photo_comment_order_and_sender() {
         let mut batches = Batches::new(Arc::default());
         let mut pending = event(0, "text", "compare");
         pending.event.user_id = sender.map(String::from);
+        pending.event.reply_to = Some(crate::RepliedMessage {
+            message_id: Some("parent".into()),
+            ..Default::default()
+        });
         let mut photo = event(1, "photo", caption);
         photo.event.user_id = pending.event.user_id.clone();
         assert!(
@@ -152,6 +156,10 @@ fn hermes_photo_comment_order_and_sender() {
         );
         assert_eq!(batches.absorb(&mut photo, caption.into()), expected);
         assert_eq!(photo.event.text, expected);
+        assert_eq!(
+            photo.event.reply_to.and_then(|r| r.message_id),
+            sender.map(|_| "parent".to_owned())
+        );
     }
 }
 
@@ -343,10 +351,38 @@ fn hermes_reply_precedence_across_batches_and_comments() {
                 } else {
                     assert!(batches.add(b, album, "b".into(), timers).is_none());
                     let due = batches.due().unwrap();
-                    batches.ready(due).pop().unwrap()
+                    batches.ready(due).pop().unwrap().1
                 };
                 assert_eq!(merged.event.reply_expected, ranks[i.max(j)], "{family}");
             }
+        }
+    }
+}
+
+#[test]
+fn hermes_photo_and_album_captions_preserve_order_and_whole_captions() {
+    let timers = TelegramSettings::read(|_| None, |_| None).batching;
+    for album in [None, Some("album".to_owned())] {
+        for (captions, expected) in [
+            (
+                vec!["Meeting agenda", "Meeting"],
+                "Meeting agenda\n\nMeeting",
+            ),
+            (vec!["A", "B", "C", " B "], "A\n\nB\n\nC"),
+            (vec!["context", "/goal"], "context\n\n/goal"),
+            (vec!["/goal", "context"], "/goal\n\ncontext"),
+        ] {
+            let mut batches = Batches::new(Arc::default());
+            for (i, caption) in captions.into_iter().enumerate() {
+                let incoming = event(i, "photo", caption);
+                assert!(
+                    batches
+                        .add(incoming, album.clone(), caption.into(), timers)
+                        .is_none()
+                );
+            }
+            let due = batches.due().unwrap();
+            assert_eq!(batches.ready(due).pop().unwrap().1.event.text, expected);
         }
     }
 }

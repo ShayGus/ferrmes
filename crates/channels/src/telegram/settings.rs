@@ -71,6 +71,9 @@ pub(super) struct Batching {
     pub split: Duration,
     pub media: Duration,
     pub album: Duration,
+    pub group_per_user: bool,
+    pub thread_per_user: bool,
+    pub shared_dm: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -574,6 +577,11 @@ impl Profile<'_> {
         )
         .clamp(text, 4.);
         Batching {
+            group_per_user: self.flag("group_sessions_per_user", true),
+            thread_per_user: self.flag("thread_sessions_per_user", false),
+            shared_dm: self
+                .option("dm_threads")
+                .is_some_and(|s| s.eq_ignore_ascii_case("shared")),
             text: duration(text),
             split: duration(split),
             media: duration(delay("MEDIA", 0.8)),

@@ -42,19 +42,13 @@ impl Endpoint {
             Self::Adopted(sender) => sender.request(route, Some(data)).await,
         }
     }
-    pub(super) async fn chat(&self, chat: &str) -> Value {
+    pub(super) async fn chat(&self, chat: &str) -> bridge::Reply {
         match self {
-            Self::Local(bridge) => bridge.chat(chat).await,
+            Self::Local(bridge) => Ok(bridge.chat(chat).await),
             Self::Adopted(sender) => {
                 let id =
                     percent_encoding::utf8_percent_encode(chat, percent_encoding::NON_ALPHANUMERIC);
-                match sender.request(&format!("chat/{id}"), None).await {
-                    Ok(value) => value,
-                    Err(error) => {
-                        warn!(target:LOG,"[Whatsapp] Chat lookup failed: {}",error.1);
-                        Value::Null
-                    }
-                }
+                sender.request(&format!("chat/{id}"), None).await
             }
         }
     }
