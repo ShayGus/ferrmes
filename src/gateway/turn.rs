@@ -1525,10 +1525,17 @@ fn rounded_up(seconds: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use reqwest::StatusCode;
+    use chrono::Utc;
+    use reqwest::{
+        StatusCode,
+        header::{HeaderMap, HeaderValue, RETRY_AFTER},
+    };
 
     use super::*;
-    use crate::gateway::{limits::Limit, llm::Break};
+    use crate::gateway::{
+        limits::{Limit, Words},
+        llm::Break,
+    };
 
     const REPEATED: &str = "This repeated sentence is longer than thirty-two characters.";
 
@@ -1772,6 +1779,182 @@ mod tests {
                 assert_eq!(end.calls, 4 + u64::from(empty));
             }
         }
+    }
+
+    /// A turn whose answer broke off four times. Returns the chat after it.
+    fn exhaust_the_ceiling() -> Vec<Message> {
+        let question = Message::new(Role::User, "write me a long report");
+        let mut turn = ask([question.clone()], Instant::now());
+        for part in ["part one ", "part two ", "part three "] {
+            let next = answer(&mut turn, part, Ending::BrokenOff);
+            next_part(&mut turn, &next);
+        }
+        let next = answer(&mut turn, "part four.", Ending::BrokenOff);
+        let end = end(turn, next);
+        assert_eq!((end.outcome, end.calls), (Outcome::Failed, 4));
+        let added = end.added.iter().map(Added::in_next_turn);
+        [question].into_iter().chain(added).collect()
+    }
+
+    /// `test_new_user_message_issues_fresh_request` in `tests/agent/test_continuation_ceiling_wedge.py` of Hermes.
+    #[test]
+    fn a_question_after_the_continuation_ceiling_is_one_new_request() {
+        let mut chat = exhaust_the_ceiling();
+        chat.push(Message::new(Role::User, "hi"));
+        let mut turn = ask(chat, Instant::now());
+        let next = answer(&mut turn, "Hello! How can I help?", Ending::Finished);
+        let end = end(turn, next);
+        assert_eq!((end.outcome, end.calls), (Outcome::Completed, 1));
+        assert_eq!(end.response, "Hello! How can I help?");
+        assert_eq!(end.error, None);
+    }
+
+    /// `test_ceiling_replaces_scaffolding_with_settled_turn` in `tests/agent/test_continuation_ceiling_wedge.py` of
+    /// Hermes.
+    #[test]
+    fn the_continuation_ceiling_leaves_one_answer_with_all_parts() {
+        let chat = exhaust_the_ceiling();
+        let roles: Vec<_> = chat.iter().map(|message| message.role).collect();
+        assert_eq!(roles, [Role::User, Role::Assistant]);
+        assert!(
+            !chat[0]
+                .content
+                .contains("Continue exactly where you left off")
+        );
+        for part in ["part one", "part two", "part three", "part four"] {
+            assert!(chat[1].content.contains(part), "{part}");
+        }
+    }
+
+    /// `test_new_turn_does_not_inherit_continuation_counter` in `tests/agent/test_continuation_ceiling_wedge.py` of
+    /// Hermes.
+    #[test]
+    fn a_question_after_the_continuation_ceiling_has_its_own_continuations() {
+        let mut chat = exhaust_the_ceiling();
+        chat.push(Message::new(Role::User, "try again"));
+        let mut turn = ask(chat, Instant::now());
+        let next = answer(&mut turn, "second turn partial ", Ending::BrokenOff);
+        let (_, limit) = next_part(&mut turn, &next);
+        assert_eq!(limit, Some(8192));
+        let next = answer(&mut turn, "and the rest.", Ending::Finished);
+        let end = end(turn, next);
+        assert_eq!(end.outcome, Outcome::Completed);
+        assert!(end.response.contains("second turn partial"));
+        assert!(end.response.contains("and the rest."));
+    }
+
+    /// Each request gives this problem, until the turn ends.
+    fn fail_to_the_end(turn: &mut Turn, problem: impl Fn() -> LlmError) -> ControlFlow<Stop, Step> {
+        loop {
+            let next = fail(turn, problem());
+            if next.is_break() {
+                return next;
+            }
+            turn.ask(Instant::now());
+        }
+    }
+
+    /// `test_terminal_error_keeps_partial_and_collapses_this_turns_trail` in
+    /// `tests/agent/test_retry_exhaustion_partial_retention.py` of Hermes.
+    #[test]
+    fn an_error_after_a_part_keeps_the_part_and_only_of_this_turn() {
+        const PARTIAL: &str = "Here is the first half of the report, already shown to the user.";
+        for status in [StatusCode::TOO_MANY_REQUESTS, StatusCode::UNAUTHORIZED] {
+            let chat = [
+                Message::new(Role::User, "earlier turn"),
+                Message::new(Role::Assistant, "stale"),
+                Message::new(Role::User, "write a long report"),
+            ];
+            let mut turn = ask(chat, Instant::now());
+            let next = answer(&mut turn, PARTIAL, Ending::BrokenOff);
+            next_part(&mut turn, &next);
+            let next = fail_to_the_end(&mut turn, || refusal(status));
+            let end = end(turn, next);
+            assert_eq!((end.outcome, end.is_partial), (Outcome::Failed, true));
+            assert!(end.response.contains(PARTIAL) && !end.response.contains("stale"));
+            assert_ne!(end.response.trim(), end.error.unwrap().trim());
+            assert_eq!(end.after_question, "");
+            let [added] = &end.added[..] else {
+                panic!("{:?}", end.added);
+            };
+            assert_eq!(added.message, Message::new(Role::Assistant, PARTIAL));
+            assert_eq!(added.finish_reason, Some("error"));
+        }
+    }
+
+    /// `test_rate_limit_reset_rides_the_surface` in `tests/agent/test_error_surface.py` of Hermes. The test
+    /// `an_error_has_the_end_of_its_limit_but_not_for_a_full_disk` has its part about the result of a turn.
+    #[test]
+    fn an_error_says_when_the_limit_ends_if_the_server_says_it() {
+        let surface = |status: StatusCode, pause: Option<HeaderValue>, message| {
+            let head = pause.into_iter().map(|pause| (RETRY_AFTER, pause));
+            let head = HeaderMap::from_iter(head);
+            let body = json!({"error": {"message": message}});
+            let words = Words::of_body(&body, &body.to_string());
+            let mut turn = turn();
+            let next = fail_to_the_end(&mut turn, || LlmError::Refused {
+                status,
+                summary: format!("HTTP {}: {message}", status.as_u16()),
+                reason: Reason::new(status, message, &words.all),
+                limit: Limit::read(status, &head, &body, &words),
+                largest_request: None,
+                rejects_usage: false,
+            });
+            end(turn, next).error_surface(None)
+        };
+        let now = || seconds_since_1970(Utc::now());
+        let before = now();
+        let pause = HeaderValue::from_static("3600");
+        let limited = surface(
+            StatusCode::TOO_MANY_REQUESTS,
+            Some(pause.clone()),
+            "The usage limit has been reached",
+        );
+        assert_eq!(limited["code"], "rate_limit");
+        assert_eq!(limited["retryable"], true);
+        let end = limited["resets_at"].as_f64().unwrap();
+        assert!((before + 3500.0..=now() + 3600.0).contains(&end), "{end}");
+        let bare = surface(StatusCode::TOO_MANY_REQUESTS, None, "Rate limit exceeded");
+        assert_eq!(bare["resets_at"], Value::Null);
+        let wrong_key = surface(StatusCode::UNAUTHORIZED, Some(pause), "No");
+        assert_eq!(wrong_key["code"], "auth");
+        assert_eq!(wrong_key["resets_at"], Value::Null);
+    }
+
+    /// `test_zero_char_partial_stream_retries_instead_of_empty_stub` in `tests/agent/test_streaming.py` of Hermes.
+    #[test]
+    fn an_answer_that_broke_off_before_its_first_letter_is_asked_for_again() {
+        let mut turn = turn();
+        show(&mut turn, " \n");
+        let next = fail(&mut turn, LlmError::Broken(Break::Closed));
+        assert!(matches!(next, ControlFlow::Continue(Step::Pause(_))));
+        let (chat, _) = turn.ask(Instant::now());
+        assert_eq!(texts(&chat), ["Write a report"]);
+        let next = answer(&mut turn, "Recovered answer.", Ending::Finished);
+        let end = end(turn, next);
+        assert_eq!((end.outcome, end.calls), (Outcome::Completed, 1));
+        assert_eq!(end.response, "Recovered answer.");
+    }
+
+    /// `test_empty_response_retry_backoff_status` in `tests/agent/test_run_agent_conversation.py` of Hermes. The pause is
+    /// 5 seconds, and up to half of it more.
+    #[test]
+    fn an_empty_answer_is_asked_for_again_after_a_pause() {
+        let mut turn = turn();
+        let next = answer(&mut turn, "", Ending::Finished);
+        let ControlFlow::Continue(Step::Pause(pause)) = next else {
+            panic!("{next:?}");
+        };
+        assert!((5.0..=7.5).contains(&pause.as_secs_f64()), "{pause:?}");
+        assert!(matches!(
+            turn.after_pause(&Route::example()),
+            ControlFlow::Continue(Step::Ask)
+        ));
+        turn.ask(Instant::now());
+        let next = answer(&mut turn, "Final ok response.", Ending::Finished);
+        let end = end(turn, next);
+        assert_eq!(end.outcome, Outcome::Completed);
+        assert_eq!(end.response, "Final ok response.");
     }
 
     /// Hermes `test_glued_parts_get_a_newline`, `test_existing_whitespace_is_not_doubled`, and

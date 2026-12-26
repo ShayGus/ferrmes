@@ -42,23 +42,9 @@ const AT_THE_SAME_TIME: usize = 16;
 
 #[tokio::test]
 async fn a_chat_is_saved_as_in_hermes() {
-    compare(|holds_the_file| !holds_the_file).await;
-}
-
-/// Hermes waits 20 seconds for the file.
-#[tokio::test]
-async fn a_client_waits_for_the_file_as_in_hermes() {
-    compare(|holds_the_file| holds_the_file).await;
-}
-
-/// Plays the chats in which another program holds the file, or the others.
-async fn compare(is_wanted: impl Fn(bool) -> bool) {
     let cases = cases("chats", include_str!("hermes/chats.json"));
-    let cases = cases.iter().filter(|(case, _)| {
-        let mut steps = case["do"].as_array().unwrap().iter();
-        // A case can wait for the part of the port that it `needs`. It names the task in Beads.
-        case.get("needs").is_none() && is_wanted(steps.any(|step| step.get("hold").is_some()))
-    });
+    // A case can wait for the part of the port that it `needs`. It names the task in Beads.
+    let cases = cases.iter().filter(|(case, _)| case.get("needs").is_none());
     let compared = cases.map(async |(case, expected)| {
         let found = play(case).await;
         let parts = ["steps", "rows", "requests"].into_iter();
@@ -354,15 +340,6 @@ impl Player<'_> {
             }
             "profile" => {
                 std::fs::write(self.prepared.home.join("active_profile"), as_str(value)).unwrap();
-            }
-            "hold" => {
-                let file = self.open_the_file();
-                file.execute_batch("BEGIN IMMEDIATE").unwrap();
-                let pause = Duration::from_secs(value.as_u64().unwrap());
-                spawn_blocking(move || {
-                    sleep(pause);
-                    drop(file);
-                });
             }
             "sql" => self.change_the_file(step, as_str(value)),
             "receipt" => {

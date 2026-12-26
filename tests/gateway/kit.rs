@@ -52,8 +52,6 @@ pub enum Reply {
     Held(Vec<String>),
     /// The start of an answer. Then the server closes the connection.
     CutOff(&'static str),
-    /// The start of an answer, followed by a transport error.
-    Disconnected(&'static str),
     /// An answer stopped by the output token limit.
     Truncated(&'static str),
     /// The start of an answer. Then nothing more comes.
@@ -197,7 +195,6 @@ async fn answer(State(script): State<Script>, request: Bytes) -> Response {
             }
             (deltas.iter().map(delta).collect(), end)
         }
-        Reply::Disconnected(text) => (vec![part(text)], End::Reset),
         Reply::Chunks(chunks) => (chunks.iter().copied().map(chunk).collect(), End::Closed),
         Reply::CutOff(text) => (vec![part(text)], End::Closed),
         Reply::Truncated(text) => (

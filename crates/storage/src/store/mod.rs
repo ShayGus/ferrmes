@@ -114,12 +114,15 @@ impl Drop for Store {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::{
+        thread,
+        time::{Duration, Instant},
+    };
 
-    use ferrmes_types::{NewSession, SessionId, Source};
+    use ferrmes_types::{NewSession, SessionId, Source, UserMessage};
     use rusqlite::Connection;
 
-    use crate::StoreOptions;
+    use crate::{StoreOptions, testing::open_in_other_program};
 
     use super::*;
 
@@ -149,9 +152,11 @@ mod tests {
             assert_eq!(pragma(&store, "synchronous"), 2);
         }
     }
-
-    #[test]
-    fn reads_time_out_under_an_exclusive_lock_and_recover() {
+    /// `test_delete_mode_read_waits_for_other_process_commit` in
+    /// `tests/persistence_sqlite/core/test_delete_mode_read_busy_wait.py` of Hermes.
+    fn a_read_waits_for_the_commit_of_another_program(is_reader: bool) {
+        // Longer than the 1 s that a write waits, and much shorter than the 5 s of a read.
+        const HOLD: Duration = Duration::from_secs(2);
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");
         let options = StoreOptions {
@@ -162,23 +167,107 @@ mod tests {
             ..StoreOptions::default()
         };
         let mut store = Store::open(&path, options).unwrap();
-        let id = SessionId::new("s").unwrap();
+        let id = SessionId::new("s1").unwrap();
         let session = NewSession::new(id.clone(), Source::new("cli").unwrap());
         store.create_session(&session).unwrap();
-        let other = Connection::open(&path).unwrap();
-        other.execute_batch("BEGIN EXCLUSIVE").unwrap();
-        assert!(matches!(store.session(&id), Err(StoreError::Locked)));
-        assert_eq!(pragma(&store, "busy_timeout"), 1_000);
-        other.execute_batch("COMMIT").unwrap();
-        assert!(store.session(&id).unwrap().is_some());
-
-        assert_eq!(pragma(&store, "busy_timeout"), 1_000);
-        store.create_session(&session).unwrap();
-        assert_eq!(pragma(&store, "busy_timeout"), 1_000);
-        assert_eq!(store.messages(&id).unwrap(), []);
+        store
+            .append(&id, &UserMessage::new("hello").into())
+            .unwrap();
+        let mut holder = open_in_other_program(&path, "BEGIN EXCLUSIVE").unwrap();
+        let held = Instant::now();
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                thread::sleep(HOLD);
+                // It ends with its input, and lets the file go.
+                assert!(holder.wait().unwrap().success());
+            });
+            let found = if is_reader {
+                store.reader().unwrap().session(&id)
+            } else {
+                store.session(&id)
+            };
+            assert_eq!(found.unwrap().unwrap().message_count, Some(1));
+            assert!(held.elapsed() >= HOLD);
+        });
+        // A write keeps its short wait, because it tries again.
         assert_eq!(pragma(&store, "busy_timeout"), 1_000);
     }
 
+    #[test]
+    fn a_reader_waits_for_the_commit_of_another_program() {
+        a_read_waits_for_the_commit_of_another_program(true);
+    }
+
+    #[test]
+    fn a_store_waits_with_a_read_for_the_commit_of_another_program() {
+        a_read_waits_for_the_commit_of_another_program(false);
+    }
+
+    /// `_READ_BUSY_TIMEOUT_S` in Hermes.
+    #[test]
+    fn a_read_gives_up_after_5_seconds() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let options = StoreOptions {
+            database: crate::DatabaseSettings::from_config(
+                "database: {journal_mode: delete}",
+                |text| text,
+            ),
+            ..StoreOptions::default()
+        };
+        let store = Store::open(&path, options).unwrap();
+        let other = Connection::open(&path).unwrap();
+        other.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        let start = Instant::now();
+        let read = store.session(&SessionId::new("s1").unwrap());
+        assert!(matches!(read, Err(StoreError::Locked)));
+        assert_eq!(start.elapsed().as_secs(), 5);
+        other.execute_batch("COMMIT").unwrap();
+        // A write keeps its short wait, also after a read that failed.
+        assert_eq!(pragma(&store, "busy_timeout"), 1_000);
+    }
+
+    /// `test_append_message_survives_multi_second_lock_hold` in
+    /// `tests/persistence_sqlite/core/test_write_lock_patience.py` of Hermes.
+    #[test]
+    fn a_new_message_waits_for_a_lock_of_some_seconds() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let mut store = Store::open(&path, StoreOptions::default()).unwrap();
+        let id = SessionId::new("s1").unwrap();
+        let session = NewSession::new(id.clone(), Source::new("cli").unwrap());
+        store.create_session(&session).unwrap();
+        let other = Connection::open(&path).unwrap();
+        other.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let message = UserMessage::new("survived the lock");
+        thread::scope(|scope| {
+            scope.spawn(move || {
+                thread::sleep(Duration::from_secs(3));
+                other.execute_batch("COMMIT").unwrap();
+            });
+            store.append(&id, &message.clone().into()).unwrap();
+        });
+        let messages = store.messages(&id).unwrap();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].body, message.into());
+    }
+
+    /// `test_exhausted_patience_names_the_real_cause` in `tests/persistence_sqlite/core/test_write_lock_patience.py` of
+    /// Hermes.
+    #[test]
+    fn a_write_that_waited_too_long_names_the_real_cause() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let mut store = Store::open(&path, StoreOptions::default()).unwrap();
+        let other = Connection::open(&path).unwrap();
+        other.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let error = store
+            .write_for(Duration::from_millis(200), |_| Ok(()))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("another Hermes process"), "{error}");
+        assert!(error.contains("healthy"), "{error}");
+    }
     #[test]
     fn a_write_that_cannot_get_the_file_says_so() {
         let home = tempfile::tempdir().unwrap();

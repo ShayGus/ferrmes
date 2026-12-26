@@ -225,7 +225,7 @@ mod tests {
 
     use ferrmes_types::{
         AssistantMessage, MessageLinks, NewSession, OtherMessage, Role, Source, ToolCall,
-        UserMessage,
+        ToolMessage, UserMessage,
     };
     use serde_json::json;
     use tempfile::TempDir;
@@ -251,6 +251,89 @@ mod tests {
         }
     }
 
+    const NOTICE: &str =
+        "This message was refused by the model's safety filter — try a different query.";
+
+    /// An answered question, and the question that the model did not want to answer.
+    fn store_with_refused_question() -> (TempDir, Store, SessionId) {
+        let (home, mut store, chat) = store_with_chat();
+        for message in [
+            UserMessage::new("hello").into(),
+            AssistantMessage::new("hi there").into(),
+            UserMessage::new("the request the filter blocked").into(),
+        ] {
+            store.append(&chat, &message).unwrap();
+        }
+        (home, store, chat)
+    }
+
+    /// The messages that the model gets no more are only in the list for the person.
+    fn check_refused(store: &Store, chat: &SessionId) {
+        let for_model = store.messages(chat).unwrap();
+        let for_model: Vec<&Message> = for_model.iter().map(|message| &message.body).collect();
+        let answered = [
+            &UserMessage::new("hello").into(),
+            &AssistantMessage::new("hi there").into(),
+        ];
+        assert_eq!(for_model, answered);
+
+        let shown = store.reader().unwrap().shown_messages(chat);
+        let shown = shown.unwrap().unwrap();
+        let [first, second, refused] = &shown[..] else {
+            panic!("{shown:?}");
+        };
+        assert_eq!([&first.message.body, &second.message.body], answered);
+        for message in [first, second] {
+            assert_eq!(message.message.details.display_kind, None);
+        }
+        let question = UserMessage::new("the request the filter blocked");
+        assert_eq!(refused.message.body, question.into());
+        let details = &refused.message.details;
+        assert_eq!(details.display_kind.as_deref(), Some(REFUSED));
+        let note = JsonObject::from_iter([("notice".into(), Json::from(NOTICE))]);
+        assert_eq!(details.display_metadata.get(REFUSED), Some(&(&note).into()));
+    }
+
+    /// `test_refused_turn_leaves_the_model_but_stays_in_the_display` in
+    /// `tests/persistence_sqlite/core/test_retain_refused_turn.py` of Hermes.
+    #[test]
+    fn a_refused_turn_leaves_the_model_but_stays_in_the_display() {
+        let (_home, mut store, chat) = store_with_refused_question();
+        let call = json!({"id": "t1", "type": "function", "function": {"name": "shell", "arguments": "{}"}});
+        let calls = AssistantMessage {
+            tool_calls: vec![call.into()],
+            ..AssistantMessage::new("")
+        };
+        let result = ToolMessage {
+            call_id: Some("t1".into()),
+            ..ToolMessage::new("ran")
+        };
+        for message in [calls.into(), result.into()] {
+            store.append(&chat, &message).unwrap();
+        }
+        assert!(store.refuse_question(&chat, NOTICE).unwrap());
+        check_refused(&store, &chat);
+    }
+
+    /// `test_refused_turn_survives_a_simulated_reopen` in `tests/persistence_sqlite/core/test_retain_refused_turn.py` of
+    /// Hermes.
+    #[test]
+    fn a_refused_turn_is_still_refused_after_a_new_open() {
+        let (home, mut store, chat) = store_with_refused_question();
+        assert!(store.refuse_question(&chat, NOTICE).unwrap());
+        store.close().unwrap();
+        let path = home.path().join("state.db");
+        let store = Store::open(&path, StoreOptions::default()).unwrap();
+        check_refused(&store, &chat);
+    }
+
+    /// `test_retain_reports_false_without_a_user_turn` in `tests/persistence_sqlite/core/test_retain_refused_turn.py` of
+    /// Hermes.
+    #[test]
+    fn a_chat_without_a_question_has_nothing_to_refuse() {
+        let (_home, mut store, chat) = store_with_chat();
+        assert!(!store.refuse_question(&chat, NOTICE).unwrap());
+    }
     /// The answers and the numbers are those of `retain_refused_turn_for_display` of Hermes.
     #[test]
     fn a_question_is_refused_one_time() {

@@ -819,6 +819,7 @@ fn session_id(identity: &Identity, request_id: &str) -> SessionId {
 mod tests {
     use std::{
         collections::HashMap,
+        fs::File,
         path::{Path, PathBuf},
         sync::Mutex,
         time::Duration,
@@ -830,9 +831,12 @@ mod tests {
         http::{HeaderMap, Uri},
         routing::post,
     };
-    use ferrmes_storage::StoreOptions;
+    use ferrmes_storage::{StoreError, StoreOptions};
+    use rusqlite::Connection;
+    use tempfile::TempDir;
     use tokio::{net::TcpListener, sync::Notify};
     use tokio_util::{sync::CancellationToken, task::TaskTracker};
+    use tracing::{level_filters::LevelFilter, subscriber::DefaultGuard};
 
     use super::*;
     use crate::gateway::{
@@ -1019,6 +1023,221 @@ mod tests {
         let receipt: Value = serde_json::from_str(receipt.get()).unwrap();
         assert_eq!(receipt["outcome"], "completed");
         assert_eq!(receipt["result"]["final_response"], "Winner.");
+    }
+
+    /// `test_queued_work_clients_adapters_and_cron_each_keep_it_up` in `tests/gateway/test_unmanaged_idle_exit.py` of
+    /// Hermes. This gateway has no messaging platforms and no cron jobs, so these parts are not here.
+    #[tokio::test(start_paused = true)]
+    async fn work_clients_and_tickets_each_keep_the_gateway_up() {
+        let folder = tempfile::tempdir().unwrap();
+        let gateway = gateway(folder.path()).await;
+        let is_idle = async |window| {
+            let idle = gateway.idle(Some(window));
+            tokio::time::timeout(window + Duration::from_secs(1), idle)
+                .await
+                .is_ok()
+        };
+        let window = Duration::from_millis(200);
+        assert!(is_idle(window).await);
+        let work = gateway.turns.token();
+        assert!(!is_idle(window).await);
+        drop(work);
+        let client = gateway.connections.token();
+        assert!(!is_idle(window).await);
+        drop(client);
+        let ticket = gateway.tickets.issue().unwrap();
+        assert!(!is_idle(window).await);
+        assert!(gateway.tickets.redeem(&ticket));
+        assert!(is_idle(window).await);
+        let window = Duration::from_secs(60);
+        assert!(is_idle(window).await);
+        let activity = async {
+            tokio::time::sleep(window / 2).await;
+            gateway.used.notify_one();
+        };
+        let (is_idle, ()) = tokio::join!(is_idle(window), activity);
+        assert!(!is_idle);
+    }
+
+    /// Asks a question in a new chat, and returns the chat and the name of the message.
+    async fn ask_in_a_new_chat(client: &Client) -> (Arc<Session>, AdmissionId) {
+        let read = |request: Value| Request::read(&request.to_string()).unwrap();
+        let create = read(json!({"method": "session.create", "params": {"request_id": "1"}}));
+        let session = client.create(&create).await.unwrap();
+        session.watch(&client.outbox).await.unwrap();
+        let question = json!({"session_id": session.id(), "input_id": "a", "text": "Hello?"});
+        let submit = read(json!({"method": "prompt.submit", "params": question}));
+        let (_, receipt) = client.submit(&submit).await.unwrap();
+        let mut receipt: Value = serde_json::from_str(receipt.get()).unwrap();
+        let admission = serde_json::from_value(receipt["admission_id"].take()).unwrap();
+        (session, admission)
+    }
+
+    fn receipt(session: &Session, admission: &AdmissionId) -> Value {
+        let receipt = session.receipt_of(admission, true).unwrap();
+        serde_json::from_str(receipt.get()).unwrap()
+    }
+
+    /// The `state.db` of a gateway that refuses each change of one column of its chats. The log of this thread goes
+    /// into a file beside it.
+    ///
+    /// A thread without a log turns a line off for all threads, if it comes there first. No other test comes to the
+    /// lines about a file that refuses a turn.
+    struct RefusingFile {
+        folder: TempDir,
+        file: Connection,
+        _log: DefaultGuard,
+    }
+
+    impl RefusingFile {
+        fn new(folder: TempDir) -> Self {
+            let log = File::create(folder.path().join("log")).unwrap();
+            let log = tracing_subscriber::fmt()
+                .with_max_level(LevelFilter::DEBUG)
+                .without_time()
+                .with_ansi(false)
+                .with_writer(log)
+                .finish();
+            Self {
+                file: Connection::open(folder.path().join("state.db")).unwrap(),
+                folder,
+                _log: tracing::subscriber::set_default(log),
+            }
+        }
+
+        fn refuse(&self, column: &str, text: &str) {
+            let trigger = format!(
+                "CREATE TRIGGER refusal BEFORE UPDATE OF {column} ON sessions
+                 BEGIN SELECT RAISE(ABORT, '{text}'); END"
+            );
+            self.file.execute_batch(&trigger).unwrap();
+        }
+
+        fn accept(&self) {
+            self.file.execute_batch("DROP TRIGGER refusal").unwrap();
+        }
+
+        fn log(&self) -> String {
+            std::fs::read_to_string(self.folder.path().join("log")).unwrap()
+        }
+    }
+
+    /// Asks a question while the disk is too full for a change of this column. The disk has space again during the first
+    /// pause of 30 seconds. Returns the level and the pause of each line with this target, and how long the turn took.
+    async fn ask_with_a_full_disk(
+        column: &str,
+        target: &str,
+    ) -> (Vec<(String, Option<f64>)>, Duration) {
+        let folder = tempfile::tempdir().unwrap();
+        let gateway = gateway(folder.path()).await;
+        let client = client(&gateway);
+        let (session, admission) = ask_in_a_new_chat(&client).await;
+        let disk = RefusingFile::new(folder);
+        disk.refuse(column, "database or disk is full");
+        let start = tokio::time::Instant::now();
+        let is_free = async {
+            while !disk.log().contains("retrying in 30") {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+            disk.accept();
+        };
+        // The chat has no model, so its turn ends as soon as the file takes it.
+        let work = Arc::clone(&session).work(Arc::clone(&gateway.llm));
+        let turn = async { tokio::join!(work, is_free) };
+        tokio::time::timeout(Duration::from_mins(5), turn)
+            .await
+            .unwrap();
+        assert_eq!(receipt(&session, &admission)["status"], "terminal");
+        let log = disk.log();
+        let lines = log.lines().filter_map(|line| {
+            let (level, text) = line.split_once(target)?;
+            let pause = text.split_once("retrying in ");
+            let pause = pause.map(|(_, pause)| pause.split_once('s').unwrap().0.parse().unwrap());
+            Some((level.trim().to_owned(), pause))
+        });
+        (lines.collect(), start.elapsed())
+    }
+
+    fn warning(pause: Option<f64>) -> (String, Option<f64>) {
+        ("WARN".to_owned(), pause)
+    }
+
+    fn debug(pause: f64) -> (String, Option<f64>) {
+        ("DEBUG".to_owned(), Some(pause))
+    }
+
+    /// `test_claim_retry_backs_off_on_a_full_disk_and_warns_once` in `tests/gateway/test_disk_full_backoff.py` of Hermes.
+    #[tokio::test(start_paused = true)]
+    async fn a_turn_that_cannot_start_on_a_full_disk_waits_longer_each_time_and_warns_once() {
+        let (lines, time) =
+            ask_with_a_full_disk("runtime_generation", "gateway.session_authority: ").await;
+        let [first, rest @ ..] = &lines[..] else {
+            panic!("no line");
+        };
+        assert_eq!(*first, warning(Some(2.0)));
+        assert_eq!(rest, [4.0, 8.0, 16.0, 30.0].map(debug));
+        assert_eq!(time.as_secs(), 2 + 4 + 8 + 16 + 30);
+    }
+
+    /// `test_recover_failed_settlement_backs_off_to_the_cap_and_warns_once` in `tests/gateway/test_disk_full_backoff.py`
+    /// of Hermes. The two tries before it are here too.
+    #[tokio::test(start_paused = true)]
+    async fn a_turn_that_cannot_end_on_a_full_disk_waits_longer_each_time_and_warns_once() {
+        let target = "gateway.session_settlement_recovery: ";
+        let (lines, time) = ask_with_a_full_disk("runtime_revision", target).await;
+        let (tries, recovery) = lines.split_at(2);
+        assert_eq!(tries, [0.5, 2.0].map(|pause| warning(Some(pause))));
+        let [first, rest @ ..] = recovery else {
+            panic!("no line");
+        };
+        assert_eq!(*first, warning(None));
+        // The first pause has no line.
+        assert_eq!(rest, [4.0, 8.0, 16.0, 30.0].map(debug));
+        assert_eq!(
+            time.as_millis(),
+            500 + 2_000 + (2 + 4 + 8 + 16 + 30) * 1_000
+        );
+    }
+
+    /// `test_storage_lock_during_claim_retries_in_place_and_keeps_waiters` in
+    /// `tests/gateway/test_session_authority_cancel_settlement.py` of Hermes. A change waits 20 seconds for a locked file,
+    /// and no test can make that shorter. So the file refuses the change at once here.
+    #[tokio::test]
+    async fn a_turn_that_cannot_start_is_tried_again_in_place_and_keeps_its_question() {
+        let (endpoint, requests, server) = model().await;
+        let folder = tempfile::tempdir().unwrap();
+        let settings = format!(
+            "model: {{provider: custom, default: small, base_url: '{endpoint}/a/v1', api_key: a}}"
+        );
+        std::fs::write(folder.path().join("config.yaml"), settings).unwrap();
+        let gateway = gateway(folder.path()).await;
+        let client = client(&gateway);
+        let (session, admission) = ask_in_a_new_chat(&client).await;
+        let waited = Duration::from_secs(20);
+        assert!(StorageError::from(StoreError::WriteLocked { waited }).can_pass());
+        let file = RefusingFile::new(folder);
+        file.refuse("runtime_generation", "database is locked");
+        let work = tokio::spawn(Arc::clone(&session).work(Arc::clone(&gateway.llm)));
+        let is_deferred_twice = async {
+            while file.log().matches("claim deferred by storage").count() < 2 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(20), is_deferred_twice)
+            .await
+            .unwrap();
+        assert!(!work.is_finished());
+        assert_ne!(receipt(&session, &admission)["status"], "terminal");
+        file.accept();
+        tokio::time::timeout(Duration::from_secs(10), work)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(requests.lock().unwrap().len(), 1);
+        let end = receipt(&session, &admission);
+        assert_eq!([&end["status"], &end["outcome"]], ["terminal", "completed"]);
+        assert_eq!(end["result"]["final_response"], "Winner.");
+        server.abort();
     }
 
     async fn overlapping_creates(selected_model: Option<&str>, conflicts: bool, second_wins: bool) {
