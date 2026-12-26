@@ -322,10 +322,11 @@ mod tests {
         let path = home.path().join("state.db");
         let storage = Storage::open(path, StoreOptions::default()).await.unwrap();
         let storage = Arc::new(storage);
+        // The gateway has four readers (ferrmes-mma.19).
         for first in 0..4 {
             let (began, mut begins) = mpsc::unbounded_channel();
             let mut slow = Vec::new();
-            for _ in 0..READERS {
+            for _ in 0..4 {
                 let (end, ends) = oneshot::channel::<()>();
                 let (storage, began) = (Arc::clone(&storage), began.clone());
                 slow.push(end);
@@ -337,7 +338,8 @@ mod tests {
                     });
                     read.await.unwrap();
                 });
-                begins.recv().await.unwrap();
+                let start = timeout(Duration::from_secs(20), begins.recv());
+                start.await.unwrap().unwrap();
             }
             let next = timeout(Duration::from_millis(20), storage.read(|_| Ok(())));
             assert!(next.await.is_err());
