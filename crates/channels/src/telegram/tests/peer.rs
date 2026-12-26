@@ -36,7 +36,7 @@ pub(super) struct Script {
 }
 
 pub(super) struct Peer {
-    listener: Listener,
+    pub listener: Listener,
     pub state: Arc<Mutex<Script>>,
     pub home: tempfile::TempDir,
 }
@@ -101,7 +101,9 @@ impl Peer {
         TelegramChannel::new(
             options,
             gateway,
-            FileCache::new(self.home.path().to_owned(), None, None),
+            FileCache::new(self.home.path().to_owned(), None, None).with_url_policy(
+                crate::UrlPolicy::read(&Value::Null, &Value::Null, input["allow_private"].as_str()),
+            ),
         )
     }
 

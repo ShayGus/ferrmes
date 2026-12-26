@@ -88,6 +88,21 @@ fn strings(raw: &Value, key: &str) -> Option<Vec<String>> {
 }
 
 impl Outbound {
+    pub(super) async fn resume_legacy(
+        &self,
+        api: &Api,
+        to: &Recipient,
+        parts: &[String],
+        landed: Landed,
+    ) -> SendResult {
+        let peer = self.traffic.chat(&to.chat_id);
+        let _budget = peer.lock().await;
+        if let Some(wait) = self.traffic.remaining(&to.chat_id).await {
+            return Err(landed.partial(flood::refused(wait, false), parts, false));
+        }
+        self.legacy(api, to, parts, landed).await
+    }
+
     pub(in crate::telegram) async fn resume(
         &self,
         api: &Api,
@@ -106,6 +121,9 @@ impl Outbound {
             ids: strings(raw, "delivered_message_ids").unwrap_or_default(),
             ..Landed::default()
         };
+        if !rich {
+            return Some(self.resume_legacy(api, to, &parts, landed).await);
+        }
         let peer = self.traffic.chat(&to.chat_id);
         let _budget = peer.lock().await;
         if let Some(wait) = self.traffic.remaining(&to.chat_id).await {
@@ -115,9 +133,7 @@ impl Outbound {
                 rich,
             )));
         }
-        if !rich {
-            return Some(self.legacy(api, to, &parts, landed).await);
-        }
+
         match self
             .rich_parts_into(api, to, &parts, &mut landed, false)
             .await

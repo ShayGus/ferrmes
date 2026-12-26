@@ -169,7 +169,11 @@ impl RelayChannel {
         let Some(wire) = self.wire() else {
             return transport::disconnected();
         };
-        let operation = settings::text(&action["op"]);
+        let operation = if action["op"] == "draft" && action["final"] == true {
+            "draft_seal".into()
+        } else {
+            settings::text(&action["op"])
+        };
         let subject =
             event::first(&[&action["chat_id"], &action["session_key"]]).unwrap_or_default();
         let response = wire.request(&self.context, action, platform).await;

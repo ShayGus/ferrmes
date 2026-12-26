@@ -27,8 +27,19 @@ impl fmt::Debug for Options {
 
 impl Options {
     pub(super) async fn run(self, home: HomeSources) -> Result<ExitCode, GatewayError> {
+        self.dispatch(home.setup_path(), None).await
+    }
+
+    async fn dispatch(
+        self,
+        home: impl Future<Output = Result<std::path::PathBuf, GatewayError>>,
+        registered: Option<fn(&str) -> bool>,
+    ) -> Result<ExitCode, GatewayError> {
         match parse(self.arguments) {
-            Ok(Parsed::Command(command)) => Ok(command.run(home.setup_path().await?).await),
+            Ok(Parsed::Command(command)) => Ok(match registered {
+                Some(lookup) => command.run_with_plugins(home.await?, lookup).await,
+                None => command.run(home.await?).await,
+            }),
             Ok(Parsed::Help(text)) => {
                 print!("{text}");
                 Ok(ExitCode::SUCCESS)
@@ -260,4 +271,49 @@ fn parse_action(
             WebhookSubscriptions::Subscribe(Box::new(subscription))
         }
     }))
+}
+
+#[tokio::test]
+async fn hermes_webhook_cli_checks_registered_destinations_for_add_and_list() {
+    use clap::Parser as _;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static CALLS: AtomicUsize = AtomicUsize::new(0);
+    let home = tempfile::tempdir().unwrap();
+    std::fs::write(
+        home.path().join("config.yaml"),
+        "platforms:\n  webhook:\n    enabled: true\n",
+    )
+    .unwrap();
+    for arguments in [
+        vec![
+            "ferrmes",
+            "webhook",
+            "subscribe",
+            "sample",
+            "--deliver",
+            "custom_chat",
+        ],
+        vec!["ferrmes", "webhook", "list"],
+    ] {
+        let super::Command::Webhook(options) = super::Cli::parse_from(arguments).command else {
+            panic!()
+        };
+        let result = options
+            .dispatch(
+                std::future::ready(Ok(home.path().to_owned())),
+                Some(|target| {
+                    CALLS.fetch_add(1, Ordering::Relaxed);
+                    target == "custom_chat"
+                }),
+            )
+            .await
+            .unwrap();
+        assert_eq!(result, ExitCode::SUCCESS);
+    }
+    let saved: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(home.path().join("webhook_subscriptions.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(saved["sample"]["deliver"], "custom_chat");
+    assert_eq!(CALLS.load(Ordering::Relaxed), 2);
 }

@@ -160,7 +160,14 @@ pub(super) async fn operate(peer: &Peer, channel: &TelegramChannel, input: &Valu
         "image" => {
             channel
                 .core
-                .direct_photo(&channel.api().unwrap(), to, url, caption)
+                .image_request(
+                    &channel.api().unwrap(),
+                    to,
+                    url,
+                    caption,
+                    crate::telegram::outbound::files::ImageStep::Url,
+                    crate::telegram::outbound::files::Stage::Initial,
+                )
                 .await
         }
         "animation" => channel.send_animation(to, url, caption).await,
@@ -505,11 +512,7 @@ async fn hermes_partial_rich_handoff_replaces_confirmed_parts_only_after_upload(
     let input = json!({"extra":{"rich_messages":true},"errors":[null,[400,"unsupported"]]});
     let peer = Peer::new(&input).await;
     let channel = peer.channel(&input, recorder());
-    let text = format!(
-        "<details>\n<summary>Example</summary>\n\n{}\n</details>\n\n",
-        "x".repeat(18000)
-    )
-    .repeat(4);
+    let text = details(4);
     let sent = channel
         .standalone_send(&recipient(&input), &text, &[], false)
         .await
@@ -637,6 +640,130 @@ async fn hermes_caption_refusal_retries_plain_only_on_upload() {
             assert_eq!(calls.len(), 1);
             assert_eq!(calls[0][0], "sendMessage");
         }
+        peer.close().await;
+    }
+}
+
+fn details(count: usize) -> String {
+    format!(
+        "<details>\n<summary>Example</summary>\n\n{}\n</details>\n\n",
+        "x".repeat(18000)
+    )
+    .repeat(count)
+}
+
+#[tokio::test]
+async fn hermes_public_retry_resumes_only_the_refused_tail() {
+    for (text, method, wait) in [
+        ("x".repeat(5000), "sendMessage", 7),
+        (details(2), "sendRichMessage", 1),
+    ] {
+        let input =
+            json!({"extra":{"rich_messages":true},"errors":[null,[429,"Too many requests",wait]]});
+        let peer = Peer::new(&input).await;
+        let channel = peer.channel(&input, recorder());
+        let api = Arc::new(Api::new(&channel.core.settings, None).await.unwrap());
+        channel.live.send_replace(Link::Live(Arc::clone(&api)));
+        let sent = crate::send_with_retry(&channel, &recipient(&input), &text)
+            .await
+            .unwrap();
+        let calls = peer.take();
+        assert_eq!(calls.len(), 3);
+        assert!(calls.iter().all(|call| call[0] == method));
+        assert_eq!(calls[1], calls[2]);
+        assert_eq!(sent.message_id.as_deref(), Some("211"));
+        assert_eq!(sent.continuation_message_ids, ["212"]);
+        api.close().await;
+        peer.close().await;
+    }
+}
+
+#[tokio::test]
+async fn hermes_public_retry_attempts_oversized_rich_document_once() {
+    for rejected in [false, true] {
+        let errors = if rejected {
+            json!([[400, "refused"], [400, "unsupported"]])
+        } else {
+            json!([])
+        };
+        let input = json!({"extra":{"rich_messages":true},"errors":errors});
+        let peer = Peer::new(&input).await;
+        let channel = peer.channel(&input, recorder());
+        let api = Arc::new(Api::new(&channel.core.settings, None).await.unwrap());
+        channel.live.send_replace(Link::Live(Arc::clone(&api)));
+        crate::send_with_retry(&channel, &recipient(&input), &details(9))
+            .await
+            .unwrap();
+        let calls = peer.take();
+        assert_eq!(calls[0][0], "sendDocument");
+        if rejected {
+            assert_eq!(calls[1][0], "sendRichMessage");
+            assert!(calls.len() > 10 && calls[2..].iter().all(|call| call[0] == "sendMessage"));
+        } else {
+            assert_eq!(calls.len(), 1);
+        }
+        api.close().await;
+        peer.close().await;
+    }
+}
+
+#[tokio::test]
+async fn hermes_standalone_refused_rich_tail_is_indexed_after_the_first_receipt() {
+    let input = json!({"extra":{"rich_messages":true},"errors":[null,[400,"unsupported"]]});
+    let peer = Peer::new(&input).await;
+    let channel = peer.channel(&input, recorder());
+    let sent = channel
+        .standalone_send(&recipient(&input), &details(2), &[], false)
+        .await
+        .unwrap();
+    assert_eq!(sent.message_id.as_deref(), Some("211"));
+    assert_eq!(peer.take()[2][0], "sendMessage");
+    assert!(
+        channel
+            .core
+            .output
+            .index
+            .lookup("-12", "212")
+            .await
+            .is_some()
+    );
+    peer.close().await;
+}
+
+#[tokio::test]
+async fn hermes_flooded_image_upload_restarts_with_url_after_animation_refusal() {
+    for wait in [1, 7] {
+        let input = json!({"allow_private":"true","errors":[[400,"animation refused"],[400,"URL refused"],[429,"Too many requests",wait],[400,"URL refused"]]});
+        let peer = Peer::new(&input).await;
+        let channel = peer.channel(&input, recorder());
+        let api = Arc::new(Api::new(&channel.core.settings, None).await.unwrap());
+        channel.live.send_replace(Link::Live(Arc::clone(&api)));
+        let url = format!("{}/file/photo.jpg", peer.listener.base_url());
+        peer.state
+            .lock()
+            .unwrap()
+            .files
+            .extend([b"first".to_vec(), b"next".to_vec()]);
+        let result = channel
+            .send_animation(&recipient(&input), &url, Some("caption"))
+            .await;
+        if wait == 7 {
+            assert_eq!(
+                result.unwrap_err().raw_response.unwrap()["deferred_upload"],
+                true
+            );
+            finish_upload(&channel, &api, "-12").await;
+        } else {
+            assert_eq!(result.unwrap().message_id.as_deref(), Some("211"));
+        }
+        let calls = peer.take();
+        assert_eq!(calls.len(), 5);
+        assert_eq!(calls[0][0], "sendAnimation");
+        assert_eq!(calls[1][1]["photo"], url);
+        assert_eq!(calls[2][2]["photo"][2], "6669727374");
+        assert_eq!(calls[3], calls[1]);
+        assert_eq!(calls[4][2]["photo"][2], "6e657874");
+        api.close().await;
         peer.close().await;
     }
 }

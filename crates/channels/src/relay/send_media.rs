@@ -191,20 +191,13 @@ impl RelayChannel {
                 ..Sent::default()
             }));
         }
-        if !truth(&response["success"]) {
-            if !declined(&response) {
-                return match source {
-                    Source::Url(_) => Outcome::Unsupported,
-                    Source::File(..) => {
-                        Outcome::Failed("connector did not deliver the attachment".into())
-                    }
-                };
-            }
-            if text(&response["error"]).is_empty() {
-                let mut failure = SendError::new("relay egress declined");
-                failure.raw_response = Some(Box::new(response));
-                return Outcome::Sent(Err(failure));
-            }
+        if !truth(&response["success"]) && !declined(&response) {
+            return match source {
+                Source::Url(_) => Outcome::Unsupported,
+                Source::File(..) => {
+                    Outcome::Failed("connector did not deliver the attachment".into())
+                }
+            };
         }
         Outcome::Sent(send_result(response, None, true))
     }

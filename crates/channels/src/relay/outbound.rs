@@ -39,7 +39,11 @@ pub(super) fn send_result(result: Value, default_id: Option<&str>, raw: bool) ->
             ..Sent::default()
         });
     }
-    let mut error = SendError::new(text(&result["error"]));
+    let mut error = SendError::new(if declined(&result) && !truth(&result["error"]) {
+        "relay egress declined".into()
+    } else {
+        text(&result["error"])
+    });
     if id.is_some() {
         error.ids = Some(Box::new(DeliveryIds {
             message_id: id,

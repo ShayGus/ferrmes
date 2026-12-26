@@ -562,5 +562,54 @@ async fn hermes_slack_draft_seals_once_and_cards_share_identity() {
     }
     assert_eq!(*gateway.awaited.lock().unwrap(), ["q"]);
     assert!(gateway.events.lock().unwrap().is_empty());
+    check_abandonment(&channel, &to, &mut peer).await;
     close(&channel, peer).await;
+}
+
+async fn check_abandonment(channel: &RelayChannel, to: &Recipient, peer: &mut Peer) {
+    let decline = json!({"success":false,"code":"egress_declined"});
+    let (draft, ()) = tokio::join!(channel.send_draft("C1", 8, "first", json!({})), async {
+        let frame = next(peer).await;
+        result(peer, &frame, &decline).await;
+    });
+    let error = draft.unwrap_err();
+    assert_eq!(error.text, "relay egress declined");
+    assert_eq!(*error.raw_response.unwrap(), decline);
+    let (draft, ()) = tokio::join!(channel.send_draft("C1", 9, "visible", json!({})), async {
+        let frame = next(peer).await;
+        result(peer, &frame, &json!({"success":true})).await;
+    });
+    draft.unwrap();
+    tokio::select! {
+        _ = channel.send(to,"final") => panic!("seal finished without acknowledgement"),
+        frame = next(peer) => assert_eq!(frame["action"]["final"],true),
+    }
+    let (abandoned, ()) = tokio::join!(
+        channel.abandon_open_draft("C1", "visible", json!({})),
+        async {
+            let first = next(peer).await;
+            assert_eq!(first["action"]["draft_id"], 9);
+            assert_eq!(first["action"]["content"], "visible");
+            let lost = json!({"success":false,"ambiguous":true,"error":"relay outbound timed out"});
+            result(peer, &first, &lost).await;
+            let second = next(peer).await;
+            assert_eq!(first["action"], second["action"]);
+            result(peer, &second, &lost).await;
+        }
+    );
+    let error = abandoned.unwrap_err();
+    assert_eq!(
+        error.text,
+        "draft seal ambiguous after retry (transport ack lost)"
+    );
+    assert_eq!(
+        *error.raw_response.unwrap(),
+        json!({"success":false,"ambiguous":true})
+    );
+    let attempts = channel.write_attempts();
+    channel
+        .abandon_open_draft("C1", "visible", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(channel.write_attempts(), attempts);
 }

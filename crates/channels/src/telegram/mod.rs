@@ -254,6 +254,15 @@ impl Channel for TelegramChannel {
         let api = self.ready().await?;
         self.core.output.send(&api, to, text).await
     }
+    async fn retry_send(&self, to: &Recipient, text: &str) -> SendResult {
+        self.core
+            .output
+            .send_attempt(&self.ready().await?, to, text, false)
+            .await
+    }
+    async fn resume_partial_send(&self, to: &Recipient, error: &SendError) -> Option<SendResult> {
+        TelegramChannel::resume_partial_send(self, to, error).await
+    }
     async fn chat_info(&self, chat_id: &str) -> ChatInfo {
         let Ok(api) = self.api() else {
             return ChatInfo::new("Unknown", ChatKind::Direct);

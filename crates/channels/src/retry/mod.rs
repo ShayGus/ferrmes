@@ -23,7 +23,6 @@ const PLAIN_TEXT: usize = 3500;
 /// # Errors
 ///
 /// Returns the last send error, including its retry information if the plain-text fallback fails.
-/// Once the channel reports partial delivery, this helper stops to avoid duplicating the parts that arrived.
 pub async fn send_with_retry(channel: &dyn Channel, to: &Recipient, text: &str) -> SendResult {
     let name = channel.platform().log_name();
     let mut error = match channel.send(to, text).await {
@@ -56,15 +55,16 @@ pub async fn send_with_retry(channel: &dyn Channel, to: &Recipient, text: &str) 
             wait.as_secs_f64(),
         );
         sleep(wait).await;
-        if error.delivered.is_some() {
-            warn!(
-                target: LOG,
-                "[{name}] Split send partly delivered and the remainder cannot be resumed safely; not re-sending the \
-                 whole payload (would duplicate the visible head): {error}",
-            );
-            return Err(error);
-        }
-        error = match channel.send(to, text).await {
+        let result = if error.delivered.is_some() {
+            let Some(result) = channel.resume_partial_send(to, &error).await else {
+                warn!(target: LOG, "[{name}] Split send partly delivered and the remainder cannot be resumed safely; not re-sending the whole payload (would duplicate the visible head): {error}");
+                return Err(error);
+            };
+            result
+        } else {
+            channel.retry_send(to, text).await
+        };
+        error = match result {
             Err(error) if error.is_final => return Err(error),
             Err(error) => error,
             sent @ Ok(_) => {

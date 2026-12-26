@@ -514,7 +514,6 @@ impl Api {
         }
     }
 
-    #[cfg(test)]
     pub async fn finish_background(&self) {
         let pending = self
             .background

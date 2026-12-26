@@ -47,6 +47,15 @@ impl Drop for Seal<'_> {
         }
     }
 }
+fn failure(result: Value, fallback: &str) -> SendResult {
+    send_result(result, None, true).map_err(|mut error| {
+        if error.text.is_empty() {
+            fallback.clone_into(&mut error.text);
+        }
+        error
+    })
+}
+
 impl RelayChannel {
     pub(super) async fn react(&self, event: &MessageEvent, outcome: Option<ProcessingOutcome>) {
         let chat = &event.source.chat_id;
@@ -146,7 +155,7 @@ impl RelayChannel {
         let route = self.context.route(chat);
         self.text_metadata(&route, chat, &mut metadata);
         let action = json!({"op":"draft","chat_id":chat,"draft_id":id,"content":content,"final":false,"metadata":metadata});
-        let mut answer = self.request(action, route.platform).await;
+        let answer = self.request(action, route.platform).await;
         if truth(&answer["success"]) {
             return Ok(Sent::default());
         }
@@ -157,15 +166,32 @@ impl RelayChannel {
                 state.drafts.shift_remove(&key);
             }
         }
-        if !truth(&answer["error"]) {
-            answer["error"] = json!(if ambiguous {
+        failure(
+            answer,
+            if ambiguous {
                 "draft ack lost"
             } else {
                 "draft failed"
-            });
-        }
-        send_result(answer, None, true)
+            },
+        )
     }
+
+    pub async fn abandon_open_draft(
+        &self,
+        chat: &str,
+        content: &str,
+        metadata: Value,
+    ) -> SendResult {
+        let metadata = if metadata.is_object() {
+            metadata
+        } else {
+            json!({})
+        };
+        self.seal_open_draft(chat, content, &metadata)
+            .await
+            .unwrap_or_else(|| Ok(Sent::default()))
+    }
+
     pub(super) async fn absorb(
         &self,
         chat: &str,
@@ -180,10 +206,25 @@ impl RelayChannel {
         {
             return None;
         }
-        let route = self.context.route(chat);
         if target.is_some_and(|p| p != self.descriptor_for_chat(chat).platform) {
             return None;
         }
+        let result = self.seal_open_draft(chat, content, md).await?;
+        if let Err(error) = &result {
+            if error.raw_response.as_deref().is_some_and(declined) {
+                tracing::warn!(
+                    "relay draft seal DECLINED for {chat} — not falling back to a plain send (the destination is not approved for this connection)"
+                );
+            } else {
+                tracing::warn!("relay seal failed ({error}); delivering turn-final as plain send");
+                return None;
+            }
+        }
+        Some(result)
+    }
+
+    async fn seal_open_draft(&self, chat: &str, content: &str, md: &Value) -> Option<SendResult> {
+        let route = self.context.route(chat);
         let mut key = key(chat, md);
         let mut seal = {
             let mut state = self.context.routing();
@@ -207,25 +248,26 @@ impl RelayChannel {
         let mut metadata = md.clone();
         self.text_metadata(&route, chat, &mut metadata);
         let action = json!({"op":"draft","chat_id":chat,"draft_id":seal.id,"content":content,"final":true,"metadata":metadata});
-        let mut result = self.request(action.clone(), route.platform.clone()).await;
-        if truth(&result["ambiguous"]) {
-            result = self.request(action, route.platform).await;
+        for _ in 0..2 {
+            let result = self.request(action.clone(), route.platform.clone()).await;
+            if !truth(&result["ambiguous"]) {
+                seal.finished = true;
+                return Some(if truth(&result["success"]) {
+                    send_result(result, None, false)
+                } else {
+                    failure(result, "draft seal failed")
+                });
+            }
+            tracing::warn!(
+                "relay seal ack lost (ambiguous): {}",
+                super::settings::text(&result["error"])
+            );
         }
         seal.finished = true;
-        if truth(&result["success"]) {
-            return Some(send_result(result, None, false));
-        }
-        if declined(&result) {
-            tracing::warn!(
-                "relay draft seal DECLINED for {chat} — not falling back to a plain send (the destination is not approved for this connection)"
-            );
-            return Some(send_result(result, None, true));
-        }
-        tracing::warn!(
-            "relay seal failed ({}); delivering turn-final as plain send",
-            super::settings::text(&result["error"])
-        );
-        None
+        Some(Err(SendError {
+            raw_response: Some(Box::new(json!({"success":false,"ambiguous":true}))),
+            ..SendError::new("draft seal ambiguous after retry (transport ack lost)")
+        }))
     }
     pub async fn send_native_task_card_progress(
         &self,
@@ -265,14 +307,12 @@ impl RelayChannel {
             action["op"] = json!("task_card");
             action["chunks"] = json!(tasks);
         }
-        let mut result = self.request(action, route.platform).await;
+        let result = self.request(action, route.platform).await;
         if tasks.is_some() {
             if truth(&result["success"]) {
                 return Ok(Sent::default());
             }
-            if !truth(&result["error"]) {
-                result["error"] = json!("task_card failed");
-            }
+            return failure(result, "task_card failed");
         }
         send_result(result, None, true)
     }

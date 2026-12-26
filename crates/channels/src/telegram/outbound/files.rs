@@ -19,7 +19,7 @@ use crate::telegram::{
     route::Route,
 };
 use crate::{Image, Recipient, SendError, SendResult, Sent, text::first_characters};
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 
 use super::{MARKDOWN, Outbound, message_id};
 
@@ -50,6 +50,23 @@ impl Media {
             Self::Document => "File",
             Self::Video => "Video",
             Self::Voice | Self::Audio => "Audio",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::telegram) enum ImageStep {
+    Animation,
+    Url,
+    Upload,
+}
+
+impl ImageStep {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Animation => "animation",
+            Self::Url => "URL photo",
+            Self::Upload => "uploaded photo",
         }
     }
 }
@@ -166,8 +183,9 @@ impl Outbound {
         method: &str,
         form: &mut Form,
         caption: Option<&str>,
-        standalone: bool,
+        label: Option<&str>,
     ) -> Result<Value, Error> {
+        let standalone = label.is_none();
         let chat = to.chat_id.as_str();
         let mut attempts = 0;
         let mut retried = false;
@@ -266,16 +284,7 @@ impl Outbound {
                     err.text
                 );
             } else {
-                let what = match method {
-                    _ if standalone => "media upload",
-                    "sendPhoto" if form.files.is_empty() => "URL photo",
-                    "sendPhoto" => "photo",
-                    "sendVideo" => "video",
-                    "sendVoice" => "voice",
-                    "sendAudio" => "audio",
-                    "sendAnimation" => "animation",
-                    _ => "document",
-                };
+                let what = label.unwrap_or("media upload");
                 warn!(
                     "[Telegram] {what} not sent (attempt {}/3), retrying in {}s: {}",
                     attempts + 1,
@@ -311,7 +320,14 @@ impl Outbound {
             form.files
                 .push(upload("document", filename, part.as_bytes().to_vec()));
             let mut answer = self
-                .native(api, &target, "sendDocument", &mut form, caption, false)
+                .native(
+                    api,
+                    &target,
+                    "sendDocument",
+                    &mut form,
+                    caption,
+                    Some("document"),
+                )
                 .await;
             if let Err(Error {
                 kind: Kind::Flood(wait),
@@ -321,7 +337,14 @@ impl Outbound {
             {
                 sleep(*wait).await;
                 answer = self
-                    .native(api, &target, "sendDocument", &mut form, caption, false)
+                    .native(
+                        api,
+                        &target,
+                        "sendDocument",
+                        &mut form,
+                        caption,
+                        Some("document"),
+                    )
                     .await;
             }
             let message = answer.ok()?;
@@ -346,51 +369,28 @@ impl Outbound {
         display_name: Option<&str>,
     ) -> SendResult {
         let chat = to.chat_id.as_str();
-        let peer = self.traffic.chat(chat);
-        let mut retried = false;
-        let mut waits = 0;
+        let label = method.trim_start_matches("send").to_ascii_lowercase();
+        let what = media_label(&label, &form);
+        let mut stage = Stage::Initial;
         loop {
-            let guard = peer.lock().await;
-            let pending = self.traffic.remaining(chat).await;
-            let wait = if let Some(wait) = pending {
-                wait
-            } else {
-                match self
-                    .native(api, to, method, &mut form, caption, false)
-                    .await
-                {
-                    Ok(value) => {
-                        return message_id(&value, method)
-                            .map(Sent::new)
-                            .map_err(|e| e.delivery(chat));
-                    }
-                    Err(Error {
-                        kind: Kind::Flood(wait),
-                        ..
-                    }) => {
-                        self.traffic.flood(chat, wait).await;
-                        wait
-                    }
-                    Err(error) => {
-                        let mut failure = error.delivery(chat);
-                        if failure.is_final && form.files.is_empty() {
-                            failure.raw_response = Some(Box::new(
-                                json!({"delivery_uncertain":true,"failure_notice_sent":true}),
-                            ));
-                        }
-                        return Err(failure);
-                    }
+            let err = match self
+                .upload_once(api, to, (method, &label), &mut form, caption, stage)
+                .await
+            {
+                Ok(value) => {
+                    return message_id(&value, method)
+                        .map(Sent::new)
+                        .map_err(|e| e.delivery(chat));
                 }
+                Err(err) => err,
             };
-            drop(guard);
-            if !retried && pending.is_none() && wait <= flood::INLINE {
-                retried = true;
-                sleep(wait).await;
-                continue;
-            }
-            if retried && pending.is_some() && wait <= flood::INLINE && waits < 3 {
-                waits += 1;
-                sleep(wait).await;
+            let Kind::Flood(wait) = err.kind else {
+                if err.kind == Kind::Uncertain {
+                    unconfirmed(&what, &err.text);
+                }
+                return Err(err.delivery(chat));
+            };
+            if stage.retry_inline(wait, &what, &err.text).await {
                 continue;
             }
             let upload = Deferred {
@@ -409,13 +409,77 @@ impl Outbound {
                 }
                 output.deferred(&client, upload).await;
             });
-            return Err(SendError {
-                raw_response: Some(Box::new(
-                    json!({"failure_notice_sent":true,"deferred_upload":true}),
-                )),
-                ..flood::refused(wait, false)
-            });
+            return Err(deferred_error(wait));
         }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::telegram) enum Stage {
+    Initial,
+    Inline,
+    Deferred,
+}
+
+const KNOWN_WINDOW: &str = "Telegram flood window open";
+
+impl Stage {
+    async fn retry_inline(&mut self, wait: Duration, what: &str, reason: &str) -> bool {
+        if *self == Self::Initial && wait <= flood::INLINE && reason != KNOWN_WINDOW {
+            warn!(
+                "[Telegram] Telegram flood control on {what}, retrying in {:.1}s",
+                wait.as_secs_f64()
+            );
+            *self = Self::Inline;
+            sleep(wait).await;
+            return true;
+        }
+        warn!(
+            "[Telegram] Telegram flood control on {what}; re-uploading natively in {:.0}s",
+            wait.as_secs_f64()
+        );
+        false
+    }
+}
+
+fn deferred_error(wait: Duration) -> SendError {
+    SendError {
+        raw_response: Some(Box::new(
+            json!({"failure_notice_sent":true,"deferred_upload":true}),
+        )),
+        ..flood::refused(wait, false)
+    }
+}
+
+fn media_label(key: &str, form: &Form) -> String {
+    form.files
+        .first()
+        .map_or_else(|| key.to_owned(), |file| format!("{key} {}", file.filename))
+}
+
+fn unconfirmed(what: &str, reason: &str) {
+    warn!("[Telegram] {what} unconfirmed (it may already be in the chat, not resending): {reason}");
+}
+
+fn media_refused(method: &str, path: &str, reason: &str) {
+    if method == "sendPhoto" {
+        if reason
+            .to_ascii_lowercase()
+            .contains("photo_invalid_dimensions")
+        {
+            info!(
+                "[Telegram] Image dimensions exceed Telegram photo limits, sending as document: {path}"
+            );
+        } else {
+            warn!(
+                "[Telegram] Failed to send Telegram local image as photo, trying document fallback: {reason}"
+            );
+        }
+    } else {
+        warn!(
+            "[Telegram] Failed to send {}: {reason}",
+            method.trim_start_matches("send").to_ascii_lowercase()
+        );
     }
 }
 
@@ -471,30 +535,36 @@ impl Outbound {
 
     /// Re-check a sibling's flood window under the same per-chat lock as
     /// the upload. Waiting for a window never spends a network attempt.
-    async fn retry_upload(&self, api: &Api, upload: &mut Deferred) -> Result<(), Error> {
-        let to = &upload.to;
+    async fn upload_once(
+        &self,
+        api: &Api,
+        to: &Recipient,
+        (method, label): (&str, &str),
+        form: &mut Form,
+        caption: Option<&str>,
+        stage: Stage,
+    ) -> Result<Value, Error> {
         let peer = self.traffic.chat(&to.chat_id);
         let mut waits = 0;
         loop {
             let guard = peer.lock().await;
             if let Some(wait) = self.traffic.remaining(&to.chat_id).await {
                 drop(guard);
-                sleep(wait).await;
-                if waits == 3 {
-                    return Err(Error::new(Kind::Flood(wait), "Telegram flood window open"));
+                if stage == Stage::Initial
+                    || waits == 3
+                    || stage == Stage::Inline && wait > flood::INLINE
+                {
+                    if stage == Stage::Deferred {
+                        sleep(wait).await;
+                    }
+                    return Err(Error::new(Kind::Flood(wait), KNOWN_WINDOW));
                 }
                 waits += 1;
+                sleep(wait).await;
                 continue;
             }
             let result = self
-                .native(
-                    api,
-                    to,
-                    upload.method,
-                    &mut upload.form,
-                    upload.caption.as_deref(),
-                    false,
-                )
+                .native(api, to, method, form, caption, Some(label))
                 .await;
             if let Err(Error {
                 kind: Kind::Flood(wait),
@@ -503,20 +573,45 @@ impl Outbound {
             {
                 self.traffic.flood(&to.chat_id, *wait).await;
                 drop(guard);
-                sleep(*wait).await;
+                if stage == Stage::Deferred {
+                    sleep(*wait).await;
+                }
             }
-            return result.map(|_| ());
+            return result;
         }
     }
 
     async fn deferred(&self, api: &Arc<Api>, mut upload: Deferred) {
         let kind = loop {
-            match self.retry_upload(api, &mut upload).await {
-                Ok(()) => return,
-                // Telegram may have delivered it. Never echo or duplicate
-                // an upload after an ambiguous response.
-                Err(error) if error.kind == Kind::Uncertain => return,
-                Err(_) => (),
+            let label = upload
+                .method
+                .trim_start_matches("send")
+                .to_ascii_lowercase();
+            let what = media_label(&label, &upload.form);
+            match self
+                .upload_once(
+                    api,
+                    &upload.to,
+                    (upload.method, &label),
+                    &mut upload.form,
+                    upload.caption.as_deref(),
+                    Stage::Deferred,
+                )
+                .await
+            {
+                Ok(_) => {
+                    info!("[Telegram] Deferred upload of {what}: delivered");
+                    return;
+                }
+                Err(err) if err.kind == Kind::Uncertain => {
+                    unconfirmed(&what, &err.text);
+                    return;
+                }
+                Err(err) => media_refused(
+                    upload.method,
+                    upload.display_name.as_deref().unwrap_or_default(),
+                    &err.text,
+                ),
             }
             if upload.method == "sendPhoto"
                 && let Some(name) = &upload.display_name
@@ -581,7 +676,7 @@ impl Core {
         form.files.push(upload(field, filename(path), bytes));
         super::metadata::attach(&mut form, kind, path).await;
         self.output
-            .native(api, to, method, &mut form, plain.as_deref(), true)
+            .native(api, to, method, &mut form, plain.as_deref(), None)
             .await
             .and_then(|v| message_id(&v, method))
             .map(Sent::new)
@@ -610,7 +705,8 @@ impl Core {
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
                 return Err(missing(kind.label(), path));
             }
-            Err(_) => {
+            Err(err) => {
+                media_refused(kind.fields().0, path, &err.to_string());
                 return self
                     .output
                     .fallback_media(api, to, kind, name, caption)
@@ -675,8 +771,12 @@ impl Core {
                         ..Sent::default()
                     });
                 }
-                Err(_) if method_kind == Media::Photo => method_kind = Media::Document,
-                Err(_) => {
+                Err(err) if method_kind == Media::Photo => {
+                    media_refused(method, path, &err.text);
+                    method_kind = Media::Document;
+                }
+                Err(err) => {
+                    media_refused(method, path, &err.text);
                     return self
                         .output
                         .fallback_media(api, to, method_kind, display, caption)
@@ -687,50 +787,156 @@ impl Core {
     }
 
     pub async fn image(
-        &self,
+        self: &Arc<Self>,
         api: &Arc<Api>,
         to: &Recipient,
         url: &str,
         caption: Option<&str>,
         animated: bool,
     ) -> SendResult {
-        if animated {
-            let form = self
-                .output
-                .media_form(to, Media::Animation, caption, Some(url))?;
-            match self
-                .output
-                .transmit(api, to, "sendAnimation", form, caption, None)
-                .await
-            {
-                Ok(sent) => return Ok(sent),
-                Err(err) if err.retry_after.is_some() || err.is_final => return Err(err),
-                Err(_) => (),
+        let mut stage = Stage::Initial;
+        let mut step = if animated {
+            ImageStep::Animation
+        } else {
+            ImageStep::Url
+        };
+        loop {
+            let result = self
+                .image_attempt(api, to, url, caption, &mut step, stage)
+                .await;
+            let what = step.label();
+            let Err(ref err) = result else { return result };
+            let Some(wait) = err.retry_after else {
+                return result;
+            };
+            if stage.retry_inline(wait, what, &err.text).await {
+                continue;
             }
-        }
-        let profile = self.gateway.settings();
-        if self.cache.is_safe_url(url, &profile).await {
-            match self.direct_photo(api, to, url, caption).await {
-                Ok(sent) => return Ok(sent),
-                Err(err) if err.retry_after.is_some() || err.is_final => return Err(err),
-                Err(_) => (),
-            }
-            if let Ok(bytes) = self.cache.download_image(url, &profile).await {
-                let mut form = self.output.media_form(to, Media::Photo, caption, None)?;
-                form.files.push(upload(
-                    "photo",
-                    "application.octet-stream".to_owned(),
-                    bytes,
-                ));
-                match self
-                    .output
-                    .transmit(api, to, "sendPhoto", form, caption, None)
-                    .await
-                {
-                    Ok(sent) => return Ok(sent),
-                    Err(err) if err.retry_after.is_some() || err.is_final => return Err(err),
-                    Err(_) => (),
+            let core = Arc::clone(self);
+            let client = Arc::clone(api);
+            let to = to.clone();
+            let url = url.to_owned();
+            let caption = caption.map(str::to_owned);
+            let start = Instant::now();
+            api.spawn(async move {
+                if let Some(deadline) = start.checked_add(wait) {
+                    sleep_until(deadline).await;
                 }
+                if core
+                    .image_attempt(
+                        &client,
+                        &to,
+                        &url,
+                        caption.as_deref(),
+                        &mut step,
+                        Stage::Deferred,
+                    )
+                    .await
+                    .is_ok()
+                {
+                    info!("[Telegram] Deferred upload of {what}: delivered");
+                }
+            });
+            return Err(deferred_error(wait));
+        }
+    }
+
+    pub(in crate::telegram) async fn image_request(
+        &self,
+        api: &Api,
+        to: &Recipient,
+        url: &str,
+        caption: Option<&str>,
+        step: ImageStep,
+        stage: Stage,
+    ) -> SendResult {
+        let kind = if step == ImageStep::Animation {
+            Media::Animation
+        } else {
+            Media::Photo
+        };
+        let mut form = self.output.media_form(
+            to,
+            kind,
+            caption,
+            (step != ImageStep::Upload).then_some(url),
+        )?;
+        if step == ImageStep::Upload {
+            let bytes = self
+                .cache
+                .download_image(url, &self.gateway.settings())
+                .await
+                .map_err(SendError::new)?;
+            form.files.push(upload(
+                "photo",
+                "application.octet-stream".to_owned(),
+                bytes,
+            ));
+        }
+        let method = kind.fields().0;
+        self.output
+            .upload_once(api, to, (method, step.label()), &mut form, caption, stage)
+            .await
+            .and_then(|v| message_id(&v, method))
+            .map(Sent::new)
+            .map_err(|err| {
+                if let Kind::Flood(wait) = err.kind
+                    && stage != Stage::Deferred
+                {
+                    return SendError {
+                        retry_after: Some(wait),
+                        ..SendError::new(err.text)
+                    };
+                }
+                let mut failure = err.delivery(&to.chat_id);
+                if failure.is_final {
+                    unconfirmed(step.label(), &failure.text);
+                    failure.raw_response = Some(Box::new(
+                        json!({"delivery_uncertain":true,"failure_notice_sent":true}),
+                    ));
+                }
+                failure
+            })
+    }
+
+    async fn image_attempt(
+        &self,
+        api: &Arc<Api>,
+        to: &Recipient,
+        url: &str,
+        caption: Option<&str>,
+        step: &mut ImageStep,
+        stage: Stage,
+    ) -> SendResult {
+        for next in [ImageStep::Animation, ImageStep::Url, ImageStep::Upload] {
+            if next == ImageStep::Animation && *step != next {
+                continue;
+            }
+            *step = next;
+            if next == ImageStep::Url
+                && !self.cache.is_safe_url(url, &self.gateway.settings()).await
+            {
+                warn!("[Telegram] Blocked unsafe image URL (SSRF protection)");
+                break;
+            }
+            let err = match self.image_request(api, to, url, caption, next, stage).await {
+                Ok(sent) => return Ok(sent),
+                Err(err) if err.is_final || err.retry_after.is_some() => return Err(err),
+                Err(err) => err,
+            };
+            match next {
+                ImageStep::Animation => error!(
+                    "[Telegram] Failed to send Telegram animation, falling back to photo: {}",
+                    err.text
+                ),
+                ImageStep::Url => warn!(
+                    "[Telegram] URL-based send_photo failed, trying file upload: {}",
+                    err.text
+                ),
+                ImageStep::Upload => error!(
+                    "[Telegram] File upload send_photo also failed: {}",
+                    err.text
+                ),
             }
         }
         let body = caption
@@ -742,23 +948,8 @@ impl Core {
         })
     }
 
-    pub async fn direct_photo(
-        &self,
-        api: &Arc<Api>,
-        to: &Recipient,
-        url: &str,
-        caption: Option<&str>,
-    ) -> SendResult {
-        let form = self
-            .output
-            .media_form(to, Media::Photo, caption, Some(url))?;
-        self.output
-            .transmit(api, to, "sendPhoto", form, caption, None)
-            .await
-    }
-
     async fn one(
-        &self,
+        self: &Arc<Self>,
         api: &Arc<Api>,
         to: &Recipient,
         image: &Image,
@@ -839,7 +1030,14 @@ impl Core {
         );
         let mut result = self
             .output
-            .native(api, to, "sendMediaGroup", &mut form, None, false)
+            .native(
+                api,
+                to,
+                "sendMediaGroup",
+                &mut form,
+                None,
+                Some("media group"),
+            )
             .await;
         if let Err(err) = &result
             && err.kind == Kind::BadRequest
@@ -857,7 +1055,14 @@ impl Core {
             form.fields.retain(|(key, _)| key != "message_thread_id");
             result = self
                 .output
-                .native(api, to, "sendMediaGroup", &mut form, None, false)
+                .native(
+                    api,
+                    to,
+                    "sendMediaGroup",
+                    &mut form,
+                    None,
+                    Some("media group"),
+                )
                 .await;
             if result.is_ok() {
                 to.thread_id = None;
@@ -888,7 +1093,7 @@ impl Core {
     }
 
     pub async fn images(
-        &self,
+        self: &Arc<Self>,
         api: &Arc<Api>,
         to: &mut Recipient,
         images: &[Image],

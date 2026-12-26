@@ -206,6 +206,16 @@ impl Outbound {
     }
 
     pub async fn send(&self, api: &Arc<Api>, to: &Recipient, text: &str) -> SendResult {
+        self.send_attempt(api, to, text, true).await
+    }
+
+    pub(super) async fn send_attempt(
+        &self,
+        api: &Arc<Api>,
+        to: &Recipient,
+        text: &str,
+        allow_file: bool,
+    ) -> SendResult {
         if markdown::invisible(text) {
             return Ok(Sent::default());
         }
@@ -216,7 +226,7 @@ impl Outbound {
         }
         budget.wait().await;
         budget.reserve();
-        let result = self.send_locked(api, to, text).await;
+        let result = self.send_locked(api, to, text, allow_file).await;
         if result.is_ok()
             && to.notify != Some(true)
             && to
@@ -234,11 +244,23 @@ impl Outbound {
         result
     }
 
-    async fn send_locked(&self, api: &Api, to: &Recipient, text: &str) -> SendResult {
+    async fn send_locked(
+        &self,
+        api: &Api,
+        to: &Recipient,
+        text: &str,
+        mut allow_file: bool,
+    ) -> SendResult {
         let mut landed = Landed::default();
         if !to.telegram.as_ref().is_some_and(|route| route.expect_edits)
             && let Some(parts) = self.rich_parts(text)
         {
+            if allow_file && parts.len() > SPLIT_CAP {
+                if let Some(file) = self.handoff(api, to, text, parts.len(), &landed).await {
+                    return Ok(file);
+                }
+                allow_file = false;
+            }
             let sent = self
                 .rich_parts_into(api, to, &parts, &mut landed, false)
                 .await
@@ -254,13 +276,14 @@ impl Outbound {
                 let rest = parts[sent..].join("\n\n");
                 let chunks = markdown::chunks(&markdown::format(&rest), LIMIT);
                 return self
-                    .send_chunks(api, to, text, &chunks, landed)
+                    .send_chunks(api, to, text, &chunks, landed, allow_file)
                     .await
                     .map_err(|e| partial::prefix(e, text, &parts, sent, false));
             }
         }
         let chunks = markdown::chunks(&markdown::format(text), LIMIT);
-        self.send_chunks(api, to, text, &chunks, landed).await
+        self.send_chunks(api, to, text, &chunks, landed, allow_file)
+            .await
     }
 
     async fn send_chunks(
@@ -270,8 +293,9 @@ impl Outbound {
         text: &str,
         chunks: &[String],
         landed: Landed,
+        allow_file: bool,
     ) -> SendResult {
-        if let Some(sent) = self.handoff(api, to, text, chunks.len(), &landed).await {
+        if allow_file && let Some(sent) = self.handoff(api, to, text, chunks.len(), &landed).await {
             return Ok(sent);
         }
         self.legacy(api, to, chunks, landed).await
@@ -441,9 +465,16 @@ impl Outbound {
                 {
                     return Ok(file);
                 }
+                let mut target = to.clone();
+                target.reply_to = None;
                 return self
-                    .formatted_chunks(api, to, &chunks, landed, Some(MARKDOWN))
-                    .await;
+                    .resume_legacy(api, &target, &chunks, landed)
+                    .await
+                    .map_err(|mut error| {
+                        error.is_retryable = false;
+                        error.is_final = true;
+                        error
+                    });
             }
         }
         let (chunks, mode) = if html {

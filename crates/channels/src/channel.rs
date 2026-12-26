@@ -241,6 +241,14 @@ pub trait Channel: Send + Sync {
     /// Sends a text. It can have Markdown and any length.
     async fn send(&self, to: &Recipient, text: &str) -> SendResult;
 
+    async fn retry_send(&self, to: &Recipient, text: &str) -> SendResult {
+        self.send(to, text).await
+    }
+
+    async fn resume_partial_send(&self, _to: &Recipient, _error: &SendError) -> Option<SendResult> {
+        None
+    }
+
     async fn chat_info(&self, chat_id: &str) -> ChatInfo;
 
     /// Changes a message of ferrmes. `is_last` says that the text is complete.
