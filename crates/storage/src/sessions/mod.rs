@@ -2,6 +2,7 @@
 
 mod compression;
 pub(crate) mod leases;
+pub(crate) mod local;
 pub(crate) mod older;
 mod read;
 
@@ -79,20 +80,23 @@ impl Store {
     /// If the file does not work, or if it has a value that Hermes cannot read either: a text that is not UTF-8, or a
     /// whole number with more than 4300 digits in the settings, or an invalid session counter.
     pub fn session(&self, id: &SessionId) -> Result<Option<Session>, StoreError> {
-        self.read(|conn| {
-            conn.prepare_cached(
-                // Hermes reads the tool names in the same step, so a damaged text of them stops the read too.
-                "SELECT COALESCE(p.prompt, s.system_prompt) AS system_prompt,
-                     COALESCE(t.prompt, s.tool_names) AS tool_names, s.* FROM sessions s
-                 LEFT JOIN system_prompts p ON p.hash = s.system_prompt_hash
-                 LEFT JOIN system_prompts t ON t.hash = s.tool_names WHERE s.id = ?",
-            )?
-            .query([id.as_str()])?
-            .next()?
-            .map(|row| read::session(id, row))
-            .transpose()
-        })
+        self.read(|conn| session(conn, id))
     }
+}
+
+/// See [`Store::session`].
+pub(crate) fn session(conn: &Connection, id: &SessionId) -> Result<Option<Session>, StoreError> {
+    conn.prepare_cached(
+        // Hermes reads the tool names in the same step, so a damaged text of them stops the read too.
+        "SELECT COALESCE(p.prompt, s.system_prompt) AS system_prompt,
+             COALESCE(t.prompt, s.tool_names) AS tool_names, s.* FROM sessions s
+         LEFT JOIN system_prompts p ON p.hash = s.system_prompt_hash
+         LEFT JOIN system_prompts t ON t.hash = s.tool_names WHERE s.id = ?",
+    )?
+    .query([id.as_str()])?
+    .next()?
+    .map(|row| read::session(id, row))
+    .transpose()
 }
 
 /// A deleted chat does not come back. A chat that is there counts, also if an older one with its id was deleted.

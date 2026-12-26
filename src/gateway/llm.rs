@@ -7,8 +7,8 @@ use reqwest::{
     Client, Response, StatusCode, Url,
     header::{self, HeaderMap},
 };
-use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::{Value, json, value::RawValue};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, ser::SerializeMap};
+use serde_json::{Map, Value, json, value::RawValue};
 use sse_stream::SseByteStream;
 use tokio::time::{Instant, timeout_at};
 
@@ -41,18 +41,32 @@ const DONE: &str = "[DONE]";
 pub(super) enum Role {
     User,
     Assistant,
+    /// What a tool gave back. Only a chat from Hermes has it.
+    Tool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Message {
     pub(super) role: Role,
     pub(super) content: Arc<str>,
-    /// Tells a client that a person does not see the message.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) display_kind: Option<&'static str>,
-    /// The model wrote only thoughts, so it does not get this message.
-    #[serde(skip)]
-    pub(super) has_only_thoughts: bool,
+    /// The message has no content. This is not the same as an empty one for a model server.
+    pub(super) is_null: bool,
+    /// What the message says about tools. This port has none, but a chat from Hermes can.
+    pub(super) of_tools: Map<String, Value>,
+    /// The message is a summary of older messages.
+    pub(super) is_summary: bool,
+}
+
+impl Serialize for Message {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut fields = serializer.serialize_map(None)?;
+        fields.serialize_entry("role", &self.role)?;
+        fields.serialize_entry("content", &(!self.is_null).then_some(&*self.content))?;
+        for (name, value) in &self.of_tools {
+            fields.serialize_entry(name, value)?;
+        }
+        fields.end()
+    }
 }
 
 impl Message {
@@ -60,16 +74,9 @@ impl Message {
         Self {
             role,
             content: content.into(),
-            display_kind: None,
-            has_only_thoughts: false,
-        }
-    }
-
-    /// Stands for an answer that nobody should see again. The model gets a note in its place.
-    pub(super) fn hidden() -> Self {
-        Self {
-            display_kind: Some("hidden"),
-            ..Self::new(Role::Assistant, "")
+            is_null: false,
+            of_tools: Map::new(),
+            is_summary: false,
         }
     }
 

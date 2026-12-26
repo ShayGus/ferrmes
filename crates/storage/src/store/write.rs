@@ -85,7 +85,7 @@ impl Store {
         self.write_for(WAIT_TO_WRITE, work)
     }
 
-    pub(super) fn write_for<T>(
+    pub(crate) fn write_for<T>(
         &mut self,
         wait: Duration,
         mut work: impl FnMut(&Transaction<'_>) -> Result<T, StoreError>,

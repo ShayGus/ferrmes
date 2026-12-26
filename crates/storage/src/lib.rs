@@ -35,9 +35,15 @@ mod store;
 #[cfg(test)]
 mod testing;
 
-pub use error::{SqliteProblem, StoreError};
+pub use error::{SqliteProblem, StoreError, says_disk_full};
 pub use files::folder::make as make_profile_dir;
-pub use messages::Appended;
-pub use options::{DatabaseSettings, StoreOptions};
+pub use hermes_format::repr::str_repr;
+pub use messages::{
+    Appended,
+    turn::TurnQuestion,
+    view::{ShownMessage, has_notes},
+};
+pub use options::{DatabaseSettings, StoreOptions, profile_option};
 pub use search_index::renewal::{FileSize, Renewal, Unfinished};
-pub use store::{StorageProbe, Store};
+pub use sessions::local::{NextPart, TurnUsage};
+pub use store::{StorageProbe, Store, reader::Reader};

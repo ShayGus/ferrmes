@@ -7,6 +7,7 @@ mod health;
 pub(crate) mod open;
 mod patience;
 mod read;
+pub(crate) mod reader;
 mod renewal;
 mod test_run;
 mod write;

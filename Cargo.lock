@@ -1130,6 +1130,7 @@ dependencies = [
 name = "ferrmes"
 version = "0.1.0"
 dependencies = [
+ "assert-json-diff",
  "axum",
  "base16ct",
  "chrono",
@@ -1137,6 +1138,8 @@ dependencies = [
  "dotenvy",
  "fastrand",
  "ferrmes-channels",
+ "ferrmes-storage",
+ "ferrmes-types",
  "futures-util",
  "hmac",
  "hyper-util",
@@ -1144,6 +1147,7 @@ dependencies = [
  "openssl",
  "regex",
  "reqwest",
+ "rusqlite",
  "rustix",
  "serde",
  "serde-aux",
@@ -4322,6 +4326,7 @@ checksum = "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64"
 dependencies = [
  "getrandom 0.4.4",
  "js-sys",
+ "sha1_smol",
  "wasm-bindgen",
 ]
 

@@ -15,8 +15,10 @@ repository = "https://github.com/ShayGus/ferrmes"
 publish = false
 
 [workspace.dependencies]
+ferrmes-storage = { path = "crates/storage" }
 ferrmes-types = { path = "crates/types" }
 # The versions of the libraries that more than one package uses.
+assert-json-diff = "2.0.2"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 base16ct = { version = "1.0.0", features = ["alloc"] }
 chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
@@ -29,6 +31,7 @@ openssl = "0.10.83"
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 rustix = "1.1.7"
 rustpython-wtf8 = "0.6.0"
 serde = { version = "1.0.230", features = ["derive"] }
@@ -44,13 +47,13 @@ tokio-util = { version = "0.7.20", features = ["rt"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std"] }
 unicode-general-category = "1.1.0"
-uuid = { version = "1.29.3", features = ["v4"] }
+uuid = { version = "1.29.3", features = ["v4", "v5"] }
 
 [package]
 name = "ferrmes"
 version.workspace = true
 edition.workspace = true
-description = "Rust port of Hermes Agent. Early work: the gateway answers plain questions, without tools or storage."
+description = "Rust port of Hermes Agent. Early work: the gateway answers plain questions and saves the chats, without tools."
 repository.workspace = true
 publish.workspace = true
 
@@ -92,6 +95,8 @@ base16ct.workspace = true
 chrono = { workspace = true, features = ["serde"] }
 clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
 dotenvy.workspace = true
+ferrmes-storage.workspace = true
+ferrmes-types.workspace = true
 fastrand = "2.5.0"
 ferrmes-channels = { path = "crates/channels" }
 futures-util.workspace = true
@@ -116,9 +121,11 @@ tracing-subscriber.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+assert-json-diff.workspace = true
 ferrmes-channels = { path = "crates/channels", features = ["test-kit"] }
 hmac.workspace = true
 openssl.workspace = true
+rusqlite.workspace = true
 rustix = { workspace = true, features = ["pty"] }
 tokio = { workspace = true, features = ["test-util"] }
 tokio-native-tls.workspace = true
