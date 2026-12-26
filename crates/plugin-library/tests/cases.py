@@ -338,6 +338,8 @@ def set_surroundings(home: Path) -> None:
                       LANG="C.UTF-8", USER="user")
     time.tzset()
     os.umask(0o022)
+    tempfile.tempdir = "/tmp"  # Python has read TMPDIR before
+    os.uname = lambda: os.uname_result(("Linux", "a-computer", "1.2.3", "#1", "x86_64"))
     mimetypes.knownfiles = []  # these are files of the computer
 
 

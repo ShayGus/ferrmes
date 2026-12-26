@@ -287,7 +287,7 @@ hermes gateway stop
 | Run one program test | `cargo test --locked --test gateway half_a_surrogate_pair` |
 | Test the database and its types | `cargo test --locked -p ferrmes-storage -p ferrmes-types` |
 | Test the channels | `cargo test --locked -p ferrmes-channels` |
-| Test the library for plugins (needs [uv](https://docs.astral.sh/uv/) and Unix for `fork` and `alarm`) | `cargo test --locked -p ferrmes-plugin-library` |
+| Test the library for plugins (needs [uv](https://docs.astral.sh/uv/) and Linux, where the saved answers come from) | `cargo test --locked -p ferrmes-plugin-library` |
 | Build with full debug symbols | `cargo build --profile debug --locked` |
 
 Follow the [verification requirements](AGENTS.md#verification) and [pull request workflow](AGENTS.md#pull-requests).
