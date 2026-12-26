@@ -7,9 +7,12 @@
 
 use std::{
     collections::{BTreeSet, HashSet},
+    env,
     fs::{self, Permissions},
+    io::{BufRead, BufReader, Lines, Write, stdin},
     os::unix::fs::{MetadataExt, PermissionsExt, symlink},
     path::{Path, PathBuf},
+    process::{ChildStdout, Command, Stdio},
     thread,
     time::{Duration, Instant},
 };
@@ -69,7 +72,7 @@ fn only_the_owner_can_use_the_files() {
         assert_eq!(rights(file), 0o600, "{}", file.display());
         fs::set_permissions(file, Permissions::from_mode(0o644)).unwrap();
     }
-    // Another program keeps the log and its index there. A store of this program would share the open file.
+    // The log and its index stay there while this connection is open. Another store would share the open file.
     let other = Connection::open(&path).unwrap();
     other
         .query_row("SELECT 1 FROM sessions", [], |_| Ok(()))
@@ -105,7 +108,8 @@ fn a_link_to_another_users_file_is_refused() {
     assert_eq!(
         open(&path).unwrap_err().to_string(),
         format!(
-            "[Errno 40] Too many levels of symbolic links: '{}'",
+            "[Errno {}] Too many levels of symbolic links: '{}'",
+            rustix::io::Errno::LOOP.raw_os_error(),
             path.display()
         )
     );
@@ -245,24 +249,58 @@ fn an_existing_file_gets_a_write_ahead_log() {
     assert_eq!(journal(""), "wal");
 }
 
+/// The file for a program that [`two_programs_can_make_the_same_file_at_the_same_time`] starts.
+const FILE: &str = "FERRMES_NEW_FILE";
+
 /// `test_concurrent_openers_zero_byte_startup_serialization` in `tests/persistence_sqlite/core/test_zeroed_state_db.py` of
 /// Hermes.
 #[test]
 fn two_programs_can_make_the_same_file_at_the_same_time() {
+    if let Some(path) = env::var_os(FILE) {
+        let mut line = String::new();
+        println!("ready");
+        stdin().read_line(&mut line).unwrap();
+        let store = open(Path::new(&path)).unwrap();
+        assert_eq!(store.session(&id("s")).unwrap(), None);
+        println!("open");
+        stdin().read_line(&mut line).unwrap();
+        return;
+    }
     let (home, path) = home();
-    let stores = thread::scope(|scope| {
-        [(), ()]
-            .map(|()| scope.spawn(|| open(&path)))
-            .map(|opener| opener.join().unwrap().unwrap())
+    let mut programs = [(), ()].map(|()| {
+        let mut program = Command::new(env::current_exe().unwrap())
+            .args(["--exact", "--nocapture", "--quiet"])
+            .arg("two_programs_can_make_the_same_file_at_the_same_time")
+            .env(FILE, &path)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let output = BufReader::new(program.stdout.take().unwrap()).lines();
+        (program, output)
     });
+    let wait_for = |output: &mut Lines<BufReader<ChildStdout>>, word: &str| {
+        assert!(output.any(|line| line.unwrap().ends_with(word)), "{word}");
+    };
+    for (_, output) in &mut programs {
+        wait_for(output, "ready");
+    }
+    for (program, _) in &mut programs {
+        writeln!(program.stdin.as_mut().unwrap(), "go").unwrap();
+    }
+    // The last close deletes the log, and an open at this moment fails, as in Hermes. So both stay open until here.
+    for (_, output) in &mut programs {
+        wait_for(output, "open");
+    }
     let conn = Connection::open(&path).unwrap();
     let versions = conn.query_one("SELECT count(*) FROM schema_version", [], |row| {
         row.get::<_, i64>(0)
     });
     assert_eq!(versions.unwrap(), 1);
-    // The last close deletes the log, and an open at this moment fails, as in Hermes. So both stores are open here.
-    for store in &stores {
-        assert_eq!(store.session(&id("s")).unwrap(), None);
+    drop(conn);
+    for (mut program, _) in programs {
+        drop(program.stdin.take());
+        assert!(program.wait().unwrap().success());
     }
     // No opener took the new file of the other one for a damaged file, and moved it away.
     let names = fs::read_dir(home.path()).unwrap();
@@ -273,6 +311,7 @@ fn two_programs_can_make_the_same_file_at_the_same_time() {
     assert_eq!(moved, [""; 0]);
     assert!(fs::read(&path).unwrap().starts_with(b"SQLite format 3\0"));
 }
+
 #[test]
 fn many_writers_lose_nothing() {
     const WRITERS: usize = 8;
