@@ -640,3 +640,444 @@ fn has_room_for(needed: usize, is_new_count: bool) -> bool {
     );
     files.has_room_for(needed, Some(limit))
 }
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        sync::{Barrier, mpsc},
+        thread::{self, Scope},
+    };
+
+    use ferrmes_types::{NewSession, SessionId, Source};
+
+    use super::*;
+    use crate::{
+        ReadOptions, Reader, SqliteProblem, Store, StoreError, StoreOptions,
+        store::reader::Source as ReaderSource,
+        testing::{Log, is_alone},
+    };
+
+    fn id() -> SessionId {
+        SessionId::new("s").unwrap()
+    }
+
+    fn stored(path: &Path) -> Store {
+        let mut store = Store::open(path, StoreOptions::default()).unwrap();
+        let session = NewSession::new(id(), Source::new("cli").unwrap());
+        store.create_session(&session).unwrap();
+        store
+    }
+
+    /// Threads that each keep one reader of the store.
+    struct Busy(Vec<mpsc::Sender<()>>);
+
+    impl Busy {
+        fn start<'scope>(scope: &'scope Scope<'scope, '_>, store: &'scope Store) -> Self {
+            let (started, starts) = mpsc::channel();
+            let ends = (0..MOST_IN_FILE).map(|_| {
+                let (end, wait) = mpsc::channel::<()>();
+                let started = started.clone();
+                scope.spawn(move || {
+                    store.read(|_| {
+                        started.send(()).unwrap();
+                        wait.recv().ok();
+                        Ok(())
+                    })
+                });
+                end
+            });
+            let busy = Self(ends.collect());
+            for _ in &busy.0 {
+                starts.recv_timeout(Duration::from_secs(5)).unwrap();
+            }
+            busy
+        }
+    }
+
+    /// LOCKF-012: `test_read_pool_exhaustion_warning.py` of Hermes. The texts are what Hermes wrote with a clock of its own.
+    #[test]
+    fn the_warning_about_full_pools_comes_once_each_minute() {
+        let start = Instant::now();
+        let path = Path::new("/home/me/.hermes/state.db");
+        let mut saturation = Saturation::default();
+        let mut line = |seconds| saturation.line(path, start + Duration::from_secs(seconds));
+        let expected = |more: &str| {
+            format!(
+                "read pool at capacity (8) for /home/me/.hermes/state.db; serving this read from the locked writer \
+                 connection, so it waits behind every in-flight write{more}. Sustained, this means long writes or slow \
+                 storage (a network filesystem) are holding readers too. Logged at most once per 60s per database."
+            )
+        };
+        assert_eq!(line(0), Some(expected("")));
+        for seconds in [0, 0, 0, 0, 59] {
+            assert_eq!(line(seconds), None);
+        }
+        let more = |count| {
+            Some(expected(&format!(
+                " ({count} more reads since the last warning)"
+            )))
+        };
+        assert_eq!(line(60), more(5));
+        assert_eq!(line(120), more(0));
+    }
+
+    /// LOCKF-012: `test_the_stats_line_waits_one_window_after_the_first_read` in `test_read_pool_stats.py` of Hermes.
+    #[test]
+    fn the_line_with_the_numbers_comes_once_each_minute() {
+        let start = Instant::now();
+        let path = Path::new("/home/me/.hermes/state.db");
+        let mut numbers = Numbers {
+            reads: 31,
+            most_in_use: 8,
+            waits: 3,
+            waited: Duration::from_millis(1250),
+            longest_wait: Duration::from_micros(500_400),
+            waits_without_reader: 2,
+            reads_of_writer: 4,
+            ..Numbers::new(start)
+        };
+        let mut line = |seconds| numbers.line(path, start + Duration::from_secs(seconds));
+        let expected = "read pool stats for /home/me/.hermes/state.db: reads=31 peak_in_use=8/8 waits=3 \
+                        wait_total=1.250s wait_max=0.500s waits_unserved=2 writer_reads=4";
+        assert_eq!(line(0), None);
+        assert_eq!(line(59), None);
+        assert_eq!(line(60).as_deref(), Some(expected));
+        assert_eq!(line(119), None);
+        assert_eq!(line(120).as_deref(), Some(expected));
+    }
+
+    /// LOCKF-013 and LOCKF-007: `test_read_pool_wait_and_tracking.py`, `test_no_locked_readers_gate.py` and
+    /// `test_a_wait_served_by_a_returned_reader_is_counted` in `test_read_pool_stats.py` of Hermes.
+    #[test]
+    fn a_read_during_a_write_takes_a_reader_that_comes_back() {
+        if !is_alone("store::pool::tests::a_read_during_a_write_takes_a_reader_that_comes_back") {
+            return;
+        }
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let store = stored(&path);
+        let (writes, is_writing) = mpsc::channel();
+        let (end_write, wait) = mpsc::channel::<()>();
+        thread::scope(|scope| {
+            let writer = &store;
+            scope.spawn(move || {
+                writer.write(|tx| {
+                    tx.execute("UPDATE sessions SET title = 'new'", [])?;
+                    writes.send(()).unwrap();
+                    wait.recv().ok();
+                    Ok(())
+                })
+            });
+            is_writing.recv_timeout(Duration::from_secs(5)).unwrap();
+            // The write is not complete, so a read does not see it.
+            assert!(store.session(&id()).unwrap().is_some());
+
+            let mut busy = Busy::start(scope, &store);
+            let read = scope.spawn(|| store.session(&id()));
+            // The read notes its wait only at the end, so nothing says that it began. An end of a reader before that
+            // gives the same result.
+            thread::sleep(Duration::from_millis(50));
+            busy.0.pop();
+            assert!(read.join().unwrap().unwrap().is_some());
+            drop(end_write);
+        });
+        let budget = Budget::of(&path);
+        let numbers = lock(&budget.numbers);
+        assert_eq!(numbers.reads_of_writer, 0);
+        assert_eq!(numbers.waits_without_reader, 0);
+        assert_eq!(numbers.most_in_use, 8);
+        assert_eq!(numbers.in_use, 0);
+    }
+
+    /// LOCKF-012 and LOCKF-013: `test_fallback_read_on_writer_lock_names_reader_in_writer_owner` in
+    /// `test_read_pool_wait_and_tracking.py`, and `test_a_wait_that_runs_out_and_takes_the_writer_is_counted` in
+    /// `test_read_pool_stats.py` of Hermes.
+    #[test]
+    fn a_read_without_a_reader_uses_the_writer_and_the_log_names_it() {
+        if !is_alone(
+            "store::pool::tests::a_read_without_a_reader_uses_the_writer_and_the_log_names_it",
+        ) {
+            return;
+        }
+        let log = Log::start();
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let store = stored(&path);
+        let mut lines = (0, 0);
+        thread::scope(|scope| {
+            let busy = Busy::start(scope, &store);
+            let (started, starts) = mpsc::channel();
+            let (end, wait) = mpsc::channel::<()>();
+            let reader = &store;
+            lines.0 = line!() + 2;
+            let read = move || {
+                reader.read(|conn| {
+                    started.send(()).unwrap();
+                    wait.recv().ok();
+                    Ok(conn
+                        .query_one("SELECT id FROM sessions", [], |row| row.get::<_, String>(0))?)
+                })
+            };
+            let read = thread::Builder::new()
+                .name("slow".to_owned())
+                .spawn_scoped(scope, read)
+                .unwrap();
+            starts.recv_timeout(Duration::from_secs(5)).unwrap();
+            lines.1 = line!() + 1;
+            let written = store.write_for(Duration::from_millis(50), |_| Ok(()));
+            let error = written.unwrap_err();
+            assert!(matches!(error, StoreError::WriterInUse { .. }), "{error:?}");
+            assert_eq!(error.sqlite_problem(), Some(SqliteProblem::Busy));
+            drop(end);
+            assert_eq!(read.join().unwrap().unwrap(), "s");
+            drop(busy);
+        });
+        let budget = Budget::of(&path);
+        let numbers = lock(&budget.numbers);
+        assert_eq!((numbers.waits, numbers.waits_without_reader), (1, 1));
+        assert_eq!(numbers.reads_of_writer, 1);
+        assert!(numbers.longest_wait >= Duration::from_millis(500));
+
+        let warnings = log.lines();
+        let warnings: Vec<_> = warnings
+            .iter()
+            .filter(|line| line.starts_with("WARNING"))
+            .collect();
+        let [full, owner] = warnings[..] else {
+            panic!("{warnings:#?}");
+        };
+        let full_starts = format!(
+            "WARNING hermes_state: read pool at capacity (8) for {};",
+            path.display()
+        );
+        assert!(full.starts_with(&full_starts), "{full}");
+        let owner_starts = format!(
+            "WARNING hermes_state: state.db: in-process writer mutex unavailable within write patience for pool:{} on \
+             thread 'store::pool::tests::a_read_without_a_reader_uses_the_writer_and_the_log_names_it'; held by thread \
+             'slow' in pool:{} (held for ",
+            lines.1, lines.0
+        );
+        assert!(owner.starts_with(&owner_starts), "{owner}");
+    }
+
+    /// LOCKF-007: `test_read_degraded_to_the_writer_connection_refuses_contention` in `test_holder_lock_bounds.py` of
+    /// Hermes.
+    #[test]
+    fn a_read_does_not_wait_for_ever_for_a_slow_write() {
+        if !is_alone("store::pool::tests::a_read_does_not_wait_for_ever_for_a_slow_write") {
+            return;
+        }
+        let home = tempfile::tempdir().unwrap();
+        let store = stored(&home.path().join("state.db"));
+        thread::scope(|scope| {
+            let busy = Busy::start(scope, &store);
+            store
+                .write(|_| {
+                    let read = scope.spawn(|| store.session(&id())).join().unwrap();
+                    let error = read.unwrap_err();
+                    assert_eq!(error.sqlite_problem(), Some(SqliteProblem::Busy));
+                    assert_eq!(
+                        error.to_string(),
+                        "database is locked (writer mutex unavailable for a read of state.db after 5s)"
+                    );
+                    Ok(())
+                })
+                .unwrap();
+            drop(busy);
+            assert!(store.session(&id()).unwrap().is_some());
+        });
+    }
+
+    /// LOCKF-010: `test_reads_are_still_correct_under_concurrency` in `test_holder_read_conn_pool.py` of Hermes, and
+    /// `test_the_peak_never_exceeds_the_pool_when_readers_change_hands` in `test_read_pool_stats.py`.
+    #[test]
+    fn many_reads_at_the_same_time_are_correct() {
+        const THREADS: usize = 2 * MOST_IN_FILE;
+        const READS: i64 = 100;
+        if !is_alone("store::pool::tests::many_reads_at_the_same_time_are_correct") {
+            return;
+        }
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let store = stored(&path);
+        let start = Barrier::new(THREADS + 1);
+        thread::scope(|scope| {
+            for _ in 0..THREADS {
+                scope.spawn(|| {
+                    start.wait();
+                    let mut last = 0;
+                    for _ in 0..READS {
+                        // Both values change in one write, so a read that mixes two states finds a difference.
+                        let (one, other) = store
+                            .read(|conn| {
+                                Ok(conn.query_one(
+                                    "SELECT message_count, tool_call_count FROM sessions",
+                                    [],
+                                    |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+                                )?)
+                            })
+                            .unwrap();
+                        assert_eq!(one, other);
+                        assert!(one >= last, "{one} after {last}");
+                        last = one;
+                    }
+                });
+            }
+            start.wait();
+            for number in 1..=READS {
+                store
+                    .write(|tx| {
+                        tx.execute(
+                            "UPDATE sessions SET message_count = ?1, tool_call_count = ?1",
+                            [number],
+                        )?;
+                        Ok(())
+                    })
+                    .unwrap();
+            }
+        });
+        let budget = Budget::of(&path);
+        let numbers = lock(&budget.numbers);
+        assert!(numbers.most_in_use <= MOST_IN_FILE);
+        assert_eq!(numbers.in_use, 0);
+        assert_eq!(numbers.reads + numbers.reads_of_writer, 1600);
+    }
+
+    /// DBF-010: `test_duplicate_handles_on_one_path_are_reported`,
+    /// `test_read_only_handles_do_not_count_toward_the_duplicate_writer_warning` and
+    /// `test_closed_handles_do_not_count_toward_duplicate_writer_warning` in `test_holder_read_conn_pool.py` of Hermes.
+    #[test]
+    fn many_stores_of_their_own_on_one_file_give_one_warning() {
+        if !is_alone("store::pool::tests::many_stores_of_their_own_on_one_file_give_one_warning") {
+            return;
+        }
+        let log = Log::start();
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let open = || Store::open_alone(&path, StoreOptions::default()).unwrap();
+        let open_line = line!() - 1;
+        let first = open();
+        for _ in 0..USUAL_STORES {
+            open().close().unwrap();
+        }
+        let readers: Vec<_> = (0..=USUAL_STORES)
+            .map(|_| Reader::open(&path, &StoreOptions::default(), ReadOptions::default()).unwrap())
+            .collect();
+        let mut more: Vec<_> = (1..USUAL_STORES).map(|_| open()).collect();
+        assert!(
+            !log.lines()
+                .iter()
+                .any(|line| line.contains("live SessionDB"))
+        );
+        more.extend([open(), open()]);
+        let lines = log.lines();
+        let warnings: Vec<_> = lines
+            .iter()
+            .filter(|line| line.contains("live SessionDB"))
+            .collect();
+        let site = format!("pool:{open_line}");
+        let expected = format!(
+            "WARNING hermes_state: 5 live SessionDB handles on {} in this process; each holds its own writer connection \
+             (read connections are capped at 8 for the file). A long-lived process should share one handle per path. \
+             Created at: {site}, {site}, {site}, {site}, {site}",
+            path.display()
+        );
+        assert_eq!(warnings, [&expected]);
+        drop((first, readers, more));
+    }
+
+    fn has_own_connection(reader: &Reader) -> bool {
+        matches!(reader.source, ReaderSource::Alone { .. })
+    }
+
+    /// LOCKF-017: `tests/persistence_sqlite/test_open_long_read.py` of Hermes.
+    #[test]
+    fn a_long_read_has_its_own_connection_while_there_is_room() {
+        if !is_alone("store::pool::tests::a_long_read_has_its_own_connection_while_there_is_room") {
+            return;
+        }
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let store = stored(&path);
+        let mut readers: Vec<_> = (0..4).map(|_| store.long_reader().unwrap()).collect();
+        assert!(readers.iter().all(has_own_connection));
+        let fifth = store.long_reader().unwrap();
+        assert!(!has_own_connection(&fifth));
+        readers.push(fifth);
+
+        // All of them answer during a write, and the write does not wait for them.
+        store
+            .write(|tx| {
+                tx.execute("UPDATE sessions SET title = 'new'", [])?;
+                for reader in &readers {
+                    let title: Option<String> = reader.read(|conn| {
+                        Ok(conn.query_one("SELECT title FROM sessions", [], |row| row.get(0))?)
+                    })?;
+                    assert_eq!(title, None);
+                }
+                Ok(())
+            })
+            .unwrap();
+        readers.remove(0);
+        assert!(has_own_connection(&store.long_reader().unwrap()));
+        drop(readers);
+        assert_eq!(Budget::of(&path).long_reads.load(Ordering::Acquire), 0);
+        assert_eq!(*lock(&LONG_READS_THAT_OPEN), 0);
+    }
+
+    /// LOCKF-017: `test_a_failed_side_reader_open_yields_the_store_and_keeps_the_last_init_error`,
+    /// `test_a_delete_journal_store_yields_the_store` and
+    /// `test_a_store_file_replaced_by_a_delete_journal_file_gets_no_side_reader` of the same file. DBF-007:
+    /// `test_a_failed_open_is_the_last_open_failure_the_notice_names` in `test_holder_lifecycle.py`.
+    #[test]
+    fn a_long_read_without_its_own_connection_keeps_the_last_error() {
+        if !is_alone(
+            "store::pool::tests::a_long_read_without_its_own_connection_keeps_the_last_error",
+        ) {
+            return;
+        }
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        assert_eq!(Store::last_open_error(), None);
+        let missing = Reader::open(&path, &StoreOptions::default(), ReadOptions::default());
+        assert_eq!(
+            missing.unwrap_err().to_string(),
+            "unable to open database file"
+        );
+        let first_error = Some("OperationalError: unable to open database file");
+        assert_eq!(Store::last_open_error().as_deref(), first_error);
+
+        let store = stored(&path);
+        let other = home.path().join("other.db");
+        Connection::open(&other)
+            .unwrap()
+            .execute_batch("CREATE TABLE t (x)")
+            .unwrap();
+        let saved = home.path().join("saved.db");
+        fs::hard_link(&path, &saved).unwrap();
+        fs::rename(&other, &path).unwrap();
+        assert!(!has_own_connection(&store.long_reader().unwrap()));
+        fs::rename(&saved, &path).unwrap();
+        assert!(has_own_connection(&store.long_reader().unwrap()));
+        assert_eq!(Store::last_open_error().as_deref(), first_error);
+
+        // An open that works keeps the error, and the next one that fails has its place.
+        let folder = home.path().join("folder/state.db");
+        fs::create_dir_all(&folder).unwrap();
+        let error = Store::open(&folder, StoreOptions::default()).unwrap_err();
+        let expected = format!("{}: {error}", error.name_in_python());
+        assert_eq!(Store::last_open_error(), Some(expected));
+    }
+
+    /// LOCKF-017: `test_low_descriptor_headroom_yields_the_store_without_opening_a_reader` of the same file.
+    #[test]
+    fn a_program_with_many_open_files_opens_no_more_readers() {
+        let count = OpenFiles::Count(100);
+        assert!(!count.has_room_for(FILES_OF_LONG_READ, Some(165)));
+        assert!(count.has_room_for(FILES_OF_LONG_READ, Some(166)));
+        assert!(count.has_room_for(1, Some(165)));
+        assert!(!OpenFiles::Full.has_room_for(1, Some(1000)));
+        assert!(OpenFiles::Unknown.has_room_for(1, Some(1)));
+        assert!(OpenFiles::Full.has_room_for(1, None));
+    }
+}

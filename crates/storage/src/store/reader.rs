@@ -35,11 +35,11 @@ pub(super) const PAUSE: Duration = Duration::from_millis(50);
 /// The reads of a `state.db`, without its writes.
 #[derive(Debug)]
 pub struct Reader {
-    source: Source,
+    pub(super) source: Source,
 }
 
 #[derive(Debug)]
-enum Source {
+pub(super) enum Source {
     /// Takes one of the readers that all stores of the file share.
     Store {
         store: Store,
@@ -55,7 +55,7 @@ enum Source {
 
 /// A connection that nobody else uses. It cannot change the file.
 #[derive(Debug)]
-struct Alone {
+pub(super) struct Alone {
     conn: LiveConnection,
     path: PathBuf,
 }
@@ -290,10 +290,196 @@ impl Reader {
 
 #[cfg(test)]
 mod tests {
-    use ferrmes_types::{NewSession, Source};
+    use std::{fs, time::Instant};
+
+    use ferrmes_types::{NewSession, Source, UserMessage};
+    use rusqlite::Connection;
 
     use super::*;
-    use crate::{SqliteProblem, StoreOptions};
+    use crate::{SqliteProblem, StorageProbe, StoreOptions};
+
+    fn open(path: &Path, read: ReadOptions) -> Result<Reader, StoreError> {
+        Reader::open(path, &StoreOptions::default(), read)
+    }
+
+    const ALL_PARTS: ReadOptions = ReadOptions {
+        wait: None,
+        needs_all_parts: true,
+    };
+
+    /// A store with the chat `s`, without a log.
+    fn stored(home: &Path) -> std::path::PathBuf {
+        let path = home.join("state.db");
+        let mut store = Store::open(&path, StoreOptions::default()).unwrap();
+        let id = SessionId::new("s").unwrap();
+        let session = NewSession::new(id.clone(), Source::new("cli").unwrap());
+        store.create_session(&session).unwrap();
+        let message = UserMessage::new("hello");
+        store.append(&id, &message.into()).unwrap();
+        store.close().unwrap();
+        Store::close_all_in(home);
+        let conn = Connection::open(&path).unwrap();
+        conn.pragma_update(None, "journal_mode", "delete").unwrap();
+        path
+    }
+
+    fn files(home: &Path) -> Vec<String> {
+        let files = fs::read_dir(home).unwrap();
+        let mut names: Vec<_> = files
+            .map(|file| file.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// DBF-006 and DBF-004: `test_never_creates_a_missing_store` in `test_holder_lifecycle.py`, and
+    /// `test_reader_is_read_only_owned_and_never_creates` in `test_assembly.py` of Hermes.
+    #[test]
+    fn a_reader_does_not_make_a_file() {
+        let home = tempfile::tempdir().unwrap();
+        for path in [
+            home.path().join("state.db"),
+            home.path().join("absent/state.db"),
+        ] {
+            assert_eq!(Store::probe(&path), StorageProbe::NotInitialized);
+            let error = open(&path, ReadOptions::default()).unwrap_err();
+            assert_eq!(error.sqlite_problem(), Some(SqliteProblem::CannotOpen));
+            assert_eq!(error.to_string(), "unable to open database file");
+        }
+        assert_eq!(files(home.path()), [""; 0]);
+    }
+
+    /// DBF-006: `test_never_migrates_an_old_store` in `test_holder_lifecycle.py` of Hermes.
+    #[test]
+    fn a_reader_does_not_change_an_old_file() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE state_meta (key TEXT PRIMARY KEY, value TEXT);
+             INSERT INTO state_meta VALUES ('who', 'old')",
+        )
+        .unwrap();
+        drop(conn);
+        let before = fs::read(&path).unwrap();
+
+        let reader = open(&path, ReadOptions::default()).unwrap();
+        let who = reader.read(|conn| Ok(schema::meta::get(conn, "who")?));
+        assert_eq!(who.unwrap().as_deref(), Some("old"));
+        let written = reader.read(|conn| Ok(schema::meta::set(conn, "who", "new")?));
+        let error = written.unwrap_err();
+        assert_eq!(error.to_string(), "attempt to write a readonly database");
+        drop(reader);
+        assert!(fs::read(&path).unwrap() == before);
+        assert_eq!(files(home.path()), ["state.db"]);
+    }
+
+    /// UPG-010: `test_reader_check_drift.py` and `test_schema_read_probe.py` of Hermes.
+    #[test]
+    fn a_reader_can_refuse_a_file_that_lacks_a_part() {
+        let home = tempfile::tempdir().unwrap();
+        let path = stored(home.path());
+        open(&path, ALL_PARTS).unwrap();
+        for (change, missing) in [
+            (
+                "ALTER TABLE messages DROP COLUMN api_content",
+                "no such column: messages.api_content",
+            ),
+            (
+                "DROP TABLE gateway_routing",
+                "no such table: gateway_routing",
+            ),
+        ] {
+            Connection::open(&path)
+                .unwrap()
+                .execute_batch(change)
+                .unwrap();
+            let error = open(&path, ALL_PARTS).unwrap_err();
+            assert!(matches!(error, StoreError::MissingParts(_)));
+            assert_eq!(error.to_string(), missing);
+            let id = SessionId::new("s").unwrap();
+            let reader = open(&path, ReadOptions::default()).unwrap();
+            assert!(reader.session(&id).unwrap().is_some());
+        }
+    }
+
+    /// DBF-004: `test_an_unknown_provider_raises_at_first_use_and_at_ready` in `test_assembly.py` of Hermes.
+    #[test]
+    fn a_reader_refuses_a_provider_that_nobody_knows() {
+        let home = tempfile::tempdir().unwrap();
+        let options = StoreOptions {
+            database: DatabaseSettings::from_config("persistence: {provider: bogus}", |text| text),
+            ..StoreOptions::default()
+        };
+        let path = home.path().join("state.db");
+        let error = Reader::open(&path, &options, ReadOptions::default()).unwrap_err();
+        let text = error.to_string();
+        assert!(
+            text.contains("unknown persistence provider 'bogus'"),
+            "{text}"
+        );
+        assert_eq!(files(home.path()), [""; 0]);
+    }
+
+    /// DAM-006: `test_readonly_fts_decode_error.py` of Hermes. The byte 0x81 is no text in UTF-8.
+    #[test]
+    fn a_reader_opens_a_file_with_broken_text() {
+        let home = tempfile::tempdir().unwrap();
+        let path = stored(home.path());
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "UPDATE messages SET content = CAST(x'61625F816364' AS TEXT);
+             INSERT INTO messages_fts(messages_fts) VALUES('rebuild')",
+        )
+        .unwrap();
+        let reader = open(&path, ReadOptions::default()).unwrap();
+        let id = SessionId::new("s").unwrap();
+        assert!(reader.session(&id).unwrap().is_some());
+    }
+
+    /// LOCKF-006: `test_reader_patience.py` and `TestReadWithOwnTimeout` in `test_holder_lifecycle.py` of Hermes. The
+    /// usual wait is 5 seconds, so a shorter time shows that the read has its own.
+    #[test]
+    fn a_read_waits_as_long_as_its_reader_says() {
+        const WAIT: Duration = Duration::from_millis(400);
+        fn assert_waits<T>(read: impl FnOnce() -> Result<T, StoreError>) {
+            let start = Instant::now();
+            let error = read().err().unwrap();
+            assert_eq!(error.sqlite_problem(), Some(SqliteProblem::Busy));
+            let waited = start.elapsed();
+            assert!(waited >= WAIT * 7 / 10, "{waited:?}");
+            assert!(waited < Duration::from_secs(3), "{waited:?}");
+        }
+        let home = tempfile::tempdir().unwrap();
+        let path = stored(home.path());
+        let id = SessionId::new("s").unwrap();
+        let short = ReadOptions {
+            wait: Some(WAIT),
+            ..ReadOptions::default()
+        };
+        let reader = open(&path, short).unwrap();
+        let options = StoreOptions {
+            database: DatabaseSettings::from_config("database: {journal_mode: delete}", |text| {
+                text
+            }),
+            ..StoreOptions::default()
+        };
+        let store = Store::open(&path, options).unwrap();
+        let shared = store.reader_with_wait(WAIT).unwrap();
+
+        let other = Connection::open(&path).unwrap();
+        other.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        assert_waits(|| open(&path, short));
+        assert_waits(|| reader.session(&id));
+        assert_waits(|| shared.session(&id));
+        other.execute_batch("ROLLBACK").unwrap();
+        assert!(reader.session(&id).unwrap().is_some());
+        assert!(shared.session(&id).unwrap().is_some());
+        let wait: i64 = store
+            .read(|conn| Ok(conn.pragma_query_value(None, "busy_timeout", |row| row.get(0))?))
+            .unwrap();
+        assert!(wait > 400, "{wait}");
+    }
 
     /// The answers are those of `resolve_session_id` of Hermes.
     #[test]

@@ -213,3 +213,247 @@ fn text_after(start: &str) -> Option<String> {
     let kept = &start[..start.len() - last.len_utf8()];
     Some(format!("{kept}{next}"))
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+    use crate::StoreOptions;
+
+    fn open(home: &Path) -> Store {
+        Store::open(&home.join("state.db"), StoreOptions::default()).unwrap()
+    }
+
+    fn keys(store: &Store, start: &str) -> Vec<String> {
+        let found = store.small_values(start).unwrap();
+        found.into_iter().map(|found| found.key).collect()
+    }
+
+    /// The cases of `tests/contracts/housekeeping/test_state_meta_contract.py` of Hermes for one value (RESULT-001).
+    #[test]
+    fn a_value_stays_as_it_was_saved() {
+        let home = tempfile::tempdir().unwrap();
+        let store = open(home.path());
+        let get = |key| store.small_value(key).unwrap();
+        assert_eq!(get("never-set"), None);
+        let json = r#"{"state": "running", "n": 3, "path": "/tmp/%_x"}"#;
+        for value in ["1", "2", json, ""] {
+            store.set_small_value("gate:one", value).unwrap();
+            assert_eq!(get("gate:one").as_deref(), Some(value));
+        }
+        store.set_small_value("k_1", "underscore").unwrap();
+        store.set_small_value("k%1", "percent").unwrap();
+        assert_eq!(get("k_1").as_deref(), Some("underscore"));
+        assert_eq!(get("k%1").as_deref(), Some("percent"));
+        assert_eq!(get("k11"), None);
+
+        let errors = [
+            store.small_value("").unwrap_err(),
+            store.set_small_value("", "x").unwrap_err(),
+            store.replace_small_value("", "a", "b").unwrap_err(),
+            store
+                .set_small_value_at_admission("", |highest| highest.to_string(), None)
+                .unwrap_err(),
+        ];
+        for error in errors {
+            assert_eq!(error.to_string(), "state_meta key must be non-empty");
+        }
+        let error = store.small_values("").unwrap_err();
+        assert_eq!(error.to_string(), "state_meta prefix must be non-empty");
+    }
+
+    /// `test_replace_writes_only_over_the_expected_value` of the same file (RESULT-001).
+    #[test]
+    fn a_value_is_replaced_only_if_nobody_changed_it() {
+        let home = tempfile::tempdir().unwrap();
+        let store = open(home.path());
+        let get = || store.small_value("claim:one").unwrap();
+        let replace = |expected, value| store.replace_small_value("claim:one", expected, value);
+        assert!(!replace("a", "b").unwrap());
+        assert_eq!(get(), None);
+        store.set_small_value("claim:one", "a").unwrap();
+        assert!(replace("a", "b").unwrap());
+        assert_eq!(get().as_deref(), Some("b"));
+        assert!(!replace("a", "c").unwrap());
+        assert_eq!(get().as_deref(), Some("b"));
+    }
+
+    /// `test_meta_can_capture_the_admission_boundary_on_a_conditional_write` of the same file (RESULT-001).
+    #[test]
+    fn a_value_can_hold_the_place_between_two_admissions() {
+        let home = tempfile::tempdir().unwrap();
+        let store = open(home.path());
+        store
+            .write(|tx| {
+                tx.execute(
+                    "INSERT INTO sessions (id, source, started_at) VALUES ('s', 'cli', 0)",
+                    [],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        let admit = |request: &str| {
+            store
+                .write(|tx| {
+                    tx.execute(
+                        "INSERT INTO session_admissions
+                         (admission_id, request_id, principal_id, target_session_id, lineage_json, payload_json,
+                          payload_digest, intent, status)
+                         VALUES (?1, ?1, 'p', 's', '[]', '{}', '', 'queue', 'queued')",
+                        [request],
+                    )?;
+                    Ok(tx.last_insert_rowid())
+                })
+                .unwrap()
+        };
+        let get = || store.small_value("goal:s").unwrap().unwrap();
+        let set = |expected: Option<&str>| {
+            let encode = |highest: i64| highest.to_string();
+            store
+                .set_small_value_at_admission("goal:s", encode, expected)
+                .unwrap()
+        };
+        assert!(set(None));
+        assert_eq!(get(), "0");
+        let first = admit("first");
+        assert!(set(Some("0")));
+        assert_eq!(get(), first.to_string());
+        let second = admit("next");
+        assert!(!set(Some("0")));
+        assert_eq!(get(), first.to_string());
+        assert!(set(None));
+        assert_eq!(get(), second.to_string());
+    }
+
+    /// The cases of the same file for a start (RESULT-001).
+    #[test]
+    fn values_come_in_the_order_of_their_first_save() {
+        let home = tempfile::tempdir().unwrap();
+        let store = open(home.path());
+        for (key, value) in [
+            ("loop:s2", "b"),
+            ("LOOP:x", "upper"),
+            ("loop:s1", "a"),
+            ("loops:x", "not one of them"),
+            ("goal:s1", "g"),
+            ("loop:s10", "c"),
+            ("loop:s1", "a2"),
+        ] {
+            store.set_small_value(key, value).unwrap();
+        }
+        let found = store.small_values("loop:").unwrap();
+        let found: Vec<_> = found
+            .iter()
+            .map(|found| (found.key.as_str(), found.value.as_deref()))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("loop:s2", Some("b")),
+                ("LOOP:x", Some("upper")),
+                ("loop:s1", Some("a2")),
+                ("loop:s10", Some("c")),
+            ]
+        );
+        assert_eq!(keys(&store, "nothing:"), [""; 0]);
+
+        for key in [
+            "a_b",
+            "axb",
+            "50%",
+            "500",
+            "\u{c9}t\u{e9}:1",
+            "\u{e9}t\u{e9}:1",
+        ] {
+            store.set_small_value(key, "").unwrap();
+        }
+        assert_eq!(keys(&store, "a_"), ["a_b"]);
+        assert_eq!(keys(&store, "A_"), ["a_b"]);
+        assert_eq!(keys(&store, "50%"), ["50%"]);
+        assert_eq!(keys(&store, "\u{e9}T\u{e9}:"), ["\u{e9}t\u{e9}:1"]);
+        assert_eq!(keys(&store, "\u{c9}t\u{e9}:"), ["\u{c9}t\u{e9}:1"]);
+        assert_eq!(keys(&store, "\u{c9}T\u{c9}:"), [""; 0]);
+    }
+
+    /// `tests/persistence_sqlite/core/test_state_meta_prefix_index.py` of Hermes (RESULT-002): the limits on the index
+    /// must not lose a key that `LIKE` finds. The characters are those that `LIKE` or the limits read in a special way.
+    #[test]
+    fn a_start_finds_the_same_keys_as_a_search_of_the_whole_table() {
+        const CHARS: [char; 14] = [
+            'a',
+            'A',
+            'b',
+            ':',
+            '_',
+            '%',
+            '\\',
+            '\0',
+            '\u{d7ff}',
+            '\u{e000}',
+            '\u{fffd}',
+            '\u{fffe}',
+            '\u{ffff}',
+            char::MAX,
+        ];
+        let longer = |texts: &[String]| -> Vec<String> {
+            let texts = texts.iter();
+            texts
+                .flat_map(|text| CHARS.map(|char| format!("{text}{char}")))
+                .collect()
+        };
+        let one = longer(&[String::new()]);
+        let two = longer(&one);
+        let mut all = [one.as_slice(), &two, &longer(&two)].concat();
+        // The order of the table is not the order of the index.
+        all.sort_by_key(|key| key.chars().rev().collect::<String>());
+
+        let home = tempfile::tempdir().unwrap();
+        let store = open(home.path());
+        store
+            .write(|tx| {
+                let mut insert = tx.prepare("INSERT INTO state_meta VALUES (?, '')")?;
+                for key in &all {
+                    insert.execute([key])?;
+                }
+                Ok(())
+            })
+            .unwrap();
+        for start in one.iter().chain(&two) {
+            let escaped = start
+                .replace('\\', r"\\")
+                .replace('%', r"\%")
+                .replace('_', r"\_");
+            let expected: Vec<String> = store
+                .read(|conn| {
+                    let mut query = conn.prepare(
+                        "SELECT key FROM state_meta WHERE key LIKE ? ESCAPE '\\' ORDER BY rowid",
+                    )?;
+                    let keys = query.query_map([format!("{escaped}%")], |row| row.get(0))?;
+                    Ok(keys.collect::<Result<_, _>>()?)
+                })
+                .unwrap();
+            assert_eq!(keys(&store, start), expected, "{start:?}");
+        }
+        assert!(keys(&store, "a").len() > 100);
+    }
+
+    /// `test_two_scopes_route_through_one_instance_and_stay_isolated` in `tests/contracts/core/test_spine_smoke.py`,
+    /// and `test_list_prefix_is_scope_isolated` (PROF-004).
+    #[test]
+    fn two_profiles_have_different_values_for_one_key() {
+        let homes = [(), ()].map(|()| tempfile::tempdir().unwrap());
+        let [one, two] = homes.each_ref().map(|home| open(home.path()));
+        one.set_small_value("shared", "one").unwrap();
+        one.set_small_value("shared:only", "one").unwrap();
+        two.set_small_value("shared", "two").unwrap();
+        two.set_small_value("shared", "two again").unwrap();
+        assert_eq!(one.small_value("shared").unwrap().as_deref(), Some("one"));
+        assert_eq!(
+            two.small_value("shared").unwrap().as_deref(),
+            Some("two again")
+        );
+        assert_eq!(keys(&one, "shared"), ["shared", "shared:only"]);
+        assert_eq!(keys(&two, "shared"), ["shared"]);
+    }
+}
