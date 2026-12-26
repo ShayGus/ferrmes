@@ -283,7 +283,13 @@ impl FileInfo {
 
 #[cfg(test)]
 mod tests {
-    use std::os::fd::AsRawFd;
+    use std::{
+        io::Read,
+        os::{fd::AsRawFd, unix::fs::PermissionsExt},
+        process::{Child, Command, Stdio},
+        thread,
+        time::{Duration, Instant},
+    };
 
     use rustix::process::{Resource, getrlimit, setrlimit};
 
@@ -302,6 +308,88 @@ mod tests {
         let numbers: Vec<_> = found.iter().map(|file| file.proc_fd).collect();
         for file in &files {
             assert!(numbers.contains(&file.as_raw_fd()));
+        }
+    }
+
+    fn shell(script: &str, arguments: &[&Path]) -> Child {
+        let mut program = Command::new("sh");
+        program.args(["-c", script, "sh"]).args(arguments);
+        let mut child = program
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        // The program writes a line when its files are open.
+        let mut line = [0];
+        child
+            .stdout
+            .as_mut()
+            .unwrap()
+            .read_exact(&mut line)
+            .unwrap();
+        child
+    }
+
+    /// `psutil` leaves out what is no normal file or has no name. One name that it cannot look at hides the program.
+    #[test]
+    fn only_normal_files_with_a_name_count() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path().canonicalize().unwrap();
+        let folder = home.join("folder");
+        let [file, removed] = ["state.db", "removed"].map(|name| folder.join(name));
+        fs::create_dir(&folder).unwrap();
+        for path in [&file, &removed] {
+            fs::write(path, "").unwrap();
+        }
+        let script = r#"exec 3<"$1" 4<"$2" 5<"$3"; echo; read end"#;
+        let mut child = shell(script, &[&folder, &removed, &file]);
+        fs::remove_file(&removed).unwrap();
+        let names = names_of(child.id()).ok().unwrap();
+        assert!(names.contains(&file));
+        assert!(!names.contains(&folder) && !names.contains(&removed));
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o000)).unwrap();
+        assert!(matches!(names_of(child.id()), Err(Fault::Hidden)));
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o700)).unwrap();
+        drop(child.stdin.take());
+        child.wait().unwrap();
+    }
+
+    /// `psutil_raise_for_pid`, and what `_psosx.py` makes of its errors.
+    #[test]
+    fn an_error_counts_only_for_a_program_that_runs() {
+        let text = |pid, number: Option<i32>| {
+            let error = number.map_or_else(|| io::Error::other(""), io::Error::from_raw_os_error);
+            match fault(pid, &error, "call") {
+                Fault::Hidden => None,
+                Fault::Other(text) => Some(text),
+            }
+        };
+        let mut child = shell("echo; read end", &[]);
+        let pid = child.id();
+        assert_eq!(text(pid, None).as_deref(), Some("call syscall failed"));
+        for number in [1, 3, 13] {
+            assert_eq!(text(pid, Some(number)), None);
+        }
+        assert_eq!(
+            text(pid, Some(22)).as_deref(),
+            Some("[Errno 22] Invalid argument (originated from call)")
+        );
+        drop(child.stdin.take());
+        // The end of the output comes a moment before the end of the program.
+        let end = Instant::now() + Duration::from_secs(60);
+        while !is_zombie(pid) {
+            assert!(Instant::now() < end);
+            thread::yield_now();
+        }
+        assert_eq!(text(pid, None), None);
+        child.wait().unwrap();
+        assert_eq!(text(pid, None), None);
+    }
+
+    #[test]
+    fn a_file_that_was_closed_is_no_error() {
+        for (number, expected) in [(2, true), (9, true), (22, false)] {
+            assert_eq!(is_closed(&io::Error::from_raw_os_error(number)), expected);
         }
     }
 
