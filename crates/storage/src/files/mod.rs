@@ -22,6 +22,9 @@ use std::{
     path::{Path, PathBuf, absolute},
 };
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+use rustix::io::Errno;
+
 /// The write-ahead log.
 pub(crate) const LOG: &str = "-wal";
 /// The memory that all programs share for the write-ahead log.
@@ -46,7 +49,10 @@ pub(crate) fn resolved(path: &Path) -> PathBuf {
     /// The system stops at so many links too.
     const MOST_LINKS: usize = 40;
 
-    if let Ok(path) = path.canonicalize() {
+    // This function of macOS also gives the name on the disk for one with other large and small letters. Python does not.
+    if !cfg!(target_os = "macos")
+        && let Ok(path) = path.canonicalize()
+    {
         return path;
     }
     let mut resolved = PathBuf::new();
@@ -106,6 +112,28 @@ impl From<&fs::Metadata> for FileId {
         Self {
             device: metadata.dev(),
             inode: metadata.ino(),
+        }
+    }
+}
+
+/// A file or a program can go away while somebody looks at it.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub(crate) fn is_gone(error: &io::Error) -> bool {
+    [Errno::NOENT, Errno::SRCH]
+        .iter()
+        .any(|gone| error.raw_os_error() == Some(gone.raw_os_error()))
+}
+
+impl From<&nix::sys::stat::FileStat> for FileId {
+    fn from(stat: &nix::sys::stat::FileStat) -> Self {
+        // On macOS this number has a sign, and `MetadataExt::dev` gives it in the same way.
+        #[cfg(target_os = "macos")]
+        let device = i64::from(stat.st_dev).cast_unsigned();
+        #[cfg(not(target_os = "macos"))]
+        let device = stat.st_dev;
+        Self {
+            device,
+            inode: stat.st_ino,
         }
     }
 }

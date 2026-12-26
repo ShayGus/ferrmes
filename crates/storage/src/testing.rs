@@ -23,6 +23,29 @@ use crate::{
     repair,
 };
 
+/// The saved answers of Hermes for these cases, in the same order. They come from Linux, and those that are different on
+/// macOS have a second list.
+pub(crate) fn answers_of_hermes<'a>(
+    list: &str,
+    answers: &str,
+    names: impl ExactSizeIterator<Item = &'a str>,
+) -> Vec<Value> {
+    let mut answers: Vec<Value> = serde_json::from_str(answers).unwrap();
+    assert_eq!(names.len(), answers.len());
+    if cfg!(target_os = "macos") {
+        let mut on_macos: Value =
+            serde_json::from_str(include_str!("../tests/hermes/macos_answers.json")).unwrap();
+        let on_macos = on_macos[list].as_object_mut().unwrap();
+        for (name, answer) in names.zip(&mut answers) {
+            if let Some(other) = on_macos.remove(name) {
+                *answer = other;
+            }
+        }
+        assert!(on_macos.is_empty(), "no case for {on_macos:?}");
+    }
+    answers
+}
+
 /// This test program again, for one test only. Hermes writes some lines and tries some repairs one time for each
 /// program, so a comparison needs a new program for them.
 pub(crate) fn this_program(test: &str) -> Command {

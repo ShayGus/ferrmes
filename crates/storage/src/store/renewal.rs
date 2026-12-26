@@ -10,7 +10,7 @@ use tracing::{debug, info, warn};
 use crate::{
     FileSize, Renewal, Store, StoreError, Unfinished,
     error::{is_operational, sqlite_message},
-    hermes_format::LOG,
+    hermes_format::{LOG, show_path},
     holders::foreign_holders,
     search_index::{
         INDEX_VERSION,
@@ -102,7 +102,7 @@ impl Store {
             info!(
                 target: LOG,
                 "Skipping VACUUM after FTS optimize: another process is using {}",
-                self.path().display(),
+                show_path(self.path()),
             );
             FileSize::InUse
         } else {
@@ -213,7 +213,7 @@ mod tests {
     use rusqlite::ffi;
 
     use crate::StoreOptions;
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     use crate::testing::open_in_other_program;
 
     use super::*;
@@ -309,7 +309,7 @@ mod tests {
     }
 
     /// As in `test_writer_that_opens_the_store_mid_run_gets_the_paced_cycle` of Hermes.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn a_program_that_comes_later_makes_the_steps_short() {
         const STEP: Duration = Duration::from_millis(100);

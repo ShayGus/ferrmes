@@ -4,6 +4,10 @@ use std::path::Path;
 
 /// What a write-ahead log can expect from a disk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(
+    not(any(test, target_os = "linux")),
+    expect(dead_code, reason = "Hermes asks for the kind of a disk only on Linux")
+)]
 pub(super) enum Disk {
     /// Also a disk that nobody knows.
     Local,

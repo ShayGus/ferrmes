@@ -42,3 +42,18 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked
       - name: Run tests including library doctests
         run: cargo test --workspace --locked
+
+  # The storage asks macOS in its own way for the locks of a file and for the programs that have it open. The larger
+  # macOS runners cost money also in a public repository. This standard one does not.
+  storage-on-macos:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - name: Check all targets
+        run: cargo clippy -p ferrmes-storage -p ferrmes-open-file-lock --all-targets --locked
+      - name: Run tests
+        run: cargo test -p ferrmes-storage -p ferrmes-open-file-lock --locked

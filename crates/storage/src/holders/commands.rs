@@ -1,8 +1,11 @@
 //! What the command line of a program says about it. The rules are those of `holders.py` of Hermes.
 
-use std::{fs, path::Path};
+use std::{fs, os::unix::ffi::OsStrExt, path::Path};
 
-use crate::files::{LOG, SHARED_MEMORY, beside, folder::profile_home};
+use crate::{
+    files::{LOG, SHARED_MEMORY, beside, folder::profile_home},
+    hermes_format::{abspath, normpath},
+};
 
 const PROGRAMS: [&str; 3] = ["hermes", "hermes-agent", "hermes-acp"];
 const PYTHON_MODULES: [&str; 2] = ["acp_adapter", "hermes_cli.main"];
@@ -103,32 +106,35 @@ fn python_target(arguments: &[String]) -> Option<Target<'_>> {
     None
 }
 
-/// The place of a home in an installation of Hermes.
+/// The place of a home in an installation of Hermes. A command line has U+FFFD for an unknown byte and a path has the
+/// byte, so the two are never the same.
 struct Installation {
-    root: String,
+    root: Vec<u8>,
     /// The name of the profile, if the home belongs to one.
-    profile: Option<String>,
+    profile: Option<Vec<u8>>,
 }
 
 impl Installation {
     fn of(home: &Path, hermes_home: Option<&Path>) -> Option<Self> {
         if let Some(profile) = profile_home(home, hermes_home) {
             return Some(Self {
-                root: normal(&profile.parent()?.parent()?.to_string_lossy()),
-                profile: Some(profile.file_name()?.to_string_lossy().into_owned()),
+                root: bytes(profile.parent()?.parent()?),
+                profile: Some(profile.file_name()?.as_bytes().to_vec()),
             });
         }
         (home.file_name()? == ".hermes").then(|| Self {
-            root: normal(&home.to_string_lossy()),
+            root: bytes(home),
             profile: None,
         })
     }
 
     /// Whether the path is in the home of another profile.
-    fn has_other_profile(&self, path: &str) -> bool {
-        let profiles = format!("{}/profiles/", self.root.trim_end_matches('/'));
-        path.strip_prefix(&profiles).is_some_and(|rest| {
-            let name = rest.split('/').next().unwrap_or_default();
+    fn has_other_profile(&self, path: &[u8]) -> bool {
+        let root = self.root.strip_suffix(b"/").unwrap_or(&self.root);
+        let rest = path.strip_prefix(root);
+        let rest = rest.and_then(|rest| rest.strip_prefix(b"/profiles/"));
+        rest.is_some_and(|rest| {
+            let name = rest.split(|byte| *byte == b'/').next().unwrap_or_default();
             !name.is_empty() && Some(name) != self.profile.as_deref()
         })
     }
@@ -138,8 +144,12 @@ impl Installation {
 ///
 /// One Hermes can work for each profile of a computer, so the path of the program itself proves nothing. In this order
 /// count: the name of this database, the home or the profile that the command line selects, and then each other path.
-fn has_other_home(arguments: &[String], database: &Path, hermes_home: Option<&Path>) -> bool {
-    let database = std::path::absolute(database).unwrap_or_else(|_| database.to_owned());
+pub(super) fn has_other_home(
+    arguments: &[String],
+    database: &Path,
+    hermes_home: Option<&Path>,
+) -> bool {
+    let database = abspath(database);
     let home = database.parent().unwrap_or(&database);
     let installation = Installation::of(home, hermes_home);
     let files = [
@@ -147,12 +157,12 @@ fn has_other_home(arguments: &[String], database: &Path, hermes_home: Option<&Pa
         beside(&database, LOG),
         beside(&database, SHARED_MEMORY),
     ]
-    .map(|file| normal(&file.to_string_lossy()));
-    let home = normal(&home.to_string_lossy());
+    .map(|file| bytes(&file));
+    let home = bytes(home);
     let paths: Vec<_> = arguments
         .iter()
         .enumerate()
-        .filter_map(|(place, argument)| Some((place, normal(path_in(argument)?))))
+        .filter_map(|(place, argument)| Some((place, normpath(path_in(argument)?.as_bytes()))))
         .collect();
     if paths.iter().any(|(_, path)| files.contains(path)) {
         return false;
@@ -178,9 +188,9 @@ fn has_other_home(arguments: &[String], database: &Path, hermes_home: Option<&Pa
         if *place == 0 && installation.is_none() {
             continue;
         }
-        let name = path.rsplit('/').next().unwrap_or(path);
-        has_proof |= path.contains("/.hermes")
-            || ["state.db", "state.db-wal", "state.db-shm"].contains(&name);
+        let names: [&[u8]; 3] = [b"state.db", b"state.db-wal", b"state.db-shm"];
+        let name = path.rsplit(|byte| *byte == b'/').next().unwrap_or(path);
+        has_proof |= names.contains(&name) || path.windows(8).any(|part| part == b"/.hermes");
     }
     has_proof
 }
@@ -194,7 +204,7 @@ enum Selected {
 /// The home that `--hermes-home`, `HERMES_HOME=` or `--profile` selects.
 fn selected_home(
     arguments: &[String],
-    home: &str,
+    home: &[u8],
     installation: Option<&Installation>,
 ) -> Option<Selected> {
     let answer = |is_ours| {
@@ -213,13 +223,13 @@ fn selected_home(
         .or_else(from_environment)
         .filter(|value| !value.is_empty());
     if let Some(selected) = selected {
-        return answer(normal(selected) == home);
+        return answer(normpath(selected.as_bytes()) == home);
     }
     let profile = option_value(arguments, &["--profile", "-p"]).filter(|name| !name.is_empty())?;
     match installation {
         Some(Installation {
             profile: Some(own), ..
-        }) => answer(profile == own),
+        }) => answer(profile.as_bytes() == own),
         Some(_) => answer(profile == "default"),
         None => answer(false),
     }
@@ -253,37 +263,13 @@ fn path_in(argument: &str) -> Option<&str> {
     value.starts_with('/').then_some(value)
 }
 
-fn is_in(path: &str, folder: &str) -> bool {
-    path.strip_prefix(folder)
-        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+fn bytes(path: &Path) -> Vec<u8> {
+    path.as_os_str().as_bytes().to_vec()
 }
 
-/// `os.path.normpath`: the path without `.`, `..` and double slashes. It does not look at the disk. Two slashes at the
-/// start stay, because they can have a meaning of their own.
-fn normal(path: &str) -> String {
-    let mut parts: Vec<&str> = Vec::new();
-    let is_absolute = path.starts_with('/');
-    for part in path.split('/') {
-        match part {
-            "" | "." => {}
-            ".." if parts.last().is_some_and(|last| *last != "..") => {
-                parts.pop();
-            }
-            ".." if is_absolute => {}
-            part => parts.push(part),
-        }
-    }
-    let root = if path.starts_with("//") && !path.starts_with("///") {
-        "//"
-    } else {
-        "/"
-    };
-    let path = parts.join("/");
-    match (is_absolute, path.is_empty()) {
-        (true, _) => format!("{root}{path}"),
-        (false, true) => ".".to_owned(),
-        (false, false) => path,
-    }
+fn is_in(path: &[u8], folder: &[u8]) -> bool {
+    path.strip_prefix(folder)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(b"/"))
 }
 
 #[cfg(test)]
@@ -349,25 +335,6 @@ mod tests {
             &[],
         ] {
             assert!(!is_hermes(&words(line)), "{line:?}");
-        }
-    }
-
-    /// The answers are those of Python 3.
-    #[test]
-    fn a_path_gets_the_form_of_python() {
-        for (path, expected) in [
-            ("/../a", "/a"),
-            ("../../a", "../../a"),
-            ("a/../../b", "../b"),
-            ("a/./b//c/", "a/b/c"),
-            ("a/..", "."),
-            ("", "."),
-            ("/..", "/"),
-            ("//a/b", "//a/b"),
-            ("//", "//"),
-            ("///a", "/a"),
-        ] {
-            assert_eq!(normal(path), expected, "{path}");
         }
     }
 

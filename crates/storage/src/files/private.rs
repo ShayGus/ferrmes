@@ -26,7 +26,7 @@ use tracing::debug;
 
 use crate::StoreError;
 #[cfg(target_os = "linux")]
-use crate::hermes_format::LOG as HERMES_LOG;
+use crate::hermes_format::{LOG as HERMES_LOG, show_path};
 
 use super::{LOG, SHARED_MEMORY, beside};
 
@@ -103,7 +103,7 @@ fn restrict(path: &Path) -> io::Result<()> {
 
 /// Changes rights through the pinned file so a replaced path cannot redirect the change.
 #[cfg(target_os = "linux")]
-pub(super) fn restrict_pinned(fd: &OwnedFd, path: &Path) -> io::Result<()> {
+fn restrict_pinned(fd: &OwnedFd, path: &Path) -> io::Result<()> {
     match FileType::from_raw_mode(fstat(fd)?.st_mode) {
         FileType::Symlink => Err(Errno::LOOP.into()),
         FileType::RegularFile => {
@@ -112,7 +112,7 @@ pub(super) fn restrict_pinned(fd: &OwnedFd, path: &Path) -> io::Result<()> {
                 Permissions::from_mode(OWNER_ONLY),
             ) {
                 Err(error) if error.kind() == ErrorKind::NotFound => {
-                    debug!(target: HERMES_LOG, "state db: /proc unavailable; not tightening {}", path.display());
+                    debug!(target: HERMES_LOG, "state db: /proc unavailable; not tightening {}", show_path(path));
                     Ok(())
                 }
                 result => result,
@@ -138,7 +138,7 @@ fn restrict(path: &Path) -> io::Result<()> {
         chmodat(
             CWD,
             path,
-            Mode::from_raw_mode(OWNER_ONLY),
+            Mode::RUSR | Mode::WUSR,
             AtFlags::SYMLINK_NOFOLLOW,
         )?;
     }
@@ -148,7 +148,8 @@ fn restrict(path: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     #[cfg(target_os = "linux")]
-    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::os::unix::fs::symlink;
+    use std::{fs::Permissions, os::unix::fs::PermissionsExt};
 
     use super::*;
 

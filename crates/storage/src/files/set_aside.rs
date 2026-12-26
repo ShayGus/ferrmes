@@ -11,7 +11,7 @@ use chrono::Local;
 use tracing::{error, info, warn};
 
 use crate::StoreError;
-use crate::hermes_format::{LOG, os_error};
+use crate::hermes_format::{LOG, os_error, show_path};
 
 use super::{
     LOG as WRITE_AHEAD_LOG, SHARED_MEMORY, beside,
@@ -29,7 +29,7 @@ pub(crate) fn lock_first_open(path: &Path) -> Result<Option<FileLock>, StoreErro
         warn!(
             target: LOG,
             "startup quarantine lock for {} not acquired within 5s; proceeding",
-            path.display(),
+            show_path(path),
         );
     }
     Ok(lock)
@@ -60,13 +60,13 @@ pub(crate) fn set_aside(
          invalid file is left in place. If sessions fail to load, run `hermes sessions recover --source <state.db> \
          --inspect-only`, or restore a snapshot with `/snapshot list` / `/snapshot restore <id>` (terminal `hermes` \
          chat only).",
-        path.display(),
+        show_path(path),
     );
     Ok(None)
 }
 
 fn move_away(path: &Path) -> Option<PathBuf> {
-    let shown = path.display();
+    let shown = show_path(path);
     if !path.exists() {
         info!(target: LOG, "quarantine_invalid_state_db: {shown} already moved by another process");
         return None;

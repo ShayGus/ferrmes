@@ -10,7 +10,7 @@ use std::{
     sync::LazyLock,
 };
 
-use crate::{StoreError, files::resolved, holders::command_line};
+use crate::{StoreError, files::resolved};
 
 /// Lets a test open the real database.
 const BYPASS: &str = "HERMES_STATE_DB_GUARD_BYPASS";
@@ -66,10 +66,11 @@ static IN_PYTEST: LazyLock<bool> = LazyLock::new(|| parents().any(is_pytest));
 
 /// A program whose command line nobody can read is no test run.
 fn is_pytest(pid: u32) -> bool {
-    command_line(pid).is_some_and(|arguments| is_test_run(&arguments))
+    arguments(pid).is_some_and(|arguments| is_test_run(&arguments))
 }
 
-/// The numbers of the program that started this one, of the one that started that, and so on. Only Linux gives them here.
+/// The numbers of the program that started this one, of the one that started that, and so on. Only Linux and macOS give
+/// them here.
 fn parents() -> impl Iterator<Item = u32> {
     std::iter::successors(Some(std::process::id()), |pid| parent(*pid)).skip(1)
 }
@@ -81,10 +82,46 @@ fn parent(pid: u32) -> Option<u32> {
         let parent = process.ok()?.stat().ok()?.ppid;
         u32::try_from(parent).ok().filter(|pid| *pid != 0)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "macos")]
+    {
+        macos::program(pid)?.0
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
         let _ = pid;
         None
+    }
+}
+
+fn arguments(pid: u32) -> Option<Vec<String>> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::program(pid).map(|(_, arguments)| arguments)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        crate::holders::command_line(pid)
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod macos {
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+
+    /// The parent of a program, and its command line.
+    pub(super) fn program(pid: u32) -> Option<(Option<u32>, Vec<String>)> {
+        let pid = Pid::from_u32(pid);
+        let mut system = System::new().ok()?;
+        system.refresh_processes_specifics(
+            ProcessesToUpdate::Some(&[pid]),
+            false,
+            ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always),
+        );
+        let program = system.process(pid)?;
+        let arguments = program.cmd().iter();
+        let arguments = arguments.map(|argument| argument.to_string_lossy().into_owned());
+        let parent = program.parent().map(Pid::as_u32).filter(|pid| *pid != 0);
+        Some((parent, arguments.collect()))
     }
 }
 
@@ -271,7 +308,7 @@ mod tests {
 
     #[test]
     fn a_program_that_nobody_can_read_is_no_test_run() {
-        assert_eq!(command_line(u32::MAX), None);
+        assert_eq!(arguments(u32::MAX), None);
         assert!(!is_pytest(u32::MAX));
     }
 
@@ -305,7 +342,7 @@ mod tests {
     }
 
     /// Somebody cleared the environment. The parent of the parent is the test run.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn a_program_of_a_test_run_is_known_by_its_parents() {
         let home = user();

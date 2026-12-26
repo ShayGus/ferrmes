@@ -19,7 +19,7 @@ use crate::{
     StoreError,
     error::{if_it_works, is_operational, sqlite_message},
     files::folder_of,
-    hermes_format::LOG,
+    hermes_format::{LOG, show_path},
     refusals,
     search_index::{Place, SearchIndex, remove_retired},
 };
@@ -61,7 +61,7 @@ pub(crate) fn complete(conn: &Connection, database: &Path) -> Result<(), StoreEr
             target: LOG,
             "Removed the retired messages_fts_cjk index; CJK search now uses the trigram index. `hermes sessions \
              optimize-storage` reclaims its disk space. {} is no longer loaded and can be deleted.",
-            folder.join("lib").join("libfts5_cjk.so").display(),
+            show_path(&folder.join("lib").join("libfts5_cjk.so")),
         );
     }
     columns::add_missing(conn, folder)?;

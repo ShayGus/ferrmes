@@ -1,5 +1,12 @@
 //! The other programs that use the database.
 
+#[cfg(test)]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod cases;
+#[cfg_attr(
+    not(any(test, target_os = "linux")),
+    expect(dead_code, reason = "Hermes looks for its own commands only on Linux")
+)]
 mod commands;
 mod foreign;
 mod locks;

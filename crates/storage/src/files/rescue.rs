@@ -7,20 +7,28 @@
 use std::{
     fs::{self, File},
     io::{self, Write},
-    os::unix::fs::FileExt,
+    os::fd::RawFd,
     path::{Path, PathBuf},
     process,
+    sync::{Mutex, PoisonError},
 };
 
 use chrono::{DateTime, Utc};
+use nix::{
+    sys::stat::fstat,
+    unistd::{Whence, lseek, read},
+};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::hermes_format::os_error;
+use ferrmes_types::Json;
+
+use crate::hermes_format::{os_error, path_text, show_path};
 
 use super::{
     FileId, LOG, SHARED_MEMORY, SideFiles, beside, folder_of,
     header::{HEADER_LENGTH, Header, read_open_file},
+    range_locks::own_files,
 };
 
 /// A larger database stays where it is. It does not go away with this program, and a copy could take very long.
@@ -45,7 +53,7 @@ impl Moment {
 
 /// Saves the log with the numbers in `lost`, and returns the new folder. An error says why, and then nothing changed.
 pub(crate) fn save(path: &Path, lost: SideFiles, moment: Moment) -> Result<PathBuf, String> {
-    let shown = path.display();
+    let shown = show_path(path);
     let Some(log) = lost.log else {
         return Err(format!(
             "no recorded WAL generation identity for {shown}; refusing to guess it by pathname"
@@ -57,23 +65,16 @@ pub(crate) fn save(path: &Path, lost: SideFiles, moment: Moment) -> Result<PathB
             log.device, log.inode
         )
     };
-    let open_log = open_log(log)
-        .map_err(|error| {
-            format!(
-                "cannot open the retired WAL of {shown}: {}",
-                os_error(&error, &[])
-            )
-        })?
-        .ok_or_else(missing)?;
-    let metadata = open_log.metadata().map_err(|error| {
-        let error = os_error(&error, &[]);
+    let open_log = descriptor(log).ok_or_else(missing)?;
+    let info = fstat(open_log).map_err(|error| {
+        let error = os_error(&error.into(), &[]);
         format!("cannot stat the retired WAL of {shown}: {error}")
     })?;
-
-    if FileId::from(&metadata) != log {
+    // Another part of the program can close the file and open another one with this number.
+    if FileId::from(&info) != log {
         return Err(missing());
     }
-    let log_size = metadata.len();
+    let log_size = u64::try_from(info.st_size).map_err(|_| missing())?;
     let (folder, unfinished) = reserve(path, Utc::now())?;
     let saved = (|| {
         let rescue = Rescue {
@@ -85,7 +86,7 @@ pub(crate) fn save(path: &Path, lost: SideFiles, moment: Moment) -> Result<PathB
                 .into(),
             folder: &unfinished,
         };
-        rescue.save(lost, (log, &open_log, log_size), moment)?;
+        rescue.save(lost, (log, open_log, log_size), moment)?;
         sync(&unfinished)?;
         fs::rename(&unfinished, &folder).map_err(Fault::of(&[&unfinished, &folder]))
     })()
@@ -97,7 +98,7 @@ pub(crate) fn save(path: &Path, lost: SideFiles, moment: Moment) -> Result<PathB
         Fault::Known(reason) => reason,
         Fault::Io(error) => format!(
             "could not write the retired WAL generation of {shown} under {}: {error}",
-            unfinished.display()
+            show_path(&unfinished)
         ),
     })?;
     Ok(folder)
@@ -139,8 +140,8 @@ fn reserve(path: &Path, now: DateTime<Utc>) -> Result<(PathBuf, PathBuf), String
             Err(error) => {
                 return Err(format!(
                     "could not write the retired WAL generation of {} under {}: {}",
-                    path.display(),
-                    unfinished.display(),
+                    show_path(path),
+                    show_path(&unfinished),
                     os_error(&error, &[&unfinished])
                 ));
             }
@@ -155,39 +156,23 @@ fn sync(path: &Path) -> Result<(), Fault> {
     Ok(File::open(path).map_err(Fault::of(&[path]))?.sync_all()?)
 }
 
-#[cfg(target_os = "linux")]
-fn descriptor(id: FileId) -> Option<std::os::fd::RawFd> {
-    super::range_locks::own_files()
+fn descriptor(id: FileId) -> Option<RawFd> {
+    own_files()
         .into_iter()
         .find_map(|(number, own)| (own == id).then_some(number))
 }
 
-#[cfg(target_os = "linux")]
-fn open_log(id: FileId) -> io::Result<Option<File>> {
-    use rustix::fs::{Mode, OFlags, fstat, open};
-    use std::os::fd::AsRawFd;
-
-    let Some(number) = descriptor(id) else {
-        return Ok(None);
-    };
-    let path = PathBuf::from(format!("/proc/self/fd/{number}"));
-    match File::open(&path) {
-        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
-            let pinned = open(&path, OFlags::PATH | OFlags::CLOEXEC, Mode::empty())?;
-            let stat = fstat(&pinned)?;
-            if stat.st_dev != id.device || stat.st_ino != id.inode {
-                return Ok(None);
-            }
-            super::private::restrict_pinned(&pinned, &path)?;
-            File::open(format!("/proc/self/fd/{}", pinned.as_raw_fd())).map(Some)
-        }
-        result => result.map(Some),
-    }
-}
-
-#[cfg(not(target_os = "linux"))]
-fn open_log(_id: FileId) -> io::Result<Option<File>> {
-    Ok(None)
+/// Reads without a new open of the file, which its rights could refuse. The place in the file is one for all who use
+/// this number, but `SQLite` does not depend on it.
+fn read_at(file: RawFd, start: u64, length: usize) -> io::Result<Vec<u8>> {
+    static READING: Mutex<()> = Mutex::new(());
+    let _guard = READING.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut bytes = vec![0; length];
+    let start = start.try_into().map_err(io::Error::other)?;
+    lseek(file, start, Whence::SeekSet)?;
+    let count = read(file, &mut bytes)?;
+    bytes.truncate(count);
+    Ok(bytes)
 }
 
 struct Rescue<'a> {
@@ -200,16 +185,13 @@ impl Rescue<'_> {
     fn save(
         &self,
         lost: SideFiles,
-        (log_id, log, log_size): (FileId, &File, u64),
+        (log_id, log, log_size): (FileId, RawFd, u64),
         moment: Moment,
     ) -> Result<(), Fault> {
         let captured_at = Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
         let log_name = format!("{}{LOG}", self.name);
         let mut of_log = self.write(&log_name, log_size, |start, length| {
-            let mut bytes = vec![0; length];
-            let count = log.read_at(&mut bytes, start)?;
-            bytes.truncate(count);
-            Ok(bytes)
+            read_at(log, start, length)
         })?;
         of_log["identity"] = numbers(log_id);
         let now = SideFiles::of(self.path);
@@ -224,7 +206,7 @@ impl Rescue<'_> {
         let of_database = self.save_database()?;
         let mut manifest = json!({
             "version": 1,
-            "database": self.path.to_string_lossy(),
+            "database": self.path.to_str(),
             "trigger": moment.name(),
             "pid": process::id(),
             "captured_at": captured_at,
@@ -242,49 +224,31 @@ impl Rescue<'_> {
         manifest.sort_all_objects();
         let path = self.folder.join("manifest.json");
         let mut file = File::create(&path).map_err(Fault::of(&[&path]))?;
-        file.write_all(format!("{manifest:#}").as_bytes())?;
+        let mut text = format!("{manifest:#}");
+        if self.path.to_str().is_none() {
+            // Python has a text for the unknown bytes of the path, and `serde_json` has none.
+            let path = Json::from(&*path_text(self.path));
+            text = text.replacen(
+                "\"database\": null",
+                &format!("\"database\": {}", path.as_str()),
+                1,
+            );
+        }
+        file.write_all(text.as_bytes())?;
         file.sync_all()?;
         Ok(())
     }
 
-    #[cfg(not(target_os = "linux"))]
-    fn save_shared_memory(&self, _id: FileId) -> Result<Value, Fault> {
-        Ok(Value::Null)
-    }
-
-    #[cfg(target_os = "linux")]
     fn save_shared_memory(&self, id: FileId) -> Result<Value, Fault> {
-        use nix::{
-            sys::stat::fstat,
-            unistd::{Whence, lseek, read},
-        };
-        use std::sync::{Mutex, PoisonError};
-
-        static COPYING: Mutex<()> = Mutex::new(());
-        let _guard = COPYING.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(fd) = descriptor(id) else {
             return Ok(Value::Null);
         };
-        let stat = || {
-            fstat(fd)
-                .ok()
-                .filter(|info| info.st_dev == id.device && info.st_ino == id.inode)
-        };
+        let stat = || fstat(fd).ok().filter(|info| FileId::from(info) == id);
         let Some(size) = stat().and_then(|info| u64::try_from(info.st_size).ok()) else {
             return Ok(Value::Null);
         };
         let name = format!("{}{SHARED_MEMORY}", self.name);
-        let result = self.write(&name, size, |start, length| {
-            let mut bytes = vec![0; length];
-            lseek(
-                fd,
-                start.try_into().map_err(io::Error::other)?,
-                Whence::SeekSet,
-            )?;
-            let count = read(fd, &mut bytes)?;
-            bytes.truncate(count);
-            Ok(bytes)
-        });
+        let result = self.write(&name, size, |start, length| read_at(fd, start, length));
         if stat().is_none() {
             if result.is_ok() {
                 fs::remove_file(self.folder.join(name))?;
@@ -305,7 +269,7 @@ impl Rescue<'_> {
         let Ok(header) = read_open_file(self.path, 0, HEADER_LENGTH) else {
             return Err(Fault::Known(format!(
                 "cannot read the main image header of {}",
-                self.path.display()
+                show_path(&self.path)
             )));
         };
         let metadata = fs::metadata(self.path).map_err(Fault::of(&[self.path]))?;
@@ -392,7 +356,6 @@ fn header_values(bytes: &[u8]) -> Value {
     })
 }
 
-#[cfg(target_os = "linux")]
 #[cfg(test)]
 mod tests {
     use rusqlite::Connection;

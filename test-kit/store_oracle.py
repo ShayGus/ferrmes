@@ -9,6 +9,8 @@
     store_oracle.py HERMES journal CASES       lets Hermes choose the journal on disks that fail, and prints the choices
     store_oracle.py HERMES files CASES         does the cases of a JSON file, each in its own process, and prints the
                                                results, the log and the files. Some cases wait for a time limit.
+    store_oracle.py HERMES holders CASES       looks for the programs that have a database open, and prints whom Hermes finds
+                                               on this system. Also the own locks and the parents of a program
 
 HERMES is the folder with the source of Hermes. Run it with the Python of the test environment (see README.md) and with
 HERMES_HOME set to an empty folder.
@@ -441,6 +443,12 @@ class FileCase:
         conn.close()
         return [row[0] for row in rows]
 
+    def saved_path(self, _):
+        """The line with the path of the database in the note beside a saved log."""
+        note, = self.home.glob("state.db.retired-wal-*/manifest.json")
+        line, = (line for line in note.read_text().splitlines() if line.startswith('  "database"'))
+        return line
+
     def in_transaction(self, value):
         """Copies the log, or closes the store, while its connection has a transaction. Then the copy fails."""
         name, verb = value
@@ -809,13 +817,19 @@ CHANGES = [
 ]
 
 
+def home_of(case, folder):
+    """The home of a case. In its name, `\\xff` stands for a byte that is no UTF-8."""
+    return Path(folder).resolve() / os.fsdecode(case.get("home", "home").encode().replace(rb"\xff", b"\xff"))
+
+
 def same_in_each_run(value, folder):
     if isinstance(value, dict):
         return {name: same_in_each_run(item, folder) for name, item in value.items()}
     if isinstance(value, list):
         return [same_in_each_run(item, folder) for item in value]
     if isinstance(value, str):
-        value = value.replace(folder, "FOLDER")
+        # An unknown byte looks like this when Hermes writes the text to stderr.
+        value = value.replace(folder, "FOLDER").encode("utf-8", "backslashreplace").decode()
         for pattern, name in CHANGES:
             value = re.sub(pattern, name, value)
     return value
@@ -829,7 +843,7 @@ def file_case_in_copy(case):
 
     context = multiprocessing.get_context("fork")
     with tempfile.TemporaryDirectory() as folder:
-        home = Path(folder).resolve() / "home"
+        home = home_of(case, folder)
         home.mkdir()
         receiver, sender = context.Pipe(duplex=False)
         copy = context.Process(target=run, args=(home,))
@@ -843,7 +857,7 @@ def file_case_in_copy(case):
 def file_cases(path):
     def run(case):
         with tempfile.TemporaryDirectory() as folder:
-            home = Path(folder).resolve() / "home"
+            home = home_of(case, folder)
             home.mkdir()
             (home.parent / "outside-tmp").mkdir()
             command = [sys.executable, __file__, HERMES, "file", json.dumps(case)]
@@ -854,6 +868,94 @@ def file_cases(path):
 
     with ThreadPoolExecutor(8) as pool:
         print("[", ",\n".join(pool.map(run, json.loads(Path(path).read_text()))), "]", sep="\n")
+
+
+def held_file(root, case):
+    """A program with one file open. `then` says what happens to the name of the file after that."""
+    path = root / case["holds"]
+    holder = subprocess.Popen(["/bin/sh", "-c", 'exec 3< "$1"; echo open; read line', "sh", path], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    assert holder.stdout.readline() == b"open\n", case
+    then = case.get("then")
+    if then == "rename":
+        path.rename(path.with_name("moved"))
+    elif then:
+        path.unlink()
+    if then == "replace":
+        path.write_text("new")
+    return holder
+
+
+def lock_case(steps):
+    """Two stores hold the locks of one open database. A step `program` says if the log stays when another program opens and closes the file."""
+    from persistence.sqlite._state import lockguard
+
+    answers = []
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder).resolve() / "state.db"
+        conn = sqlite3.connect(path)
+        conn.executescript("PRAGMA journal_mode=WAL; CREATE TABLE sessions (id)")
+        stores = {}
+        for verb, *store in steps:
+            if verb == "hold":
+                stores[store[0]] = lockguard.hold(path, stores.get(store[0]))
+            elif verb == "release":
+                lockguard.release(stores[store[0]])
+            elif verb == "drop":
+                # What another part of the program can do by mistake: the system drops the locks of SQLite then.
+                for suffix in ("", "-shm"):
+                    path.with_name(path.name + suffix).open("rb").close()
+            else:
+                code = "import sqlite3, sys; base = sqlite3.connect(sys.argv[1]); base.execute('SELECT * FROM sessions').fetchall(); base.close()"
+                subprocess.run([sys.executable, "-c", code, path], check=True)
+                answers.append(path.with_name("state.db-shm").exists())
+        conn.close()
+    return answers
+
+
+def parent_case(name):
+    """Whether Hermes knows a test run by its parents. The parent of the parent has this name, and nothing is in the environment."""
+    code = f"import sys; sys.path.insert(0, {HERMES!r}); from persistence.sqlite._state.guard import _has_pytest_ancestor; print(_has_pytest_ancestor())"
+    with tempfile.TemporaryDirectory() as folder:
+        runner = Path(folder) / "run_tests_parallel.py"
+        runner.write_text("sh -c '\"$@\"; exit $?' sh \"$@\"; exit $?")
+        done = subprocess.run([name, runner, sys.executable, "-c", code], executable="/bin/sh", capture_output=True, text=True, check=True)
+        return done.stdout == "True\n"
+
+
+def holder_case(case):
+    """The database has two folders, a link to the inner one, and a link to the file."""
+    from persistence.sqlite._state.dbfile import iter_deleted_sqlite_sidecar_holders
+    from persistence.sqlite._state.holders import _argv_scoped_to_other_home, foreign_state_db_holders
+
+    if "locks" in case:
+        return lock_case(case["locks"])
+    if "parent" in case:
+        return parent_case(case["parent"])
+    if "arguments" in case:
+        return _argv_scoped_to_other_home(case["arguments"], Path(case["asks"]))
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder).resolve()
+        inner = root / "outer" / "inner"
+        inner.mkdir(parents=True)
+        (root / "link").symlink_to(inner)
+        for home in (root, root / "outer", inner):
+            for name in ("state.db", "state.db-wal", "state.db-shm", "other"):
+                (home / name).write_text(name)
+        if case["holds"].endswith("alias"):
+            # macOS can show either name of a file with two names, so only one case has such a file, and only on Linux.
+            os.link(inner / "state.db", inner / "alias")
+        (inner / "link.db").symlink_to("state.db")
+        holder = held_file(root, case)
+        try:
+            asked = Path(f"{root}/{case['asks']}")
+            found = {
+                "foreign": foreign_state_db_holders(asked),
+                "deleted": iter_deleted_sqlite_sidecar_holders(asked),
+            }
+        finally:
+            holder.communicate()
+        # A program that this test did not start says something about this computer only.
+        return {name: [target.replace(str(root), "ROOT") for pid, target in holders if pid == holder.pid] for name, holders in found.items()}
 
 
 if not os.environ.get("HERMES_HOME"):
@@ -878,6 +980,10 @@ elif WORK == "read":
 elif WORK == "journal":
     cases = json.loads(Path(ARGUMENTS[0]).read_text())
     print("[", ",\n".join(json.dumps(journal_case(case)) for case in cases), "]", sep="\n")
+elif WORK == "holders":
+    cases = json.loads(Path(ARGUMENTS[0]).read_text())
+    answers = [json.dumps(holder_case(case)) if case.get("only", sys.platform) == sys.platform else "null" for case in cases]
+    print("[", ",\n".join(answers), "]", sep="\n")
 elif WORK == "files":
     file_cases(ARGUMENTS[0])
 elif WORK == "file":

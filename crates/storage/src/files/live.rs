@@ -28,7 +28,7 @@ fn live() -> MutexGuard<'static, HashMap<PathBuf, usize>> {
 pub(crate) struct LiveConnection {
     // The order counts: the entry goes away after the file is closed.
     conn: Connection,
-    _entry: Entry,
+    _entry: Option<Entry>,
 }
 
 impl LiveConnection {
@@ -73,10 +73,12 @@ impl DerefMut for LiveConnection {
 struct Entry(PathBuf);
 
 impl Entry {
-    fn new(path: &Path) -> Self {
+    /// Hermes asks `SQLite` for the path and cannot read one with an unknown byte. It does not know such a connection.
+    fn new(path: &Path) -> Option<Self> {
         let path = resolved(path);
+        path.to_str()?;
         *live().entry(path.clone()).or_default() += 1;
-        Self(path)
+        Some(Self(path))
     }
 }
 

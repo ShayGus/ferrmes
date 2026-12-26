@@ -296,7 +296,7 @@ mod tests {
     use serde::Deserialize;
     use serde_json::{Value, json};
 
-    use crate::testing::{Log, shown_error, this_program};
+    use crate::testing::{Log, answers_of_hermes, shown_error, this_program};
 
     use super::*;
 
@@ -395,9 +395,11 @@ mod tests {
         let log = Log::start();
         let cases: Vec<Case> =
             serde_json::from_str(include_str!("../../tests/hermes/journal_cases.json")).unwrap();
-        let answers: Vec<Value> =
-            serde_json::from_str(include_str!("../../tests/hermes/journal_answers.json")).unwrap();
-        assert_eq!(cases.len(), answers.len());
+        let answers = answers_of_hermes(
+            "journal",
+            include_str!("../../tests/hermes/journal_answers.json"),
+            cases.iter().map(|case| case.name.as_str()),
+        );
         let mut differences = Vec::new();
         for (case, of_hermes) in cases.into_iter().zip(&answers) {
             let of_rust = answer(case, &log);

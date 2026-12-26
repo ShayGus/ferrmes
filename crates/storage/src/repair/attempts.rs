@@ -16,7 +16,7 @@ use tracing::warn;
 use crate::{
     StoreOptions,
     files::{beside, live::with_closed_file},
-    hermes_format::{LOG, os_error, python_json},
+    hermes_format::{LOG, os_error, python_json, show_path},
     profile_option,
 };
 
@@ -118,9 +118,9 @@ pub(super) fn used_up_text(database: &Path, options: &StoreOptions) -> String {
     let profile = options.profile.as_deref();
     let profile = profile.map(|profile| profile_option(profile, options.home.as_deref()));
     let hermes = format!("hermes {}", profile.unwrap_or_default());
-    let shown = database.display();
+    let shown = show_path(database);
     let attempts = attempts_path(database);
-    let attempts = attempts.file_name().unwrap_or_default().display();
+    let attempts = show_path(attempts.file_name().unwrap_or_default());
     format!(
         "automatic repair has already failed {MOST_ATTEMPTS} times on this exact file — the corruption is beyond the \
          schema/FTS repair strategies (likely b-tree page damage). Manual recovery required: restore a backup, or salvage \

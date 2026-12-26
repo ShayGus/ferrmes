@@ -10,9 +10,13 @@ mod random;
 use std::{
     collections::HashMap,
     env,
+    ffi::OsString,
     fs::{self, File, OpenOptions, Permissions},
     io::{self, Seek, SeekFrom, Write},
-    os::unix::fs::{PermissionsExt, symlink},
+    os::unix::{
+        ffi::{OsStrExt, OsStringExt},
+        fs::{PermissionsExt, symlink},
+    },
     path::{Path, PathBuf},
     process::Child,
     sync::{
@@ -43,25 +47,29 @@ use crate::{
     repair::{self, Health},
     search_index::lock_rebuild,
     testing::{
-        Log, is_alone, name_in_hermes, open_in_other_program, shown_error, this_program,
-        work_in_other_program, work_succeeded,
+        Log, answers_of_hermes, is_alone, name_in_hermes, open_in_other_program, shown_error,
+        this_program, work_in_other_program, work_succeeded,
     },
 };
 
 /// The cases, and the answers of Hermes.
-struct Cases {
+struct SavedList {
+    /// Its name in the answers from macOS.
+    name: &'static str,
     cases: &'static str,
     answers: &'static str,
 }
 
-const FILES: Cases = Cases {
+const FILES: SavedList = SavedList {
     cases: include_str!("../../tests/hermes/file_cases.json"),
     answers: include_str!("../../tests/hermes/file_answers.json"),
+    name: "file",
 };
 /// The files of an older Hermes.
-const UPGRADES: Cases = Cases {
+const UPGRADES: SavedList = SavedList {
     cases: include_str!("../../tests/hermes/upgrade_cases.json"),
     answers: include_str!("../../tests/hermes/upgrade_answers.json"),
+    name: "upgrade",
 };
 /// The file with the case for the new program.
 const CASE: &str = "FERRMES_FILE_CASE";
@@ -157,25 +165,28 @@ fn each_file_of_an_older_hermes_gets_the_new_form_as_in_hermes() {
     );
 }
 
-fn compare_with_hermes(test: &str, cases: &Cases) {
+fn compare_with_hermes(test: &str, cases: &SavedList) {
     // This starts hundreds of programs.
     if !is_alone(&format!("store::file_cases::{test}")) {
         return;
     }
-    let answers: Vec<Value> = serde_json::from_str(cases.answers).unwrap();
-    let cases: Vec<Value> = serde_json::from_str(cases.cases).unwrap();
-    assert_eq!(cases.len(), answers.len());
+    let SavedList {
+        cases,
+        answers,
+        name,
+    } = cases;
+    let cases: Vec<Value> = serde_json::from_str(cases).unwrap();
+    let names = cases.iter().map(|case| case["name"].as_str().unwrap());
+    let answers = answers_of_hermes(name, answers, names);
     // This user can write to each file, so the cases about rights end in another way.
     let is_root = rustix::process::geteuid().is_root();
     let skipped: Vec<_> = cases
         .iter()
         .map(|case| {
-            is_root
-                && case["steps"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .any(|step| step.get("rights").is_some())
+            // The disk of a Mac refuses a name with an unknown byte.
+            let has_no_name = cfg!(target_os = "macos") && case.get("home").is_some();
+            let mut steps = case["steps"].as_array().unwrap().iter();
+            has_no_name || (is_root && steps.any(|step| step.get("rights").is_some()))
         })
         .collect();
     if is_root {
@@ -227,7 +238,9 @@ fn compare_with_hermes(test: &str, cases: &Cases) {
 
 fn run_in_new_program(case: &Value) -> Value {
     let folder = tempfile::tempdir().unwrap();
-    let temporary = folder.path().join("outside-tmp");
+    // On macOS the temporary folder is behind a link.
+    let root = folder.path().canonicalize().unwrap();
+    let temporary = root.join("outside-tmp");
     fs::create_dir(&temporary).unwrap();
     // A case can be too long for the environment of a program.
     fs::write(folder.path().join("case.json"), case.to_string()).unwrap();
@@ -245,8 +258,7 @@ fn run_in_new_program(case: &Value) -> Value {
         String::from_utf8_lossy(&done.stderr)
     );
     let answer = fs::read(folder.path().join("answer.json")).unwrap();
-    let folder = folder.path().canonicalize().unwrap();
-    SameInEachRun::new(folder.to_str().unwrap()).change(serde_json::from_slice(&answer).unwrap())
+    SameInEachRun::new(root.to_str().unwrap()).change(serde_json::from_slice(&answer).unwrap())
 }
 
 /// The work of the new program.
@@ -258,7 +270,7 @@ fn one_case() {
     let case: Value = serde_json::from_slice(&fs::read(case).unwrap()).unwrap();
     rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o022));
     let folder = env::current_dir().unwrap().canonicalize().unwrap();
-    let home = folder.join("home");
+    let home = home_of(&case, &folder);
     fs::create_dir(&home).unwrap();
     let log = Log::start();
 
@@ -289,6 +301,21 @@ fn one_case() {
     }
     let answer = json!({"name": case["name"], "results": results, "log": lines});
     fs::write(folder.join("answer.json"), answer.to_string()).unwrap();
+}
+
+/// The home of a case. In its name, `\xff` stands for a byte that is no UTF-8.
+fn home_of(case: &Value, folder: &Path) -> PathBuf {
+    let name = case["home"].as_str().unwrap_or("home").as_bytes();
+    let mut path = folder.as_os_str().as_bytes().to_vec();
+    path.push(b'/');
+    let mut rest = name;
+    while let Some(place) = rest.windows(4).position(|part| part == br"\xff") {
+        path.extend(&rest[..place]);
+        path.push(0xFF);
+        rest = &rest[place + 4..];
+    }
+    path.extend(rest);
+    OsString::from_vec(path).into()
 }
 
 struct Run {
@@ -481,6 +508,12 @@ impl Run {
                 let contents = query.query_map([], |row| Ok(cell(row.get_ref(0)?)))?;
                 return Ok(contents.collect::<Result<Vec<_>, _>>()?.into());
             }
+            "saved_path" => {
+                let note = saved_log(&self.home).join("manifest.json");
+                let note = fs::read_to_string(note).unwrap();
+                let mut lines = note.lines();
+                return Ok(lines.find(|line| line.starts_with("  \"database\"")).into());
+            }
             "in_transaction" => {
                 let store = self.store(&value[0]);
                 store.conn.execute_batch("BEGIN IMMEDIATE")?;
@@ -546,7 +579,7 @@ impl Run {
                 return Ok(answers.collect());
             }
             "umask" => {
-                let mask = u32::from_str_radix(text(value), 8).unwrap();
+                let mask = rustix::fs::RawMode::from_str_radix(text(value), 8).unwrap();
                 rustix::process::umask(rustix::fs::Mode::from_raw_mode(mask));
             }
             "config" => fs::write(self.path("config.yaml"), text(value)).unwrap(),
@@ -687,8 +720,10 @@ impl Run {
             }
             "pipe" => mkfifo(&self.path(text(value)), Mode::S_IRUSR | Mode::S_IWUSR).unwrap(),
             "manifest" => {
-                let text = fs::read(saved_log(&self.home).join("manifest.json")).unwrap();
-                let manifest: Map<_, _> = serde_json::from_slice(&text).unwrap();
+                let text = fs::read_to_string(saved_log(&self.home).join("manifest.json")).unwrap();
+                // `serde_json` cannot read half of a pair. The saved answers of Hermes show it as these letters too.
+                let text = text.replace("\\udcff", "\\\\udcff");
+                let manifest: Map<_, _> = serde_json::from_str(&text).unwrap();
                 let names: Vec<_> = manifest.keys().cloned().collect();
                 return Ok(json!([names, shape(manifest.into())]));
             }

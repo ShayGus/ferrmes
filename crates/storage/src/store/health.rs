@@ -14,6 +14,7 @@ use crate::{
     StoreError,
     error::{SqliteProblem, sqlite_message, sqlite_problem},
     files::resolved,
+    hermes_format::show_path,
 };
 
 /// Each damaged file, and the first error about it.
@@ -34,7 +35,7 @@ pub(super) fn mark_damaged(path: &Path, reason: &str) {
         return;
     }
     damaged.insert(key, reason.to_owned());
-    let path = path.display();
+    let path = show_path(path);
     error!(
         target: "hermes_state_health",
         "state.db at {path} is structurally corrupt ({reason}); session storage is reported as corrupt until Hermes \

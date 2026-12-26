@@ -25,7 +25,7 @@ use crate::{
         beside,
         lock_file::{FileLock, NoLock, try_as_owner},
     },
-    hermes_format::LOG,
+    hermes_format::{LOG, show_path},
     schema::{marks, meta},
 };
 
@@ -327,7 +327,7 @@ fn drop_orphan_tables(conn: &Connection) -> rusqlite::Result<Vec<&'static str>> 
 /// Only one program at a time may make the indexes again. `None` means that this program must not do it now.
 pub(crate) fn lock_rebuild(database: &Path, wait: Duration) -> Option<FileLock> {
     let path = beside(database, ".fts_rebuild.lock");
-    let shown = path.display();
+    let shown = show_path(&path);
     match try_as_owner(&path, "FTS rebuild lock", wait) {
         Ok(lock) => return Some(lock),
         Err(NoLock::Failed) => {}

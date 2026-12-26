@@ -4,6 +4,8 @@ use std::{path::Path, time::Duration};
 
 use tracing::warn;
 
+use crate::hermes_format::show_path;
+
 /// Writes the line that Hermes writes in this case.
 pub(crate) fn log_write_lock_holders(path: &Path, waited: Duration) {
     let line = write_lock_warning(path, waited);
@@ -15,7 +17,7 @@ fn write_lock_warning(path: &Path, waited: Duration) -> String {
     let path = resolved.as_deref().unwrap_or(path);
     let holders = holders::of(path);
     let seconds = waited.as_secs();
-    let name = path.file_name().unwrap_or_default().display();
+    let name = show_path(path.file_name().unwrap_or_default());
     let detail = if holders.is_empty() {
         "no write-class lock held at the deadline (the holder released just before it)".to_owned()
     } else {
@@ -45,7 +47,7 @@ mod holders {
 
     use rustix::fs::makedev;
 
-    use crate::hermes_format::is_whitespace;
+    use crate::hermes_format::{is_whitespace, show_path};
 
     use super::super::commands::command_line;
 
@@ -85,7 +87,7 @@ mod holders {
                 || "OFD lock, owner pid not exported by the kernel".to_owned(),
                 |pid| format!("PID {pid} ({})", shown_program(pid)),
             );
-            let file = lock.file.file_name().unwrap_or_default().display();
+            let file = show_path(lock.file.file_name().unwrap_or_default());
             format!("{who} holds {} lock on {file}", lock.name)
         });
         texts.collect()

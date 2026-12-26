@@ -8,6 +8,7 @@ pub(crate) mod json;
 mod links;
 mod number;
 mod os_error;
+mod path;
 mod provider_json;
 mod python_json;
 pub(crate) mod repr;
@@ -19,6 +20,7 @@ pub(crate) use number::{
     cell_to_f64, cell_to_int, check_integer, for_sqlite, parse_hex, parse_integer,
 };
 pub(crate) use os_error::{os_error, os_error_with};
+pub(crate) use path::{abspath, normpath, path_text, show_path};
 pub(crate) use provider_json::provider_json_to_text;
 pub(crate) use python_json::python_json;
 pub(crate) use text::{is_blank, is_whitespace, strip, utf8_error};

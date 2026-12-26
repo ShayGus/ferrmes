@@ -13,14 +13,14 @@ pub enum StoreError {
          against a temporary HERMES_HOME — pass an explicit tmp db_path or let the hermetic conftest redirect HERMES_HOME. \
          If this test genuinely needs the live database, mark it with @pytest.mark.live_system_guard_bypass — or, for a \
          spawned child process, export HERMES_STATE_DB_GUARD_BYPASS=1 in its environment.",
-        .path.display(), .root.display()
+        crate::hermes_format::show_path(.path), crate::hermes_format::show_path(.root)
     )]
     TestRun { path: PathBuf, root: PathBuf },
     #[error("{}", crate::hermes_format::os_error(source, &[path]))]
     File { path: PathBuf, source: io::Error },
     #[error(
         "Named profile home does not exist: {}. Create the profile explicitly before using it.",
-        .0.display()
+        crate::hermes_format::show_path(.0)
     )]
     NoProfileHome(PathBuf),
     #[error("{0}")]

@@ -1,0 +1,279 @@
+//! The open files of all programs on macOS, from the library `libproc` of the system.
+
+use std::{
+    ffi::OsStr,
+    fs, io,
+    os::unix::ffi::OsStrExt,
+    path::{Path, PathBuf},
+    process,
+    sync::LazyLock,
+};
+
+use caseless::default_case_fold_str;
+use libproc::{
+    bsd_info::BSDInfo,
+    file_info::{ListFDs, PIDFDInfo, PIDFDInfoFlavor, ProcFDInfo, ProcFDType, pidfdinfo},
+    proc_pid::{listpidinfo, pidinfo},
+    processes::{ProcFilter, pids_by_type},
+};
+use nix::errno::Errno as SystemError;
+use rustix::{
+    io::Errno,
+    process::{Pid, test_kill_process},
+};
+use tracing::{debug, warn};
+
+use crate::{
+    files::{FileId, LOG, SHARED_MEMORY, beside, resolved},
+    hermes_format::{LOG as HERMES_LOG, abspath, os_error, show_path},
+};
+
+use super::{
+    Holder, WatchedFiles, deleted_path,
+    scan::{OpenFile, Scan, Watched},
+};
+
+/// Hermes asks the library `psutil` here, and that one hides a file without a name. [`uses_deleted_log`] finds those.
+pub(crate) fn foreign_holders(database: &Path, _hermes_home: Option<&Path>) -> Vec<Holder> {
+    let WatchedFiles {
+        files, mut found, ..
+    } = WatchedFiles::of(database);
+    if let Err(error) = search(&files, &mut found) {
+        warn!(
+            target: "hermes_state_holders",
+            "Could not prove state.db has no foreign holders; deferring structural maintenance: {error}",
+        );
+        found.push(Holder {
+            pid: None,
+            file: format!("open-file scan failed: {error}").into(),
+        });
+    }
+    found
+}
+
+fn search(files: &[PathBuf], found: &mut Vec<Holder>) -> Result<(), String> {
+    let mut pids = pids_by_type(ProcFilter::All).map_err(|error| os_error(&error, &[]))?;
+    pids.sort_unstable();
+    for pid in pids {
+        if pid == 0 || pid == process::id() {
+            continue;
+        }
+        let names = match names_of(pid) {
+            Ok(names) => names,
+            // The program is gone, or it is one of another user.
+            Err(Fault::Hidden) => continue,
+            Err(Fault::Other(error)) => return Err(error),
+        };
+        for name in names {
+            let path = resolved(&name);
+            let path = abspath(deleted_path(&path).unwrap_or(&path));
+            if files.contains(&path) {
+                found.push(Holder {
+                    pid: Some(pid),
+                    file: name.into(),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+enum Fault {
+    Hidden,
+    Other(String),
+}
+
+/// The names of the normal files that a program has open. One error hides all of them, as in `psutil`.
+fn names_of(pid: u32) -> Result<Vec<PathBuf>, Fault> {
+    let mut names = Vec::new();
+    for file in open_files(pid).map_err(|error| fault(pid, &error, "PROC_PIDLISTFDS"))? {
+        if !matches!(file.proc_fdtype.into(), ProcFDType::VNode) {
+            continue;
+        }
+        let info = match file_info(pid, file.proc_fd) {
+            Ok(info) => info,
+            Err(error) if is_closed(&error) => continue,
+            Err(error) => return Err(fault(pid, &error, "PROC_PIDFDVNODEPATHINFO")),
+        };
+        let name = PathBuf::from(OsStr::from_bytes(info.path()));
+        match fs::metadata(&name) {
+            Ok(metadata) if metadata.is_file() => names.push(name),
+            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+                return Err(Fault::Hidden);
+            }
+            _ => {}
+        }
+    }
+    Ok(names)
+}
+
+fn is_closed(error: &io::Error) -> bool {
+    [Errno::NOENT, Errno::BADF]
+        .iter()
+        .any(|closed| error.raw_os_error() == Some(closed.raw_os_error()))
+}
+
+fn fault(pid: u32, error: &io::Error, call: &str) -> Fault {
+    let is_there = || {
+        let pid = i32::try_from(pid).ok().and_then(Pid::from_raw);
+        pid.is_some_and(|pid| test_kill_process(pid) != Err(Errno::SRCH))
+    };
+    match error.raw_os_error() {
+        None if is_there() && !is_zombie(pid) => {
+            Fault::Other(format!("proc_pidinfo({call}) syscall failed"))
+        }
+        None => Fault::Hidden,
+        Some(number)
+            if [Errno::PERM, Errno::ACCESS, Errno::SRCH]
+                .iter()
+                .any(|hidden| hidden.raw_os_error() == number) =>
+        {
+            Fault::Hidden
+        }
+        Some(_) => Fault::Other(format!(
+            "{} (originated from proc_pidinfo({call}))",
+            os_error(error, &[])
+        )),
+    }
+}
+
+/// A program that ended, and whose parent did not ask for its result yet.
+fn is_zombie(pid: u32) -> bool {
+    /// `SZOMB` in `sys/proc.h`.
+    const ZOMBIE: u32 = 5;
+    /// With this argument the system also shows such a program.
+    const ALSO_ZOMBIES: u64 = 1;
+
+    i32::try_from(pid)
+        .ok()
+        .and_then(|pid| pidinfo::<BSDInfo>(pid, ALSO_ZOMBIES).ok())
+        .is_some_and(|info| info.pbi_status == ZOMBIE)
+}
+
+pub(crate) fn uses_deleted_log(database: &Path) -> bool {
+    static SCAN: LazyLock<Scan> = LazyLock::new(|| {
+        Scan::new(|show| {
+            walk(show);
+            Ok(())
+        })
+    });
+    let base = resolved(&abspath(database));
+    let watched: Watched = [LOG, SHARED_MEMORY]
+        .map(|suffix| beside(&base, suffix))
+        .into_iter()
+        .map(|path| (key(&path.to_string_lossy()), path))
+        .collect();
+    // The number tells if the log is still the one with the name. The count of its names does not: a lost log can have a
+    // second name, such as one in a backup.
+    let is_lost = |id, path: &Path| FileId::read(path).ok() != Some(id);
+    match SCAN.holders(database, watched, is_lost) {
+        Ok(found) => !found.is_empty(),
+        Err(error) => {
+            debug!(
+                target: HERMES_LOG,
+                "deleted-WAL holder scan failed for {}: {error}",
+                show_path(database),
+            );
+            false
+        }
+    }
+}
+
+/// The system shows a name as the program wrote it, and most disks see no difference between large and small letters.
+fn key(name: &str) -> String {
+    default_case_fold_str(name)
+}
+
+/// A program that nobody can look at is left out. Without a list of the programs there is nothing to see, as in Hermes.
+fn walk(show: &mut dyn FnMut(OpenFile)) {
+    for pid in pids_by_type(ProcFilter::All).unwrap_or_default() {
+        for file in open_files(pid).unwrap_or_default() {
+            let Ok(info) = file_info(pid, file.proc_fd) else {
+                continue;
+            };
+            let name = String::from_utf8_lossy(info.path()).into_owned();
+            show(OpenFile {
+                pid,
+                key: key(&name),
+                name,
+                id: FileId {
+                    device: info.device.into(),
+                    inode: info.inode,
+                },
+            });
+        }
+    }
+}
+
+fn open_files(pid: u32) -> io::Result<Vec<ProcFDInfo>> {
+    let pid = i32::try_from(pid).map_err(io::Error::other)?;
+    let mut most = 512;
+    loop {
+        SystemError::clear();
+        let files = listpidinfo::<ListFDs>(pid, most).map_err(|text| system_error(&text))?;
+        // A full list can have lost some.
+        if files.len() < most {
+            return Ok(files);
+        }
+        most *= 2;
+    }
+}
+
+fn file_info(pid: u32, file: i32) -> io::Result<FileInfo> {
+    let pid = i32::try_from(pid).map_err(io::Error::other)?;
+    SystemError::clear();
+    pidfdinfo::<FileInfo>(pid, file).map_err(|text| system_error(&text))
+}
+
+/// `libproc` gives the number of the error only in its text. The number 0 means that the system did not say why. Without
+/// a clear before the call, the number can be the one of an older error.
+fn system_error(text: &str) -> io::Error {
+    let number = text
+        .split_once("errno = ")
+        .and_then(|(_, rest)| rest.split(',').next()?.parse().ok());
+    match number {
+        Some(number) if number != 0 => io::Error::from_raw_os_error(number),
+        _ => io::Error::other(text.to_owned()),
+    }
+}
+
+/// `struct vnode_fdinfowithpath`. The system fills all its 1200 bytes, and this names only the parts that count here.
+#[repr(C)]
+struct FileInfo {
+    _before_device: [u8; 24],
+    device: u32,
+    _before_inode: [u8; 4],
+    inode: u64,
+    _before_name: [u8; 136],
+    name: [u8; 1024],
+}
+
+const _: () = assert!(size_of::<FileInfo>() == 1200);
+
+impl Default for FileInfo {
+    fn default() -> Self {
+        Self {
+            _before_device: [0; 24],
+            device: 0,
+            _before_inode: [0; 4],
+            inode: 0,
+            _before_name: [0; 136],
+            name: [0; 1024],
+        }
+    }
+}
+
+impl PIDFDInfo for FileInfo {
+    fn flavor() -> PIDFDInfoFlavor {
+        PIDFDInfoFlavor::VNodePathInfo
+    }
+}
+
+impl FileInfo {
+    fn path(&self) -> &[u8] {
+        self.name
+            .split(|byte| *byte == 0)
+            .next()
+            .unwrap_or_default()
+    }
+}
