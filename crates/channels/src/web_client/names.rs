@@ -52,16 +52,20 @@ impl Resolve for Names {
 }
 
 #[cfg(not(test))]
-async fn look_up(name: &str) -> io::Result<Vec<SocketAddr>> {
+pub(crate) async fn look_up(name: &str) -> io::Result<Vec<SocketAddr>> {
     Ok(tokio::net::lookup_host((name, 0)).await?.collect())
 }
 
 /// No test asks a name server. Some of them have an answer for each name, and then a test talks to a stranger.
 #[cfg(test)]
-fn look_up(name: &str) -> std::future::Ready<io::Result<Vec<SocketAddr>>> {
+pub(crate) fn look_up(name: &str) -> std::future::Ready<io::Result<Vec<SocketAddr>>> {
     let address = |last| SocketAddr::from(([127, 0, 0, last], 0));
     std::future::ready(match name {
-        "one.test" => Ok(vec![address(1)]),
+        "one.test" | "localhost" => Ok(vec![address(1)]),
+        literal if literal.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback()) => literal
+            .parse::<IpAddr>()
+            .map(|ip| vec![SocketAddr::new(ip, 0)])
+            .map_err(io::Error::other),
         "two.test" => Ok(vec![address(1), address(2)]),
         // The text of the standard library for a name that does not exist.
         _ => Err(io::Error::other(

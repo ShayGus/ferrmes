@@ -1,0 +1,679 @@
+{
+ "transform": [
+  {
+   "matched": true,
+   "prompt": "r None {items.1} | [\n  false,\n  4e-07\n] | {not-there} push {\n  \"name\": \"r\",\n  \"event_type\": \"not push\",\n  \"obj\": {\n    \"inside\": null\n  },\n  \"smile\": \"\\ud83c\\udf32\",\n  \"items\": [\n    false,\n    4e-07\n  ]\n}",
+   "extra": {
+    "a": "",
+    "b": "Webhook event '' on route '':\n\n```json\n{\n  \"name\": \"r\",\n  \"event_type\": \"not push\",\n  \"obj\": {\n    \"inside\": null\n  },\n  \"smile\": \"\\ud83c\\udf32\",\n  \"items\": [\n    false,\n    4e-07\n  ]\n}\n```",
+    "c": [
+     "{name}"
+    ]
+   },
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "Webhook event 'push' on route 'route':\n\n```json\n{\n  \"a\": \"\\u2042\",\n  \"n\": 1.0,\n  \"f\": 1e+22,\n  \"l\": [\n    42\n  ]\n}\n```",
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "{\n  \"one\": \"{event_type}\",\n  \"two\": \"\u5c71\"\n} push {\n  \"one\": \"{event_type}\",\n  \"two\": \"\u5c71\"\n}",
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "{\n  \"message\": \"\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0\\ud83c\\udfc0",
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "[\n  \"\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6c34\\u6",
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "open",
+   "key": "route|115",
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "open",
+   "key": "route|115/open",
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "open",
+   "key": null,
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "open",
+   "key": null,
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "open",
+   "key": "route|push",
+   "log": []
+  },
+  {
+   "matched": false,
+   "prompt": "Sam",
+   "log": [
+    "WARNING gateway.platforms.webhook_filters: [webhook] filters must be a list or object"
+   ]
+  },
+  {
+   "matched": false,
+   "prompt": "Sam",
+   "log": [
+    "WARNING gateway.platforms.webhook_filters: [webhook] filters must be a list or object"
+   ]
+  },
+  {
+   "matched": false,
+   "prompt": "Sam",
+   "log": [
+    "WARNING gateway.platforms.webhook_filters: [webhook] Ignoring invalid filter spec: 'bad'"
+   ]
+  },
+  {
+   "matched": true,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": false,
+   "prompt": "Sam",
+   "log": [
+    "WARNING gateway.platforms.webhook_filters: [webhook] Filter spec has no supported operator: {'x': True}"
+   ]
+  },
+  {
+   "matched": true,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": false,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": false,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": false,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": false,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": false,
+   "prompt": "Sam",
+   "log": [
+    "WARNING gateway.platforms.webhook_filters: [webhook] Invalid webhook filter regex: unterminated character set at position 0"
+   ]
+  },
+  {
+   "matched": false,
+   "prompt": "Sam",
+   "log": [
+    "WARNING gateway.platforms.webhook_filters: [webhook] Invalid webhook filter regex: missing ), unterminated subpattern at position 0"
+   ]
+  },
+  {
+   "matched": false,
+   "prompt": "Sam",
+   "log": [
+    "WARNING gateway.platforms.webhook_filters: [webhook] Invalid webhook filter regex: bad character range z-a at position 1"
+   ]
+  },
+  {
+   "matched": true,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": false,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "matched": true,
+   "prompt": "Sam",
+   "log": []
+  },
+  {
+   "raised": "cannot use 'list' as a dict key (unhashable type: 'list')",
+   "log": []
+  },
+  {
+   "raised": "cannot use 'dict' as a dict key (unhashable type: 'dict')",
+   "log": []
+  }
+ ],
+ "settings": [
+  {
+   "host": null,
+   "port": 8644,
+   "enabled": false,
+   "token": "[\"\", {}]",
+   "limit": 30,
+   "size": 1048576,
+   "timeout": 30
+  },
+  {
+   "host": null,
+   "port": 9080,
+   "enabled": true,
+   "token": "[\"fixture-secret\", {}]",
+   "limit": 30,
+   "size": 1048576,
+   "timeout": 30
+  },
+  {
+   "host": null,
+   "port": 9876,
+   "enabled": false,
+   "token": "[\"fixture-secret\", {}]",
+   "limit": 30,
+   "size": 1048576,
+   "timeout": 30
+  },
+  {
+   "host": "::1",
+   "port": -1,
+   "enabled": true,
+   "token": "[\"\", {}]",
+   "limit": 2,
+   "size": 12,
+   "timeout": 1
+  },
+  {
+   "error": "invalid literal for int() with base 10: 'invalid'"
+  },
+  {
+   "host": "localhost",
+   "port": 8644,
+   "enabled": false,
+   "token": "[\"trial\", {\"a\": \"one\", \"zz\": \"trial\", \"\\u00e9\\u00e9\": \"fixture-secret\"}]",
+   "limit": 30,
+   "size": 1048576,
+   "timeout": 30
+  },
+  {
+   "error": "[webhook] Route 'r' HMAC secret is missing, blank, or not a string. Set 'secret' on the route or globally. For testing without auth, set secret to 'INSECURE_NO_AUTH'."
+  },
+  {
+   "error": "[webhook] Route 'r' HMAC secret is missing, blank, or not a string. Set 'secret' on the route or globally. For testing without auth, set secret to 'INSECURE_NO_AUTH'."
+  },
+  {
+   "error": "[webhook] Route 'r' HMAC secret is missing, blank, or not a string. Set 'secret' on the route or globally. For testing without auth, set secret to 'INSECURE_NO_AUTH'."
+  },
+  {
+   "error": "[webhook] Route 'r' HMAC secret is missing, blank, or not a string. Set 'secret' on the route or globally. For testing without auth, set secret to 'INSECURE_NO_AUTH'."
+  },
+  {
+   "error": "[webhook] Route 'r' HMAC secret is missing, blank, or not a string. Set 'secret' on the route or globally. For testing without auth, set secret to 'INSECURE_NO_AUTH'."
+  },
+  {
+   "error": "[webhook] Route 'r' HMAC secret is missing, blank, or not a string. Set 'secret' on the route or globally. For testing without auth, set secret to 'INSECURE_NO_AUTH'."
+  },
+  {
+   "error": "[webhook] Route 'r' HMAC secret is missing, blank, or not a string. Set 'secret' on the route or globally. For testing without auth, set secret to 'INSECURE_NO_AUTH'."
+  },
+  {
+   "error": "[webhook] Route 'r' uses INSECURE_NO_AUTH secret but is bound to non-loopback host 'None'. INSECURE_NO_AUTH is for local testing only. Refusing to start to prevent accidental exposure."
+  },
+  {
+   "host": null,
+   "port": 8644,
+   "enabled": false,
+   "token": "[\"\", {\"r\": \"xyz\"}]",
+   "limit": 30,
+   "size": 1048576,
+   "timeout": 30
+  },
+  {
+   "host": "ip6-localhost",
+   "port": 8644,
+   "enabled": false,
+   "token": "[\"INSECURE_NO_AUTH\", {\"r\": \"INSECURE_NO_AUTH\"}]",
+   "limit": 30,
+   "size": 1048576,
+   "timeout": 30
+  },
+  {
+   "host": "ip6-loopback",
+   "port": 8644,
+   "enabled": false,
+   "token": "[\"INSECURE_NO_AUTH\", {\"r\": \"INSECURE_NO_AUTH\"}]",
+   "limit": 30,
+   "size": 1048576,
+   "timeout": 30
+  },
+  {
+   "host": "  LOCALHOST ",
+   "port": 8644,
+   "enabled": false,
+   "token": "[\"INSECURE_NO_AUTH\", {\"r\": \"INSECURE_NO_AUTH\"}]",
+   "limit": 30,
+   "size": 1048576,
+   "timeout": 30
+  },
+  {
+   "host": "::1",
+   "port": 8644,
+   "enabled": false,
+   "token": "[\"INSECURE_NO_AUTH\", {\"r\": \"INSECURE_NO_AUTH\"}]",
+   "limit": 30,
+   "size": 1048576,
+   "timeout": 30
+  },
+  {
+   "host": "127.0.0.1",
+   "port": 8644,
+   "enabled": false,
+   "token": "[\"INSECURE_NO_AUTH\", {\"r\": \"INSECURE_NO_AUTH\"}]",
+   "limit": 30,
+   "size": 1048576,
+   "timeout": 30
+  },
+  {
+   "error": "[webhook] Route 'r' uses INSECURE_NO_AUTH secret but is bound to non-loopback host '0.0.0.0'. INSECURE_NO_AUTH is for local testing only. Refusing to start to prevent accidental exposure."
+  },
+  {
+   "host": null,
+   "port": 8644,
+   "enabled": false,
+   "token": "[\"fixture-secret\", {\"alerts\": \"fixture-secret\"}]",
+   "limit": 30,
+   "size": 1048576,
+   "timeout": 30
+  },
+  {
+   "host": null,
+   "port": 8644,
+   "enabled": false,
+   "token": "[\"fixture-secret\", {\"alerts\": \"fixture-secret\"}]",
+   "limit": 30,
+   "size": 1048576,
+   "timeout": 30
+  },
+  {
+   "host": null,
+   "port": 8644,
+   "enabled": false,
+   "token": "[\"fixture-secret\", {\"alerts\": \"fixture-secret\"}]",
+   "limit": 30,
+   "size": 1048576,
+   "timeout": 30
+  },
+  {
+   "host": null,
+   "port": 8644,
+   "enabled": false,
+   "token": "[\"fixture-secret\", {\"alerts\": \"fixture-secret\"}]",
+   "limit": 30,
+   "size": 1048576,
+   "timeout": 30
+  },
+  {
+   "error": "[webhook] Route 'alerts' has signature 'GitHub'; expected one of generic, github, gitlab, linear (or omit it to accept every supported scheme)."
+  },
+  {
+   "host": null,
+   "port": 8644,
+   "enabled": false,
+   "token": "[\"fixture-secret\", {\"alerts\": \"fixture-secret\"}]",
+   "limit": 30,
+   "size": 1048576,
+   "timeout": 30
+  },
+  {
+   "error": "[webhook] Route 'alerts' has signature True; expected one of generic, github, gitlab, linear (or omit it to accept every supported scheme)."
+  },
+  {
+   "error": "[webhook] Route 'alerts' has signature []; expected one of generic, github, gitlab, linear (or omit it to accept every supported scheme)."
+  },
+  {
+   "error": "[webhook] Route 'alerts' has deliver_only=true but deliver is 'log'. Direct delivery requires a real target (telegram, discord, slack, github_comment, etc.)."
+  },
+  {
+   "error": "[webhook] Route 'alerts' sets both deliver_only and cron_job. They are mutually exclusive: deliver_only pushes the rendered template as a message, cron_job fires an existing cron job (which handles its own delivery)."
+  },
+  {
+   "error": "[webhook] Route 'alerts' has a coalesce block without a non-empty string 'key'. Set coalesce.key to a payload field (e.g. 'pull_request.number') or a template (e.g. '{repository.full_name}#{number}')."
+  },
+  {
+   "error": "[webhook] Route 'alerts' has a coalesce block without a non-empty string 'key'. Set coalesce.key to a payload field (e.g. 'pull_request.number') or a template (e.g. '{repository.full_name}#{number}')."
+  },
+  {
+   "error": "[webhook] Route 'alerts' has a coalesce block without a non-empty string 'key'. Set coalesce.key to a payload field (e.g. 'pull_request.number') or a template (e.g. '{repository.full_name}#{number}')."
+  },
+  {
+   "error": "[webhook] Route 'alerts' coalesce.window_seconds must be a positive number, got False."
+  },
+  {
+   "error": "[webhook] Route 'alerts' coalesce.max_wait_seconds must be a positive number, got 0."
+  },
+  {
+   "host": null,
+   "port": 8644,
+   "enabled": false,
+   "token": "[\"fixture-secret\", {\"alerts\": \"fixture-secret\"}]",
+   "limit": 30,
+   "size": 1048576,
+   "timeout": 30
+  },
+  {
+   "error": "[webhook] Route 'alerts' combines cron_job with coalesce. Coalescing only applies to agent-mode routes."
+  },
+  {
+   "error": "[webhook] Route 'alerts' combines deliver_only with coalesce. Coalescing only applies to agent-mode routes."
+  },
+  {
+   "error": "[webhook] Route 'alerts' sets batch without cron_job. Batching queues events for one cron job run; agent routes use coalesce instead."
+  },
+  {
+   "error": "[webhook] Route 'alerts' batch must be a mapping (window_seconds, max_wait_seconds, max_events)."
+  },
+  {
+   "error": "[webhook] Route 'alerts' batch.window_seconds must be a positive number, got False."
+  },
+  {
+   "error": "[webhook] Route 'alerts' batch.max_wait_seconds must be a positive number, got -1."
+  },
+  {
+   "error": "[webhook] Route 'alerts' batch.max_events must be an integer from 1 to 200, got True."
+  },
+  {
+   "error": "[webhook] Route 'alerts' batch.max_events must be an integer from 1 to 200, got 0."
+  },
+  {
+   "error": "[webhook] Route 'alerts' batch.max_events must be an integer from 1 to 200, got 201."
+  },
+  {
+   "error": "[webhook] Route 'alerts' batch.max_events must be an integer from 1 to 200, got 1.5."
+  },
+  {
+   "host": null,
+   "port": 8644,
+   "enabled": false,
+   "token": "[\"fixture-secret\", {\"alerts\": \"fixture-secret\"}]",
+   "limit": 30,
+   "size": 1048576,
+   "timeout": 30
+  }
+ ],
+ "identity": [
+  [
+   "webhook:v2:WyJkZWZhdWx0IiwiYWJjIiwieHl6Il0",
+   "abc"
+  ],
+  [
+   "webhook:v2:WyJwIiwiYTpiIiwiYyJd",
+   "a:b"
+  ],
+  [
+   "webhook:v2:WyJwIiwiYSIsImI6YyJd",
+   "a"
+  ],
+  [
+   "webhook:v2:WyLPgSIsImVtb2ppfOKdpO-4jyIsInkvelxuXHRcXFwiIl0",
+   "emoji|\u2764\ufe0f"
+  ]
+ ],
+ "destination": [
+  {
+   "error": "invalid_params"
+  },
+  {
+   "error": "invalid_params"
+  },
+  {
+   "error": "invalid_params"
+  },
+  {
+   "error": "invalid_params"
+  },
+  {
+   "deliver": "log",
+   "deliver_extra": {},
+   "profile": "p",
+   "mirror": true,
+   "route": "alerts"
+  },
+  {
+   "deliver": "sms",
+   "deliver_extra": {
+    "chat_id": "1",
+    "thread_id": "topic"
+   },
+   "profile": "p",
+   "mirror": true,
+   "route": "alerts"
+  },
+  {
+   "deliver": "qqbot",
+   "deliver_extra": {},
+   "profile": "p",
+   "mirror": true,
+   "route": "alerts"
+  },
+  {
+   "error": "invalid_params"
+  },
+  {
+   "deliver": "github_comment",
+   "deliver_extra": {
+    "repo": "p/g",
+    "pr_number": "0001"
+   },
+   "profile": "p",
+   "mirror": true,
+   "route": "alerts"
+  },
+  {
+   "error": "invalid_params"
+  },
+  {
+   "error": "invalid_params"
+  },
+  {
+   "deliver": "telegram",
+   "deliver_extra": {
+    "message_thread_id": 13
+   }
+  }
+ ],
+ "silence": [
+  false,
+  false,
+  true,
+  true,
+  false,
+  true,
+  false,
+  true,
+  true,
+  false,
+  true,
+  false,
+  true,
+  false,
+  true,
+  true,
+  true,
+  true,
+  true,
+  false,
+  false,
+  true,
+  true,
+  false,
+  false,
+  true,
+  false,
+  false,
+  true,
+  true,
+  true,
+  true,
+  true
+ ],
+ "unusual": {
+  "leading_half": {
+   "body_hex": "7b2278223a225c7564383161227d",
+   "json_text": "{\"x\": \"\\ud81a\"}"
+  },
+  "trailing_half": {
+   "body_hex": "7b2278223a225c7564633939227d",
+   "json_text": "{\"x\": \"\\udc99\"}"
+  },
+  "pair": {
+   "body_hex": "7b2278223a225c75643833635c7564663332227d",
+   "json_text": "{\"x\": \"\\ud83c\\udf32\"}"
+  },
+  "nan": {
+   "body_hex": "7b2278223a4e614e7d",
+   "json_text": "{\"x\": NaN}"
+  },
+  "inf": {
+   "body_hex": "7b2278223a496e66696e6974797d",
+   "json_text": "{\"x\": Infinity}"
+  },
+  "negative_inf": {
+   "body_hex": "7b2278223a2d496e66696e6974797d",
+   "json_text": "{\"x\": -Infinity}"
+  },
+  "overflow": {
+   "body_hex": "7b2278223a31653535357d",
+   "json_text": "{\"x\": Infinity}"
+  },
+  "negative_overflow": {
+   "body_hex": "7b2278223a2d31653939397d",
+   "json_text": "{\"x\": -Infinity}"
+  },
+  "large": {
+   "body_hex": "7b2278223a31383434363734343037333730393535313631367d",
+   "json_text": "{\"x\": 18446744073709551616}"
+  },
+  "negative": {
+   "body_hex": "7b2278223a2d393232333337323033363835343737353830397d",
+   "json_text": "{\"x\": -9223372036854775809}"
+  },
+  "limit": {
+   "body_hex": "7b2278223a31383434363734343037333730393535313631357d",
+   "json_text": "{\"x\": 18446744073709551615}"
+  }
+ }
+}

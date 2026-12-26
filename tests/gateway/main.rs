@@ -1,7 +1,9 @@
 //! Runs the program as the `hermes` command runs it, with a model server that follows a script.
 
+mod chats;
 mod hermes;
 mod kit;
+mod saved;
 
 use std::{os::unix::fs::PermissionsExt, time::Duration};
 
@@ -184,9 +186,14 @@ async fn a_question_goes_to_the_model_and_the_answer_comes_back_in_parts() {
         (&true.into(), &false.into())
     );
     assert_eq!(
-        result["messages"],
+        texts(&result["messages"]),
         json!([{"role": "assistant", "content": "Grün 😀 is a color."}])
     );
+    let only_the_end =
+        json!({"session_id": chat, "admission_id": accepted["result"]["admission_id"]});
+    let end = client.call("prompt.receipt", only_the_end).await["result"].take();
+    assert_eq!(end["outcome"], "completed");
+    assert_eq!((end.get("result"), end.get("usage")), (None, None));
 
     let request = &model.requests()[0];
     assert_eq!(
@@ -197,6 +204,14 @@ async fn a_question_goes_to_the_model_and_the_answer_comes_back_in_parts() {
         model.last_chat(),
         [("user".to_owned(), "What is green?".to_owned())]
     );
+}
+
+/// Only who wrote each message, and the text of it. `chats.rs` compares the other fields with Hermes.
+fn texts(messages: &Value) -> Value {
+    let messages = messages.as_array().unwrap().iter();
+    messages
+        .map(|message| json!({"role": message["role"], "content": message["content"]}))
+        .collect()
 }
 
 #[tokio::test]
@@ -212,10 +227,10 @@ async fn the_model_gets_the_whole_chat_with_each_question() {
         model.last_chat(),
         [("user".to_owned(), "[voice] First?".to_owned())]
     );
-    // The longer text was only for the turn of the message.
+    // The model gets the longer text again, and the person never sees it.
     let receipt = client.ask(&chat, "Second?").await;
     let chat_so_far = [
-        ("user", "First?"),
+        ("user", "[voice] First?"),
         ("assistant", "One."),
         ("user", "Second?"),
     ];
@@ -233,8 +248,13 @@ async fn the_model_gets_the_whole_chat_with_each_question() {
         .await;
     assert_eq!(resumed["result"]["message_count"], 4);
     assert_eq!(
-        resumed["result"]["messages"][3],
-        json!({"role": "assistant", "content": "Two."})
+        texts(&resumed["result"]["messages"]),
+        json!([
+            {"role": "user", "content": "First?"},
+            {"role": "assistant", "content": "One."},
+            {"role": "user", "content": "Second?"},
+            {"role": "assistant", "content": "Two."},
+        ])
     );
 }
 
@@ -569,7 +589,8 @@ async fn recover_after_continuation_ceiling(
         json!({"role": "user", "content": asked}),
         json!({"role": "assistant", "content": whole.unwrap_or(NOT_PROCESSED)}),
     ];
-    assert_eq!(client.resume(&chat).await["messages"], json!(history));
+    let shown = client.resume(&chat).await;
+    assert_eq!(texts(&shown["messages"]), json!(history));
 
     let receipt = client.ask(&chat, question).await;
     assert_eq!(receipt["outcome"], "completed");
@@ -612,8 +633,9 @@ async fn a_turn_after_a_full_context_has_the_partial_answer() {
     );
     assert_eq!(model.requests().len(), 2);
     let asked = question_after("write me a long report", &[""]);
+    let shown = client.resume(&chat).await;
     assert_eq!(
-        client.resume(&chat).await["messages"],
+        texts(&shown["messages"]),
         json!([
             {"role": "user", "content": asked},
             {"role": "assistant", "content": "Partial report."},
@@ -679,7 +701,8 @@ async fn a_failed_continuation_leaves_settled_history_for_the_next_question() {
                 {"role": "user", "content": asked},
                 {"role": "assistant", "content": settled},
             ]);
-            assert_eq!(client.resume(&chat).await["messages"], history);
+            let shown = client.resume(&chat).await;
+            assert_eq!(texts(&shown["messages"]), history);
             assert_eq!(model.requests().len(), parts.len() + 1);
 
             let receipt = client.ask(&chat, "hello").await;

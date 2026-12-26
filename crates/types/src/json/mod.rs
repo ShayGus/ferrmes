@@ -13,7 +13,9 @@ use std::{borrow::Borrow, fmt};
 
 use rustpython_wtf8::{Wtf8, Wtf8Buf};
 
+pub use bytes::decode as decode_json_text;
 pub use object::JsonObject;
+pub use write::float as python_float;
 
 /// A JSON value.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

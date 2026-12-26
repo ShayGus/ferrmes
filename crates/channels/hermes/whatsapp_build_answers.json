@@ -1,0 +1,338 @@
+{
+  "fallback": [
+    2,
+    3000,
+    1035194821
+  ],
+  "steps": [
+    {
+      "versions": [
+        {
+          "version": [
+            2,
+            3000,
+            1035194821
+          ],
+          "source": "Baileys built-in default; version sources unreachable"
+        },
+        {
+          "version": [
+            2,
+            3000,
+            8
+          ],
+          "source": "automatic lookup"
+        },
+        {
+          "version": [
+            2,
+            3000,
+            8
+          ],
+          "source": "automatic lookup"
+        },
+        {
+          "version": [
+            2,
+            3000,
+            8
+          ],
+          "source": "last automatic lookup; version sources unreachable"
+        },
+        {
+          "version": [
+            2,
+            3000,
+            20
+          ],
+          "source": "automatic lookup"
+        },
+        {
+          "version": [
+            2,
+            3000,
+            32
+          ],
+          "source": "automatic lookup"
+        },
+        {
+          "version": [
+            2,
+            3000,
+            36
+          ],
+          "source": "automatic lookup"
+        }
+      ],
+      "log": [
+        "\u26a0\ufe0f  WhatsApp Web version fetch failed (stale or missing version; stale or missing version); using library default.",
+        "\u2139\ufe0f  WhatsApp Web version sources disagree (2.3000.7, 2.3000.8); using 2.3000.8.",
+        "\u26a0\ufe0f  WhatsApp Web version fetch failed (stale or missing version; stale or missing version); using cached version."
+      ]
+    },
+    {
+      "versions": [
+        {
+          "version": [
+            2,
+            3000,
+            5
+          ],
+          "source": "whatsapp.web_version in config.yaml"
+        },
+        {
+          "version": [
+            2,
+            3000,
+            5
+          ],
+          "source": "whatsapp.web_version in config.yaml"
+        }
+      ],
+      "log": []
+    }
+  ],
+  "sources": [
+    [
+      2,
+      3000,
+      123
+    ],
+    [
+      2,
+      3001,
+      48
+    ],
+    null,
+    null,
+    [
+      2,
+      3000,
+      123
+    ],
+    [
+      2,
+      3000,
+      2409
+    ],
+    null,
+    null
+  ],
+  "closes": [
+    {
+      "delayMs": 3000,
+      "refused": 1,
+      "hint": false
+    },
+    {
+      "delayMs": 6000,
+      "refused": 2,
+      "hint": false
+    },
+    {
+      "delayMs": 12000,
+      "refused": 3,
+      "hint": true
+    },
+    {
+      "delayMs": 24000,
+      "refused": 4,
+      "hint": true
+    },
+    {
+      "delayMs": 48000,
+      "refused": 5,
+      "hint": true
+    },
+    {
+      "delayMs": 96000,
+      "refused": 6,
+      "hint": true
+    },
+    {
+      "delayMs": 192000,
+      "refused": 7,
+      "hint": true
+    },
+    {
+      "delayMs": 300000,
+      "refused": 8,
+      "hint": true
+    },
+    {
+      "delayMs": 300000,
+      "refused": 9,
+      "hint": true
+    },
+    {
+      "delayMs": 300000,
+      "refused": 10,
+      "hint": true
+    },
+    {
+      "delayMs": 300000,
+      "refused": 11,
+      "hint": true
+    },
+    {
+      "delayMs": 1000,
+      "refused": 0,
+      "hint": false
+    },
+    {
+      "delayMs": 3000,
+      "refused": 1,
+      "hint": false
+    },
+    {
+      "delayMs": 3000,
+      "refused": 0,
+      "hint": false
+    },
+    {
+      "delayMs": 3000,
+      "refused": 1,
+      "hint": false
+    },
+    {
+      "delayMs": 3000,
+      "refused": 1,
+      "hint": false
+    },
+    {
+      "delayMs": 3000,
+      "refused": 0,
+      "hint": false
+    }
+  ],
+  "certificates": {
+    "self_signed": {
+      "log": [
+        "\u26a0\ufe0f  WhatsApp Web version fetch failed (fetch failed; fetch failed); using library default."
+      ],
+      "reason": 500,
+      "pair": "WhatsApp closed the connection before linking (500 WebSocket Error (self-signed certificate; if the root CA is installed locally, try running Node.js with --use-system-ca)). Run pairing again; if it repeats, run `hermes update` (WhatsApp may have refused this WhatsApp Web version).",
+      "close": {
+        "delayMs": 3000,
+        "refused": 0,
+        "hint": false
+      },
+      "upload": {
+        "status": 500,
+        "error": "Media upload failed on all hosts"
+      }
+    },
+    "chain": {
+      "log": [
+        "\u26a0\ufe0f  WhatsApp Web version fetch failed (fetch failed; fetch failed); using library default."
+      ],
+      "reason": 500,
+      "pair": "WhatsApp closed the connection before linking (500 WebSocket Error (self-signed certificate in certificate chain)). Run pairing again; if it repeats, run `hermes update` (WhatsApp may have refused this WhatsApp Web version).",
+      "close": {
+        "delayMs": 3000,
+        "refused": 0,
+        "hint": false
+      },
+      "upload": {
+        "status": 500,
+        "error": "Media upload failed on all hosts"
+      }
+    },
+    "missing_issuer": {
+      "log": [
+        "\u26a0\ufe0f  WhatsApp Web version fetch failed (fetch failed; fetch failed); using library default."
+      ],
+      "reason": 500,
+      "pair": "WhatsApp closed the connection before linking (500 WebSocket Error (unable to verify the first certificate; if the root CA is installed locally, try running Node.js with --use-system-ca)). Run pairing again; if it repeats, run `hermes update` (WhatsApp may have refused this WhatsApp Web version).",
+      "close": {
+        "delayMs": 3000,
+        "refused": 0,
+        "hint": false
+      },
+      "upload": {
+        "status": 500,
+        "error": "Media upload failed on all hosts"
+      }
+    },
+    "expired": {
+      "log": [
+        "\u26a0\ufe0f  WhatsApp Web version fetch failed (fetch failed; fetch failed); using library default."
+      ],
+      "reason": 500,
+      "pair": "WhatsApp closed the connection before linking (500 WebSocket Error (certificate has expired)). Run pairing again; if it repeats, run `hermes update` (WhatsApp may have refused this WhatsApp Web version).",
+      "close": {
+        "delayMs": 3000,
+        "refused": 0,
+        "hint": false
+      },
+      "upload": {
+        "status": 500,
+        "error": "Media upload failed on all hosts"
+      }
+    },
+    "future": {
+      "log": [
+        "\u26a0\ufe0f  WhatsApp Web version fetch failed (fetch failed; fetch failed); using library default."
+      ],
+      "reason": 500,
+      "pair": "WhatsApp closed the connection before linking (500 WebSocket Error (certificate is not yet valid)). Run pairing again; if it repeats, run `hermes update` (WhatsApp may have refused this WhatsApp Web version).",
+      "close": {
+        "delayMs": 3000,
+        "refused": 0,
+        "hint": false
+      },
+      "upload": {
+        "status": 500,
+        "error": "Media upload failed on all hosts"
+      }
+    },
+    "hostname": {
+      "log": [
+        "\u26a0\ufe0f  WhatsApp Web version fetch failed (fetch failed; fetch failed); using library default."
+      ],
+      "reason": 408,
+      "pair": null,
+      "close": {
+        "delayMs": 3000,
+        "refused": 0,
+        "hint": false
+      },
+      "upload": {
+        "status": 500,
+        "error": "Media upload failed on all hosts"
+      }
+    },
+    "bad_purpose": {
+      "log": [
+        "\u26a0\ufe0f  WhatsApp Web version fetch failed (fetch failed; fetch failed); using library default."
+      ],
+      "reason": 500,
+      "pair": "WhatsApp closed the connection before linking (500 WebSocket Error (unsuitable certificate purpose)). Run pairing again; if it repeats, run `hermes update` (WhatsApp may have refused this WhatsApp Web version).",
+      "close": {
+        "delayMs": 3000,
+        "refused": 0,
+        "hint": false
+      },
+      "upload": {
+        "status": 500,
+        "error": "Media upload failed on all hosts"
+      }
+    },
+    "critical_extension": {
+      "log": [
+        "\u26a0\ufe0f  WhatsApp Web version fetch failed (fetch failed; fetch failed); using library default."
+      ],
+      "reason": 500,
+      "pair": "WhatsApp closed the connection before linking (500 WebSocket Error (unhandled critical extension)). Run pairing again; if it repeats, run `hermes update` (WhatsApp may have refused this WhatsApp Web version).",
+      "close": {
+        "delayMs": 3000,
+        "refused": 0,
+        "hint": false
+      },
+      "upload": {
+        "status": 500,
+        "error": "Media upload failed on all hosts"
+      }
+    }
+  }
+}

@@ -112,6 +112,8 @@ Run the focused checks from the repository root: `python3 -m unittest discover -
 
 Add its Hermes name to `PORTED` in `src/gateway/bridge.rs`. The bridge only changes the format of the values. It must not add behavior.
 
+The gateway test binary enables the `test-kit` feature of `ferrmes-channels`. Original Hermes tests can call Rust for Telegram text splitting, WhatsApp formatting and allow lists, email decoding and sender addresses, A2A messages and stream frames, Relay events and descriptors, webhook validation and profile lock diagnostics. A class method keeps its class argument when the bridge replaces its body. A call that needs an unavailable Python object, plugin registry or callback stays marked `not ported`.
+
 These things do not work yet. The first function that needs one of them must add it:
 
 - 15,992 of the tests in the five folders replace Python parts inside Hermes (`rewrite` in `results/tests.json.gz`). Rust does not see such a replacement. A test like this can fail on Rust although Rust is correct, or can judge less than it does on Hermes. So look at each new pass, and write an oracle test where the replacement matters.
@@ -171,7 +173,7 @@ At the first difference, Proptest tries to simplify the failing case and prints 
 
 ## Answers for the gateway in Rust
 
-`gateway_oracle.py` runs the cases in `tests/gateway/hermes/cases.json` against Hermes v1.0.8. The answers of Hermes are in thirteen files beside it, and `cargo test` compares ferrmes with them. The Rust tests need no Python.
+`gateway_oracle.py` runs the cases in `tests/gateway/hermes/cases.json` against Hermes v1.0.8. The answers of Hermes are in fourteen files beside it, and `cargo test` compares ferrmes with them. The Rust tests need no Python.
 
 | Part | Answers | What it asks |
 |---|---|---|
@@ -183,6 +185,7 @@ At the first difference, Proptest tries to simplify the failing case and prints 
 | `answers` | `answers.json` | Answers of the model that end too early, with and without a person who sees the parts, answers that repeat themselves, and answers with thoughts between marks |
 | `settings` | `settings.json` | One question with a mistake in `config.yaml` or `.env` |
 | `outages` | `outages.json` | A model server with problems: each request, each notice, and the time between them |
+| `chats` | `chats.json` | Whole chats with restarts, stops, errors, files that another program changed, and chats of an older Hermes: what a client sees, the rows in `state.db`, what the model gets, and some log lines. The list `OF_OTHER_PARTS` in the script has the values that belong to parts that ferrmes does not have yet. A case with `needs` waits for the task in Beads that it names, and the Rust test leaves it out |
 | `logs` | `logs.json` | The files of the log and stderr after one question, with different settings and options. The list `EVENTS` in the script has the lines for the parts that ferrmes has. The answers have only these lines, and ferrmes must write no other line |
 | `rotations` | `rotations.json` | A log file that is full, or that another program renames or removes |
 | `notes` | `notes.json` | Notes in the home that announce a stop |
@@ -200,7 +203,7 @@ test-kit/venv/bin/python test-kit/gateway_oracle.py test-kit/hermes "$dir/cases.
 
 For each part that starts a gateway, you can pass a substring of a case name after the part name. Inspect filtered output on stdout and keep the full saved answers unchanged.
 
-The first nine parts start gateways in temporary homes under `~/.cache/ferrmes-gateway-oracle`. The `frames` cases share one gateway, and the `answers` cases too. The other seven parts start a gateway per case. A first start takes about 20 seconds. The `rotations`, `notes`, `records` and `limits` parts call Hermes directly without starting a gateway.
+The first ten parts start gateways in temporary homes under `~/.cache/ferrmes-gateway-oracle`. The `frames` cases share one gateway, and the `answers` cases too. The other eight parts start a gateway per case. A first start takes about 20 seconds. The `rotations`, `notes`, `records` and `limits` parts call Hermes directly without starting a gateway.
 
 The `outages` part takes about 8 minutes, because Hermes waits up to one minute between its tries. The Rust test in `src/gateway/outages.rs` jumps over these pauses. It omits notices about shortening the chat because ferrmes cannot shorten it yet. It plays each case with the shortest and with the longest pauses, and the times and numbers of Hermes must be between them.
 
@@ -216,35 +219,65 @@ test-kit/venv/bin/python test-kit/json_oracle.py crates/types/tests/json_test_su
 
 ## Answers for the channels in Rust
 
-`channel_oracle.py` does the same steps on the channels of Hermes that the tests of `crates/channels` do in Rust. The steps and the answers of Hermes are in `crates/channels/hermes`. The Rust tests need no Python. All names, numbers and keys in the steps are made up. A local server stands in for Twilio. The script maps `one.test` and `two.test` to loopback addresses and blocks connections outside loopback.
+The inputs and the saved answers of Hermes v1.0.8 are in [crates/channels/hermes](../crates/channels/hermes/). The default Rust tests replay them without Python, Node, an account or an external service. Loopback servers exercise HTTP, WebSocket, IMAP, SMTP and FTP. Names, addresses, messages and keys are synthetic. See [HERMES-LICENSE](HERMES-LICENSE) and the notices accompanying the bridge and relay recordings.
 
-The script also generates [the notices](../crates/channels/src/notices.json) that the library embeds. The scenarios exercise selected translations. To check all notices and saved answers for drift, run these commands from the repository root with the [test environment](#make-the-test-environment-one-time):
+Run the checks from the repository root. Choose a short directory on disk for scratch space. Long paths can exceed the limit for Unix sockets in gateway tests. This example assumes `/var/tmp` is on disk. On a shared machine, run one build at a time.
 
 ```sh
-(
-    set -e
-    out=$(mktemp -d)
-    echo "Generated files are in $out"
-    channel_oracle() {
-        mkdir "$out/$1-home" "$out/$1-tmp"
-        HERMES_HOME="$out/$1-home" TMPDIR="$out/$1-tmp" \
-            test-kit/venv/bin/python test-kit/channel_oracle.py test-kit/hermes "$@"
-    }
-    dir=crates/channels/hermes
-    for work in base sms retry; do
-        case $work in sms) steps=scenarios;; *) steps=cases;; esac
-        channel_oracle "$work" "$dir/${work}_$steps.json" > "$out/${work}_answers.json"
-    done
-    channel_oracle notices > "$out/notices.json"
-    result=0
-    for file in "$dir"/*_answers.json crates/channels/src/notices.json; do
-        diff -u "$file" "$out/${file##*/}" || result=1
-    done
-    exit "$result"
-)
+TMPDIR=$(mktemp -d /var/tmp/fm.XXXXXXXX) || exit 1
+export TMPDIR
+export CARGO_BUILD_JOBS=1 CARGO_BUILD_WARNINGS=deny
+cargo test --locked -p ferrmes-channels
+cargo test --locked -p ferrmes --test cli --test cli_webhook
 ```
 
-After changing cases, review the differences before replacing the corresponding answers with the generated files.
+### Compare the recordings with Hermes
+
+[check_channel_answers.py](check_channel_answers.py) runs each recorder separately and prints a diff if the answer changed. It also checks the embedded notices, MIME defaults, Telegram formatting table and relay commands. It never overwrites a saved answer. Review each difference against the pinned source before changing an expectation.
+
+Use the [test environment](#make-the-test-environment-one-time) on Linux as a normal user with IPv6 loopback. Keep the interpreter and dependency versions fixed when comparing diagnostic text and encodings. The current recordings use Python 3.14.7, OpenSSL 3.5.7, cryptography 50.0.2, httpx 0.28.1, python-telegram-bot 22.8, qrcode 7.4.2, Pillow 13.0.0 and websockets 15.0.1. The WhatsApp bridge also needs Node and FFmpeg with Opus and MP4 support. Use Node 26.13.0 to reproduce its exact certificate messages. Install the dependencies of the reference bridge once in a separate directory on disk.
+
+```sh
+bridge="$PWD/target/channel-kit/wa-oracle"
+mkdir -p "$bridge"
+cp test-kit/hermes/scripts/whatsapp-bridge/package{,-lock}.json "$bridge/"
+(cd "$bridge" && npm ci --ignore-scripts --no-audit --no-fund)
+test-kit/venv/bin/python -B test-kit/check_channel_answers.py
+```
+
+To check only some groups, use `--only`. For example, these commands need no Node dependencies.
+
+```sh
+test-kit/venv/bin/python -B test-kit/check_channel_answers.py --only base retry sms httpx certificates mime
+test-kit/venv/bin/python -B test-kit/check_channel_answers.py --only whatsapp_cli webhook_cli
+test-kit/venv/bin/python -B -m unittest -v test-kit/tests/test_whatsapp_cli_oracle.py
+```
+
+The CLI recorders create named homes under `target/channel-kit/tmp` and set each child's `TMPDIR` to its own home. They disable Hermes's detached installer and run each command in its own process group. On exit, timeout or cancellation, they stop the group before removing the home. If the group cannot be confirmed gone, they report the preserved directory.
+
+The Telegram and WhatsApp recorders compare group messages and the log entries for valid and invalid mention patterns. The Telegram environment overrides profile patterns. WhatsApp checks the profile first. Both compile wake words at startup. WhatsApp also reads the current profile's mention requirement and free response chats on each group message.
+
+[mime_oracle.py](mime_oracle.py) records the interpreter's built-in MIME types in order. At runtime the channels read the system MIME files that Python uses on Linux. The comparison substitutes a small synthetic table so that host overrides are reproducible. It checks the upload headers of httpx and Telegram, the type saved for quoted files and the suffix and display name chosen by Relay.
+
+The email tests supply local host names, addresses and aliases for the SMTP greeting. They check the literal EHLO and HELO arguments, including the second greeting after STARTTLS. The IMAP peers advertise capabilities in the greeting, in the login response or in a separate reply.
+
+The webhook CLI recorder checks redirects from a local HTTP endpoint to a passive FTP server. It records the commands, transferred data, exit status and output, including carriage returns and line feeds. The Rust tests also check that a refused redirect makes no connection to the FTP server.
+
+Relay and webhook tests use local HTTP proxies to check the CONNECT request, rejected status codes, reason phrases and retry counts. The Relay recorder also captures the WebSocket log for malformed frames, missing MIME types and reconnects. It fixes the random delay at zero. The Rust tests compare the log after checking that each delay is within the expected window.
+
+[certificates_oracle.py](certificates_oracle.py) tests httpx against loopback TLS servers with a temporary trust store. Each run creates new keys. The saved answers contain only the result of each connection. The Rust tests compare the verifier's original result with the result seen by the channel and check the diagnostic against the recording. Telegram, email, Relay and webhook tests also exercise the error at the channel boundary. The WhatsApp bridge records the status and message from Baileys separately because a hostname mismatch takes a different retry path.
+
+The httpx recorder stores the response bytes as `body_hex` and Python's `json.dumps(value, ensure_ascii=True)` as the string `json_text`. The Rust test checks each separately and gives the expected channel value for each unusual response. The [email differences](../crates/channels/hermes/email_decisions.json) are separate from the answers of Hermes too.
+
+### Generated comparisons
+
+For profile names, the default tests try every ASCII character in eight positions, including the first and last characters of a 64-character name. [The recorder](channel_support_oracle.py) asks Hermes which characters it accepts at each position. The Rust tests also compare the owner label and the full conflict message for 21 saved lock records. The optional `generated_lock_owner_and_conflict_match_hermes` test varies the name, Unicode characters, length and recorded home and compares each answer with Hermes.
+
+The optional Rust comparisons send synthetic inputs to a local Python process for each group. Run these separately from the default Rust suite. This command also runs the WhatsApp conversion test, which needs FFmpeg and ffprobe. Keep a failing input and its original Hermes answer in the recorded suite after a fix.
+
+```sh
+PROPTEST_CASES=300 PROPTEST_RNG_SEED=1 cargo test --locked -p ferrmes-channels --lib -- --ignored --test-threads=1
+```
 
 ## Answers for the search for keys in Rust
 

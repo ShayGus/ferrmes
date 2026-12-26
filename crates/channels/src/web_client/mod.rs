@@ -1,9 +1,9 @@
 //! Sends requests as `aiohttp` does, and gives its texts to the errors.
 
-mod charset;
+pub(crate) mod charset;
 mod faults;
-mod json;
-mod names;
+pub(crate) mod json;
+pub(crate) mod names;
 mod packing;
 
 use std::{
@@ -164,7 +164,7 @@ impl WebClient {
 }
 
 /// `urllib.parse.urlencode`. The standard of the web has other rules for `*` and `~`, and `form_urlencoded` has those.
-fn web_form(form: &[(&str, &str)]) -> String {
+pub(crate) fn web_form(form: &[(&str, &str)]) -> String {
     const ENCODED: &AsciiSet = &NON_ALPHANUMERIC
         .remove(b'_')
         .remove(b'.')

@@ -487,7 +487,7 @@ fn turn(messages: &[Message]) -> Result<Option<Turn>, StoreError> {
 
 /// Writes the number of the messages and of the tool calls. A screen that shows the chat sees the higher number of
 /// changes, and reads the chat again.
-fn count_again(tx: &Transaction<'_>, chat: &str) -> Result<(), StoreError> {
+pub(crate) fn count_again(tx: &Transaction<'_>, chat: &str) -> Result<(), StoreError> {
     let calls = tx
         .prepare_cached("SELECT tool_calls FROM messages WHERE session_id = ? AND active = 1")?
         .query_map([chat], |row| row.get(0))?

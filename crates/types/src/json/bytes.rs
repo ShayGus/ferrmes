@@ -3,7 +3,8 @@
 use rustpython_wtf8::{CodePoint, Wtf8Buf};
 
 /// The text of the bytes. As in Python, it can have half of a surrogate pair.
-pub(super) fn decode(bytes: &[u8]) -> Option<Wtf8Buf> {
+#[must_use]
+pub fn decode(bytes: &[u8]) -> Option<Wtf8Buf> {
     match bytes {
         [0, 0, 0xFE, 0xFF, text @ ..] => utf32(text, u32::from_be_bytes),
         [0xFF, 0xFE, 0, 0, text @ ..] => utf32(text, u32::from_le_bytes),

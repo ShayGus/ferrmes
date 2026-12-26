@@ -2,7 +2,7 @@
 
 A Rust port of [Hermes Agent](https://github.com/NousResearch/hermes-agent) by Nous Research.
 
-**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, and it returns the answer of the model. The gateway has no tools or memory. For storage support, see [the database today](#the-database-today). For chat apps, see [the channels today](#the-channels-today). This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
+**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, and it returns the answer of the model and saves the chat. The gateway has no tools or long-term memory across chats. For storage support, see [the database today](#the-database-today). For chat apps, see [the channels today](#the-channels-today). This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
 
 ## Goal
 
@@ -15,7 +15,7 @@ The goal is a program that does what the Hermes command line program does, with 
 | `src/`, `tests/` | The `ferrmes` library, a thin program, and their tests |
 | `crates/types/` | The `ferrmes-types` library: chats and messages, with one type for each role |
 | `crates/storage/` | The `ferrmes-storage` library: the database of a Hermes home |
-| `crates/channels/` | The `ferrmes-channels` library: the part that all channels share, and SMS |
+| `crates/channels/` | The `ferrmes-channels` library and its recorded comparisons with Hermes |
 | `crates/redact/` | The `ferrmes-redact` library: hides keys and passwords in the log and in texts for people |
 | [`test-kit/`](test-kit/README.md) | Runs the original Hermes tests and recorded sessions against another gateway or store |
 | [`AGENTS.md`](AGENTS.md) | Rules for work on the code, for people and AI agents |
@@ -28,8 +28,9 @@ These things work with the `hermes` command of Hermes v1.0.8:
 
 - `hermes -z "question"`, `hermes chat -q "question"` and a typed `hermes chat`, with the answer as it comes and Ctrl-C to stop it.
 - More than one chat at the same time, and messages that wait for the running one.
+- `hermes --resume` continues a saved local chat even after the gateway restarts. It also works with compatible local chats from the Hermes v1.0.8 gateway. The model gets the active history again. If the gateway cannot read the chat, it returns an error instead of starting an empty chat.
 - When the model reaches its output limit, the gateway can ask it to continue up to three times. It discards repetitive cut answers. It also stops an answer, or the thoughts of the model, when they only repeat themselves, and discards a complete answer of that kind from 16,000 characters on. If the connection breaks mid-answer, the gateway asks the model to continue from the text a client could show. With no visible text it retries the request instead. `hermes -z` and `hermes chat -q` show only the final answer, so they also discard the unfinished part on interruption.
-- A model that does not want to answer. The person sees the reason, and the model does not get that question again.
+- When the model refuses to answer, the person sees the reason. The gateway hides the refused question from the model on later turns. If it cannot save that change, it logs a warning and the model may see the question again.
 - The numbers of tokens after each step of an answer, which the command reads for its status bar. Individual counts and totals are capped at 18,446,744,073,709,551,615.
 - `hermes gateway status` and `hermes gateway stop`, if ferrmes was started under the name `hermes-gateway`. Hermes knows a gateway by the name of its program.
 - `hermes logs`, with the lines about the parts that ferrmes has.
@@ -38,7 +39,8 @@ These things work with the `hermes` command of Hermes v1.0.8:
 These things are not ported:
 
 - Tools, skills, plugins, MCP, memory, the system prompt, `SOUL.md`, images, [chat app integration](#the-channels-today) and timed jobs. The model gets only the text of the chat.
-- The use of the database. Chats live in the memory of the gateway. They end when it stops, and `hermes sessions list` and `hermes --resume` do not find them.
+- Chats from before the gateway of Hermes, and going back to Hermes with a chat that ferrmes made. Both need the settings that Hermes saves for each chat. ferrmes does not save them yet, so it leaves the old chats alone, and Hermes does not open the chats of ferrmes. The messages are in `state.db`.
+- Some parts of a saved chat: its title, the thoughts of the model, the settings that the chat began with, the numbers for each model, and the mark that a client closed it. A message that waits while the gateway stops is lost. ferrmes cannot make a chat shorter. A chat that Hermes made shorter goes on, but not if Hermes went on in a new chat.
 - Model providers other than custom endpoints that speak the "chat completions" format. See the [supported settings](#contract-of-the-program-today) below.
 - Named profiles. ferrmes serves only the default one, or the home in `HERMES_HOME`.
 - Backup providers (`hermes fallback add`). Some texts of ferrmes name this command, because they are those of Hermes.
@@ -50,23 +52,37 @@ These things are not ported:
 - Options such as `--toolsets` and `--reasoning`. The gateway refuses them with a clear message.
 - Windows. ferrmes is tested only on Linux, not on macOS.
 
-The short check of the test kit passes 0 of 101 gateway tests and 0 of 4 recorded sessions. Almost all of them need tools, the system prompt or the database.
+The short check of the test kit passes 0 of 101 gateway tests and 0 of 4 recorded sessions. Almost all of them need tools or the system prompt.
 
 The [gateway and storage test tool](test-kit/README.md#parity-of-the-gateway-and-the-storage) runs unchanged Hermes tests against Rust. Its saved results and limitations are documented there; the tool does not establish parity with Hermes.
 
 ## The channels today
 
-A channel connects a chat app with the gateway. `crates/channels` has the part that all channels share, and SMS as the first channel. **The gateway does not use it yet, so nobody can chat with ferrmes by SMS.**
+A channel connects a chat app or another program with the gateway. **The gateway does not yet start these connections or run agent turns for them.** The library exposes the connections separately. The `whatsapp` setup command and the `webhook` subscription commands can run without the gateway.
+
+| Connection | What the library handles |
+| --- | --- |
+| Telegram | Bot setup, long polling, webhooks, private and group messages, topics, media, formatted replies and buttons. A gateway that replaces a disconnected adapter supplies the active channel for its profile through `Gateway::telegram_replacement`. |
+| WhatsApp | A personal account through `whatsapp-rust`, the local bridge HTTP interface, account files and delivery. The bridge is compiled into ferrmes without Node.js (ferrmes-h03), so setup checks the native transport and SQLite store before pairing and has no npm packages to refresh. Migrating an existing Hermes account requires scanning a new QR code once. Pairing and delivery with a real account **require a joint test with the owner before merge. This check is pending.** |
+| Email | IMAP, SMTP, message parsing, attachments, sender checks and replies |
+| Webhooks | Signed requests, subscriptions, duplicate delivery, admission and the HTTP response to the sender. The CLI follows redirects to FTP when testing a webhook or sending a batch, as Hermes does. Plugin destinations require a registration lookup through `run_with_plugins`. The standalone CLI does not yet load the Python plugin registry. It rejects plugin targets on subscribe and marks them invalid on list. The integration is tracked in ferrmes-e9y.6.3. |
+| Relay | WebSocket setup, provisioning, platform policies, incoming events, media, delivery and reconnects. The gateway supplies the default Nous login. Slack parent commands use the built-in command table and query the gateway for plugin commands through `Gateway::has_slack_plugin_command`. Connecting that lookup to the Python registry is pending (ferrmes-e9y.7.3). |
+| Agent2Agent | Agent cards, JSON-RPC, streaming updates, task records and push callbacks |
+| API server | Listener, key and profile checks, request limits, health, readiness and metrics. Run and chat routes are still pending. |
 
 - SMS uses Twilio, with the same variables as Hermes, for example `TWILIO_ACCOUNT_SID` and `SMS_WEBHOOK_PORT`. The web hook checks Twilio signatures by default. The answers go out as plain text, in parts of at most 1,600 characters. If the SMS client cannot decompress a Twilio response, the error names the encoding, such as `gzip`.
 - The shared part has the form of a message, the splitting of long texts, the removal of Markdown, retries for failed sends, the list of messages that were already seen, [translated notices](crates/channels/src/notices.json), and the folder for files that came in.
-- A saved [comparison with Hermes](test-kit/README.md#answers-for-the-channels-in-rust) checks requests, replies, selected notices and log lines.
+- Saved [comparisons with Hermes](test-kit/README.md#answers-for-the-channels-in-rust) check requests, replies, state files, command output, selected notices and log lines.
+
+The shared HTTP clients keep a successful response when its JSON contains a lone surrogate, a non-finite number or an integer outside the supported 64-bit range. A channel sees U+FFFD for each lone surrogate, the strings `"nan"`, `"inf"` or `"-inf"` for non-finite numbers, and decimal text for an oversized integer. This avoids retrying a successful send. The httpx recordings retain the original body and Python's parsed result separately.
+
+Email uses the [six approved replacements](crates/channels/hermes/email_decisions.json) for damaged filenames and body text. The Hermes recordings retain the original values. A malformed boundary that hides all text parts still gives the agent the raw mail.
 
 The library can send SMS without starting the web hook. Sending SMS from timed jobs and tools without a running gateway is still unported. Support is also missing for SMS settings in `config.yaml`, `SMS_HOME_CHANNEL`, sharing one port across profiles and keeping the list of seen messages when a new channel replaces the old one.
 
 ## The database today
 
-`crates/storage` reads and writes `state.db`, the database of Hermes v1.0.8. Python Hermes can use a file that Rust made, and Rust can use a file of Hermes. The library makes a new file, saves a chat, adds messages to it one by one or as a group, and reads back the chat and its active messages in the order of the stored `messages.id` column. In older files that store IDs as text, `11022` comes before `5078`.
+`crates/storage` reads and writes `state.db`, the database of Hermes v1.0.8. Python Hermes and ferrmes can each read a database created by the other. [Gateway compatibility](#the-gateway-today) also depends on the settings saved for each chat. The library makes a new file, saves a chat, adds messages to it one by one or as a group, and reads back the chat and its active messages in the order of the stored `messages.id` column. For the gateway it also counts the turns, saves the tokens they used, and starts a chat new. `Store::reader` opens a separate read connection. In older files that store IDs as text, `11022` comes before `5078`.
 
 - Saving a chat again fills missing details and can replace an unknown source. A deleted chat does not come back.
 - Messages and assistant tool calls with a provider ID get stable IDs. Within a batch, the store links tool results to matching earlier calls since the last user message. It does not look up calls from earlier writes.
@@ -77,7 +93,7 @@ The library can send SMS without starting the web hook. Sending SMS from timed j
 
 The other functions of the Hermes storage are not ported: titles and lists of chats, search queries, general message repair and removal, shorter copies of long chats, routes, tasks and most locks. These parts of the functions above are not ported yet either:
 
-- Hermes keeps separate connections for readers and logs their statistics every minute. It warns when one program opens the same file more than four times. All long-lived parts of a Hermes program share one open store for each file, and a write after a close opens the file again. In ferrmes each open makes a store of its own.
+- Hermes logs the statistics of its connections every minute. It warns when one program opens the same file more than four times. All long-lived parts of a Hermes program share one open store for each file, and a write after a close opens the file again. In ferrmes each open makes a store of its own.
 - Hermes shows the reason of the last failed open in other places too, and it tells its start-up watchdog about long work in the file.
 - Hermes finds the profile name from the file path. ferrmes takes it from the caller.
 - Hermes can create a chat with a parent for a branch, compression or a task.
@@ -138,10 +154,11 @@ The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The pa
 | `agent.gateway_timeout` | A restart ignores turns inactive for this many seconds. Set to 0 for no limit. If omitted, the gateway uses `HERMES_AGENT_TIMEOUT` or 1800 |
 | `gateway.unmanaged_idle_exit_seconds` | When a gateway that the command started stops by itself. Default: 600 |
 | `gateway.standalone` | `true` lets a non-default profile in `HERMES_HOME` run alongside the user’s gateway if no other gateway serves it. The default profile ignores this setting |
+| `database` | How the gateway opens `state.db`, see [how the file stays safe](#how-the-file-stays-safe) |
 | `logging.level` | What `agent.log` has: `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. Default: `INFO` |
 | `logging.max_size_mb`, `logging.backup_count` | When `agent.log` is full, and how many full files stay. Default: 5 and 3 |
 
-A mistake in `config.yaml` does not stop the gateway. It writes a warning and starts with its defaults, and refuses each new chat with `internal error` until the file is correct. The file is read again for each new chat. A wrong value of `model.context_length`, `gateway.unmanaged_idle_exit_seconds` or a setting of `agent` counts as no value. The gateway reads the settings for its stop only when it starts. The gateway does not start when it cannot read `.env`.
+A mistake in `config.yaml` does not stop the gateway. It writes a warning and starts with its defaults, and refuses each new chat with `internal error` until the file is correct. A saved chat opens, and its next message gets the reason as its answer. The file is read again for each chat that opens. A wrong value of `model.context_length`, `gateway.unmanaged_idle_exit_seconds` or a setting of `agent` counts as no value. The gateway reads the settings for its stop only when it starts. The gateway does not start when it cannot read `.env`.
 
 Hermes stops working in four cases in which ferrmes goes on: a date anywhere in `config.yaml`, a list as the `gateway` section, a list as the name of the model, and a value of `logging` that has the wrong type.
 
@@ -150,6 +167,10 @@ The older ways to write these settings work too. A model name can be `model: my-
 The server URL is the first non-empty value in this order: `model.base_url`, top-level `base_url`, top-level `api_base`, `model.api_base`. The first positive `context_length` in the model section or at the top level supplies the context size.
 
 The key comes from `model.api_key`, then the variable named by `model.key_env`, then the variable that belongs to the host of the server. For example, `api.deepseek.com` gets `DEEPSEEK_API_KEY`. Without one, the server gets no real key.
+
+The gateway saves a new chat in `state.db` at once, a message before it asks the model, and the answer at the end of the turn. When the file does not open at the start, the gateway ends with code 1, and `gateway_state.json` has `unavailable` as the status of `session_store`. One connection writes and four others read. With a write-ahead log, one chat can open while another waits for a writer.
+
+If the gateway cannot save a reply, it warns the person and keeps the turn in memory for the next question. After the next successfully saved turn, the model gets the history from `state.db` again, without the lost reply.
 
 A single question (`hermes -z`) stops when the last subscribed client disconnects. Each client can queue up to 16,384 events or 4 MiB per chat. Exceeding either limit drops that chat's queued events and subscription. The turn continues even if the client then disconnects. The client can use `session.resume` after `session.replay_gap`.
 
@@ -228,7 +249,7 @@ The gateway reads the error text to distinguish a request size limit, a model co
 
 For a request size limit, the gateway keeps the chat if the last question accounts for at least half the bytes of the serialized messages or reaches the byte limit the gateway reads from the error. Otherwise it treats the whole chat as too large.
 
-When the chat exceeds the size or context limit, the gateway explains the failure. The last event reports the old token counts, then the gateway clears the history and counts for the next question. If a context error arrives after the client has seen part of the answer, the turn ends and the chat stays.
+When the chat exceeds the size or context limit, the gateway explains the failure. The last event reports the old token counts, then the gateway starts the chat new for the next question. The older messages stay in `state.db`, but neither the person nor the model gets them in this chat any more. If a context error arrives after the client has seen part of the answer, the turn ends and the chat stays.
 
 ## Try it
 
@@ -262,4 +283,4 @@ Follow the [verification requirements](AGENTS.md#verification) and [pull request
 
 ## License
 
-The recorded sessions in the test kit, some messages in `src/`, the notices and log texts in `crates/channels/`, the log lines and errors of `crates/storage`, the patterns and log texts in `crates/redact/src/`, the texts in `crates/redact/tests/hermes/`, the [internal message texts](crates/storage/src/messages/internal_texts.json), the scripts in `crates/storage/src/schema/` and `crates/storage/src/search_index/`, `crates/storage/src/sessions/create.sql`, and the answers in `crates/storage/tests/hermes/` are texts from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
+The recorded sessions in the test kit, some messages in `src/`, the notices and log texts in `crates/channels/`, the log lines and errors of `crates/storage`, the patterns and log texts in `crates/redact/src/`, the texts in `crates/redact/tests/hermes/`, the [internal message texts](crates/storage/src/messages/internal_texts.json), the scripts in `crates/storage/src/schema/` and `crates/storage/src/search_index/`, `create.sql`, `create_local.sql` and `usage.sql` in `crates/storage/src/sessions/`, and the answers in `crates/storage/tests/hermes/` are texts from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).

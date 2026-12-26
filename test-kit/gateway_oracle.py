@@ -8,6 +8,7 @@
     gateway_oracle.py HERMES CASES answers [PART OF A NAME]     asks questions whose answer ends too early
     gateway_oracle.py HERMES CASES settings [PART OF A NAME]    asks a question with mistakes in the settings
     gateway_oracle.py HERMES CASES outages [PART OF A NAME]     asks questions while the model server has problems
+    gateway_oracle.py HERMES CASES chats [PART OF A NAME]       plays chats that are saved in a file, over restarts
     gateway_oracle.py HERMES CASES logs [PART OF A NAME]        reads what a gateway writes to its log
     gateway_oracle.py HERMES CASES rotations                    writes to a log file that other programs change too
     gateway_oracle.py HERMES CASES notes                        reads the notes of the JSON file as a gateway does
@@ -27,6 +28,7 @@ import os
 import re
 import signal
 import socket
+import sqlite3
 import struct
 import subprocess
 import sys
@@ -82,6 +84,7 @@ EVENTS = {
     ("gateway.run", "Received SIGTERM — initiating shutdown"),
     ("gateway.run", "Refusing to start a second gateway on this host"),
     ("gateway.run", "Shutdown context"),
+    ("gateway.run", "Session storage"),
     ("gateway.run", "Starting Hermes Gateway..."),
     ("gateway.run", "Stopping gateway..."),
     ("gateway.run", "inbound message"),
@@ -937,6 +940,13 @@ def in_settings(cases):
     return at_the_same_time(answer, cases)
 
 
+def of_a_request(message):
+    """The role and the text of a message, and what it says about tools."""
+    of_tools = {name: message[name] for name in ("tool_calls", "tool_call_id") if name in message}
+    text = message.get("content")
+    return [message["role"], text if text is None else shorten(text), *([of_tools] if of_tools else [])]
+
+
 class Outage:
     """A model server with problems. It gives the replies of a case, and the last one again and again."""
 
@@ -964,9 +974,8 @@ class Outage:
                     outage.requests.append((now, "request"))
                     reply = replies.pop(0) if len(replies) > 1 else replies[0]
                     last_chat = request["messages"]
-                    outage.chats.append([[message["role"], shorten(message["content"])] for message in last_chat
-                                         if message["role"] != "system"])
-                elif last_chat and request["messages"][0] == last_chat[0]:
+                    outage.chats.append([of_a_request(message) for message in last_chat if message["role"] != "system"])
+                elif last_chat and request.get("messages", [None])[0] == last_chat[0]:
                     outage.requests.append((now, "request for the whole answer"))
                     reply = whole.pop(0) if len(whole) > 1 else whole[0]
                 else:  # Hermes looks for a title of the chat
@@ -1306,6 +1315,202 @@ def in_records(cases):
         return [ask({"record": record, "is_locked": is_locked}) for record in cases for is_locked in (True, False)]
 
 
+# What a row or a message has from parts that ferrmes does not have yet: titles, signs of life, the system prompt, the
+# names of the tools, the settings of the model server, the size of the context for each model, and the print of a row
+# that one Hermes program checks.
+OF_OTHER_PARTS = {
+    "_db_row_snapshot", "context_max", "display_identity", "git_metadata_generation", "last_activity_at",
+    "last_activity_description", "last_activity_provenance", "prompt_cache_clock", "system_prompt_hash", "title",
+    "title_source", "tool_names",
+}
+
+
+def settled(value, times, names):
+    """Replaces what is different in each run. The names of chats and messages keep their order of appearance."""
+    if isinstance(value, dict):
+        # ferrmes does not save thoughts yet, so it does not say either that a new message has none.
+        return {name: settled(value[name], times, names) for name in sorted(value)
+                if name not in OF_OTHER_PARTS and not (name == "reasoning" and value[name] is None)}
+    if isinstance(value, list):
+        return [settled(item, times, names) for item in value]
+    if isinstance(value, float) and times[0] <= value <= time.time() + 1:
+        return "now"
+    if isinstance(value, str):
+        for text, name in names["texts"]:
+            value = value.replace(text, name)
+        value = re.sub(r"uid:\d+", "uid:N", re.sub(r"\d+\.\ds elapsed", "SECONDS elapsed", value))
+        for kind, pattern in (("CHAT", r"local-[0-9a-f]{64}"), ("PART", r"\d{8}_\d{6}_[0-9a-f]{8}"),
+                              ("OWNER", r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"), ("ID", r"\b[0-9a-f]{32}\b")):
+            known = names.setdefault(kind, {})
+            value = re.sub(pattern, lambda found: known.setdefault(found[0], f"{kind}{len(known) + 1}"), value)
+    return value
+
+
+def saved_rows(path):
+    """The chats and the messages as they are in the file. A value that is NULL is left out."""
+    with contextlib.closing(sqlite3.connect(path, timeout=20)) as db:
+        db.row_factory, db.text_factory = sqlite3.Row, lambda text: text.decode("utf-8", "replace")
+        found = {}
+        for table in ("sessions", "messages"):
+            rows = db.execute(f"SELECT * FROM {table} ORDER BY {'started_at, ' if table == 'sessions' else ''}rowid")
+            found[table] = [{name: {"bytes": list(row[name])} if isinstance(row[name], bytes) else row[name]
+                             for name in row.keys() if row[name] is not None} for row in rows]
+        for row in found["sessions"]:
+            # The other settings of the model are from another part.
+            config = {name: value for name, value in json.loads(row.pop("model_config", "{}")).items() if name == "_reset_from"}
+            row |= {"model_config": config} if config else {}
+        resets = [dict(row) for row in db.execute("SELECT * FROM conversation_generations")]
+        return found | ({"conversation_generations": resets} if resets else {})
+
+
+async def play_a_chat(run, case, outage):
+    client = await Client.connect(run)
+    chat, asked, found = None, [], []
+    generations = ("session_id", "message_count", "running", "revision", "execution_generation", "messages")
+
+    def of_chat(answer):
+        if "error" in answer:
+            return answer["error"]
+        info = {name: answer["info"].get(name) for name in ("source", "model", "provider", "cwd", "started_at", "usage")}
+        return {name: answer[name] for name in generations} | {"info": info | {"usage": without_times(info["usage"])}}
+
+    def without_times(usage):  # they are different in each run
+        return {name: value for name, value in usage.items() if name not in ("avg_latency_s", "avg_tps")}
+
+    async def start_again():
+        nonlocal client
+        await asyncio.to_thread(run.process.wait, PATIENCE)
+        with run.output.open("a") as output, run.errors.open("a") as errors:
+            run.process = run.start(["--sessions-only"], {}, output, errors)
+        await asyncio.to_thread(run.wait_until_ready)
+        client = await Client.connect(run)
+
+    async def last_event():
+        while (event := await client.next_event())["type"] != "message.complete":
+            pass
+        names = ("text", "outcome", "status", "usage", "failure_reason", "error_surface", "warning", "unsaved", "persisted_turn")
+        event = {name: event["payload"][name] for name in names if event["payload"].get(name) is not None}
+        return {"event": event | {"usage": without_times(event["usage"])} if "usage" in event else event}
+
+    async def end_of(accepted):
+        end = await last_event()
+        receipt = await client.call("prompt.receipt", session_id=chat, admission_id=accepted["admission_id"], include_result=True)
+        names = ("final_response", "completed", "failed", "interrupted", "error", "failure_reason", "history_offset",
+                 "persisted_turn", "messages", "session_id", "_messages_are_turn_suffix")
+        result = {name: receipt["result"].get(name) for name in names}
+        result |= {name: receipt["result"][name] for name in ("storage_warning", "_turn_user_row") if name in receipt["result"]}
+        return end | {name: receipt[name] for name in ("outcome", "execution_generation")} | {"result": result}
+
+    async def submit(step, text):
+        more = {name: step[name] for name in ("api_text", "finite") if name in step}
+        text = json.loads(f'"{text}"') if step.get("escaped") else text
+        asked.append(await client.call("prompt.submit", session_id=chat, input_id=str(len(asked) + 1), text=text, **more))
+        return asked[-1]
+
+    async def begin(step, text):
+        requests = len(outage.chats) + step.get("requests", 1)
+        client.events.clear()
+        accepted = await submit(step, text)
+        while len(outage.chats) < requests:
+            await asyncio.sleep(0.05)
+        while step.get("sees_text") and (await client.next_event())["type"] != "message.delta":
+            pass
+        while step.get("after_log", "") not in (run.home / "logs/agent.log").read_text():
+            await asyncio.sleep(0.05)
+        await asyncio.sleep(0.5)
+        return accepted
+
+    for step in case["do"]:
+        kind, value = next(iter(step.items()))
+        if kind == "create":
+            answer = await client.call("session.create", **{"request_id": "1", "source": "cli"} | value)
+            chat = answer.get("session_id", chat)
+            found.append(of_chat(answer))
+        elif kind == "resume":
+            name = {"short": chat and chat[:22], "shorter": chat and chat[:21]}.get(value, value or chat)
+            answer = await client.call("session.resume", session_id=name)
+            chat = answer.get("session_id", chat)
+            found.append(of_chat(answer))
+        elif kind == "ask":
+            accepted = await submit(step, value)
+            found.append(await end_of(accepted) if "error" not in accepted else {"error": accepted["error"]})
+        elif kind == "ask_both":
+            for accepted in [await submit(step, text) for text in value]:
+                found.append(await end_of(accepted))
+        elif kind == "stop":
+            accepted = await begin(step, value)
+            now = await client.call("session.resume", session_id=chat)
+            found.append(of_chat(now))
+            await client.call("session.interrupt", session_id=chat, execution_generation=now["execution_generation"])
+            found.append(await end_of(accepted))
+        elif kind == "end_in":
+            await begin(step, value)
+            run.process.send_signal(getattr(signal, step.get("signal", "SIGTERM")))
+            found.append(await last_event())
+            await start_again()
+        elif kind == "reset":  # Hermes does this a moment after the end of the turn
+            while (await client.call("session.resume", session_id=chat))["message_count"]:
+                await asyncio.sleep(0.2)
+        elif kind == "restart":
+            run.process.send_signal(signal.SIGTERM)
+            await start_again()
+        elif kind == "settings":
+            run.write_settings("config.yaml", CONFIG.replace(*value))
+        elif kind == "profile":  # the profile that a command without `-p` uses
+            run.write_settings("active_profile", value)
+        elif kind == "hold":
+            db = sqlite3.connect(run.home / "state.db", isolation_level=None, check_same_thread=False)
+            db.execute("BEGIN IMMEDIATE")
+            threading.Timer(value, db.close).start()
+        elif kind == "sql":
+            def change(statements=value.replace("CHAT", chat or ""), after=step.get("after_log")):
+                while after and after not in (run.home / "logs/agent.log").read_text():
+                    time.sleep(0.05)
+                with contextlib.closing(sqlite3.connect(run.home / "state.db", timeout=20)) as db:
+                    db.executescript(statements)
+            if "in_seconds" in step or "after_log" in step:
+                threading.Timer(step.get("in_seconds", 0), change).start()
+            else:
+                change()
+        elif kind == "receipt":  # the warning that the receipt of an older question has now
+            old = asked[value - 1]["admission_id"]
+            receipt = await client.call("prompt.receipt", session_id=chat, admission_id=old, include_result=True)
+            found.append(receipt["result"].get("storage_warning"))
+        elif kind == "log":  # the first line with this text, without its time
+            for _ in range(20):  # the log can come a moment after the answer
+                lines = (run.home / "logs/agent.log").read_text().splitlines()
+                if line := next((line[24:] for line in lines if value in line), None):
+                    break
+                await asyncio.sleep(0.2)
+            found.append(line)
+    return found
+
+
+def in_chats(cases):
+    """Plays whole chats, also over a restart, and returns what a client sees, the rows, and what the model gets."""
+    WORK.mkdir(parents=True, exist_ok=True)
+
+    def answer(case):
+        outage = Outage(case)
+        with tempfile.TemporaryDirectory(dir=WORK) as folder:
+            config = CONFIG + f"agent: {json.dumps(case.get('agent', {}))}\n"
+            started = time.time() - 1
+            run = Run(Path(folder), {"config": config, "options": ["--sessions-only"], "port": outage.server.server_port})
+            try:
+                run.wait_until_ready()
+                steps = asyncio.run(asyncio.wait_for(play_a_chat(run, case, outage), 300))
+                run.process.send_signal(signal.SIGTERM)
+                run.process.wait(PATIENCE)
+                rows = saved_rows(run.home / "state.db")
+            finally:
+                end_all(folder)
+            texts = [(str(run.home), "HERMES_HOME"), (str(run.user), "USER_HOME"), (f"127.0.0.1:{outage.server.server_port}", "ADDRESS")]
+            found = {"steps": steps, "rows": rows, "requests": outage.chats}
+            return {"name": case["name"]} | settled(found, (started,), {"texts": texts})
+
+    return at_the_same_time(answer, cases)
+
+
 PARTS = {
     "gateways": in_gateways,
     "firsts": in_firsts,
@@ -1315,6 +1520,7 @@ PARTS = {
     "answers": in_answers,
     "settings": in_settings,
     "outages": in_outages,
+    "chats": in_chats,
     "logs": in_logs,
     "rotations": in_rotations,
     "notes": in_notes,

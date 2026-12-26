@@ -1,0 +1,2366 @@
+{
+  "auth": [
+    {
+      "now": 1700000001,
+      "payload": "fixture",
+      "secret": "mock",
+      "ttl": 300
+    },
+    {
+      "now": 1700000001,
+      "payload": "team:two",
+      "secret": "秘密",
+      "ttl": 0
+    },
+    {
+      "now": 1700000001,
+      "payload": "test-user",
+      "secret": "fiction",
+      "ttl": -1
+    },
+    {
+      "now": 1700000001,
+      "payload": "⚡",
+      "secret": "🔑",
+      "ttl": 1
+    }
+  ],
+  "descriptor": [
+    {
+      "contract_version": 1,
+      "platform": "telegram",
+      "label": "Telegram",
+      "max_message_length": 4096,
+      "supports_draft_streaming": false,
+      "supports_edit": true,
+      "supports_threads": false,
+      "markdown_dialect": "plain",
+      "len_unit": "chars"
+    },
+    {
+      "contract_version": 1,
+      "platform": "slack",
+      "label": "Team chat",
+      "max_message_length": 4096,
+      "supports_draft_streaming": false,
+      "supports_edit": true,
+      "supports_threads": true,
+      "markdown_dialect": "plain",
+      "len_unit": "utf16",
+      "supports_block_formatting": true,
+      "supported_ops": [
+        "send",
+        "send_media",
+        "get_chat_info",
+        "edit",
+        "typing",
+        "delete",
+        "follow_up"
+      ]
+    },
+    {
+      "contract_version": 1,
+      "platform": "slack",
+      "label": "Team chat",
+      "max_message_length": 0,
+      "supports_draft_streaming": false,
+      "supports_edit": true,
+      "supports_threads": true,
+      "markdown_dialect": "plain",
+      "len_unit": "utf16",
+      "supports_block_formatting": true,
+      "supported_ops": [
+        null,
+        "edit",
+        "",
+        "send",
+        7,
+        "delete"
+      ],
+      "supports_context": true,
+      "platform_hint": "Use threads",
+      "extra": 123
+    },
+    {
+      "contract_version": 1,
+      "platform": "telegram",
+      "label": "Telegram",
+      "max_message_length": "not a number",
+      "supports_draft_streaming": false,
+      "supports_edit": true,
+      "supports_threads": false,
+      "markdown_dialect": "plain",
+      "len_unit": "chars",
+      "supported_ops": "send"
+    },
+    {
+      "contract_version": 1,
+      "platform": "telegram",
+      "label": "Telegram",
+      "max_message_length": -33,
+      "supports_draft_streaming": false,
+      "supports_edit": true,
+      "supports_threads": false,
+      "markdown_dialect": "plain",
+      "len_unit": "chars",
+      "supported_ops": null
+    },
+    {},
+    {
+      "contract_version": 1,
+      "platform": "telegram",
+      "label": "Telegram",
+      "max_message_length": "123",
+      "supports_draft_streaming": false,
+      "supports_edit": true,
+      "supports_threads": false,
+      "markdown_dialect": "plain",
+      "len_unit": "chars"
+    },
+    {
+      "contract_version": 1,
+      "platform": "telegram",
+      "label": "Telegram",
+      "max_message_length": "  +８_１ ",
+      "supports_draft_streaming": false,
+      "supports_edit": true,
+      "supports_threads": false,
+      "markdown_dialect": "plain",
+      "len_unit": "chars"
+    },
+    {
+      "contract_version": 1,
+      "platform": "telegram",
+      "label": "Telegram",
+      "max_message_length": true,
+      "supports_draft_streaming": false,
+      "supports_edit": true,
+      "supports_threads": false,
+      "markdown_dialect": "plain",
+      "len_unit": "chars"
+    },
+    {
+      "contract_version": 1,
+      "platform": "telegram",
+      "label": "Telegram",
+      "max_message_length": null,
+      "supports_draft_streaming": false,
+      "supports_edit": true,
+      "supports_threads": false,
+      "markdown_dialect": "plain",
+      "len_unit": "chars"
+    },
+    {
+      "contract_version": 1,
+      "platform": "telegram",
+      "label": "Telegram",
+      "max_message_length": 0.99,
+      "supports_draft_streaming": false,
+      "supports_edit": true,
+      "supports_threads": false,
+      "markdown_dialect": "plain",
+      "len_unit": "chars"
+    },
+    {
+      "contract_version": 1,
+      "platform": "telegram",
+      "label": "Telegram",
+      "max_message_length": 32.125,
+      "supports_draft_streaming": false,
+      "supports_edit": true,
+      "supports_threads": false,
+      "markdown_dialect": "plain",
+      "len_unit": "chars"
+    }
+  ],
+  "compression": [
+    "default",
+    "disabled",
+    "no-context"
+  ],
+  "disconnect": [
+    "unanswered",
+    "cancelled",
+    "late_reply"
+  ],
+  "certificates": [
+    "websocket",
+    "signed_websocket",
+    "ambient",
+    "oauth",
+    "provision",
+    "policy",
+    "link_get",
+    "link_post",
+    "download",
+    "upload"
+  ],
+  "proxies": [
+    ["websocket", 502],
+    ["websocket", 403, "HTTP/1.0"],
+    ["signed_websocket", 407],
+    ["ambient", 502],
+    ["oauth", 407],
+    ["provision", 502],
+    ["policy", 502],
+    ["link_get", 502],
+    ["link_post", 407],
+    ["download", 502],
+    ["upload", 502],
+    ["link_get", 204]
+  ],
+  "url": [
+    "wss://connector.test/relay",
+    "ws://127.0.0.1:8080",
+    "https://connector.test/sub/relay///",
+    "http://localhost:8081/relay",
+    "ws://127.1/relay",
+    "ws://[::1]/app",
+    "ws://[::ffff:127.0.0.1]/relay",
+    "ws://outside.test",
+    " file:///tmp/a ",
+    ""
+  ],
+  "origin": [
+    [
+      "https://connector.test/v1",
+      "https://connector.test/v1/relay/media/x"
+    ],
+    [
+      "https://connector.test/v1",
+      "https://connector.test:443/v1/relay/media/item?sig=fixture"
+    ],
+    [
+      "https://connector.test/v1",
+      "https://other.test/v1/relay/media/x"
+    ],
+    [
+      "https://connector.test/v1",
+      "https://connector.test/v2/relay/media/x"
+    ],
+    [
+      "https://connector.test/v1",
+      "https://connector.test:444/v1/relay/media/x"
+    ],
+    [
+      "https://connector.test/v1",
+      "https://connector.test/v1/relay/media/%2e%2e/wrong"
+    ],
+    [
+      "https://connector.test/v1",
+      "https://connector.test/v1/relay/media/id/..%5cx"
+    ],
+    [
+      "https://connector.test/v1",
+      "https://evil.test\\@connector.test/v1/relay/media/x"
+    ],
+    [
+      "https://connector.test/v1",
+      "https://user@connector.test/v1/relay/media/item"
+    ],
+    [
+      "https://connector.test/v1",
+      "http://connector.test/v1/relay/media/item"
+    ],
+    [
+      "https://connector.test/v1",
+      "https://connector.test:bad/v1/relay/media/item"
+    ],
+    [
+      "https://connector.test/v1",
+      "https://CONNECTOR.test./v1/relay/media/a"
+    ],
+    [
+      "https://connector.test/v1",
+      "other"
+    ],
+    [
+      "http://127.0.0.1:9000",
+      "http://127.0.0.1.:9000/relay/media/id"
+    ],
+    [
+      "http://localhost",
+      "http://localhost./relay/media/id"
+    ]
+  ],
+  "event": [
+    {},
+    {
+      "source": {
+        "platform": "unknown",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "example",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": "DISCORD",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "example",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": " slack ",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "example",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": "discord",
+        "chat_id": "42",
+        "chat_type": "thread",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1",
+        "user_name": "name",
+        "user_display_name": "Display",
+        "user_handle": "handle",
+        "thread_id": "7",
+        "parent_chat_id": "9",
+        "chat_name": "Test",
+        "chat_topic": "Topic",
+        "user_id_alt": "alt",
+        "chat_id_alt": "other",
+        "auto_thread_created": true,
+        "auto_thread_initial_name": "title",
+        "prospective_thread_id": "next"
+      },
+      "text": "example",
+      "message_id": "m2",
+      "message_type": "photo",
+      "reply_to": {
+        "author": "Another",
+        "text": "replied",
+        "is_own": true
+      },
+      "reply_to_message_id": "prior",
+      "context": [
+        null,
+        "not a row",
+        {
+          "text": ""
+        },
+        {
+          "text": "one",
+          "source": {
+            "user_name": "ABC",
+            "user_id": "1"
+          }
+        },
+        {
+          "text": "two",
+          "source": {
+            "user_id": "2"
+          }
+        },
+        {
+          "text": "three"
+        }
+      ]
+    },
+    {
+      "source": {
+        "platform": "discord",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "hello",
+      "message_id": "m2",
+      "media_urls": [
+        "https://connector.test/relay/media/one",
+        "https://cdn.test/photo",
+        "https://connector.test/relay/media/two",
+        ""
+      ],
+      "media": [
+        {
+          "url": "https://cdn.test/photo",
+          "filename": "photo.jpg",
+          "mime": "image/jpeg"
+        },
+        {
+          "url": "https://connector.test/relay/media/one",
+          "filename": "first.pdf",
+          "mime": "application/pdf"
+        }
+      ]
+    },
+    {
+      "source": {
+        "platform": "telegram",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "example",
+      "message_id": "m2",
+      "message_type": "unsupported",
+      "prompt_response": {
+        "prompt_id": "other"
+      },
+      "media_urls": [
+        "one",
+        "two",
+        "one"
+      ],
+      "media": [
+        {
+          "url": "one",
+          "mime": "first"
+        },
+        {
+          "url": "one",
+          "mime": "second",
+          "filename": "C:\\folder\\file.txt"
+        },
+        {
+          "url": "two",
+          "filename": "../safe.pdf",
+          "mime": null
+        }
+      ]
+    },
+    {
+      "source": {
+        "platform": "slack",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes",
+      "message_id": "m2",
+      "message_type": "command"
+    },
+    {
+      "source": {
+        "platform": "slack",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": " /hermes compact   old ",
+      "message_id": "m2",
+      "message_type": "command"
+    },
+    {
+      "source": {
+        "platform": "slack",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes new",
+      "message_id": "m2",
+      "message_type": "command"
+    },
+    {
+      "source": {
+        "platform": "slack",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes  topup amount",
+      "message_id": "m2",
+      "message_type": "command"
+    },
+    {
+      "source": {
+        "platform": "slack",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes this is a sentence",
+      "message_id": "m2",
+      "message_type": "command"
+    },
+    {
+      "source": {
+        "platform": "slack",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes /custom x",
+      "message_id": "m2",
+      "message_type": "command"
+    },
+    {
+      "source": {
+        "platform": "slack",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes model x",
+      "message_id": "m2",
+      "message_type": "command"
+    },
+    {
+      "source": {
+        "platform": "slack",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes-model",
+      "message_id": "m2",
+      "message_type": "command"
+    },
+    {
+      "source": {
+        "platform": "slack",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes help",
+      "message_id": "m2",
+      "message_type": "command"
+    },
+    {
+      "source": {
+        "platform": "relay",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes new",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": "api_server",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes new",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": "slack",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes new",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": "google_chat",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes new",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": "teams",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes new",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": "a2a",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes new",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": "discord",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes new",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": "matrix",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes new",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": "whatsapp_cloud",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes new",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": "irc",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes new",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": "line",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes new",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": "bluebubbles",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes new",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": "msgraph_webhook",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes new",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": "sms",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes new",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": "signal",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes new",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": "telegram",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes new",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": "webhook",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes new",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": "email",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes new",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": "local",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes new",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": "ntfy",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes new",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": "photon",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes new",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": "raft",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes new",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": "simplex",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes new",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": "mattermost",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes new",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "platform": "buzz",
+        "chat_id": "42",
+        "chat_type": "dm",
+        "user_id": "7",
+        "profile": "blue",
+        "scope_id": "ss",
+        "message_id": "m1"
+      },
+      "text": "/hermes new",
+      "message_id": "m2"
+    },
+    {
+      "source": {
+        "chat_id": "42",
+        "platform": "telegram",
+        "user_handle": "fixture",
+        "chat_type": "channel"
+      },
+      "text": "voice",
+      "message_type": "voice",
+      "media_urls": [
+        "https://connector.test/relay/media/voice"
+      ],
+      "media": [
+        {
+          "url": "https://connector.test/relay/media/voice",
+          "filename": "voice.payload",
+          "mime": "audio/ogg"
+        }
+      ]
+    },
+    {
+      "source": {
+        "chat_id": "42",
+        "platform": "telegram",
+        "user_handle": "fixture",
+        "chat_type": "channel"
+      },
+      "text": "audio",
+      "message_type": "audio",
+      "media_urls": [
+        "https://connector.test/relay/media/audio"
+      ],
+      "media": [
+        {
+          "url": "https://connector.test/relay/media/audio",
+          "filename": "audio.payload",
+          "mime": "audio/mpeg"
+        }
+      ]
+    },
+    {
+      "source": {
+        "chat_id": "42",
+        "platform": "telegram",
+        "user_handle": "fixture",
+        "chat_type": "channel"
+      },
+      "text": "sticker",
+      "message_type": "sticker",
+      "media_urls": [
+        "https://connector.test/relay/media/sticker"
+      ],
+      "media": [
+        {
+          "url": "https://connector.test/relay/media/sticker",
+          "filename": "sticker.payload",
+          "mime": "image/webp"
+        }
+      ]
+    },
+    {
+      "source": {
+        "chat_id": "42",
+        "platform": "telegram",
+        "user_handle": "fixture",
+        "chat_type": "channel"
+      },
+      "text": "video",
+      "message_type": "video",
+      "media_urls": [
+        "https://connector.test/relay/media/video"
+      ],
+      "media": [
+        {
+          "url": "https://connector.test/relay/media/video",
+          "filename": "video.payload",
+          "mime": "video/mp4"
+        }
+      ]
+    },
+    {
+      "source": {
+        "chat_id": "42",
+        "platform": "telegram",
+        "user_handle": "fixture",
+        "chat_type": "channel"
+      },
+      "text": "document",
+      "message_type": "document",
+      "media_urls": [
+        "https://connector.test/relay/media/document"
+      ],
+      "media": [
+        {
+          "url": "https://connector.test/relay/media/document",
+          "filename": "document.payload",
+          "mime": "application/pdf"
+        }
+      ]
+    },
+    {
+      "source": {
+        "chat_id": "42",
+        "platform": "telegram",
+        "user_handle": "fixture",
+        "chat_type": "channel"
+      },
+      "text": "location",
+      "message_type": "location"
+    },
+    {
+      "source": {
+        "chat_id": "42",
+        "platform": "telegram",
+        "user_handle": "fixture",
+        "chat_type": "channel"
+      },
+      "text": "contact",
+      "message_type": "contact"
+    },
+    {
+      "source": {
+        "chat_id": "42",
+        "platform": "discord",
+        "chat_type": "group"
+      },
+      "text": "test",
+      "prompt_response": {}
+    },
+    {
+      "source": {
+        "chat_id": "42",
+        "platform": "slack"
+      },
+      "text": "/hermes     sethome  now",
+      "message_type": "command",
+      "prompt_response": "not an object"
+    }
+  ],
+  "discord": [
+    {
+      "body": {
+        "type": 2,
+        "data": {
+          "name": "model",
+          "options": [
+            {
+              "type": 1,
+              "name": "sub",
+              "options": [
+                {
+                  "value": " test "
+                },
+                {
+                  "value": false
+                },
+                {
+                  "value": 0
+                },
+                {
+                  "value": ""
+                }
+              ]
+            }
+          ]
+        },
+        "id": "d",
+        "channel_id": "44",
+        "user": {
+          "id": "55",
+          "global_name": "Display",
+          "username": "Handle"
+        },
+        "guild_id": "guild",
+        "member": {
+          "nick": "Nick",
+          "user": {
+            "id": "1",
+            "global_name": "Display"
+          }
+        },
+        "channel": {
+          "type": 11,
+          "parent_id": "parent"
+        }
+      },
+      "profile": "fixture"
+    },
+    {
+      "body": {
+        "type": 2,
+        "data": {
+          "name": "help"
+        },
+        "id": "d",
+        "channel_id": "44",
+        "user": {
+          "id": "55",
+          "global_name": "Display",
+          "username": "Handle"
+        }
+      },
+      "profile": "fixture"
+    },
+    {
+      "body": {
+        "type": 2,
+        "data": {},
+        "id": "d",
+        "channel_id": "44",
+        "user": {
+          "id": "55",
+          "global_name": "Display",
+          "username": "Handle"
+        }
+      },
+      "profile": "fixture"
+    },
+    {
+      "body": {
+        "type": 3,
+        "data": {
+          "custom_id": "hp1:prompt-1:yes"
+        },
+        "id": "d",
+        "channel_id": "44",
+        "user": {
+          "id": "55",
+          "global_name": "Display",
+          "username": "Handle"
+        },
+        "message": {
+          "id": "prior"
+        }
+      },
+      "profile": "fixture"
+    },
+    {
+      "body": {
+        "type": 3,
+        "data": {
+          "custom_id": "hp1:bad!:no"
+        },
+        "id": "d",
+        "channel_id": "44",
+        "user": {
+          "id": "55",
+          "global_name": "Display",
+          "username": "Handle"
+        }
+      },
+      "profile": "fixture"
+    },
+    {
+      "body": {
+        "type": 3,
+        "data": {
+          "custom_id": "other"
+        },
+        "id": "d",
+        "channel_id": "44",
+        "user": {
+          "id": "55",
+          "global_name": "Display",
+          "username": "Handle"
+        }
+      },
+      "profile": "fixture"
+    },
+    {
+      "body": {
+        "type": 5,
+        "data": {
+          "custom_id": "modal",
+          "components": [
+            {
+              "components": [
+                {
+                  "custom_id": "field",
+                  "value": "abc"
+                }
+              ]
+            },
+            {
+              "component": {
+                "custom_id": "next",
+                "values": [
+                  "one",
+                  "two"
+                ]
+              }
+            },
+            {
+              "value": 0
+            },
+            {
+              "value": false
+            }
+          ]
+        },
+        "id": "d",
+        "channel_id": "44",
+        "user": {
+          "id": "55",
+          "global_name": "Display",
+          "username": "Handle"
+        },
+        "guild_id": "guild"
+      },
+      "profile": "fixture"
+    },
+    {
+      "body": {
+        "type": 1,
+        "data": {},
+        "id": "d",
+        "channel_id": "44",
+        "user": {
+          "id": "55",
+          "global_name": "Display",
+          "username": "Handle"
+        }
+      },
+      "profile": "fixture"
+    }
+  ],
+  "settings": [
+    {},
+    {
+      "env": {
+        "GATEWAY_RELAY_URL": " wss://connector.test/v1/relay//// ",
+        "GATEWAY_RELAY_PLATFORMS": " telegram,discord,  ,slack,whatsapp, other ",
+        "GATEWAY_RELAY_BOT_IDS": "{\"telegram\": {\"botId\": \" fixture \", \"username\": \"@@sample\"}, \"whatsapp\": {\"waNumber\": \"+1 (202) 555-0139\"}, \"discord\": {\"botId\": 42}, \"slack\": {}}"
+      }
+    },
+    {
+      "config": {
+        "gateway": {
+          "relay_url": " https://yaml.test/relay/ ",
+          "relay_display_name": "fixture",
+          "relay_route_keys": [
+            "key 1",
+            "",
+            4
+          ],
+          "relay_instance_id": "instance",
+          "relay_wake_url": "https://wake.test//"
+        }
+      }
+    },
+    {
+      "config": {
+        "slack": {
+          "require_mention": false,
+          "free_response_channels": "a, b, ,c"
+        },
+        "discord": {
+          "require_mention": true
+        },
+        "free_response_channels": [
+          "all"
+        ],
+        "platforms": {
+          "telegram": {
+            "free_response_channels": []
+          }
+        }
+      },
+      "env": {
+        "GATEWAY_RELAY_URL": " wss://connector.test/v1/relay//// ",
+        "GATEWAY_RELAY_PLATFORMS": " telegram,discord,  ,slack,whatsapp, other ",
+        "GATEWAY_RELAY_BOT_IDS": "{\"telegram\": {\"botId\": \" fixture \", \"username\": \"@@sample\"}, \"whatsapp\": {\"waNumber\": \"+1 (202) 555-0139\"}, \"discord\": {\"botId\": 42}, \"slack\": {}}",
+        "WHATSAPP_ALLOW_BOTS": "mentions",
+        "GATEWAY_RELAY_ALLOW_DIRECT_PLATFORMS": "on",
+        "GATEWAY_RELAY_DISPLAY_NAME": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "GATEWAY_RELAY_ENDPOINT": "http://localhost:22//",
+        "HERMES_GATEWAY_ADAPTER_DISCONNECT_TIMEOUT": "10.5"
+      }
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_BOT_IDS": "invalid",
+        "GATEWAY_RELAY_PLATFORMS": "discord",
+        "GATEWAY_RELAY_ROUTE_KEYS": "one,two, three,",
+        "HERMES_GATEWAY_ADAPTER_DISCONNECT_TIMEOUT": "-1"
+      }
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_URL": " wss://connector.test/v1/relay//// ",
+        "GATEWAY_RELAY_PLATFORMS": " telegram,discord,  ,slack,whatsapp, other ",
+        "GATEWAY_RELAY_BOT_IDS": "{\"telegram\": {\"botId\": \" fixture \", \"username\": \"@@sample\"}, \"whatsapp\": {\"waNumber\": \"+1 (202) 555-0139\"}, \"discord\": {\"botId\": 42}, \"slack\": {}}"
+      },
+      "config": {
+        "relay": {
+          "enabled": false
+        }
+      }
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_URL": " wss://connector.test/v1/relay//// ",
+        "GATEWAY_RELAY_PLATFORMS": " telegram,discord,  ,slack,whatsapp, other ",
+        "GATEWAY_RELAY_BOT_IDS": "{\"telegram\": {\"botId\": \" fixture \", \"username\": \"@@sample\"}, \"whatsapp\": {\"waNumber\": \"+1 (202) 555-0139\"}, \"discord\": {\"botId\": 42}, \"slack\": {}}"
+      },
+      "config": {
+        "gateway": {
+          "relay": {
+            "enabled": false
+          }
+        }
+      }
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_URL": " wss://connector.test/v1/relay//// ",
+        "GATEWAY_RELAY_PLATFORMS": " telegram,discord,  ,slack,whatsapp, other ",
+        "GATEWAY_RELAY_BOT_IDS": "{\"telegram\": {\"botId\": \" fixture \", \"username\": \"@@sample\"}, \"whatsapp\": {\"waNumber\": \"+1 (202) 555-0139\"}, \"discord\": {\"botId\": 42}, \"slack\": {}}"
+      },
+      "config": {
+        "platforms": {
+          "relay": {
+            "enabled": "false"
+          }
+        }
+      }
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_URL": " wss://connector.test/v1/relay//// ",
+        "GATEWAY_RELAY_PLATFORMS": " telegram,discord,  ,slack,whatsapp, other ",
+        "GATEWAY_RELAY_BOT_IDS": "{\"telegram\": {\"botId\": \" fixture \", \"username\": \"@@sample\"}, \"whatsapp\": {\"waNumber\": \"+1 (202) 555-0139\"}, \"discord\": {\"botId\": 42}, \"slack\": {}}"
+      },
+      "config": {
+        "gateway": {
+          "platforms": {
+            "relay": {
+              "enabled": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_URL": " wss://connector.test/v1/relay//// ",
+        "GATEWAY_RELAY_PLATFORMS": " telegram,discord,  ,slack,whatsapp, other ",
+        "GATEWAY_RELAY_BOT_IDS": "{\"telegram\": {\"botId\": \" fixture \", \"username\": \"@@sample\"}, \"whatsapp\": {\"waNumber\": \"+1 (202) 555-0139\"}, \"discord\": {\"botId\": 42}, \"slack\": {}}"
+      },
+      "config": {
+        "gateway": {
+          "platforms": {
+            "relay": {
+              "enabled": true
+            }
+          }
+        },
+        "platforms": {
+          "relay": {
+            "enabled": false
+          }
+        }
+      }
+    }
+  ],
+  "filename": [
+    "../team/report.txt",
+    "..",
+    " . ",
+    "C:\\path\\note.png",
+    "‮bad​\nname.doc",
+    "ßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßßß.final",
+    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.longlonglonglonglong",
+    ".hidden",
+    null,
+    42
+  ],
+  "disposition": [
+    "attachment; filename=\"../x.txt\"",
+    "attachment; filename=\"fallback.txt\"; filename*=UTF-8''%E2%82%AC.txt",
+    "attachment; filename=\"semi;colon.pdf\"",
+    "attachment; filename*0*=utf-8''hello%20; filename*1*=world.txt",
+    "inline; filename=plain.jpg",
+    "attachment",
+    "attachment; filename*=iso-8859-1''caf%E9.txt"
+  ],
+  "backoff": [
+    [
+      [
+        0,
+        null
+      ],
+      [
+        0,
+        1013
+      ],
+      [
+        5,
+        null
+      ],
+      [
+        59,
+        null
+      ],
+      [
+        null,
+        null
+      ],
+      [
+        60,
+        null
+      ],
+      [
+        60,
+        1013
+      ],
+      [
+        1,
+        4401
+      ]
+    ]
+  ],
+  "localize": [
+    {
+      "event": {
+        "source": {
+          "platform": "discord",
+          "chat_id": "42",
+          "chat_type": "dm",
+          "user_id": "7",
+          "profile": "blue",
+          "scope_id": "ss",
+          "message_id": "m1"
+        },
+        "text": "hello",
+        "message_id": "m2",
+        "media_urls": [
+          "https://connector.test/relay/media/one",
+          "https://cdn.test/photo",
+          "https://connector.test/relay/media/two",
+          ""
+        ],
+        "media": [
+          {
+            "url": "https://cdn.test/photo",
+            "filename": "photo.jpg",
+            "mime": "image/jpeg"
+          },
+          {
+            "url": "https://connector.test/relay/media/one",
+            "filename": "first.pdf",
+            "mime": "application/pdf"
+          }
+        ]
+      },
+      "enabled": true,
+      "flags": [
+        true,
+        false,
+        null,
+        true
+      ]
+    },
+    {
+      "event": {
+        "source": {
+          "platform": "discord",
+          "chat_id": "42",
+          "chat_type": "dm",
+          "user_id": "7",
+          "profile": "blue",
+          "scope_id": "ss",
+          "message_id": "m1"
+        },
+        "text": "hello",
+        "message_id": "m2",
+        "media_urls": [
+          "https://connector.test/relay/media/one",
+          "https://cdn.test/photo",
+          "https://connector.test/relay/media/two",
+          ""
+        ],
+        "media": [
+          {
+            "url": "https://cdn.test/photo",
+            "filename": "photo.jpg",
+            "mime": "image/jpeg"
+          },
+          {
+            "url": "https://connector.test/relay/media/one",
+            "filename": "first.pdf",
+            "mime": "application/pdf"
+          }
+        ]
+      },
+      "enabled": true
+    },
+    {
+      "event": {
+        "source": {
+          "platform": "discord",
+          "chat_id": "42",
+          "chat_type": "dm",
+          "user_id": "7",
+          "profile": "blue",
+          "scope_id": "ss",
+          "message_id": "m1"
+        },
+        "text": "hello",
+        "message_id": "m2",
+        "media_urls": [
+          "https://connector.test/relay/media/one",
+          "https://cdn.test/photo",
+          "https://connector.test/relay/media/two",
+          ""
+        ],
+        "media": [
+          {
+            "url": "https://cdn.test/photo",
+            "filename": "photo.jpg",
+            "mime": "image/jpeg"
+          },
+          {
+            "url": "https://connector.test/relay/media/one",
+            "filename": "first.pdf",
+            "mime": "application/pdf"
+          }
+        ]
+      },
+      "enabled": false,
+      "flags": [
+        false,
+        true
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "event": {
+        "source": {
+          "platform": "slack",
+          "chat_id": "42",
+          "chat_type": "dm",
+          "user_id": "7",
+          "profile": "blue",
+          "scope_id": "ss",
+          "message_id": "m1"
+        },
+        "text": "example",
+        "message_id": "m2"
+      },
+      "reply": "P",
+      "extra": {
+        "slack": {
+          "unfurl_links": true,
+          "unfurl_media": "off",
+          "markdown_blocks": "true"
+        }
+      }
+    },
+    {
+      "event": {
+        "source": {
+          "platform": "slack",
+          "chat_id": "42",
+          "chat_type": "dm",
+          "user_id": "7",
+          "profile": "blue",
+          "scope_id": "ss",
+          "message_id": "m1"
+        },
+        "text": "example",
+        "message_id": "m2"
+      },
+      "reply": "P",
+      "metadata": {
+        "reply_to_message_id": "P"
+      },
+      "extra": {
+        "slack": {
+          "reply_in_thread": false,
+          "rich_blocks": "yes"
+        }
+      }
+    },
+    {
+      "event": {
+        "source": {
+          "platform": "slack",
+          "chat_id": "42",
+          "chat_type": "group",
+          "user_id": "7",
+          "profile": "blue",
+          "scope_id": "ss",
+          "message_id": "m1"
+        },
+        "text": "example",
+        "message_id": "m2"
+      },
+      "reply": "P",
+      "metadata": {
+        "thread_ts": "TS",
+        "format_hints": {
+          "user": true
+        }
+      }
+    },
+    {
+      "event": {
+        "source": {
+          "platform": "telegram",
+          "chat_id": "42",
+          "chat_type": "dm",
+          "user_id": "7",
+          "profile": "blue",
+          "scope_id": "ss",
+          "message_id": "m1"
+        },
+        "text": "example",
+        "message_id": "m2"
+      },
+      "reply": "R",
+      "extra": {
+        "telegram": {
+          "rich_blocks": true
+        }
+      }
+    }
+  ],
+  "http": [
+    {
+      "env": {
+        "GATEWAY_RELAY_ID": "gw",
+        "GATEWAY_RELAY_SECRET": "fixture-secret"
+      }
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_ID": "gw",
+        "GATEWAY_RELAY_SECRET": "fixture-secret",
+        "GATEWAY_RELAY_PLATFORMS": "discord",
+        "DISCORD_ALLOW_BOTS": "all"
+      },
+      "replies": [
+        [
+          200,
+          {}
+        ]
+      ]
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_URL": "ws://outside.test"
+      }
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_URL": ""
+      }
+    },
+    {
+      "env": {
+        "HERMES_POOL_CLAIM_SECRET": "pppppppppppppppppppppppppppppppp"
+      }
+    },
+    {
+      "profile_error": "synthetic account unavailable"
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_PLATFORMS": "telegram,discord,slack",
+        "GATEWAY_RELAY_BOT_IDS": "{\"telegram\": {\"botId\": \" fixture \", \"username\": \"@@sample\"}, \"whatsapp\": {\"waNumber\": \"+1 (202) 555-0139\"}, \"discord\": {\"botId\": 42}, \"slack\": {}}",
+        "GATEWAY_RELAY_ROUTE_KEYS": "one,two",
+        "GATEWAY_RELAY_ENDPOINT": "https://gw.test/",
+        "GATEWAY_RELAY_INSTANCE_ID": "i",
+        "GATEWAY_RELAY_WAKE_URL": "https://wake.test/",
+        "GATEWAY_RELAY_DISPLAY_NAME": "Relay 🚪"
+      },
+      "config": {
+        "gateway": {
+          "relay_id": "ignored-when-provisioning"
+        },
+        "require_mention": false
+      },
+      "replies": [
+        [
+          200,
+          {
+            "secretIssued": false
+          }
+        ],
+        [
+          200,
+          {
+            "secret": "issued-mock",
+            "gatewayId": "owner",
+            "deliveryKey": "delivery-fixture"
+          }
+        ],
+        [
+          409,
+          {
+            "error": "missing route"
+          }
+        ],
+        [
+          403,
+          {}
+        ],
+        [
+          200,
+          {}
+        ],
+        [
+          500,
+          {}
+        ]
+      ]
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_PLATFORMS": "telegram,discord"
+      },
+      "replies": [
+        [
+          200,
+          {
+            "secret": "issued-mock",
+            "gatewayId": "owner",
+            "deliveryKey": "delivery-fixture"
+          }
+        ],
+        [
+          200,
+          {
+            "secretIssued": false
+          }
+        ]
+      ]
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_PLATFORMS": "telegram,discord"
+      },
+      "replies": [
+        [
+          200,
+          {
+            "secretIssued": false
+          }
+        ],
+        [
+          200,
+          {
+            "secretIssued": false
+          }
+        ]
+      ]
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_PLATFORMS": "telegram,discord"
+      },
+      "replies": [
+        [
+          401,
+          {
+            "error": "refused"
+          }
+        ],
+        [
+          503,
+          "failure"
+        ]
+      ]
+    },
+    {
+      "replies": [
+        [
+          401,
+          {
+            "error": "mock.account.token rejected"
+          }
+        ]
+      ]
+    },
+    {
+      "replies": [
+        [
+          403,
+          {
+            "error": "denied"
+          },
+          {
+            "Via": "cache",
+            "Server": "squid/6"
+          }
+        ]
+      ]
+    },
+    {
+      "replies": [
+        [
+          429,
+          {
+            "error": "busy"
+          }
+        ]
+      ]
+    },
+    {
+      "replies": [
+        [
+          200,
+          {}
+        ]
+      ]
+    },
+    {
+      "replies": [
+        [
+          200,
+          []
+        ]
+      ]
+    },
+    {
+      "replies": [
+        [
+          200,
+          "invalid"
+        ]
+      ]
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_IDP_TOKEN_URL": "{base}/idp"
+      },
+      "replies": [
+        [
+          200,
+          {
+            "access_token": "mock.account.token"
+          }
+        ],
+        [
+          200,
+          {
+            "secret": "issued-mock",
+            "gatewayId": "owner",
+            "deliveryKey": "delivery-fixture"
+          }
+        ]
+      ]
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_IDP_TOKEN_URL": "{base}/idp"
+      },
+      "replies": [
+        [
+          200,
+          "mock.account.token"
+        ],
+        [
+          200,
+          {
+            "secret": "issued-mock",
+            "gatewayId": "owner",
+            "deliveryKey": "delivery-fixture"
+          }
+        ]
+      ]
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_IDP_TOKEN_URL": "{base}/idp"
+      },
+      "token": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      "replies": [
+        [
+          200,
+          "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+        ],
+        [
+          200,
+          {
+            "secret": "issued-mock",
+            "gatewayId": "owner",
+            "deliveryKey": "delivery-fixture"
+          }
+        ]
+      ]
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_IDP_TOKEN_URL": "{base}/idp"
+      },
+      "replies": [
+        [
+          200,
+          "unauthorized"
+        ]
+      ]
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_IDP_TOKEN_URL": "{base}/idp",
+        "GATEWAY_RELAY_IDP_CLIENT_ID": "client"
+      }
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_IDP_TOKEN_URL": "{base}/idp",
+        "GATEWAY_RELAY_IDP_CLIENT_SECRET": "mock-secret"
+      }
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_IDP_TOKEN_URL": "{base}/idp"
+      },
+      "config": {
+        "gateway": {
+          "idp": {
+            "client_id": "ignored",
+            "client_secret": "ignored"
+          }
+        }
+      },
+      "replies": [
+        [
+          200,
+          "mock.account.token"
+        ],
+        [
+          200,
+          {
+            "secret": "issued-mock",
+            "gatewayId": "owner",
+            "deliveryKey": "delivery-fixture"
+          }
+        ]
+      ]
+    },
+    {
+      "config": {
+        "gateway": {
+          "idp": {
+            "token_url": "{base}/idp",
+            "client_id": "client",
+            "client_secret": "mock-secret",
+            "scope": "send read"
+          }
+        }
+      },
+      "replies": [
+        [
+          200,
+          {
+            "access_token": "mock.account.token"
+          }
+        ],
+        [
+          200,
+          {
+            "secret": "issued-mock",
+            "gatewayId": "owner",
+            "deliveryKey": "delivery-fixture"
+          }
+        ]
+      ]
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_IDP_TOKEN_URL": "{base}/idp",
+        "GATEWAY_RELAY_IDP_CLIENT_ID": "client",
+        "GATEWAY_RELAY_IDP_CLIENT_SECRET": "mock-secret"
+      },
+      "replies": [
+        [
+          200,
+          {}
+        ]
+      ]
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_ID": "gw",
+        "GATEWAY_RELAY_SECRET": "fixture-secret",
+        "GATEWAY_RELAY_PLATFORMS": "telegram,discord,whatsapp",
+        "GATEWAY_RELAY_BOT_IDS": "{\"telegram\": {\"botId\": \" fixture \", \"username\": \"@@sample\"}, \"whatsapp\": {\"waNumber\": \"+1 (202) 555-0139\"}, \"discord\": {\"botId\": 42}, \"slack\": {}}"
+      },
+      "actions": [
+        {
+          "action": "request",
+          "platform": "telegram"
+        },
+        {
+          "action": "state",
+          "code": "fixture"
+        },
+        {
+          "action": "status"
+        },
+        {
+          "action": "unlink",
+          "platform": "telegram",
+          "platform_user_id": "123"
+        },
+        {
+          "action": "unknown"
+        }
+      ],
+      "replies": [
+        [
+          404,
+          {}
+        ],
+        [
+          200,
+          {
+            "code": "demo",
+            "expiresAt": "soon"
+          }
+        ],
+        [
+          200,
+          {
+            "state": "active"
+          }
+        ],
+        [
+          200,
+          {
+            "statuses": [
+              {
+                "platform": "telegram",
+                "accounts": [
+                  {
+                    "id": "123"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        [
+          200,
+          {
+            "managedBy": "portal"
+          }
+        ],
+        [
+          200,
+          {}
+        ]
+      ]
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_ID": "gw",
+        "GATEWAY_RELAY_SECRET": "fixture-secret",
+        "GATEWAY_RELAY_PLATFORMS": "telegram,discord,whatsapp",
+        "GATEWAY_RELAY_BOT_IDS": "{\"telegram\": {\"botId\": \" fixture \", \"username\": \"@@sample\"}, \"whatsapp\": {\"waNumber\": \"+1 (202) 555-0139\"}, \"discord\": {\"botId\": 42}, \"slack\": {}}"
+      },
+      "actions": [
+        {
+          "action": "request",
+          "platform": "telegram"
+        }
+      ],
+      "replies": [
+        [
+          200,
+          {
+            "managedBy": "portal"
+          }
+        ]
+      ]
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_ID": "gw",
+        "GATEWAY_RELAY_SECRET": "fixture-secret",
+        "GATEWAY_RELAY_PLATFORMS": "telegram,discord,whatsapp",
+        "GATEWAY_RELAY_BOT_IDS": "{\"telegram\": {\"botId\": \" fixture \", \"username\": \"@@sample\"}, \"whatsapp\": {\"waNumber\": \"+1 (202) 555-0139\"}, \"discord\": {\"botId\": 42}, \"slack\": {}}"
+      },
+      "actions": [
+        {
+          "action": "status"
+        }
+      ],
+      "replies": [
+        [
+          200,
+          {}
+        ],
+        [
+          500,
+          {}
+        ]
+      ]
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_ID": "gw",
+        "GATEWAY_RELAY_SECRET": "fixture-secret",
+        "GATEWAY_RELAY_PLATFORMS": "telegram,discord,whatsapp",
+        "GATEWAY_RELAY_BOT_IDS": "{\"telegram\": {\"botId\": \" fixture \", \"username\": \"@@sample\"}, \"whatsapp\": {\"waNumber\": \"+1 (202) 555-0139\"}, \"discord\": {\"botId\": 42}, \"slack\": {}}"
+      },
+      "actions": [
+        {
+          "action": "request",
+          "platform": "telegram"
+        }
+      ],
+      "replies": [
+        [
+          200,
+          {}
+        ],
+        [
+          200,
+          {}
+        ]
+      ]
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_ID": "gw",
+        "GATEWAY_RELAY_SECRET": "fixture-secret",
+        "GATEWAY_RELAY_PLATFORMS": "telegram,discord,whatsapp",
+        "GATEWAY_RELAY_BOT_IDS": "{\"telegram\": {\"botId\": \" fixture \", \"username\": \"@@sample\"}, \"whatsapp\": {\"waNumber\": \"+1 (202) 555-0139\"}, \"discord\": {\"botId\": 42}, \"slack\": {}}"
+      },
+      "actions": [
+        {
+          "action": "state",
+          "code": "fixture"
+        }
+      ],
+      "replies": [
+        [
+          200,
+          {}
+        ]
+      ]
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_URL": ""
+      },
+      "actions": [
+        {
+          "action": "state",
+          "code": "fixture"
+        },
+        {
+          "action": "request",
+          "platform": "telegram"
+        }
+      ]
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_URL": "http://outside.test"
+      },
+      "actions": [
+        {
+          "action": "state",
+          "code": "fixture"
+        }
+      ]
+    },
+    {
+      "actions": [
+        {
+          "action": "state",
+          "code": "fixture"
+        },
+        {
+          "action": "status"
+        }
+      ]
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_ID": "gw",
+        "GATEWAY_RELAY_SECRET": "fixture-secret",
+        "GATEWAY_RELAY_PLATFORMS": "telegram,discord,whatsapp",
+        "GATEWAY_RELAY_BOT_IDS": "{\"telegram\": {\"botId\": \" fixture \", \"username\": \"@@sample\"}, \"whatsapp\": {\"waNumber\": \"+1 (202) 555-0139\"}, \"discord\": {\"botId\": 42}, \"slack\": {}}"
+      },
+      "actions": [
+        {
+          "action": "state",
+          "code": "fixture"
+        }
+      ],
+      "replies": [
+        [
+          401,
+          {
+            "error": "fixture refusal"
+          }
+        ]
+      ]
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_ID": "gw",
+        "GATEWAY_RELAY_SECRET": "fixture-secret",
+        "GATEWAY_RELAY_PLATFORMS": "telegram,discord,whatsapp",
+        "GATEWAY_RELAY_BOT_IDS": "{\"telegram\": {\"botId\": \" fixture \", \"username\": \"@@sample\"}, \"whatsapp\": {\"waNumber\": \"+1 (202) 555-0139\"}, \"discord\": {\"botId\": 42}, \"slack\": {}}"
+      },
+      "actions": [
+        {
+          "action": "state",
+          "code": "fixture"
+        }
+      ],
+      "replies": [
+        [
+          403,
+          {
+            "error": "fixture refusal"
+          }
+        ]
+      ]
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_ID": "gw",
+        "GATEWAY_RELAY_SECRET": "fixture-secret",
+        "GATEWAY_RELAY_PLATFORMS": "telegram,discord,whatsapp",
+        "GATEWAY_RELAY_BOT_IDS": "{\"telegram\": {\"botId\": \" fixture \", \"username\": \"@@sample\"}, \"whatsapp\": {\"waNumber\": \"+1 (202) 555-0139\"}, \"discord\": {\"botId\": 42}, \"slack\": {}}"
+      },
+      "actions": [
+        {
+          "action": "state",
+          "code": "fixture"
+        }
+      ],
+      "replies": [
+        [
+          409,
+          {
+            "error": "fixture refusal"
+          }
+        ]
+      ]
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_ID": "gw",
+        "GATEWAY_RELAY_SECRET": "fixture-secret",
+        "GATEWAY_RELAY_PLATFORMS": "telegram,discord,whatsapp",
+        "GATEWAY_RELAY_BOT_IDS": "{\"telegram\": {\"botId\": \" fixture \", \"username\": \"@@sample\"}, \"whatsapp\": {\"waNumber\": \"+1 (202) 555-0139\"}, \"discord\": {\"botId\": 42}, \"slack\": {}}"
+      },
+      "actions": [
+        {
+          "action": "state",
+          "code": "fixture"
+        }
+      ],
+      "replies": [
+        [
+          408,
+          {
+            "error": "fixture refusal"
+          }
+        ]
+      ]
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_ID": "gw",
+        "GATEWAY_RELAY_SECRET": "fixture-secret",
+        "GATEWAY_RELAY_PLATFORMS": "telegram,discord,whatsapp",
+        "GATEWAY_RELAY_BOT_IDS": "{\"telegram\": {\"botId\": \" fixture \", \"username\": \"@@sample\"}, \"whatsapp\": {\"waNumber\": \"+1 (202) 555-0139\"}, \"discord\": {\"botId\": 42}, \"slack\": {}}"
+      },
+      "actions": [
+        {
+          "action": "state",
+          "code": "fixture"
+        }
+      ],
+      "replies": [
+        [
+          429,
+          {
+            "error": "fixture refusal"
+          }
+        ]
+      ]
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_ID": "gw",
+        "GATEWAY_RELAY_SECRET": "fixture-secret",
+        "GATEWAY_RELAY_PLATFORMS": "telegram,discord,whatsapp",
+        "GATEWAY_RELAY_BOT_IDS": "{\"telegram\": {\"botId\": \" fixture \", \"username\": \"@@sample\"}, \"whatsapp\": {\"waNumber\": \"+1 (202) 555-0139\"}, \"discord\": {\"botId\": 42}, \"slack\": {}}"
+      },
+      "actions": [
+        {
+          "action": "state",
+          "code": "fixture"
+        }
+      ],
+      "replies": [
+        [
+          422,
+          {
+            "error": "fixture refusal"
+          }
+        ]
+      ]
+    },
+    {
+      "env": {
+        "GATEWAY_RELAY_ID": "gw",
+        "GATEWAY_RELAY_SECRET": "fixture-secret",
+        "GATEWAY_RELAY_PLATFORMS": "telegram,discord,whatsapp",
+        "GATEWAY_RELAY_BOT_IDS": "{\"telegram\": {\"botId\": \" fixture \", \"username\": \"@@sample\"}, \"whatsapp\": {\"waNumber\": \"+1 (202) 555-0139\"}, \"discord\": {\"botId\": 42}, \"slack\": {}}"
+      },
+      "actions": [
+        {
+          "action": "state",
+          "code": "fixture"
+        }
+      ],
+      "replies": [
+        [
+          503,
+          {
+            "error": "fixture refusal"
+          }
+        ]
+      ]
+    }
+  ],
+  "extensions": [
+    "permessage-deflate",
+    ",permessage-deflate, ",
+    "",
+    "unknown",
+    "permessage-deflate, permessage-deflate",
+    "permessage-deflate; server_max_window_bits=8",
+    "permessage-deflate; client_max_window_bits=8",
+    "permessage-deflate; client_no_context_takeover; client_max_window_bits=8",
+    "permessage-deflate; server_max_window_bits=15",
+    "permessage-deflate; client_max_window_bits=\"9\"",
+    "permessage-deflate; client_max_window_bits=09",
+    "permessage-deflate; client_max_window_bits=\"\"10\"\"",
+    "permessage-deflate; client_max_window_bits=\"10",
+    "permessage-deflate; client_no_context_takeover=1",
+    "permessage-deflate; client_max_window_bits",
+    "permessage-deflate; client_no_context_takeover ;",
+    "permessage-deflate; client_no_context_takeover; server_no_context_takeover",
+    "permessage-deflate; client_max_window_bits=10; client_max_window_bits=10",
+    "permessage-deflate; server_max_window_bits = 10",
+    "permessage-deflate; server_max_window_bits=16",
+    "permessage-deflate; server_max_window_bits=7",
+    "permessage-deflate; server_max_window_bits=13; client_max_window_bits=11; client_no_context_takeover",
+    "permessage-deflate; reserved_extension_param=11"
+  ]
+}

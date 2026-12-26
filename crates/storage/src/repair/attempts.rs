@@ -16,7 +16,8 @@ use tracing::warn;
 use crate::{
     StoreOptions,
     files::{beside, live::with_closed_file},
-    hermes_format::{LOG, is_whitespace, os_error, python_json},
+    hermes_format::{LOG, os_error, python_json},
+    profile_option,
 };
 
 const MOST_ATTEMPTS: u64 = 3;
@@ -114,7 +115,9 @@ pub(crate) fn fingerprint(database: &Path) -> Option<String> {
 }
 
 pub(super) fn used_up_text(database: &Path, options: &StoreOptions) -> String {
-    let hermes = format!("hermes {}", profile_option(options));
+    let profile = options.profile.as_deref();
+    let profile = profile.map(|profile| profile_option(profile, options.home.as_deref()));
+    let hermes = format!("hermes {}", profile.unwrap_or_default());
     let shown = database.display();
     let attempts = attempts_path(database);
     let attempts = attempts.file_name().unwrap_or_default().display();
@@ -128,61 +131,11 @@ pub(super) fn used_up_text(database: &Path, options: &StoreOptions) -> String {
     )
 }
 
-/// The option for the profile, if a command without it would use another database.
-fn profile_option(options: &StoreOptions) -> String {
-    let Some(profile) = options.profile.as_deref() else {
-        return String::new();
-    };
-    if profile != "default" {
-        return format!("-p {profile} ");
-    }
-    let chosen = options
-        .home
-        .as_ref()
-        .and_then(|home| fs::read_to_string(home.join("active_profile")).ok())
-        .unwrap_or_default();
-    let chosen = chosen.strip_prefix('\u{feff}').unwrap_or(&chosen);
-    let chosen = chosen.trim_matches(is_whitespace);
-    if chosen.is_empty() || chosen == "default" {
-        String::new()
-    } else {
-        "-p default ".to_owned()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use crate::files::live::LiveConnection;
 
     use super::*;
-
-    /// The rules are those of `profile_cli_selector` in Hermes.
-    #[test]
-    fn a_command_names_the_profile_if_it_would_use_another_one() {
-        let home = tempfile::tempdir().unwrap();
-        let active = home.path().join("active_profile");
-        let option = |profile: Option<&str>| {
-            profile_option(&StoreOptions {
-                profile: profile.map(str::to_owned),
-                home: Some(home.path().to_owned()),
-                ..StoreOptions::default()
-            })
-        };
-        for (chosen, of_default) in [
-            (None, ""),
-            (Some(""), ""),
-            (Some("default\n"), ""),
-            (Some("\u{feff}default"), ""),
-            (Some("coder\n"), "-p default "),
-        ] {
-            if let Some(chosen) = chosen {
-                fs::write(&active, chosen).unwrap();
-            }
-            assert_eq!(option(Some("default")), of_default, "{chosen:?}");
-            assert_eq!(option(Some("coder")), "-p coder ");
-            assert_eq!(option(None), "");
-        }
-    }
 
     /// The cases of `test_state_db_repair_loop_mtime.py` about a file that this program has open.
     #[test]

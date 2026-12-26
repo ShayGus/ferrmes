@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use crate::python;
 
-pub(super) fn parse(text: &str) -> Result<Value, String> {
+pub(crate) fn parse(text: &str) -> Result<Value, String> {
     let mut reader = Reader {
         text: text.chars().collect(),
         place: 0,

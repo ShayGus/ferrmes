@@ -32,7 +32,8 @@ pub(super) fn push_unit(json: &mut String, unit: u16) {
 }
 
 /// Python writes `1e-05` and `1e+16`, where Rust writes `1e-5` and `1e16`.
-pub(super) fn float(number: f64) -> String {
+#[must_use]
+pub fn float(number: f64) -> String {
     if number.is_nan() {
         return "NaN".to_owned();
     }

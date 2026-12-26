@@ -132,9 +132,6 @@ impl Channel for SmsChannel {
     }
 
     async fn chat_info(&self, chat_id: &str) -> ChatInfo {
-        ChatInfo {
-            name: chat_id.to_owned(),
-            kind: ChatKind::Direct,
-        }
+        ChatInfo::new(chat_id, ChatKind::Direct)
     }
 }

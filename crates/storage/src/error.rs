@@ -57,6 +57,8 @@ pub enum StoreError {
     Retired(SessionId),
     #[error("the chat `{0}` ended when Hermes made it shorter. It goes on in a new chat")]
     ClosedByCompression(SessionId),
+    #[error("another program works on the chat `{0}`")]
+    InUse(SessionId),
     #[error("a whole number as content must fit into 64 bits with a sign")]
     ContentIntegerOutOfRange,
     #[error("an id or a provider text has half of a surrogate pair, and the file cannot keep it")]
@@ -139,8 +141,9 @@ impl StoreError {
     }
 }
 
-/// Hermes looks into the text for most kinds, so JSON that is "malformed" is damage too, and a trigger can give each text.
-pub(crate) fn sqlite_problem(error: &rusqlite::Error) -> SqliteProblem {
+/// Whether an error with this text is one of a full disk for Hermes.
+#[must_use]
+pub fn says_disk_full(text: &str) -> bool {
     const DISK_FULL: [&str; 7] = [
         "no space left on device",
         "not enough space",
@@ -150,11 +153,17 @@ pub(crate) fn sqlite_problem(error: &rusqlite::Error) -> SqliteProblem {
         "enospc",
         "disk quota exceeded",
     ];
+    let text = text.to_lowercase();
+    DISK_FULL.iter().any(|part| text.contains(part))
+}
+
+/// Hermes looks into the text for most kinds, so JSON that is "malformed" is damage too, and a trigger can give each text.
+pub(crate) fn sqlite_problem(error: &rusqlite::Error) -> SqliteProblem {
     const DAMAGED: [&str; 3] = ["malformed", "not a database", "database corruption"];
 
     let text = sqlite_message(error).to_lowercase();
     let has = |part: &&str| text.contains(*part);
-    if DISK_FULL.iter().any(has) {
+    if says_disk_full(&text) {
         SqliteProblem::DiskFull
     } else if is_lock(error) || is_out_of_rows(error) {
         SqliteProblem::Busy

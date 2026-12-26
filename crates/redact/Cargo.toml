@@ -10,25 +10,25 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-base64 = "0.23.1"
+base64.workspace = true
 # The patterns of Hermes look around and take back nothing, and `regex` can do neither.
-fancy-regex = "0.22.0"
+fancy-regex.workspace = true
 ferrmes-types.workspace = true
-percent-encoding = "2.3.2"
+percent-encoding.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 # For `str.casefold` of Python.
 unicase = "2.10.0"
-unicode-general-category = "1.1.0"
+unicode-general-category.workspace = true
 # For `str.isidentifier` of Python: the name of a group in a pattern of a plugin.
 unicode-ident = "1.0.27"
 # For `\N{EM DASH}` in a pattern of a plugin.
 unicode_names2 = "4.0.0"
 
 [dev-dependencies]
-pretty_assertions = "1.4.1"
-proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+pretty_assertions.workspace = true
+proptest.workspace = true
 serde.workspace = true
 tempfile.workspace = true
 tracing-subscriber.workspace = true

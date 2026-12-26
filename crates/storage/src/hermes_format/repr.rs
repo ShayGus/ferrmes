@@ -19,7 +19,8 @@ pub(crate) fn float_repr(number: f64) -> String {
 ///
 /// The crate `rustpython-literal` has this too, but with the characters of a newer Unicode. It gives another text for
 /// 17,810 characters.
-pub(crate) fn str_repr(text: &(impl AsRef<Wtf8> + ?Sized)) -> String {
+#[must_use]
+pub fn str_repr(text: &(impl AsRef<Wtf8> + ?Sized)) -> String {
     let text = text.as_ref();
     let has = |ch: char| text.contains_code_point(ch.into());
     let quote = quote(has('\''), has('"'));

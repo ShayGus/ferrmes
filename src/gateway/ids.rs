@@ -52,13 +52,11 @@ macro_rules! counters {
         $(#[$doc])*
         #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
         #[serde(transparent)]
-        pub(super) struct $name(u64);
+        pub(super) struct $name(i64);
 
-        impl $name {
-            /// Moves to the next number and returns it.
-            pub(super) fn advance(&mut self) -> Self {
-                self.0 += 1;
-                *self
+        impl From<i64> for $name {
+            fn from(number: i64) -> Self {
+                Self(number)
             }
         }
     )*};
@@ -71,4 +69,12 @@ counters! {
     Generation,
     /// The number of changes to the text of a chat.
     Revision,
+}
+
+impl Sequence {
+    /// Moves to the next number and returns it.
+    pub(super) fn advance(&mut self) -> Self {
+        self.0 += 1;
+        *self
+    }
 }

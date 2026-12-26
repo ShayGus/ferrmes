@@ -9,39 +9,92 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Give the original Hermes tests access to these functions through the gateway test binary.
+test-kit = []
+
 [dependencies]
 async-compression = { version = "0.4.55", features = ["brotli", "deflate", "gzip", "tokio", "zlib", "zstd"] }
 async-trait = "0.1.92"
-axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
-base64 = "0.23.1"
+axum = { workspace = true, features = ["json"] }
+base16ct.workspace = true
+base64.workspace = true
 chrono.workspace = true
+dotenvy.workspace = true
 encoding_rs = "0.8.44"
-fancy-regex = "0.22.0"
+fancy-regex.workspace = true
+ferrmes-storage = { path = "../storage" }
+ferrmes-types.workspace = true
 form_urlencoded = "1.2.3"
-hmac = "0.13.0"
+frankenstein = { version = "=0.54.0", default-features = false }
+futures-util.workspace = true
+hmac.workspace = true
 http-body-util = "0.1.5"
-hyper = { version = "1.13.1", features = ["http1", "server"] }
-hyper-util = { version = "0.1.22", features = ["tokio"] }
-indexmap = "2.15.0"
-percent-encoding = "2.3.2"
+hyper = { version = "1.13.1", features = ["client", "http1", "server"] }
+hyper-util = { workspace = true, features = ["client-legacy", "client-proxy", "tokio"] }
+icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
+image = { version = "0.25", default-features = false, features = ["bmp", "jpeg", "png", "tiff", "webp"] }
+# Parse responses directly so we can also accept Hermes's legacy IMAP4 capabilities.
+imap-proto = "0.17.0"
+indexmap = { workspace = true, features = ["serde"] }
+ipnet = "2.12.3"
+jiff = { version = "1.1.1", default-features = false, features = ["std", "tzdb-zoneinfo"] }
+lettre = { version = "0.11.26", default-features = false, features = ["smtp-transport"] }
+mail-parser = { version = "1.1.0", features = ["full_encoding"] }
+md-5 = "0.11"
+mozjpeg = { version = "0.10.13", default-features = false }
+# imap-proto reports how many bytes a partial response still needs with nom::Needed.
+nom = { version = "8.0.0", default-features = false }
+percent-encoding.workspace = true
+qrcode = { version = "0.14.1", default-features = false }
 rand = "0.10.5"
-reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "system-proxy"] }
+regex.workspace = true
+reqwest = { workspace = true, features = ["cookies", "socks", "system-proxy"] }
+rustix = { workspace = true, features = ["event", "fs", "process", "system"] }
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls-platform-verifier = "0.7.1"
+rustpython-wtf8.workspace = true
 serde.workspace = true
-serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }
+serde-saphyr.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order", "raw_value"] }
 sha1 = "0.11.0"
-socket2 = "0.6.7"
+sha2.workspace = true
+socket2 = { version = "0.6.7", features = ["all"] }
+unicode-width = "0.2.3"
+subtle = "2.6.1"
+tempfile.workspace = true
 thiserror.workspace = true
-tokio = { version = "1.55.0", features = ["io-util", "net", "rt", "sync", "time"] }
-tokio-util = { version = "0.7.20", features = ["rt"] }
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "process", "rt", "signal", "sync", "time"] }
+tokio-io-timeout = "1.2.1"
+tokio-native-tls.workspace = true
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }
+tokio-tungstenite = { workspace = true, features = ["connect"] }
+tokio-util = { workspace = true, features = ["io"] }
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
 tracing.workspace = true
-unicode-general-category = "1.1.0"
+unicode-general-category.workspace = true
+uuencoding = "0.3.1"
 uv-netrc = "0.0.110"
 uuid.workspace = true
+# Read issuer and subject from an already rejected certificate for the
+# Python diagnostic. This is the same parser rustls already uses.
+webpki = { package = "rustls-webpki", version = "0.103.17", default-features = false }
+# Keep the same roots as whatsapp-rust-tokio-transport when observing
+# certificate diagnostics on its WebSocket connector.
+webpki-roots = "1.0.12"
+
+# Relay needs the permessage-deflate extension offered by Python websockets.
+yawc = { version = "=0.5.0", default-features = false, features = ["zlib"] }
+
+# Keep the SQLite store, but let the workspace select the SQLite binding.
+whatsapp-rust = { version = "=0.9.0", default-features = false, features = ["sqlite-storage", "tokio-transport", "tokio-runtime", "ureq-client", "tokio-native", "aws-lc-rs", "passkey"] }
 
 [dev-dependencies]
-base16ct.workspace = true
-pretty_assertions = "1.4.1"
-tempfile.workspace = true
-tokio = { version = "1.55.0", features = ["macros", "test-util"] }
+openssl.workspace = true
+pretty_assertions.workspace = true
+proptest.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "test-util"] }
 tracing-subscriber.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libproc = "0.14.10"

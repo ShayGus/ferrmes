@@ -1,0 +1,114 @@
+{
+ "filename missing end quote": {
+  "decision": "ferrmes-7hd",
+  "changes": {
+   "/events/0/attachments/0/path": [
+    "cache/documents/doc_RANDOM_\"offer.pdf",
+    "cache/documents/doc_RANDOM_offer.pdf"
+   ]
+  }
+ },
+ "unencoded Hebrew filename": {
+  "decision": "ferrmes-7hd",
+  "changes": {
+   "/events/0/attachments/0/path": [
+    "cache/documents/doc_RANDOM_��������.pdf",
+    "cache/documents/doc_RANDOM_שלום.pdf"
+   ]
+  }
+ },
+ "ISO-8859-1 label with Windows punctuation": {
+  "decision": "ferrmes-zb1",
+  "changes": {
+   "/parsed/body": [
+    "\u0093quote\u0094 \u00805",
+    "“quote” €5"
+   ],
+   "/events/0/text": [
+    "[Subject: (no subject)]\n\n\u0093quote\u0094 \u00805",
+    "[Subject: (no subject)]\n\n“quote” €5"
+   ]
+  }
+ },
+ "base64 with footer": {
+  "decision": "ferrmes-zb1",
+  "changes": {
+   "/parsed/body": [
+    "bWFpbA==Sent from my phone",
+    "mail\nSent from my phone\r\n"
+   ],
+   "/events/0/text": [
+    "[Subject: (no subject)]\n\nbWFpbA==Sent from my phone",
+    "[Subject: (no subject)]\n\nmail\nSent from my phone"
+   ],
+   "/log/0": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (26 chars, 0 attachments)",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (23 chars, 0 attachments)"
+   ]
+  }
+ },
+ "base64 with noise": {
+  "decision": "ferrmes-zb1",
+  "changes": {
+   "/parsed/body": [
+    "bWFpList footer: https://example.test/",
+    "mai\nList footer: https://example.test/\r\n"
+   ],
+   "/events/0/text": [
+    "[Subject: (no subject)]\n\nbWFpList footer: https://example.test/",
+    "[Subject: (no subject)]\n\nmai\nList footer: https://example.test/"
+   ]
+  }
+ },
+ "base64 with comment": {
+  "decision": "ferrmes-zb1",
+  "changes": {
+   "/parsed/body": [
+    "bWFpbA==\r\n",
+    "mail"
+   ],
+   "/events/0/text": [
+    "[Subject: (no subject)]\n\nbWFpbA==",
+    "[Subject: (no subject)]\n\nmail"
+   ],
+   "/log/0": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (8 chars, 0 attachments)",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (4 chars, 0 attachments)"
+   ]
+  }
+ },
+ "quoted-printable invalid soft break": {
+  "decision": "ferrmes-zb1",
+  "changes": {
+   "/parsed/body": [
+    "€ = \r\nnextline\r\n",
+    "€ nextline\r\n"
+   ],
+   "/events/0/text": [
+    "[Subject: (no subject)]\n\n€ = \r\nnextline",
+    "[Subject: (no subject)]\n\n€ nextline"
+   ],
+   "/log/0": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (14 chars, 0 attachments)",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (10 chars, 0 attachments)"
+   ]
+  }
+ },
+ "standalone invalid soft break": {
+  "decision": "ferrmes-zb1",
+  "changes": {
+   "/parsed/body": [
+    "= \n",
+    ""
+   ],
+   "/events/0/text": [
+    "=",
+    "(empty email)"
+   ],
+   "/log/0": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (1 chars, 0 attachments)",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:0102a6ee30 (0 chars, 0 attachments)"
+   ]
+  }
+ }
+}

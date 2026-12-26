@@ -53,10 +53,14 @@ impl From<ScriptedResult> for SendResult {
         if result.success {
             return Ok(Sent {
                 message_id: result.message_id,
+                ..Sent::default()
             });
         }
         Err(SendError {
             text: result.error.unwrap_or_default(),
+            link_fallback: false,
+            raw_response: None,
+            ids: None,
             is_retryable: result.retryable,
             is_final: result.is_final,
             retry_after: result.retry_after.map(Duration::from_secs_f64),

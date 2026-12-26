@@ -14,7 +14,10 @@ const DELETED: &str = ".deleted";
 
 /// Makes the folder if it is missing. It never makes the home of a named profile: a program that still knows a deleted
 /// profile would bring it back.
-pub(crate) fn make(folder: &Path, hermes_home: Option<&Path>) -> Result<(), StoreError> {
+///
+/// # Errors
+/// Returns a profile error for a deleted home and a file error when directory creation fails.
+pub fn make(folder: &Path, hermes_home: Option<&Path>) -> Result<(), StoreError> {
     let error = |source| StoreError::File {
         path: folder.to_owned(),
         source,

@@ -1,0 +1,8705 @@
+{
+  "markdown": [
+    "",
+    "*+[]()~`#_=|>.!{}-\\",
+    "A **bold** / *italic* & ~~previous~~ ||hidden.||",
+    "**bold across\nlines**",
+    "**broken\n\nparagraph**",
+    "*not\nitalic*",
+    "***both*** + ****one****",
+    "***bold* rest**",
+    "***bold** rest*",
+    "**a *b***",
+    "*a **b***",
+    "**rm -rf *.tmp**",
+    "**Use \\*args** and **2*3 = 6**",
+    "* one\n* two",
+    "** odd **",
+    "stars **left",
+    "***x***\n\n****",
+    "**> **Opening**\n> **Last!**||",
+    "**> First||\n> Last",
+    "> **inside\noutside**",
+    "**> First||\n**> Next||",
+    "x > y\n> text ||",
+    "## **Name**: now",
+    "  # indented",
+    "# Read #1",
+    "Use `a.b` then ``c.d``",
+    "`a ``b-c`` d`",
+    "`` `code` ``",
+    "`one\ntwo`",
+    "```inline```",
+    "Here: ```py\na = `b` + \\x\n```  \nnow **done**",
+    "* list\n    ```\r\n    x{}\r\n    ```\r\nend",
+    "start `text` then ```rs\n**x**\n```",
+    "[a b_](https://test.example/x?y=1&b=2)",
+    "[x](https://test.example/f(a))",
+    "[me](tg://user?id=1) [docs](example.org) [gone](local path)",
+    "[internal](@topic:4)",
+    "**See https://x.example/a**!",
+    "*site https://x.example/* and *end*",
+    "https://x.example/ab*c*?x=5",
+    "**x https://a.example/** y **z**",
+    "*Open https://archive.example/web/* now* and https://b.example/*",
+    "**See\nhttps://example.org/**",
+    "**a *b https://x.org/c* d**",
+    "~~https://x.example/a~~,next",
+    "Plan | Cost\n--- | :---:\nEggs | $2\nMilk | $5",
+    "| a | b |\n|---|---|\n| label | `a|b` | 3 |",
+    "```\n|x|y|\n|-|-|\n|1|2|\n```",
+    "Name | Score | Note\n:-:|:-:|:-:\nA | 1 | A\n | |",
+    "A \\rightarrow B. $x\\leq y$ and \\alpha\\beta",
+    "\\to, C:\\in and `\\rightarrow` https://e.example/?q=\\to",
+    "\\foo \\neq \\in. $\\sum{x}$",
+    "$5 \\to $ 10",
+    "\\alpha\\beta\\data ..\\to $\\alpha + \\beta$",
+    "😀 **שלום** + 你好",
+    "a__snake__case _t_ \\. end",
+    "½https://example.test/a_(1)*!*",
+    "́https://example.test/a_(1)*!*"
+  ],
+  "plain": [
+    "x\\. **a** *b* _c_ ~d~ ||e||",
+    "some_case_other _italic_ [x](https://test.org)",
+    "`a*b*c` `\\\\`",
+    "```rs\n*name*\n```",
+    "-bca_[_d-0d_",
+    "_c-.12b!!ba[_b-c_!"
+  ],
+  "empty": [
+    "",
+    "  ",
+    "​﻿⁤‬",
+    "‌ hi‌",
+    "😀",
+    "⁥"
+  ],
+  "chunks": [
+    {
+      "unit": "some **strong phrase** here. ",
+      "limit": 84,
+      "repeat": 10
+    },
+    {
+      "unit": "a *😀 words* and ~~yes no~~ and ||secret text|| ",
+      "limit": 79,
+      "repeat": 8
+    },
+    {
+      "unit": "foo!😀",
+      "limit": 89,
+      "repeat": 24
+    },
+    {
+      "unit": "just words ",
+      "limit": 70,
+      "repeat": 12
+    },
+    {
+      "unit": "```py\nx = 123\nx = 123\nx = 123\nx = 123\nx = 123\nx = 123\nx = 123\nx = 123\nx = 123\nx = 123\nx = 123\nx = 123\nx = 123\nx = 123\nx = 123\nx = 123\nx = 123\nx = 123\nx = 123\nx = 123\n```",
+      "limit": 82,
+      "repeat": 1
+    },
+    {
+      "unit": "short",
+      "limit": 100,
+      "repeat": 1
+    }
+  ],
+  "settings": [
+    {},
+    {
+      "extra": {
+        "base_url": "http://127.0.0.1:8081/",
+        "drop_pending_on_cold_boot": true,
+        "reply_to_mode": "all",
+        "allowed_chats": [
+          -4,
+          5
+        ],
+        "free_response_topics": [
+          "-100:1"
+        ]
+      }
+    },
+    {
+      "config": {
+        "reply_to_mode": "off"
+      },
+      "extra": {
+        "base_url": "https://api.example/prefix/",
+        "base_file_url": "http://files.example",
+        "anchor_multipart_replies": "false",
+        "disable_link_previews": "yes",
+        "fallback_ips": "192.0.2.3,invalid,::1,192.0.2.3",
+        "require_mention": true,
+        "guest_mode": true
+      },
+      "env": {
+        "TELEGRAM_ALLOWED_CHATS": "[\"-2\",\"1\"]",
+        "TELEGRAM_REQUIRE_MENTION": "off",
+        "TELEGRAM_IGNORED_THREADS": "1, 2, foo",
+        "TELEGRAM_EXCLUSIVE_BOT_MENTIONS": "no",
+        "HERMES_TELEGRAM_HTTP_POOL_SIZE": "128",
+        "HERMES_TELEGRAM_HTTP_READ_TIMEOUT": "13.5"
+      }
+    },
+    {
+      "extra": {
+        "base_url": " https://api.example/{token}/ ",
+        "free_response_topics": [
+          "1:9"
+        ]
+      },
+      "env": {
+        "TELEGRAM_FREE_RESPONSE_TOPICS": "",
+        "HERMES_TELEGRAM_TEXT_BATCH_DELAY_SECONDS": "-3",
+        "HERMES_TELEGRAM_TEXT_BATCH_SPLIT_DELAY_SECONDS": "100",
+        "HERMES_TELEGRAM_MEDIA_BATCH_DELAY_SECONDS": "0.9"
+      }
+    },
+    {
+      "extra": {
+        "base_file_url": "https://files.invalid",
+        "fallback_ips": [
+          "198.51.100.9",
+          "203.0.113.1"
+        ],
+        "allowed_chats": "[\"42\",\"-34\"]",
+        "drop_pending_on_cold_boot": "no",
+        "disable_link_previews": "false"
+      },
+      "env": {
+        "HERMES_TELEGRAM_TEXT_BATCH_DELAY_SECONDS": "nan",
+        "HERMES_TELEGRAM_TEXT_BATCH_SPLIT_DELAY_SECONDS": "0.01",
+        "HERMES_TELEGRAM_HTTP_POOL_SIZE": "oops"
+      }
+    },
+    {
+      "extra": {
+        "max_concurrent_updates": 3
+      }
+    },
+    {
+      "extra": {
+        "max_concurrent_updates": "invalid"
+      }
+    },
+    {
+      "extra": {
+        "max_concurrent_updates": 0
+      }
+    }
+  ],
+  "lock": [
+    {
+      "replace": false
+    },
+    {
+      "replace": true
+    },
+    {
+      "replace": false,
+      "same_home": true
+    }
+  ],
+  "incoming": [
+    {
+      "update": {
+        "update_id": 501,
+        "business_message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": 42,
+            "type": "private",
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "hello"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "edited_business_message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": 42,
+            "type": "private",
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "hello"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "guest_message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": 42,
+            "type": "private",
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "hello"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": 42,
+            "type": "private",
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "hello"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "edited_message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": 42,
+            "type": "private",
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "edit_date": 1700000001,
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "hello"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": 42,
+            "type": "private",
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "hello"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": 42,
+            "type": "private",
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "from": {
+            "id": 123456,
+            "is_bot": true,
+            "first_name": "Example",
+            "username": "ExampleBot"
+          },
+          "text": "hello"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "hello"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "are you sure?"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "entities": [
+            {
+              "offset": 3,
+              "length": 11,
+              "type": "mention"
+            }
+          ],
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "🙂 @ExampleBot hello"
+        }
+      },
+      "extra": {
+        "require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "@ExampleBot"
+        }
+      },
+      "extra": {
+        "require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "@OtherBot: hello"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "@OtherBot: hello"
+        }
+      },
+      "extra": {
+        "exclusive_bot_mentions": false
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "Tell me about @OtherBot"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "entities": [
+            {
+              "offset": 0,
+              "length": 9,
+              "type": "mention"
+            },
+            {
+              "offset": 10,
+              "length": 11,
+              "type": "mention"
+            }
+          ],
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "@OtherBot @ExampleBot: both"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "@OtherBot, @ExampleBot test"
+        }
+      },
+      "extra": {
+        "require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "entities": [
+            {
+              "offset": 0,
+              "length": 11,
+              "type": "mention"
+            },
+            {
+              "offset": 19,
+              "length": 4,
+              "type": "mention"
+            }
+          ],
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "@ExampleBot: hello @Ada"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "entities": [
+            {
+              "offset": 0,
+              "length": 4,
+              "type": "mention"
+            }
+          ],
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "@Ada can you reply?"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "entities": [
+            {
+              "offset": 0,
+              "length": 9,
+              "type": "code"
+            }
+          ],
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "@OtherBot"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "entities": [
+            {
+              "offset": 0,
+              "length": 11,
+              "type": "code"
+            }
+          ],
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "@ExampleBot"
+        }
+      },
+      "extra": {
+        "require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "entities": [
+            {
+              "offset": 0,
+              "length": 3,
+              "type": "text_mention",
+              "user": {
+                "id": 123456,
+                "is_bot": true,
+                "first_name": "Example",
+                "username": "ExampleBot"
+              }
+            }
+          ],
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "hey there"
+        }
+      },
+      "extra": {
+        "require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "mail@examplebot"
+        }
+      },
+      "extra": {
+        "require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "local/@examplebot"
+        }
+      },
+      "extra": {
+        "require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "hi @examplebot_name"
+        }
+      },
+      "extra": {
+        "require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "entities": [
+            {
+              "offset": 0,
+              "length": 18,
+              "type": "bot_command"
+            }
+          ],
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "/status@ExampleBot medium"
+        }
+      },
+      "extra": {
+        "require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "entities": [
+            {
+              "offset": 0,
+              "length": 16,
+              "type": "bot_command"
+            },
+            {
+              "offset": 17,
+              "length": 11,
+              "type": "mention"
+            }
+          ],
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "/status@OtherBot @ExampleBot"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "@ExampleBot /start@OtherBot"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "@ExampleBot /reasoning low"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "entities": [
+            {
+              "offset": 0,
+              "length": 18,
+              "type": "bot_command"
+            }
+          ],
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "/review@ExampleBot, --full"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "entities": [
+            {
+              "offset": 0,
+              "length": 6,
+              "type": "bot_command"
+            }
+          ],
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "/start"
+        }
+      },
+      "extra": {
+        "require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": 42,
+            "type": "private",
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "entities": [
+            {
+              "offset": 0,
+              "length": 6,
+              "type": "bot_command"
+            }
+          ],
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "/start"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "wake Me"
+        }
+      },
+      "extra": {
+        "require_mention": true,
+        "mention_patterns": [
+          "^WAKE me"
+        ]
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "other"
+        }
+      },
+      "extra": {
+        "require_mention": true,
+        "mention_patterns": [
+          "^WAKE me"
+        ]
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "reply_to_message": {
+            "message_id": 22,
+            "date": 1699999900,
+            "chat": {
+              "id": -12,
+              "type": "supergroup",
+              "title": "Sample"
+            },
+            "from": {
+              "id": 123456,
+              "is_bot": true,
+              "first_name": "Example",
+              "username": "ExampleBot"
+            },
+            "text": "original"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "file"
+        }
+      },
+      "extra": {
+        "require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "reply_to_message": {
+            "message_id": 22,
+            "date": 1699999900,
+            "chat": {
+              "id": -12,
+              "type": "supergroup",
+              "title": "Sample"
+            },
+            "from": {
+              "id": 313,
+              "is_bot": true,
+              "first_name": "Example",
+              "username": "OtherBot"
+            },
+            "text": "original"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "file"
+        }
+      },
+      "extra": {
+        "require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "reply_to_message": {
+            "message_id": 22,
+            "date": 1699999900,
+            "chat": {
+              "id": -12,
+              "type": "supergroup",
+              "title": "Sample"
+            },
+            "from": {
+              "id": 313,
+              "is_bot": true,
+              "first_name": "Example",
+              "username": "OtherBot"
+            },
+            "text": "original"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "file"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "reply_to_message": {
+            "message_id": 22,
+            "date": 1699999900,
+            "chat": {
+              "id": -12,
+              "type": "supergroup",
+              "title": "Sample"
+            },
+            "from": {
+              "id": 42,
+              "is_bot": false,
+              "first_name": "Ada",
+              "last_name": "Stone"
+            },
+            "text": "original"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "what?"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "reply_to_message": {
+            "message_id": 22,
+            "date": 1699999900,
+            "chat": {
+              "id": -12,
+              "type": "supergroup",
+              "title": "Sample"
+            },
+            "from": {
+              "id": 123456,
+              "is_bot": true,
+              "first_name": "Example",
+              "username": "ExampleBot"
+            },
+            "text": "original"
+          },
+          "from": {
+            "id": 313,
+            "is_bot": true,
+            "first_name": "Example",
+            "username": "OtherBot"
+          },
+          "text": "file"
+        }
+      },
+      "extra": {
+        "bots_require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 313,
+            "is_bot": true,
+            "first_name": "Example",
+            "username": "OtherBot"
+          },
+          "text": "@examplebot file"
+        }
+      },
+      "extra": {
+        "bots_require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "channel_post": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -38,
+            "type": "channel",
+            "title": "News"
+          },
+          "sender_chat": {
+            "id": -38,
+            "type": "channel",
+            "title": "News"
+          },
+          "text": "news"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "channel_post": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -38,
+            "type": "channel",
+            "title": "News"
+          },
+          "sender_chat": {
+            "id": -38,
+            "type": "channel",
+            "title": "News"
+          },
+          "text": "news"
+        }
+      },
+      "extra": {
+        "allow_from": [
+          "42"
+        ]
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "channel_post": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -38,
+            "type": "channel",
+            "title": "News"
+          },
+          "text": "@ExampleBot news"
+        }
+      },
+      "extra": {
+        "allowed_chats": [
+          1
+        ],
+        "guest_mode": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "@ExampleBot news"
+        }
+      },
+      "extra": {
+        "allowed_chats": [
+          1
+        ],
+        "guest_mode": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "news"
+        }
+      },
+      "extra": {
+        "allowed_chats": [
+          1
+        ],
+        "guest_mode": true,
+        "free_response_chats": [
+          -12
+        ]
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": 42,
+            "type": "private",
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "news"
+        }
+      },
+      "extra": {
+        "allowed_chats": [
+          1
+        ]
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample",
+            "is_forum": true
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "news"
+        }
+      },
+      "extra": {
+        "allowed_topics": [
+          "1"
+        ]
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample",
+            "is_forum": true
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "news"
+        }
+      },
+      "extra": {
+        "ignored_threads": [
+          1
+        ]
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample",
+            "is_forum": true
+          },
+          "message_thread_id": 25,
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "news"
+        }
+      },
+      "extra": {
+        "allowed_topics": [
+          25
+        ]
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample",
+            "is_forum": true
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "news"
+        }
+      },
+      "extra": {
+        "allowed_topics": [
+          25
+        ]
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample",
+            "is_forum": true
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "news"
+        }
+      },
+      "extra": {
+        "require_mention": true,
+        "free_response_topics": [
+          "-12:1"
+        ]
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "news"
+        }
+      },
+      "extra": {
+        "require_mention": true,
+        "free_response_chats": [
+          -12
+        ]
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "message_thread_id": 4,
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "news"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": 42,
+            "type": "private",
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "message_thread_id": 4,
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "news"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": 42,
+            "type": "private",
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "message_thread_id": 4,
+          "is_topic_message": true,
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "news"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "message_thread_id": 4,
+          "is_topic_message": true,
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "news"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample",
+            "is_forum": true
+          },
+          "message_thread_id": 4,
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "news"
+        }
+      },
+      "extra": {
+        "group_topics": {
+          "-12": [
+            {
+              "thread_id": 4,
+              "name": "Planning",
+              "skill": [
+                "tea",
+                "cake"
+              ]
+            }
+          ]
+        },
+        "channel_prompts": {
+          "4": "  useful  ",
+          "-12": "parent"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": 42,
+            "type": "private",
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "news"
+        }
+      },
+      "extra": {
+        "ignore_root_dm": true,
+        "dm_topics": [
+          {
+            "chat_id": 42
+          }
+        ]
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": 42,
+            "type": "private",
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "entities": [
+            {
+              "offset": 0,
+              "length": 5,
+              "type": "bot_command"
+            }
+          ],
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "/menu"
+        }
+      },
+      "extra": {
+        "ignore_root_dm": true,
+        "dm_topics": [
+          {
+            "chat_id": 42
+          }
+        ]
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "hello"
+        }
+      },
+      "extra": {
+        "allow_from": [
+          "99"
+        ],
+        "group_allow_from": [
+          42
+        ]
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": 42,
+            "type": "private",
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "hello"
+        }
+      },
+      "extra": {
+        "allow_from": [
+          "99"
+        ],
+        "group_allow_from": [
+          42
+        ]
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": 42,
+            "type": "private",
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "hello"
+        }
+      },
+      "extra": {
+        "allow_from": [
+          "99"
+        ],
+        "unauthorized_dm_behavior": "pair"
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "hello"
+        }
+      },
+      "extra": {
+        "allow_from": [
+          "*"
+        ]
+      },
+      "authorize": false
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "hello"
+        }
+      },
+      "extra": {
+        "allow_from": []
+      },
+      "authorize": true
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "hello"
+        }
+      },
+      "env": {
+        "TELEGRAM_ALLOWED_USERS": "2,3"
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "hello"
+        }
+      },
+      "env": {
+        "TELEGRAM_ALLOWED_USERS": "42,3"
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "hello"
+        }
+      },
+      "env": {
+        "TELEGRAM_GROUP_ALLOWED_CHATS": "-12"
+      },
+      "authorize": false
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "hello"
+        }
+      },
+      "authorize": false
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "hello"
+        }
+      },
+      "extra": {
+        "require_mention": true,
+        "observe_unmentioned_group_messages": true,
+        "group_allowed_chats": [
+          -12
+        ]
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "[A|99]da\nB",
+            "last_name": "Stone"
+          },
+          "text": "@examplebot hi"
+        }
+      },
+      "extra": {
+        "require_mention": true,
+        "observe_unmentioned_group_messages": true,
+        "group_allowed_chats": [
+          -12
+        ]
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "entities": [
+            {
+              "offset": 0,
+              "length": 17,
+              "type": "bot_command"
+            }
+          ],
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "/start@ExampleBot"
+        }
+      },
+      "extra": {
+        "require_mention": true,
+        "observe_unmentioned_group_messages": true,
+        "group_allowed_chats": [
+          -12
+        ]
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "entities": [
+            {
+              "offset": 3,
+              "length": 4,
+              "type": "text_link",
+              "url": "https://example.org/view"
+            }
+          ],
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "✨🙂link now"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "entities": [
+            {
+              "offset": 3,
+              "length": 4,
+              "type": "text_link",
+              "url": "https://example.org/view"
+            }
+          ],
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "😃 link now"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "entities": [
+            {
+              "offset": 3,
+              "length": 4,
+              "type": "text_link",
+              "url": "https://example.org/view"
+            }
+          ],
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "😃 link (https://example.org/view)"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "entities": [
+            {
+              "offset": 1,
+              "length": 3,
+              "type": "text_link",
+              "url": "bad"
+            }
+          ],
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "😃 link now"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "reply_to_message": {
+            "message_id": 22,
+            "date": 1699999900,
+            "chat": {
+              "id": -12,
+              "type": "supergroup",
+              "title": "Sample"
+            },
+            "from": {
+              "id": 123456,
+              "is_bot": true,
+              "first_name": "Example",
+              "username": "ExampleBot"
+            },
+            "text": "😃 link now",
+            "entities": [
+              {
+                "offset": 3,
+                "length": 4,
+                "type": "text_link",
+                "url": "https://example.org/view"
+              }
+            ]
+          },
+          "quote": {
+            "text": "link",
+            "position": 3
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "go"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "reply_to_message": {
+            "message_id": 22,
+            "date": 1699999900,
+            "chat": {
+              "id": -12,
+              "type": "supergroup",
+              "title": "Sample"
+            },
+            "from": {
+              "id": 123456,
+              "is_bot": true,
+              "first_name": "Example",
+              "username": "ExampleBot"
+            },
+            "text": "😃 link now",
+            "entities": [
+              {
+                "offset": 3,
+                "length": 4,
+                "type": "text_link",
+                "url": "https://example.org/view"
+              }
+            ]
+          },
+          "quote": {
+            "text": "link",
+            "position": 1
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "go"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "reply_to_message": {
+            "message_id": 22,
+            "date": 1699999900,
+            "chat": {
+              "id": -12,
+              "type": "supergroup",
+              "title": "Sample"
+            },
+            "from": {
+              "id": 123456,
+              "is_bot": true,
+              "first_name": "Example",
+              "username": "ExampleBot"
+            },
+            "text": "Cronjob Response: Monday\nnext"
+          },
+          "quote": {
+            "text": "next",
+            "position": 25
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "go"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "reply_to_message": {
+            "message_id": 22,
+            "date": 1699999900,
+            "chat": {
+              "id": -12,
+              "type": "supergroup",
+              "title": "Sample"
+            },
+            "from": {
+              "id": 123456,
+              "is_bot": true,
+              "first_name": "Example",
+              "username": "ExampleBot"
+            },
+            "caption": "😃 link now",
+            "caption_entities": [
+              {
+                "offset": 3,
+                "length": 4,
+                "type": "text_link",
+                "url": "https://example.org/view"
+              }
+            ]
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "go"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "reply_to_message": {
+            "message_id": 22,
+            "date": 1699999900,
+            "chat": {
+              "id": -12,
+              "type": "supergroup",
+              "title": "Sample"
+            },
+            "from": {
+              "id": 123456,
+              "is_bot": true,
+              "first_name": "Example",
+              "username": "ExampleBot"
+            },
+            "rich_message": {
+              "blocks": [
+                {
+                  "type": "paragraph",
+                  "text": "remember me"
+                }
+              ]
+            }
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          },
+          "text": "go"
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "caption": "😃 link now",
+          "caption_entities": [
+            {
+              "offset": 3,
+              "length": 4,
+              "type": "text_link",
+              "url": "https://example.org/view"
+            }
+          ],
+          "photo": [
+            {
+              "file_id": "p",
+              "file_unique_id": "p1",
+              "width": 20,
+              "height": 20
+            }
+          ],
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          }
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "rich_message": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "text": [
+                  "hi ",
+                  {
+                    "type": "bold",
+                    "text": "all"
+                  },
+                  {
+                    "type": "url",
+                    "text": " source",
+                    "url": "https://example.org"
+                  }
+                ]
+              },
+              {
+                "type": "math",
+                "expression": "x+y"
+              }
+            ]
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          }
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "rich_message": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "text": "@ExampleBot hello"
+              }
+            ]
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          }
+        }
+      },
+      "extra": {
+        "require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "rich_message": {
+            "blocks": [
+              {
+                "type": "pre",
+                "text": "@ExampleBot"
+              }
+            ]
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          }
+        }
+      },
+      "extra": {
+        "require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "rich_message": {
+            "blocks": [
+              {
+                "type": "list",
+                "items": [
+                  {
+                    "label": "1.",
+                    "blocks": [
+                      {
+                        "type": "paragraph",
+                        "text": "soup"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "table",
+                "cells": [
+                  [
+                    {
+                      "text": "tea"
+                    },
+                    {
+                      "text": "cake"
+                    }
+                  ]
+                ]
+              }
+            ]
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          }
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "contact": {
+            "phone_number": "+12025550123",
+            "first_name": "Ava",
+            "last_name": "Test",
+            "user_id": 12,
+            "vcard": "BEGIN:VCARD\nFN:Ava\nEND:VCARD"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          }
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "dice": {
+            "emoji": "🎲",
+            "value": 4
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          }
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "dice": {
+            "emoji": "🎯",
+            "value": 2
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          }
+        }
+      },
+      "extra": {
+        "require_mention": true,
+        "observe_unmentioned_group_messages": true,
+        "group_allowed_chats": [
+          -12
+        ]
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "location": {
+            "latitude": 12.0,
+            "longitude": 8.5
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          }
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 501,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "venue": {
+            "location": {
+              "latitude": 1.5,
+              "longitude": 2.75
+            },
+            "title": "Main",
+            "address": "@file:test"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada",
+            "last_name": "Stone"
+          }
+        }
+      }
+    },
+    {
+      "update": {
+        "update_id": 503,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada"
+          },
+          "text": "ticket 1"
+        }
+      },
+      "extra": {
+        "require_mention": true,
+        "mention_patterns": "[12]"
+      }
+    },
+    {
+      "update": {
+        "update_id": 503,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada"
+          },
+          "text": "ticket 1"
+        }
+      },
+      "extra": {
+        "require_mention": true,
+        "mention_patterns": "[12]"
+      },
+      "env": {
+        "TELEGRAM_MENTION_PATTERNS": "[12]"
+      }
+    },
+    {
+      "update": {
+        "update_id": 503,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada"
+          },
+          "rich_message": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "text": "/help@ExampleBot!"
+              }
+            ]
+          }
+        }
+      },
+      "extra": {
+        "require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 503,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada"
+          },
+          "rich_message": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "text": [
+                  "💬 ",
+                  {
+                    "type": "bold",
+                    "text": "/help@ExampleBot"
+                  },
+                  "?"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "extra": {
+        "require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 503,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada"
+          },
+          "rich_message": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "text": "/my-tool@ExampleBot ok"
+              }
+            ]
+          }
+        }
+      },
+      "extra": {
+        "require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 503,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada"
+          },
+          "rich_message": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "text": "@ExampleBot /help@OtherBot!"
+              }
+            ]
+          }
+        }
+      },
+      "extra": {
+        "require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 503,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada"
+          },
+          "rich_message": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "text": "@ExampleBot /help@OtherBot!"
+              }
+            ]
+          }
+        }
+      },
+      "extra": {
+        "require_mention": true,
+        "exclusive_bot_mentions": false
+      }
+    },
+    {
+      "update": {
+        "update_id": 503,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada"
+          },
+          "rich_message": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "text": "/help@ExampleBot/path"
+              }
+            ]
+          }
+        }
+      },
+      "extra": {
+        "require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 503,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada"
+          },
+          "rich_message": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "text": [
+                  {
+                    "type": "url",
+                    "text": "/help@ExampleBot!",
+                    "url": "https://example.org/"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "extra": {
+        "require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 503,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada"
+          },
+          "rich_message": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "text": [
+                  {
+                    "type": "code",
+                    "text": "/help@ExampleBot!"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "extra": {
+        "require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 503,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada"
+          },
+          "rich_message": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "text": [
+                  "Please ",
+                  {
+                    "type": "url",
+                    "text": "ticket 1",
+                    "url": "https://example.org/"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "extra": {
+        "require_mention": true,
+        "mention_patterns": "[12]"
+      }
+    },
+    {
+      "update": {
+        "update_id": 503,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada"
+          },
+          "text": "/help@ExampleBot!",
+          "entities": [
+            {
+              "type": "bot_command",
+              "offset": 0,
+              "length": 16
+            }
+          ]
+        }
+      },
+      "extra": {
+        "require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 503,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada"
+          },
+          "text": "/help@ExampleBot!"
+        }
+      },
+      "extra": {
+        "require_mention": false
+      }
+    },
+    {
+      "update": {
+        "update_id": 503,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada"
+          },
+          "text": "/my-tool@OtherBot ok"
+        }
+      },
+      "extra": {
+        "require_mention": false
+      }
+    },
+    {
+      "update": {
+        "update_id": 503,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada"
+          },
+          "rich_message": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "text": "/my-tool@OtherBot ok"
+              }
+            ]
+          }
+        }
+      },
+      "extra": {
+        "require_mention": false
+      }
+    },
+    {
+      "update": {
+        "update_id": 503,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada"
+          },
+          "rich_message": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "text": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@ExampleBot; now"
+              }
+            ]
+          }
+        }
+      },
+      "extra": {
+        "require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 503,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada"
+          },
+          "rich_message": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "text": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@ExampleBot; now"
+              }
+            ]
+          }
+        }
+      },
+      "extra": {
+        "require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 503,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada"
+          },
+          "rich_message": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "text": "/help@ExampleBot\\path"
+              }
+            ]
+          }
+        }
+      },
+      "extra": {
+        "require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 503,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada"
+          },
+          "rich_message": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "text": [
+                  "/help",
+                  {
+                    "type": "bold",
+                    "text": "@ExampleBot"
+                  },
+                  " /help@ExampleBot!"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "extra": {
+        "require_mention": true
+      }
+    },
+    {
+      "update": {
+        "update_id": 503,
+        "message": {
+          "message_id": 123,
+          "date": 1700000000,
+          "chat": {
+            "id": -12,
+            "type": "supergroup",
+            "title": "Sample"
+          },
+          "from": {
+            "id": 42,
+            "is_bot": false,
+            "first_name": "Ada"
+          },
+          "text": "@Alice @OtherBot hello",
+          "entities": [
+            {
+              "type": "mention",
+              "offset": 7,
+              "length": 9
+            },
+            {
+              "type": "mention",
+              "offset": 0,
+              "length": 6
+            }
+          ]
+        }
+      },
+      "extra": {
+        "require_mention": false
+      }
+    }
+  ],
+  "outgoing": [
+    {
+      "op": "send"
+    },
+    {
+      "op": "send",
+      "text": "​"
+    },
+    {
+      "op": "send",
+      "chat": "  @somechannel  ",
+      "metadata": {
+        "notify": true
+      }
+    },
+    {
+      "op": "send",
+      "metadata": {
+        "thread_id": "412",
+        "notify": true
+      },
+      "reply": "44"
+    },
+    {
+      "op": "send",
+      "metadata": {
+        "thread_id": "1"
+      },
+      "reply": "43"
+    },
+    {
+      "op": "send",
+      "extra": {
+        "disable_link_previews": true
+      },
+      "config": {
+        "reply_to_mode": "off"
+      },
+      "reply": "45"
+    },
+    {
+      "op": "send",
+      "env": {
+        "HERMES_TELEGRAM_NOTIFICATIONS": "all"
+      },
+      "reply": "bad"
+    },
+    {
+      "op": "send",
+      "errors": [
+        [
+          400,
+          "Bad Request: can't parse entities"
+        ]
+      ],
+      "metadata": {
+        "notify": true
+      }
+    },
+    {
+      "op": "send",
+      "errors": [
+        [
+          400,
+          "Bad Request: message to be replied not found"
+        ]
+      ],
+      "reply": "55",
+      "metadata": {
+        "thread_id": "412",
+        "notify": true
+      }
+    },
+    {
+      "op": "send",
+      "errors": [
+        [
+          400,
+          "Bad Request: message thread not found"
+        ],
+        [
+          400,
+          "Bad Request: message thread not found"
+        ]
+      ],
+      "reply": "33",
+      "metadata": {
+        "thread_id": "412",
+        "notify": true
+      }
+    },
+    {
+      "op": "send",
+      "chat": "42",
+      "errors": [
+        [
+          400,
+          "Bad Request: message thread not found"
+        ],
+        [
+          400,
+          "Bad Request: message thread not found"
+        ]
+      ],
+      "reply": "33",
+      "metadata": {
+        "thread_id": "412",
+        "notify": true
+      }
+    },
+    {
+      "op": "send",
+      "errors": [
+        [
+          400,
+          "Bad Request: chat not found"
+        ]
+      ]
+    },
+    {
+      "op": "send",
+      "chat": "@someone",
+      "errors": [
+        [
+          400,
+          "Bad Request: chat not found"
+        ]
+      ]
+    },
+    {
+      "op": "send",
+      "errors": [
+        [
+          403,
+          "Forbidden: bot was blocked by the user"
+        ]
+      ]
+    },
+    {
+      "op": "send",
+      "errors": [
+        [
+          429,
+          "Too Many Requests: retry after 60",
+          60
+        ]
+      ]
+    },
+    {
+      "op": "send",
+      "text": "abcde ",
+      "repeat": 685,
+      "reply": "22",
+      "metadata": {
+        "thread_id": "412",
+        "notify": true
+      }
+    },
+    {
+      "op": "send",
+      "text": "🔵 ",
+      "repeat": 1370,
+      "reply": "22",
+      "metadata": {
+        "thread_id": "412",
+        "notify": true
+      },
+      "config": {
+        "reply_to_mode": "all"
+      }
+    },
+    {
+      "op": "edit"
+    },
+    {
+      "op": "edit",
+      "last": true,
+      "extra": {
+        "disable_link_previews": true
+      }
+    },
+    {
+      "op": "edit",
+      "errors": [
+        [
+          400,
+          "Bad Request: can't parse entities"
+        ]
+      ]
+    },
+    {
+      "op": "edit",
+      "last": true,
+      "errors": [
+        [
+          400,
+          "Bad Request: can't parse entities"
+        ]
+      ]
+    },
+    {
+      "op": "edit",
+      "last": true,
+      "errors": [
+        [
+          400,
+          "Bad Request: message is not modified"
+        ]
+      ]
+    },
+    {
+      "op": "edit",
+      "last": true,
+      "errors": [
+        [
+          400,
+          "Bad Request: message to edit not found"
+        ]
+      ]
+    },
+    {
+      "op": "delete"
+    },
+    {
+      "op": "delete",
+      "errors": [
+        [
+          400,
+          "Bad Request: message to delete not found"
+        ]
+      ]
+    },
+    {
+      "op": "typing",
+      "metadata": {
+        "thread_id": "1"
+      }
+    },
+    {
+      "op": "typing",
+      "metadata": {
+        "thread_id": "25"
+      }
+    },
+    {
+      "op": "draft",
+      "metadata": {
+        "thread_id": "51"
+      }
+    },
+    {
+      "op": "info"
+    },
+    {
+      "op": "info",
+      "errors": [
+        [
+          400,
+          "Bad Request: chat not found"
+        ]
+      ]
+    },
+    {
+      "op": "approval",
+      "text": "echo test",
+      "metadata": {
+        "thread_id": "412",
+        "notify": true
+      }
+    },
+    {
+      "op": "confirm",
+      "text": "All <jobs>?",
+      "metadata": {
+        "thread_id": "412",
+        "notify": true
+      }
+    },
+    {
+      "op": "question",
+      "text": "Continue?",
+      "metadata": {
+        "thread_id": "412",
+        "notify": true
+      }
+    },
+    {
+      "op": "question",
+      "text": "Which <cup>?",
+      "choices": [
+        "tea",
+        "coffee & milk"
+      ],
+      "metadata": {
+        "thread_id": "412",
+        "notify": true
+      }
+    },
+    {
+      "op": "image",
+      "metadata": {
+        "thread_id": "412",
+        "notify": true
+      },
+      "reply": "43"
+    },
+    {
+      "op": "animation",
+      "metadata": {
+        "thread_id": "412",
+        "notify": true
+      }
+    },
+    {
+      "op": "document",
+      "name": "sample.txt",
+      "metadata": {
+        "thread_id": "412",
+        "notify": true
+      },
+      "reply": "44"
+    },
+    {
+      "op": "document",
+      "name": "sample.pdf",
+      "metadata": {
+        "thread_id": "1"
+      }
+    },
+    {
+      "op": "image_file",
+      "name": "sample.png",
+      "metadata": {
+        "thread_id": "412",
+        "notify": true
+      }
+    },
+    {
+      "op": "video",
+      "name": "sample.mp4",
+      "metadata": {
+        "thread_id": "412",
+        "notify": true
+      }
+    },
+    {
+      "op": "voice",
+      "name": "sample.ogg",
+      "metadata": {
+        "thread_id": "412",
+        "notify": true
+      }
+    },
+    {
+      "op": "voice",
+      "name": "sample.mp3",
+      "metadata": {
+        "thread_id": "412",
+        "notify": true
+      }
+    },
+    {
+      "op": "send",
+      "extra": {
+        "rich_messages": true
+      },
+      "metadata": {
+        "thread_id": "412",
+        "notify": true
+      },
+      "text": "A **bold** link [here](https://example.org)"
+    },
+    {
+      "op": "edit",
+      "last": true,
+      "extra": {
+        "rich_messages": true
+      },
+      "text": "**hello**"
+    },
+    {
+      "op": "draft",
+      "extra": {
+        "rich_messages": true,
+        "rich_drafts": true
+      },
+      "text": "hello"
+    },
+    {
+      "op": "send",
+      "last": true,
+      "extra": {
+        "rich_messages": true,
+        "rich_drafts": true
+      },
+      "metadata": {
+        "thread_id": "412",
+        "notify": true
+      },
+      "text": "A | B\n--- | ---\na | b"
+    },
+    {
+      "op": "edit",
+      "last": true,
+      "extra": {
+        "rich_messages": true,
+        "rich_drafts": true
+      },
+      "metadata": {
+        "thread_id": "412",
+        "notify": true
+      },
+      "text": "A | B\n--- | ---\na | b"
+    },
+    {
+      "op": "draft",
+      "last": true,
+      "extra": {
+        "rich_messages": true,
+        "rich_drafts": true
+      },
+      "metadata": {
+        "thread_id": "412",
+        "notify": true
+      },
+      "text": "A | B\n--- | ---\na | b"
+    },
+    {
+      "op": "send",
+      "extra": {
+        "rich_messages": true
+      },
+      "text": "- [x] hi\n- [ ] test"
+    },
+    {
+      "op": "send",
+      "extra": {
+        "rich_messages": true
+      },
+      "text": "$$x^2$$"
+    },
+    {
+      "op": "send",
+      "extra": {
+        "rich_messages": true
+      },
+      "text": "- [x] 哇"
+    },
+    {
+      "op": "send",
+      "extra": {
+        "rich_messages": true,
+        "allow_cjk_rich_messages": true
+      },
+      "text": "- [x] 哇"
+    },
+    {
+      "op": "send",
+      "extra": {
+        "rich_messages": true
+      },
+      "text": "<details>\n<summary>Result</summary>\nanswer\n</details>"
+    },
+    {
+      "op": "send",
+      "extra": {
+        "rich_messages": true
+      },
+      "metadata": {
+        "thread_id": "412",
+        "notify": true
+      },
+      "text": "$$x^2$$",
+      "errors": [
+        [
+          400,
+          "Bad Request: unsupported rich message"
+        ]
+      ]
+    },
+    {
+      "op": "edit",
+      "last": true,
+      "text": "hello there",
+      "errors": [
+        [
+          400,
+          "Bad Request: message to edit not found"
+        ],
+        [
+          400,
+          "Bad Request: message to edit not found"
+        ]
+      ]
+    },
+    {
+      "op": "send",
+      "errors": [
+        [
+          400,
+          "Bad Request: message is too long"
+        ]
+      ]
+    },
+    {
+      "op": "send",
+      "errors": [
+        [
+          409,
+          "Conflict: terminated by other getUpdates request"
+        ]
+      ]
+    },
+    {
+      "op": "edit",
+      "last": true,
+      "text": "hello",
+      "errors": [
+        [
+          429,
+          "Too Many Requests",
+          15
+        ]
+      ]
+    },
+    {
+      "op": "send",
+      "chat": "42",
+      "metadata": {
+        "thread_id": "42",
+        "telegram_dm_topic_reply_fallback": true
+      }
+    },
+    {
+      "op": "send",
+      "chat": "42",
+      "metadata": {
+        "thread_id": "42",
+        "telegram_dm_topic_reply_fallback": true,
+        "telegram_reply_to_message_id": "33"
+      }
+    },
+    {
+      "op": "send",
+      "chat": "42",
+      "config": {
+        "reply_to_mode": "off"
+      },
+      "metadata": {
+        "thread_id": "42",
+        "telegram_dm_topic_reply_fallback": true,
+        "telegram_reply_to_message_id": "33"
+      }
+    },
+    {
+      "op": "send",
+      "chat": "-155",
+      "metadata": {
+        "thread_id": "42",
+        "direct_messages_topic_id": "52"
+      },
+      "reply": "71"
+    },
+    {
+      "op": "send",
+      "chat": "42",
+      "errors": [
+        [
+          400,
+          "Bad Request: message thread not found"
+        ]
+      ],
+      "metadata": {
+        "thread_id": "44",
+        "telegram_dm_topic_created_for_send": true
+      }
+    },
+    {
+      "op": "send",
+      "chat": "42",
+      "metadata": {
+        "thread_id": "52",
+        "expect_edits": true
+      },
+      "extra": {
+        "rich_messages": true
+      },
+      "text": "$$x^2$$"
+    },
+    {
+      "op": "draft",
+      "metadata": {
+        "thread_id": "1"
+      },
+      "extra": {
+        "plain_drafts": true,
+        "rich_drafts": true,
+        "rich_messages": true
+      }
+    },
+    {
+      "op": "draft",
+      "errors": [
+        [
+          400,
+          "Bad Request: parse refused"
+        ]
+      ]
+    },
+    {
+      "op": "draft",
+      "errors": [
+        [
+          429,
+          "Too many requests",
+          16
+        ]
+      ]
+    },
+    {
+      "op": "typing",
+      "config": {
+        "typing_indicator": false
+      }
+    },
+    {
+      "op": "question",
+      "text": "<escape>",
+      "choices": [
+        "one",
+        "other"
+      ],
+      "extra": {
+        "disable_link_previews": true
+      }
+    },
+    {
+      "op": "question",
+      "text": "Choose",
+      "metadata": {
+        "thread_id": "43"
+      },
+      "errors": [
+        [
+          400,
+          "Bad Request: message thread not found"
+        ]
+      ]
+    },
+    {
+      "op": "approval",
+      "text": "printf '<a&b>'"
+    },
+    {
+      "op": "document",
+      "name": "readme.md",
+      "metadata": {
+        "notify": true
+      },
+      "reply": "17",
+      "errors": [
+        [
+          400,
+          "Bad Request: message to be replied not found"
+        ]
+      ]
+    },
+    {
+      "op": "voice",
+      "name": "voice.ogg",
+      "metadata": {
+        "notify": true
+      },
+      "errors": [
+        [
+          400,
+          "Bad Request: can't parse entities"
+        ]
+      ]
+    },
+    {
+      "op": "voice",
+      "name": "clip.wav",
+      "metadata": {
+        "notify": true
+      }
+    },
+    {
+      "op": "image_file",
+      "name": "picture.png",
+      "metadata": {
+        "notify": true
+      },
+      "errors": [
+        [
+          400,
+          "Bad Request: PHOTO_INVALID_DIMENSIONS"
+        ]
+      ]
+    },
+    {
+      "op": "send",
+      "text": "**welcome**",
+      "errors": [
+        [
+          400,
+          "Bad Request: can't parse entities"
+        ],
+        [
+          400,
+          "Bad Request: message to be replied not found"
+        ]
+      ],
+      "reply": "25"
+    },
+    {
+      "op": "edit",
+      "text": "**really long** 🌍",
+      "repeat": 300,
+      "last": true
+    },
+    {
+      "op": "edit",
+      "text": "a_ *hello* b ",
+      "repeat": 420,
+      "last": false
+    },
+    {
+      "op": "send",
+      "text": "hello! ",
+      "repeat": 600,
+      "reply": "55",
+      "extra": {
+        "anchor_multipart_replies": false
+      }
+    },
+    {
+      "op": "send",
+      "text": "**hello! ",
+      "repeat": 560,
+      "reply": "55",
+      "config": {
+        "reply_to_mode": "all"
+      },
+      "errors": [
+        null,
+        [
+          400,
+          "Bad Request: rejected"
+        ]
+      ]
+    },
+    {
+      "op": "send",
+      "text": "a@a.example $$x^2$$",
+      "reply": "55",
+      "extra": {
+        "disable_link_previews": true,
+        "rich_messages": true
+      }
+    },
+    {
+      "op": "draft",
+      "text": "${23}",
+      "extra": {
+        "rich_messages": true,
+        "rich_drafts": true
+      },
+      "errors": [
+        [
+          404,
+          "No such method"
+        ]
+      ]
+    },
+    {
+      "op": "send",
+      "text": "**hello! ",
+      "repeat": 560,
+      "reply": "55",
+      "config": {
+        "reply_to_mode": "all"
+      },
+      "errors": [
+        null,
+        [
+          400,
+          "Bad Request: rejected"
+        ]
+      ],
+      "resume": true
+    },
+    {
+      "op": "send",
+      "text": "parts ",
+      "repeat": 1500,
+      "errors": [
+        null,
+        [
+          429,
+          "Too many requests",
+          60
+        ]
+      ]
+    },
+    {
+      "op": "send",
+      "text": "parts ",
+      "repeat": 1500,
+      "errors": [
+        null,
+        [
+          504,
+          "Gateway Timeout"
+        ]
+      ]
+    },
+    {
+      "op": "send",
+      "text": "parts ",
+      "repeat": 1500,
+      "errors": [
+        null,
+        [
+          504,
+          "Gateway Timeout"
+        ]
+      ],
+      "resume": true
+    },
+    {
+      "op": "edit",
+      "last": true,
+      "text": "**alpha** ",
+      "repeat": 505,
+      "errors": [
+        null,
+        [
+          429,
+          "Too many requests",
+          60
+        ]
+      ]
+    },
+    {
+      "op": "edit",
+      "last": true,
+      "text": "**alpha** ",
+      "repeat": 505,
+      "errors": [
+        null,
+        [
+          403,
+          "Forbidden"
+        ],
+        [
+          403,
+          "Forbidden"
+        ]
+      ]
+    },
+    {
+      "op": "edit",
+      "last": true,
+      "text": "long ",
+      "repeat": 1900,
+      "errors": [
+        null,
+        null,
+        [
+          429,
+          "Too many requests",
+          60
+        ]
+      ],
+      "resume": true
+    },
+    {
+      "op": "document",
+      "name": "sample.txt",
+      "errors": [
+        [
+          504,
+          "Gateway Timeout"
+        ]
+      ]
+    },
+    {
+      "op": "video",
+      "name": "clip.mp4",
+      "errors": [
+        [
+          504,
+          "Gateway Timeout"
+        ]
+      ]
+    },
+    {
+      "op": "image_file",
+      "name": "sample.png",
+      "errors": [
+        [
+          504,
+          "Gateway Timeout"
+        ]
+      ]
+    },
+    {
+      "op": "voice",
+      "name": "clip.ogg",
+      "errors": [
+        [
+          504,
+          "Gateway Timeout"
+        ]
+      ]
+    },
+    {
+      "op": "animation",
+      "errors": [
+        [
+          504,
+          "Gateway Timeout"
+        ]
+      ]
+    },
+    {
+      "op": "document",
+      "name": "sample.txt",
+      "errors": [
+        [
+          429,
+          "Too many requests",
+          60
+        ]
+      ]
+    },
+    {
+      "op": "image_file",
+      "name": "sample.png",
+      "errors": [
+        [
+          429,
+          "Too many requests",
+          60
+        ]
+      ]
+    }
+  ],
+  "connect": [
+    {},
+    {
+      "extra": {
+        "drop_pending_on_cold_boot": true
+      }
+    },
+    {
+      "extra": {
+        "drop_pending_on_cold_boot": true
+      },
+      "reconnect": true
+    },
+    {
+      "config": {
+        "token": ""
+      }
+    },
+    {
+      "errors": [
+        [
+          401,
+          "Unauthorized"
+        ]
+      ],
+      "config": {
+        "token": "123456789:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      }
+    },
+    {
+      "errors": [
+        [
+          403,
+          "Forbidden"
+        ]
+      ]
+    },
+    {
+      "env": {
+        "TELEGRAM_WEBHOOK_URL": "https://example.org/telegram"
+      }
+    },
+    {
+      "env": {
+        "TELEGRAM_WEBHOOK_HOST": "127.0.0.1",
+        "TELEGRAM_WEBHOOK_PORT": "0",
+        "TELEGRAM_WEBHOOK_URL": "https://example.org/mock",
+        "TELEGRAM_WEBHOOK_SECRET": "test-only"
+      }
+    },
+    {
+      "env": {
+        "TELEGRAM_WEBHOOK_HOST": "127.0.0.1",
+        "TELEGRAM_WEBHOOK_PORT": "0",
+        "TELEGRAM_WEBHOOK_URL": "https://example.org/mock",
+        "TELEGRAM_WEBHOOK_SECRET": "test-only"
+      },
+      "extra": {
+        "drop_pending_on_cold_boot": true
+      }
+    },
+    {
+      "env": {
+        "TELEGRAM_WEBHOOK_HOST": "127.0.0.1",
+        "TELEGRAM_WEBHOOK_PORT": "0",
+        "TELEGRAM_WEBHOOK_URL": "https://example.org/mock",
+        "TELEGRAM_WEBHOOK_SECRET": "test-only"
+      },
+      "extra": {
+        "drop_pending_on_cold_boot": true
+      },
+      "reconnect": true
+    }
+  ],
+  "rich": [
+    "A\nB\n\nC",
+    "A\n1. one\n2. two",
+    "A\n2. two\n3. three",
+    "A\n- a\n- b",
+    "#tag and #more\n# title\n> #tag",
+    "###not\n\n## heading",
+    "hi\na | b\n---|---\n1 | 2\nbye",
+    "```txt\n#tag\n$x\n```\n\nend",
+    "$5 and $12.98, $4",
+    "Equation $x^2$ and \\alpha",
+    "Equation $\\gamma$ and \\beta or \\(\\sqrt{2}\\)",
+    "[file](file:///tmp/x) [good](https://example.com)",
+    "Email help@example.org",
+    "$42$ or $x$ or $3+1$",
+    "[link](README.md)",
+    "`$3` and $3",
+    "$$\nα=1\n$$",
+    "<details>\n<summary>Title</summary>\n\nText\n</details>",
+    "- [ ] #tag\n- [x] tea",
+    "A\n\n\nB",
+    "\\[ \\frac{x}{y} \\]",
+    "x\n$10-$20",
+    "🌍```rs\nlet a=2;\n```",
+    "!$$0-́",
+    "$1* *italic* ..?[- [x] done!*e$~.?1_~e.",
+    "$0.$",
+    "$5 or 10$",
+    "$5 - $3",
+    "$5! = 120$",
+    "$1\\text{ kg}$",
+    "$2+2$",
+    "$1\\,x$",
+    "$5 or 10$2",
+    "†/0!_e0*0```rs\nlet a=2;\n```\\(#[_1$1a]$a+b½```rs\nlet a=2;\n```",
+    "    --👩‍💻<details>$$s^2$$!#-|0$11†1e!"
+  ],
+  "rich_chunks": [
+    {
+      "limit": 14,
+      "text": "one two\n\nthree four\n\nfive six"
+    },
+    {
+      "limit": 22,
+      "text": "```py\nhello\nworld\nagain\n```"
+    },
+    {
+      "limit": 32,
+      "text": "| a | b |\n|---|---|\n| x | y |\n| z | r |"
+    },
+    {
+      "limit": 115,
+      "text": "<details>\n<summary>Demo</summary>\n\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n\n</details>"
+    },
+    {
+      "limit": 6,
+      "text": "ABCDEFGHIJK\nabc\nc"
+    },
+    {
+      "limit": 40,
+      "text": "A\n\nB\n```\nhello\n```\n\nworld\nA\n\nB\n```\nhello\n```\n\nworld\nA\n\nB\n```\nhello\n```\n\nworld\n"
+    },
+    {
+      "limit": 10,
+      "text": "\n\n"
+    }
+  ],
+  "held": [
+    [
+      [
+        "text",
+        "earlier",
+        false
+      ],
+      [
+        "text",
+        "later",
+        true
+      ]
+    ],
+    [
+      [
+        "text",
+        "earlier",
+        false
+      ],
+      [
+        "album",
+        "later",
+        true
+      ]
+    ],
+    [
+      [
+        "text",
+        "earlier",
+        false
+      ],
+      [
+        "photo",
+        "later",
+        true
+      ]
+    ],
+    [
+      [
+        "album",
+        "earlier",
+        false
+      ],
+      [
+        "text",
+        "later",
+        true
+      ]
+    ],
+    [
+      [
+        "album",
+        "earlier",
+        false
+      ],
+      [
+        "album",
+        "later",
+        true
+      ]
+    ],
+    [
+      [
+        "album",
+        "earlier",
+        false
+      ],
+      [
+        "photo",
+        "later",
+        true
+      ]
+    ],
+    [
+      [
+        "photo",
+        "earlier",
+        false
+      ],
+      [
+        "text",
+        "later",
+        true
+      ]
+    ],
+    [
+      [
+        "photo",
+        "earlier",
+        false
+      ],
+      [
+        "album",
+        "later",
+        true
+      ]
+    ],
+    [
+      [
+        "photo",
+        "earlier",
+        false
+      ],
+      [
+        "photo",
+        "later",
+        true
+      ]
+    ],
+    [
+      [
+        "album",
+        "first",
+        false
+      ],
+      [
+        "text",
+        "second",
+        false
+      ],
+      [
+        "photo",
+        "third",
+        false
+      ]
+    ]
+  ],
+  "failed_download": [
+    {
+      "kind": "attachment",
+      "language": "en",
+      "shows_warnings": true,
+      "name": "sample.txt"
+    },
+    {
+      "kind": "attachment",
+      "language": "en",
+      "shows_warnings": false,
+      "name": "sample.txt"
+    },
+    {
+      "kind": "photo",
+      "language": "en",
+      "shows_warnings": true
+    },
+    {
+      "kind": "photo",
+      "language": "en",
+      "shows_warnings": false
+    },
+    {
+      "kind": "voice message",
+      "language": "en",
+      "shows_warnings": true
+    },
+    {
+      "kind": "voice message",
+      "language": "en",
+      "shows_warnings": false
+    },
+    {
+      "kind": "audio file",
+      "language": "en",
+      "shows_warnings": true
+    },
+    {
+      "kind": "audio file",
+      "language": "en",
+      "shows_warnings": false
+    },
+    {
+      "kind": "video note",
+      "language": "en",
+      "shows_warnings": true
+    },
+    {
+      "kind": "video note",
+      "language": "en",
+      "shows_warnings": false
+    },
+    {
+      "kind": "attachment",
+      "language": "de",
+      "shows_warnings": true,
+      "name": "sample.txt"
+    },
+    {
+      "kind": "attachment",
+      "language": "de",
+      "shows_warnings": false,
+      "name": "sample.txt"
+    },
+    {
+      "kind": "photo",
+      "language": "de",
+      "shows_warnings": true
+    },
+    {
+      "kind": "photo",
+      "language": "de",
+      "shows_warnings": false
+    },
+    {
+      "kind": "voice message",
+      "language": "de",
+      "shows_warnings": true
+    },
+    {
+      "kind": "voice message",
+      "language": "de",
+      "shows_warnings": false
+    },
+    {
+      "kind": "audio file",
+      "language": "de",
+      "shows_warnings": true
+    },
+    {
+      "kind": "audio file",
+      "language": "de",
+      "shows_warnings": false
+    },
+    {
+      "kind": "video note",
+      "language": "de",
+      "shows_warnings": true
+    },
+    {
+      "kind": "video note",
+      "language": "de",
+      "shows_warnings": false
+    },
+    {
+      "kind": "attachment",
+      "language": "fr",
+      "shows_warnings": true,
+      "name": "sample.txt"
+    },
+    {
+      "kind": "attachment",
+      "language": "fr",
+      "shows_warnings": false,
+      "name": "sample.txt"
+    },
+    {
+      "kind": "photo",
+      "language": "fr",
+      "shows_warnings": true
+    },
+    {
+      "kind": "photo",
+      "language": "fr",
+      "shows_warnings": false
+    },
+    {
+      "kind": "voice message",
+      "language": "fr",
+      "shows_warnings": true
+    },
+    {
+      "kind": "voice message",
+      "language": "fr",
+      "shows_warnings": false
+    },
+    {
+      "kind": "audio file",
+      "language": "fr",
+      "shows_warnings": true
+    },
+    {
+      "kind": "audio file",
+      "language": "fr",
+      "shows_warnings": false
+    },
+    {
+      "kind": "video note",
+      "language": "fr",
+      "shows_warnings": true
+    },
+    {
+      "kind": "video note",
+      "language": "fr",
+      "shows_warnings": false
+    },
+    {
+      "kind": "attachment",
+      "language": "zh-hant",
+      "shows_warnings": true,
+      "name": "sample.txt"
+    },
+    {
+      "kind": "attachment",
+      "language": "zh-hant",
+      "shows_warnings": false,
+      "name": "sample.txt"
+    },
+    {
+      "kind": "photo",
+      "language": "zh-hant",
+      "shows_warnings": true
+    },
+    {
+      "kind": "photo",
+      "language": "zh-hant",
+      "shows_warnings": false
+    },
+    {
+      "kind": "voice message",
+      "language": "zh-hant",
+      "shows_warnings": true
+    },
+    {
+      "kind": "voice message",
+      "language": "zh-hant",
+      "shows_warnings": false
+    },
+    {
+      "kind": "audio file",
+      "language": "zh-hant",
+      "shows_warnings": true
+    },
+    {
+      "kind": "audio file",
+      "language": "zh-hant",
+      "shows_warnings": false
+    },
+    {
+      "kind": "video note",
+      "language": "zh-hant",
+      "shows_warnings": true
+    },
+    {
+      "kind": "video note",
+      "language": "zh-hant",
+      "shows_warnings": false
+    }
+  ],
+  "callback": [
+    {
+      "op": "approval",
+      "taps": [
+        [
+          "ea:once:400",
+          41
+        ],
+        [
+          "ea:once:400",
+          43
+        ],
+        [
+          "ea:once:400",
+          42
+        ],
+        [
+          "ea:deny:400",
+          42
+        ]
+      ]
+    },
+    {
+      "op": "approval",
+      "taps": [
+        [
+          "ea:always:400",
+          42
+        ]
+      ],
+      "expired": true
+    },
+    {
+      "op": "approval",
+      "taps": [
+        [
+          "ea:deny:400",
+          42
+        ]
+      ]
+    },
+    {
+      "op": "approval",
+      "taps": [
+        [
+          "ea:session:400",
+          42
+        ]
+      ],
+      "errors": [
+        null,
+        null,
+        [
+          400,
+          "Bad Request: message too long"
+        ]
+      ]
+    },
+    {
+      "op": "approval",
+      "taps": [
+        [
+          "ea:once:400",
+          42
+        ]
+      ],
+      "no_message": true
+    },
+    {
+      "op": "approval",
+      "taps": [
+        [
+          "ea:once:bad",
+          42
+        ],
+        [
+          "unknown",
+          42
+        ]
+      ]
+    },
+    {
+      "op": "confirm",
+      "taps": [
+        [
+          "sc:once:confirm-01",
+          43
+        ],
+        [
+          "sc:once:confirm-01",
+          42
+        ],
+        [
+          "sc:once:confirm-01",
+          42
+        ]
+      ],
+      "reply": "Done!"
+    },
+    {
+      "op": "confirm",
+      "taps": [
+        [
+          "sc:cancel:confirm-01",
+          42
+        ]
+      ]
+    },
+    {
+      "op": "question",
+      "taps": [
+        [
+          "cl:which:0",
+          41
+        ],
+        [
+          "cl:which:0",
+          43
+        ],
+        [
+          "cl:which:0",
+          42
+        ],
+        [
+          "cl:which:1",
+          42
+        ]
+      ]
+    },
+    {
+      "op": "question",
+      "taps": [
+        [
+          "cl:which:0",
+          42
+        ]
+      ],
+      "message_id": 212
+    },
+    {
+      "op": "question",
+      "taps": [
+        [
+          "cl:which:other",
+          42
+        ]
+      ]
+    },
+    {
+      "op": "question",
+      "taps": [
+        [
+          "cl:which:other",
+          42
+        ]
+      ],
+      "expired": true
+    },
+    {
+      "op": "question",
+      "taps": [
+        [
+          "cl:which:2",
+          42
+        ]
+      ],
+      "expired": true
+    },
+    {
+      "op": "question",
+      "taps": [
+        [
+          "cl:which:go",
+          42
+        ],
+        [
+          "cl:which:t2",
+          42
+        ],
+        [
+          "cl:which:t0",
+          42
+        ],
+        [
+          "cl:which:go",
+          42
+        ]
+      ],
+      "many": true
+    },
+    {
+      "op": "question",
+      "taps": [
+        [
+          "cl:which:t0",
+          42
+        ],
+        [
+          "cl:which:go",
+          42
+        ]
+      ],
+      "many": true,
+      "errors": [
+        null,
+        [
+          400,
+          "Bad Request: edit refused"
+        ]
+      ]
+    },
+    {
+      "op": "question",
+      "taps": [
+        [
+          "cl:which:t0",
+          42
+        ],
+        [
+          "cl:which:go",
+          42
+        ]
+      ],
+      "many": true,
+      "errors": [
+        null,
+        [
+          504,
+          "Gateway Timeout"
+        ]
+      ]
+    },
+    {
+      "op": "question",
+      "taps": [
+        [
+          "cl:which:t0",
+          42
+        ]
+      ],
+      "many": true,
+      "expired": true
+    }
+  ],
+  "lifecycle": [
+    {
+      "actions": [
+        "start",
+        "SUCCESS",
+        "FAILURE",
+        "CANCELLED"
+      ]
+    },
+    {
+      "actions": [
+        "start",
+        "SUCCESS",
+        "start",
+        "FAILURE",
+        "start",
+        "CANCELLED"
+      ],
+      "extra": {
+        "reactions": true
+      }
+    },
+    {
+      "actions": [
+        "start",
+        "SUCCESS"
+      ],
+      "extra": {
+        "reactions": false
+      },
+      "env": {
+        "TELEGRAM_REACTIONS": "true"
+      }
+    },
+    {
+      "actions": [
+        "start",
+        "SUCCESS"
+      ],
+      "extra": {
+        "reactions": true
+      },
+      "env": {
+        "TELEGRAM_REACTIONS": "no"
+      }
+    },
+    {
+      "actions": [
+        "start",
+        "CANCELLED"
+      ],
+      "extra": {
+        "reactions": true
+      },
+      "errors": [
+        null,
+        [
+          400,
+          "Bad Request: unsupported"
+        ]
+      ]
+    },
+    {
+      "actions": [
+        "status:job:Started",
+        "status:job:Reporting",
+        "status:job:Done!"
+      ]
+    },
+    {
+      "actions": [
+        "status:job:Started",
+        "status:other:Next",
+        "status:job:Done!"
+      ]
+    },
+    {
+      "actions": [
+        "online",
+        "offline"
+      ],
+      "description": "A user description"
+    },
+    {
+      "actions": [
+        "online",
+        "offline",
+        "disable",
+        "online"
+      ],
+      "extra": {
+        "status_indicator": true
+      },
+      "description": "A user description"
+    },
+    {
+      "actions": [
+        "online",
+        "offline",
+        "disable",
+        "online"
+      ],
+      "extra": {
+        "status_indicator": true
+      },
+      "description": "Online"
+    },
+    {
+      "actions": [
+        "online",
+        "customize",
+        "offline",
+        "disable",
+        "online"
+      ],
+      "extra": {
+        "status_indicator": true
+      },
+      "description": "A user description"
+    },
+    {
+      "actions": [
+        "online",
+        "offline",
+        "customize",
+        "disable",
+        "online"
+      ],
+      "extra": {
+        "status_indicator": true
+      },
+      "description": "A user description"
+    },
+    {
+      "actions": [
+        "online",
+        "offline",
+        "disable",
+        "online"
+      ],
+      "extra": {
+        "status_indicator": true,
+        "status_online": "🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍🌍",
+        "status_offline": "Idle"
+      },
+      "description": "Original"
+    },
+    {
+      "actions": [
+        "online",
+        "offline"
+      ],
+      "extra": {
+        "status_indicator": true
+      },
+      "description": "Original",
+      "errors": [
+        null,
+        [
+          403,
+          "Forbidden"
+        ]
+      ]
+    }
+  ],
+  "metadata": [
+    {},
+    {
+      "streams": [
+        {
+          "width": 1440,
+          "height": 2560,
+          "codec_type": "video"
+        }
+      ],
+      "format": {
+        "duration": "32.6"
+      }
+    },
+    {
+      "streams": [
+        {
+          "width": "640",
+          "height": 480
+        }
+      ],
+      "format": {
+        "duration": "N/A"
+      }
+    },
+    {
+      "streams": [
+        {
+          "width": 640
+        }
+      ],
+      "format": {
+        "duration": "5.5"
+      }
+    },
+    {
+      "streams": [
+        {
+          "codec_type": "audio"
+        }
+      ],
+      "format": {
+        "duration": "2.5",
+        "tags": {
+          "TITLE": " Spring ",
+          "Artist": " Sample "
+        }
+      }
+    },
+    {
+      "streams": [
+        {
+          "codec_type": "audio"
+        },
+        {
+          "codec_type": "video"
+        }
+      ],
+      "format": {
+        "duration": "0.2",
+        "tags": {
+          "title": "  ",
+          "Artist": "Sample"
+        }
+      }
+    },
+    {
+      "streams": [],
+      "format": {
+        "duration": "-1",
+        "tags": {
+          "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        }
+      }
+    }
+  ],
+  "lanes": [
+    [
+      {
+        "message_id": 33,
+        "date": 1800000000,
+        "from": {
+          "id": 7,
+          "is_bot": false,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": 42,
+          "type": "private"
+        },
+        "message_thread_id": 600,
+        "is_topic_message": true,
+        "forum_topic_created": {
+          "name": "New",
+          "icon_color": 0
+        }
+      },
+      {
+        "message_id": 35,
+        "date": 1800000002,
+        "from": {
+          "id": 7,
+          "is_bot": false,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": 42,
+          "type": "private"
+        },
+        "text": "test"
+      },
+      {
+        "message_id": 38,
+        "date": 1800000003,
+        "from": {
+          "id": 7,
+          "is_bot": false,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": 42,
+          "type": "private"
+        },
+        "message_thread_id": 600,
+        "is_topic_message": true,
+        "text": "test"
+      },
+      {
+        "message_id": 39,
+        "date": 1800000004,
+        "from": {
+          "id": 7,
+          "is_bot": false,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": 42,
+          "type": "private"
+        },
+        "text": "test"
+      },
+      {
+        "message_id": 35,
+        "date": 1800000002,
+        "from": {
+          "id": 7,
+          "is_bot": false,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": 42,
+          "type": "private"
+        },
+        "text": "test",
+        "edit_date": 1800100000
+      }
+    ],
+    [
+      {
+        "message_id": 1,
+        "date": 1800000000,
+        "from": {
+          "id": 7,
+          "is_bot": false,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": 42,
+          "type": "private"
+        },
+        "text": "test"
+      },
+      {
+        "message_id": 33,
+        "date": 1800000000,
+        "from": {
+          "id": 7,
+          "is_bot": false,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": 42,
+          "type": "private"
+        },
+        "message_thread_id": 600,
+        "is_topic_message": true,
+        "forum_topic_created": {
+          "name": "New",
+          "icon_color": 0
+        }
+      },
+      {
+        "message_id": 34,
+        "date": 1800000001,
+        "from": {
+          "id": 7,
+          "is_bot": false,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": 42,
+          "type": "private"
+        },
+        "message_thread_id": 600,
+        "is_topic_message": true,
+        "text": "test"
+      },
+      {
+        "message_id": 35,
+        "date": 1800000002,
+        "from": {
+          "id": 7,
+          "is_bot": false,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": 42,
+          "type": "private"
+        },
+        "text": "test"
+      }
+    ],
+    [
+      {
+        "message_id": 33,
+        "date": 1800000000,
+        "from": {
+          "id": 7,
+          "is_bot": false,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": 42,
+          "type": "private"
+        },
+        "message_thread_id": 600,
+        "is_topic_message": true,
+        "forum_topic_created": {
+          "name": "New",
+          "icon_color": 0
+        }
+      },
+      {
+        "message_id": 35,
+        "date": 1800000005,
+        "from": {
+          "id": 7,
+          "is_bot": false,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": 42,
+          "type": "private"
+        },
+        "text": "test"
+      },
+      {
+        "message_id": 39,
+        "date": 1800000010,
+        "from": {
+          "id": 7,
+          "is_bot": false,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": 42,
+          "type": "private"
+        },
+        "text": "test"
+      },
+      {
+        "message_id": 52,
+        "date": 1800000016,
+        "from": {
+          "id": 7,
+          "is_bot": false,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": 42,
+          "type": "private"
+        },
+        "text": "test"
+      },
+      {
+        "message_id": 68,
+        "date": 1800000017,
+        "from": {
+          "id": 7,
+          "is_bot": false,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": 42,
+          "type": "private"
+        },
+        "text": "test"
+      }
+    ],
+    [
+      {
+        "message_id": 33,
+        "date": 1800000000,
+        "from": {
+          "id": 8,
+          "is_bot": false,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": 42,
+          "type": "private"
+        },
+        "message_thread_id": 600,
+        "is_topic_message": true,
+        "forum_topic_created": {
+          "name": "New",
+          "icon_color": 0
+        }
+      },
+      {
+        "message_id": 34,
+        "date": 1800000001,
+        "from": {
+          "id": 8,
+          "is_bot": false,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": 42,
+          "type": "private"
+        },
+        "text": "test"
+      },
+      {
+        "message_id": 35,
+        "date": 1800000002,
+        "from": {
+          "id": 7,
+          "is_bot": true,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": 42,
+          "type": "private"
+        },
+        "message_thread_id": 755,
+        "is_topic_message": true,
+        "forum_topic_created": {
+          "name": "New",
+          "icon_color": 0
+        }
+      },
+      {
+        "message_id": 36,
+        "date": 1800000003,
+        "from": {
+          "id": 7,
+          "is_bot": false,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": 42,
+          "type": "private"
+        },
+        "text": "test"
+      }
+    ],
+    [
+      {
+        "message_id": 1,
+        "date": 1800000000,
+        "from": {
+          "id": 7,
+          "is_bot": false,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": -42,
+          "type": "supergroup"
+        },
+        "message_thread_id": 300,
+        "text": "test"
+      },
+      {
+        "message_id": 2,
+        "date": 1800000001,
+        "from": {
+          "id": 7,
+          "is_bot": false,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": -42,
+          "type": "supergroup"
+        },
+        "message_thread_id": 300,
+        "is_topic_message": true,
+        "text": "test"
+      },
+      {
+        "message_id": 3,
+        "date": 1800000002,
+        "from": {
+          "id": 7,
+          "is_bot": false,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": -42,
+          "type": "supergroup"
+        },
+        "message_thread_id": 301,
+        "is_topic_message": true,
+        "forum_topic_created": {
+          "name": "New",
+          "icon_color": 0
+        }
+      }
+    ],
+    [
+      {
+        "message_id": 33,
+        "date": 1800000000,
+        "from": {
+          "id": 7,
+          "is_bot": false,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": 42,
+          "type": "private"
+        },
+        "message_thread_id": 600,
+        "is_topic_message": true,
+        "forum_topic_created": {
+          "name": "New",
+          "icon_color": 0
+        }
+      },
+      {
+        "message_id": 2,
+        "date": 1799999999,
+        "from": {
+          "id": 7,
+          "is_bot": false,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": 42,
+          "type": "private"
+        },
+        "text": "test",
+        "edit_date": 1800100000
+      },
+      {
+        "message_id": 50,
+        "date": 1800000001,
+        "from": {
+          "id": 8,
+          "is_bot": false,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": 42,
+          "type": "private"
+        },
+        "text": "test"
+      },
+      {
+        "message_id": 51,
+        "date": 1800000002,
+        "from": {
+          "id": 7,
+          "is_bot": false,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": 42,
+          "type": "private"
+        },
+        "text": "test"
+      },
+      {
+        "message_id": 52,
+        "date": 1800000003,
+        "from": {
+          "id": 7,
+          "is_bot": false,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": 42,
+          "type": "private"
+        },
+        "message_thread_id": 602,
+        "is_topic_message": true,
+        "text": "test"
+      },
+      {
+        "message_id": 53,
+        "date": 1800000004,
+        "from": {
+          "id": 7,
+          "is_bot": false,
+          "first_name": "Sample"
+        },
+        "chat": {
+          "id": 42,
+          "type": "private"
+        },
+        "text": "test"
+      }
+    ]
+  ],
+  "heartbeat": [
+    [
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    [
+      [
+        7,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    [
+      [
+        3,
+        0,
+        0,
+        0
+      ],
+      [
+        2,
+        0,
+        0,
+        0
+      ]
+    ],
+    [
+      [
+        2,
+        0,
+        0,
+        0
+      ],
+      [
+        null,
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        0,
+        0,
+        0
+      ]
+    ],
+    [
+      [
+        0,
+        2,
+        2,
+        0
+      ],
+      [
+        0,
+        3,
+        2,
+        0
+      ],
+      [
+        0,
+        4,
+        2,
+        0
+      ],
+      [
+        0,
+        5,
+        2,
+        0
+      ],
+      [
+        0,
+        6,
+        2,
+        0
+      ],
+      [
+        0,
+        7,
+        2,
+        0
+      ],
+      [
+        0,
+        8,
+        2,
+        0
+      ]
+    ],
+    [
+      [
+        3,
+        3,
+        0,
+        0
+      ],
+      [
+        0,
+        3,
+        0,
+        0
+      ],
+      [
+        3,
+        3,
+        0,
+        0
+      ],
+      [
+        0,
+        3,
+        0,
+        0
+      ],
+      [
+        3,
+        3,
+        0,
+        0
+      ],
+      [
+        0,
+        3,
+        0,
+        0
+      ],
+      [
+        3,
+        3,
+        0,
+        0
+      ],
+      [
+        0,
+        3,
+        0,
+        0
+      ]
+    ],
+    [
+      [
+        0,
+        3,
+        0,
+        0
+      ],
+      [
+        0,
+        3,
+        0,
+        0
+      ],
+      [
+        0,
+        3,
+        0,
+        0
+      ],
+      [
+        0,
+        3,
+        1,
+        0
+      ],
+      [
+        0,
+        3,
+        1,
+        0
+      ],
+      [
+        0,
+        3,
+        1,
+        0
+      ],
+      [
+        0,
+        3,
+        1,
+        0
+      ]
+    ],
+    [
+      [
+        0,
+        0,
+        0,
+        151
+      ]
+    ],
+    [
+      [
+        0,
+        0,
+        0,
+        149
+      ],
+      [
+        0,
+        1,
+        0,
+        181
+      ]
+    ]
+  ],
+  "recovery": [
+    [
+      "conflict",
+      "conflict",
+      "conflict",
+      "conflict",
+      "conflict",
+      "conflict"
+    ],
+    [
+      "network",
+      "network",
+      "network",
+      "network",
+      "network",
+      "network",
+      "network",
+      "network",
+      "network",
+      "network",
+      "network"
+    ],
+    [
+      "conflict",
+      [
+        1,
+        119
+      ],
+      "conflict"
+    ],
+    [
+      "conflict",
+      [
+        1,
+        120
+      ],
+      "conflict"
+    ],
+    [
+      "conflict",
+      [
+        1,
+        60
+      ],
+      "network",
+      [
+        1,
+        59
+      ],
+      "conflict"
+    ],
+    [
+      "conflict",
+      [
+        1,
+        60
+      ],
+      "network",
+      [
+        1,
+        60
+      ],
+      "conflict"
+    ],
+    [
+      "conflict",
+      [
+        1,
+        119
+      ],
+      "network",
+      [
+        1
+      ],
+      "conflict"
+    ],
+    [
+      "network",
+      "network",
+      [
+        5
+      ],
+      "network"
+    ],
+    [
+      "conflict",
+      [
+        1,
+        90
+      ],
+      "conflict",
+      [
+        1,
+        30
+      ],
+      "conflict"
+    ]
+  ],
+  "settlement": [
+    {
+      "drain": [
+        "stop",
+        "stop",
+        "settle",
+        "send"
+      ]
+    },
+    {
+      "drain": [
+        "settle",
+        "send"
+      ]
+    },
+    {
+      "drain": [
+        "settle",
+        "settle",
+        "resume"
+      ]
+    },
+    {
+      "drain": [
+        "settle",
+        "resume",
+        "resume"
+      ]
+    },
+    {
+      "drain": [
+        "stop",
+        "settle",
+        "resume",
+        "send"
+      ],
+      "env": {
+        "TELEGRAM_WEBHOOK_URL": "https://example.org/local",
+        "TELEGRAM_WEBHOOK_HOST": "127.0.0.1",
+        "TELEGRAM_WEBHOOK_PORT": "0",
+        "TELEGRAM_WEBHOOK_SECRET": "test-only"
+      }
+    }
+  ],
+  "deferred": [
+    {
+      "op": "document",
+      "name": "report.txt",
+      "text": "Caption",
+      "reply": "22",
+      "metadata": {
+        "thread_id": "44"
+      },
+      "errors": [
+        [
+          429,
+          "Flood control",
+          6
+        ]
+      ]
+    },
+    {
+      "op": "voice",
+      "name": "native.ogg",
+      "text": "Caption",
+      "reply": "22",
+      "metadata": {
+        "thread_id": "44"
+      },
+      "errors": [
+        [
+          429,
+          "Flood control",
+          6
+        ]
+      ]
+    },
+    {
+      "op": "video",
+      "name": "clip.mp4",
+      "text": "Caption",
+      "reply": "22",
+      "metadata": {
+        "thread_id": "44"
+      },
+      "errors": [
+        [
+          429,
+          "Flood control",
+          6
+        ]
+      ]
+    },
+    {
+      "op": "image_file",
+      "name": "plot.jpg",
+      "text": "Caption",
+      "reply": "22",
+      "metadata": {
+        "thread_id": "44"
+      },
+      "errors": [
+        [
+          429,
+          "Flood control",
+          6
+        ]
+      ]
+    },
+    {
+      "op": "document",
+      "name": "parts.txt",
+      "text": "Caption",
+      "reply": "22",
+      "metadata": {
+        "thread_id": "44"
+      },
+      "errors": [
+        [
+          429,
+          "Flood control",
+          6
+        ],
+        [
+          429,
+          "Flood control",
+          11
+        ]
+      ]
+    },
+    {
+      "op": "document",
+      "name": "empty.txt",
+      "text": "",
+      "reply": "22",
+      "metadata": {
+        "thread_id": "44"
+      },
+      "errors": [
+        [
+          429,
+          "Flood control",
+          6
+        ],
+        [
+          400,
+          "Bad Request: upload refused"
+        ]
+      ]
+    },
+    {
+      "op": "document",
+      "name": "uncertain.txt",
+      "text": "Caption",
+      "reply": "22",
+      "metadata": {
+        "thread_id": "44"
+      },
+      "errors": [
+        [
+          429,
+          "Flood control",
+          6
+        ],
+        [
+          504,
+          "Gateway Timeout"
+        ]
+      ]
+    },
+    {
+      "op": "voice",
+      "name": "reply.ogg",
+      "text": "Caption",
+      "reply": "22",
+      "metadata": {
+        "thread_id": "44"
+      },
+      "errors": [
+        [
+          429,
+          "Flood control",
+          6
+        ],
+        [
+          429,
+          "Flood control",
+          11
+        ]
+      ]
+    },
+    {
+      "op": "video",
+      "name": "attachment.mp4",
+      "text": "Caption",
+      "reply": "22",
+      "metadata": {
+        "thread_id": "44"
+      },
+      "errors": [
+        [
+          429,
+          "Flood control",
+          6
+        ],
+        [
+          400,
+          "Bad Request: upload refused"
+        ]
+      ]
+    },
+    {
+      "op": "image_file",
+      "name": "chart.png",
+      "text": "Caption",
+      "reply": "22",
+      "metadata": {
+        "thread_id": "44"
+      },
+      "errors": [
+        [
+          429,
+          "Flood control",
+          6
+        ],
+        [
+          400,
+          "Bad Request: upload refused"
+        ]
+      ]
+    },
+    {
+      "op": "image_file",
+      "name": "chart.png",
+      "text": "Caption",
+      "reply": "22",
+      "metadata": {
+        "thread_id": "44"
+      },
+      "errors": [
+        [
+          429,
+          "Flood control",
+          6
+        ],
+        [
+          400,
+          "Bad Request: upload refused"
+        ],
+        [
+          400,
+          "Bad Request: upload refused"
+        ]
+      ]
+    },
+    {
+      "op": "image_file",
+      "name": "chart.png",
+      "text": "Caption",
+      "reply": "22",
+      "metadata": {
+        "thread_id": "44"
+      },
+      "errors": [
+        [
+          429,
+          "Flood control",
+          6
+        ],
+        [
+          429,
+          "Flood control",
+          11
+        ]
+      ]
+    }
+  ],
+  "raster": [
+    {
+      "name": "odd.bin",
+      "data": "89504e470d0a1a0a0000000d494844520000000900000007080200000055f9f0370000003849444154789c6364e61214c50158eedcb9232a2727f70b0b6079faf4e92f1cf22c4f9f3efdf5ebd72f6cf270392cf2287268f2187248f2009edf883779a46c470000000049454e44ae426082",
+      "size": 1048576
+    },
+    {
+      "name": "small.png",
+      "data": "89504e470d0a1a0a0000000d494844520000000900000007080200000055f9f0370000003849444154789c6364e61214c50158eedcb9232a2727f70b0b6079faf4e92f1cf22c4f9f3efdf5ebd72f6cf270392cf2287268f2187248f2009edf883779a46c470000000049454e44ae426082",
+      "size": 1048575
+    },
+    {
+      "name": "large.JPEG",
+      "data": "89504e470d0a1a0a0000000d494844520000000900000007080200000055f9f0370000003849444154789c6364e61214c50158eedcb9232a2727f70b0b6079faf4e92f1cf22c4f9f3efdf5ebd72f6cf270392cf2287268f2187248f2009edf883779a46c470000000049454e44ae426082",
+      "size": 1048576
+    },
+    {
+      "name": "excluded.gif",
+      "data": "474946383961",
+      "size": 1048576
+    },
+    {
+      "name": "corrupt.png",
+      "data": "89504e470d0a1a0a",
+      "size": 1048576
+    },
+    {
+      "name": "unknown.bin",
+      "data": "626164",
+      "size": 1048576
+    },
+    {
+      "name": "alpha.png",
+      "data": "89504e470d0a1a0a0000000d4948445200000009000000070806000000da9b67600000004649444154789c85cd210e80401403d16c40e17088919dfb1f0887c371040c82fc2c4bed9ba46d5ad68d9fcd493270d541a40a49d28f5479418daad7a8eb00b4fd38afe7ff73371d80208b29fb6b480000000049454e44ae426082",
+      "size": 1048576
+    },
+    {
+      "name": "grey.png",
+      "data": "89504e470d0a1a0a0000000d49484452000000090000000708040000007092afeb0000003349444154789c6364e6e243038c0b9623f1c4c5f9f8f818dd7c31543d7e05954408754e405324cea86f86a1f1cc6584c11000005bd80d385976acb80000000049454e44ae426082",
+      "size": 1048576
+    },
+    {
+      "name": "palette.png",
+      "data": "89504e470d0a1a0a0000000d4948445200000009000000070103000000e055f52300000006504c5445000000f92950305f3f8f0000000174524e530040e6d8660000001149444154789c630865605c758d019504003dd305d8d29893f70000000049454e44ae426082",
+      "size": 1048576
+    },
+    {
+      "name": "wide.png",
+      "data": "89504e470d0a1a0a0000000d49484452000006410000000508020000007de9dc2b0000012d49444154789ced91a10d02411405b339874360af151c8e8a70382ac2e1a88806688084907037ef5e66f52433efef9876fbc3b737cff33ac87aa6a81867f348a3292ac6d93cd2688a8a71368f349aa2629ccd238da6a81867f348a3292ac6d93cd2685a37661c4fe7652d9b3ccb96629ccd238da6a81867f348a3292ac6d93cd2688a8a71368f349aa2629ccd238da6a81867f348a3e9d79871b9deb092a8cb399b471a4d5131cee6914653548cb379a4d11415e36c1e693445c5389b471a4d5131cee691465354cc92a6717f3cff6af18f78a4d11415e36c1e693445c5389b471a4d5131cee6914653548cb379a4d11415e36c1e693445c538fbc31baf69b799d8da1867f348a3292ac6d93cd2688a8a71368f349aa2629ccd238da6a81867f348a3292ac6d93cd2685a35e60dc98efea07a91083f0000000049454e44ae426082",
+      "size": 1048576
+    },
+    {
+      "name": "tall.png",
+      "data": "89504e470d0a1a0a0000000d49484452000000060000064d0806000000e68320dd0000038349444154789ced99c96edb3010406158d993b6697be84157fdff67e8aa7bf7ec8b92788f7deb21766d931ccb103b1d187cbc12d00b12bccc10afd33d3eff92074e56966599e779511445bd7ab2aaaaaabaaebdfbc5c5fc2cef9d8be57df8a2aeeb39dc632f18fecfb6fea995fb20a36c86fbec3923f07b59fbd4ea7d88519665998bf0cecf9ba751511485f7f7a8aaaa0afd4d563fb5761f60bcddcbf09ba7511660e799c05e65acdffb8cf9bd0c7f1a652701769e09ec158673ef3116f712bcec8cb2938f01769e09ec25c3bd77197fef0578b30638e8c2951dfc75fb3c3673f0f679bc67e6e0f378efd4ccc1f1dee9271c0cc05374f0f7ddcbc4ccc1bb97c9be99832f93fd33330727fb679f713000b771b0f3f5e2be97073cf82f0e5edcf75ecd1cbcefbd1ee83ab84183deebc13b55073769505655e5fecf7dfbd4bf713046835807634651ac836d35f876f9d08f75b0b506970ffd69a483ed47d1437f7a18e760c428ea4f0fdf473918338a621dd41c454d0e6aae834d0e6a8da2ef578f832607d546d1d5e360d6e0a0de3af838981d6d7650711d1ccc8e3e6c7450731d6c7230bd75d0f649f6e3ba1e9aad83d7f5b0abbb0e6e80d7c3eeb1d9936cd83d3ee7491680a7e82079c0c441f280004fd141f2808983e401019ea283e4011307c90302dcc641f280a283e4018f4d1ef00f7920c2c18851441ef0e0db39a8b90e9207c20eeaad83e401f79007c8032d461179802799cbde3907c903260e920704788a0e92074c1c240f08f0141d240f9838481e10e0360e9207141d240f786cf2807fc803110e468c22f28007dfce41cd75903c1076506f1d240fb8873c401e68318ac8033cc95cf6ce39481e3071903c20c05374903c60e220794080a7e82079c0c441f28000b771903ca0e82079c0639307fc431e887030621491073cf8760e6aae83e481b0837aeb2079c03de401f2408b51441ee049e6b277ce41f2808983e401019ea283e4011307c903023c4507c903260e920704b88d83e4014507c9031e9b3ce01ff240848311a3883ce0c1b77350731d240f841dd45b07c903ee210f90075a8c22f2004f3297bd730e92074c1c240f08f0141d240f9838481e10e0293a481e3071903c20c06d1c240f283a481ef0d8e401ff9007221c8c1845e4010fbe9d839aeb207920eca0de3a481e700f79803cd0621491077892b9ec9d73903c60e220794080a7e82079c0c441f280004fd141f2808983e401016ee32079607b07ff006173c73155a34c310000000049454e44ae426082",
+      "size": 1048576
+    },
+    {
+      "name": "too-narrow.png",
+      "data": "89504e470d0a1a0a0000000d4948445200000641000000010802000000e6789e3d0000005449444154789ced8f310a003010c228ddba75e8eaff9fd927dca6223a0712d73ef74d03c0417826ab98ded6238926ab98ded6238926ab98ded6238926ab98ded6238926ab98ded6238926ab98ded62389266ecc07001d9847865e0f500000000049454e44ae426082",
+      "size": 1048576
+    },
+    {
+      "name": "bitmap.bmp",
+      "data": "424dfa00000000000000360000002800000009000000070000000100180000000000c4000000c40e0000c40e00000000000000000000665f587b746d908982a59e97bab3accfc8c1e4ddd6f9f2eb17100900817a73968f88aba49dc0b9b2d5cec7eae3dc08f8f11d160f322b24009c958eb1aaa3c6bfb8dbd4cdf0e9e20e07f7231c1538312a4d463f00b7b0a9ccc5bee1dad3f6efe8140d0629221b3e3730534c4568615a00d2cbc4e7e0d905f5ee1a130c2f2821443d3659524b6e6760837c7500ede6df0b04f4201912352e274a433c5f5851746d6689827b9e979000110a03261f183b342d504942655e577a736c8f8881a49d96b9b2ab00",
+      "size": 1048576
+    },
+    {
+      "name": "web.webp",
+      "data": "5249464656000000574542505650384c4a0000002f08800110cd6544ff631711fd0fa069db48fb63f0f8e10ff2fb1c88b46d4ae75fec7346a46d53b6dcbfd8533269db988e41ce7502ce1b7c2f5f28ac26012302785080c1cac168123001",
+      "size": 1048576
+    },
+    {
+      "name": "scan.tif",
+      "data": "49492a00080000000a0000010400010000000900000001010400010000000700000002010300030000008600000003010300010000000100000006010300010000000200000011010400010000008c0000001501030001000000030000001601040001000000070000001701040001000000bd0000001c010300010000000100000000000000080008000800030a11181f262d343b424950575e656c737a81888f969da4abb2b9dfe6edf4040b121920272e353c434a51585f666d747b828990979ec4cbd2d9e0e7eef5050c131a21282f363d444b525960676e757c83a9b0b7bec5ccd3dae1e8eff6060d141b222930373e454c535a61688e959ca3aab1b8bfc6cdd4dbe2e9f0f7070e151c232a31383f464d737a81888f969da4abb2b9c0c7ced5dce3eaf1f8080f161d242b32585f666d747b828990979ea5acb3bac1c8cfd6dde4ebf2f9091017",
+      "size": 1048576
+    }
+  ],
+  "stickers": [
+    {
+      "items": [
+        {},
+        {
+          "emoji": "☀️"
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "is_video": true,
+          "emoji": "☀️"
+        },
+        {
+          "is_animated": true
+        }
+      ]
+    },
+    {
+      "items": [
+        {
+          "emoji": "🙂",
+          "set_name": "Local pack"
+        },
+        {
+          "emoji": "📌"
+        }
+      ],
+      "response": {
+        "success": true,
+        "analysis": "A fox smiling."
+      }
+    },
+    {
+      "items": [
+        {
+          "emoji": "⭐",
+          "set_name": "First \n \t@file:x \"test\""
+        }
+      ],
+      "response": {
+        "success": true,
+        "analysis": "Hello] \n @skills  account@host"
+      }
+    },
+    {
+      "items": [
+        {
+          "emoji": "🎈",
+          "set_name": "not-displayed"
+        }
+      ],
+      "cached": {
+        "description": "@diff \n     from cache",
+        "emoji": "",
+        "set_name": "Cache"
+      }
+    },
+    {
+      "items": [
+        {
+          "emoji": "🎲"
+        }
+      ],
+      "cached": {
+        "description": "An umbrella",
+        "emoji": "☂",
+        "set_name": "P@ck"
+      }
+    },
+    {
+      "items": [
+        {
+          "emoji": "🛞"
+        }
+      ],
+      "response": {
+        "success": true
+      }
+    },
+    {
+      "items": [
+        {
+          "set_name": "no_emoji"
+        }
+      ],
+      "response": {
+        "success": true,
+        "analysis": "First    second"
+      }
+    }
+  ],
+  "menu": [
+    {
+      "rows": [
+        [
+          "help",
+          "Get started"
+        ],
+        [
+          "run",
+          "Run a command"
+        ]
+      ],
+      "actions": [
+        {},
+        {
+          "chat": -42
+        },
+        {
+          "chat": -42
+        },
+        {
+          "chat": -12
+        },
+        {
+          "chat": 66,
+          "forum": false
+        }
+      ]
+    },
+    {
+      "rows": [
+        [
+          "help",
+          "Get started"
+        ],
+        [
+          "run",
+          "Run a command"
+        ]
+      ],
+      "actions": [
+        {},
+        {
+          "chat": -42
+        },
+        {},
+        {
+          "chat": -42
+        },
+        {
+          "language": "de"
+        },
+        {
+          "chat": -42
+        }
+      ]
+    },
+    {
+      "rows": [
+        [
+          "help",
+          "Get started"
+        ],
+        [
+          "run",
+          "Run a command"
+        ]
+      ],
+      "actions": [
+        {},
+        {
+          "chat": -42
+        },
+        {
+          "rows": [
+            [
+              "help",
+              "Aide"
+            ]
+          ]
+        },
+        {
+          "chat": -42
+        }
+      ]
+    },
+    {
+      "rows": [
+        [
+          "help",
+          "Get started"
+        ],
+        [
+          "run",
+          "Run a command"
+        ]
+      ],
+      "actions": [
+        {},
+        {
+          "chat": -42
+        },
+        {
+          "chat": -42
+        },
+        {
+          "chat": -42
+        }
+      ],
+      "errors": [
+        [
+          400,
+          "Bad Request: denied"
+        ],
+        null,
+        null,
+        [
+          400,
+          "Bad Request: retry"
+        ]
+      ]
+    },
+    {
+      "rows": [
+        [
+          "ask",
+          "☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕☕extra"
+        ]
+      ],
+      "actions": [
+        {},
+        {
+          "chat": -42
+        }
+      ]
+    },
+    {
+      "rows": [
+        [
+          "help",
+          "Get started"
+        ],
+        [
+          "run",
+          "Run a command"
+        ]
+      ],
+      "actions": [
+        {
+          "chat": -42
+        },
+        {
+          "chat": -42
+        }
+      ],
+      "extra": {
+        "command_menu": {
+          "max_commands": 0
+        }
+      }
+    },
+    {
+      "rows": [
+        [
+          "help",
+          "Get started"
+        ],
+        [
+          "run",
+          "Run a command"
+        ]
+      ],
+      "actions": [
+        {
+          "chat": -42
+        },
+        {
+          "chat": -42
+        }
+      ],
+      "extra": {
+        "command_menu": {
+          "max_commands": 123
+        }
+      }
+    },
+    {
+      "rows": [
+        [
+          "help",
+          "Get started"
+        ],
+        [
+          "run",
+          "Run a command"
+        ]
+      ],
+      "actions": [
+        {
+          "chat": -42
+        },
+        {
+          "chat": -42
+        }
+      ],
+      "extra": {
+        "command_menu": {
+          "max_commands": "1"
+        }
+      }
+    },
+    {
+      "rows": [
+        [
+          "help",
+          "Get started"
+        ],
+        [
+          "run",
+          "Run a command"
+        ]
+      ],
+      "actions": [
+        {
+          "chat": -42
+        },
+        {
+          "chat": -42
+        }
+      ],
+      "extra": {
+        "command_menu": {
+          "max_commands": "unknown"
+        }
+      }
+    },
+    {
+      "rows": [
+        [
+          "help",
+          "Get started"
+        ],
+        [
+          "run",
+          "Run a command"
+        ]
+      ],
+      "actions": [
+        {
+          "chat": -42
+        },
+        {
+          "chat": -42
+        }
+      ],
+      "extra": {
+        "command_menu": {
+          "max_commands": 1.5
+        }
+      }
+    },
+    {
+      "rows": [
+        [
+          "help",
+          "Get started"
+        ],
+        [
+          "run",
+          "Run a command"
+        ]
+      ],
+      "actions": [
+        {
+          "chat": -42
+        },
+        {
+          "chat": -42
+        }
+      ],
+      "extra": {
+        "command_menu": {
+          "max_commands": true
+        }
+      }
+    }
+  ],
+  "topics": [
+    {
+      "extra": {
+        "dm_topics": [
+          {
+            "chat_id": 42,
+            "topics": [
+              {
+                "name": "Work",
+                "skill": [
+                  "archive",
+                  "tasks"
+                ],
+                "icon_color": 7322096,
+                "icon_custom_emoji_id": "900"
+              },
+              {
+                "name": "Docs",
+                "thread_id": 33
+              }
+            ]
+          }
+        ]
+      },
+      "steps": [
+        [
+          "list"
+        ],
+        [
+          "setup"
+        ],
+        [
+          "setup"
+        ],
+        [
+          "list"
+        ],
+        [
+          "ensure",
+          "42",
+          " Work "
+        ],
+        [
+          "info",
+          "42",
+          "401"
+        ]
+      ]
+    },
+    {
+      "extra": {
+        "dm_topics": [
+          {
+            "chat_id": 42,
+            "topics": [
+              {
+                "name": "Work",
+                "skill": [
+                  "archive",
+                  "tasks"
+                ],
+                "icon_color": 7322096,
+                "icon_custom_emoji_id": "900"
+              },
+              {
+                "name": "Docs",
+                "thread_id": 33
+              }
+            ]
+          }
+        ]
+      },
+      "steps": [
+        [
+          "setup"
+        ],
+        [
+          "list"
+        ],
+        [
+          "replace"
+        ],
+        [
+          "setup"
+        ],
+        [
+          "list"
+        ]
+      ],
+      "saved": {
+        "display": {
+          "language": "de"
+        },
+        "platforms": {
+          "telegram": {
+            "extra": {
+              "dm_topics": [
+                {
+                  "chat_id": 42,
+                  "topics": [
+                    {
+                      "name": "Work",
+                      "skill": [
+                        "archive",
+                        "tasks"
+                      ],
+                      "icon_color": 7322096,
+                      "icon_custom_emoji_id": "900"
+                    },
+                    {
+                      "name": "Docs",
+                      "thread_id": 33
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "extra": {
+        "dm_topics": [
+          {
+            "chat_id": 42,
+            "topics": [
+              {
+                "name": "Work",
+                "skill": [
+                  "archive",
+                  "tasks"
+                ],
+                "icon_color": 7322096,
+                "icon_custom_emoji_id": "900"
+              },
+              {
+                "name": "Docs",
+                "thread_id": 33
+              }
+            ]
+          }
+        ]
+      },
+      "steps": [
+        [
+          "setup"
+        ],
+        [
+          "ensure",
+          "42",
+          " Work "
+        ],
+        [
+          "ensure",
+          "42",
+          " Work ",
+          true
+        ],
+        [
+          "list"
+        ],
+        [
+          "replace"
+        ],
+        [
+          "setup"
+        ],
+        [
+          "list"
+        ]
+      ],
+      "saved": {
+        "display": {
+          "language": "de"
+        },
+        "platforms": {
+          "telegram": {
+            "extra": {
+              "dm_topics": [
+                {
+                  "chat_id": "42",
+                  "topics": [
+                    {
+                      "name": "Work",
+                      "thread_id": 74,
+                      "note": "remain"
+                    },
+                    {
+                      "name": "Hobby",
+                      "thread_id": 99
+                    }
+                  ]
+                },
+                {
+                  "chat_id": 43,
+                  "topics": [
+                    {
+                      "name": "Archive",
+                      "thread_id": 81
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "extra": {
+        "group_topics": {
+          "-500": [
+            {
+              "name": "#Work",
+              "thread_id": 91
+            },
+            {
+              "thread_id": 64
+            }
+          ]
+        },
+        "dm_topics": [
+          {
+            "chat_id": 42,
+            "topics": [
+              {
+                "name": "Work",
+                "thread_id": 11
+              }
+            ]
+          }
+        ]
+      },
+      "steps": [
+        [
+          "setup"
+        ],
+        [
+          "list"
+        ],
+        [
+          "ensure",
+          "42",
+          " Work "
+        ],
+        [
+          "ensure",
+          "42",
+          "News"
+        ],
+        [
+          "ensure",
+          "43",
+          "Hobby"
+        ],
+        [
+          "list"
+        ]
+      ],
+      "saved": {
+        "display": {
+          "language": "de"
+        },
+        "platforms": {
+          "telegram": {
+            "extra": {
+              "group_topics": {
+                "-500": [
+                  {
+                    "name": "#Work",
+                    "thread_id": 91
+                  },
+                  {
+                    "thread_id": 64
+                  }
+                ]
+              },
+              "dm_topics": [
+                {
+                  "chat_id": 42,
+                  "topics": [
+                    {
+                      "name": "Work",
+                      "thread_id": 11
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "steps": [
+        [
+          "ensure",
+          "42",
+          " Work "
+        ],
+        [
+          "ensure",
+          "42",
+          " Work "
+        ],
+        [
+          "ensure",
+          "43",
+          "Hobby"
+        ],
+        [
+          "list"
+        ]
+      ],
+      "saved": {
+        "language": "en",
+        "colors": {
+          "text": "#abc"
+        }
+      }
+    },
+    {
+      "steps": [
+        [
+          "ensure",
+          "42",
+          " Work "
+        ],
+        [
+          "ensure",
+          "42",
+          " Work "
+        ],
+        [
+          "list"
+        ]
+      ],
+      "saved": {
+        "display": {
+          "language": "de"
+        },
+        "platforms": {
+          "telegram": {
+            "extra": {
+              "dm_topics": [
+                {
+                  "chat_id": "42",
+                  "topics": [
+                    {
+                      "name": "Work",
+                      "thread_id": 74,
+                      "note": "remain"
+                    },
+                    {
+                      "name": "Hobby",
+                      "thread_id": 99
+                    }
+                  ]
+                },
+                {
+                  "chat_id": 43,
+                  "topics": [
+                    {
+                      "name": "Archive",
+                      "thread_id": 81
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "steps": [
+        [
+          "ensure",
+          "42",
+          " Work "
+        ],
+        [
+          "ensure",
+          "42",
+          " Work ",
+          true
+        ],
+        [
+          "ensure",
+          "42",
+          " Work "
+        ],
+        [
+          "list"
+        ]
+      ],
+      "saved": {
+        "display": {
+          "language": "de"
+        },
+        "platforms": {
+          "telegram": {
+            "extra": {
+              "dm_topics": [
+                {
+                  "chat_id": "42",
+                  "topics": [
+                    {
+                      "name": "Work",
+                      "thread_id": 74,
+                      "note": "remain"
+                    },
+                    {
+                      "name": "Hobby",
+                      "thread_id": 99
+                    }
+                  ]
+                },
+                {
+                  "chat_id": 43,
+                  "topics": [
+                    {
+                      "name": "Archive",
+                      "thread_id": 81
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "steps": [
+        [
+          "ensure",
+          "err",
+          "Work"
+        ],
+        [
+          "ensure",
+          "42",
+          " "
+        ],
+        [
+          "handoff",
+          "no",
+          "Project"
+        ],
+        [
+          "handoff",
+          "42",
+          "Project"
+        ],
+        [
+          "rename",
+          "42",
+          401,
+          "Updated"
+        ],
+        [
+          "list"
+        ]
+      ],
+      "saved": {}
+    },
+    {
+      "steps": [
+        [
+          "setup"
+        ],
+        [
+          "setup"
+        ],
+        [
+          "list"
+        ]
+      ],
+      "extra": {
+        "dm_topics": [
+          {
+            "chat_id": 42,
+            "topics": [
+              {
+                "name": "Work",
+                "skill": [
+                  "archive",
+                  "tasks"
+                ],
+                "icon_color": 7322096,
+                "icon_custom_emoji_id": "900"
+              },
+              {
+                "name": "Docs",
+                "thread_id": 33
+              }
+            ]
+          }
+        ]
+      },
+      "saved": {},
+      "errors": [
+        [
+          400,
+          "Bad Request: TOPIC_NAME_DUPLICATE"
+        ]
+      ]
+    },
+    {
+      "steps": [
+        [
+          "setup"
+        ],
+        [
+          "list"
+        ]
+      ],
+      "extra": {
+        "dm_topics": [
+          {
+            "chat_id": 42,
+            "topics": [
+              {
+                "name": "Work",
+                "skill": [
+                  "archive",
+                  "tasks"
+                ],
+                "icon_color": 7322096,
+                "icon_custom_emoji_id": "900"
+              },
+              {
+                "name": "Docs",
+                "thread_id": 33
+              }
+            ]
+          }
+        ]
+      },
+      "saved": {
+        "display": {
+          "language": "de"
+        },
+        "platforms": {
+          "telegram": {
+            "extra": {}
+          }
+        }
+      },
+      "errors": [
+        null,
+        [
+          400,
+          "Bad Request: denied"
+        ]
+      ]
+    },
+    {
+      "steps": [
+        [
+          "ensure",
+          "42",
+          " Work "
+        ],
+        [
+          "ensure",
+          "42",
+          " Work ",
+          true
+        ],
+        [
+          "list"
+        ]
+      ],
+      "errors": [
+        [
+          400,
+          "Bad Request: FORUMS_DISABLED"
+        ],
+        [
+          400,
+          "Bad Request: not a forum"
+        ]
+      ]
+    },
+    {
+      "steps": [
+        [
+          "info",
+          "42",
+          "74"
+        ],
+        [
+          "info",
+          "43",
+          "81"
+        ],
+        [
+          "info",
+          "42",
+          "18"
+        ],
+        [
+          "list"
+        ]
+      ],
+      "saved": {
+        "display": {
+          "language": "de"
+        },
+        "platforms": {
+          "telegram": {
+            "extra": {
+              "dm_topics": [
+                {
+                  "chat_id": "42",
+                  "topics": [
+                    {
+                      "name": "Work",
+                      "thread_id": 74,
+                      "note": "remain"
+                    },
+                    {
+                      "name": "Hobby",
+                      "thread_id": 99
+                    }
+                  ]
+                },
+                {
+                  "chat_id": 43,
+                  "topics": [
+                    {
+                      "name": "Archive",
+                      "thread_id": 81
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "steps": [
+        [
+          "cache",
+          "42",
+          "10",
+          "Remote"
+        ],
+        [
+          "cache",
+          "42",
+          "12",
+          "Remote"
+        ],
+        [
+          "info",
+          "42",
+          "10"
+        ],
+        [
+          "info",
+          "42",
+          "12"
+        ],
+        [
+          "list"
+        ]
+      ]
+    },
+    {
+      "steps": [
+        [
+          "ensure",
+          "42",
+          "Déjeuner 🌞"
+        ],
+        [
+          "list"
+        ]
+      ],
+      "saved": {
+        "platforms": {
+          "telegram": {
+            "extra": {
+              "dm_topics": [
+                {
+                  "chat_id": 42,
+                  "topics": []
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "steps": [
+        [
+          "ensure",
+          "42",
+          "Work",
+          true
+        ]
+      ],
+      "raw": "# Profile\ndisplay:\n  language: de  # preserve me\n"
+    },
+    {
+      "steps": [
+        [
+          "ensure",
+          "42",
+          "Work",
+          true
+        ]
+      ],
+      "raw": "# Profile\nplatforms:\n  telegram:\n    extra:\n      dm_topics:\n      - chat_id: 42\n        topics:\n        - name: Work # existing topic\n          skill: notes\n      other: hello\n"
+    },
+    {
+      "steps": [
+        [
+          "ensure",
+          "42",
+          "Work",
+          true
+        ]
+      ],
+      "raw": "# Profile\nplatforms:\n  telegram:\n    extra:\n      dm_topics:\n        - chat_id: 42\n          topics:\n            - name: Work\n              thread_id: 7 # obsolete\n              skill: notes\n      other: hello\n"
+    },
+    {
+      "steps": [
+        [
+          "ensure",
+          "42",
+          "Work",
+          true
+        ]
+      ],
+      "raw": "platforms:\n  telegram:\n    extra:\n      dm_topics: []\n"
+    },
+    {
+      "steps": [
+        [
+          "ensure",
+          "42",
+          "Work",
+          true
+        ]
+      ],
+      "raw": "platforms:\n  telegram:\n    extra:\n      dm_topics:\n      - chat_id: 42\n        topics:\n        - name: Existing\n          thread_id: 42\n"
+    }
+  ],
+  "pruning": [
+    {
+      "op": "send",
+      "chat": "42",
+      "metadata": {
+        "thread_id": "72"
+      },
+      "errors": [
+        [
+          400,
+          "Bad Request: message thread not found"
+        ],
+        [
+          400,
+          "Bad Request: message thread not found"
+        ]
+      ],
+      "reply": "52"
+    },
+    {
+      "op": "send",
+      "chat": "-42",
+      "metadata": {
+        "thread_id": "72"
+      },
+      "errors": [
+        [
+          400,
+          "Bad Request: message thread not found"
+        ],
+        [
+          400,
+          "Bad Request: message thread not found"
+        ]
+      ],
+      "reply": "52"
+    },
+    {
+      "op": "send",
+      "chat": "42",
+      "metadata": {
+        "thread_id": "72"
+      },
+      "errors": [
+        [
+          400,
+          "Bad Request: message thread not found"
+        ]
+      ],
+      "reply": "52"
+    },
+    {
+      "op": "send",
+      "chat": "42",
+      "metadata": {
+        "thread_id": "72"
+      },
+      "errors": [
+        [
+          400,
+          "Bad Request: reply message not found"
+        ]
+      ],
+      "reply": "52"
+    },
+    {
+      "op": "send",
+      "chat": "42",
+      "metadata": {
+        "thread_id": "72",
+        "hermes_profile": "guest"
+      },
+      "errors": [
+        [
+          400,
+          "Bad Request: message thread not found"
+        ],
+        [
+          400,
+          "Bad Request: message thread not found"
+        ]
+      ],
+      "reply": "52",
+      "env": {
+        "HERMES_PROFILE": "host"
+      }
+    },
+    {
+      "op": "send",
+      "chat": "42",
+      "metadata": {
+        "thread_id": "72"
+      },
+      "errors": [
+        [
+          400,
+          "Bad Request: message thread not found"
+        ],
+        [
+          400,
+          "Bad Request: message thread not found"
+        ]
+      ],
+      "reply": "52",
+      "env": {
+        "HERMES_PROFILE": "host"
+      }
+    },
+    {
+      "op": "send",
+      "chat": "42",
+      "metadata": {
+        "thread_id": "72",
+        "telegram_dm_topic_created_for_send": true
+      },
+      "errors": [
+        [
+          400,
+          "Bad Request: message thread not found"
+        ],
+        [
+          400,
+          "Bad Request: message thread not found"
+        ]
+      ],
+      "reply": "52"
+    },
+    {
+      "op": "document",
+      "chat": "42",
+      "metadata": {
+        "thread_id": "72",
+        "hermes_profile": "guest"
+      },
+      "errors": [
+        [
+          400,
+          "Bad Request: message thread not found"
+        ],
+        [
+          400,
+          "Bad Request: message thread not found"
+        ]
+      ],
+      "reply": "52",
+      "name": "brief.txt",
+      "env": {
+        "HERMES_PROFILE": "host"
+      }
+    },
+    {
+      "op": "document",
+      "chat": "42",
+      "metadata": {
+        "thread_id": "72",
+        "telegram_dm_topic_created_for_send": true
+      },
+      "errors": [
+        [
+          400,
+          "Bad Request: message thread not found"
+        ],
+        [
+          400,
+          "Bad Request: message thread not found"
+        ]
+      ],
+      "reply": "52",
+      "name": "brief.txt"
+    },
+    {
+      "op": "document",
+      "chat": "-42",
+      "metadata": {
+        "thread_id": "72"
+      },
+      "errors": [
+        [
+          400,
+          "Bad Request: message thread not found"
+        ],
+        [
+          400,
+          "Bad Request: message thread not found"
+        ]
+      ],
+      "reply": "52",
+      "name": "brief.txt"
+    },
+    {
+      "op": "confirm",
+      "chat": "42",
+      "metadata": {
+        "thread_id": "72",
+        "hermes_profile": "guest"
+      },
+      "errors": [
+        [
+          400,
+          "Bad Request: message thread not found"
+        ]
+      ],
+      "reply": "52",
+      "env": {
+        "HERMES_PROFILE": "host"
+      }
+    },
+    {
+      "op": "approval",
+      "chat": "42",
+      "metadata": {
+        "thread_id": "72",
+        "hermes_profile": "guest"
+      },
+      "errors": [
+        [
+          400,
+          "Bad Request: message thread not found"
+        ]
+      ],
+      "reply": "52"
+    },
+    {
+      "op": "question",
+      "chat": "42",
+      "metadata": {
+        "thread_id": "72"
+      },
+      "errors": [
+        [
+          400,
+          "Bad Request: message thread not found"
+        ]
+      ],
+      "reply": "52"
+    },
+    {
+      "op": "send",
+      "chat": "42",
+      "metadata": {
+        "thread_id": "72",
+        "direct_messages_topic_id": "73"
+      },
+      "errors": [
+        [
+          400,
+          "Bad Request: message thread not found"
+        ]
+      ],
+      "reply": "52"
+    },
+    {
+      "op": "document",
+      "chat": "42",
+      "metadata": {
+        "thread_id": "72",
+        "direct_messages_topic_id": "73"
+      },
+      "errors": [
+        [
+          400,
+          "Bad Request: message thread not found"
+        ]
+      ],
+      "reply": "52",
+      "name": "brief.txt"
+    }
+  ],
+  "identity": [
+    {
+      "handle": "NewBot"
+    },
+    {
+      "handle": "@MixedCaseBot"
+    },
+    {
+      "handle": ""
+    },
+    {
+      "error": true
+    }
+  ],
+  "topic_flow": [
+    {
+      "raw": "# Operator settings\ndisplay: {language: de} # keep\nplatforms: {telegram: {extra: {dm_topics: [{chat_id: 42, topics: [{name: Work, thread_id: 7, skill: notes}]}], other: hello}, enabled: true}}\n",
+      "steps": [
+        [
+          "ensure",
+          "42",
+          "Work",
+          true
+        ],
+        [
+          "list"
+        ]
+      ]
+    },
+    {
+      "raw": "# Main profile\ndisplay: {language: en}  # keep\nplatforms:\n  telegram:\n    enabled: true\n    extra: {dm_topics: [], locale: en} # unrelated\n",
+      "steps": [
+        [
+          "ensure",
+          "42",
+          "Work",
+          true
+        ],
+        [
+          "list"
+        ]
+      ]
+    },
+    {
+      "raw": "# Main profile\nplatforms:\n  telegram:\n    extra:\n      dm_topics: [{chat_id: 42, topics: [{name: Work, skill: notes}]}] # preserve me\n      locale: en\n",
+      "steps": [
+        [
+          "ensure",
+          "42",
+          "Work",
+          true
+        ],
+        [
+          "list"
+        ]
+      ]
+    },
+    {
+      "raw": "platforms:\n  telegram:\n    extra:\n      dm_topics:\n        - {chat_id: 42, topics: [{name: Work, thread_id: 18}]} # primary\n        - {chat_id: 73, topics: [{name: News, thread_id: 11}]}\n      unrelated: 15 # keep\n",
+      "steps": [
+        [
+          "ensure",
+          "42",
+          "Work",
+          true
+        ],
+        [
+          "list"
+        ]
+      ]
+    },
+    {
+      "raw": "platforms:\n  telegram:\n    extra:\n      dm_topics:\n        - chat_id: 42\n          topics: [{name: News, thread_id: 92}] # append\n      other: yes\n",
+      "steps": [
+        [
+          "ensure",
+          "42",
+          "Work",
+          true
+        ],
+        [
+          "list"
+        ]
+      ]
+    },
+    {
+      "raw": "platforms:\n  telegram: {enabled: true, alias: 'test'} # keep\n  other: {enabled: false}\n",
+      "steps": [
+        [
+          "ensure",
+          "42",
+          "Work",
+          true
+        ],
+        [
+          "list"
+        ]
+      ]
+    },
+    {
+      "raw": "{display: {language: en}, platforms: {telegram: {extra: {dm_topics: []}}}}\n",
+      "steps": [
+        [
+          "ensure",
+          "42",
+          "Work",
+          true
+        ],
+        [
+          "list"
+        ]
+      ]
+    },
+    {
+      "raw": "platforms:\n  telegram:\n    extra:\n      dm_topics:\n        - chat_id: 42\n          topics:\n            - {name: Work, thread_id: 12, skill: inbox} # same name\n      idle: 3\n",
+      "steps": [
+        [
+          "ensure",
+          "42",
+          "Work",
+          true
+        ],
+        [
+          "list"
+        ]
+      ]
+    },
+    {
+      "raw": "# Unicode and commas\nplatforms:\n  telegram:\n    extra:\n      dm_topics: [{chat_id: 42, topics: [{name: 'Café, notes', thread_id: 17}]}]\n      labels: [Work, 'Α, β']\n",
+      "steps": [
+        [
+          "ensure",
+          "42",
+          "Work",
+          true
+        ],
+        [
+          "list"
+        ]
+      ]
+    }
+  ],
+  "certificate": [
+    {
+      "op": "connect",
+      "chat": "42"
+    },
+    {
+      "op": "send",
+      "chat": "42"
+    },
+    {
+      "op": "edit",
+      "chat": "42"
+    },
+    {
+      "op": "draft",
+      "chat": "42"
+    },
+    {
+      "op": "delete",
+      "chat": "42"
+    },
+    {
+      "op": "typing",
+      "chat": "42"
+    },
+    {
+      "op": "info",
+      "chat": "42"
+    },
+    {
+      "op": "approval",
+      "chat": "42"
+    },
+    {
+      "op": "send",
+      "chat": "42",
+      "extra": {
+        "rich_messages": true
+      },
+      "text": "| A | B |\n|---|---|\n| hello | world |"
+    },
+    {
+      "op": "document",
+      "chat": "42",
+      "name": "sample.txt"
+    }
+  ],
+  "group_mentions": [
+    {
+      "extra": {
+        "mention_patterns": [
+          "(",
+          "^\\s*chompy\\b",
+          "[z-a]",
+          false,
+          "",
+          "^task$",
+          "^end\\Z"
+        ]
+      },
+      "messages": [
+        "Chompy",
+        " Chompy help",
+        "unmentioned",
+        "task\n",
+        "end",
+        "end\n"
+      ]
+    },
+    {
+      "extra": {
+        "mention_patterns": "robot\nplease"
+      },
+      "messages": [
+        "robot",
+        "please",
+        "ROBOT\nplease"
+      ]
+    },
+    {
+      "extra": {
+        "mention_patterns": [
+          "robot"
+        ]
+      },
+      "messages": [
+        "robot",
+        "agent",
+        "hello"
+      ],
+      "env": {
+        "TELEGRAM_MENTION_PATTERNS": "  ^agent$  \n  ^Hello$ "
+      }
+    },
+    {
+      "extra": {
+        "mention_patterns": [
+          "robot"
+        ]
+      },
+      "messages": [
+        "robot",
+        "agent"
+      ],
+      "env": {
+        "TELEGRAM_MENTION_PATTERNS": "[\"^agent$\", 1, false]"
+      }
+    },
+    {
+      "extra": {
+        "mention_patterns": [
+          "robot"
+        ]
+      },
+      "messages": [
+        "robot",
+        "agent",
+        "robot,agent"
+      ],
+      "env": {
+        "TELEGRAM_MENTION_PATTERNS": "\"robot,agent\""
+      }
+    },
+    {
+      "extra": {
+        "mention_patterns": [
+          "robot"
+        ]
+      },
+      "messages": [
+        "robot",
+        "agent"
+      ],
+      "env": {
+        "TELEGRAM_MENTION_PATTERNS": "  "
+      }
+    },
+    {
+      "extra": {
+        "mention_patterns": [
+          "robot"
+        ]
+      },
+      "messages": [
+        "robot",
+        "agent"
+      ],
+      "env": {
+        "TELEGRAM_MENTION_PATTERNS": "77"
+      }
+    },
+    {
+      "extra": {
+        "mention_patterns": [
+          "hi(?=!)",
+          "^[$]$",
+          "^cash\\$$"
+        ]
+      },
+      "messages": [
+        "HI!",
+        "high",
+        "$",
+        "cash$",
+        "cash$$"
+      ]
+    },
+    {
+      "extra": {
+        "mention_patterns": "[12]"
+      },
+      "messages": [
+        "ticket 1",
+        "ticket 2",
+        "ticket 3",
+        "false"
+      ]
+    },
+    {
+      "extra": {
+        "mention_patterns": [
+          12
+        ]
+      },
+      "messages": [
+        "ticket 1",
+        "ticket 2",
+        "ticket 3",
+        "false"
+      ]
+    },
+    {
+      "extra": {
+        "mention_patterns": false
+      },
+      "messages": [
+        "ticket 1",
+        "ticket 2",
+        "ticket 3",
+        "false"
+      ]
+    },
+    {
+      "extra": {
+        "mention_patterns": "[12]"
+      },
+      "messages": [
+        "ticket 1",
+        "ticket 2",
+        "ticket 3",
+        "false"
+      ],
+      "env": {
+        "TELEGRAM_MENTION_PATTERNS": "[12]"
+      }
+    },
+    {
+      "extra": {
+        "mention_patterns": [
+          12
+        ]
+      },
+      "messages": [
+        "ticket 1",
+        "ticket 2",
+        "ticket 3",
+        "false"
+      ],
+      "env": {
+        "TELEGRAM_MENTION_PATTERNS": "\"[12]\""
+      }
+    },
+    {
+      "extra": {
+        "mention_patterns": "^\\w+$"
+      },
+      "messages": [
+        "é",
+        "é",
+        "²",
+        "_",
+        "汉",
+        "🧩",
+        "‍",
+        "‿",
+        "a",
+        "5",
+        "!",
+        " "
+      ]
+    },
+    {
+      "extra": {
+        "mention_patterns": "^\\W+$"
+      },
+      "messages": [
+        "é",
+        "é",
+        "²",
+        "_",
+        "汉",
+        "🧩",
+        "‍",
+        "‿",
+        "a",
+        "5",
+        "!",
+        " "
+      ]
+    },
+    {
+      "extra": {
+        "mention_patterns": "^[!\\w]+$"
+      },
+      "messages": [
+        "é",
+        "é",
+        "²",
+        "_",
+        "汉",
+        "🧩",
+        "‍",
+        "‿",
+        "a",
+        "5",
+        "!",
+        " "
+      ]
+    },
+    {
+      "extra": {
+        "mention_patterns": "^[\\W_]+$"
+      },
+      "messages": [
+        "é",
+        "é",
+        "²",
+        "_",
+        "汉",
+        "🧩",
+        "‍",
+        "‿",
+        "a",
+        "5",
+        "!",
+        " "
+      ]
+    },
+    {
+      "extra": {
+        "mention_patterns": "^[^\\W_]+$"
+      },
+      "messages": [
+        "é",
+        "é",
+        "²",
+        "_",
+        "汉",
+        "🧩",
+        "‍",
+        "‿",
+        "a",
+        "5",
+        "!",
+        " "
+      ]
+    },
+    {
+      "extra": {
+        "mention_patterns": "^\\s*bot$"
+      },
+      "messages": [
+        " bot",
+        "\nbot",
+        "\tbot",
+        "\u001bbot",
+        "\u001cbot",
+        "\u001dbot",
+        "\u001ebot",
+        "\u001fbot",
+        "bot",
+        " bot",
+        "​bot",
+        "zbot",
+        "!bot",
+        "bot"
+      ]
+    },
+    {
+      "extra": {
+        "mention_patterns": "^\\S+$"
+      },
+      "messages": [
+        " ",
+        "\n",
+        "\t",
+        "\u001b",
+        "\u001c",
+        "\u001d",
+        "\u001e",
+        "\u001f",
+        "",
+        " ",
+        "​",
+        "z",
+        "!"
+      ]
+    },
+    {
+      "extra": {
+        "mention_patterns": "^[!\\s]+$"
+      },
+      "messages": [
+        " ",
+        "\n",
+        "\t",
+        "\u001b",
+        "\u001c",
+        "\u001d",
+        "\u001e",
+        "\u001f",
+        "",
+        " ",
+        "​",
+        "z",
+        "!"
+      ]
+    },
+    {
+      "extra": {
+        "mention_patterns": "^[\\S\\t]+$"
+      },
+      "messages": [
+        " ",
+        "\n",
+        "\t",
+        "\u001b",
+        "\u001c",
+        "\u001d",
+        "\u001e",
+        "\u001f",
+        "",
+        " ",
+        "​",
+        "z",
+        "!"
+      ]
+    },
+    {
+      "extra": {
+        "mention_patterns": "^[^\\S\\n]+$"
+      },
+      "messages": [
+        " ",
+        "\n",
+        "\t",
+        "\u001b",
+        "\u001c",
+        "\u001d",
+        "\u001e",
+        "\u001f",
+        "",
+        " ",
+        "​",
+        "z",
+        "!"
+      ]
+    },
+    {
+      "extra": {
+        "mention_patterns": "^wake\\b"
+      },
+      "messages": [
+        "waké",
+        "wake‍",
+        "wake",
+        "waker",
+        "wake²",
+        "wake_",
+        "wake!",
+        "wake汉"
+      ]
+    },
+    {
+      "extra": {
+        "mention_patterns": "^wake\\B"
+      },
+      "messages": [
+        "waké",
+        "wake‍",
+        "wake",
+        "waker",
+        "wake²",
+        "wake_",
+        "wake!",
+        "wake汉"
+      ]
+    },
+    {
+      "extra": {
+        "mention_patterns": "\\B"
+      },
+      "messages": [
+        "",
+        " ",
+        "a",
+        "aa",
+        "a b",
+        "é",
+        "²",
+        "‍"
+      ]
+    },
+    {
+      "extra": {
+        "mention_patterns": "^[\\b]$"
+      },
+      "messages": [
+        "\b",
+        "b",
+        "\\",
+        " ",
+        "",
+        "x"
+      ]
+    },
+    {
+      "extra": {
+        "mention_patterns": "^\\\\w\\\\W\\\\s\\\\S\\\\b\\\\B$"
+      },
+      "messages": [
+        "\\w\\W\\s\\S\\b\\B",
+        "\\w\\W\\s\\S\\b",
+        "x! y"
+      ]
+    },
+    {
+      "extra": {
+        "mention_patterns": "^[\\\\w]$"
+      },
+      "messages": [
+        "\\",
+        "w",
+        "W",
+        "2",
+        "z",
+        " "
+      ]
+    }
+  ],
+  "lobby_continuation": [
+    [
+      true,
+      3999,
+      7,
+      "more"
+    ],
+    [
+      true,
+      4000,
+      7,
+      "more"
+    ],
+    [
+      true,
+      4000,
+      8,
+      "more"
+    ],
+    [
+      true,
+      4000,
+      7,
+      null
+    ],
+    [
+      true,
+      4000,
+      7,
+      ""
+    ],
+    [
+      false,
+      4000,
+      7,
+      "more"
+    ]
+  ],
+  "media_upload": [
+    {
+      "test": "caption",
+      "standalone": true,
+      "name": "image.png",
+      "missing": false,
+      "template": "**{}**",
+      "repeat": 1020
+    },
+    {
+      "test": "caption",
+      "standalone": true,
+      "name": "image.png",
+      "missing": true,
+      "template": "**{}**",
+      "repeat": 1020
+    },
+    {
+      "test": "caption",
+      "standalone": true,
+      "name": "image.png",
+      "missing": false,
+      "template": "**{}**",
+      "repeat": 1021
+    },
+    {
+      "test": "caption",
+      "standalone": true,
+      "name": "image.png",
+      "missing": true,
+      "template": "**{}**",
+      "repeat": 1021
+    },
+    {
+      "test": "caption",
+      "standalone": true,
+      "name": "image.png",
+      "template": "{}",
+      "char": "!",
+      "repeat": 513
+    },
+    {
+      "test": "caption",
+      "standalone": true,
+      "name": "image.png",
+      "template": "{}",
+      "char": "😀",
+      "repeat": 512
+    },
+    {
+      "test": "caption",
+      "standalone": true,
+      "name": "image.png",
+      "template": "{}",
+      "char": "😀",
+      "repeat": 513
+    },
+    {
+      "test": "budget",
+      "standalone": true,
+      "name": "book.pdf",
+      "size": 0
+    },
+    {
+      "test": "budget",
+      "standalone": false,
+      "name": "book.pdf",
+      "size": 0
+    },
+    {
+      "test": "budget",
+      "standalone": true,
+      "name": "book.pdf",
+      "size": 1048576
+    },
+    {
+      "test": "budget",
+      "standalone": false,
+      "name": "book.pdf",
+      "size": 1048576
+    },
+    {
+      "test": "budget",
+      "standalone": true,
+      "name": "book.pdf",
+      "size": 67108864
+    },
+    {
+      "test": "budget",
+      "standalone": false,
+      "name": "book.pdf",
+      "size": 67108864
+    },
+    {
+      "test": "wave",
+      "name": "clip.wav",
+      "rate": 10,
+      "frames": 2900
+    },
+    {
+      "test": "wave",
+      "name": "clip.wav",
+      "rate": 10,
+      "frames": 2904
+    },
+    {
+      "test": "wave",
+      "name": "clip.wav",
+      "rate": 10,
+      "frames": 2905
+    },
+    {
+      "test": "wave",
+      "name": "clip.wav",
+      "rate": 10,
+      "frames": 2906
+    },
+    {
+      "test": "wave",
+      "name": "clip.wav",
+      "rate": 10,
+      "frames": 2915
+    },
+    {
+      "test": "wave",
+      "name": "clip.wav",
+      "rate": 10,
+      "frames": 12
+    },
+    {
+      "test": "wave",
+      "name": "clip.wav",
+      "rate": 10,
+      "frames": 0
+    },
+    {
+      "test": "audio",
+      "standalone": false,
+      "name": "clip.ogg",
+      "voice": true,
+      "bytes": "T2dnUwACAAAAAAAAAACH/j/qAAAAAI2LQ5MBE09wdXNIZWFkAQE4AUAfAAAAAABPZ2dTAAAAAAAAAAAAAIf+P+oBAAAAPQMFlQE9T3B1c1RhZ3MMAAAATGF2ZjYyLjMuMTAwAQAAAB0AAABlbmNvZGVyPUxhdmM2Mi4xMS4xMDAgbGlib3B1c09nZ1MAAIC7AAAAAAAAh/4/6gIAAABflB+zMgcGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGCAvkuaC8hAgHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxk9nZ1MABLhSAQAAAAAAh/4/6gMAAABgM8I9KQYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7G"
+    },
+    {
+      "test": "audio",
+      "standalone": true,
+      "name": "clip.ogg",
+      "voice": true,
+      "bytes": "T2dnUwACAAAAAAAAAACH/j/qAAAAAI2LQ5MBE09wdXNIZWFkAQE4AUAfAAAAAABPZ2dTAAAAAAAAAAAAAIf+P+oBAAAAPQMFlQE9T3B1c1RhZ3MMAAAATGF2ZjYyLjMuMTAwAQAAAB0AAABlbmNvZGVyPUxhdmM2Mi4xMS4xMDAgbGlib3B1c09nZ1MAAIC7AAAAAAAAh/4/6gIAAABflB+zMgcGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGCAvkuaC8hAgHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxggHxrMOxk9nZ1MABLhSAQAAAAAAh/4/6gMAAABgM8I9KQYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7G"
+    },
+    {
+      "test": "audio",
+      "standalone": false,
+      "name": "clip.mp3",
+      "voice": false,
+      "bytes": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYyLjMuMTAwAAAAAAAAAAAAAAD/4zjAAAAAAAAAAAAASW5mbwAAAA8AAAAbAAAIcAAiIiIqKioqMzMzMzs7O0RERERMTExMVVVVXV1dXWZmZmZubm5ud3d3gICAgIiIiIiRkZGZmZmZoqKioqqqqrOzs7O7u7u7xMTExMzMzNXV1dXd3d3d5ubm7u7u7vf39/f///8AAAAATGF2YzYyLjExAAAAAAAAAAAAAAAAJAJAAAAAAAAACHBbptRQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/4xjEAAAAA0gAAAAATEFNRTMuMTAxIChiZXRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjEOwAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjEdgAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjEsQAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVU="
+    },
+    {
+      "test": "audio",
+      "standalone": true,
+      "name": "clip.mp3",
+      "voice": false,
+      "bytes": "SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYyLjMuMTAwAAAAAAAAAAAAAAD/4zjAAAAAAAAAAAAASW5mbwAAAA8AAAAbAAAIcAAiIiIqKioqMzMzMzs7O0RERERMTExMVVVVXV1dXWZmZmZubm5ud3d3gICAgIiIiIiRkZGZmZmZoqKioqqqqrOzs7O7u7u7xMTExMzMzNXV1dXd3d3d5ubm7u7u7vf39/f///8AAAAATGF2YzYyLjExAAAAAAAAAAAAAAAAJAJAAAAAAAAACHBbptRQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/4xjEAAAAA0gAAAAATEFNRTMuMTAxIChiZXRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjEOwAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjEdgAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjEsQAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmV0YSAzKVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/4xjExAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVU="
+    },
+    {
+      "test": "audio",
+      "standalone": false,
+      "name": "clip.m4a",
+      "voice": false,
+      "bytes": "AAAAHGZ0eXBNNEEgAAACAE00QSBpc29taXNvMgAAAAhmcmVlAAAAWW1kYXTeAgBMYXZjNjIuMTEuMTAwAAIwQA4BGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcAAAM6bW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAABwgAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAmV0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAABwgAAAAAAAAAAAAAAAEBAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAcIAAAEAAABAAAAAAHdbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAfQAAAPEBVxAAAAAAALWhkbHIAAAAAAAAAAHNvdW4AAAAAAAAAAAAAAABTb3VuZEhhbmRsZXIAAAABiG1pbmYAAAAQc21oZAAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAABTHN0YmwAAABqc3RzZAAAAAAAAAABAAAAWm1wNGEAAAAAAAAAAQAAAAAAAAAAAAEAEAAAAAAfQAAAAAAANmVzZHMAAAAAA4CAgCUAAQAEgICAF0AVAAAAAAAfQAAAAVAFgICABRWIVuUABoCAgAECAAAAIHN0dHMAAAAAAAAAAgAAAA8AAAQAAAAAAQAAAEAAAAAcc3RzYwAAAAAAAAABAAAAAQAAABAAAAABAAAAVHN0c3oAAAAAAAAAAAAAABAAAAAVAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAAFHN0Y28AAAAAAAAAAQAAACwAAAAac2dwZAEAAAByb2xsAAAAAgAAAAH//wAAABxzYmdwAAAAAHJvbGwAAAABAAAAEAAAAAEAAABhdWR0YQAAAFltZXRhAAAAAAAAACFoZGxyAAAAAAAAAABtZGlyYXBwbAAAAAAAAAAAAAAAACxpbHN0AAAAJKl0b28AAAAcZGF0YQAAAAEAAAAATGF2ZjYyLjMuMTAw"
+    },
+    {
+      "test": "audio",
+      "standalone": true,
+      "name": "clip.m4a",
+      "voice": false,
+      "bytes": "AAAAHGZ0eXBNNEEgAAACAE00QSBpc29taXNvMgAAAAhmcmVlAAAAWW1kYXTeAgBMYXZjNjIuMTEuMTAwAAIwQA4BGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcBGCAHARggBwEYIAcAAAM6bW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAABwgAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAmV0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAABwgAAAAAAAAAAAAAAAEBAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAcIAAAEAAABAAAAAAHdbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAfQAAAPEBVxAAAAAAALWhkbHIAAAAAAAAAAHNvdW4AAAAAAAAAAAAAAABTb3VuZEhhbmRsZXIAAAABiG1pbmYAAAAQc21oZAAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAABTHN0YmwAAABqc3RzZAAAAAAAAAABAAAAWm1wNGEAAAAAAAAAAQAAAAAAAAAAAAEAEAAAAAAfQAAAAAAANmVzZHMAAAAAA4CAgCUAAQAEgICAF0AVAAAAAAAfQAAAAVAFgICABRWIVuUABoCAgAECAAAAIHN0dHMAAAAAAAAAAgAAAA8AAAQAAAAAAQAAAEAAAAAcc3RzYwAAAAAAAAABAAAAAQAAABAAAAABAAAAVHN0c3oAAAAAAAAAAAAAABAAAAAVAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAAFHN0Y28AAAAAAAAAAQAAACwAAAAac2dwZAEAAAByb2xsAAAAAgAAAAH//wAAABxzYmdwAAAAAHJvbGwAAAABAAAAEAAAAAEAAABhdWR0YQAAAFltZXRhAAAAAAAAACFoZGxyAAAAAAAAAABtZGlyYXBwbAAAAAAAAAAAAAAAACxpbHN0AAAAJKl0b28AAAAcZGF0YQAAAAEAAAAATGF2ZjYyLjMuMTAw"
+    },
+    {
+      "test": "audio",
+      "standalone": false,
+      "name": "broken.ogg",
+      "voice": true,
+      "bytes": "AAAA"
+    }
+  ]
+}
