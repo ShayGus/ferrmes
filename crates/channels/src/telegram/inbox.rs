@@ -294,7 +294,7 @@ impl Update {
 }
 
 impl Core {
-    async fn prepare_update(&self, mut update: Value) -> Option<Update> {
+    async fn prepare_update(&self, mut update: Value, observed: bool) -> Option<Update> {
         if update["callback_query"].is_object() {
             let mut query = update["callback_query"].take();
             self.controls.restore(&mut query);
@@ -316,7 +316,7 @@ impl Core {
             warn!("Ignoring malformed Telegram update");
             return None;
         };
-        if prepared.is_none() {
+        if prepared.is_none() && !observed {
             fn names(value: &Value) -> Vec<&str> {
                 let mut fields: Vec<_> = value
                     .as_object()
@@ -395,7 +395,12 @@ impl Core {
             else {
                 continue;
             };
-            let Some(update) = self.prepare_update(update).await else {
+            let observed = super::incoming::platform_event(&update)
+                .is_some_and(|(event, source)| self.gateway.platform_event(event, source));
+            let Some(update) = self.prepare_update(update, observed).await else {
+                if observed {
+                    claim.complete();
+                }
                 continue;
             };
             let lane = update.lane();
@@ -676,15 +681,16 @@ impl Worker {
                     .map(|topic| topic.name.as_str()),
             )
             .await;
-        self.restore_reply(event).await;
+        let original_kind = event.kind;
+        self.restore_reply(event, !incoming.observed).await;
         if incoming.observed {
             if media::attachment(event.kind) {
-                self.core.attach(&self.api, event, true).await;
+                self.core.context_media(&self.api, event, false).await;
             }
             self.core.gateway.observe_message(incoming.event);
         } else {
-            if event.kind == MessageKind::Command
-                || (original_message && event.kind == MessageKind::Text && !incoming.immediate)
+            if original_kind == MessageKind::Command
+                || (original_message && original_kind == MessageKind::Text && !incoming.immediate)
             {
                 let chat = &incoming.message.chat;
                 self.core
@@ -692,7 +698,7 @@ impl Worker {
                     .await;
             }
             let caption = event.text.clone();
-            if media::attachment(event.kind) {
+            if media::attachment(original_kind) {
                 batches
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
@@ -703,7 +709,7 @@ impl Worker {
                     );
                 let download = async {
                     if event.attachments.is_empty() {
-                        self.core.attach(&self.api, event, false).await;
+                        self.core.attach(&self.api, event).await;
                     }
                 };
                 tokio::pin!(download);
@@ -720,7 +726,7 @@ impl Worker {
                     }
                 }
             }
-            let kind = event.kind;
+            let kind = original_kind;
             let mut envelope = Envelope {
                 sequence,
                 event: incoming.event,
@@ -754,7 +760,7 @@ impl Worker {
         claim.complete();
     }
 
-    async fn restore_reply(&self, event: &mut MessageEvent) {
+    async fn restore_reply(&self, event: &mut MessageEvent, addressed: bool) {
         let Some(reply) = event.reply_to.as_mut() else {
             return;
         };
@@ -765,8 +771,12 @@ impl Worker {
         if reply.text.as_ref().is_none_or(String::is_empty) {
             reply.text = self.core.output.index.lookup(chat, id).await;
         }
-        if matches!(event.kind, MessageKind::Text | MessageKind::Command) {
+        if addressed && matches!(event.kind, MessageKind::Text | MessageKind::Command) {
+            event.telegram_typed_text = Some(event.text.trim().into());
             event.attachments = self.core.output.index.lookup_media(chat, id).await;
+            if event.attachments.is_empty() {
+                self.core.context_media(&self.api, event, true).await;
+            }
         }
     }
 }

@@ -5,7 +5,7 @@ use super::{FileCache, FileKind};
 use crate::{
     ChannelSettings, UrlPolicy,
     channel::LOG,
-    httpx::{ClientOptions, ErrorKind, HttpClient, Response, SizeLimit, Timeouts},
+    httpx::{ClientOptions, ErrorKind, HttpClient, SizeLimit, Timeouts},
     url_safety::safe_url_for_log,
 };
 use reqwest::{
@@ -212,33 +212,11 @@ impl FileCache {
                     continue;
                 }
             }
-            return Err(status_error(&url, &response));
+            return Err(Failure {
+                text: response.status_error(url.as_str()),
+                retry: response.status >= 429,
+            });
         }
         Err("Exceeded maximum allowed redirects.".to_owned().into())
-    }
-}
-
-fn status_error(url: &Url, response: &Response) -> Failure {
-    let status = response.status;
-    let kind = match status / 100 {
-        1 => "Informational response",
-        3 => "Redirect response",
-        4 => "Client error",
-        5 => "Server error",
-        _ => "Invalid status code",
-    };
-    let reason = &response.reason;
-    let redirect = response
-        .headers
-        .get(LOCATION)
-        .and_then(|v| v.to_str().ok())
-        .map_or_else(String::new, |target| {
-            format!("Redirect location: '{target}'\n")
-        });
-    Failure {
-        text: format!(
-            "{kind} '{status} {reason}' for url '{url}'\n{redirect}For more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/{status}"
-        ),
-        retry: status >= 429,
     }
 }

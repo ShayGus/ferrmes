@@ -74,7 +74,8 @@ pub use text::{TextUnit, split, without_markdown};
 pub use url_safety::UrlPolicy;
 pub use webhooks::{
     WebhookChannel, WebhookDelivery, WebhookProfile, WebhookRuntime, WebhookSettings,
-    WebhookSubscription, WebhookSubscriptions, select_profile,
+    WebhookSubscription, WebhookSubscriptions, default_channel_home, profile_layout,
+    select_profile,
 };
 pub use whatsapp::{WhatsAppChannel, WhatsAppSettings, WhatsAppTranscriber};
 

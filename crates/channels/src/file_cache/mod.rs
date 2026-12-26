@@ -5,7 +5,7 @@ mod sniff;
 #[cfg(test)]
 mod tests;
 mod types;
-pub(crate) use types::media_type;
+pub(crate) use types::{document_extension, media_type};
 
 use std::{
     fs::{self, DirBuilder, OpenOptions},
@@ -78,7 +78,7 @@ pub enum CacheError {
 }
 
 impl FileKind {
-    fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Image => "image",
             Self::Audio => "audio",

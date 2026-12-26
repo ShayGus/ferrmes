@@ -231,6 +231,11 @@ fn source(src: &Value) -> SessionSource {
     source.thread_id = optional(&src["thread_id"]);
     source.message_id = optional(&src["message_id"]);
     source.relay = Some(RelaySource {
+        chat_type: match src.get("chat_type") {
+            None => Some("dm".into()),
+            Some(v) if truth(v) => optional(v),
+            _ => None,
+        },
         user_id_alt: optional(&src["user_id_alt"]),
         chat_id_alt: optional(&src["chat_id_alt"]),
         scope_id: optional(&src["scope_id"]),

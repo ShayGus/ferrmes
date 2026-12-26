@@ -119,6 +119,23 @@ impl Pending {
         self.last = next.text.chars().count();
         if text {
             if !next.text.is_empty() {
+                if event.telegram_typed_text.is_some() || next.telegram_typed_text.is_some() {
+                    let typed = |e: &MessageEvent| {
+                        e.telegram_typed_text
+                            .as_deref()
+                            .unwrap_or(&e.text)
+                            .trim()
+                            .to_owned()
+                    };
+                    event.telegram_typed_text = Some(
+                        [typed(event), typed(&next)]
+                            .into_iter()
+                            .filter(|v| !v.is_empty())
+                            .collect::<Vec<_>>()
+                            .join("\n"),
+                    );
+                    event.telegram_replied_voice |= next.telegram_replied_voice;
+                }
                 if !event.text.is_empty() {
                     event.text.push('\n');
                 }
@@ -280,7 +297,9 @@ impl Batches {
             topic: event.source.thread_id.clone(),
             family: Family::Text,
         };
-        if !matches!(event.kind, MessageKind::Text | MessageKind::Command) {
+        if event.telegram_typed_text.is_none()
+            && !matches!(event.kind, MessageKind::Text | MessageKind::Command)
+        {
             key.family = if let Some(group) = album {
                 Family::Album(group)
             } else if event.kind == MessageKind::Photo && !event.attachments.is_empty() {

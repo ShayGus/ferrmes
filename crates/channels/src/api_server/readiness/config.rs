@@ -135,14 +135,47 @@ fn inspect_nodes(text: &str) -> Result<bool, &'static str> {
 fn validate_date(value: &str) -> Result<(), &'static str> {
     static DATE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
-        r"^([0-9]{4}-[0-9]{2}-[0-9]{2})(?:[Tt \t]+[0-9]{1,2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]*)?(?:[ \t]*(?:Z|[+-][0-9]{1,2}(?::[0-9]{2})?))?)?$"
+        r"^([0-9]{4}-[0-9]{2}-[0-9]{2})(?:(?:[Tt]|[ \t]+)([0-9]{1,2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]*)?(?:[ \t]*(?:Z|[+-]([0-9]{1,2})(?::([0-9]{2}))?))?)?$"
     ).unwrap_or_else(|_|unreachable!("constant timestamp pattern"))
     });
-    if let Some(parts) = DATE.captures(value)
-        && (parts[1].starts_with("0000")
-            || NaiveDate::parse_from_str(&parts[1], "%Y-%m-%d").is_err())
-    {
-        return Err("ValueError");
+    if let Some(parts) = DATE.captures(value) {
+        let number = |i: usize| {
+            parts
+                .get(i)
+                .and_then(|v| v.as_str().parse::<u32>().ok())
+                .unwrap_or(0)
+        };
+        if parts[1].starts_with("0000")
+            || NaiveDate::parse_from_str(&parts[1], "%Y-%m-%d").is_err()
+            || number(2) > 23
+            || number(3) > 59
+            || number(4) > 59
+            || number(5) * 60 + number(6) >= 1440
+        {
+            return Err("ValueError");
+        }
     }
     Ok(())
+}
+
+#[test]
+fn hermes_plain_yaml_timestamp_requires_a_valid_clock() {
+    for clock in [
+        "25:00:00Z",
+        "01:60:00",
+        "23:59:60",
+        "12:00:00+24",
+        "12:00:00-23:60",
+    ] {
+        let value = format!("2026-02-01T{clock}");
+        assert_eq!(
+            mapping_or_empty(&format!("since: {value}")),
+            Err("ValueError")
+        );
+        assert_eq!(mapping_or_empty(&format!("since: '{value}'")), Ok(true));
+    }
+    assert_eq!(
+        mapping_or_empty("since: 2026-02-01T23:59:59.1+05:30"),
+        Ok(true)
+    );
 }

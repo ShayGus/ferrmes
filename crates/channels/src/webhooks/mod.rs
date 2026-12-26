@@ -47,7 +47,9 @@ use queue::Queues;
 pub use runtime::{WebhookDelivery, WebhookProfile, WebhookRuntime};
 pub use settings::WebhookSettings;
 use signature::Identity;
-pub use subscriptions::{WebhookSubscription, WebhookSubscriptions, select_profile};
+pub use subscriptions::{
+    WebhookSubscription, WebhookSubscriptions, default_channel_home, profile_layout, select_profile,
+};
 
 const LOG: &str = "gateway.platforms.webhook";
 

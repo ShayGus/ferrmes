@@ -19,13 +19,19 @@ use http_body_util::BodyExt as _;
 use hyper_util::rt::TokioIo;
 use reqwest::Url;
 use std::{collections::HashMap, error::Error, io, time::Duration};
-use tokio::time::timeout;
+use tokio_io_timeout::TimeoutStream;
 
 const LIMIT: Duration = Duration::from_secs(10);
 
 fn transport(error: &(dyn Error + 'static)) -> String {
     let mut source = Some(error);
     while let Some(cause) = source {
+        if cause
+            .downcast_ref::<io::Error>()
+            .is_some_and(|e| e.kind() == io::ErrorKind::TimedOut)
+        {
+            return "timed out".into();
+        }
         if let Some(number) = cause
             .downcast_ref::<io::Error>()
             .and_then(io::Error::raw_os_error)
@@ -121,6 +127,10 @@ async fn exchange(
             .clone()
             .into();
     }
+    let mut socket = TimeoutStream::new(socket);
+    socket.set_read_timeout(Some(LIMIT));
+    socket.set_write_timeout(Some(LIMIT));
+    let socket = Box::pin(socket);
     let (mut sender, driver) = hyper::client::conn::http1::handshake(TokioIo::new(socket))
         .await
         .map_err(|e| transport(&e))?;
@@ -222,9 +232,7 @@ pub(super) async fn send(
             let body = ftp::fetch(&url, request.uri(), proxy.as_ref()).await?;
             return Ok((None, body));
         }
-        let reply = timeout(LIMIT, exchange(request, &url, proxy.as_ref()))
-            .await
-            .map_err(|_| "timed out")??;
+        let reply = exchange(request, &url, proxy.as_ref()).await?;
         if reply.status.is_success() {
             let body = String::from_utf8(reply.body)
                 .map_err(|e| utf8_error(e.as_bytes(), e.utf8_error()))?;
@@ -232,4 +240,30 @@ pub(super) async fn send(
         }
         request = redirect(&reply, post, &url, &headers, &mut visits)?;
     }
+}
+
+#[tokio::test]
+async fn hermes_http_timeout_resets_on_body_progress() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+    let request = Request::get(url.as_str())
+        .header("connection", "close")
+        .body(Body::empty())
+        .unwrap();
+    let server = async {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut request = [0; 4096];
+        let _read = socket.read(&mut request).await.unwrap();
+        socket
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\na")
+            .await
+            .unwrap();
+        for byte in b"bc" {
+            tokio::time::sleep(Duration::from_secs(6)).await;
+            socket.write_all(&[*byte]).await.unwrap();
+        }
+    };
+    let (reply, ()) = tokio::join!(exchange(request, &url, None), server);
+    assert_eq!(reply.unwrap().body, b"abc");
 }

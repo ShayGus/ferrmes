@@ -750,3 +750,110 @@ fn attribution(event: &mut MessageEvent, bot: &Bot, gates: &Gates) {
     }
     event.channel_prompt = (!prompt.is_empty()).then(|| prompt.join("\n\n"));
 }
+
+pub(super) fn platform_event(update: &Value) -> Option<(Value, SessionSource)> {
+    use serde_json::json;
+    fn id(value: &Value) -> Option<String> {
+        if let Some(s) = value.as_str() {
+            Some(s.to_owned())
+        } else if value.is_i64() || value.is_u64() {
+            Some(value.to_string())
+        } else {
+            None
+        }
+    }
+    let reaction = update["message_reaction"].is_object();
+    let msg = if reaction {
+        &update["message_reaction"]
+    } else {
+        &update["edited_message"]
+    };
+    let chat = &msg["chat"];
+    let chat_id = id(&chat["id"])?;
+    let message_id = id(&msg["message_id"])?;
+    let mut actor = if reaction { &msg["user"] } else { &msg["from"] };
+    if !actor.is_object() || (!reaction && actor["id"].is_null()) {
+        actor = if reaction {
+            &msg["actor_chat"]
+        } else {
+            &msg["sender_chat"]
+        };
+    }
+    let actor_id = id(&actor["id"])?;
+    if actor_id.trim().is_empty() || chat_id.trim().is_empty() || message_id.trim().is_empty() {
+        return None;
+    }
+    let topic = !reaction && msg["is_topic_message"] == true;
+    let thread = (!reaction).then(|| id(&msg["message_thread_id"])).flatten();
+    let forum = (reaction || thread.is_some()) && (topic || chat["is_forum"] == true);
+    let mut source = SessionSource::new(Platform::Telegram, chat_id.trim().to_owned());
+    source.chat_kind = match chat["type"].as_str() {
+        Some("supergroup") if forum => ChatKind::Forum,
+        Some("supergroup" | "group") => ChatKind::Group,
+        Some("channel") => ChatKind::Channel,
+        _ => ChatKind::Direct,
+    };
+    source.user_id = Some(actor_id.trim().to_owned());
+    let full = full_name(
+        actor["first_name"].as_str().unwrap_or_default(),
+        actor["last_name"].as_str(),
+    );
+    source.user_name = [
+        actor["username"].as_str(),
+        Some(full.as_str()),
+        actor["title"].as_str(),
+    ]
+    .into_iter()
+    .flatten()
+    .map(str::trim)
+    .find(|s| !s.is_empty())
+    .map(str::to_owned);
+    if reaction {
+        source.message_id = Some(message_id.clone());
+    } else {
+        source.is_bot = actor["is_bot"] == true;
+        if source.chat_kind == ChatKind::Forum || (source.chat_kind == ChatKind::Direct && topic) {
+            source.thread_id = thread.clone();
+        }
+    }
+    let mut payload = json!({"chat_id":first_characters(&chat_id,128),"message_id":first_characters(&message_id,128),"thread_id":null});
+    let kind = if reaction {
+        let mut emojis = Vec::new();
+        let mut custom = Vec::new();
+        let list = &msg["new_reaction"];
+        if crate::python::truth(list) {
+            for item in list.as_array()?.iter().take(64) {
+                if let Some(s) = item["emoji"].as_str().filter(|s| !s.is_empty()) {
+                    emojis.push(first_characters(s, 64));
+                }
+                if let Some(value) = id(&item["custom_emoji_id"]) {
+                    custom.push(first_characters(&value, 128).to_owned());
+                }
+            }
+        }
+        payload["emojis"] = json!(emojis);
+        payload["custom_emoji_ids"] = json!(custom);
+        "reaction"
+    } else {
+        if topic {
+            payload["thread_id"] = json!(thread.as_deref().map(|s| first_characters(s, 128)));
+        }
+        let text = if crate::python::truth(&msg["text"]) {
+            &msg["text"]
+        } else {
+            &msg["caption"]
+        };
+        payload["text"] = json!(text.as_str().map(|s| first_characters(s, 8192)));
+        payload["edited_at"] = json!(
+            msg["edit_date"]
+                .as_i64()
+                .and_then(|time| chrono::DateTime::from_timestamp(time, 0))
+                .map(|date| date.to_rfc3339())
+        );
+        "message_edited"
+    };
+    Some((
+        json!({"platform":"telegram","event_type":kind,"payload":payload}),
+        source,
+    ))
+}

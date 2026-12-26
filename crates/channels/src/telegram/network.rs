@@ -123,32 +123,38 @@ async fn resolve(client: &HttpClient, url: &str, cloudflare: bool) -> Vec<Ipv4Ad
     if cloudflare {
         headers.insert(ACCEPT, HeaderValue::from_static("application/dns-json"));
     }
-    let request = client.request_limited(
-        Method::GET,
-        url,
-        headers,
-        Body::Empty,
-        None,
-        Some(SizeLimit {
-            media: "DNS",
-            bytes: 65536,
-        }),
-    );
-    let Ok(response) = request.await else {
-        return Vec::new();
-    };
-    if !(200..300).contains(&response.status) {
-        return Vec::new();
+    let result = async {
+        let response = client
+            .raw_download(url, headers, 65536)
+            .await
+            .map_err(|error| {
+                error
+                    .text
+                    .replace("Response exceeds", "DoH response exceeds")
+            })?;
+        if !(200..300).contains(&response.status) {
+            return Err(response.status_error(url));
+        }
+        response.json()
     }
-    let Ok(data) = response.json() else {
-        return Vec::new();
+    .await;
+    let data = match result {
+        Ok(value) => value,
+        Err(error) => {
+            tracing::debug!(target:LOG,"DoH query to {} failed: {error}",url.split('?').next().unwrap_or(url));
+            return Vec::new();
+        }
     };
     data["Answer"]
         .as_array()
         .into_iter()
         .flatten()
         .filter(|answer| answer["type"] == 1)
-        .filter_map(|a| fallback_ip(a["data"].as_str()?))
+        .filter_map(|a| {
+            let raw = crate::python::strip(a["data"].as_str()?);
+            raw.parse::<std::net::IpAddr>().ok()?;
+            fallback_ip(raw)
+        })
         .collect()
 }
 
@@ -188,6 +194,9 @@ async fn discover(
         warn!(target:super::runtime::LOG,"[Telegram] Telegram fallback-IP discovery failed after {:.0}s; using seed IPv4 Telegram API IPs so a blackholed IPv6 hostname path cannot hang initialize() (#87015): TimeoutError",budget.as_secs_f64());
         return SEEDS.to_vec();
     };
+    if !matches!(&system, Ok(Ok(_))) {
+        tracing::debug!(target:LOG,"System-DNS resolution for {HOST} did not complete in time");
+    }
     answers.extend(second);
     let discovered = !answers.is_empty();
     answers.extend(SEEDS);
@@ -600,4 +609,47 @@ async fn hermes_retires_a_generation_before_its_response_drains() {
     let (response, ()) = tokio::join!(request, serve);
     assert!(response.is_ok());
     paths.close().await;
+}
+
+#[tokio::test]
+async fn hermes_doh_uses_raw_bytes_and_skips_error_bodies() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let data = br#"{"Answer":[{"type":1,"data":"invalid"},{"type":1,"data":"8.8.8.8"}]}"#;
+    let mut gzip = async_compression::tokio::write::GzipEncoder::new(Vec::new());
+    gzip.write_all(data).await.unwrap();
+    gzip.shutdown().await.unwrap();
+    let mut large = data.to_vec();
+    large.resize(65537, b' ');
+    let client = HttpClient::new(ClientOptions::default()).unwrap();
+    for (status, encoding, bytes, valid) in [
+        ("200 OK", "identity", data.to_vec(), true),
+        ("200 OK", "gzip", gzip.into_inner(), false),
+        ("200 OK", "identity", large, false),
+        ("503 Busy", "identity", vec![], false),
+    ] {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/resolve", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            socket.readable().await.unwrap();
+            let mut request = [0; 4096];
+            let _read = socket.read(&mut request).await.unwrap();
+            let size = bytes.len().max(1);
+            socket.write_all(format!("HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {size}\r\nContent-Encoding: {encoding}\r\n\r\n").as_bytes()).await.unwrap();
+            if bytes.is_empty() {
+                std::future::pending::<()>().await;
+            }
+            socket.write_all(&bytes).await.unwrap();
+        });
+        let answers = timeout(Duration::from_secs(2), resolve(&client, &url, false))
+            .await
+            .unwrap();
+        server.abort();
+        if valid {
+            assert_eq!(answers, [Ipv4Addr::new(8, 8, 8, 8)]);
+        } else {
+            assert!(answers.is_empty());
+        }
+    }
+    client.close().await;
 }

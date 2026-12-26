@@ -34,6 +34,7 @@ impl SizeLimit {
 pub(super) enum Receive {
     Buffered(Option<SizeLimit>),
     Media(Option<SizeLimit>),
+    Raw(u64),
     Headers,
 }
 
@@ -42,7 +43,7 @@ impl Receive {
         match self {
             Self::Buffered(_) => true,
             Self::Headers => false,
-            Self::Media(_) => (200..300).contains(&status),
+            Self::Media(_) | Self::Raw(_) => (200..300).contains(&status),
         }
     }
 }
@@ -76,7 +77,7 @@ pub(super) async fn read(
     }
     let limit = match receive {
         Receive::Buffered(limit) | Receive::Media(limit) => limit,
-        Receive::Headers => None,
+        Receive::Raw(_) | Receive::Headers => None,
     };
     let length = meta
         .headers
@@ -86,7 +87,11 @@ pub(super) async fn read(
     if let (Some(check), Some(size)) = (limit, length) {
         check.check(size)?;
     }
-    let encodings = encodings(&meta.headers);
+    let encodings = if matches!(receive, Receive::Raw(_)) {
+        Vec::new()
+    } else {
+        encodings(&meta.headers)
+    };
     if !encodings.is_empty() && limit.is_some() {
         let reader = tokio_util::io::StreamReader::new(
             incoming.into_data_stream().map_err(io::Error::other),
@@ -104,6 +109,14 @@ pub(super) async fn read(
     while let Some(frame) = incoming.frame().await {
         let frame = frame.map_err(|error| HttpError::truncated(&error, body.len(), length))?;
         if let Ok(bytes) = frame.into_data() {
+            if let Receive::Raw(max) = receive
+                && body.len() as u64 + bytes.len() as u64 > max
+            {
+                return Err(HttpError::new(
+                    ErrorKind::RuntimeError,
+                    format!("Response exceeds {max} bytes"),
+                ));
+            }
             if let Some(check) = limit {
                 check.check(body.len() as u64 + bytes.len() as u64)?;
             }

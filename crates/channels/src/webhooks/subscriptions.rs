@@ -5,7 +5,7 @@ mod config;
 mod display;
 mod post;
 mod profile;
-pub use profile::select_profile;
+pub use profile::{default_channel_home, profile_layout, select_profile};
 mod transport;
 
 use super::{routes::FILE, settings::builtin_platform, store};

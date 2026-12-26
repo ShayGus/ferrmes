@@ -19,6 +19,7 @@ use super::{cases, peer::Peer};
 struct Profile {
     routed: ChannelSettings,
     arrivals: Mutex<Vec<MessageEvent>>,
+    observed: Mutex<Vec<(Value, SessionSource)>>,
     accepting: AtomicBool,
 }
 
@@ -31,12 +32,17 @@ impl Profile {
                 proxies: None,
             },
             arrivals: Mutex::default(),
+            observed: Mutex::default(),
             accepting: AtomicBool::new(true),
         })
     }
 }
 
 impl Gateway for Profile {
+    fn platform_event(&self, event: Value, source: SessionSource) -> bool {
+        self.observed.lock().unwrap().push((event, source));
+        true
+    }
     fn telegram_menu_commands(&self, limit: usize) -> Option<Vec<(String, String)>> {
         (limit == usize::MAX).then(|| {
             vec![
@@ -133,7 +139,7 @@ async fn failed_download_keeps_the_caption_and_uses_the_receiving_profile() {
         let channel = peer.channel(&input, profile);
         let api = Api::new(&channel.core.settings, None).await.unwrap();
         let mut event = attachment(input["kind"].as_str().unwrap());
-        channel.core.attach(&api, &mut event, false).await;
+        channel.core.attach(&api, &mut event).await;
         api.close().await;
         assert_eq!(event.attachments.len(), 0);
         let mut calls = peer.take().into_iter();
@@ -376,7 +382,7 @@ async fn sticker_analysis_caches_only_successful_descriptions_and_quotes_them_as
                 MessageKind::Sticker,
                 RawMessage::Json(json!({"sticker":sticker})),
             );
-            channel.core.attach(&api, &mut event, false).await;
+            channel.core.attach(&api, &mut event).await;
             events.push(event.text);
         }
         let mut entry = Value::Null;
@@ -668,7 +674,7 @@ async fn hermes_sticker_logs_distinguish_analysis_hits_and_redacted_failures() {
             RawMessage::Json(json!({"sticker":{"file_id":"test","file_unique_id":"sample"}})),
         );
         Log::start();
-        channel.core.attach(&api, &mut event, false).await;
+        channel.core.attach(&api, &mut event).await;
         let lines = Log::lines();
         let prefix = "INFO plugins.platforms.telegram.adapter: [Telegram] Analyzing sticker at ";
         assert!(
@@ -681,7 +687,7 @@ async fn hermes_sticker_logs_distinguish_analysis_hits_and_redacted_failures() {
             assert!(lines.contains(&"WARNING plugins.platforms.telegram.adapter: [Telegram] Sticker analysis error: vision failed for 123456:***".to_owned()),"{lines:?}");
         } else {
             Log::start();
-            channel.core.attach(&api, &mut event, false).await;
+            channel.core.attach(&api, &mut event).await;
             assert_eq!(
                 Log::lines(),
                 ["INFO plugins.platforms.telegram.adapter: [Telegram] Sticker cache hit: sample"]
@@ -689,5 +695,91 @@ async fn hermes_sticker_logs_distinguish_analysis_hits_and_redacted_failures() {
         }
         api.close().await;
     }
+    peer.close().await;
+}
+
+#[tokio::test]
+async fn hermes_platform_observer_preserves_edits_and_requires_reaction_actor() {
+    let input = json!({});
+    let peer = Peer::new(&input).await;
+    let gateway = Profile::new("en", true);
+    let channel = peer.channel(&input, gateway.clone());
+    let reaction = json!({"update_id":1,"message_reaction":{"chat":{"id":42,"type":"private"},"message_id":9,"actor_chat":{"id":75,"title":"Ada"},"new_reaction":[{"emoji":"👍"},{"custom_emoji_id":"123"}]}});
+    let mut invalid = reaction.clone();
+    invalid["update_id"] = json!(2);
+    invalid["message_reaction"]["actor_chat"] = Value::Null;
+    let mut edit = update(3, "edited")["message"].take();
+    edit["edit_date"] = json!(1700000000);
+    peer.state.lock().unwrap().updates.push_back(vec![
+        reaction.clone(),
+        reaction,
+        invalid,
+        json!({"update_id":3,"edited_message":edit}),
+    ]);
+    channel.connect(false).await.unwrap();
+    until(|| !gateway.arrivals.lock().unwrap().is_empty()).await;
+    channel.disconnect().await;
+    assert_eq!(gateway.arrivals.lock().unwrap()[0].text, "edited");
+    let events = std::mem::take(&mut *gateway.observed.lock().unwrap());
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0].1.user_id.as_deref(), Some("75"));
+    assert_eq!(
+        events[0].0,
+        json!({"platform":"telegram","event_type":"reaction","payload":{"chat_id":"42","message_id":"9","thread_id":null,"emojis":["👍"],"custom_emoji_ids":["123"]}})
+    );
+    assert_eq!(events[1].0["event_type"], "message_edited");
+    assert_eq!(
+        events[1].0["payload"]["edited_at"],
+        "2023-11-14T22:13:20+00:00"
+    );
+    peer.close().await;
+}
+
+#[tokio::test]
+async fn hermes_observed_and_replied_files_are_bounded_and_never_inlined() {
+    let input = json!({});
+    let peer = Peer::new(&input).await;
+    let channel = peer.channel(&input, Profile::new("en", true));
+    let api = Api::new(&channel.core.settings, None).await.unwrap();
+    for key in [
+        "photo",
+        "video",
+        "video_note",
+        "voice",
+        "audio",
+        "document",
+        "sticker",
+    ] {
+        let item = json!({"file_id":"abc"});
+        let mut event = attachment("attachment");
+        event.raw = RawMessage::Json(json!({(key):if key=="photo"{json!([item])}else{item}}));
+        channel.core.context_media(&api, &mut event, false).await;
+        assert_eq!(event.text.contains("unverifiable"), key != "sticker");
+    }
+    assert!(peer.take().is_empty());
+    peer.state.lock().unwrap().files.extend([
+        b"secret".to_vec(),
+        b"OggS".to_vec(),
+        b"movie".to_vec(),
+    ]);
+    let mut event = attachment("attachment");
+    channel.core.context_media(&api, &mut event, false).await;
+    assert!(event.text.contains("not attached inline") && !event.text.contains("secret"));
+    assert_eq!(event.media_text_inlined, [Some(false)]);
+    for (key, kind) in [
+        ("voice", MessageKind::Command),
+        ("video_note", MessageKind::Video),
+    ] {
+        let mut event = attachment("attachment");
+        event.kind = MessageKind::Command;
+        event.raw =
+            RawMessage::Json(json!({"reply_to_message":{(key):{"file_id":"abc","file_size":5}}}));
+        channel.core.context_media(&api, &mut event, true).await;
+        assert_eq!(event.kind, kind);
+        assert_eq!(event.telegram_replied_voice, key == "voice");
+        assert_eq!(event.attachments.len(), 1);
+        assert!(event.text.contains("[Replied-to "));
+    }
+    api.close().await;
     peer.close().await;
 }

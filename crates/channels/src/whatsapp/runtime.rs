@@ -493,7 +493,8 @@ impl Dispatcher {
         }
     }
     async fn poll(&mut self) -> Duration {
-        let records = match self.bridge.drain().await {
+        let bridge = self.bridge.clone();
+        let records = match self.wait(bridge.drain()).await {
             Ok(records) => records,
             Err(error) => {
                 println!("[Whatsapp] Poll error: {error}");
@@ -517,14 +518,18 @@ impl Dispatcher {
         Duration::from_secs(1)
     }
     async fn run(mut self) {
-        let mut poll = Instant::now();
+        loop {
+            let delay = self.poll().await;
+            self.wait(tokio::time::sleep(delay)).await;
+        }
+    }
+
+    async fn wait<T>(&mut self, work: impl Future<Output = T>) -> T {
+        tokio::pin!(work);
         loop {
             let next = self.pending.values().map(|(due, _)| *due).min();
             tokio::select! {
-                ()=sleep_until(poll)=>{
-                    let delay=self.poll().await;
-                    poll=Instant::now()+delay;
-                }
+                result=&mut work=>return result,
                 Some(result)=self.tasks.join_next(),if !self.tasks.is_empty()=>{
                     match result {
                         Ok((chat,event))=>{
@@ -558,8 +563,11 @@ impl Dispatcher {
                 self.chats.insert(chat.clone(), VecDeque::new());
                 self.submit(chat, data);
             }
-        } else if let Some(event) = self.adapter.receive(data).await {
-            self.ready(event).await;
+        } else {
+            let adapter = self.adapter.clone();
+            if let Some(event) = self.wait(adapter.receive(data)).await {
+                self.ready(event).await;
+            }
         }
     }
 
@@ -612,6 +620,7 @@ impl Dispatcher {
         }
         if event.kind == MessageKind::Text {
             let key = batch_key(&self.adapter, &event).await;
+            self.flush(Instant::now()).await;
             batch(
                 &mut self.pending,
                 key,

@@ -32,6 +32,8 @@ pub struct MessageEvent {
     pub channel_prompt: Option<String>,
     pub channel_context: Option<String>,
     pub auto_skill: Option<AutoSkill>,
+    pub telegram_typed_text: Option<String>,
+    pub telegram_replied_voice: bool,
     pub whatsapp: Option<WhatsAppMessage>,
 }
 
@@ -65,6 +67,8 @@ impl MessageEvent {
             channel_prompt: None,
             channel_context: None,
             auto_skill: None,
+            telegram_typed_text: None,
+            telegram_replied_voice: false,
             whatsapp: None,
         }
     }
@@ -293,6 +297,7 @@ impl Platform {
 /// The additional routing data of a message received through the relay.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RelaySource {
+    pub chat_type: Option<String>,
     pub user_id_alt: Option<String>,
     pub chat_id_alt: Option<String>,
     pub scope_id: Option<String>,

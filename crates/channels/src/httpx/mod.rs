@@ -211,6 +211,23 @@ impl HttpClient {
         .await
     }
 
+    pub(crate) async fn raw_download(
+        &self,
+        url: &str,
+        headers: HeaderMap,
+        limit: u64,
+    ) -> Result<Response, HttpError> {
+        self.request(
+            Method::GET,
+            url,
+            headers,
+            Body::Empty,
+            None,
+            Receive::Raw(limit),
+        )
+        .await
+    }
+
     async fn request(
         &self,
         method: Method,

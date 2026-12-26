@@ -77,6 +77,7 @@ fn source(payload: &Value, forward: &Value) -> SessionSource {
     source.user_name = first(&[&member["nick"], &user["global_name"], &user["username"]]);
     source.message_id = first(&[&payload["id"]]);
     source.relay = Some(RelaySource {
+        chat_type: Some(source.chat_kind.as_str().into()),
         scope_id: guild,
         parent_chat_id: if thread {
             first(&[&channel["parent_id"]])

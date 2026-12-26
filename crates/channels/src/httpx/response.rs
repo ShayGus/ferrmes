@@ -45,4 +45,26 @@ impl Response {
         let text = web_client::charset::decode(&self.body, "utf-8-sig")?;
         web_client::json::parse(&text)
     }
+
+    pub(crate) fn status_error(&self, url: &str) -> String {
+        let status = self.status;
+        let kind = match status / 100 {
+            1 => "Informational response",
+            3 => "Redirect response",
+            4 => "Client error",
+            5 => "Server error",
+            _ => "Invalid status code",
+        };
+        let reason = &self.reason;
+        let redirect = self
+            .headers
+            .get(reqwest::header::LOCATION)
+            .and_then(|v| v.to_str().ok())
+            .map_or_else(String::new, |target| {
+                format!("Redirect location: '{target}'\n")
+            });
+        format!(
+            "{kind} '{status} {reason}' for url '{url}'\n{redirect}For more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/{status}"
+        )
+    }
 }

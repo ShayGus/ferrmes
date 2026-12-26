@@ -44,6 +44,10 @@ pub trait Gateway: Send + Sync {
     /// Record a group message without starting a reply.
     fn observe_message(&self, _event: MessageEvent) {}
 
+    fn platform_event(&self, _event: serde_json::Value, _source: crate::SessionSource) -> bool {
+        false
+    }
+
     /// Says that the next text of the user can be the answer to this question.
     fn await_typed_answer(&self, question_id: &str);
 

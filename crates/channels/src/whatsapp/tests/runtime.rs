@@ -439,3 +439,29 @@ async fn hermes_disconnected_receipt_never_reaches_the_socket() {
     dispatcher.tasks.join_next().await.unwrap().unwrap();
     assert!(fake.calls.lock().unwrap().is_empty());
 }
+
+#[tokio::test(start_paused = true)]
+async fn hermes_batch_deadline_fires_while_waiting_for_input() {
+    let home = home();
+    let gateway = Arc::new(Recorder::new(&Value::Null, Proxies::default()));
+    let profile = WhatsAppChannel::new(
+        read(
+            home.path(),
+            &json!({"extra":{"text_batch_delay_seconds":1.5}}),
+        ),
+        gateway.clone(),
+    );
+    let mut dispatcher = Dispatcher::new(
+        profile.adapter.clone(),
+        Endpoint::Local(socket::bridge(&profile, Arc::default())),
+    );
+    let message =
+        |text: &str| json!({"chatId":"1@s.whatsapp.net","senderId":"1@s.whatsapp.net","body":text});
+    dispatcher.inbound(message("first")).await;
+    dispatcher
+        .wait(tokio::time::sleep(Duration::from_secs(2)))
+        .await;
+    assert_eq!(gateway.events.lock().unwrap()[0].text, "first");
+    dispatcher.inbound(message("second")).await;
+    assert_eq!(dispatcher.pending.values().next().unwrap().1.text, "second");
+}

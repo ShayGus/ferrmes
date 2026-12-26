@@ -15,7 +15,7 @@ use super::{
     settings::{flag, nonempty, truth},
 };
 use crate::{
-    Admission, ChatKind, Gateway, MessageEvent, Platform, SessionSource,
+    Admission, Gateway, MessageEvent, Platform, SessionSource,
     python::{parse_int, strip},
     text::command_name,
 };
@@ -23,7 +23,7 @@ use crate::{
 #[derive(Clone, Default)]
 pub(super) struct Route {
     pub platform: Option<String>,
-    pub kind: Option<ChatKind>,
+    pub chat_type: Option<String>,
     pub user: Option<String>,
     pub scope: Option<String>,
     pub profile: Option<String>,
@@ -71,11 +71,12 @@ impl Routing {
         if (!fill_only || route.platform.is_none()) && src.platform != Platform::Relay {
             route.platform = Some(src.platform.as_str().to_owned());
         }
-        if !fill_only || route.kind.is_none() {
-            route.kind = Some(src.chat_kind);
-        }
         let relay = src.relay.as_ref();
         for (slot, value) in [
+            (
+                &mut route.chat_type,
+                relay.and_then(|r| r.chat_type.clone()),
+            ),
             (&mut route.user, src.user_id.clone()),
             (&mut route.scope, relay.and_then(|r| r.scope_id.clone())),
             (&mut route.profile, relay.and_then(|r| r.profile.clone())),
@@ -384,6 +385,23 @@ impl Route {
     }
 
     pub fn slack_dm(&self) -> bool {
-        self.is_slack() && self.kind == Some(ChatKind::Direct)
+        self.is_slack() && self.chat_type.as_deref() == Some("dm")
+    }
+}
+
+#[test]
+fn hermes_slack_routes_keep_last_truthy_literal_chat_type() {
+    let mut routing = Routing::default();
+    for (kind, dm) in [
+        (serde_json::json!("dm"), true),
+        (serde_json::Value::Null, true),
+        (serde_json::json!(""), true),
+        (serde_json::json!("private"), false),
+        (serde_json::json!("DM"), false),
+    ] {
+        let raw = serde_json::json!({"source":{"platform":"slack","chat_id":"D","chat_type":kind}});
+        let input = super::event::Incoming::decode(&raw);
+        routing.capture(&input.event, false);
+        assert_eq!(routing.chats["D"].slack_dm(), dm);
     }
 }

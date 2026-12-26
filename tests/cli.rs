@@ -131,3 +131,42 @@ fn hermes_standalone_commands_resolve_existing_profiles_only() {
         assert!(!root.join("profiles/missing").exists());
     }
 }
+
+#[test]
+fn hermes_standalone_commands_use_suffix_and_resolve_parent_components() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join(".hermes-stage");
+    let profile = root.join("profiles/work");
+    std::fs::create_dir_all(&profile).unwrap();
+    for (path, label) in [(&profile, "named"), (&root, "main")] {
+        std::fs::write(
+            path.join("config.yaml"),
+            "platforms:\n  webhook:\n    enabled: true\n",
+        )
+        .unwrap();
+        std::fs::write(
+            path.join("webhook_subscriptions.json"),
+            format!(r#"{{"{label}":{{"deliver":"log"}}}}"#),
+        )
+        .unwrap();
+    }
+    for (path, name, label) in [
+        (None, "work", "named"),
+        (Some(root.join("profiles/x/../work")), "default", "main"),
+        (Some(profile.join("sub/..")), "work", "named"),
+    ] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_ferrmes"));
+        cmd.env_clear()
+            .env("HOME", home.path())
+            .env("HERMES_DATA_DIR_SUFFIX", "-stage")
+            .args(["-p", name]);
+        if let Some(path) = path {
+            cmd.env("HERMES_HOME", path);
+        }
+        let result = cmd.args(["webhook", "list"]).output().unwrap();
+        assert!(
+            result.status.success() && String::from_utf8_lossy(&result.stdout).contains(label),
+            "{result:?}"
+        );
+    }
+}

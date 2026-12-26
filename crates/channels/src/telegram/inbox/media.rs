@@ -176,18 +176,65 @@ impl File {
         bytes: &[u8],
         command: bool,
     ) -> Result<Saved, &'static str> {
-        let ext = suffix(&self.name);
-        let kind = if self.mime.starts_with("image/")
-            || matches!(ext.as_str(), ".jpg" | ".jpeg" | ".png" | ".webp" | ".gif")
-        {
-            Some(FileKind::Image)
+        let original = suffix(&self.name);
+        let extra = [
+            (".heic", "image/heic"),
+            (".heif", "image/heif"),
+            (".avif", "image/avif"),
+        ];
+        let inferred = match self.mime.as_str() {
+            "image/jpg" => ".jpg",
+            mime => extra
+                .iter()
+                .find(|(_, ty)| *ty == mime)
+                .map(|(ext, _)| *ext)
+                .or_else(|| crate::file_cache::document_extension(mime))
+                .unwrap_or_default(),
+        };
+        let ext = if original.is_empty() {
+            inferred
         } else {
-            None
+            &original
+        };
+        let image_type = |ext: &str| {
+            media_type(FileKind::Image, ext)
+                .or_else(|| extra.iter().find(|(e, _)| *e == ext).map(|(_, ty)| *ty))
+        };
+        if self.mime.starts_with("image/") || image_type(ext).is_some() {
+            let ext = if image_type(ext).is_some() {
+                ext
+            } else if image_type(inferred).is_some() {
+                inferred
+            } else {
+                ".jpg"
+            };
+            let mime = if self.mime.starts_with("image/") {
+                &self.mime
+            } else {
+                image_type(ext).unwrap_or("image/jpeg")
+            };
+            let path = cache.save_image(bytes, ext).map_err(|e| match e {
+                crate::CacheError::Io(_) => "OSError",
+                _ => "ImageUnreadable",
+            })?;
+            return Ok(Saved {
+                file: Attachment::new(path, mime),
+                kind: MessageKind::Photo,
+                inline: None,
+                injection: None,
+            });
+        }
+        let generated;
+        let name = if self.name.is_empty() {
+            generated = format!("document{}", if ext.is_empty() { ".bin" } else { ext });
+            &generated
+        } else {
+            &self.name
         };
         let hint = FileHint {
-            name: &self.name,
+            name,
             media_type: &self.mime,
-            kind,
+            kind: None,
         };
         let cached = cache
             .save(bytes, &hint)
@@ -209,7 +256,7 @@ impl File {
                     .any(|item| item == ext.trim_start_matches('.')));
         let injection = if inject && let Ok(body) = std::str::from_utf8(bytes) {
             let name = if self.name.is_empty() {
-                "document.txt".to_owned()
+                format!("document{}", if ext.is_empty() { ".txt" } else { ext })
             } else {
                 self.name
                     .chars()
@@ -428,7 +475,137 @@ impl Core {
         }
     }
 
-    pub async fn attach(&self, api: &Api, event: &mut MessageEvent, observe: bool) {
+    pub async fn context_media(&self, api: &Api, event: &mut MessageEvent, replied: bool) {
+        let RawMessage::Json(raw) = &event.raw else {
+            return;
+        };
+        let raw = if replied {
+            &raw["reply_to_message"]
+        } else {
+            raw
+        };
+        let Some(mut file) = [
+            MessageKind::Photo,
+            MessageKind::Video,
+            MessageKind::Voice,
+            MessageKind::Audio,
+            MessageKind::Document,
+        ]
+        .into_iter()
+        .find_map(|kind| File::read(raw, kind)) else {
+            return;
+        };
+        let limit = self.media_limit();
+        let prefix = if replied { "Replied-to" } else { "Observed" };
+        let what = if replied {
+            "replied-to media"
+        } else {
+            "observed group media"
+        };
+        if file.size == 0 || file.size > limit {
+            let skip = if replied { ", not cached" } else { "" };
+            append(
+                &mut event.text,
+                &format!(
+                    "[{prefix} Telegram attachment too large or unverifiable{skip}. Maximum: {} MB.]",
+                    limit / MIB
+                ),
+            );
+            tracing::info!(target:crate::telegram::runtime::LOG,"[Telegram] {} attachment skipped (size={})",if replied{prefix}else{"Observed group"},file.size);
+            return;
+        }
+        let spoken = replied && file.kind == MessageKind::Voice && raw["from"]["is_bot"] != true;
+        file.label = what;
+        let result = async {
+            let (path, bytes) = self
+                .fetch_file(api, &file, limit)
+                .await
+                .map_err(|e| e.text)?;
+            let cache = self.cache.clone();
+            spawn_blocking(move || {
+                let (name, media_type, kind) = match file.kind {
+                    MessageKind::Photo => ("", "", Some(FileKind::Image)),
+                    MessageKind::Video => ("", "video/mp4", Some(FileKind::Video)),
+                    MessageKind::Voice => ("voice.ogg", "audio/ogg", Some(FileKind::Audio)),
+                    MessageKind::Audio => (file.name.as_str(), "", Some(FileKind::Audio)),
+                    _ => (file.name.as_str(), file.mime.as_str(), None),
+                };
+                let name = if name.is_empty() {
+                    path.rsplit('/').next().unwrap_or_default()
+                } else {
+                    name
+                };
+                cache.save(
+                    &bytes,
+                    &FileHint {
+                        name,
+                        media_type,
+                        kind,
+                    },
+                )
+            })
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())
+        }
+        .await;
+        let cached = match result {
+            Ok(Some(cached)) => cached,
+            Ok(None) => {
+                append(
+                    &mut event.text,
+                    &format!("[{prefix} Telegram attachment could not be read, not cached.]"),
+                );
+                return;
+            }
+            Err(error) => {
+                tracing::warn!(target:crate::telegram::runtime::LOG,"[Telegram] Failed to cache {what}: {error}");
+                if replied {
+                    append(
+                        &mut event.text,
+                        "[Replied-to Telegram attachment could not be downloaded, not cached.]",
+                    );
+                }
+                return;
+            }
+        };
+        let kind = cached.kind.as_str();
+        let path = cached.path.display();
+        let name = &cached.display_name;
+        let mut note = if replied {
+            format!("[Replied-to {kind} '{name}' saved at: {path}]")
+        } else {
+            let how = match cached.kind {
+                FileKind::Image => "vision_analyze with this path as image_url",
+                FileKind::Video => {
+                    "video_analyze with this path as video_url when that tool is available, otherwise your file tools"
+                }
+                _ => "your file tools on this path",
+            };
+            format!(
+                "[{kind} '{name}' saved at: {path}] (not attached inline; to look at it use {how})"
+            )
+        };
+        if spoken {
+            event.telegram_replied_voice = true;
+            note.push_str(
+                " [Any transcript quoted above is that replied-to voice note, not this message.]",
+            );
+        } else {
+            event.kind = match cached.kind {
+                FileKind::Image => MessageKind::Photo,
+                FileKind::Video => MessageKind::Video,
+                FileKind::Audio => MessageKind::Audio,
+                FileKind::Document => event.kind,
+            };
+        }
+        tracing::info!(target:crate::telegram::runtime::LOG,"[Telegram] Cached {} {kind} at {path}",if replied{"replied-to"}else{"observed group"});
+        append(&mut event.text, &note);
+        event.attachments = vec![Attachment::new(cached.path, cached.media_type)];
+        event.media_text_inlined = vec![Some(false)];
+    }
+
+    pub async fn attach(&self, api: &Api, event: &mut MessageEvent) {
         let RawMessage::Json(raw) = &event.raw else {
             return;
         };
@@ -470,22 +647,26 @@ impl Core {
                 event.kind = saved.kind;
                 event.attachments.push(saved.file);
             }
+            Err("ImageUnreadable") => {
+                let display = if file.name.is_empty() {
+                    &file.mime
+                } else {
+                    &file.name
+                };
+                append(
+                    &mut event.text,
+                    &format!("Image document '{display}' could not be read as an image."),
+                );
+            }
             Err("Unreadable") => append(
                 &mut event.text,
                 &format!("Document '{}' could not be cached.", file.name),
             ),
-            Err(error) => self.media_failure(api, event, &file, error, observe).await,
+            Err(error) => self.media_failure(api, event, &file, error).await,
         }
     }
 
-    async fn media_failure(
-        &self,
-        api: &Api,
-        event: &mut MessageEvent,
-        file: &File,
-        error: &str,
-        observe: bool,
-    ) {
+    async fn media_failure(&self, api: &Api, event: &mut MessageEvent, file: &File, error: &str) {
         let profile = self.gateway.settings_for_source(&event.source);
         let lang = profile.notices.language();
         let named = if file.kind == MessageKind::Document && !file.name.is_empty() {
@@ -494,7 +675,7 @@ impl Core {
             String::new()
         };
         let label = file.label;
-        let note = if !observe && profile.shows_warnings {
+        let note = if profile.shows_warnings {
             let notice = tr(lang, "media.download_failed")
                 .replace("{kind}", tr(lang, &format!("media.kind_{}", file.key)))
                 .replace("{name}", &named)
@@ -519,5 +700,54 @@ impl Core {
             format!("[The user attempted to send a {label}{named} but it could not be downloaded.]")
         };
         append(&mut event.text, &note);
+    }
+}
+
+#[test]
+fn hermes_document_formats_use_the_filename_then_mime() {
+    let home = tempfile::tempdir().unwrap();
+    let cache = FileCache::new(home.path().into(), None, None);
+    let file = |name: &str, mime: &str| {
+        File::read(
+            &json!({"document":{"file_id":"a","file_name":name,"mime_type":mime}}),
+            MessageKind::Document,
+        )
+        .unwrap()
+    };
+    for (name, mime, ext) in [
+        ("image.heif", "", "heif"),
+        ("", "image/heic", "heic"),
+        ("photo", "IMAGE/AVIF", "avif"),
+    ] {
+        let file = file(name, mime);
+        let saved = file
+            .document(&cache, b"\0\0\0\x10ftypavif0000", false)
+            .unwrap();
+        assert_eq!(saved.kind, MessageKind::Photo);
+        assert_eq!(saved.file.path.extension().unwrap(), ext);
+        assert!(matches!(
+            file.document(&cache, b"invalid", false),
+            Err("ImageUnreadable")
+        ));
+    }
+    for (name, mime, label) in [
+        ("", "text/csv", "document.csv"),
+        ("data", "application/json", "data"),
+        ("", "application/xml", "document.xml"),
+        ("", "application/yaml", "document.yml"),
+        ("", "application/toml", "document.toml"),
+    ] {
+        let file = file(name, mime);
+        let saved = file.document(&cache, b"example", false).unwrap();
+        assert_eq!(
+            saved.injection.unwrap(),
+            format!("[Content of {label}]:\nexample")
+        );
+        assert!(
+            file.document(&cache, b"example", true)
+                .unwrap()
+                .injection
+                .is_none()
+        );
     }
 }

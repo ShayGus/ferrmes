@@ -13,12 +13,44 @@ use std::{
     sync::LazyLock,
 };
 
+pub fn default_channel_home(user: PathBuf) -> PathBuf {
+    let mut name = std::ffi::OsString::from(".hermes");
+    name.push(env::var_os("HERMES_DATA_DIR_SUFFIX").unwrap_or_default());
+    user.join(name)
+}
+
+pub fn profile_layout(home: PathBuf) -> PathBuf {
+    use std::path::Component;
+    if !home.components().any(|c| c == Component::ParentDir) {
+        return home;
+    }
+    let mut path = if home.is_absolute() {
+        PathBuf::new()
+    } else {
+        env::current_dir().unwrap_or_default()
+    };
+    for part in home.components() {
+        if part == Component::ParentDir {
+            if path.is_symlink()
+                && let Ok(target) = path.canonicalize()
+            {
+                path = target;
+            }
+            path.pop();
+        } else {
+            path.push(part);
+        }
+    }
+    path
+}
+
 fn profiles(home: &Path) -> PathBuf {
+    let home = profile_layout(home.to_owned());
     // A lexical child of the native home can be an alias for a standalone
     // installation. Compare real locations before choosing the profile set.
     let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
-    if let Some(base) = env::home_dir().map(|user| user.join(".hermes"))
-        && real(home).starts_with(real(&base))
+    if let Some(base) = env::home_dir().map(default_channel_home)
+        && real(&home).starts_with(real(&base))
     {
         return base.join("profiles");
     }
@@ -60,44 +92,53 @@ fn normalize(input: &str) -> Result<String, String> {
 }
 
 pub(super) fn select(home: &Path, input: &str) -> Result<String, String> {
-    checked_name(&profiles(home), input, |name| {
-        format!("Profile '{name}' does not exist.")
-    })
-}
-
-pub fn select_profile(root: &Path, input: &str, saved: bool) -> Result<PathBuf, String> {
-    let profiles = root.join("profiles");
-    let name = checked_name(&profiles, input, |name| {
-        if saved {
-            format!(
-                "Saved profile '{input}' no longer exists. Switch back with: hermes profile use default"
-            )
-        } else {
-            format!("Profile '{name}' does not exist. Create it with: hermes profile create {name}")
-        }
-    })?;
-    Ok(if name == "default" {
-        root.to_owned()
-    } else {
-        profiles.join(name)
-    })
-}
-
-fn checked_name(
-    profiles: &Path,
-    input: &str,
-    missing: impl FnOnce(&str) -> String,
-) -> Result<String, String> {
-    let name = normalize(input)?;
-    if name == "default" {
-        return Ok(name);
+    let name = checked_name(input)?;
+    if name != "default" && !live(&profiles(home), &name) {
+        return Err(format!("Profile '{name}' does not exist."));
     }
+    Ok(name)
+}
+
+pub fn select_profile(
+    root: &Path,
+    input: &str,
+    saved: bool,
+    sudo: impl FnOnce() -> Option<PathBuf>,
+) -> Result<PathBuf, String> {
+    let name = checked_name(input)?;
+    if name == "default" {
+        return Ok(root.to_owned());
+    }
+    let profiles = root.join("profiles");
+    if live(&profiles, &name) {
+        return Ok(profiles.join(name));
+    }
+    if let Some(other) = sudo().map(|root| root.join("profiles"))
+        && live(&other, &name)
+    {
+        return Ok(other.join(name));
+    }
+    Err(if saved {
+        format!(
+            "Saved profile '{input}' no longer exists. Switch back with: hermes profile use default"
+        )
+    } else {
+        format!("Profile '{name}' does not exist. Create it with: hermes profile create {name}")
+    })
+}
+
+fn checked_name(input: &str) -> Result<String, String> {
+    let name = normalize(input)?;
     if matches!(name.as_str(), "hermes" | "test" | "tmp" | "root" | "sudo") {
         return Err(format!(
             "Profile name '{name}' is reserved — it collides with either the Hermes installation itself or a common system binary.  Pick a different name."
         ));
     }
-    let path = profiles.join(&name);
+    Ok(name)
+}
+
+fn live(profiles: &Path, name: &str) -> bool {
+    let path = profiles.join(name);
     let markers = [
         "config.yaml",
         ".env",
@@ -106,16 +147,12 @@ fn checked_name(
         "auth.json",
         "state.db",
     ];
-    if !path.is_dir()
-        || profiles.join(".deleted").join(&name).exists()
-        || !markers.iter().any(|key| {
+    path.is_dir()
+        && !profiles.join(".deleted").join(name).exists()
+        && markers.iter().any(|key| {
             let marker = path.join(key);
             marker.is_file() || marker.is_symlink()
         })
-    {
-        return Err(missing(&name));
-    }
-    Ok(name)
 }
 
 fn updated_at(home: &Path) -> String {
@@ -545,4 +582,19 @@ fn hermes_cron_repair_uses_profile_timezone_and_logs_skipped_entries() {
         logs.iter()
             .any(|l| l.ends_with("Auto-repaired jobs.json (id-keyed jobs map flattened to list)"))
     );
+}
+
+#[test]
+fn hermes_sudo_profile_requires_a_live_marker() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("profiles/work");
+    fs::create_dir_all(&dir).unwrap();
+    let select = || {
+        select_profile(&root.path().join("other"), "work", false, || {
+            Some(root.path().to_owned())
+        })
+    };
+    assert!(select().is_err());
+    fs::write(dir.join(".env"), "").unwrap();
+    assert_eq!(select().unwrap(), dir);
 }
