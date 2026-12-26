@@ -8,7 +8,7 @@ mod profile;
 mod transport;
 
 use super::{routes::FILE, settings::builtin_platform, store};
-use crate::python::{parse_int, str_repr, strip};
+use crate::python::{float, parse_int, str_repr, strip};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::Utc;
 use serde_json::{Value, json};
@@ -50,30 +50,6 @@ fn values(items: &str) -> Vec<&str> {
 
 fn known(target: &str, registered: &dyn Fn(&str) -> bool) -> bool {
     matches!(target, "log" | "github_comment") || builtin_platform(target) || registered(target)
-}
-
-fn float(input: &str) -> Option<f64> {
-    // Python accepts decimal digits from other scripts and one underscore
-    // between two digits. Keep leading zeroes in fractional parts.
-    let mut digits = String::new();
-    for ch in input.trim().chars() {
-        if ch.is_ascii() {
-            digits.push(ch);
-        } else {
-            digits.push_str(&parse_int(&ch.to_string()).ok()?);
-        }
-    }
-    let bytes = digits.as_bytes();
-    for (i, b) in bytes.iter().enumerate() {
-        if *b == b'_'
-            && (i == 0
-                || !bytes[i - 1].is_ascii_digit()
-                || !bytes.get(i + 1).is_some_and(u8::is_ascii_digit))
-        {
-            return None;
-        }
-    }
-    digits.replace('_', "").parse().ok()
 }
 
 impl WebhookSubscription {

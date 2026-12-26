@@ -106,7 +106,37 @@ impl RelayChannel {
     #[must_use]
     pub fn supports_draft_streaming(&self, chat: &str) -> bool {
         let desc = self.descriptor_for_chat(chat);
-        desc.supports_draft_streaming && desc.supports_op("draft")
+        let mut hints = Value::Null;
+        self.unfurl(
+            self.context
+                .route(chat)
+                .platform
+                .as_deref()
+                .unwrap_or(&desc.platform),
+            &mut hints,
+        );
+        desc.supports_draft_streaming && desc.supports_op("draft") && hints.is_null()
+    }
+
+    #[must_use]
+    pub fn prefers_fresh_final_streaming(
+        &self,
+        content: &str,
+        metadata: &Value,
+        chat: Option<&str>,
+    ) -> bool {
+        let platform = chat
+            .and_then(|id| self.context.route(id).platform)
+            .or_else(|| metadata["platform"].as_str().map(str::to_owned))
+            .unwrap_or_else(|| self.descriptor().platform);
+        let mut hints = Value::Null;
+        self.unfurl(&platform, &mut hints);
+        (hints["unfurl_links"] == true || hints["unfurl_media"] == true)
+            && [
+                "http://", "https://", "<http:", "<https:", "](http:", "](https:",
+            ]
+            .iter()
+            .any(|url| content.contains(url))
     }
     #[must_use]
     pub fn supports_native_task_cards(&self) -> bool {
@@ -134,7 +164,7 @@ impl RelayChannel {
         mut metadata: Value,
     ) -> SendResult {
         let desc = self.descriptor_for_chat(chat);
-        if !desc.supports_draft_streaming || !desc.supports_op("draft") {
+        if !self.supports_draft_streaming(chat) {
             return Err(SendError::new(
                 "connector does not advertise the 'draft' relay op",
             ));

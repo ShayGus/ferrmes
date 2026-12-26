@@ -329,8 +329,81 @@ fn pid(port: u16) -> String {
     pid.to_string()
 }
 
+#[cfg(target_os = "linux")]
+pub(super) fn retire_legacy(dir: &Path, port: u16) -> Option<()> {
+    use rustix::process::{Pid, PidfdFlags, Signal, pidfd_open, pidfd_send_signal};
+    use std::os::unix::fs::MetadataExt as _;
+    let path = dir.join("bridge.pid");
+    let identity = fs::read_to_string(&path).ok()?;
+    let mut lines = identity.trim_start_matches('\u{feff}').lines();
+    let pid = lines.next()?.trim().parse::<i32>().ok()?;
+    let start = lines.next()?.trim().parse::<u64>().ok()?;
+    if pid <= 1
+        || pid.cast_unsigned() == std::process::id()
+        || lines.next()?.trim().parse::<u16>().ok()? != port
+    {
+        return None;
+    }
+    let handle = pidfd_open(Pid::from_raw(pid)?, PidfdFlags::empty()).ok()?;
+    let root = PathBuf::from(format!("/proc/{pid}"));
+    if root.metadata().ok()?.uid() != rustix::process::geteuid().as_raw()
+        || fs::read_link(root.join("ns/net")).ok()? != fs::read_link("/proc/self/ns/net").ok()?
+        || fs::read_link(root.join("exe")).ok()?.file_name()? != "node"
+        || fs::read_to_string(root.join("stat"))
+            .ok()?
+            .rsplit_once(") ")?
+            .1
+            .split_whitespace()
+            .nth(19)?
+            .parse::<u64>()
+            .ok()?
+            != start
+    {
+        return None;
+    }
+    let args = fs::read_to_string(root.join("cmdline")).ok()?;
+    let mut args = args.split('\0').skip(1);
+    if !Path::new(args.next()?).ends_with("whatsapp-bridge/bridge.js")
+        || args.next()? != "--port"
+        || args.next()?.parse::<u16>().ok()? != port
+        || args.next()? != "--session"
+        || Path::new(args.next()?) != dir
+    {
+        return None;
+    }
+    let local = format!("0100007F:{port:04X}");
+    let sockets = fs::read_to_string(root.join("net/tcp")).ok()?;
+    let mut listeners = sockets.lines().filter_map(|line| {
+        let mut fields = line.split_whitespace();
+        (fields.nth(1)? == local && fields.nth(1)? == "0A")
+            .then(|| fields.nth(5))
+            .flatten()
+    });
+    let socket = format!("socket:[{}]", listeners.next()?);
+    if listeners.next().is_some()
+        || !fs::read_dir(root.join("fd"))
+            .ok()?
+            .flatten()
+            .any(|fd| fs::read_link(fd.path()).is_ok_and(|link| link == Path::new(&socket)))
+    {
+        return None;
+    }
+    use rustix::event::{PollFd, PollFlags, poll};
+    let mut fds = [PollFd::new(&handle, PollFlags::IN)];
+    pidfd_send_signal(&handle, Signal::TERM).ok()?;
+    let timeout = std::time::Duration::from_secs(5).try_into().ok()?;
+    if poll(&mut fds, Some(&timeout)).ok()? == 0 || !fds[0].revents().contains(PollFlags::IN) {
+        return None;
+    }
+    if fs::read_to_string(&path).ok()? == identity {
+        fs::remove_file(path).ok()?;
+    }
+    Some(())
+}
+
 pub(super) struct Files {
     pub(super) token: String,
+    pub(super) port: u16,
     pub(super) log: Arc<File>,
     pid: PathBuf,
 }
@@ -353,6 +426,7 @@ impl Files {
         atomic_file(&pid_path, pid(port).as_bytes())?;
         Ok(Self {
             token,
+            port,
             log: Arc::new(log),
             pid: pid_path,
         })

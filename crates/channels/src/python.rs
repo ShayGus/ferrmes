@@ -318,6 +318,30 @@ pub(crate) fn overlay(target: &mut Value, source: &Value) {
     }
 }
 
+pub(crate) fn float(input: &str) -> Option<f64> {
+    // Python accepts decimal digits from other scripts and one underscore
+    // between two digits. Keep leading zeroes in fractional parts.
+    let mut digits = String::new();
+    for ch in input.trim().chars() {
+        if ch.is_ascii() {
+            digits.push(ch);
+        } else {
+            digits.push_str(&parse_int(&ch.to_string()).ok()?);
+        }
+    }
+    let bytes = digits.as_bytes();
+    for (i, b) in bytes.iter().enumerate() {
+        if *b == b'_'
+            && (i == 0
+                || !bytes[i - 1].is_ascii_digit()
+                || !bytes.get(i + 1).is_some_and(u8::is_ascii_digit))
+        {
+            return None;
+        }
+    }
+    digits.replace('_', "").parse().ok()
+}
+
 #[cfg(test)]
 mod tests {
     use std::ops::Add as _;

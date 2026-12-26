@@ -434,20 +434,30 @@ async fn handle_request(bridge: &Bridge, request: Request) -> Result<Json<Value>
             .await
             .map_err(|e| Error(StatusCode::PAYLOAD_TOO_LARGE, e.to_string()))?;
         let input: Value = serde_json::from_slice(&bytes).map_err(|e| Error::bad(e.to_string()))?;
-        if route == "shutdown" {
-            if input["session"].as_str().is_none()
-                || input["session"].as_str() != bridge.settings.session.to_str()
-            {
-                return Err(Error(StatusCode::FORBIDDEN, "Session mismatch".into()));
-            }
-            bridge.stopping.cancel();
-            return Ok(Json(json!({"stopping":true})));
-        }
         return bridge.post(route, &input).await.map(Json);
     }
     Err(Error(StatusCode::NOT_FOUND, "Not Found".to_owned()))
 }
 
+static OWNED: Mutex<Vec<std::sync::Weak<Bridge>>> = Mutex::new(Vec::new());
+
+pub(super) fn stop_owned(session: &std::path::Path, port: u16, token: &str) -> bool {
+    let mut owned = OWNED.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(bridge) = owned
+        .iter()
+        .filter_map(std::sync::Weak::upgrade)
+        .find(|b| b.files.port == port && b.settings.session == session && b.files.token == token)
+    else {
+        return false;
+    };
+    bridge.stopping.cancel();
+    owned.retain(|weak| !weak.ptr_eq(&Arc::downgrade(&bridge)));
+    true
+}
+
 pub(super) fn router(bridge: Arc<Bridge>) -> Router {
+    let mut owned = OWNED.lock().unwrap_or_else(PoisonError::into_inner);
+    owned.retain(|b| b.strong_count() > 0);
+    owned.push(Arc::downgrade(&bridge));
     Router::new().fallback(handle).with_state(bridge)
 }

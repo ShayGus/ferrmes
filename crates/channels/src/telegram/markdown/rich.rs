@@ -55,7 +55,7 @@ fn amount_formula(body: &str, after: &str) -> bool {
     !re!(r"[\\`]|[\p{L}\p{Nl}\p{No}]{2}").is_match(&rest)
 }
 
-fn math_span(text: &str, pos: usize, brackets: bool) -> Option<usize> {
+pub(super) fn math_span(text: &str, pos: usize, brackets: bool) -> Option<usize> {
     let rest = &text[pos..];
     for (left, right) in [("\\[", "\\]"), ("\\(", "\\)"), ("$$", "$$")] {
         if !brackets && left != "$$" {
@@ -466,5 +466,28 @@ fn hermes_rich_targets_currency_and_multiline_math() {
         ("\\[\n\\alpha\n\\] \\beta", "\\[  \n\\alpha  \n\\] β"),
     ] {
         assert_eq!(payload(input)["markdown"], expected);
+    }
+}
+
+#[test]
+fn hermes_literal_continuations_and_container_fence_ends() {
+    for text in [
+        "Streaming draft\n```text\nLabel\n7. literal",
+        "`Label\n7. literal`",
+        "$$\nLabel\n7. literal\n$$",
+    ] {
+        assert!(!payload(text)["markdown"].as_str().unwrap().contains("\n\n"));
+    }
+    for text in [
+        "> ```\n> #inside\n#outside",
+        "- ~~~\n  #inside\n#outside",
+        "- item\n  ```\n  #inside\n#outside",
+    ] {
+        let data = payload(text);
+        let md = data["markdown"].as_str().unwrap();
+        assert!(
+            md.ends_with(r"\#outside") && !md.contains(r"\#inside"),
+            "{md}"
+        );
     }
 }

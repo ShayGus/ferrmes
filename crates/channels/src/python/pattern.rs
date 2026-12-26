@@ -1,27 +1,27 @@
 //! Patterns supplied by profiles use the character classes, anchors and errors of Python `re`.
 
-use std::sync::LazyLock;
-
 use super::{SPACE, WORD};
 
-// Boundaries use the same Python word class on both sides. Rust's default
-// includes combining marks and omits some numeric characters.
-static BOUNDARY: LazyLock<String> =
-    LazyLock::new(|| format!(r"(?:(?<={WORD})(?!{WORD})|(?<!{WORD})(?={WORD}))"));
-static NON_BOUNDARY: LazyLock<String> =
-    LazyLock::new(|| format!(r"(?:(?<={WORD})(?={WORD})|(?<!{WORD})(?!{WORD}))"));
-
-fn escape(out: &mut String, escaped: char, class: bool) {
+fn escape(out: &mut String, escaped: char, class: bool, ascii: bool) {
+    let word = if ascii { r"[A-Za-z0-9_]" } else { WORD };
+    let space = if ascii { r"[ \t\n\r\x0b\x0c]" } else { SPACE };
     match escaped {
-        'w' => out.push_str(WORD),
-        's' => out.push_str(SPACE),
-        'W' | 'S' => {
-            let positive = if escaped == 'W' { WORD } else { SPACE };
-            out.push_str("[^");
-            out.push_str(&positive[1..]);
+        'w' | 's' | 'W' | 'S' | 'd' | 'D' => {
+            let positive = match escaped {
+                'w' | 'W' => word,
+                's' | 'S' => space,
+                _ if ascii => "[0-9]",
+                _ => r"[\p{Nd}]",
+            };
+            if escaped.is_uppercase() {
+                out.push_str("[^");
+                out.push_str(&positive[1..]);
+            } else {
+                out.push_str(positive);
+            }
         }
-        'b' if !class => out.push_str(&BOUNDARY),
-        'B' if !class => out.push_str(&NON_BOUNDARY),
+        'b' if !class => out.push_str(&format!(r"(?:(?<={word})(?!{word})|(?<!{word})(?={word}))")),
+        'B' if !class => out.push_str(&format!(r"(?:(?<={word})(?={word})|(?<!{word})(?!{word}))")),
         'b' => out.push_str(r"\x08"),
         'Z' if !class => out.push_str(r"\z"),
         other => {
@@ -37,14 +37,50 @@ pub(crate) fn compile(pattern: &str, insensitive: bool) -> Result<fancy_regex::R
     let mut translated = String::with_capacity(pattern.len());
     let mut chars = pattern.chars();
     let mut class = false;
+    let mut ascii = false;
+    let mut stack = Vec::new();
     while let Some(ch) = chars.next() {
         match ch {
             '\\' => {
                 if let Some(next) = chars.next() {
-                    escape(&mut translated, next, class);
+                    escape(&mut translated, next, class, ascii);
                 } else {
                     translated.push(ch);
                 }
+            }
+            '(' if !class => {
+                let rest = chars.as_str();
+                if let Some(flags) = rest.strip_prefix('?')
+                    && let Some(end) = flags.find([':', ')'])
+                    && flags[..end].contains(['a', 'u'])
+                    && flags[..end].chars().all(|c| "aiumsx-".contains(c))
+                {
+                    let scoped = flags.as_bytes()[end] == b':';
+                    let flags = &flags[..end];
+                    if flags.contains('a') && flags.contains('u') {
+                        return Err(
+                            "bad inline flags: flags 'a', 'u' and 'L' are incompatible".into()
+                        );
+                    }
+                    if scoped {
+                        stack.push(ascii);
+                    }
+                    ascii = flags.contains('a');
+                    let others = flags.replace(['a', 'u'], "");
+                    if scoped || !others.is_empty() {
+                        translated.push_str("(?");
+                        translated.push_str(&others);
+                        translated.push(if scoped { ':' } else { ')' });
+                    }
+                    chars = rest[end + 2..].chars();
+                } else {
+                    stack.push(ascii);
+                    translated.push(ch);
+                }
+            }
+            ')' if !class => {
+                ascii = stack.pop().unwrap_or(false);
+                translated.push(ch);
             }
             '$' if !class => translated.push_str(r"(?:$|(?=\n\z))"),
             _ => {
@@ -151,4 +187,17 @@ fn hermes_python_multiline_anchors_follow_scope() {
     let local = compile("(?m:^bot$)|^other$", false).unwrap();
     assert!(!local.is_match("other\nnext").unwrap());
     assert!(local.is_match("other\n").unwrap());
+}
+
+#[test]
+fn python_ascii_classes_restore_unicode_after_nested_scopes() {
+    for pattern in [r"(?a)^\b\w+\b$", r"^(?a:\w+)$"] {
+        let re = compile(pattern, false).unwrap();
+        assert!(re.is_match("bot").unwrap());
+        assert!(!re.is_match("é").unwrap());
+    }
+    let re = compile(r"^(?a:\d\s(?u:\w)\W)\w$", false).unwrap();
+    assert!(re.is_match("1 ééé").unwrap());
+    assert!(!re.is_match("١ ééé").unwrap());
+    assert!(!re.is_match("1\u{a0}ééé").unwrap());
 }

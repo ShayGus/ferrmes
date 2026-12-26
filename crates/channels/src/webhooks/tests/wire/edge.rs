@@ -539,3 +539,20 @@ async fn hermes_null_coalescing_times_fail_before_enqueue() {
         assert!(fixture.facts.lock().unwrap().events.is_empty());
     }
 }
+
+#[tokio::test]
+async fn hermes_filters_repeated_header_spellings_by_first_value() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let fixture = Arc::new(Fixture::new(
+        &json!({"connected":["telegram"],"extra":{"routes":{"r":{"deliver_only":true,"deliver":"telegram","deliver_extra":{"chat_id":"here"},"filters":[{"field":"headers.X-Environment","equals":"production"},{"field":"headers.x-environment","equals":"production"}]}}}}),
+    ));
+    let (channel, base) = fixture.start().await;
+    let mut stream = tokio::net::TcpStream::connect(base.strip_prefix("http://").unwrap())
+        .await
+        .unwrap();
+    stream.write_all(b"POST /webhooks/r HTTP/1.1\r\nHost: localhost\r\nX-Environment: production\r\nx-environment: staging\r\nX-Environment: test\r\nConnection: close\r\nContent-Length: 2\r\n\r\n{}").await.unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).await.unwrap();
+    assert!(response.contains("delivered"), "{response}");
+    channel.disconnect().await;
+}

@@ -1190,6 +1190,7 @@ dependencies = [
  "imap-proto",
  "indexmap",
  "ipnet",
+ "jiff",
  "lettre",
  "libproc",
  "mail-parser",

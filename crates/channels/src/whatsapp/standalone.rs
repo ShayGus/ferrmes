@@ -134,16 +134,34 @@ impl Sender {
         port: u16,
         foreign: crate::ConnectError,
     ) -> Result<Option<(Self, Value)>, crate::ConnectError> {
-        let Ok(sender) = Self::open(settings, port, IndexSet::new()).await else {
-            return Err(foreign);
+        let unavailable = |timeout: bool| async move {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            if std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).is_ok() {
+                return Ok(None);
+            }
+            if timeout && !settings.secondary {
+                return Err(session::fatal(
+                    "whatsapp_bridge_unresponsive",
+                    format!(
+                        "Port {port} is held by a process that did not answer /health in time, so Hermes cannot tell whose WhatsApp bridge it is; nothing on port {port} was stopped. Stop that process, or give this profile its own port via platforms.whatsapp.extra.bridge_port."
+                    ),
+                    true,
+                ));
+            }
+            Err(foreign)
         };
-        let Ok(Some(data)) = sender.probe().await else {
-            return Err(foreign);
+        let Ok(sender) = Self::open(settings, port, IndexSet::new()).await else {
+            return unavailable(false).await;
+        };
+        let data = match sender.probe().await {
+            Ok(Some(data)) => data,
+            Ok(None) => return unavailable(false).await,
+            Err(err) => return unavailable(err.is_timeout()).await,
         };
         if data["session"].as_str() != settings.session.to_str()
             || data["session"].as_str().is_none()
         {
-            return Err(foreign);
+            return unavailable(false).await;
         }
         let stale = if data["status"] != "connected" {
             Some(format!(
@@ -176,19 +194,26 @@ impl Sender {
                 .then(|| "Running bridge is stale (config changed)".to_owned())
         };
         if let Some(reason) = stale {
-            println!("[Whatsapp] {reason}, restarting");
-            let result = tokio::time::timeout(
-                PROBE_TIMEOUT,
-                sender.request("shutdown", Some(&json!({"session":settings.session}))),
-            )
-            .await;
-            if !matches!(result,Ok(Ok(ref reply)) if reply["stopping"]==true) {
+            if !bridge::stop_owned(&settings.session, port, &sender.token) {
+                #[cfg(target_os = "linux")]
+                {
+                    let dir = settings.session.clone();
+                    if spawn_blocking(move || session::retire_legacy(&dir, port))
+                        .await
+                        .map_err(session::storage_error)?
+                        .is_some()
+                    {
+                        println!("[Whatsapp] {reason}, restarting");
+                        return Ok(None);
+                    }
+                }
                 return Err(session::fatal(
                     "whatsapp_bridge_conflict",
-                    format!("{reason}; bridge did not confirm shutdown"),
+                    format!("Bridge port {port} is bound by a process this profile does not own"),
                     false,
                 ));
             }
+            println!("[Whatsapp] {reason}, restarting");
             let pid = settings.session.join("bridge.pid");
             tokio::time::timeout(PROBE_TIMEOUT, async {
                 while fs::try_exists(&pid).await.map_err(session::storage_error)? {

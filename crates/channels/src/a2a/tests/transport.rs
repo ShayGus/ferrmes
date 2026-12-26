@@ -223,3 +223,37 @@ async fn occupied_port_is_retryable() {
     assert_eq!(address, format!("http://127.0.0.1:{port}"));
     channel.disconnect().await;
 }
+
+#[tokio::test]
+async fn hermes_ipv6_wildcard_keeps_ipv4_peer_identity() {
+    if TcpListener::bind("[::]:0").await.is_err() {
+        return;
+    }
+    let home = tempfile::tempdir().unwrap();
+    let runtime = Runtime::new(
+        &json!({"env":{"A2A_HOST":"::","A2A_BEARER_TOKEN":"test","A2A_TRUSTED_PEERS":"ip:127.0.0.1"}}),
+    );
+    let channel = runtime.open(home.path());
+    let addr = connect(&channel)
+        .await
+        .parse::<std::net::SocketAddr>()
+        .unwrap();
+    assert_eq!(addr.ip(), std::net::Ipv6Addr::UNSPECIFIED);
+    let port = addr.port();
+    let card = json!({"method":"GET","path":"/.well-known/agent-card.json"});
+    for host in ["[::1]", "127.0.0.1"] {
+        let resp = response(request(&format!("{host}:{port}"), &card, "").await).await;
+        let body: Value = serde_json::from_str(resp["body"].as_str().unwrap()).unwrap();
+        assert!(body.get("capabilities").is_some(), "{body}");
+    }
+    reply(
+        request(
+            &format!("127.0.0.1:{port}"),
+            &message("tasks/list", &json!({})),
+            "",
+        )
+        .await,
+    )
+    .await;
+    channel.disconnect().await;
+}

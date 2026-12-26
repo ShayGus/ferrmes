@@ -33,7 +33,7 @@ use super::{
     settings::Batching,
 };
 use batch::{Batches, Envelope};
-use receipts::{Claim, Receipts};
+use receipts::Claim;
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
@@ -50,6 +50,7 @@ struct Held {
 pub(super) struct Inbox {
     pub(super) dispatched: Arc<AtomicU64>,
     held: Mutex<Held>,
+    receipts: receipts::Cache,
     arrival: Notify,
     routing: Mutex<Routing>,
     media: Arc<AtomicUsize>,
@@ -57,10 +58,11 @@ pub(super) struct Inbox {
 
 impl Inbox {
     pub fn set_offline(&self, offline: bool) {
-        self.held
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .offline = offline;
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        held.offline = offline;
+        if !offline {
+            held.permanent = false;
+        }
     }
 
     pub fn permanent(&self, code: &str) {
@@ -352,7 +354,11 @@ impl Core {
         let mut jobs = JoinSet::new();
         let id = bot.lock().unwrap_or_else(PoisonError::into_inner).id;
         let mut writer = JoinSet::new();
-        let receipts = Receipts::open(self.cache.home(), id, &mut writer).await;
+        let receipts = self
+            .inbox
+            .receipts
+            .open(self.cache.home(), id, &mut writer)
+            .await;
         let worker = Worker {
             core: Arc::clone(&self),
             api,

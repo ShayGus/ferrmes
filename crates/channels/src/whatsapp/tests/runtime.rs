@@ -264,7 +264,7 @@ async fn hermes_reuses_matching_bridge_and_replaces_stale_session() {
     let (sender, _) = probe().await.unwrap().unwrap();
     assert!(
         sender
-            .request("shutdown", Some(&json!({"session":"different"})))
+            .request("shutdown", Some(&json!({"session":cfg.session})))
             .await
             .is_err()
     );
@@ -307,4 +307,94 @@ fn hermes_allowlist_collapses_devices_and_phone_aliases() {
             .collect::<Vec<_>>(),
         ["1555", "222"]
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn hermes_unresponsive_holder_is_retryable_and_released_port_can_restart() {
+    let home = tempfile::tempdir().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let cfg = Arc::new(read(home.path(), &json!({"extra":{"bridge_port":port}})));
+    fs::create_dir_all(&cfg.session).unwrap();
+    fs::write(cfg.session.join(session::TOKEN_FILE), "synthetic").unwrap();
+    let probe = || {
+        super::super::standalone::Sender::adopt(
+            &cfg,
+            port,
+            ConnectError::Connection("foreign".into()),
+        )
+    };
+    assert!(matches!(
+        probe().await,
+        Err(ConnectError::Fatal {
+            code: "whatsapp_bridge_unresponsive",
+            is_retryable: true,
+            ..
+        })
+    ));
+    drop(listener);
+    assert!(probe().await.unwrap().is_none());
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn hermes_legacy_bridge_requires_matching_start_and_session_before_retirement() {
+    use tokio::io::{AsyncBufReadExt as _, BufReader};
+    let dir = tempfile::tempdir().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let cfg = Arc::new(read(dir.path(), &json!({"extra":{"bridge_port":port}})));
+    fs::create_dir_all(&cfg.session).unwrap();
+    fs::write(cfg.session.join(session::TOKEN_FILE), "synthetic").unwrap();
+    let script = dir.path().join("whatsapp-bridge/bridge.js");
+    fs::create_dir(script.parent().unwrap()).unwrap();
+    fs::write(&script,r#"
+const http = require("node:http");
+const crypto = require("node:crypto");
+http.createServer((req,res) => {
+  const proof = req.headers["x-hermes-bridge-challenge"];
+  if(req.url==="/auth-proof") res.end(JSON.stringify({authProof: crypto.createHmac("sha256","synthetic").update(proof).digest("hex")}));
+  else if(req.url==="/health") res.end(JSON.stringify({session: process.argv[5],status:"connected",scriptHash:process.argv[6],sendReadReceipts:process.argv[7]==="true"}));
+  else {res.statusCode=404;res.end();}
+}).listen(Number(process.argv[3]),"127.0.0.1",()=>console.log("ready"));
+"#).unwrap();
+    drop(listener);
+    let mut child = tokio::process::Command::new("node")
+        .arg(script)
+        .arg("--port")
+        .arg(port.to_string())
+        .arg("--session")
+        .arg(&cfg.session)
+        .arg(bridge::SCRIPT_HASH)
+        .arg(cfg.receipts.to_string())
+        .kill_on_drop(true)
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    assert_eq!(lines.next_line().await.unwrap().as_deref(), Some("ready"));
+    let id = child.id().unwrap();
+    let stat = fs::read_to_string(format!("/proc/{id}/stat")).unwrap();
+    let start = stat
+        .rsplit_once(") ")
+        .unwrap()
+        .1
+        .split_whitespace()
+        .nth(19)
+        .unwrap();
+    let pidfile = cfg.session.join("bridge.pid");
+    let probe = || {
+        super::super::standalone::Sender::adopt(
+            &cfg,
+            port,
+            ConnectError::Connection("foreign".into()),
+        )
+    };
+    fs::write(&pidfile, format!("{id}\n0\n{port}")).unwrap();
+    assert!(probe().await.is_err());
+    assert!(child.try_wait().unwrap().is_none());
+    fs::write(&pidfile, format!("{id}\n{start}\n{port}")).unwrap();
+    assert!(probe().await.unwrap().is_none());
+    child.wait().await.unwrap();
+    assert!(!pidfile.exists());
 }

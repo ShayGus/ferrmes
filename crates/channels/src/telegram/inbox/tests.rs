@@ -258,3 +258,58 @@ fn hermes_permanent_failure_discards_queued_and_late_input() {
         );
     }
 }
+
+#[tokio::test]
+async fn hermes_reconnect_accepts_new_input_without_replaying_discarded_text() {
+    let inbox = Inbox::default();
+    inbox.hold(event(0, "text", "old"), true, "text-enqueue");
+    inbox.permanent("invalid_token");
+    inbox.set_offline(false);
+    assert!(!inbox.pending());
+    let timers = TelegramSettings::read(|_| None, |_| None).batching;
+    for (kind, album) in [
+        ("text", None),
+        ("photo", None),
+        ("photo", Some("group".to_owned())),
+    ] {
+        let batches = inbox.batches();
+        inbox.enqueue(
+            &batches,
+            event(1, kind, "new"),
+            album,
+            "new".into(),
+            timers,
+            false,
+        );
+        assert_eq!(batches.lock().unwrap().salvage().count(), 1);
+    }
+}
+
+#[tokio::test]
+async fn hermes_failed_receipt_write_survives_a_receiver_restart_per_bot() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("unwritable");
+    std::fs::write(&home, b"file").unwrap();
+    let inbox = Inbox::default();
+    let mut tasks = tokio::task::JoinSet::new();
+    let receipts = inbox.receipts.open(&home, 1, &mut tasks).await;
+    receipts.claim(123).unwrap().complete();
+    drop(receipts);
+    tasks.join_next().await.unwrap().unwrap();
+    assert!(
+        inbox
+            .receipts
+            .open(&home, 1, &mut tasks)
+            .await
+            .claim(123)
+            .is_none()
+    );
+    assert!(
+        inbox
+            .receipts
+            .open(&home, 2, &mut tasks)
+            .await
+            .claim(123)
+            .is_some()
+    );
+}

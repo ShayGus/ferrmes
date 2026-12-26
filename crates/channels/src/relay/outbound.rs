@@ -98,7 +98,7 @@ impl RelayChannel {
         route.scope(chat, metadata, None);
     }
 
-    fn unfurl(&self, platform: &str, metadata: &mut Value) {
+    pub(super) fn unfurl(&self, platform: &str, metadata: &mut Value) {
         if !platform.eq_ignore_ascii_case("slack") {
             return;
         }

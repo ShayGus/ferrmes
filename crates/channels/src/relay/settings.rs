@@ -243,9 +243,7 @@ impl RelaySettings {
     }
 
     pub(super) fn disconnect_grace(&self, elapsed: Duration) -> Duration {
-        let total = self
-            .env("HERMES_GATEWAY_ADAPTER_DISCONNECT_TIMEOUT")
-            .parse::<f64>()
+        let total = crate::python::float(&self.env("HERMES_GATEWAY_ADAPTER_DISCONNECT_TIMEOUT"))
             .unwrap_or(5.0)
             .max(0.0);
         Duration::from_secs_f64((total - elapsed.as_secs_f64() - 3.5).clamp(0.0, 5.0))

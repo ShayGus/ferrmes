@@ -33,6 +33,50 @@ fn opening(line: &str, widest: usize) -> Option<(usize, &str)> {
     .then_some((at, &rest[..width]))
 }
 
+fn containers(mut prefix: &str, previous: &str) -> Vec<usize> {
+    let mut result = Vec::new();
+    while let Some(m) = re!(r"^[ \t]*(?:>[ \t]?|(?:[-+*]|\d+[.)])[ \t]+)").find(prefix) {
+        result.push(if m.as_str().contains('>') {
+            0
+        } else {
+            columns(m.as_str())
+        });
+        prefix = &prefix[m.end()..];
+    }
+    if result.is_empty()
+        && let Some(item) = re!(r"^ *(?:[-+*]|\d{1,9}[.)])[ \t]+").find(previous)
+        && columns(prefix) >= columns(item.as_str())
+        && prefix.trim().is_empty()
+    {
+        result.push(columns(item.as_str()));
+    }
+    result
+}
+
+fn columns(s: &str) -> usize {
+    s.bytes()
+        .fold(0, |n, c| if c == b'\t' { n + 4 - n % 4 } else { n + 1 })
+}
+
+fn continuation<'a>(mut line: &'a str, layout: &[usize]) -> Option<&'a str> {
+    for &need in layout {
+        if need == 0 {
+            line = &line[re!(r"^ {0,3}> ?").find(line)?.end()..];
+        } else if !line.trim().is_empty() {
+            let mut indent = 0;
+            while indent < need {
+                match line.as_bytes().first()? {
+                    b' ' => indent += 1,
+                    b'\t' => indent += 4 - indent % 4,
+                    _ => return None,
+                }
+                line = &line[1..];
+            }
+        }
+    }
+    Some(line)
+}
+
 fn blocks(text: &str) -> Vec<Range<usize>> {
     let lines: Vec<_> = text.split('\n').collect();
     let mut widest = 0;
@@ -47,6 +91,8 @@ fn blocks(text: &str) -> Vec<Range<usize>> {
     let mut offset = 0;
     let mut indented = None;
     let mut fence: Option<(usize, &str)> = None;
+    let mut layout = Vec::new();
+    let mut previous = "";
     let mut paragraph = false;
     let mut list = false;
     for (line, width) in lines.into_iter().zip(after) {
@@ -54,12 +100,19 @@ fn blocks(text: &str) -> Vec<Range<usize>> {
         let end = start + line.len();
         offset = end + 1;
         if let Some((from, token)) = fence {
-            if closer(line).is_some_and(|s| s.starts_with(token)) {
-                regions.push(from..end);
-                fence = None;
-                paragraph = true;
+            if let Some(rest) = continuation(line, &layout) {
+                if re!(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
+                    .captures(rest)
+                    .is_some_and(|m| m[1].starts_with(token))
+                {
+                    regions.push(from..end);
+                    fence = None;
+                    paragraph = true;
+                }
+                continue;
             }
-            continue;
+            regions.push(from..start - 1);
+            fence = None;
         }
         let blank = strip(line).is_empty();
         let deep = re!(r"^(?: {4}| {0,3}\t)").is_match(line);
@@ -72,6 +125,8 @@ fn blocks(text: &str) -> Vec<Range<usize>> {
         if indented.is_none()
             && let Some((at, run)) = opening(line, width)
         {
+            layout = containers(&line[..at], previous);
+            previous = "";
             fence = Some((start + at, run));
             continue;
         }
@@ -83,6 +138,7 @@ fn blocks(text: &str) -> Vec<Range<usize>> {
                     || re!(r"^[ \t]*(?:[-+*]|\d+[.)])[ \t]").is_match(line);
             }
         }
+        previous = line;
         paragraph = !blank;
     }
     if let Some(start) = indented.or_else(|| fence.map(|(from, _)| from)) {
@@ -155,16 +211,9 @@ fn transform(text: &str, keep_code: bool, rewrite: impl Fn(&str, usize) -> Strin
     if !text.contains(['`', '<', '\n', '~']) && !text.starts_with(char::is_whitespace) {
         return rewrite(text, 0);
     }
-    let mut regions = Vec::new();
+    let regions = spans(text, keep_code);
     let mut pos = 0;
-    for block in blocks(text) {
-        inline(&text[pos..block.start], pos, keep_code, &mut regions);
-        pos = block.end;
-        regions.push(block);
-    }
-    inline(&text[pos..], pos, keep_code, &mut regions);
     let mut out = String::with_capacity(text.len());
-    pos = 0;
     for span in regions {
         out.push_str(&rewrite(&text[pos..span.start], pos));
         pos = span.end;
@@ -174,4 +223,16 @@ fn transform(text: &str, keep_code: bool, rewrite: impl Fn(&str, usize) -> Strin
     }
     out.push_str(&rewrite(&text[pos..], pos));
     out
+}
+
+pub(super) fn spans(text: &str, keep_code: bool) -> Vec<Range<usize>> {
+    let mut regions = Vec::new();
+    let mut pos = 0;
+    for block in blocks(text) {
+        inline(&text[pos..block.start], pos, keep_code, &mut regions);
+        pos = block.end;
+        regions.push(block);
+    }
+    inline(&text[pos..], pos, keep_code, &mut regions);
+    regions
 }

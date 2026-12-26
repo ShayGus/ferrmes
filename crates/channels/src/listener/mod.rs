@@ -195,7 +195,7 @@ async fn serve(
 }
 
 #[derive(Clone)]
-pub(crate) struct HeaderNames(pub std::collections::HashMap<String, String>);
+pub(crate) struct HeaderNames(pub Vec<String>);
 
 async fn serve_connection(
     stream: TcpStream,
@@ -245,7 +245,7 @@ async fn serve_connection(
                         .filter_map(|line| {
                             let colon = line.iter().position(|&ch| ch == b':')?;
                             let name = std::str::from_utf8(&line[..colon]).ok()?;
-                            Some((name.to_ascii_lowercase(), name.to_owned()))
+                            Some(name.to_owned())
                         })
                         .collect();
                     request.extensions_mut().insert(HeaderNames(names));

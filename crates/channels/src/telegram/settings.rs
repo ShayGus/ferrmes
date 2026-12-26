@@ -252,7 +252,7 @@ impl TelegramSettings {
                 .unwrap_or_default(),
             port: profile
                 .env("TELEGRAM_WEBHOOK_PORT")
-                .and_then(|value| value.parse().ok())
+                .and_then(|value| crate::python::parse_int(&value).ok()?.parse().ok())
                 .unwrap_or(8443),
             secret: profile.env("TELEGRAM_WEBHOOK_SECRET").unwrap_or_default(),
         });
@@ -271,7 +271,7 @@ impl TelegramSettings {
             batching: profile.batching(),
             max_concurrent_updates: profile
                 .option("max_concurrent_updates")
-                .and_then(|s| s.parse::<usize>().ok())
+                .and_then(|s| crate::python::parse_int(&s).ok()?.parse::<usize>().ok())
                 .filter(|&value| value > 0)
                 .unwrap_or(32)
                 .min(tokio::sync::Semaphore::MAX_PERMITS),
@@ -334,7 +334,7 @@ fn parts(raw: &str) -> Vec<String> {
 
 fn number(value: Option<String>, default: f64) -> f64 {
     value
-        .and_then(|s| s.parse().ok())
+        .and_then(|s| crate::python::float(&s))
         .filter(|v: &f64| v.is_finite())
         .unwrap_or(default)
 }
@@ -530,15 +530,15 @@ impl Profile<'_> {
                 .or_else(|| self.option("proxy_url")),
             pool_size: self
                 .env("HERMES_TELEGRAM_HTTP_POOL_SIZE")
-                .and_then(|s| s.parse().ok())
+                .and_then(|s| crate::python::parse_int(&s).ok()?.parse().ok())
                 .unwrap_or(512),
             max_idle: self
                 .env("HERMES_GATEWAY_HTTPX_MAX_KEEPALIVE")
-                .and_then(|s| s.parse().ok())
+                .and_then(|s| crate::python::parse_int(&s).ok()?.parse().ok())
                 .unwrap_or(10),
             keep_alive: duration(
                 self.env("HERMES_GATEWAY_HTTPX_KEEPALIVE_EXPIRY")
-                    .and_then(|s| s.parse::<f64>().ok())
+                    .and_then(|s| crate::python::float(&s))
                     .filter(|v| v.is_finite() && *v > 0.)
                     .unwrap_or(2.),
             ),

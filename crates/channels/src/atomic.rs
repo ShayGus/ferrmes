@@ -49,6 +49,15 @@ pub(crate) fn managed(home: &Path, setting: Option<String>) -> Option<String> {
 }
 
 pub(crate) fn publish(path: &Path, data: &[u8], private: bool) -> io::Result<()> {
+    publish_if(path, data, private, || Ok(true)).map(|_| ())
+}
+
+pub(crate) fn publish_if(
+    path: &Path,
+    data: &[u8],
+    private: bool,
+    check: impl FnOnce() -> io::Result<bool>,
+) -> io::Result<bool> {
     let mut target = path.to_owned();
     for _ in 0..40 {
         if !target.is_symlink() {
@@ -71,6 +80,9 @@ pub(crate) fn publish(path: &Path, data: &[u8], private: bool) -> io::Result<()>
         .tempfile_in(parent)?;
     file.write_all(data)?;
     file.as_file().sync_all()?;
+    if !check()? {
+        return Ok(false);
+    }
     replace(file, &target)?;
     if let Some(meta) = old {
         let _ = std::os::unix::fs::chown(&target, Some(meta.uid()), Some(meta.gid()));
@@ -78,7 +90,7 @@ pub(crate) fn publish(path: &Path, data: &[u8], private: bool) -> io::Result<()>
             let _ = fs::set_permissions(&target, meta.permissions());
         }
     }
-    Ok(())
+    Ok(true)
 }
 
 pub(crate) fn replace(file: tempfile::NamedTempFile, target: &Path) -> io::Result<()> {

@@ -91,6 +91,86 @@ pub(super) fn select(home: &Path, input: &str) -> Result<String, String> {
     Ok(name)
 }
 
+fn updated_at(home: &Path) -> String {
+    let name = env::var("HERMES_TIMEZONE")
+        .ok()
+        .filter(|s| !strip(s).is_empty())
+        .or_else(|| {
+            super::config::settings(home)["timezone"]
+                .as_str()
+                .map(str::to_owned)
+        });
+    let now = chrono::Local::now().fixed_offset();
+    let time = name
+        .as_deref()
+        .and_then(|s| jiff::tz::TimeZone::get(strip(s)).ok())
+        .and_then(|tz| {
+            chrono::FixedOffset::east_opt(tz.to_offset(jiff::Timestamp::now()).seconds())
+        })
+        .map_or(now, |offset| now.with_timezone(&offset));
+    time.to_rfc3339_opts(chrono::SecondsFormat::Micros, false)
+}
+
+fn publish_repair(
+    home: &Path,
+    path: &Path,
+    jobs: &mut Vec<Value>,
+    original: &str,
+) -> io::Result<()> {
+    let mut baseline = original.to_owned();
+    for attempt in 0..=5 {
+        let snapshot = serde_json::json!({"jobs":jobs,"updated_at":updated_at(home)});
+        let staged = crate::atomic::publish_if(
+            path,
+            super::super::value::pretty(&snapshot, false).as_bytes(),
+            true,
+            || {
+                let current = fs::read_to_string(path)?;
+                if current == baseline {
+                    return Ok(true);
+                }
+                baseline = current;
+                Ok(false)
+            },
+        )?;
+        if staged {
+            return Ok(());
+        }
+        if attempt == 5 {
+            break;
+        }
+        let mut data = parse(baseline.trim_start_matches('\u{feff}')).map_err(io::Error::other)?;
+        let incoming = match &mut data {
+            Value::Array(_) => data,
+            Value::Object(obj) => obj
+                .shift_remove("jobs")
+                .unwrap_or_else(|| Value::Array(Vec::new())),
+            _ => Value::Null,
+        };
+        let Value::Array(items) = incoming else {
+            return Err(io::Error::other(
+                "Cron database corrupted; refusing to overwrite jobs.json",
+            ));
+        };
+        let mut seen: std::collections::HashSet<_> = jobs
+            .iter()
+            .map(|j| super::super::value::text(&j["id"]))
+            .collect();
+        let mut recovered = Vec::new();
+        for job in items {
+            let id = &job["id"];
+            if crate::python::truth(id) && seen.insert(super::super::value::text(id)) {
+                recovered.push(id.clone());
+                jobs.push(job);
+            }
+        }
+        if !recovered.is_empty() {
+            tracing::warn!(target:"cron.jobs","Preserved {} cron job(s) present on disk but missing from the in-memory save payload (concurrent create under degraded lock or stale writer) (#80624): {}",recovered.len(),super::super::value::repr(&serde_json::Value::Array(recovered)));
+        }
+    }
+    Err(io::Error::other("concurrent modification"))
+}
+
 fn jobs(home: &Path) -> Result<Value, String> {
     let directory = home.join("cron");
     let output = directory.join("output");
@@ -139,7 +219,8 @@ fn jobs(home: &Path) -> Result<Value, String> {
             Err(e) => return Err(format!("Failed to read cron database: {e}")),
         };
         let input = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
-        let mut repair = false;
+        let mut repair = None;
+        let mut notes = Vec::new();
         let data = parse(input)
             .or_else(|err| {
                 if !input.chars().any(char::is_control) {
@@ -159,7 +240,7 @@ fn jobs(home: &Path) -> Result<Value, String> {
                     }
                     escaped = !escaped && ch == '\\';
                 }
-                repair = true;
+                repair = Some("had invalid control characters");
                 parse(&clean)
             })
             .map_err(|err| format!("Cron database corrupted and unrepairable: {err}"))?;
@@ -168,7 +249,20 @@ fn jobs(home: &Path) -> Result<Value, String> {
                 None => vec![],
                 Some(Value::Array(items)) => items,
                 Some(Value::Object(entries)) => {
-                    repair = true;
+                    repair = Some("id-keyed jobs map flattened to list");
+                    let skipped: Vec<_> = entries
+                        .iter()
+                        .filter(|(_, v)| !v.is_object())
+                        .map(|(k, _)| str_repr(k))
+                        .collect();
+                    let n = skipped.len();
+                    if n > 0 {
+                        notes.push(format!(
+                            "Skipping {n} non-dict entr{} in id-keyed jobs map: {}",
+                            if n == 1 { "y" } else { "ies" },
+                            skipped.join(", ")
+                        ));
+                    }
                     entries
                         .into_iter()
                         .filter_map(|(id, mut job)| {
@@ -182,13 +276,17 @@ fn jobs(home: &Path) -> Result<Value, String> {
                         })
                         .collect()
                 }
-                _ => {
-                    repair = true;
+                Some(other) => {
+                    notes.push(format!(
+                        "Replacing invalid jobs.json 'jobs' field ({}) with an empty list",
+                        crate::python::json_type(&other)
+                    ));
+                    repair = Some("invalid jobs field replaced with list");
                     vec![]
                 }
             },
             Value::Array(items) => {
-                repair = true;
+                repair = Some("bare list wrapped as dict");
                 items
             }
             other => {
@@ -198,19 +296,32 @@ fn jobs(home: &Path) -> Result<Value, String> {
                 ));
             }
         };
-        jobs.retain(|job| {
-            repair |= !job.is_object();
-            job.is_object()
-        });
+        let mut junk: Vec<_> = jobs
+            .iter()
+            .filter(|j| !j.is_object())
+            .map(crate::python::json_type)
+            .collect();
+        let n = junk.len();
+        if n > 0 {
+            junk.sort_unstable();
+            junk.dedup();
+            notes.push(format!(
+                "Skipping {n} non-object entr{} in jobs.json (types: {})",
+                if n == 1 { "y" } else { "ies" },
+                junk.join(", ")
+            ));
+            jobs.retain(Value::is_object);
+            repair.get_or_insert("non-object entries dropped");
+        }
         for job in &mut jobs {
             if let Some(done) = job.get_mut("repeat").and_then(|r| r.get_mut("completed"))
                 && !done.is_u64()
             {
                 *done = Value::from(super::super::value::integer(done).unwrap_or(0).max(0));
-                repair = true;
+                repair.get_or_insert("invalid repeat.completed normalized");
             }
         }
-        if repair {
+        if let Some(reason) = repair {
             if guard.is_none() {
                 guard = Some(
                     REPAIR
@@ -243,22 +354,21 @@ fn jobs(home: &Path) -> Result<Value, String> {
                     .ok();
                 continue;
             } else {
-                match fs::read_to_string(&path) {
-                    Ok(current) if current != raw => continue,
-                    Err(err) => return Err(format!("Failed to read cron database: {err}")),
-                    _ => (),
+                for note in notes {
+                    tracing::warn!(target:"cron.jobs","{note}");
                 }
-                tracing::warn!("Repairing malformed jobs.json");
-                let snapshot = serde_json::json!({"jobs":jobs,"updated_at":chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Micros,false)});
-                if let Err(err) = super::super::receipts::publish(
-                    &path,
-                    &super::super::value::pretty(&snapshot, false),
-                ) {
-                    tracing::warn!("jobs.json repair not persisted: {err}");
-                } else if let Ok(target) = path.canonicalize()
-                    && let Some(parent) = target.parent()
-                {
-                    let _ = fs::File::open(parent).and_then(|dir| dir.sync_all());
+                match publish_repair(home, &path, &mut jobs, &raw) {
+                    Ok(()) => {
+                        if let Ok(target) = path.canonicalize()
+                            && let Some(parent) = target.parent()
+                        {
+                            let _ = fs::File::open(parent).and_then(|dir| dir.sync_all());
+                        }
+                        tracing::warn!(target:"cron.jobs","Auto-repaired jobs.json ({reason})");
+                    }
+                    Err(err) => {
+                        tracing::warn!(target:"cron.jobs","jobs.json repair ({reason}) not persisted: {err}")
+                    }
                 }
             }
         }
@@ -329,4 +439,43 @@ fn hermes_missing_jobs_creates_output_under_selected_home() {
         assert_eq!(jobs(&home).unwrap(), serde_json::json!([]));
         assert!(home.join("cron/output").is_dir());
     }
+}
+
+#[test]
+fn hermes_cron_repair_preserves_a_concurrent_create() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("jobs.json");
+    let original = r#"[{"id":"old"}]"#;
+    let mut pending: Vec<Value> = serde_json::from_str(original).unwrap();
+    fs::write(&path, r#"{"jobs":[{"id":"old"},{"id":"created"}]}"#).unwrap();
+    publish_repair(home.path(), &path, &mut pending, original).unwrap();
+    let saved: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(
+        saved["jobs"],
+        serde_json::json!([{"id":"old"},{"id":"created"}])
+    );
+}
+
+#[test]
+fn hermes_cron_repair_uses_profile_timezone_and_logs_skipped_entries() {
+    let home = tempfile::tempdir().unwrap();
+    fs::write(home.path().join("config.yaml"), "timezone: Asia/Tokyo").unwrap();
+    fs::create_dir(home.path().join("cron")).unwrap();
+    let path = home.path().join("cron/jobs.json");
+    fs::write(&path, r#"{"jobs":{"ok":{},"junk":1}}"#).unwrap();
+    crate::testing::Log::start();
+    jobs(home.path()).unwrap();
+    let saved: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    if env::var("HERMES_TIMEZONE").is_err() {
+        assert!(saved["updated_at"].as_str().unwrap().ends_with("+09:00"));
+    }
+    let logs = crate::testing::Log::lines();
+    assert!(
+        logs.iter()
+            .any(|l| l.ends_with("Skipping 1 non-dict entry in id-keyed jobs map: 'junk'"))
+    );
+    assert!(
+        logs.iter()
+            .any(|l| l.ends_with("Auto-repaired jobs.json (id-keyed jobs map flattened to list)"))
+    );
 }

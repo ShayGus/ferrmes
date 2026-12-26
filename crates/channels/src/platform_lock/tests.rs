@@ -186,3 +186,25 @@ async fn dead_and_malformed_holders_are_recovered_but_only_our_file_is_released(
     reserve().await.unwrap().release().await;
     assert!(!path.exists());
 }
+
+#[test]
+fn hermes_foreign_namespace_checks_the_runtime_owner() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut record = json!({"pid":17,"scope":"telegram","hermes_home":"  ","pidns":"foreign"});
+    crate::testing::Log::start();
+    assert!(live(&record, 17));
+    assert!(
+        crate::testing::Log::lines()
+            .iter()
+            .any(|s| s.contains("PID 17 in another PID namespace (foreign)"))
+    );
+    record["hermes_home"] = json!(dir.path());
+    assert!(!live(&record, 17));
+    let path = dir.path().join("gateway.lock");
+    fs::write(&path, record.to_string()).unwrap();
+    let file = File::open(&path).unwrap();
+    file.lock().unwrap();
+    assert!(live(&record, 17));
+    fs::write(&path, r#"{"pid":19,"pidns":"foreign"}"#).unwrap();
+    assert!(!live(&record, 17));
+}

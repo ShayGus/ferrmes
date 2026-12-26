@@ -82,20 +82,25 @@ fn path(s: &str) -> String {
 }
 
 fn headers(values: &HeaderMap, names: Option<&crate::listener::HeaderNames>) -> Value {
-    Value::Object(
-        values
-            .iter()
-            .map(|(k, v)| {
-                let name = names
-                    .and_then(|n| n.0.get(k.as_str()))
-                    .map_or_else(|| k.as_str().to_owned(), Clone::clone);
-                (
-                    name,
-                    Value::String(String::from_utf8_lossy(v.as_bytes()).into_owned()),
-                )
-            })
-            .collect(),
-    )
+    let mut result = serde_json::Map::new();
+    let mut insert = |name: &str| {
+        if let Some(value) = values.get(name) {
+            result.insert(
+                name.to_owned(),
+                Value::String(String::from_utf8_lossy(value.as_bytes()).into_owned()),
+            );
+        }
+    };
+    if let Some(names) = names {
+        for name in &names.0 {
+            insert(name);
+        }
+    } else {
+        for key in values.keys() {
+            insert(key.as_str());
+        }
+    }
+    Value::Object(result)
 }
 
 async fn read(headers: &HeaderMap, body: Body, limit: usize) -> Result<Vec<u8>, Response> {

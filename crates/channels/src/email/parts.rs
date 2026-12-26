@@ -336,6 +336,23 @@ fn with_footer(raw: &[u8], charset: Option<&str>) -> Option<String> {
             if end == 0 {
                 return None;
             }
+            if !padded && line.iter().any(u8::is_ascii_whitespace) {
+                use base64::{Engine as _, engine::general_purpose::STANDARD};
+                let compact: Vec<_> = raw
+                    .iter()
+                    .copied()
+                    .filter(|c| !c.is_ascii_whitespace())
+                    .collect();
+                if let Ok(bytes) = STANDARD.decode(compact) {
+                    let text = readable_bytes(&bytes, charset);
+                    if !text
+                        .chars()
+                        .any(|c| c == '\u{fffd}' || c.is_control() && !c.is_whitespace())
+                    {
+                        return Some(text);
+                    }
+                }
+            }
             let suffix = std::str::from_utf8(&raw[start..]).ok()?;
             // A damaged MIME delimiter or a corrupt digit in a wrapped
             // encoding is not an appended plain-text line.
@@ -412,4 +429,22 @@ fn readable(raw: &[u8], encoding: Option<&[u8]>, charset: Option<&str>) -> Strin
         }
     }
     readable_bytes(&decode::payload(body, Some(coding)), charset)
+}
+
+#[test]
+fn hermes_wrapped_base64_whitespace_is_not_a_plain_footer() {
+    let mail = "Content-Transfer-Encoding: base64\r\n\r\nYWJj\r\nZG Vm\r\nZ2hp\r\n";
+    assert_eq!(
+        Part::parse(mail.as_bytes(), "text/plain").text(),
+        "abcdefghi"
+    );
+    let multipart =
+        format!("Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\n{mail}--b--\r\n");
+    assert_eq!(
+        Part::parse(multipart.as_bytes(), "text/plain")
+            .children()
+            .unwrap()[0]
+            .text(),
+        "abcdefghi"
+    );
 }

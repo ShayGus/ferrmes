@@ -390,3 +390,41 @@ async fn hermes_discord_labels_survive_restart_by_scope() {
     assert!(events[2].source.chat_name.is_none());
     assert_eq!(events[2].timestamp, std::time::UNIX_EPOCH);
 }
+
+#[tokio::test]
+async fn hermes_slack_drafts_and_finals_respect_explicit_unfurl_hints() {
+    let home = tempfile::tempdir().unwrap();
+    for key in ["unfurl_links", "unfurl_media"] {
+        for flag in [false, true] {
+            let mut profile = settings(
+                home.path(),
+                &Value::Null,
+                &json!({"GATEWAY_RELAY_PLATFORMS":"slack"}),
+            );
+            profile.extra = json!({"slack":{(key):flag}});
+            let mut channel = super::RelayChannel::new(profile, recorder());
+            let desc = &mut Arc::get_mut(&mut channel.context).unwrap().initial;
+            desc.platform = "slack".into();
+            desc.supports_draft_streaming = true;
+            desc.supported_ops = vec!["draft".into()];
+            assert!(!channel.supports_draft_streaming("C"));
+            assert!(
+                channel
+                    .send_draft("C", 1, "draft", Value::Null)
+                    .await
+                    .is_err()
+            );
+            let link = "https://example.test";
+            assert_eq!(
+                channel.prefers_fresh_final_streaming(link, &Value::Null, Some("C")),
+                flag
+            );
+            assert!(!channel.prefers_fresh_final_streaming(
+                link,
+                &json!({"platform":"discord"}),
+                None
+            ));
+            assert!(!channel.prefers_fresh_final_streaming("no link", &Value::Null, None));
+        }
+    }
+}

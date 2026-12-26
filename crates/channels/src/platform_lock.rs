@@ -474,7 +474,10 @@ fn process_stat(pid: u32) -> io::Result<(u64, bool)> {
 }
 
 fn runtime_owner(record: &Value) -> bool {
-    let Some(home) = record["hermes_home"].as_str().filter(|h| !h.is_empty()) else {
+    let Some(home) = record["hermes_home"]
+        .as_str()
+        .filter(|h| !crate::python::strip(h).is_empty())
+    else {
         return true;
     };
     if record["metadata"]["owner_kind"] == "process" {
@@ -538,7 +541,20 @@ fn gateway_command(input: &[u8]) -> bool {
 
 fn live(record: &Value, pid: u32) -> bool {
     if !local_namespace(record) {
-        return runtime_owner(record);
+        if !runtime_owner(record) {
+            return false;
+        }
+        let scope = record["scope"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("?");
+        let ns = record["pidns"].as_str().unwrap_or("None");
+        let home = record["hermes_home"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("an unrecorded home");
+        warn!(target:"gateway.status","Scoped lock for {scope} is held by PID {pid} in another PID namespace ({ns}), whose gateway.lock in {home} is held or cannot be checked; treating it as live.");
+        return true;
     }
     match process_stat(pid) {
         Ok((time, stopped)) => {

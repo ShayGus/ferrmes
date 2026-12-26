@@ -111,27 +111,38 @@ async fn flush(path: PathBuf, entries: Arc<Mutex<Entries>>, mut dirty: mpsc::Rec
     }
 }
 
-impl Receipts {
-    pub async fn open(home: &Path, bot: u64, jobs: &mut JoinSet<()>) -> Self {
+#[derive(Default)]
+pub(super) struct Cache(tokio::sync::Mutex<std::collections::HashMap<u64, Arc<Mutex<Entries>>>>);
+
+impl Cache {
+    pub async fn open(&self, home: &Path, bot: u64, jobs: &mut JoinSet<()>) -> Receipts {
         let path = home.join(format!("telegram_update_receipts_{bot}.json"));
-        let input = path.clone();
-        let data = match spawn_blocking(move || read(&input)).await {
-            Ok(Ok(entries)) => entries,
-            Ok(Err(err)) => {
-                warn!("Ignoring unreadable Telegram update receipts: {err}");
-                Entries::default()
-            }
-            Err(err) => {
-                warn!("Could not load Telegram update receipts: {err}");
-                Entries::default()
-            }
+        let mut cache = self.0.lock().await;
+        let entries = if let Some(entries) = cache.get(&bot) {
+            Arc::clone(entries)
+        } else {
+            let input = path.clone();
+            let data = match spawn_blocking(move || read(&input)).await {
+                Ok(Ok(entries)) => entries,
+                Ok(Err(err)) => {
+                    warn!("Ignoring unreadable Telegram update receipts: {err}");
+                    Entries::default()
+                }
+                Err(err) => {
+                    warn!("Could not load Telegram update receipts: {err}");
+                    Entries::default()
+                }
+            };
+            let entries = Arc::new(Mutex::new(data));
+            cache.insert(bot, Arc::clone(&entries));
+            entries
         };
-        let entries = Arc::new(Mutex::new(data));
         let (dirty, changes) = mpsc::channel(1);
         jobs.spawn(flush(path, Arc::clone(&entries), changes));
-        Self { entries, dirty }
+        Receipts { entries, dirty }
     }
-
+}
+impl Receipts {
     pub fn claim(&self, id: i64) -> Option<Claim> {
         let mut state = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
         if state.seen.contains_key(&id) || !state.pending.insert(id) {

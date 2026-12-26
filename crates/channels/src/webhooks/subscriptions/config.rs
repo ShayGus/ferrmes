@@ -61,6 +61,7 @@ fn effective(home: &Path, managed: Option<&Path>) -> Value {
             .and_then(|raw| serde_saphyr::from_str::<Value>(&raw).ok())
             .unwrap_or_default();
         for path in [
+            "/timezone",
             "/platforms/webhook/enabled",
             "/platforms/webhook/extra/host",
             "/platforms/webhook/extra/port",

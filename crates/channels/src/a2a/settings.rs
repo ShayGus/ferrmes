@@ -183,7 +183,7 @@ fn load_agents(
 }
 
 fn duration(raw: &str) -> Duration {
-    let seconds = strip(raw).parse::<f64>().unwrap_or(300.0).max(1.0);
+    let seconds = python::float(raw).unwrap_or(300.0).max(1.0);
     Duration::try_from_secs_f64(seconds).unwrap_or(Duration::MAX)
 }
 
@@ -417,4 +417,11 @@ fn hermes_skips_duplicate_tenant_before_timeout_conversion() {
         assert_eq!(settings.agents["one"].timeout, 42);
     }
     assert!(read(json!([second])).is_err());
+}
+
+#[test]
+fn hermes_python_timeout_separators() {
+    assert_eq!(duration("1_200"), Duration::from_secs(1200));
+    assert_eq!(duration("١_٢.٥"), Duration::from_millis(12500));
+    assert_eq!(duration("1__2"), Duration::from_secs(300));
 }
