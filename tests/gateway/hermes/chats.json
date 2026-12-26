@@ -17053,6 +17053,262 @@
     ]
   },
   {
+    "name": "no room for a refusal",
+    "requests": [
+      [
+        [
+          "user",
+          "One?"
+        ]
+      ],
+      [
+        [
+          "user",
+          "One?\n\nTwo?"
+        ]
+      ]
+    ],
+    "rows": {
+      "messages": [
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "One?",
+          "display_metadata": "{\"gateway_input_owner\": \"OWNER1\", \"submission_id\": \"1\"}",
+          "display_order": 1,
+          "id": 1,
+          "message_uid": "ID1",
+          "observed": 0,
+          "platform_message_id": "ID2",
+          "role": "user",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Two?",
+          "display_metadata": "{\"gateway_input_owner\": \"OWNER2\", \"submission_id\": \"2\"}",
+          "display_order": 2,
+          "id": 2,
+          "message_uid": "ID3",
+          "observed": 0,
+          "platform_message_id": "ID4",
+          "role": "user",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Yes.",
+          "display_order": 3,
+          "finish_reason": "stop",
+          "id": 3,
+          "message_uid": "ID5",
+          "observed": 0,
+          "role": "assistant",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        }
+      ],
+      "sessions": [
+        {
+          "api_call_count": 1,
+          "archived": 0,
+          "auto_archived": 0,
+          "billing_base_url": "http://ADDRESS/v1",
+          "billing_provider": "custom",
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "chat_id": "CHAT1",
+          "chat_type": "dm",
+          "compression_fallback_streak": 0,
+          "compression_ineffective_count": 0,
+          "compression_overload_streak": 0,
+          "cost_source": "none",
+          "cost_status": "unknown",
+          "created_source": "cli",
+          "cwd": "/",
+          "estimated_cost_usd": 0.0,
+          "expiry_finalized": 0,
+          "hidden": 0,
+          "id": "CHAT1",
+          "input_tokens": 100,
+          "message_count": 3,
+          "model": "small",
+          "origin_json": "{\"platform\": \"local\", \"chat_id\": \"CHAT1\", \"chat_name\": null, \"chat_type\": \"dm\", \"user_id\": \"uid:N\", \"user_name\": null, \"thread_id\": null, \"chat_topic\": null}",
+          "output_tokens": 10,
+          "pinned": 0,
+          "profile_name": "default",
+          "reasoning_tokens": 0,
+          "rewind_count": 0,
+          "runtime_generation": 2,
+          "runtime_revision": 2,
+          "session_key": "agent:main:local:dm:CHAT1",
+          "source": "local",
+          "started_at": "now",
+          "tool_call_count": 0,
+          "transcript_revision": 0,
+          "user_id": "uid:N"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "execution_generation": 0,
+        "info": {
+          "cwd": "/",
+          "model": "small",
+          "provider": "custom",
+          "source": "cli",
+          "started_at": "now"
+        },
+        "message_count": 0,
+        "messages": [],
+        "revision": 0,
+        "running": false
+      },
+      {
+        "event": {
+          "failure_reason": "content_policy_blocked",
+          "outcome": "failed",
+          "status": "error",
+          "text": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out."
+        },
+        "execution_generation": 1,
+        "outcome": "failed",
+        "result": {
+          "_messages_are_turn_suffix": true,
+          "completed": false,
+          "error": "content_policy_blocked: I cannot.",
+          "failed": true,
+          "failure_reason": "content_policy_blocked",
+          "final_response": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
+          "history_offset": 0,
+          "interrupted": false,
+          "messages": [],
+          "persisted_turn": null,
+          "session_id": "CHAT1"
+        }
+      },
+      "WARNING gateway.run: content-policy refusal: could not retain the refused turn for CHAT1 (rewind found none); the chat may stay locked until the user runs /undo",
+      {
+        "execution_generation": 1,
+        "info": {
+          "cwd": "/",
+          "model": "small",
+          "provider": "custom",
+          "source": "cli",
+          "started_at": "now"
+        },
+        "message_count": 1,
+        "messages": [
+          {
+            "_db_persisted": true,
+            "content": "One?",
+            "display_metadata": {
+              "gateway_input_owner": "OWNER1",
+              "submission_id": "1"
+            },
+            "message_id": "ID2",
+            "message_uid": "ID1",
+            "role": "user",
+            "row_id": 1,
+            "timestamp": "now"
+          }
+        ],
+        "revision": 1,
+        "running": false
+      },
+      {
+        "event": {
+          "outcome": "completed",
+          "status": "complete",
+          "text": "Yes."
+        },
+        "execution_generation": 2,
+        "outcome": "completed",
+        "result": {
+          "_messages_are_turn_suffix": true,
+          "completed": true,
+          "error": null,
+          "failed": false,
+          "failure_reason": null,
+          "final_response": "Yes.",
+          "history_offset": 1,
+          "interrupted": false,
+          "messages": [
+            {
+              "_db_persisted": true,
+              "_row_id": 3,
+              "content": "Yes.",
+              "finish_reason": "stop",
+              "message_uid": "ID5",
+              "role": "assistant",
+              "timestamp": "now"
+            }
+          ],
+          "persisted_turn": null,
+          "session_id": "CHAT1"
+        }
+      },
+      {
+        "execution_generation": 2,
+        "info": {
+          "cwd": "/",
+          "model": "small",
+          "provider": "custom",
+          "source": "cli",
+          "started_at": "now"
+        },
+        "message_count": 3,
+        "messages": [
+          {
+            "_db_persisted": true,
+            "content": "One?",
+            "display_metadata": {
+              "gateway_input_owner": "OWNER1",
+              "submission_id": "1"
+            },
+            "message_id": "ID2",
+            "message_uid": "ID1",
+            "role": "user",
+            "row_id": 1,
+            "timestamp": "now"
+          },
+          {
+            "_db_persisted": true,
+            "content": "Two?",
+            "display_metadata": {
+              "gateway_input_owner": "OWNER2",
+              "submission_id": "2"
+            },
+            "message_id": "ID4",
+            "message_uid": "ID3",
+            "role": "user",
+            "row_id": 2,
+            "timestamp": "now"
+          },
+          {
+            "_db_persisted": true,
+            "content": "Yes.",
+            "finish_reason": "stop",
+            "message_uid": "ID5",
+            "role": "assistant",
+            "row_id": 3,
+            "timestamp": "now"
+          }
+        ],
+        "revision": 2,
+        "running": false
+      }
+    ]
+  },
+  {
     "name": "another program removed the chat",
     "requests": [
       [
@@ -17410,6 +17666,7 @@
         }
       },
       "WARNING gateway.session_authority: Session CHAT1 claim deferred by storage (PermanentStoreError('no room')); retrying in 0.2s",
+      "WARNING gateway.session_authority: Session CHAT1 claim deferred by storage (PermanentStoreError('no room')); retrying in 1.0s",
       {
         "execution_generation": 2,
         "info": {

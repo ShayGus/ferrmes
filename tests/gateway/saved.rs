@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use rusqlite::Connection;
+use rustix::process::Signal;
 use serde_json::{Value, json};
 
 use crate::kit::{Client, Gateway, Model, Reply, command, output_of, soon};
@@ -110,7 +111,7 @@ async fn a_saved_chat_opens_with_a_mistake_in_the_settings() {
 #[tokio::test]
 async fn a_problem_with_the_file_is_in_the_log() {
     let model = Model::start([Reply::Text(&["One."]), Reply::Text(&["Two."])]).await;
-    let gateway = Gateway::start(&model).await;
+    let mut gateway = Gateway::start(&model).await;
     let mut client = gateway.connect().await;
     let chat = client.new_chat().await;
     let file = Connection::open(gateway.home().join("state.db")).unwrap();
@@ -125,6 +126,9 @@ async fn a_problem_with_the_file_is_in_the_log() {
         .call("session.resume", json!({"session_id": "short"}))
         .await;
 
+    // The last lines are in the file when the gateway ends.
+    gateway.send_signal(Signal::TERM);
+    gateway.wait().await;
     let log = std::fs::read_to_string(gateway.home().join("logs/agent.log")).unwrap();
     let start = &chat[..47];
     for line in [

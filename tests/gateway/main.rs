@@ -189,6 +189,11 @@ async fn a_question_goes_to_the_model_and_the_answer_comes_back_in_parts() {
         texts(&result["messages"]),
         json!([{"role": "assistant", "content": "Grün 😀 is a color."}])
     );
+    let only_the_end =
+        json!({"session_id": chat, "admission_id": accepted["result"]["admission_id"]});
+    let end = client.call("prompt.receipt", only_the_end).await["result"].take();
+    assert_eq!(end["outcome"], "completed");
+    assert_eq!((end.get("result"), end.get("usage")), (None, None));
 
     let request = &model.requests()[0];
     assert_eq!(

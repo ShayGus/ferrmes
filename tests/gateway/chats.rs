@@ -367,11 +367,19 @@ impl Player<'_> {
                     file.execute_batch(&statements).unwrap();
                 }
             }
-            // The first line with this text, without its time.
+            // The first line with this text, without its time. The gateway writes it a moment after the answer.
             "log" => {
-                let log = std::fs::read_to_string(self.log()).unwrap();
-                let line = log.lines().find(|line| line.contains(as_str(value)));
-                self.found.push(line.map(|line| &line[24..]).into());
+                let line = soon(async {
+                    loop {
+                        let log = std::fs::read_to_string(self.log()).unwrap();
+                        if let Some(line) = log.lines().find(|line| line.contains(as_str(value))) {
+                            break line[24..].to_owned();
+                        }
+                        tokio::time::sleep(A_MOMENT).await;
+                    }
+                });
+                let line = line.await;
+                self.found.push(line.into());
             }
             other => panic!("unknown step: {other}"),
         }

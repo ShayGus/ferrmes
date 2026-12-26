@@ -7,7 +7,7 @@
 use std::{
     collections::BTreeSet,
     iter, mem,
-    ops::ControlFlow,
+    ops::{ControlFlow, RangeInclusive},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
@@ -58,11 +58,11 @@ use super::{
 /// How often a client that opens a chat reads it again because it changed on the way, as in Hermes.
 const READS: usize = 8;
 /// The pauses of a turn that cannot start because the file does not take a change, as in Hermes.
-const SHORTEST_PAUSE: Duration = Duration::from_millis(250);
-const LONGEST_PAUSE: Duration = Duration::from_secs(5);
+const PAUSES_AT_THE_START: RangeInclusive<Duration> =
+    Duration::from_millis(250)..=Duration::from_secs(5);
 /// The same for a full disk, which seldom gets space by itself.
-const SHORTEST_PAUSE_OF_FULL_DISK: Duration = Duration::from_secs(2);
-const LONGEST_PAUSE_OF_FULL_DISK: Duration = Duration::from_secs(30);
+const PAUSES_OF_FULL_DISK: RangeInclusive<Duration> =
+    Duration::from_secs(2)..=Duration::from_secs(30);
 /// The pauses of a turn that cannot end for the same reason, as in Hermes.
 const PAUSES_AT_THE_END: [Duration; 2] = [Duration::from_millis(500), Duration::from_secs(2)];
 
@@ -654,7 +654,8 @@ impl Session {
     /// Writes the start of a turn into the file, and returns its number. Waits while the file does not take it, until
     /// the gateway stops. The log lines are from Hermes (MIT, see test-kit/HERMES-LICENSE).
     async fn claim_turn(&self) -> Option<u64> {
-        let (chat, mut pause, mut has_warned) = (&self.about.id, Duration::ZERO, false);
+        let (chat, mut has_warned) = (&self.about.id, false);
+        let (mut last, mut last_of_full_disk) = (Duration::ZERO, Duration::ZERO);
         loop {
             let (id, part) = (self.about.saved_id.clone(), self.part());
             let start = move |store: &mut Store| store.start_turn(&id, &part);
@@ -669,8 +670,8 @@ impl Session {
             if self.drain.is_cancelled() {
                 return None;
             }
-            if problem.is_disk_full() {
-                pause = (pause * 2).clamp(SHORTEST_PAUSE_OF_FULL_DISK, LONGEST_PAUSE_OF_FULL_DISK);
+            let pause = if problem.is_disk_full() {
+                let pause = longer(&mut last_of_full_disk, &PAUSES_OF_FULL_DISK);
                 if !mem::replace(&mut has_warned, true) {
                     tracing::warn!(
                         target: "gateway.session_authority",
@@ -678,18 +679,20 @@ impl Session {
                         "Session {chat} cannot start a turn: the state volume is full; retrying in {:.1}s (backing \
                          off to {:.0}s)",
                         pause.as_secs_f64(),
-                        LONGEST_PAUSE_OF_FULL_DISK.as_secs_f64()
+                        PAUSES_OF_FULL_DISK.end().as_secs_f64()
                     );
                 }
+                pause
             } else {
-                pause = (pause * 2).clamp(SHORTEST_PAUSE, LONGEST_PAUSE);
+                let pause = longer(&mut last, &PAUSES_AT_THE_START);
                 tracing::warn!(
                     target: "gateway.session_authority",
                     parent: None,
                     "Session {chat} claim deferred by storage ({error}); retrying in {:.1}s",
                     pause.as_secs_f64()
                 );
-            }
+                pause
+            };
             tokio::select! {
                 () = self.drain.cancelled() => return None,
                 () = tokio::time::sleep(pause) => {}
@@ -1069,33 +1072,24 @@ impl Session {
 
     /// Writes the answers of the turn into the file.
     async fn save_end(&self, end: &TurnEnd, question: Option<MessageId>) -> Saved {
+        if end.kept == Kept::AllButTheQuestion {
+            self.refuse(question).await;
+            return Saved::default();
+        }
         let id = self.part();
-        let result = match end.kept {
-            Kept::All | Kept::Nothing => {
-                let mut batch: Vec<_> = end.added.iter().map(saved::answer).collect();
-                if self.stop.is_cancelled() && end.outcome == Outcome::Interrupted {
-                    batch.push(saved::answer(&Added::no_answer(GATEWAY_STOPS)));
-                }
-                let text = self.text_of_question() + &end.after_question;
-                if question.is_none() {
-                    batch.splice(..0, self.question(&text)).for_each(drop);
-                }
-                let changed = question.filter(|_| !end.after_question.is_empty());
-                let work = move |store: &mut Store| {
-                    store.append_answers(&id, changed.map(|row| (row, &*text)), &batch)
-                };
-                self.storage.write(work).await
-            }
-            Kept::AllButTheQuestion => match question {
-                Some(row) => {
-                    let work =
-                        move |store: &mut Store| store.refuse_question(&id, row, REFUSED_NOTE);
-                    self.storage.write(work).await.map(|()| Vec::new())
-                }
-                None => Ok(Vec::new()),
-            },
+        let mut batch: Vec<_> = end.added.iter().map(saved::answer).collect();
+        if self.stop.is_cancelled() && end.outcome == Outcome::Interrupted {
+            batch.push(saved::answer(&Added::no_answer(GATEWAY_STOPS)));
+        }
+        let text = self.text_of_question() + &end.after_question;
+        if question.is_none() {
+            batch.splice(..0, self.question(&text)).for_each(drop);
+        }
+        let changed = question.filter(|_| !end.after_question.is_empty());
+        let work = move |store: &mut Store| {
+            store.append_answers(&id, changed.map(|row| (row, &*text)), &batch)
         };
-        let (mut rows, problem) = match result {
+        let (mut rows, problem) = match self.storage.write(work).await {
             Ok(rows) => (rows, None),
             Err(problem) => {
                 log_unsaved(&problem);
@@ -1103,12 +1097,6 @@ impl Session {
                 (Vec::new(), Some(problem.cause()))
             }
         };
-        if end.kept == Kept::AllButTheQuestion {
-            return Saved {
-                problem,
-                ..Saved::default()
-            };
-        }
         let question = question.or_else(|| (!rows.is_empty()).then(|| rows.remove(0).id));
         rows.truncate(end.added.len());
         Saved {
@@ -1116,6 +1104,33 @@ impl Session {
             answers: rows,
             problem,
         }
+    }
+
+    /// Takes a question that the model did not want to answer away from the model. As in Hermes, the person does not
+    /// hear of a problem with this. The log lines are from Hermes (MIT, see test-kit/HERMES-LICENSE).
+    async fn refuse(&self, question: Option<MessageId>) {
+        let part = self.part();
+        if let Some(row) = question {
+            let id = part.clone();
+            let work = move |store: &mut Store| store.refuse_question(&id, row, REFUSED_NOTE);
+            match self.storage.write(work).await {
+                Ok(true) => return,
+                Ok(false) => {}
+                Err(problem) => {
+                    tracing::debug!(
+                        target: "gateway.session",
+                        parent: None,
+                        "retain_refused_turn_for_display: failed: {problem}"
+                    );
+                }
+            }
+        }
+        tracing::warn!(
+            target: "gateway.run",
+            parent: None,
+            "content-policy refusal: could not retain the refused turn for {part} (rewind found none); the chat may \
+             stay locked until the user runs /undo"
+        );
     }
 
     /// Keeps the messages of the turn for the model, because the file does not have them.
@@ -1478,6 +1493,12 @@ fn usage_of(ended: &Ended) -> serde_json::Result<Box<RawValue>> {
 
 /// Nobody can read the chat.
 struct NoHistory;
+
+/// Makes a pause two times as long, but not shorter or longer than `allowed`.
+fn longer(pause: &mut Duration, allowed: &RangeInclusive<Duration>) -> Duration {
+    *pause = (*pause * 2).clamp(*allowed.start(), *allowed.end());
+    *pause
+}
 
 /// The text for a message that the model did not want to answer. It is from Hermes (MIT, see test-kit/HERMES-LICENSE).
 const REFUSED_NOTE: &str =

@@ -947,7 +947,6 @@ impl Turn {
                 ..end
             },
             Stop::NoHistory => TurnEnd {
-                added: Vec::new(),
                 has_run: false,
                 ..end
             },

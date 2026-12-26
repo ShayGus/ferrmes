@@ -37,7 +37,8 @@ impl Store {
     }
 
     /// Takes a question that the model did not want to answer, and all after it, away from the model. A person still
-    /// sees the question, with `notice`. Changes nothing if the question is not there for the model.
+    /// sees the question, with `notice`. Returns `false` if the question is not there for the model, and then changes
+    /// nothing.
     ///
     /// # Errors
     ///
@@ -47,9 +48,9 @@ impl Store {
         session: &SessionId,
         question: MessageId,
         notice: &str,
-    ) -> Result<(), StoreError> {
+    ) -> Result<bool, StoreError> {
         let mut warnings = Vec::new();
-        self.write_for(WAIT, |tx| {
+        let is_there = self.write_for(WAIT, |tx| {
             let place = (question.get(), session.as_str());
             let metadata = tx
                 .prepare_cached(
@@ -60,7 +61,7 @@ impl Store {
                 })
                 .optional()?;
             let Some(metadata) = metadata else {
-                return Ok(());
+                return Ok(false);
             };
             let mut metadata = metadata?.unwrap_or_default();
             let note = JsonObject::from_iter([("notice".into(), Json::from(notice))]);
@@ -82,10 +83,10 @@ impl Store {
                      (SELECT COUNT(*) FROM messages WHERE session_id = sessions.id AND active = 1) WHERE id = ?",
             )?
             .execute([session.as_str()])?;
-            Ok(())
+            Ok(true)
         })?;
         warn_all(warnings);
-        Ok(())
+        Ok(is_there)
     }
 }
 
