@@ -84,7 +84,7 @@ The library can send SMS without starting the web hook. Sending SMS from timed j
 
 ## The database today
 
-`crates/storage` reads and writes `state.db`, the database of Hermes v1.0.8. Python Hermes and ferrmes can each read a database created by the other. [Gateway compatibility](#the-gateway-today) also depends on the settings saved for each chat. The library makes a new file, saves a chat, adds messages to it one by one or as a group, and reads back the chat and its active messages in the order of the stored `messages.id` column. For the gateway it also counts the turns, saves the tokens they used, and starts a chat new. `Store::reader` opens a separate read connection. In older files that store IDs as text, `11022` comes before `5078`.
+`crates/storage` reads and writes `state.db`, the database of Hermes v1.0.8. Python Hermes and ferrmes can each read a database created by the other. [Gateway compatibility](#the-gateway-today) also depends on the settings saved for each chat. The library makes a new file, saves a chat, adds messages to it one by one or as a group, and reads back the chat and its active messages in the order of the stored `messages.id` column. For the gateway it also counts the turns, saves the tokens they used, and starts a chat new. It also saves small values, each under its own key, and tells a person why the file does not open. In older files that store IDs as text, `11022` comes before `5078`.
 
 - Saving a chat again fills missing details and can replace an unknown source. A deleted chat does not come back.
 - Messages and assistant tool calls with a provider ID get stable IDs. Within a batch, the store links tool results to matching earlier calls since the last user message. It does not look up calls from earlier writes.
@@ -95,14 +95,25 @@ The library can send SMS without starting the web hook. Sending SMS from timed j
 
 The other functions of the Hermes storage are not ported: titles and lists of chats, search queries, general message repair and removal, shorter copies of long chats, routes, tasks and most locks. These parts of the functions above are not ported yet either:
 
-- Hermes logs the statistics of its connections every minute. It warns when one program opens the same file more than four times. All long-lived parts of a Hermes program share one open store for each file, and a write after a close opens the file again. In ferrmes each open makes a store of its own.
-- Hermes shows the reason of the last failed open in other places too, and it tells its start-up watchdog about long work in the file.
+- Hermes tells its start-up watchdog about long work in the file.
+- No command shows `Store::last_open_error` yet. Hermes shows it in chats and in the terminal.
 - Hermes finds the profile name from the file path. ferrmes takes it from the caller.
 - Hermes can create a chat with a parent for a branch, compression or a task.
 - Hermes can lease a turn, repair or adopt the row of a repeated message, and save a large group in chunks.
 - Two kinds of user messages are stored without `display_identity`, the check sum that finds copies of a message: a user message that starts like a summary of Hermes and has its full end mark, or has such a start after the delimiter; and a message into a running turn that has its own text for the model. Hermes adds a missing check sum itself.
 - ferrmes searches for other programs with the open file on Linux, including systems without IPv6, and on macOS. On another system it does not repair a damaged table list or a damaged search index, because it cannot know if somebody uses the file.
 - `Store::renew_search_index` shows no progress while it works. In Hermes the command `hermes sessions optimize-storage` does.
+
+### One open file for all parts of a program
+
+`Store::open` gives each part of a program its own `Store`, but all of them use one open file. The rules, limits and log lines are those of Hermes.
+
+- The file closes with its last user, or with `Store::close_all` and `Store::close_all_in`. A store that works after that opens the file again and writes a warning to the log.
+- A store for a file that somebody replaced gives an error at the next write. A new `Store::open` works with the new file.
+- With a write-ahead log, a read does not wait for the writes. Up to 8 connections read one file, and up to 24 in the whole program. When none is free, a read waits half a second, and then it uses the connection that writes.
+- `Store::reader_with_wait` gives a read its own wait time for other programs. `Store::long_reader` gives a long read its own connection, for up to four of them at a time.
+- `Reader::open` reads a file without a store. It never makes or upgrades a file. `ReadOptions::needs_all_parts` refuses a file that lacks a table or a column, and names it.
+- The log gets the numbers of the readers each minute, a warning when all of them are busy, and a warning when more than four stores with their own connection use one file.
 
 ### How the file stays safe
 
@@ -225,7 +236,7 @@ The server URL is the first non-empty value in this order: `model.base_url`, top
 
 The key comes from `model.api_key`, then the variable named by `model.key_env`, then the variable that belongs to the host of the server. For example, `api.deepseek.com` gets `DEEPSEEK_API_KEY`. Without one, the server gets no real key.
 
-The gateway saves a new chat in `state.db` at once, a message before it asks the model, and the answer at the end of the turn. When the file does not open at the start, the gateway ends with code 1, and `gateway_state.json` has `unavailable` as the status of `session_store`. One connection writes and four others read. With a write-ahead log, one chat can open while another waits for a writer.
+The gateway saves a new chat in `state.db` at once, a message before it asks the model, and the answer at the end of the turn. When the file does not open at the start, the gateway ends with code 1, and `gateway_state.json` has `unavailable` as the status of `session_store`. One connection writes, and up to four reads run at the same time. With a write-ahead log, one chat can open while another waits for a writer.
 
 If the gateway cannot save a reply, it warns the person and keeps the turn in memory for the next question. After the next successfully saved turn, the model gets the history from `state.db` again, without the lost reply.
 
@@ -341,4 +352,4 @@ Follow the [verification requirements](AGENTS.md#verification) and [pull request
 
 ## License
 
-The recorded sessions in the test kit, some messages in `src/`, the notices and log texts in `crates/channels/`, the log lines and errors of `crates/storage`, the patterns and log texts in `crates/redact/src/`, the texts in `crates/redact/tests/hermes/`, the [internal message texts](crates/storage/src/messages/internal_texts.json), the scripts in `crates/storage/src/schema/` and `crates/storage/src/search_index/`, `create.sql`, `create_local.sql` and `usage.sql` in `crates/storage/src/sessions/`, the answers in `crates/storage/tests/hermes/`, `crates/yaml/tests/hermes/` and `crates/plugin-library/tests/hermes/`, and the Python code in `crates/plugin-library/library/` are from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
+The recorded sessions in the test kit, some messages in `src/`, the notices and log texts in `crates/channels/`, the log lines, errors and [notices](crates/storage/src/notices.rs) of `crates/storage`, the patterns and log texts in `crates/redact/src/`, the texts in `crates/redact/tests/hermes/`, the [internal message texts](crates/storage/src/messages/internal_texts.json), the scripts in `crates/storage/src/schema/` and `crates/storage/src/search_index/`, `create.sql`, `create_local.sql` and `usage.sql` in `crates/storage/src/sessions/`, the answers in `crates/storage/tests/hermes/`, `crates/yaml/tests/hermes/` and `crates/plugin-library/tests/hermes/`, and the Python code in `crates/plugin-library/library/` are from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).

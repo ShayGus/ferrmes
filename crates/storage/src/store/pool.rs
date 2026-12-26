@@ -759,9 +759,9 @@ mod tests {
         let (writes, is_writing) = mpsc::channel();
         let (end_write, wait) = mpsc::channel::<()>();
         thread::scope(|scope| {
-            let writer = &store;
+            let shared = &store;
             scope.spawn(move || {
-                writer.write(|tx| {
+                shared.write(|tx| {
                     tx.execute("UPDATE sessions SET title = 'new'", [])?;
                     writes.send(()).unwrap();
                     wait.recv().ok();
@@ -826,7 +826,7 @@ mod tests {
             lines.1 = line!() + 1;
             let written = store.write_for(Duration::from_millis(50), |_| Ok(()));
             let error = written.unwrap_err();
-            assert!(matches!(error, StoreError::WriterInUse { .. }), "{error:?}");
+            assert!(matches!(error, StoreError::WriterInUse), "{error:?}");
             assert_eq!(error.sqlite_problem(), Some(SqliteProblem::Busy));
             drop(end);
             assert_eq!(read.join().unwrap().unwrap(), "s");

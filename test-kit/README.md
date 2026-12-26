@@ -125,7 +125,7 @@ These things do not work yet. The first function that needs one of them must add
 
 `store_oracle.py` does the same steps on the storage of Hermes that a Rust test does on `crates/storage`. The steps are in `crates/storage/tests/hermes/steps.json`, and the answers of Hermes in `answers.json` beside it: the errors, the rows in the file, what a read gives, and the lines in the log. The Rust test needs no Python. It replaces times of the run and random names in the same way as the script.
 
-Four more lists are about the file itself. Their tests are in the source of the package, because they use its inner parts:
+Five more lists are about the file itself. Their tests are in the source of the package, because they use its inner parts:
 
 - `file_cases.json` has cases such as a deleted log, a damaged table or a lock of another program. Each case runs in a program of its own, on both sides. `file_answers.json` has the results, the log, and the names and rights of the files. The Rust side is `crates/storage/src/store/file_cases.rs`. A case with `home` runs in a folder with that name, where `\\xff` stands for one byte that is no UTF-8.
 - `upgrade_cases.json` has files of older versions of Hermes, and `upgrade_answers.json` has what Hermes v1.0.8 makes of them. The scripts in `old_files/` give a file its older form. The step `dump` shows all rows, each object that is different from a new file, and if the search indexes fit the messages. The Rust side is the same as for `file_cases.json`.
