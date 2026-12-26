@@ -282,7 +282,7 @@ pub(crate) fn check(conn: &Connection, database: &Path) -> rusqlite::Result<()> 
                     target: LOG,
                     "SQLite trigram tokenizer unavailable for {} (requires SQLite >= 3.34, this build is {}); \
                      CJK/substring search will fall back to LIKE: {message}",
-                    database.display(),
+                    show_path(database),
                     rusqlite::version(),
                 );
                 return Ok(());
@@ -292,7 +292,7 @@ pub(crate) fn check(conn: &Connection, database: &Path) -> rusqlite::Result<()> 
                     target: LOG,
                     "SQLite FTS5 unavailable for {}; full-text session search disabled. Run `hermes update` to rebuild the \
                      venv with a current Python (managed uv guarantees FTS5). (underlying error: {message})",
-                    database.display(),
+                    show_path(database),
                 );
                 return Ok(());
             }

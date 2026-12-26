@@ -19,6 +19,7 @@ use tracing::{debug, error};
 use crate::{
     StoreError, StoreOptions,
     files::{FileId, header::release_open_files_in, private::refuse_planted_link, resolved},
+    hermes_format::show_path,
 };
 
 use super::{holder::Holder, test_run, turn::Creator};
@@ -278,7 +279,7 @@ fn note_problem(holder: &Holder, problem: &StoreError) {
         error!(
             target: LOG,
             "StoreHolder for {} did not settle at close: {problem}",
-            holder.path().display(),
+            show_path(holder.path()),
         );
     } else {
         debug!(target: LOG, "Error closing shared StoreHolder\n{problem}");
@@ -382,9 +383,13 @@ pub(super) fn users(path: &Path) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use std::{
+        ffi::OsStr,
         fs::{self, Permissions},
         io,
-        os::{fd::RawFd, unix::fs::PermissionsExt},
+        os::{
+            fd::RawFd,
+            unix::{ffi::OsStrExt, fs::PermissionsExt},
+        },
         sync::{Barrier, atomic::AtomicBool, mpsc},
         thread,
     };
@@ -819,7 +824,15 @@ mod tests {
         }
         let log = Log::start();
         let home = tempfile::tempdir().unwrap();
-        let path = home.path().join("state.db");
+        // The disk of a Mac refuses a name with an unknown byte.
+        let (name, shown): (&[u8], _) = if cfg!(target_os = "macos") {
+            (b"home", "home")
+        } else {
+            (b"home\xff", r"home\udcff")
+        };
+        let folder = home.path().join(OsStr::from_bytes(name));
+        fs::create_dir(&folder).unwrap();
+        let path = folder.join("state.db");
         let mut store = open(&path);
         let other = open(&path);
         assert!(!has(&store, "late"));
@@ -833,9 +846,9 @@ mod tests {
             // The other user of the closed file finds it open again, and that is no second race.
             assert_eq!(has(&other, "late"), work == "write");
             expected.push(format!(
-                "WARNING hermes_state: state.db connection for {} was closed while a {work} was still in flight — \
+                "WARNING hermes_state: state.db connection for {}/{shown}/state.db was closed while a {work} was still in flight — \
                  reopening (teardown/worker race, #94736)",
-                path.display()
+                home.path().display()
             ));
         }
         let lines = log.lines();

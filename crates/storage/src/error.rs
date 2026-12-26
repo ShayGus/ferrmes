@@ -104,7 +104,7 @@ pub enum StoreError {
     #[error(
         "unknown persistence provider {} for {} (known: sqlite)",
         crate::hermes_format::repr::str_repr(.provider.as_str()),
-        .home.display()
+        crate::hermes_format::show_path(.home)
     )]
     UnknownProvider { provider: String, home: PathBuf },
     #[error("state_meta {0} must be non-empty")]

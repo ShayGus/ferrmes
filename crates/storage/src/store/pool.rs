@@ -27,7 +27,7 @@ use crate::{
     DatabaseSettings,
     error::sqlite_message,
     files::{live::LiveConnection, resolved},
-    hermes_format::LOG,
+    hermes_format::{LOG, show_path},
     journal::apply_settings,
 };
 
@@ -277,7 +277,7 @@ impl Pool {
                 debug!(
                     target: LOG,
                     "read-only connection open failed for {}\n{}",
-                    self.path.display(),
+                    show_path(&self.path),
                     sqlite_message(&error),
                 );
                 None
@@ -323,7 +323,7 @@ impl Pool {
             "{count} live SessionDB handles on {} in this process; each holds its own writer connection (read \
              connections are capped at {MOST_IN_FILE} for the file). A long-lived process should share one handle per \
              path. Created at: {}",
-            self.path.display(),
+            show_path(&self.path),
             sites.join(", "),
         );
     }

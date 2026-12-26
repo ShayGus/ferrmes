@@ -11,7 +11,7 @@ use rustix::io::Errno;
 use crate::{
     Store,
     error::{says_damage, says_disk_full},
-    hermes_format::is_whitespace,
+    hermes_format::{is_whitespace, show_path},
     options::profile_option,
 };
 
@@ -206,7 +206,7 @@ impl<'a> Notices<'a> {
     pub fn disk_full(&self, consequence: &str, file: Option<&Path>) -> String {
         let place = file.map_or_else(
             || self.shown_home.to_owned(),
-            |file| file.display().to_string(),
+            |file| show_path(file).to_string(),
         );
         format!(
             "The disk holding {place} is full. {consequence} Free some disk space: `hermes {}worktree prune --emergency` \

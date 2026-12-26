@@ -16,8 +16,11 @@ use rusqlite::Connection;
 use tracing::{debug, warn};
 
 use crate::{
-    StoreError, StoreOptions, error::sqlite_message, files::live::LiveConnection,
-    hermes_format::LOG, search_index::SearchIndex,
+    StoreError, StoreOptions,
+    error::sqlite_message,
+    files::live::LiveConnection,
+    hermes_format::{LOG, show_path},
+    search_index::SearchIndex,
 };
 
 use super::{
@@ -208,7 +211,7 @@ impl Holder {
     /// A close happened while somebody still had work. No table is made here: others can close at the same time. The texts
     /// are from Hermes (MIT, see test-kit/HERMES-LICENSE).
     fn reopen(&self, state: &mut State, work: &'static str) -> Result<LiveConnection, StoreError> {
-        let path = self.path.display();
+        let path = show_path(&self.path);
         if let Some(cause) = state.guard.damage_of_this_file() {
             let refused = format!(
                 "state.db connection for {path} is quarantined after structural corruption; refusing to reopen for a \
@@ -260,12 +263,7 @@ impl Holder {
         }
         let turn = self.turns.wait_for(WAIT_FOR_WRITER, Some(site));
         let turn = turn.ok_or_else(|| StoreError::WriterInUseForRead {
-            file: self
-                .path
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned(),
+            file: show_path(self.path.file_name().unwrap_or_default()).to_string(),
             waited: WAIT_FOR_WRITER,
         })?;
         self.with_writer(&turn, "read", |writer| {
@@ -312,7 +310,7 @@ fn log_reopen(path: &Path, work: &str) {
         target: LOG,
         "state.db connection for {} was closed while a {work} was still in flight — reopening (teardown/worker race, \
          #94736)",
-        path.display(),
+        show_path(path),
     );
 }
 

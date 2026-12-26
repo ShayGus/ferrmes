@@ -15,7 +15,7 @@ use crate::{
     DatabaseSettings, Store, StoreError, StoreOptions,
     error::is_disk_error,
     files::{FileId, folder_of, live::LiveConnection},
-    hermes_format::LOG,
+    hermes_format::{LOG, show_path},
     journal::apply_settings,
     schema, search_index, sessions,
 };
@@ -137,7 +137,7 @@ impl Store {
             let number = schema::application_id(&alone.conn)?;
             Ok(registry::has_log(path, FileId::of(path), Some(number)).then_some(alone))
         });
-        let shown = path.display();
+        let shown = show_path(path);
         match opened {
             Ok(Some(alone)) => Some(alone),
             Ok(None) => {
