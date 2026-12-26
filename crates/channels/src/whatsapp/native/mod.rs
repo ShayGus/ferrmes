@@ -73,12 +73,16 @@ pub(super) enum Update {
     Certificate { reason: i32, detail: String },
 }
 
-pub(super) async fn check_pairing(settings: &WhatsAppSettings) -> Result<(), ConnectError> {
+pub(super) fn check_transport() -> Result<(), ConnectError> {
     let (tx, _rx) = mpsc::channel(1);
     let _transport = client::tls::factory(
         whatsapp_rust::transport::TokioWebSocketTransportFactory::new(),
         tx,
     )?;
+    Ok(())
+}
+
+pub(super) async fn check_store(settings: &WhatsAppSettings) -> Result<(), ConnectError> {
     let dir = settings.session.clone();
     let private = session::private(settings);
     let probe = spawn_blocking(move || {

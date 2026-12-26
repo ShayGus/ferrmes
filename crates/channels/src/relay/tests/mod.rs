@@ -238,7 +238,10 @@ async fn replay_fifo_is_bounded_and_independent_of_media_and_prompt_answers() {
     for n in 0..512 {
         assert!(context.inbound(incoming(&n.to_string(), "slack")).await);
     }
+    crate::testing::Log::start();
     assert!(context.inbound(incoming("0", "slack")).await);
+    assert!(crate::testing::Log::lines().iter().any(|line| line
+        == "INFO gateway.relay.adapter: relay inbound dropped as replay (dedupe key=slack:c:0)"));
     assert_eq!(gateway.events.lock().unwrap().len(), 512);
     assert!(context.inbound(incoming("0", "telegram")).await);
     assert!(context.inbound(incoming("0", "slack")).await);
@@ -259,6 +262,7 @@ async fn session_authority_receives_repeated_messages_but_not_repeated_commands(
         settings(home.path(), &Value::Null, &Value::Null).with_session_authority(true),
         gateway.clone(),
     );
+    crate::testing::Log::start();
     for _ in 0..2 {
         for text in ["ordinary", "/help"] {
             let event = json!({"source":{"chat_id":"c"},"message_id":"1","text":text});
@@ -266,6 +270,13 @@ async fn session_authority_receives_repeated_messages_but_not_repeated_commands(
         }
     }
     assert_eq!(gateway.events.lock().unwrap().len(), 3);
+    assert_eq!(
+        crate::testing::Log::lines()
+            .iter()
+            .filter(|line| line.contains("relay inbound dropped as replay"))
+            .count(),
+        1
+    );
 }
 
 #[test]

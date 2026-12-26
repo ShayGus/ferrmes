@@ -292,6 +292,7 @@ impl<'a> Receipt<'a> {
             );
             let mut state = context.routing();
             if !state.seen.insert(id.clone()) {
+                tracing::info!(target: "gateway.relay.adapter", "relay inbound dropped as replay (dedupe key={id})");
                 return None;
             }
             if state.seen.len() > 512 {

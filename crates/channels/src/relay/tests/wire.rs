@@ -316,6 +316,7 @@ async fn buffered_frames_retry_deduplicate_ack_interrupts_and_preserve_discord_a
     let rejected = json!({"type":"inbound","event":event,"bufferId":"retry"});
     event["text"] = json!("ready");
     let accepted = json!({"type":"inbound","event":event,"bufferId":"accepted"});
+    crate::testing::Log::start();
     let first = format!("not-json\n{rejected}\n{accepted}\n{accepted}\n");
     let (a, b) = first.split_at(21);
     peer.send(Frame::binary(a.to_owned())).await.unwrap();
@@ -323,6 +324,7 @@ async fn buffered_frames_retry_deduplicate_ack_interrupts_and_preserve_discord_a
     for _ in 0..2 {
         assert_eq!(next(&mut peer).await["bufferId"], "accepted");
     }
+    assert!(crate::testing::Log::lines().iter().any(|line| line == "INFO gateway.relay.adapter: relay inbound dropped as replay (dedupe key=discord:44:m)"));
     put(
         &mut peer,
         &json!({"type":"interrupt_inbound","session_key":"s","chat_id":"44"}),

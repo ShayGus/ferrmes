@@ -107,6 +107,9 @@ impl Landed {
     }
 
     fn rich_sent(self) -> Sent {
+        if self.ids.len() > 1 && !self.editing {
+            tracing::info!(target: rich::LOG, "Telegram: delivered an oversized rich message in {} parts", self.ids.len());
+        }
         let raw_response = (self.ids.len() > 1).then(|| Box::new(json!({"message_ids":self.ids})));
         Sent {
             raw_response,
@@ -210,7 +213,7 @@ impl Outbound {
     }
 
     pub async fn send(&self, api: &Arc<Api>, to: &Recipient, text: &str) -> SendResult {
-        self.send_attempt(api, to, text, &mut false).await
+        self.send_attempt(api, to, text, None).await
     }
 
     pub(super) async fn send_attempt(
@@ -218,7 +221,7 @@ impl Outbound {
         api: &Arc<Api>,
         to: &Recipient,
         text: &str,
-        file_attempted: &mut bool,
+        file_attempted: Option<&mut bool>,
     ) -> SendResult {
         if markdown::invisible(text) {
             return Ok(Sent::default());
@@ -253,15 +256,19 @@ impl Outbound {
         api: &Api,
         to: &Recipient,
         text: &str,
-        file_attempted: &mut bool,
+        file_attempted: Option<&mut bool>,
     ) -> SendResult {
+        let preflight = file_attempted.is_some();
+        let mut direct = false;
+        let file_attempted = file_attempted.unwrap_or(&mut direct);
         let mut landed = Landed::default();
         if !to.telegram.as_ref().is_some_and(|route| route.expect_edits)
             && let Some(parts) = self.rich_parts(text)
         {
-            if let Some(file) = self
-                .handoff(api, to, text, parts.len(), &landed, file_attempted)
-                .await
+            if preflight
+                && let Some(file) = self
+                    .handoff(api, to, text, parts.len(), &landed, file_attempted)
+                    .await
             {
                 return Ok(file);
             }
@@ -274,9 +281,6 @@ impl Outbound {
             }
             if sent > 0 {
                 // Only the missing tail is eligible for the legacy fallback.
-                warn!(
-                    "Telegram: a rich part was refused after {sent} part(s) landed; sending the rest as MarkdownV2"
-                );
                 let rest = parts[sent..].join("\n\n");
                 let chunks = markdown::chunks(&markdown::format(&rest), LIMIT);
                 return self
@@ -349,14 +353,27 @@ impl Outbound {
         form
     }
 
-    fn rejected_rich(&self, error: &Error, standalone: bool) -> bool {
-        if error.capability() {
-            if !standalone {
-                self.rich_disabled.store(true, Ordering::Relaxed);
-            }
-            return true;
+    fn rejected_rich(
+        &self,
+        error: &Error,
+        standalone: bool,
+        operation: &str,
+        fallback: &str,
+    ) -> bool {
+        let capability = error.capability();
+        if capability && !standalone {
+            self.rich_disabled.store(true, Ordering::Relaxed);
         }
-        error.kind == Kind::BadRequest || error.has(&["unsupported", "not implemented"])
+        if capability
+            || error.kind == Kind::BadRequest
+            || error.has(&["unsupported", "not implemented"])
+        {
+            tracing::debug!(target: super::runtime::LOG, "[Telegram] {operation} rejected ({error}) — falling back to {fallback}");
+            true
+        } else {
+            warn!(target: super::runtime::LOG, "[Telegram] {operation} transient failure (no legacy resend): {error}");
+            false
+        }
     }
 
     async fn rich_parts_into(
@@ -383,13 +400,17 @@ impl Outbound {
             route.address(&mut form);
             self.options.silence(&mut form, to);
             route.reply(&mut form);
-            let id = match api
-                .call("sendRichMessage", &form)
-                .await
-                .and_then(|value| message_id(&value, "sendRichMessage"))
-            {
-                Ok(id) => id,
-                Err(error) if self.rejected_rich(&error, standalone) => return Ok(position),
+            let id = match api.call("sendRichMessage", &form).await {
+                Ok(value) => message_id(&value, "sendRichMessage").map_err(|error| {
+                    warn!(target: "plugins.platforms.telegram.telegram_send_errors", "[Telegram] sendRichMessage for chat {} returned no message_id", to.chat_id);
+                    landed.partial(error.delivery(&to.chat_id), &parts[position..], true)
+                })?,
+                Err(error) if self.rejected_rich(&error, standalone, "sendRichMessage", MARKDOWN) => {
+                    if !landed.ids.is_empty() {
+                        warn!(target: rich::LOG, "Telegram: a rich part was refused after {} part(s) landed; sending the rest as MarkdownV2", landed.ids.len());
+                    }
+                    return Ok(position);
+                },
                 Err(error) => {
                     let kind = error.kind;
                     let retry_after = error.rich_retry_after();
@@ -467,9 +488,6 @@ impl Outbound {
                 return Ok(landed.rich_sent());
             }
             if sent > 0 {
-                warn!(
-                    "Telegram: a rich part was refused after {sent} part(s) landed; sending the rest as MarkdownV2"
-                );
                 let chunks =
                     markdown::chunks(&markdown::format(&parts[sent..].join("\n\n")), LIMIT);
                 if let Some(file) = self
@@ -656,6 +674,8 @@ impl Outbound {
         }
         Ok(if standalone.is_some() {
             landed.standalone_sent()
+        } else if landed.editing {
+            landed.rich_sent()
         } else {
             landed.legacy_sent(to)
         })

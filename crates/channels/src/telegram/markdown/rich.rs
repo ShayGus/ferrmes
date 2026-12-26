@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use super::{code, latex, renderable};
 use crate::{python::strip, telegram::settings::Rich, text::first_characters};
 
+pub(in crate::telegram) const LOG: &str = "plugins.platforms.telegram.rich_parts";
 const LIMIT: usize = 32_768;
 
 fn separator(line: &str) -> bool {
@@ -271,6 +272,7 @@ fn greedily(lines: &[&str], limit: usize) -> Vec<String> {
             length = 0;
         }
         if width > limit {
+            tracing::warn!(target: LOG, "Telegram rich part: a {width}-char line exceeds the {limit}-char cap; cut mid-line");
             let mut rest = line;
             while !rest.is_empty() {
                 let part = first_characters(rest, limit.max(1));
@@ -409,4 +411,13 @@ pub(in crate::telegram) fn parts(text: &str, options: Rich, draft: bool) -> Opti
         }
     }
     None
+}
+
+#[test]
+fn hermes_warns_when_a_single_line_must_be_cut() {
+    crate::testing::Log::start();
+    assert_eq!(split("abcdef", 4), ["abcd", "ef"]);
+    assert!(crate::testing::Log::lines().iter().any(|line| {
+        line.ends_with("Telegram rich part: a 6-char line exceeds the 4-char cap; cut mid-line")
+    }));
 }

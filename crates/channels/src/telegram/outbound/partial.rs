@@ -20,7 +20,8 @@ impl Landed {
             .unwrap_or_else(|| Box::new(json!({})));
         let uncertain = raw["delivery_uncertain"] == true
             || !error.is_retryable && (rich || error.retry_after.is_none());
-        if uncertain && remaining.len() > 1 {
+        let rich_edit = rich && self.editing;
+        if !rich_edit && uncertain && remaining.len() > 1 {
             raw["unattempted_chunks"] = if rich {
                 json!(markdown::chunks(
                     &markdown::format(&remaining[1..].join("\n\n")),
@@ -36,13 +37,13 @@ impl Landed {
             raw["total_chunks"] = json!(total);
             raw["last_message_id"] = json!(self.ids.last());
             raw["continuation_message_ids"] = json!(self.ids[1..]);
-            if rich || self.editing {
+            if rich {
                 error.ids = Some(Box::new(crate::DeliveryIds {
                     message_id: self.ids.last().cloned(),
                     continuation_message_ids: self.ids[1..].to_vec(),
                 }));
             }
-            if !uncertain && !remaining.is_empty() {
+            if !rich_edit && !uncertain && !remaining.is_empty() {
                 let key = if rich {
                     "undelivered_rich_parts"
                 } else {
@@ -208,6 +209,6 @@ fn hermes_lost_edit_receipt_protects_the_in_flight_part() {
     );
     let raw = error.raw_response.unwrap();
     assert_eq!(raw["delivered_prefix"], "preview\n\nsecond\n\nuncertain");
-    assert_eq!(raw["unattempted_chunks"], json!(["last"]));
+    assert!(raw.get("unattempted_chunks").is_none());
     assert_eq!(error.ids.unwrap().continuation_message_ids, ["10"]);
 }

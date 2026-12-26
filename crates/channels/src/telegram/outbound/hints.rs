@@ -67,8 +67,12 @@ impl Outbound {
                 }
                 Err(err) if err.capability() => {
                     self.rich_drafts_disabled.store(true, Ordering::Relaxed);
+                    tracing::debug!(target: crate::telegram::runtime::LOG, "[Telegram] sendRichMessageDraft unsupported ({err}) — using legacy drafts");
                 }
-                _ => (),
+                Err(err) => {
+                    tracing::debug!(target: crate::telegram::runtime::LOG, "[Telegram] sendRichMessageDraft transient failure ({err}) — legacy draft this frame")
+                }
+                Ok(_) => (),
             }
         }
         let clipped;

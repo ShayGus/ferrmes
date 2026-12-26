@@ -52,7 +52,8 @@ impl WhatsAppSettings {
     /// Fails on session contention, failed storage, or an incomplete link.
     pub async fn pair_json(&self, mut emit: impl FnMut(Value) + Send) -> Result<(), ConnectError> {
         let lease = Reservation::pairing(self).await?;
-        native::check_pairing(self).await?;
+        native::check_transport()?;
+        native::check_store(self).await?;
         let settings = self.clone();
         let stop = tokio_util::sync::CancellationToken::new();
         let _cancel = stop.clone().drop_guard();
@@ -208,6 +209,18 @@ async fn enable(
     Ok(true)
 }
 
+async fn prepare_pairing(
+    settings: &mut WhatsAppSettings,
+    extra: &serde_json::Map<String, Value>,
+) -> Result<Reservation, ConnectError> {
+    native::check_transport()?;
+    println!("✓ Bridge dependencies already installed");
+    settings.version = super::settings::configured_version(extra)?;
+    let lease = Reservation::pairing(settings).await?;
+    native::check_store(settings).await?;
+    Ok(lease)
+}
+
 async fn interactive(home: PathBuf, browser: Option<PathBuf>) -> Result<(), ConnectError> {
     let Some(plan) = spawn_blocking(move || configure(home))
         .await
@@ -220,10 +233,7 @@ async fn interactive(home: PathBuf, browser: Option<PathBuf>) -> Result<(), Conn
         mut settings,
         mode,
     } = plan;
-    let lease = Reservation::pairing(&settings).await?;
-    native::check_pairing(&settings).await?;
-    println!("✓ Bridge dependencies already installed");
-    settings.version = super::settings::configured_version(&config.extra)?;
+    let lease = prepare_pairing(&mut settings, &config.extra).await?;
     let copy = settings.clone();
     let (action, lease) = spawn_blocking(move || {
         let choice = choose(
@@ -319,12 +329,45 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn hermes_invalid_version_leaves_missing_and_existing_sessions_untouched() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let home = tempfile::tempdir().unwrap();
+        let mut settings = crate::whatsapp::tests::read(home.path(), &json!({}));
+        let extra = json!({"web_version":"bad"});
+        for existing in [false, true] {
+            if existing {
+                fs::create_dir_all(&settings.session).unwrap();
+                fs::set_permissions(&settings.session, fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            assert!(matches!(
+                prepare_pairing(&mut settings, extra.as_object().unwrap()).await,
+                Err(ConnectError::Fatal {
+                    code: "whatsapp_web_version_invalid",
+                    ..
+                })
+            ));
+            assert_eq!(settings.session.exists(), existing);
+            assert!(!home.path().join("locks").exists());
+            if existing {
+                assert_eq!(
+                    fs::metadata(&settings.session)
+                        .unwrap()
+                        .permissions()
+                        .mode()
+                        & 0o777,
+                    0o755
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn hermes_native_pairing_checks_storage_before_repair() {
         let home = tempfile::tempdir().unwrap();
         let settings = crate::whatsapp::tests::read(home.path(), &json!({}));
         fs::create_dir_all(settings.session.parent().unwrap()).unwrap();
         fs::write(&settings.session, b"existing").unwrap();
-        assert!(native::check_pairing(&settings).await.is_err());
+        assert!(native::check_store(&settings).await.is_err());
         assert_eq!(fs::read(&settings.session).unwrap(), b"existing");
     }
 
@@ -337,7 +380,7 @@ mod tests {
         let old = r#"{"me":{"id":"15550000001@s.whatsapp.net"},"account":{}}"#;
         use std::os::unix::fs::PermissionsExt as _;
         fs::write(&creds, old).unwrap();
-        native::check_pairing(&settings).await.unwrap();
+        native::check_store(&settings).await.unwrap();
         fs::set_permissions(&settings.session, fs::Permissions::from_mode(0o755)).unwrap();
         let mut output = Vec::new();
         let mut input = Cursor::new("n\n");

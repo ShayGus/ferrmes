@@ -167,11 +167,17 @@ impl TelegramChannel {
         let mut waiting = false;
         loop {
             let offline = matches!(*receiver.borrow_and_update(), Link::Offline);
-            if let Some(active) = self.active() {
+            if let Some((core, api)) = self.active() {
                 if waiting {
                     tracing::info!(target: runtime::LOG, "[Telegram] Reconnected after {:.1}s", start.elapsed().as_secs_f64());
                 }
-                return Ok(active);
+                if core.degraded.load(Ordering::Acquire) {
+                    return Err(SendError {
+                        is_retryable: true,
+                        ..SendError::new("send_path_degraded")
+                    });
+                }
+                return Ok((core, api));
             }
             if !offline || start.elapsed() >= Duration::from_secs(15) {
                 if offline {
@@ -215,8 +221,8 @@ impl TelegramChannel {
         to: &Recipient,
         error: &SendError,
     ) -> Option<SendResult> {
-        let (core, api) = self.active()?;
-        core.output.resume(&api, to, error).await
+        let api = self.api().ok()?;
+        self.core.output.resume(&api, to, error).await
     }
 
     /// Edit with topic metadata for continuations of an oversized final.
@@ -278,7 +284,8 @@ impl Channel for TelegramChannel {
         self.react(event, emoji).await;
     }
     async fn send(&self, to: &Recipient, text: &str) -> SendResult {
-        self.send_attempt(to, text, &mut false).await
+        let (core, api) = self.ready().await?;
+        core.output.send(&api, to, text).await
     }
     async fn send_attempt(
         &self,
@@ -287,14 +294,8 @@ impl Channel for TelegramChannel {
         file_attempted: &mut bool,
     ) -> SendResult {
         let (core, api) = self.ready().await?;
-        if core.degraded.load(Ordering::Acquire) {
-            return Err(SendError {
-                is_retryable: true,
-                ..SendError::new("send_path_degraded")
-            });
-        }
         core.output
-            .send_attempt(&api, to, text, file_attempted)
+            .send_attempt(&api, to, text, Some(file_attempted))
             .await
     }
     async fn resume_partial_send(&self, to: &Recipient, error: &SendError) -> Option<SendResult> {
