@@ -538,10 +538,7 @@ mod tests {
                 }
                 count += 1;
             }
-            assert!(
-                count <= 16_384,
-                "the queue of the slow client grew without a limit"
-            );
+            assert_eq!(count, 16_384);
             for _ in 0..16 {
                 slow.subscribe(&chat());
                 assert!(publish(&slow, "again") && publish(&healthy, "again"));
@@ -553,9 +550,11 @@ mod tests {
             assert_eq!(received().await, "complete");
         };
         tokio::select! {
-            () = act => {}
-            _ = send(&healthy, to_healthy, &writes) => panic!("the healthy connection ended"),
+            // The slow connection takes the first three frames and no others, so the limit counts only the rest.
+            biased;
             _ = send(&slow, to_slow, &slow_writes) => panic!("the slow connection ended"),
+            _ = send(&healthy, to_healthy, &writes) => panic!("the healthy connection ended"),
+            () = act => {}
         }
     }
 
