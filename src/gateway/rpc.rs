@@ -1958,11 +1958,12 @@ mod tests {
             prepared.entry.replace(&actual_ts, create_ts),
             fixture["create_gateway_routing"].as_str().unwrap()
         );
-        let saved: Value = serde_json::from_str(&prepared.receipt).unwrap();
-        assert_eq!(
-            saved["policy"],
-            json!({ super::super::UNFROZEN_POLICY_KEY: true })
-        );
+        let mut expected_receipt: Value =
+            serde_json::from_str(fixture["create_state_meta"].as_str().unwrap()).unwrap();
+        expected_receipt["policy"] = json!({ super::super::UNFROZEN_POLICY_KEY: true });
+        let saved: Value =
+            serde_json::from_str(&prepared.receipt.replace(&actual_ts, create_ts)).unwrap();
+        assert_eq!(saved, expected_receipt);
 
         let folder = tempfile::tempdir().unwrap();
         settings(folder.path());
@@ -1973,17 +1974,30 @@ mod tests {
             "params": {"request_id": "1", "cwd": "/", "row_cwd": "/"}
         }));
         let id = client.create(&create).await.unwrap().id().to_string();
-        let raw: String = Connection::open(folder.path().join("state.db"))
-            .unwrap()
+        let conn = Connection::open(folder.path().join("state.db")).unwrap();
+        let raw: String = conn
             .query_row(
                 "SELECT value FROM state_meta WHERE key = ?1",
                 [format!("gateway.local_policy.v1:{id}")],
                 |row| row.get(0),
             )
             .unwrap();
+        let persisted: Value = serde_json::from_str(&raw).unwrap();
         assert_eq!(
-            serde_json::from_str::<Value>(&raw).unwrap()["policy"],
+            persisted["policy"],
             json!({ super::super::UNFROZEN_POLICY_KEY: true })
+        );
+        let route_key = format!("agent:main:local:dm:{id}");
+        let route_entry: String = conn
+            .query_row(
+                "SELECT entry_json FROM gateway_routing WHERE scope = '' AND session_key = ?1",
+                [route_key],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&route_entry).unwrap(),
+            persisted["entry"]
         );
 
         gateway.sessions.lock().unwrap().clear();

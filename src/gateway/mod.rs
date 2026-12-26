@@ -1063,12 +1063,12 @@ fn missing_binding(receipt: &Value) -> Option<String> {
     None
 }
 
-/// Checks `policy` in the exact order and wording of Hermes `restore_policy` (`gateway/session_policy.py:1184`).
 /// Marker stored in `policy` for local chats created by ferrmes (one-way migration,
 /// `ferrmes-mma.30`). ferrmes still validates owner, origin, route, and lineage on open, and still
 /// enforces every Hermes `restore_policy` check on receipts created by Hermes v1.0.8.
 pub(super) const UNFROZEN_POLICY_KEY: &str = "ferrmes_unfrozen";
 
+/// Checks `policy` in the exact order and wording of Hermes `restore_policy` (`gateway/session_policy.py:1184`).
 fn policy_refusal(policy: Option<&Value>) -> Option<String> {
     const REQUIRED: &[&str] = &[
         "config_json",
@@ -1594,6 +1594,18 @@ mod receipt_tests {
                 refused_receipt(&parts, Some(&rec.to_string()), None).as_deref(),
                 expected[key].as_str(),
                 "{key}"
+            );
+        }
+        // Only the exact single-key unfrozen marker is exempt from Hermes restore_policy checks.
+        for bad_policy in [
+            json!({"other": true}),
+            json!({UNFROZEN_POLICY_KEY: true, "extra": 1}),
+        ] {
+            let mut rec = base.clone();
+            rec["policy"] = bad_policy;
+            assert_eq!(
+                refused_receipt(&parts, Some(&rec.to_string()), None).as_deref(),
+                expected["policy_missing_field"].as_str(),
             );
         }
     }
