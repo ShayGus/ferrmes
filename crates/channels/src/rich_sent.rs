@@ -193,7 +193,7 @@ fn trim(data: &mut Object) -> bool {
 
 fn save(path: &Path, data: &Object) -> io::Result<()> {
     let parent = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
-    fs::create_dir_all(parent)?;
+    ferrmes_storage::make_profile_dir(parent, parent.parent()).map_err(io::Error::other)?;
     let target = if path.is_symlink() {
         path.canonicalize()?
     } else {

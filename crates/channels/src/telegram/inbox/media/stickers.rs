@@ -33,7 +33,7 @@ fn remember(path: &Path, key: &str, entry: Value) -> io::Result<()> {
     let mut data = fs::read(path).map_or_else(|_| json!({}), |bytes| load(&bytes));
     data[key] = entry;
     let home = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
-    fs::create_dir_all(home)?;
+    ferrmes_storage::make_profile_dir(home, Some(home)).map_err(io::Error::other)?;
     crate::atomic::publish(path, &serde_json::to_vec_pretty(&data)?, false)
 }
 

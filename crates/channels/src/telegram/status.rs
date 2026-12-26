@@ -135,7 +135,7 @@ pub(super) struct Description {
 
 fn persist(file: &Path, entries: &Value) -> io::Result<()> {
     let home = file.parent().ok_or(io::ErrorKind::InvalidInput)?;
-    std::fs::create_dir_all(home)?;
+    ferrmes_storage::make_profile_dir(home, Some(home)).map_err(io::Error::other)?;
     crate::atomic::publish(file, &serde_json::to_vec_pretty(entries)?, false)
 }
 

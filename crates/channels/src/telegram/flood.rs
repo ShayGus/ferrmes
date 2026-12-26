@@ -134,6 +134,10 @@ fn load(path: &Path) -> io::Result<indexmap::IndexMap<String, Instant>> {
     if let Some(entries) = data["until"].as_object() {
         for (chat, value) in entries {
             if let Some(end) = value.as_f64().filter(|&s| s > wall) {
+                warn!(
+                    "[Telegram] Flood window for chat {chat} carried over from the previous run ({:.0}s left)",
+                    (end - wall).min(MAX.as_secs_f64())
+                );
                 values.insert(
                     chat.clone(),
                     at + Duration::from_secs_f64((end - wall).min(MAX.as_secs_f64())),
@@ -148,7 +152,7 @@ fn save(path: &Path, values: &indexmap::IndexMap<String, f64>) -> io::Result<()>
     let Some(home) = path.parent() else {
         return Err(io::Error::from(io::ErrorKind::InvalidInput));
     };
-    fs::create_dir_all(home)?;
+    ferrmes_storage::make_profile_dir(home, Some(home)).map_err(io::Error::other)?;
     crate::atomic::publish(
         path,
         crate::wire_json::utf8(&json!({"until":values}), false).as_bytes(),
@@ -208,10 +212,11 @@ impl Traffic {
         self.windows
             .get_or_init(|| async {
                 if let Some(path) = self.path.clone() {
+                    let window_path = path.display().to_string();
                     match spawn_blocking(move || load(&path)).await {
                         Ok(Ok(entries)) => return AsyncMutex::new(entries),
                         Ok(Err(error)) => {
-                            warn!("Ignoring unreadable Telegram flood windows: {error}");
+                            warn!(%error,"[Telegram] Ignoring unreadable flood windows at {window_path}");
                         }
                         Err(error) => warn!("Could not load Telegram flood windows: {error}"),
                     }
@@ -247,9 +252,12 @@ impl Traffic {
                 .iter()
                 .map(|(name, end)| (name.clone(), wall + end.duration_since(at).as_secs_f64()))
                 .collect();
+            let window_path = path.display().to_string();
             match spawn_blocking(move || save(&path, &map)).await {
                 Ok(Ok(())) => (),
-                Ok(Err(err)) => warn!("Could not save Telegram flood windows: {err}"),
+                Ok(Err(err)) => {
+                    warn!(%err,"[Telegram] Failed to persist flood windows to {window_path}")
+                }
                 Err(err) => warn!("Telegram flood-window worker failed: {err}"),
             }
         }
@@ -272,4 +280,12 @@ fn hermes_flood_file_preserves_chat_order_and_spacing() {
         fs::read_to_string(path).unwrap(),
         r#"{"until": {"99": 123.5, "1": 124.5}}"#
     );
+}
+
+#[test]
+fn hermes_delayed_flood_save_respects_deleted_profile() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("profiles/gone");
+    assert!(save(&home.join("windows.json"), &Default::default()).is_err());
+    assert!(!home.exists());
 }

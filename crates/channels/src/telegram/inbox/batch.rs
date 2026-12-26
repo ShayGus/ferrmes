@@ -64,13 +64,17 @@ fn caption(current: &str, other: &str) -> String {
     if current.is_empty() {
         return other.to_owned();
     }
-    if other.is_empty() || current == other {
+    if other.is_empty()
+        || current
+            .split("\n\n")
+            .any(|part| crate::python::strip(part) == crate::python::strip(other))
+    {
         return current.to_owned();
     }
     if caption_is_command(other) && !caption_is_command(current) {
-        return format!("{other}\n{current}");
+        return caption(other, current);
     }
-    format!("{current}\n{other}")
+    crate::python::strip(&format!("{current}\n\n{other}")).to_owned()
 }
 
 fn note<'a>(event: &'a MessageEvent, body: &str) -> &'a str {
@@ -298,4 +302,9 @@ impl Batches {
             .unwrap_or(now);
         None
     }
+}
+
+#[test]
+fn hermes_album_deduplicates_each_caption() {
+    assert_eq!(caption(&caption("A", "B"), " A "), "A\n\nB");
 }

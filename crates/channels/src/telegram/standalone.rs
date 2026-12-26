@@ -83,7 +83,7 @@ impl TelegramChannel {
             delivery.sent = Some(
                 self.core
                     .output
-                    .standalone_text(api, to, text, html.as_deref())
+                    .standalone_text(api, to, text, &formatted, html.is_some(), media.is_empty())
                     .await?,
             );
         }
@@ -119,7 +119,14 @@ impl TelegramChannel {
                     match self
                         .core
                         .output
-                        .standalone_text(api, to, text, html.as_deref())
+                        .standalone_text(
+                            api,
+                            to,
+                            text,
+                            &formatted,
+                            html.is_some(),
+                            media.is_empty(),
+                        )
                         .await
                     {
                         Ok(sent) => delivery.sent = Some(sent),
@@ -210,7 +217,11 @@ impl Delivery {
         match result {
             Ok(sent) => {
                 if let Some(previous) = self.sent.as_mut().filter(|s| s.message_id.is_some()) {
-                    previous.continuation_message_ids.extend(sent.message_id);
+                    if let Some(id) = sent.message_id {
+                        previous
+                            .continuation_message_ids
+                            .extend(previous.message_id.replace(id));
+                    }
                     previous
                         .continuation_message_ids
                         .extend(sent.continuation_message_ids);
@@ -275,8 +286,8 @@ fn hermes_standalone_delivery_retains_text_and_uncertain_uploads() {
     );
     delivery.file("b", Ok(Sent::new("43")), "secret");
     let sent = delivery.finish().unwrap();
-    assert_eq!(sent.message_id.as_deref(), Some("42"));
-    assert_eq!(sent.continuation_message_ids, ["43"]);
+    assert_eq!(sent.message_id.as_deref(), Some("43"));
+    assert_eq!(sent.continuation_message_ids, ["42"]);
     let raw = sent.raw_response.unwrap();
     assert_eq!(raw["ambiguous"], true);
     assert_eq!(raw["warnings"].as_array().unwrap().len(), 2);

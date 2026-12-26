@@ -4,7 +4,7 @@
 mod config;
 use std::{fs, io, path::Path};
 
-use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use ferrmes_storage::{StorageProbe, Store};
 use serde_json::{Map, Value, json};
 
@@ -105,6 +105,33 @@ fn gateway(runtime: &Value, platforms: &Map<String, Value>) -> Value {
            "connected_platforms":connected, "platforms":platforms.len()})
 }
 
+fn iso_clock(value: &str) -> Option<(u32, u32, u32, u32)> {
+    let (whole, fraction) = match value.split_once(['.', ',']) {
+        Some((whole, fraction))
+            if !fraction.is_empty() && fraction.bytes().all(|b| b.is_ascii_digit()) =>
+        {
+            (whole, fraction)
+        }
+        Some(_) => return None,
+        None => (value, ""),
+    };
+    let digits = whole.replace(':', "");
+    if !matches!(digits.len(), 2 | 4 | 6)
+        || !digits.bytes().all(|b| b.is_ascii_digit())
+        || (whole.contains(':') && !whole.split(':').all(|s| s.len() == 2))
+    {
+        return None;
+    }
+    let digits = format!("{digits:0<6}");
+    let micros = format!("{:0<6}", &fraction[..fraction.len().min(6)]);
+    Some((
+        digits[..2].parse().ok()?,
+        digits[2..4].parse().ok()?,
+        digits[4..].parse().ok()?,
+        micros.parse().ok()?,
+    ))
+}
+
 fn parsed_time(input: &str) -> Option<String> {
     let raw = python::strip(input);
     let date_len = match raw.as_bytes().get(4) {
@@ -145,41 +172,39 @@ fn parsed_time(input: &str) -> Option<String> {
     rest.next()?;
     let time = rest.as_str();
     let (clock, zone) = time.split_at(time.find(['Z', 'z', '+', '-']).unwrap_or(time.len()));
-    let clock = clock.replace(',', ".");
-    let (whole, fraction) = clock.split_once('.').unwrap_or((&clock, ""));
-    if clock.contains('.') && (fraction.is_empty() || !fraction.bytes().all(|b| b.is_ascii_digit()))
-    {
-        return None;
-    }
-    let compact = whole.replace(':', "");
-    if !compact.bytes().all(|b| b.is_ascii_digit())
-        || !matches!(compact.len(), 2 | 4 | 6)
-        || (whole.contains(':') && !whole.split(':').all(|s| s.len() == 2))
-    {
-        return None;
-    }
-    let clock = format!("{compact:0<6}");
-    let naive = NaiveDateTime::parse_from_str(
-        &format!(
-            "{day}T{clock}{}{}",
-            if fraction.is_empty() { "" } else { "." },
-            fraction
-        ),
-        "%Y-%m-%dT%H%M%S%.f",
-    )
-    .ok()?;
-    if naive.and_utc().timestamp_subsec_nanos() >= 1_000_000_000 {
-        return None;
-    }
+    let (hour, minute, second, micros) = iso_clock(clock)?;
+    let local = timestamp(
+        &day.and_hms_micro_opt(hour, minute, second, micros)?
+            .and_utc(),
+    );
     if zone.is_empty() || zone.eq_ignore_ascii_case("Z") {
-        return Some(timestamp(&naive.and_utc()));
+        return Some(local);
     }
-    let zoned = DateTime::parse_from_str(
-        &format!("{}{zone}", naive.format("%Y-%m-%dT%H:%M:%S%.f")),
-        "%Y-%m-%dT%H:%M:%S%.f%#z",
-    )
-    .ok()?;
-    Some(timestamp(&zoned))
+    let sign = zone.chars().next()?;
+    if !matches!(sign, '+' | '-') {
+        return None;
+    }
+    let (hour, minute, second, micros) = iso_clock(&zone[1..])?;
+    let seconds = hour * 3600 + minute * 60 + second;
+    if seconds >= 86400 {
+        return None;
+    }
+    if seconds == 0 {
+        return Some(local);
+    }
+    let mut result = format!(
+        "{}{sign}{:02}:{:02}",
+        local.strip_suffix("+00:00")?,
+        seconds / 3600,
+        seconds / 60 % 60
+    );
+    if !seconds.is_multiple_of(60) || micros != 0 {
+        result.push_str(&format!(":{:02}", seconds % 60));
+    }
+    if micros != 0 {
+        result.push_str(&format!(".{micros:06}"));
+    }
+    Some(result)
 }
 
 fn updated_at(value: &Value, now: DateTime<Utc>) -> Option<String> {
@@ -268,10 +293,41 @@ pub(super) fn detailed(
 fn hermes_minute_offsets_keep_the_zone() {
     for (input, expected) in [
         ("2026-02-03T10:00:00z", "2026-02-03T10:00:00+00:00"),
+        (
+            "2026-02-03T10:00:00+05:30:15",
+            "2026-02-03T10:00:00+05:30:15",
+        ),
+        (
+            "20260203T1000-053015,25",
+            "2026-02-03T10:00:00-05:30:15.250000",
+        ),
         ("20260203T100000Z", "2026-02-03T10:00:00+00:00"),
         ("2026-02-03T10:00Z", "2026-02-03T10:00:00+00:00"),
         ("2026-02-03 10:00-05:30", "2026-02-03T10:00:00-05:30"),
     ] {
         assert_eq!(parsed_time(input).as_deref(), Some(expected));
     }
+}
+
+#[test]
+fn hermes_detailed_health_preserves_offset_seconds() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("gateway_state.json");
+    fs::write(&path, r#"{"updated_at":"2026-02-03T10:00:00+05:30:15"}"#).unwrap();
+    let profile = ApiProfile {
+        home: root.path().to_owned(),
+        model: "test".into(),
+        key: None,
+        config_unavailable: false,
+    };
+    let result = detailed(
+        &profile,
+        &path,
+        ApiWork::default(),
+        &json!({}),
+        DateTime::UNIX_EPOCH,
+        1,
+        usage,
+    );
+    assert_eq!(result["updated_at"], "2026-02-03T10:00:00+05:30:15");
 }

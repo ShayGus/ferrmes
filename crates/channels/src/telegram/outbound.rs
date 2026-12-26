@@ -59,6 +59,38 @@ struct Landed {
 }
 
 impl Landed {
+    fn standalone_sent(mut self) -> Sent {
+        let raw_response =
+            (self.ids.len() > 1).then(|| Box::new(json!({"delivered_message_ids":self.ids})));
+        Sent {
+            message_id: self.ids.pop(),
+            continuation_message_ids: self.ids,
+            raw_response,
+            ..Sent::default()
+        }
+    }
+
+    fn standalone_error(&self, mut error: SendError, ambiguous: bool) -> SendError {
+        if ambiguous || !self.ids.is_empty() {
+            error.is_retryable = false;
+            error.is_final = true;
+            let raw = error
+                .raw_response
+                .get_or_insert_with(|| Box::new(json!({})));
+            if ambiguous {
+                raw["delivery_uncertain"] = json!(true);
+            }
+            if !self.ids.is_empty() {
+                raw["delivered_message_ids"] = json!(self.ids);
+                error.ids = Some(Box::new(crate::DeliveryIds {
+                    message_id: self.ids.last().cloned(),
+                    continuation_message_ids: self.ids[..self.ids.len() - 1].to_vec(),
+                }));
+            }
+        }
+        error
+    }
+
     fn legacy_sent(self, to: &Recipient) -> Sent {
         let thread = to
             .thread_id
@@ -326,22 +358,119 @@ impl Outbound {
         chunks: &[String],
         landed: Landed,
     ) -> SendResult {
-        self.formatted_chunks(api, to, chunks, landed, false).await
+        self.formatted_chunks(api, to, chunks, landed, None).await
     }
 
     pub(super) async fn standalone_text(
         &self,
-        api: &Arc<Api>,
+        api: &Api,
         to: &Recipient,
         text: &str,
-        html: Option<&str>,
+        formatted: &str,
+        html: bool,
+        allow_rich: bool,
     ) -> SendResult {
-        if let Some(html) = html {
-            let chunks = crate::text::split(html, LIMIT, crate::text::TextUnit::Utf16);
-            self.formatted_chunks(api, to, &chunks, Landed::default(), true)
+        let mut landed = Landed::default();
+        if allow_rich && let Some(parts) = self.rich_parts(text) {
+            let sent = self
+                .rich_parts_into(api, to, &parts, &mut landed)
                 .await
+                .map_err(|error| {
+                    let ambiguous = error
+                        .raw_response
+                        .as_deref()
+                        .is_none_or(|raw| raw["never_sent"] != true);
+                    landed.standalone_error(error, ambiguous)
+                })?;
+            if sent == parts.len() {
+                return Ok(landed.rich_sent());
+            }
+            if sent > 0 {
+                let chunks =
+                    markdown::chunks(&markdown::format(&parts[sent..].join("\n\n")), LIMIT);
+                return self
+                    .formatted_chunks(api, to, &chunks, landed, Some(MARKDOWN))
+                    .await;
+            }
+        }
+        let (chunks, mode) = if html {
+            (
+                crate::text::split(formatted, LIMIT, crate::text::TextUnit::Utf16),
+                "HTML",
+            )
         } else {
-            self.send(api, to, text).await
+            (markdown::chunks(formatted, LIMIT), MARKDOWN)
+        };
+        self.formatted_chunks(api, to, &chunks, landed, Some(mode))
+            .await
+    }
+
+    async fn standalone_chunk(
+        &self,
+        api: &Api,
+        to: &Recipient,
+        chunk: &str,
+        mut route: Route,
+        landed: &mut Landed,
+        initial: &str,
+    ) -> Result<String, SendError> {
+        let mut mode = Some(initial);
+        let mut text = std::borrow::Cow::Borrowed(chunk);
+        let mut ambiguous = false;
+        let mut attempt = 0;
+        loop {
+            let error = match self.post(api, to, &text, route, mode).await {
+                Ok(id) => return Ok(id),
+                Err(error) => error,
+            };
+            ambiguous |= matches!(error.kind, Kind::Server | Kind::Uncertain);
+            let wait = match error.kind {
+                Kind::Flood(wait) if attempt < 2 => Some(wait),
+                Kind::Server | Kind::Unsent => send_delay(attempt),
+                _ => None,
+            };
+            if let Some(wait) = wait {
+                warn!(
+                    "Transient Telegram send failure (attempt {}/3), retrying in {:.1}s: {}",
+                    attempt + 1,
+                    wait.as_secs_f64(),
+                    error.text
+                );
+                sleep(wait).await;
+                attempt += 1;
+                continue;
+            }
+            attempt = 0;
+            if mode == Some(initial)
+                && matches!(route.topic, Some(Topic::Thread(_)))
+                && error.topic_gone(&to.chat_id)
+                && !to
+                    .telegram
+                    .as_ref()
+                    .is_some_and(|route| route.dm_topic_created_for_send)
+            {
+                route.clear_topic(&to.chat_id);
+                landed.lost_thread = true;
+                continue;
+            }
+            if mode.is_some() && error.bad_format() {
+                if mode == Some("HTML") {
+                    let md = markdown::format(chunk);
+                    if md.encode_utf16().count() <= LIMIT {
+                        mode = Some(MARKDOWN);
+                        text = std::borrow::Cow::Owned(md);
+                        continue;
+                    }
+                }
+                mode = None;
+                text = if initial == "HTML" {
+                    std::borrow::Cow::Borrowed(chunk)
+                } else {
+                    std::borrow::Cow::Owned(markdown::plain(chunk))
+                };
+                continue;
+            }
+            return Err(landed.standalone_error(error.delivery(&to.chat_id), ambiguous));
         }
     }
 
@@ -351,7 +480,7 @@ impl Outbound {
         to: &Recipient,
         chunks: &[String],
         mut landed: Landed,
-        html: bool,
+        standalone: Option<&str>,
     ) -> SendResult {
         let count = landed.ids.len() + chunks.len();
         for (position, chunk) in chunks.iter().enumerate() {
@@ -361,15 +490,23 @@ impl Outbound {
             if landed.lost_thread {
                 route.clear_topic(&to.chat_id);
             }
-            let id = self
-                .chunk(api, to, chunk, route, &mut landed.lost_thread, html)
-                .await
-                .map_err(|err| landed.partial(err, &chunks[position..], false))?;
+            let id = if let Some(mode) = standalone {
+                self.standalone_chunk(api, to, chunk, route, &mut landed, mode)
+                    .await
+            } else {
+                self.chunk(api, to, chunk, route, &mut landed.lost_thread)
+                    .await
+            }
+            .map_err(|err| landed.partial(err, &chunks[position..], false))?;
             self.record(&to.chat_id, &id, &markdown::quotable(chunk, true))
                 .await;
             landed.ids.push(id);
         }
-        Ok(landed.legacy_sent(to))
+        Ok(if standalone.is_some() {
+            landed.standalone_sent()
+        } else {
+            landed.legacy_sent(to)
+        })
     }
 
     async fn post(
@@ -399,32 +536,13 @@ impl Outbound {
         chunk: &str,
         mut route: Route,
         lost_thread: &mut bool,
-        html: bool,
     ) -> Result<String, SendError> {
         let mut thread_tried = false;
         let mut attempt = 0;
         loop {
-            let mut result = self
-                .post(
-                    api,
-                    to,
-                    chunk,
-                    route,
-                    Some(if html { "HTML" } else { MARKDOWN }),
-                )
-                .await;
-            if html && result.as_ref().is_err_and(Error::bad_format) {
-                let md = markdown::format(chunk);
-                if md.encode_utf16().count() <= LIMIT {
-                    result = self.post(api, to, &md, route, Some(MARKDOWN)).await;
-                }
-            }
+            let mut result = self.post(api, to, chunk, route, Some(MARKDOWN)).await;
             if result.as_ref().is_err_and(Error::bad_format) {
-                let plain = if html {
-                    chunk.to_owned()
-                } else {
-                    markdown::plain(chunk)
-                };
+                let plain = markdown::plain(chunk);
                 result = self.post(api, to, &plain, route, None).await;
             }
             let error = match result {

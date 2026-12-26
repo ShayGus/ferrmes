@@ -26,7 +26,7 @@ pub(super) fn object(path: &Path) -> Map<String, Value> {
 }
 
 pub(super) fn lock(home: &Path) -> io::Result<File> {
-    fs::create_dir_all(home)?;
+    ferrmes_storage::make_profile_dir(home, Some(home)).map_err(io::Error::other)?;
     let file = OpenOptions::new()
         .read(true)
         .append(true)

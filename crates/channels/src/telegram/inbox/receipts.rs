@@ -83,7 +83,7 @@ fn write(path: &Path, mut data: IndexMap<i64, f64>) -> io::Result<()> {
     let Some(home) = path.parent() else {
         return Err(io::ErrorKind::InvalidInput.into());
     };
-    fs::create_dir_all(home)?;
+    ferrmes_storage::make_profile_dir(home, Some(home)).map_err(io::Error::other)?;
     let ids = data
         .into_iter()
         .map(|(id, time)| (id.to_string(), json!(time)))

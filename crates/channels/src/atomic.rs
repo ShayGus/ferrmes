@@ -5,6 +5,49 @@ use std::{
     path::Path,
 };
 
+pub(crate) fn container() -> bool {
+    if Path::new("/.dockerenv").exists() || Path::new("/run/.containerenv").exists() {
+        return true;
+    }
+    if let Ok(cgroup) = fs::read_to_string("/proc/1/cgroup")
+        && [
+            "docker",
+            "podman",
+            "/lxc/",
+            "kubepods",
+            "containerd",
+            "crio",
+        ]
+        .iter()
+        .any(|word| cgroup.contains(word))
+    {
+        return true;
+    }
+    fs::read_to_string("/proc/self/mountinfo").is_ok_and(|info| {
+        info.lines().any(|line| {
+            line.split_whitespace().nth(4) == Some("/")
+                && ["kubepods", "containerd", "crio"]
+                    .iter()
+                    .any(|word| line.contains(word))
+        })
+    })
+}
+
+pub(crate) fn managed(home: &Path, setting: Option<String>) -> Option<String> {
+    let marker = home.join(".managed");
+    let managed = setting.filter(|s| !s.trim().is_empty()).or_else(|| {
+        marker
+            .exists()
+            .then(|| fs::read_to_string(marker).unwrap_or_else(|_| "managed".into()))
+    });
+    let name = managed?.trim().to_ascii_lowercase();
+    match name.as_str() {
+        "brew" | "homebrew" | "false" | "0" | "no" | "off" => None,
+        "" | "true" | "yes" | "1" => Some("nixos".into()),
+        _ => Some(name),
+    }
+}
+
 pub(crate) fn publish(path: &Path, data: &[u8], private: bool) -> io::Result<()> {
     let mut target = path.to_owned();
     for _ in 0..40 {

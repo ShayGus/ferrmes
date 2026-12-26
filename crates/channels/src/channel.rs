@@ -91,6 +91,25 @@ pub trait Gateway: Send + Sync {
                 .is_some_and(|user| !user.is_empty() && admins.contains(user))
     }
 
+    fn authorize_relay_prompt(
+        &self,
+        source: &crate::SessionSource,
+        session: &str,
+        id: Option<&str>,
+        admitted: bool,
+        admins: &[String],
+    ) -> Result<(), String> {
+        if self.relay_prompt_allowed(source, session, id, admitted, admins) {
+            Ok(())
+        } else {
+            Err(crate::telegram::control::tr(
+                self.settings_for_source(source).notices.language(),
+                "not_requester_admins_only",
+            )
+            .into())
+        }
+    }
+
     fn telegram_selection(
         &self,
         _chat: &str,

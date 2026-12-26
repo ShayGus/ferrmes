@@ -137,8 +137,8 @@ fn a_threadless_opener_holds_the_chat_and_topic_until_the_handler_finishes() {
 fn hermes_photo_comment_order_and_sender() {
     let timers = TelegramSettings::read(|_| None, |_| None).batching;
     for (sender, caption, expected) in [
-        (Some("7"), "before", "compare\nbefore"),
-        (Some("7"), "/goal", "/goal\ncompare"),
+        (Some("7"), "before", "compare\n\nbefore"),
+        (Some("7"), "/goal", "/goal\n\ncompare"),
         (None, "before", "before"),
     ] {
         let mut batches = Batches::new(Arc::default());

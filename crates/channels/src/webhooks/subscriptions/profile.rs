@@ -93,6 +93,41 @@ pub(super) fn select(home: &Path, input: &str) -> Result<String, String> {
 
 fn jobs(home: &Path) -> Result<Value, String> {
     let directory = home.join("cron");
+    let output = directory.join("output");
+    for dir in [&directory, &output] {
+        ferrmes_storage::make_profile_dir(dir, Some(home)).map_err(|e| e.to_string())?;
+    }
+    if crate::atomic::managed(home, std::env::var("HERMES_MANAGED").ok()).is_none() {
+        use std::os::unix::fs::{PermissionsExt as _, chown};
+        let mode = std::env::var("HERMES_HOME_MODE").unwrap_or_default();
+        let mode = mode.trim();
+        let chmod = !mode.is_empty()
+            || !([
+                "HERMES_CONTAINER",
+                "HERMES_SKIP_CHMOD",
+                "KUBERNETES_SERVICE_HOST",
+            ]
+            .iter()
+            .any(|key| std::env::var_os(key).is_some_and(|v| !v.is_empty()))
+                || crate::atomic::container());
+        let id = |key| {
+            std::env::var(key)
+                .ok()
+                .and_then(|s| s.trim().parse::<u32>().ok())
+        };
+        let (uid, gid) = (id("HERMES_UID"), id("HERMES_GID"));
+        for dir in [&directory, &output] {
+            if chmod {
+                let _ = fs::set_permissions(
+                    dir,
+                    fs::Permissions::from_mode(u32::from_str_radix(mode, 8).unwrap_or(0o700)),
+                );
+            }
+            if uid.is_some() || gid.is_some() {
+                let _ = chown(dir, uid, gid);
+            }
+        }
+    }
     let path = directory.join("jobs.json");
     static REPAIR: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let mut guard = None;
@@ -284,4 +319,14 @@ fn hermes_repair_publishes_to_shared_cron_database() {
         saved["jobs"],
         serde_json::json!([{"id":"one"},{"id":"two"}])
     );
+}
+
+#[test]
+fn hermes_missing_jobs_creates_output_under_selected_home() {
+    let root = tempfile::tempdir().unwrap();
+    for home in [root.path().to_owned(), root.path().join("profiles/test")] {
+        fs::create_dir_all(&home).unwrap();
+        assert_eq!(jobs(&home).unwrap(), serde_json::json!([]));
+        assert!(home.join("cron/output").is_dir());
+    }
 }

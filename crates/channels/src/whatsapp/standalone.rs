@@ -159,12 +159,13 @@ impl Sender {
         ))
     }
 
-    async fn post(&mut self, route: &str, mut body: Value) -> Result<Option<String>, SendError> {
-        let (seconds, label) = if route == "send" {
-            (30, "bridge")
-        } else {
-            (120, "media")
-        };
+    async fn post(
+        &mut self,
+        route: &str,
+        mut body: Value,
+        label: Option<&str>,
+    ) -> Result<Option<String>, SendError> {
+        let seconds = if route == "send" { 30 } else { 120 };
         if !self.mentions.is_empty() {
             body["mentions"] = json!(self.mentions.drain(..).collect::<Vec<_>>());
         }
@@ -180,6 +181,7 @@ impl Sender {
             .map_err(failed)?;
         let status = response.status();
         if status != StatusCode::OK {
+            let Some(label) = label else { return Ok(None) };
             return Err(SendError::new(format!(
                 "WhatsApp {label} error ({}): {}",
                 status.as_u16(),
@@ -216,14 +218,18 @@ impl WhatsAppChannel {
         let mut sent = Sent::default();
         if !python::strip(text).is_empty() && caption.is_none() {
             sent.message_id = sender
-                .post("send", json!({"chatId":chat,"message":text}))
+                .post(
+                    "send",
+                    json!({"chatId":chat,"message":text}),
+                    Some("bridge"),
+                )
                 .await?;
         }
         for (path, voice) in media {
             if !fs::try_exists(path).await.map_err(failed)? {
                 if let Some(caption) = caption
                     && sender
-                        .post("send", json!({"chatId":chat,"message":caption}))
+                        .post("send", json!({"chatId":chat,"message":caption}), None)
                         .await
                         .is_err()
                 {
@@ -245,7 +251,7 @@ impl WhatsAppChannel {
                 body["caption"] = json!(caption);
             }
             if let Some(id) = sender
-                .post("send-media", body)
+                .post("send-media", body, Some("media"))
                 .await?
                 .filter(|s| !s.is_empty())
             {

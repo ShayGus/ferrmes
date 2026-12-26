@@ -87,13 +87,20 @@ fn contact(item: &Value) -> Value {
 
 fn contact_label(item: &Value) -> String {
     let card = s(&item["vcard"]);
-    let field = |name: &str| {
-        card.split_once(name)
-            .and_then(|(_, tail)| tail.split_once(':'))
-            .and_then(|(_, text)| text.lines().next())
-            .filter(|s| !s.is_empty())
+    let field = |prefix: &str| {
+        card.match_indices(prefix).find_map(|(start, _)| {
+            let tail = &card[start + prefix.len()..];
+            let text = if prefix == "TEL" {
+                tail.split_once(':')?.1
+            } else {
+                tail
+            };
+            text.split(['\r', '\n', '\u{2028}', '\u{2029}'])
+                .next()
+                .filter(|s| !s.is_empty())
+        })
     };
-    let name = value_or(&item["displayName"], field("FN").unwrap_or("unknown"));
+    let name = value_or(&item["displayName"], field("FN:").unwrap_or("unknown"));
     let phone = field("TEL").map_or_else(String::new, |n| format!(" {n}"));
     format!("[Contact: {name}{phone}]")
 }
@@ -496,4 +503,12 @@ pub(super) async fn record(bridge: &Bridge, input: &Input, sender: &str, owner: 
             "participant":value_or(&key["participant"],sender),"fromMe":on(&key["fromMe"])},
         "timestamp":input.timestamp,"fromOwner":owner,
     })
+}
+
+#[test]
+fn hermes_vcard_parameters_are_only_accepted_on_tel() {
+    assert_eq!(
+        contact_label(&serde_json::json!({"vcard":"FN;CHARSET=UTF-8:Ada\r\nTEL;CELL:123"})),
+        "[Contact: unknown 123]"
+    );
 }

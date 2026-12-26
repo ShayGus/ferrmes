@@ -330,3 +330,71 @@ async fn deferred_media_keeps_the_original_bytes_and_reports_only_a_confirmed_fa
         peer.close().await;
     }
 }
+
+#[tokio::test]
+async fn hermes_standalone_text_keeps_all_receipts_beyond_live_document_limit() {
+    let input = json!({"extra":{"rich_messages":false}});
+    let peer = Peer::new(&input).await;
+    let channel = peer.channel(&input, recorder());
+    let sent = channel
+        .standalone_send(&recipient(&input), &"x".repeat(40000), &[], false)
+        .await
+        .unwrap();
+    let calls = peer.take();
+    assert!(calls.len() > 8 && calls.iter().all(|c| c[0] == "sendMessage"));
+    let ids: Vec<_> = (211..211 + calls.len()).map(|id| id.to_string()).collect();
+    assert_eq!(sent.message_id, ids.last().cloned());
+    assert_eq!(
+        sent.raw_response.unwrap()["delivered_message_ids"],
+        json!(ids)
+    );
+    peer.close().await;
+}
+
+#[tokio::test]
+async fn hermes_standalone_server_error_then_refusal_cannot_be_replayed() {
+    let input =
+        json!({"errors":[[500,"Internal Server Error"],[400,"Bad Request: chat not found"]]});
+    let peer = Peer::new(&input).await;
+    let channel = peer.channel(&input, recorder());
+    let error = channel
+        .standalone_send(&recipient(&input), "hello", &[], false)
+        .await
+        .unwrap_err();
+    assert!(!error.is_retryable && error.is_final);
+    assert_eq!(error.raw_response.unwrap()["delivery_uncertain"], true);
+    assert_eq!(peer.take().len(), 2);
+    peer.close().await;
+}
+
+#[tokio::test]
+async fn hermes_standalone_waits_out_six_second_flood() {
+    let input = json!({"errors":[[429,"Retry",6]]});
+    let peer = Peer::new(&input).await;
+    let channel = peer.channel(&input, recorder());
+    let started = tokio::time::Instant::now();
+    let sent = channel
+        .standalone_send(&recipient(&input), "hello", &[], false)
+        .await
+        .unwrap();
+    assert!(started.elapsed() >= Duration::from_secs(6));
+    assert_eq!(sent.message_id.as_deref(), Some("211"));
+    assert_eq!(peer.take().len(), 2);
+    peer.close().await;
+}
+
+#[tokio::test]
+async fn hermes_standalone_lost_second_chunk_keeps_first_id() {
+    let input = json!({"errors":[null,[504,"Gateway Timeout"]]});
+    let peer = Peer::new(&input).await;
+    let channel = peer.channel(&input, recorder());
+    let error = channel
+        .standalone_send(&recipient(&input), &"x".repeat(5000), &[], false)
+        .await
+        .unwrap_err();
+    assert!(!error.is_retryable && error.is_final);
+    let raw = error.raw_response.unwrap();
+    assert_eq!(raw["delivery_uncertain"], true);
+    assert_eq!(raw["delivered_message_ids"], json!(["211"]));
+    peer.close().await;
+}

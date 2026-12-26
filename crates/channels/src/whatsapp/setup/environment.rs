@@ -15,6 +15,29 @@ use tracing::warn;
 
 use crate::whatsapp::LOG;
 
+fn env_text(path: &Path) -> io::Result<String> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(String::new()),
+        Err(error) => return Err(error),
+    };
+    let text = String::from_utf8_lossy(&bytes)
+        .trim_start_matches('\u{feff}')
+        .replace("\r\n", "\n")
+        .replace('\r', "\n");
+    let mut normalized = String::new();
+    for line in text.lines() {
+        let trimmed = crate::python::strip(line);
+        normalized.push_str(if trimmed.is_empty() || trimmed.starts_with('#') {
+            line
+        } else {
+            trimmed
+        });
+        normalized.push('\n');
+    }
+    Ok(normalized)
+}
+
 fn optional(path: &Path) -> io::Result<String> {
     match fs::read_to_string(path) {
         Ok(text) => Ok(text.trim_start_matches('\u{feff}').to_owned()),
@@ -142,7 +165,7 @@ pub(super) struct Environment {
 
 fn managed_values(dir: &Path) -> io::Result<BTreeMap<String, String>> {
     Ok(
-        dotenvy::from_read_iter(optional(&dir.join(".env"))?.as_bytes())
+        dotenvy::from_read_iter(env_text(&dir.join(".env"))?.as_bytes())
             .flatten()
             .filter(|(k, _)| k.starts_with("WHATSAPP_"))
             .collect(),
@@ -152,7 +175,7 @@ fn managed_values(dir: &Path) -> io::Result<BTreeMap<String, String>> {
 impl Environment {
     pub(super) fn load(home: PathBuf) -> io::Result<Self> {
         let mut values = BTreeMap::new();
-        for assignment in dotenvy::from_read_iter(optional(&home.join(".env"))?.as_bytes()) {
+        for assignment in dotenvy::from_read_iter(env_text(&home.join(".env"))?.as_bytes()) {
             if let Ok((name, value)) = assignment
                 && name.starts_with("WHATSAPP_")
             {
@@ -195,7 +218,7 @@ impl Environment {
 
     pub(super) fn save(&mut self, key: &str, value: &str) -> io::Result<()> {
         if let Some(manager) =
-            super::super::session::managed(&self.home, std::env::var("HERMES_MANAGED").ok())
+            crate::atomic::managed(&self.home, std::env::var("HERMES_MANAGED").ok())
         {
             eprintln!(
                 "Cannot set {key}: this Hermes installation is managed by {manager}.\nUse your package manager to upgrade or reinstall Hermes."
@@ -213,7 +236,8 @@ impl Environment {
             );
             return Ok(());
         }
-        fs::create_dir_all(&self.home)?;
+        ferrmes_storage::make_profile_dir(&self.home, Some(&self.home))
+            .map_err(io::Error::other)?;
         let path = self.home.join(".env");
         let target = if path.is_symlink() {
             path.canonicalize()?
@@ -221,7 +245,7 @@ impl Environment {
             path
         };
         let _lock = lock(&target)?;
-        let content = optional(&target)?;
+        let content = env_text(&target)?;
         let mut lines: Vec<_> = content.lines().map(str::to_owned).collect();
         let line = format!("{key}={}", quote(value));
         if let Some(old) = lines.iter_mut().find(|line| defines(line, key)) {
@@ -348,4 +372,18 @@ mod tests {
             answers["pins"]["legacy"][1]
         );
     }
+}
+
+#[test]
+fn hermes_wizard_normalizes_padded_and_damaged_assignments() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join(".env");
+    fs::write(&path, b" OTHER=ok \r\n # comment \r\nBAD=\xff\n").unwrap();
+    let mut env = Environment::load(root.path().to_owned()).unwrap();
+    env.save("WHATSAPP_ENABLED", "true").unwrap();
+    assert!(
+        fs::read_to_string(path)
+            .unwrap()
+            .starts_with("OTHER=ok\n # comment \nBAD=\u{fffd}\n")
+    );
 }

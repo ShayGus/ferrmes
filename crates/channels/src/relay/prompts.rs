@@ -203,13 +203,17 @@ impl Context {
         if let Some(relay) = &mut source.relay {
             relay.profile = owner;
         }
-        if !self.gateway.relay_prompt_allowed(
+        if let Err(reason) = self.gateway.authorize_relay_prompt(
             &source,
             &session,
             request_id.as_deref(),
             admitted,
             &self.settings.admins,
         ) {
+            self.routing()
+                .prompts
+                .acks
+                .push((src.chat_id.clone(), reason, src.thread_id.clone()));
             return;
         }
         let Some((expires, chat, prompt)) = self.routing().prompts.pending.remove(&id) else {
@@ -564,6 +568,10 @@ fn hermes_unadmitted_discord_other_keeps_question_pending() {
     .event;
     context.answer(&event, ("p".into(), "other".into()), None);
     assert!(gateway.awaited.lock().unwrap().is_empty());
+    assert_eq!(
+        context.routing().prompts.acks.last().unwrap().1,
+        "Only an admin or a listed approver can answer this approval."
+    );
     context.routing().admitted.insert("7".into());
     context.answer(&event, ("p".into(), "other".into()), None);
     assert_eq!(*gateway.awaited.lock().unwrap(), ["q"]);
