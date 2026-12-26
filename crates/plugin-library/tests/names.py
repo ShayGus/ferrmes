@@ -99,12 +99,15 @@ def all_names_of(package: str) -> str:
     """`dir(package)` and `from package import *` give the modules that are in the package in Hermes."""
     loaded, names = importlib.import_module(package), {}
     in_hermes = {full.rpartition(".")[2] for full in LOADED if full.rpartition(".")[0] == package} - has(package)
-    in_hermes -= {*MODULES[package].get("missing", "").split()}
+    missing = {*MODULES[package].get("missing", "").split()}
+    in_hermes -= missing
     wrong = f"dir({package}) does not have {in_hermes - {*dir(loaded)}}\n" if in_hermes - {*dir(loaded)} else ""
     try:
         exec(f"from {package} import *", names)
-    except ferrmes_library.MissingName:
-        return wrong
+    except ferrmes_library.MissingName as error:
+        of_the_package = str(error).startswith(f"ferrmes does not have {package}.* of Hermes v1.0.8 yet.")
+        is_right = of_the_package and any(name == "__all__" or not name.startswith("_") for name in missing)
+        return wrong if is_right else f"{wrong}`from {package} import *`: {error}"
     given = {name for name in names if is_module(package, name)} - has(package)
     expected = {name for name in in_hermes if not name.startswith("_")} if "__all__" not in vars(loaded) else set()
     return wrong + (f"`from {package} import *`: {given ^ expected}" if given != expected else "")

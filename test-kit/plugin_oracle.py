@@ -327,7 +327,7 @@ def answers(root: Path, files: list[str]) -> dict:
                        if "two_profiles" not in call and can_repeat(json.dumps(call), str(root), known_types))
     values, first = ask_all(root, copied, recorded, other=False)
     values_again, second = ask_all(root, copied, by_name(first), other=True)
-    same = {key(call): call["answer"] for call in second}
+    same = {key(call): json.dumps(call["answer"]) for call in second}  # as values, 0, 0.0 and False are equal
     for name in copied:
         if values[name] != values_again[name]:
             print(f"The value changes: {name}", file=sys.stderr)
@@ -336,9 +336,9 @@ def answers(root: Path, files: list[str]) -> dict:
     for two_profiles in (False, True):
         reached, known = set(), set()
         for call in sorted(first, key=lambda call: (call["name"], len(key(call)), key(call))):
-            if call.get("two_profiles", False) != two_profiles or same.get(key(call)) != call["answer"]:
+            if call.get("two_profiles", False) != two_profiles or same.get(key(call)) != json.dumps(call["answer"]):
                 continue
-            if two_profiles and call["answer"]["answers"][0] == call["answer"]["answers"][1]:
+            if two_profiles and len({json.dumps(answer) for answer in call["answer"]["answers"]}) == 1:
                 continue
             lines = set(call["lines"])
             if lines - reached or call["name"] not in known:

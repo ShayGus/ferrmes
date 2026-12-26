@@ -123,7 +123,7 @@ A plugin of Hermes is a Python program that imports modules of Hermes, such as `
 - One Python serves all profiles. `ferrmes_library.HOME` holds the home of the profile that a call is for, and the caller sets it before the call. Without it, the home is the one in `HERMES_HOME`. A module gets no profile while Python imports it, because Hermes imports its modules when the gateway starts.
 - Copied code starts Python again with `sys.executable`. A program that has Python inside must set it.
 - The library never writes `auth.json`, `gateway.pid` and `gateway_state.json`. The code of Hermes that writes them is missing.
-- The plugins that we know and the public API of Hermes use 3,430 names of Hermes v1.0.8. The library has 1,884 of them. The others wait for the parts of ferrmes that hold their data.
+- The plugins that we know and the public API of Hermes use 3,430 names of Hermes v1.0.8. The library has 1,883 of them. The others wait for the parts of ferrmes that hold their data.
 
 [`names.json`](crates/plugin-library/library/names.json) is the list of all names:
 

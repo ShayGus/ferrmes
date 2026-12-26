@@ -379,7 +379,7 @@ def differences(part: dict) -> list[dict]:
         HOME.reset(no_profile)
         for call in part["calls"]:
             answers = in_new_process(home, lambda tell, call=call: tell(library_answer(call)))
-            if answers != [call["answer"]]:
+            if json.dumps(answers) != json.dumps([call["answer"]]):  # as values, 0, 0.0 and False are equal
                 found.append({**call, "library": answers})
     return found
 

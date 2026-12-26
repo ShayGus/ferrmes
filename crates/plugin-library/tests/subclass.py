@@ -89,5 +89,5 @@ if __name__ == "__main__":
         sys.exit()
     with open(sys.argv[1], encoding="utf-8") as file:
         expected = json.load(file)
-    if CALLS != expected:
+    if json.dumps(CALLS) != json.dumps(expected):  # as values, 1 and True are equal
         sys.exit(f"Hermes calls {expected}\nThe library calls {CALLS}")
