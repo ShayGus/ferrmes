@@ -385,7 +385,11 @@ mod tests {
         fs::{self, Permissions},
         io,
         os::{fd::RawFd, unix::fs::PermissionsExt},
-        sync::{Barrier, mpsc},
+        sync::{
+            Barrier,
+            atomic::{AtomicBool, AtomicUsize},
+            mpsc,
+        },
         thread,
     };
 
@@ -570,9 +574,18 @@ mod tests {
         let path = home.path().join("state.db");
         let config = home.path().join("config.yaml");
         let write = |text: &str| fs::write(&config, text).unwrap();
-        let variable = |name: &str| (name == "SYNC").then(|| "extra".to_owned());
+        let can_read = Arc::new(AtomicBool::new(true));
+        let reads = Arc::new(AtomicUsize::new(0));
+        let variables = {
+            let (can_read, reads) = (Arc::clone(&can_read), Arc::clone(&reads));
+            move || {
+                reads.fetch_add(1, Ordering::Relaxed);
+                let variable = |name: &str| (name == "SYNC").then(|| "extra".to_owned());
+                can_read.load(Ordering::Relaxed).then_some(variable)
+            }
+        };
         let options = StoreOptions {
-            database: DatabaseSettings::default().following(config.clone(), variable),
+            database: DatabaseSettings::default().following(config.clone(), variables),
             ..StoreOptions::default()
         };
         let synchronous = |conn: &Connection| -> i64 {
@@ -582,13 +595,15 @@ mod tests {
         let store = Store::open(&path, options.clone()).unwrap();
         assert_eq!(store.with_conn(synchronous), FULL);
 
-        write("database: {synchronous: '${SYNC}'}");
+        write("database: {synchronous: '${SYNC}', cache_size: '${SIZE}'}");
         assert_eq!(store.read(|conn| Ok(synchronous(conn))).unwrap(), EXTRA);
         let long = store.long_reader().unwrap();
         assert_eq!(long.read(|conn| Ok(synchronous(conn))).unwrap(), EXTRA);
         let alone = Reader::open(&path, &options, ReadOptions::default()).unwrap();
         assert_eq!(alone.read(|conn| Ok(synchronous(conn))).unwrap(), EXTRA);
         assert_eq!(store.with_conn(synchronous), FULL);
+        // One time for the provider of the long reader and of the other one, and one time for each of the connections.
+        assert_eq!(reads.load(Ordering::Relaxed), 5);
         drop((long, alone));
 
         // This one opens itself again, and the store takes a new one.
@@ -602,6 +617,11 @@ mod tests {
             assert_eq!(store.with_conn(synchronous), EXTRA);
             Store::close_all_in(home.path());
         }
+        // Nobody can read the variables, so nobody knows what the file says now.
+        can_read.store(false, Ordering::Relaxed);
+        write("database: {synchronous: '${OTHER}'}");
+        assert_eq!(store.with_conn(synchronous), EXTRA);
+        Store::close_all_in(home.path());
         fs::remove_file(&config).unwrap();
         assert_eq!(store.with_conn(synchronous), FULL);
     }
@@ -633,6 +653,44 @@ mod tests {
         let refused = Store::open(&path, options).unwrap_err().to_string();
         assert!(refused.contains("postgres"), "{refused}");
         assert!(!path.exists());
+    }
+
+    /// DBF-004: `_bind_shared`, `open_persistence_reader` and `open_long_read` in `persistence_assembly.py` of Hermes.
+    /// Hermes gave these answers for one home whose `config.yaml` changed.
+    #[test]
+    fn the_first_store_of_a_file_and_each_reader_look_at_the_present_provider() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let config = home.path().join("config.yaml");
+        let no_variables = || Some(|_: &str| None);
+        let options = StoreOptions {
+            database: DatabaseSettings::default().following(config.clone(), no_variables),
+            ..StoreOptions::default()
+        };
+        let open = || Store::open(&path, options.clone());
+        let read = || Reader::open(&path, &options, ReadOptions::default());
+        let refused = format!(
+            "unknown persistence provider 'bogus' for {} (known: sqlite)",
+            home.path().display()
+        );
+        let first = open().unwrap();
+        fs::write(&config, "persistence: {provider: bogus}").unwrap();
+        let second = open().unwrap();
+        assert_eq!(read().unwrap_err().to_string(), refused);
+        // A long read uses the shared store then, and opens nothing.
+        let files = [FileId::of(&path).unwrap()];
+        let before = open_ones_of(&files);
+        let long = first.long_reader().unwrap();
+        assert_eq!(open_ones_of(&files), before);
+        drop(long);
+        Store::close_all_in(home.path());
+        let third = open().unwrap();
+        assert!(!has(&first, "a"));
+        drop((first, second, third));
+        assert_eq!(open().unwrap_err().to_string(), refused);
+        fs::write(&config, "persistence: {provider: sqlite}").unwrap();
+        drop(open().unwrap());
+        drop(read().unwrap());
     }
 
     /// `test_maintenance_borrow_pins_connection_until_scope_exits` and

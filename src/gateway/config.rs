@@ -352,8 +352,13 @@ impl Config {
         let file = home.join(".env");
         self.database
             .clone()
-            .following(home.join("config.yaml"), move |name| {
-                Environment::from_bytes(fs::read(&file).unwrap_or_default()).get(name)
+            .following(home.join("config.yaml"), move || {
+                let text = match fs::read(&file) {
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
+                    text => text.ok()?,
+                };
+                let env = Environment::from_bytes(text);
+                Some(move |name: &str| env.get(name))
             })
     }
 
@@ -665,6 +670,8 @@ fn vendor_key(host: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use ferrmes_storage::{Store, StoreOptions};
+
     use super::*;
 
     fn config(yaml: &str, env: &str) -> Config {
@@ -1095,6 +1102,30 @@ unknown_section: {a: [1, 2]}
             };
             assert_eq!(config.log().limit.map(|limit| limit.size), size, "{value}");
         }
+    }
+
+    /// DBF-004: a store that opens later takes the present settings. While nobody can read `.env`, the last ones stay.
+    #[tokio::test]
+    async fn a_store_takes_the_present_variables() {
+        let home = tempfile::tempdir().unwrap();
+        let env = home.path().join(".env");
+        let provider = "persistence: {provider: '${PROVIDER_OF_THE_TEST}'}";
+        fs::write(home.path().join("config.yaml"), provider).unwrap();
+        fs::write(&env, "PROVIDER_OF_THE_TEST=sqlite").unwrap();
+        let config = Config::read(home.path()).await.unwrap();
+        let options = StoreOptions {
+            database: config.database(home.path()),
+            ..StoreOptions::default()
+        };
+        let open = || Store::open(&home.path().join("state.db"), options.clone());
+        drop(open().unwrap());
+        fs::remove_file(&env).unwrap();
+        fs::create_dir(&env).unwrap();
+        drop(open().unwrap());
+        fs::remove_dir(&env).unwrap();
+        fs::write(&env, "PROVIDER_OF_THE_TEST=bogus").unwrap();
+        let refused = open().unwrap_err().to_string();
+        assert!(refused.contains("provider 'bogus'"), "{refused}");
     }
 
     #[test]

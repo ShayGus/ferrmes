@@ -18,14 +18,15 @@ mod turn;
 mod write;
 
 use std::{
+    collections::HashMap,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, PoisonError, atomic::Ordering},
+    sync::{Arc, LazyLock, Mutex, PoisonError, Weak, atomic::Ordering},
     time::Duration,
 };
 
 use rusqlite::Connection;
 
-use crate::{StoreError, StoreOptions, search_index::Place};
+use crate::{StoreError, StoreOptions, files::resolved, search_index::Place};
 
 pub use health::StorageProbe;
 pub use small_values::SmallValue;
@@ -45,6 +46,8 @@ pub struct Store {
     pub(crate) options: StoreOptions,
     creator: Creator,
     lease: Mutex<Arc<Lease>>,
+    /// See [`check_provider`].
+    provider: Arc<()>,
 }
 
 /// The part that a [`Store`] has in the open file. Its drop is the close.
@@ -88,6 +91,21 @@ impl Lease {
     }
 }
 
+/// Refuses storage that nobody made. As `_bind_shared` in `persistence_assembly.py` of Hermes, only the first store of a
+/// file looks at the setting. The others use the same file, also after a close of all stores.
+fn check_provider(path: &Path, options: &StoreOptions) -> Result<Arc<()>, StoreError> {
+    static CHECKED: LazyLock<Mutex<HashMap<PathBuf, Weak<()>>>> = LazyLock::new(Mutex::default);
+    let mut checked = CHECKED.lock().unwrap_or_else(PoisonError::into_inner);
+    let file = resolved(path);
+    if let Some(provider) = checked.get(&file).and_then(Weak::upgrade) {
+        return Ok(provider);
+    }
+    options.check_provider(path)?;
+    let provider = Arc::default();
+    checked.insert(file, Arc::downgrade(&provider));
+    Ok(provider)
+}
+
 impl Store {
     /// Opens the database of a home, or makes it. If the file is empty or no database, it moves aside, and a new one
     /// takes its place. Opening an older database upgrades its schema in place. See
@@ -105,7 +123,7 @@ impl Store {
 
     #[track_caller]
     fn open_for(wait: Duration, path: &Path, options: StoreOptions) -> Result<Self, StoreError> {
-        options.check_provider(path)?;
+        let provider = check_provider(path, &options)?;
         let creator = Creator::here(options.opened_by);
         let lease = Lease::shared(wait, path, &options, creator)?;
         Ok(Self {
@@ -113,6 +131,7 @@ impl Store {
             options,
             creator,
             lease: Mutex::new(Arc::new(lease)),
+            provider,
         })
     }
 
@@ -140,6 +159,7 @@ impl Store {
                 holder: Arc::new(holder),
                 is_counted: false,
             })),
+            provider: Arc::default(),
         })
     }
 
@@ -223,6 +243,7 @@ impl Store {
             options,
             creator,
             lease,
+            provider,
         } = self;
         let lease = lease.into_inner().unwrap_or_else(PoisonError::into_inner);
         // A reader of this store can have the same lease. Then the reader is the last one.
@@ -235,6 +256,7 @@ impl Store {
                 options,
                 creator,
                 lease: Mutex::new(Arc::new(lease)),
+                provider,
             };
             (Box::new(store), error)
         })

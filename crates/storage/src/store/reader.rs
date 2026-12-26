@@ -88,6 +88,7 @@ impl Store {
             options: self.options.clone(),
             creator: self.creator,
             lease: Mutex::new(lease),
+            provider: Arc::clone(&self.provider),
         };
         Reader {
             source: Source::Store { store, wait },
@@ -112,7 +113,8 @@ impl Store {
     pub fn long_reader(&self) -> Result<Reader, StoreError> {
         let path = &self.path;
         // Without a log, a long read would stop all commits.
-        if registry::has_log(path, FileId::of(path), None)
+        if self.options.check_provider(path).is_ok()
+            && registry::has_log(path, FileId::of(path), None)
             && let Some(mut place) = Budget::of(path).long_read()
             && let Some(alone) = self.open_long()
         {
@@ -157,7 +159,8 @@ impl Store {
 }
 
 impl Alone {
-    /// Makes no file and no folder, and changes nothing.
+    /// Does not change the database, and does not make it. The check of all parts can save the list of the columns in the
+    /// folder `cache`.
     fn open(
         path: &Path,
         settings: &DatabaseSettings,
@@ -220,7 +223,8 @@ pub(super) fn with_retries<T>(
 }
 
 impl Reader {
-    /// Opens a file that must be there, only for reads. It makes no file, and it does not bring an older file up to date.
+    /// Opens a file that must be there, only for reads. It makes no database, and it does not bring an older one up to
+    /// date. With [`ReadOptions::needs_all_parts`], it can save the list of the columns in `cache/schema_columns.json`.
     ///
     /// # Errors
     ///

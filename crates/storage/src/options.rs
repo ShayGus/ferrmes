@@ -2,6 +2,7 @@
 
 use std::{
     borrow::Cow,
+    cell::OnceCell,
     fmt, fs, io,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
@@ -30,7 +31,7 @@ pub struct StoreOptions {
 impl StoreOptions {
     /// Hermes looks for the program that keeps the chats by its name, and it has only one.
     pub(crate) fn check_provider(&self, path: &Path) -> Result<(), StoreError> {
-        match &self.database.provider {
+        match &self.database.now().provider {
             Some(provider) if provider != "sqlite" => Err(StoreError::UnknownProvider {
                 provider: provider.clone(),
                 home: self
@@ -89,11 +90,11 @@ pub struct DatabaseSettings {
 #[derive(Clone)]
 struct Source(Arc<SettingsFile>);
 
-type Variable = dyn Fn(&str) -> Option<String> + Send + Sync;
+type Variable = dyn Fn(&str) -> Option<String>;
 
 struct SettingsFile {
     path: PathBuf,
-    variable: Box<Variable>,
+    variables: Box<dyn Fn() -> Option<Box<Variable>> + Send + Sync>,
     /// What was in the file when somebody could read it.
     last_good: Mutex<DatabaseSettings>,
 }
@@ -133,16 +134,18 @@ impl DatabaseSettings {
     }
 
     /// Reads the settings again from this `config.yaml` for each new connection, as Hermes does. While nobody can read
-    /// the file, the last settings stay. `variable` gives the value for a `${NAME}` in the file.
+    /// the file, the last settings stay. `variables` gives what looks up a `${NAME}` in the file. It runs at most one time
+    /// for each look at the file, and only if the file has such a name. `None` means that nobody can read the variables now, and
+    /// then the last settings stay too.
     #[must_use]
-    pub fn following(
+    pub fn following<V: Fn(&str) -> Option<String> + 'static>(
         self,
         config: PathBuf,
-        variable: impl Fn(&str) -> Option<String> + Send + Sync + 'static,
+        variables: impl Fn() -> Option<V> + Send + Sync + 'static,
     ) -> Self {
         let source = Source(Arc::new(SettingsFile {
             path: config,
-            variable: Box::new(variable),
+            variables: Box::new(move || Some(Box::new(variables()?))),
             last_good: Mutex::new(self.clone()),
         }));
         Self {
@@ -160,8 +163,14 @@ impl DatabaseSettings {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Some(String::new()),
             text => text.ok(),
         };
+        let variables = OnceCell::new();
+        let variable = |name: &str| {
+            let variables = variables.get_or_init(|| (file.variables)());
+            variables.as_ref().and_then(|variable| variable(name))
+        };
         let read = text
-            .and_then(|text| Self::parse(&text, |text| expand_variables(&text, &file.variable)));
+            .and_then(|text| Self::parse(&text, |text| expand_variables(&text, variable)))
+            .filter(|_| !matches!(variables.get(), Some(None)));
         let mut last_good = file
             .last_good
             .lock()

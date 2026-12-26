@@ -219,7 +219,10 @@ impl Context {
             )
             .following(self.settings.home.join("config.yaml"), {
                 let settings = self.settings.clone();
-                move |name| settings.variable(name)
+                move || {
+                    let settings = settings.clone();
+                    Some(move |name: &str| settings.variable(name))
+                }
             }),
             opened_by: Some("labels"),
             ..ferrmes_storage::StoreOptions::default()
