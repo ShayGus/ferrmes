@@ -150,6 +150,7 @@ async fn hermes_bridge_reports_one_restart_per_close() {
     let files = session::Files::start(&settings, 3011).unwrap();
     let mut device = Device::start(&settings, true).await.unwrap();
     let bridge = Bridge::new(settings.clone(), device.transport(), files);
+    assert_eq!(bridge.health()["status"], "disconnected");
     let gateway = Recorder::new(&json!({}), Proxies::default());
     for reason in [515, 428] {
         device

@@ -87,13 +87,22 @@ async fn status_reactions_and_operator_descriptions_match_hermes() {
 
 #[derive(Default)]
 struct Commands {
+    blocked: std::sync::Mutex<
+        Option<(
+            tokio::sync::oneshot::Sender<()>,
+            std::sync::mpsc::Receiver<()>,
+        )>,
+    >,
+    received: std::sync::Mutex<Vec<MessageKind>>,
     rows: std::sync::Mutex<Vec<(String, String)>>,
     language: std::sync::Mutex<String>,
     caps: std::sync::Mutex<Vec<usize>>,
 }
 
 impl crate::Gateway for Commands {
-    fn handle_message(&self, _: MessageEvent) {}
+    fn handle_message(&self, event: MessageEvent) {
+        self.received.lock().unwrap().push(event.kind);
+    }
     fn await_typed_answer(&self, _: &str) {}
     fn settings(&self) -> crate::ChannelSettings {
         crate::ChannelSettings {
@@ -108,6 +117,12 @@ impl crate::Gateway for Commands {
         Some((rows, hidden))
     }
     fn telegram_menu_commands(&self, limit: usize) -> Option<Vec<(String, String)>> {
+        if let Some((notify, release)) = self.blocked.lock().unwrap().take() {
+            notify.send(()).unwrap();
+            release
+                .recv_timeout(std::time::Duration::from_secs(3))
+                .unwrap();
+        }
         self.caps.lock().unwrap().push(limit);
         Some(
             self.rows
@@ -216,5 +231,102 @@ async fn hermes_menu_reports_scopes_hidden_count_and_forum() {
             .any(|l| l.ends_with("Lazy-registered 1 commands for forum chat -200"))
     );
     api.close().await;
+    peer.close().await;
+}
+
+#[tokio::test]
+async fn hermes_menu_discovery_yields_and_concurrent_forums_publish_once() {
+    let input = json!({});
+    let peer = Peer::new(&input).await;
+    let gateway = Arc::new(Commands::default());
+    *gateway.language.lock().unwrap() = "en".into();
+    let channel = peer.channel(&input, gateway.clone());
+    let api = Api::new(&channel.core.settings, None).await.unwrap();
+    for forum in [false, true] {
+        let (notify, entered) = tokio::sync::oneshot::channel();
+        let (release, wait) = std::sync::mpsc::channel();
+        *gateway.blocked.lock().unwrap() = Some((notify, wait));
+        let publish = async {
+            if forum {
+                tokio::join!(
+                    channel.core.forum_menu(&api, -42, true),
+                    channel.core.forum_menu(&api, -42, true)
+                );
+            } else {
+                channel.core.register_menu(&api).await;
+            }
+        };
+        tokio::join!(publish, async {
+            entered.await.unwrap();
+            release.send(()).unwrap();
+        });
+        let calls = peer.take();
+        assert_eq!(calls.len(), if forum { 1 } else { 3 });
+        if forum {
+            assert_eq!(
+                serde_json::from_str::<Value>(calls[0][1]["scope"].as_str().unwrap()).unwrap()["chat_id"],
+                -42
+            );
+        }
+    }
+    api.close().await;
+    peer.close().await;
+}
+
+#[tokio::test]
+async fn hermes_forum_menu_skips_contact_dice_and_edited_text() {
+    let input = json!({"env":{"TELEGRAM_ALLOWED_USERS":"42"}});
+    let peer = Peer::new(&input).await;
+    let gateway = Arc::new(Commands::default());
+    *gateway.language.lock().unwrap() = "en".into();
+    let channel = peer.channel(&input, gateway.clone());
+    channel.connect(false).await.unwrap();
+    for (id, key, mut message, register) in [
+        (
+            100,
+            "message",
+            json!({"dice":{"emoji":"🎲","value":2}}),
+            false,
+        ),
+        (
+            101,
+            "message",
+            json!({"contact":{"first_name":"Ada","phone_number":"123"}}),
+            false,
+        ),
+        (
+            102,
+            "edited_message",
+            json!({"text":"edit","edit_date":1700000001}),
+            false,
+        ),
+        (103, "message", json!({"text":"hello"}), true),
+        (
+            104,
+            "edited_message",
+            json!({"text":"/help","entities":[{"type":"bot_command","offset":0,"length":5}],"edit_date":1700000001}),
+            true,
+        ),
+    ] {
+        message["message_id"] = json!(id);
+        message["date"] = json!(1700000000);
+        message["chat"] = json!({"id":-id,"type":"supergroup","title":"test","is_forum":true});
+        message["from"] = json!({"id":42,"is_bot":false,"first_name":"Ada"});
+        peer.state
+            .lock()
+            .unwrap()
+            .updates
+            .push_back(vec![json!({"update_id":id,(key):message})]);
+        tokio::time::timeout(std::time::Duration::from_secs(4), async {
+            while gateway.received.lock().unwrap().is_empty() {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap();
+        gateway.received.lock().unwrap().clear();
+        assert_eq!(peer.take().iter().any(|call|call[0]=="setMyCommands" && serde_json::from_str::<Value>(call[1]["scope"].as_str().unwrap()).unwrap()["chat_id"] == -id),register,"{id}");
+    }
+    channel.disconnect().await;
     peer.close().await;
 }

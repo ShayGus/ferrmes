@@ -46,7 +46,8 @@ pub use api_server::{
 };
 pub use channel::{
     Admission, ApprovalAnswer, Channel, ChannelSettings, ChatInfo, CommandApproval, Gateway, Image,
-    ProcessingOutcome, Question, SlashConfirm,
+    ProcessingOutcome, Question, RelayAnswerPolicy, RelayPromptAuthority, RelayPromptKind,
+    SlashConfirm,
 };
 pub use connect::{ConnectError, Connected};
 pub use email::{EmailAccounts, EmailChannel, EmailConfig, EmailSettings};

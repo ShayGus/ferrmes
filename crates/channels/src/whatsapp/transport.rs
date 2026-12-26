@@ -63,6 +63,28 @@ pub(super) struct Vote {
     pub(super) aggregation: Vec<Value>,
 }
 
+impl Vote {
+    pub(super) fn select(&mut self, update: &Value) {
+        self.selected = self
+            .aggregation
+            .iter()
+            .filter(|v| v["voters"].as_array().is_some_and(|a| !a.is_empty()))
+            .filter_map(|v| v["name"].as_str())
+            .filter(|name| !matches!(*name, "" | "Unknown"))
+            .map(str::to_owned)
+            .collect();
+        if self.selected.is_empty() {
+            self.selected = update["vote"]["selectedOptions"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_owned))
+                .filter(|s| !s.is_empty())
+                .collect();
+        }
+    }
+}
+
 #[async_trait]
 pub(super) trait Transport: Send + Sync {
     async fn send(

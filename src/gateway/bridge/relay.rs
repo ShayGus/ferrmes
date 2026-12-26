@@ -45,10 +45,17 @@ fn source(src: &SessionSource) -> Option<Value> {
     }}))
 }
 
+fn config(args: &Arguments) -> Value {
+    args.get::<std::path::PathBuf>("$HERMES_HOME")
+        .and_then(|home| std::fs::read_to_string(home.join("config.yaml")).ok())
+        .and_then(|yaml| serde_saphyr::from_str(&yaml).ok())
+        .unwrap_or(Value::Null)
+}
+
 pub(super) fn event(args: &Arguments, _: &mut Homes) -> Option<Answer> {
     let raw = args.plain("raw")?;
     raw.as_object()?;
-    let event = test_kit::relay_event(&raw)?;
+    let event = test_kit::relay_event(&raw, &config(args))?;
     let source = source(&event.source)?;
     let reply = event.reply_to.unwrap_or_default();
     let files = &event.attachments;
@@ -78,7 +85,7 @@ pub(super) fn slack_parent(args: &Arguments, _: &mut Homes) -> Option<Answer> {
         return None;
     }
     let kind = test_kit::relay_message_kind(&tag["v"]);
-    let (text, kind) = test_kit::slack_parent(&input, kind);
+    let (text, kind) = test_kit::slack_parent(&input, kind, &config(args));
     Some(Answer::Ok(
         json!({"$tuple":[text, {"$enum":MESSAGE_TYPE, "v":kind.as_str()}]}),
     ))

@@ -235,6 +235,50 @@ impl RelaySettings {
         Some(value.chars().take(64).collect())
     }
 
+    pub(super) fn answer_policy(&self, source: &crate::SessionSource) -> crate::RelayAnswerPolicy {
+        if flag(&self.config["multiplex_profiles"], false)
+            && source
+                .relay
+                .as_ref()
+                .and_then(|r| r.profile.as_deref())
+                .is_some_and(|name| !name.is_empty() && name != "default")
+        {
+            return crate::RelayAnswerPolicy {
+                enabled: true,
+                ..Default::default()
+            };
+        }
+        let platform = source.platform.as_str();
+        let extra = &self.config["platforms"][platform]["extra"];
+        let dm = source.chat_kind == crate::ChatKind::Direct;
+        let key = if dm {
+            "allow_admin_from"
+        } else {
+            "group_allow_admin_from"
+        };
+        let admins = if self.admins.is_empty() {
+            list(&extra[key])
+        } else {
+            self.admins.clone()
+        };
+        let mut allowed = if dm {
+            list(&extra["user_allowed_commands"])
+        } else {
+            Vec::new()
+        };
+        if allowed.is_empty() {
+            allowed = list(&extra["group_user_allowed_commands"]);
+        }
+        crate::RelayAnswerPolicy {
+            enabled: !admins.is_empty(),
+            admins,
+            allowed_commands: allowed
+                .into_iter()
+                .map(|s| s.trim_start_matches('/').to_lowercase())
+                .collect(),
+        }
+    }
+
     pub(super) fn extra(&self, platform: &str) -> &Value {
         self.extra
             .get(platform)

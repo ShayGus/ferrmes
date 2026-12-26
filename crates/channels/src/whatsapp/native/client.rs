@@ -317,9 +317,6 @@ impl Transport for Socket {
             .map_err(|e| e.to_string())?;
         let mut vote = Vote::default();
         for option in options {
-            if !option.voters.is_empty() {
-                vote.selected.push(option.name.clone());
-            }
             vote.aggregation
                 .push(json!({"name":option.name,"voters":option.voters}));
         }

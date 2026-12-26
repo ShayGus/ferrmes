@@ -143,6 +143,15 @@ impl Device {
                 }
             };
             let event = match event {
+                Update::PairingQr(Some(code)) => {
+                    emit(json!({"event":"qr","qr":code}));
+                    continue;
+                }
+                Update::PairingQr(None) => {
+                    verification = JoinSet::new();
+                    self.pairing_closed(interactive, 408, "", emit)?;
+                    continue;
+                }
                 Update::Native(event) => event,
                 Update::Closed { reason, detail } => {
                     verification = JoinSet::new();
@@ -168,10 +177,6 @@ impl Device {
                     emit(json!({"event":"connected","user":user}));
                     sleep(Duration::from_secs(2)).await;
                     return Ok(());
-                }
-                Event::PairingQrCode(qr) => emit(json!({"event":"qr","qr":qr.code})),
-                Event::PairingQrCodesExhausted(_) => {
-                    return Err(Failure::Other("QR code expired".into()));
                 }
                 Event::PairError(error) => return Err(error.error.clone().into()),
                 Event::PairPasskeyRequest(request) => {
@@ -343,6 +348,32 @@ mod tests {
                     .contains(&start.elapsed())
             );
         }
+        let (tx, rx) = tokio::sync::mpsc::channel(3);
+        device.inbox = rx;
+        for update in [
+            Update::PairingQr(None),
+            Update::PairingQr(Some("fresh".into())),
+            Update::Closed {
+                reason: 403,
+                detail: String::new(),
+            },
+        ] {
+            assert!(tx.try_send(update).is_ok());
+        }
+        let mut events = vec![];
+        assert!(matches!(
+            device
+                .pair_loop(&settings, None, false, &mut |v| events.push(v))
+                .await,
+            Err(Failure::Closed(403, _))
+        ));
+        assert_eq!(
+            events,
+            [
+                json!({"event":"disconnected","reason":408}),
+                json!({"event":"qr","qr":"fresh"})
+            ]
+        );
         tokio::time::resume();
         device.shutdown().await;
     }

@@ -46,7 +46,7 @@ impl RelayIdentity {
 
 /// Convert the Slack parent command into the command or text seen by the gateway.
 #[must_use]
-pub fn slack_parent(input: &str, kind: MessageKind) -> (String, MessageKind) {
+pub fn slack_parent(input: &str, kind: MessageKind, config: &Value) -> (String, MessageKind) {
     let mut parts = strip(input).splitn(2, is_whitespace);
     if parts.next() != Some("/hermes") {
         return (input.to_owned(), kind);
@@ -60,6 +60,9 @@ pub fn slack_parent(input: &str, kind: MessageKind) -> (String, MessageKind) {
         .binary_search_by(|c| c.as_str().cmp(command))
         .is_ok()
         || command == "compact"
+        || command == "verbose"
+            && super::settings::flag(&config["display"]["tool_progress_command"], false)
+        || command == "skills" && super::settings::flag(&config["skills"]["write_approval"], false)
     {
         let rest = strip(&payload[command.len()..]);
         let name = if command == "compact" {
@@ -247,8 +250,8 @@ pub(super) struct Incoming {
 /// belongs to the interactive gateway and needs its own Python object.
 #[cfg(feature = "test-kit")]
 #[must_use]
-pub fn relay_event(raw: &Value) -> Option<MessageEvent> {
-    let incoming = Incoming::decode(raw);
+pub fn relay_event(raw: &Value, config: &Value) -> Option<MessageEvent> {
+    let incoming = Incoming::configured(raw, config);
     incoming
         .prompt
         .as_ref()
@@ -257,12 +260,16 @@ pub fn relay_event(raw: &Value) -> Option<MessageEvent> {
 }
 
 impl Incoming {
+    #[cfg(test)]
     pub fn decode(raw: &Value) -> Self {
+        Self::configured(raw, &Value::Null)
+    }
+    pub fn configured(raw: &Value, config: &Value) -> Self {
         let source = source(&raw["source"]);
         let kind = message_kind(&raw["message_type"]);
         let input = text(&raw["text"]);
         let (input, kind) = if source.platform == Platform::Slack {
-            slack_parent(&input, kind)
+            slack_parent(&input, kind, config)
         } else {
             (input, kind)
         };

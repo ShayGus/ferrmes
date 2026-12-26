@@ -70,12 +70,15 @@ pub(super) struct Device {
 pub(super) enum Update {
     Version(Selection),
     Native(Arc<Event>),
+    PairingQr(Option<String>),
     Closed { reason: i32, detail: String },
 }
 
 impl Update {
     fn native(event: Arc<Event>) -> Self {
         let (reason, detail) = match event.as_ref() {
+            Event::PairingQrCode(qr) => return Self::PairingQr(Some(qr.code.to_string())),
+            Event::PairingQrCodesExhausted(_) => return Self::PairingQr(None),
             Event::Disconnected(_) => (428, String::new()),
             Event::ClientOutdated(_) => (405, String::new()),
             Event::ConnectFailure(error) => (
@@ -327,6 +330,7 @@ impl Device {
         update: &Update,
     ) -> Result<(), ConnectError> {
         let event = match update {
+            Update::PairingQr(_) => return Err(session::not_paired()),
             Update::Closed { reason, .. } => {
                 self.closed(bridge, *reason).await;
                 return Ok(());
@@ -406,9 +410,6 @@ impl Device {
             | Event::StreamReplaced(_)
             | Event::PairError(_)
             | Event::PairPasskeyError(_) => return Err(exited()),
-            Event::PairingQrCode(_) | Event::PairingQrCodesExhausted(_) => {
-                return Err(session::not_paired());
-            }
             _ => (),
         }
         Ok(())

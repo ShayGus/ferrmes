@@ -79,6 +79,18 @@ pub(crate) fn compile(pattern: &str, insensitive: bool) -> Result<fancy_regex::R
                     if !scoped && flags.contains('-') {
                         return Err("missing :".into());
                     }
+                    let (on, off) = flags.split_once('-').unwrap_or((flags, ""));
+                    if flags.ends_with('-') || off.contains('-') {
+                        return Err("missing flag".into());
+                    }
+                    if off.contains(['a', 'u']) {
+                        return Err(
+                            "bad inline flags: cannot turn off flags 'a', 'u' and 'L'".into()
+                        );
+                    }
+                    if on.chars().any(|flag| off.contains(flag)) {
+                        return Err("bad inline flags: flag turned on and off".into());
+                    }
                     if flags.contains('a') && flags.contains('u') {
                         return Err(
                             "bad inline flags: flags 'a', 'u' and 'L' are incompatible".into()
@@ -98,7 +110,6 @@ pub(crate) fn compile(pattern: &str, insensitive: bool) -> Result<fancy_regex::R
                     if flags.contains(['a', 'u']) {
                         ascii = flags.contains('a');
                     }
-                    let (on, off) = flags.split_once('-').unwrap_or((flags, ""));
                     if on.contains('x') {
                         verbose = true;
                     }
@@ -251,6 +262,11 @@ fn python_ascii_classes_restore_unicode_after_nested_scopes() {
         "(?x)b # ignored\n (?i)ot",
         " (?i)bot",
         "(?-x)bot",
+        "(?x-x:bot)",
+        "(?-a:bot)",
+        "(?-u:bot)",
+        "(?i-i:bot)",
+        "(?x-:bot)",
     ] {
         assert!(compile(invalid, false).is_err());
     }

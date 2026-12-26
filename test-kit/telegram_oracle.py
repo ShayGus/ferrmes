@@ -962,6 +962,8 @@ def notices():
         names[key] = f"gateway.exec_approval.{key}"
     names["picker.page_info"] = "gateway.picker.page_info"
     names["smart_deny_line"] = "gateway.exec_approval.smart_deny_line"
+    names["not_requester"] = "gateway.exec_approval.not_requester"
+    names["admin_only"] = "gateway.unauthorized.admin_only"
     names["not_requester_admins_only"] = "gateway.exec_approval.not_requester_admins_only"
     for key in "hour_one hour_other minute_one minute_other second_one second_other".split():
         names[key] = f"approval.window.{key}"

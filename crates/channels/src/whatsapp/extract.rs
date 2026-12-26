@@ -245,7 +245,14 @@ struct Upload {
 }
 
 impl Upload {
-    fn save(&self, cache: &FileCache, bytes: &[u8], mime: &str, file: &str) -> io::Result<String> {
+    fn save(
+        &self,
+        cache: &FileCache,
+        private: bool,
+        bytes: &[u8],
+        mime: &str,
+        file: &str,
+    ) -> io::Result<String> {
         let ext = extension(mime, self.fallback);
         let mut ending = ext.to_owned();
         if !file.is_empty() {
@@ -265,9 +272,15 @@ impl Upload {
         }
         let nonce = base16ct::lower::encode_string(&rand::random::<[u8; 6]>());
         let path = cache
-            .folder(self.kind)?
+            .folder_for_store(self.kind, private)?
             .join(format!("{}_{nonce}{ending}", self.prefix));
-        std::fs::write(&path, bytes)?;
+        use std::{io::Write as _, os::unix::fs::OpenOptionsExt as _};
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(if private { 0o600 } else { 0o666 })
+            .open(&path)?
+            .write_all(bytes)?;
         Ok(path.to_string_lossy().into_owned())
     }
 }
@@ -447,10 +460,19 @@ impl Body {
             let cache = FileCache::new(bridge.settings.home.clone(), None, None);
             let file = self.file.clone();
             let mime = self.mime.clone();
-            spawn_blocking(move || upload.save(&cache, &bytes, &mime, &file))
-                .await
-                .map_err(|e| e.to_string())?
-                .map_err(|e| e.to_string())
+            let settings = bridge.settings.clone();
+            spawn_blocking(move || {
+                upload.save(
+                    &cache,
+                    super::session::private(&settings),
+                    &bytes,
+                    &mime,
+                    &file,
+                )
+            })
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())
         }
         .await;
         match result {
@@ -511,4 +533,34 @@ fn hermes_vcard_parameters_are_only_accepted_on_tel() {
         contact_label(&serde_json::json!({"vcard":"FN;CHARSET=UTF-8:Ada\r\nTEL;CELL:123"})),
         "[Contact: unknown 123]"
     );
+}
+
+#[test]
+fn hermes_private_bridge_downloads_are_owner_only() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let home = tempfile::tempdir().unwrap();
+    let cache = FileCache::new(home.path().to_owned(), None, None);
+    for kind in [
+        "imageMessage",
+        "stickerMessage",
+        "audioMessage",
+        "pttMessage",
+        "videoMessage",
+        "documentMessage",
+    ] {
+        let mut body = Body::default();
+        body.file_message(kind, &json!({}));
+        let file = body
+            .upload
+            .unwrap()
+            .save(&cache, true, b"synthetic", &body.mime, &body.file)
+            .unwrap();
+        let path = Path::new(&file);
+        for (target, mode) in [(path, 0o600), (path.parent().unwrap(), 0o700)] {
+            assert_eq!(
+                target.metadata().unwrap().permissions().mode() & 0o777,
+                mode
+            );
+        }
+    }
 }

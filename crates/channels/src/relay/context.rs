@@ -17,7 +17,7 @@ use super::{
 use crate::{
     Admission, ChatKind, Gateway, MessageEvent, Platform, SessionSource,
     python::{parse_int, strip},
-    text::caption_is_command,
+    text::command_name,
 };
 
 #[derive(Clone, Default)]
@@ -249,7 +249,9 @@ impl Context {
 
     pub async fn inbound(&self, Incoming { mut event, prompt }: Incoming) -> bool {
         // Only commands use this FIFO when the runner owns session admission.
-        let dedupe = !self.settings.session_authority || caption_is_command(&event.text);
+        let dedupe = !self.settings.session_authority
+            || (event.allow_gateway_control
+                && command_name(&event.text).is_some_and(|name| !name.is_empty()));
         if !dedupe {
             event.timestamp = std::time::UNIX_EPOCH;
         }
@@ -273,17 +275,28 @@ impl Context {
         true
     }
 
+    pub(super) fn answer_policy(&self, source: &SessionSource) -> crate::RelayAnswerPolicy {
+        self.gateway
+            .relay_answer_policy(source)
+            .unwrap_or_else(|| self.settings.answer_policy(source))
+    }
+
     pub async fn interaction(&self, Incoming { mut event, prompt }: Incoming) {
         let owner = event.source.relay.as_ref().and_then(|r| r.profile.clone());
-        self.capture(&mut event);
-        let sender = event.source.user_id.as_deref().unwrap_or_default();
-        let known = !sender.is_empty()
-            && (self.routing().admitted.contains(sender)
-                || self.settings.admins.iter().any(|id| id == sender));
         if let Some(answer) = prompt.filter(|(id, option)| !id.is_empty() && !option.is_empty()) {
+            self.capture(&mut event);
             self.answer(&event, answer, owner);
             return;
         }
+        let sender = event.source.user_id.as_deref().unwrap_or_default();
+        let known = !sender.is_empty()
+            && (self.routing().admitted.contains(sender)
+                || self
+                    .answer_policy(&event.source)
+                    .admins
+                    .iter()
+                    .any(|id| id == sender));
+        self.capture(&mut event);
         let command = strip(&event.text)
             .split(crate::python::is_whitespace)
             .next()

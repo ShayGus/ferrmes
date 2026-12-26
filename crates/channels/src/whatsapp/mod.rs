@@ -180,6 +180,9 @@ impl WhatsAppChannel {
         address: Option<&str>,
     ) -> SendResult {
         let bridge = self.bridge().await?;
+        if !latitude.is_finite() || !longitude.is_finite() {
+            return Err(SendError::new("latitude and longitude must be numbers"));
+        }
         let mut payload =
             json!({"chatId":identity::target(chat),"latitude":latitude,"longitude":longitude});
         for (key, value) in [("name", name), ("address", address)] {

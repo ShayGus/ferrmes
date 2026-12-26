@@ -299,6 +299,10 @@ impl FileCache {
 
     /// Finds the folder, and makes it if it is missing.
     pub(crate) fn folder(&self, kind: FileKind) -> io::Result<PathBuf> {
+        self.folder_for_store(kind, false)
+    }
+
+    pub(crate) fn folder_for_store(&self, kind: FileKind, private: bool) -> io::Result<PathBuf> {
         let (folder, old) = kind.folders();
         let old = self.home.join(old);
         let folder = if is_in_use(&old) {
@@ -306,7 +310,7 @@ impl FileCache {
         } else {
             self.home.join(folder)
         };
-        self.make_folder(&folder).inspect_err(|error| {
+        self.make_folder(&folder,private).inspect_err(|error| {
             let reason = error.raw_os_error().map_or_else(
                 || error.to_string(),
                 |number| format!("{}: {}", python::os_error(number), python::str_repr(&folder.to_string_lossy())),
@@ -316,9 +320,12 @@ impl FileCache {
         Ok(folder)
     }
 
-    fn make_folder(&self, folder: &Path) -> io::Result<()> {
+    fn make_folder(&self, folder: &Path, private: bool) -> io::Result<()> {
         let Some(close_folder) = &self.close_folder else {
-            return fs::create_dir_all(folder);
+            return DirBuilder::new()
+                .recursive(true)
+                .mode(if private { 0o700 } else { 0o777 })
+                .create(folder);
         };
         // Like Path.mkdir(parents=True), try the leaf first. A parent that is
         // a file must report ENOTDIR for the leaf, not EEXIST for the parent.

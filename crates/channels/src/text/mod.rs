@@ -22,6 +22,10 @@ pub(crate) fn last_characters(text: &str, count: usize) -> &str {
 /// Only a command in a caption suppresses document inlining. The desktop can
 /// prepend one or more full attachment lines, including paths with spaces.
 pub(crate) fn caption_is_command(text: &str) -> bool {
+    command_name(text).is_some()
+}
+
+pub(crate) fn command_name(text: &str) -> Option<&str> {
     use crate::python;
     let mut rest = python::strip_start(text);
     while let Some((line, suffix)) = rest.split_once('\n') {
@@ -37,14 +41,12 @@ pub(crate) fn caption_is_command(text: &str) -> bool {
         }
         rest = suffix;
     }
-    let Some(command) = python::strip_start(rest).strip_prefix('/') else {
-        return false;
-    };
+    let command = python::strip_start(rest).strip_prefix('/')?;
     let first = command
         .split(|ch| ch == '@' || python::is_whitespace(ch))
         .next()
         .unwrap_or_default();
-    !first.contains('/')
+    (!first.contains('/')).then_some(first)
 }
 
 /// Prevent references in a channel-supplied name or preview from expanding.

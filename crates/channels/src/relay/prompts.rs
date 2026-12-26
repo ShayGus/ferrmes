@@ -6,8 +6,8 @@ use super::{
 };
 use crate::telegram::control::{deadline, tr};
 use crate::{
-    ApprovalAnswer, CommandApproval, MessageEvent, Question, Recipient, SendError, SendResult,
-    SlashConfirm, python::truth,
+    ApprovalAnswer, CommandApproval, MessageEvent, Question, Recipient, RelayPromptKind, SendError,
+    SendResult, SlashConfirm, python::truth,
 };
 use indexmap::IndexSet;
 use serde_json::{Value, json};
@@ -147,6 +147,77 @@ impl RelayChannel {
         Some(send_result(result, None, true))
     }
 }
+impl crate::RelayPromptAuthority {
+    fn refusal(
+        &self,
+        kind: RelayPromptKind,
+        choice: &str,
+        actor: &str,
+        admitted: bool,
+        policy: &crate::RelayAnswerPolicy,
+        lang: &str,
+    ) -> Option<String> {
+        let actor = crate::python::strip(actor);
+        let admin = !actor.is_empty() && policy.admins.iter().any(|id| id == actor);
+        let wildcard = self
+            .approvers
+            .as_ref()
+            .is_none_or(|ids| ids.iter().any(|id| id == "*"));
+        let listed = self
+            .approvers
+            .as_ref()
+            .is_some_and(|ids| ids.iter().any(|id| id == actor));
+        let command = match kind {
+            RelayPromptKind::Approval => Some(if choice == "deny" { "deny" } else { "approve" }),
+            RelayPromptKind::Slash => Some(self.invocation_keys.first().map_or("", String::as_str)),
+            RelayPromptKind::Question => None,
+        };
+        if self.approvers_only && command.is_some() {
+            let allowed = !actor.is_empty()
+                && ((command == Some("deny") && admitted) || (!wildcard && (admin || listed)));
+            return (!allowed).then(|| tr(lang, "not_requester_admins_only").into());
+        }
+        if wildcard {
+            if command == Some("") && policy.enabled && !admin {
+                return Some(tr(lang, "not_requester_admins_only").into());
+            }
+            if let Some(name) = command
+                && policy.enabled
+                && !admin
+                && !policy.allowed_commands.iter().any(|key| {
+                    key == name
+                        || (name == "deny" && key == "approve")
+                        || (kind == RelayPromptKind::Slash && self.invocation_keys.contains(key))
+                })
+            {
+                return Some(
+                    tr(lang, "admin_only")
+                        .replace("{command}", name)
+                        .replace("{suffix}", "")
+                        .trim()
+                        .into(),
+                );
+            }
+            if admitted {
+                return None;
+            }
+        }
+        if !actor.is_empty() && (actor == self.requester_id || listed || admin) {
+            return None;
+        }
+        let requester = if self.requester_name.is_empty() {
+            &self.requester_id
+        } else {
+            &self.requester_name
+        };
+        Some(if requester.is_empty() {
+            tr(lang, "not_requester_admins_only").into()
+        } else {
+            tr(lang, "not_requester").replace("{requester}", requester)
+        })
+    }
+}
+
 impl Context {
     pub(super) fn answer(
         &self,
@@ -191,10 +262,18 @@ impl Context {
         if chat != &src.chat_id {
             return;
         }
-        let (session, request_id) = match prompt {
-            Prompt::Command(r) => (&r.session_key, r.request_id.as_deref()),
-            Prompt::Slash(r) => (&r.session_key, Some(r.id.as_str())),
-            Prompt::Question(q) => (&q.session_key, Some(q.id.as_str())),
+        let (kind, session, request_id) = match prompt {
+            Prompt::Command(r) => (
+                RelayPromptKind::Approval,
+                &r.session_key,
+                r.request_id.as_deref(),
+            ),
+            Prompt::Slash(r) => (RelayPromptKind::Slash, &r.session_key, Some(r.id.as_str())),
+            Prompt::Question(q) => (
+                RelayPromptKind::Question,
+                &q.session_key,
+                Some(q.id.as_str()),
+            ),
         };
         let (session, request_id) = (session.clone(), request_id.map(str::to_owned));
         drop(routing);
@@ -202,13 +281,16 @@ impl Context {
         if let Some(relay) = &mut source.relay {
             relay.profile = owner;
         }
-        if let Err(reason) = self.gateway.authorize_relay_prompt(
+        let authority = self.gateway.relay_prompt_authority(
             &source,
+            kind,
             &session,
             request_id.as_deref(),
-            admitted,
-            &self.settings.admins,
-        ) {
+            &option,
+        );
+        let policy = self.answer_policy(&source);
+        let lang = self.gateway.settings_for_source(&source).notices.language();
+        if let Some(reason) = authority.refusal(kind, &option, actor, admitted, &policy, lang) {
             self.routing()
                 .prompts
                 .acks
@@ -574,4 +656,118 @@ fn hermes_unadmitted_discord_other_keeps_question_pending() {
     context.routing().admitted.insert("7".into());
     context.answer(&event, ("p".into(), "other".into()), None);
     assert_eq!(*gateway.awaited.lock().unwrap(), ["q"]);
+}
+
+#[tokio::test]
+async fn hermes_press_authority_uses_owner_requester_admission_and_choice() {
+    use crate::{Gateway, RelayAnswerPolicy, RelayPromptAuthority, SessionSource};
+    struct Owner;
+    impl Gateway for Owner {
+        fn handle_message(&self, _: MessageEvent) {}
+        fn await_typed_answer(&self, _: &str) {}
+        fn settings(&self) -> crate::ChannelSettings {
+            crate::ChannelSettings {
+                notices: crate::Notices::in_language("en").unwrap(),
+                shows_warnings: true,
+                proxies: None,
+            }
+        }
+        fn relay_answer_policy(&self, src: &SessionSource) -> Option<RelayAnswerPolicy> {
+            assert_eq!(
+                src.relay.as_ref().unwrap().profile.as_deref(),
+                Some("owner")
+            );
+            Some(RelayAnswerPolicy {
+                enabled: true,
+                admins: vec!["owner-admin".into()],
+                allowed_commands: vec!["deny".into()],
+            })
+        }
+        fn relay_prompt_authority(
+            &self,
+            _: &SessionSource,
+            _: RelayPromptKind,
+            session: &str,
+            _: Option<&str>,
+            _: &str,
+        ) -> RelayPromptAuthority {
+            RelayPromptAuthority {
+                requester_id: "alice".into(),
+                approvers: (session == "narrow").then(|| vec!["listed".into()]),
+                invocation_keys: vec!["reload".into()],
+                ..Default::default()
+            }
+        }
+    }
+    let home = tempfile::tempdir().unwrap();
+    let context = Context::new(
+        super::RelaySettings::read(home.path().into(), &json!({}), |_| None)
+            .with_admin_ids(vec!["satellite-admin".into()]),
+        std::sync::Arc::new(Owner),
+    );
+    for (kind, session, actor, option, inbound, allowed) in [
+        ("q", "s", "mallory", "other", false, false),
+        ("q", "s", "alice", "other", false, true),
+        ("q", "s", "bob", "other", true, true),
+        ("exec", "s", "bob", "once", true, false),
+        ("exec", "s", "bob", "deny", true, true),
+        ("exec", "narrow", "satellite-admin", "once", true, false),
+        ("exec", "narrow", "listed", "once", false, true),
+        ("exec", "narrow", "alice", "once", false, true),
+        ("slash", "s", "alice", "once", false, false),
+        ("slash", "s", "owner-admin", "once", false, true),
+    ] {
+        let id = format!("{kind}-{session}-{actor}-{option}");
+        let session_key = session.to_owned();
+        let prompt = match kind {
+            "q" => Prompt::Question(Question {
+                session_key,
+                id: id.clone(),
+                text: "question".into(),
+                choices: vec![],
+                takes_many: false,
+            }),
+            "slash" => Prompt::Slash(SlashConfirm {
+                session_key,
+                id: id.clone(),
+                title: String::new(),
+                text: String::new(),
+            }),
+            _ => Prompt::Command(CommandApproval {
+                session_key,
+                request_id: Some(id.clone()),
+                command: "echo".into(),
+                reason: String::new(),
+                timeout_seconds: 60,
+                smart_denied: false,
+                answers: vec![ApprovalAnswer::Once, ApprovalAnswer::Deny],
+            }),
+        };
+        context.routing().prompts.pending.insert(
+            id.clone(),
+            (Instant::now() + Duration::from_secs(60), "c".into(), prompt),
+        );
+        let event = super::event::Incoming::decode(
+            &json!({"source":{"platform":"discord","chat_id":"c","user_id":actor,"profile":"owner","chat_type":"group"},"message_id":id,"prompt_response":{"prompt_id":id,"option_id":option}}),
+        );
+        if inbound {
+            assert!(context.inbound(event).await);
+        } else {
+            context.interaction(event).await;
+        }
+        let routing = context.routing();
+        assert_eq!(routing.prompts.resolved.contains(&id), allowed, "{id}");
+        assert_eq!(routing.prompts.pending.contains_key(&id), !allowed, "{id}");
+        if !allowed && session == "s" && kind != "q" {
+            assert!(
+                routing
+                    .prompts
+                    .acks
+                    .last()
+                    .unwrap()
+                    .1
+                    .contains("admin-only")
+            );
+        }
+    }
 }

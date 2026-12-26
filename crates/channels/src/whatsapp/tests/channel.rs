@@ -153,6 +153,16 @@ async fn connected_media_index_and_native_location() {
         )
         .await
         .unwrap();
+    for invalid in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        for (lat, lon) in [(invalid, 12.), (12., invalid)] {
+            assert!(
+                channel
+                    .send_location(&to.chat_id, lat, lon, None, None)
+                    .await
+                    .is_err()
+            );
+        }
+    }
     channel
         .send_location(&to.chat_id, 12.25, -18.5, Some("Map"), None)
         .await

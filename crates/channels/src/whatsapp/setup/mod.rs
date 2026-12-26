@@ -330,15 +330,22 @@ mod tests {
                 .map(|m| if m == Mode::Bot { "bot" } else { "self-chat" });
             let actual = json!({"output":String::from_utf8(output).unwrap(),"mode":mode,"variables":config.values});
             pretty_assertions::assert_eq!(actual, answers["setup"][index], "setup case {index}");
-            if mode.is_some() {
-                let values = dotenvy::from_path_iter(home.path().join(".env"));
-                if let Ok(lines) = values {
-                    for line in lines {
-                        let (key, value) = line.unwrap();
-                        assert_eq!(config.value(&key), value);
-                        assert_ne!(&key, "WHATSAPP_ENABLED");
-                    }
-                }
+            let expected: std::collections::BTreeMap<_, _> = answers["setup"][index]["variables"]
+                .as_object()
+                .unwrap()
+                .iter()
+                .filter(|(key, value)| case["variables"][*key] != **value)
+                .map(|(key, value)| (key.clone(), value.as_str().unwrap().to_owned()))
+                .collect();
+            let path = home.path().join(".env");
+            if expected.is_empty() {
+                assert!(!path.try_exists().unwrap());
+            } else {
+                let persisted = dotenvy::from_path_iter(path)
+                    .unwrap()
+                    .collect::<Result<std::collections::BTreeMap<_, _>, _>>()
+                    .unwrap();
+                assert_eq!(persisted, expected);
             }
         }
     }
@@ -450,6 +457,33 @@ mod tests {
             ]),
             extra: extra.as_object().unwrap().clone(),
         };
+        for (mode, users, all, warn) in [
+            ("bot", "123, *,456", "false", true),
+            ("bot", "123", "true", true),
+            ("self-chat", "*", "false", false),
+        ] {
+            let mut env = config(json!({}));
+            for (key, value) in [
+                ("WHATSAPP_MODE", mode),
+                ("WHATSAPP_ALLOWED_USERS", users),
+                ("WHATSAPP_ALLOW_ALL_USERS", all),
+            ] {
+                env.values.insert(key.into(), value.into());
+            }
+            let mut output = Vec::new();
+            Terminal {
+                input: &mut Cursor::new("n\n"),
+                output: &mut output,
+            }
+            .configure(&mut env)
+            .unwrap();
+            assert_eq!(
+                String::from_utf8(output)
+                    .unwrap()
+                    .contains("#customer-facing-bot"),
+                warn
+            );
+        }
         for (extra, should_warn) in [
             (json!({"allow_from":["*"]}), true),
             (

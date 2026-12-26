@@ -198,7 +198,7 @@ impl Bridge {
         let stored = self.state().quote(id);
         let found = stored.is_some();
         let mut decoded = false;
-        let vote = if let Some(creation) = stored {
+        let mut vote = if let Some(creation) = stored {
             match self.transport.vote(&creation, input).await {
                 Ok(value) => {
                     decoded = true;
@@ -212,6 +212,7 @@ impl Bridge {
         } else {
             Vote::default()
         };
+        vote.select(update);
         let summary:Vec<_>=vote.aggregation.iter().map(|v|json!({"name":s(&v["name"]),"voterCount":v["voters"].as_array().map_or(0,Vec::len)})).collect();
         self.log(json!({"event":"poll_update_decode","sourcePath":"messages.upsert","pollId":id,"pollCreationFound":found,"updateKeys":if decoded {json!(["pollUpdateMessageKey","vote","senderTimestampMs"])}else{json!(update.as_object().map(|m|m.keys().collect::<Vec<_>>()))},"hasVote":decoded || !update["vote"].is_null(),"selectedOptionsLength":vote.selected.len(),"aggregation":summary})).await;
         if !self.state().sent(id) {

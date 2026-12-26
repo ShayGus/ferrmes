@@ -264,13 +264,18 @@ async fn session_authority_receives_repeated_messages_but_not_repeated_commands(
     );
     crate::testing::Log::start();
     for _ in 0..2 {
-        for text in ["ordinary", "/help"] {
+        for text in ["ordinary", "/help", "/", "/ some text", "/@bot"] {
             let event = json!({"source":{"chat_id":"c"},"message_id":"1","text":text});
             assert!(context.inbound(Incoming::decode(&event)).await);
         }
     }
     let events = gateway.events.lock().unwrap();
-    assert_eq!(events.len(), 3);
+    assert_eq!(events.len(), 9);
+    assert!(
+        events[2..]
+            .iter()
+            .all(|event| event.timestamp == std::time::UNIX_EPOCH)
+    );
     assert_eq!(events[0].timestamp, std::time::UNIX_EPOCH);
     assert!(events[0].received_at > events[0].timestamp);
     assert_ne!(events[1].timestamp, std::time::UNIX_EPOCH);
@@ -426,5 +431,20 @@ async fn hermes_slack_drafts_and_finals_respect_explicit_unfurl_hints() {
             ));
             assert!(!channel.prefers_fresh_final_streaming("no link", &Value::Null, None));
         }
+    }
+}
+
+#[test]
+fn hermes_slack_parent_uses_active_gateway_commands() {
+    for (section, key, cmd) in [
+        ("display", "tool_progress_command", "verbose"),
+        ("skills", "write_approval", "skills"),
+    ] {
+        let raw = json!({"source":{"platform":"slack"},"text":format!("/hermes {cmd} all")});
+        assert_eq!(Incoming::decode(&raw).event.text, format!("{cmd} all"));
+        let config = json!({(section):{(key):true}});
+        let event = Incoming::configured(&raw, &config).event;
+        assert_eq!(event.text, format!("/{cmd} all"));
+        assert_eq!(event.kind, crate::MessageKind::Command);
     }
 }

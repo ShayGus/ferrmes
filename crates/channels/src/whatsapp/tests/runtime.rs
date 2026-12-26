@@ -104,10 +104,17 @@ async fn owned_receipts_and_poll_votes_remain_distinct_from_inbound_chats() {
     let bridge = socket::bridge(&profile, Arc::default());
     let chat = "123@g.us";
     let member = "123@s.whatsapp.net";
-    let vote = crate::whatsapp::transport::Vote {
-        selected: vec!["one".into(), "two".into()],
-        aggregation: vec![json!({"name":"one","voters":[member]})],
-    };
+    let mut vote = crate::whatsapp::transport::Vote::default();
+    let raw = json!({"vote":{"selectedOptions":["hash"]}});
+    vote.aggregation
+        .push(json!({"name":"Unknown","voters":[member]}));
+    vote.select(&raw);
+    assert_eq!(vote.selected, ["hash"]);
+    for name in ["one", "", "two"] {
+        vote.aggregation
+            .push(json!({"name":name,"voters":[member]}));
+    }
+    vote.select(&raw);
     bridge.delivery("outside", chat, "read", 10, Some(member), None);
     bridge.enqueue_vote("outside", chat, member, &vote, 10);
     bridge.state().track(
@@ -412,4 +419,23 @@ http.createServer((req,res) => {
     assert!(probe().await.unwrap().is_none());
     child.wait().await.unwrap();
     assert!(!pidfile.exists());
+}
+
+#[tokio::test]
+async fn hermes_disconnected_receipt_never_reaches_the_socket() {
+    let home = home();
+    let case = &cases()["batch"][0];
+    let profile = crate::whatsapp::tests::channel(home.path(), case);
+    let fake = Arc::new(socket::Fake::default());
+    let bridge = socket::bridge(&profile, fake.clone());
+    let event = profile
+        .adapter
+        .receive(case["messages"][0].clone())
+        .await
+        .unwrap();
+    bridge.state().status = Status::Disconnected;
+    let mut dispatcher = Dispatcher::new(profile.adapter.clone(), Endpoint::Local(bridge));
+    dispatcher.ready(event).await;
+    dispatcher.tasks.join_next().await.unwrap().unwrap();
+    assert!(fake.calls.lock().unwrap().is_empty());
 }

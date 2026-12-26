@@ -628,6 +628,7 @@ impl Worker {
             claim.complete();
             return;
         }
+        let original_message = prepared.original_message;
         let sender = prepared.raw["from"]["id"].as_i64().map(|id| id.to_string());
         let carries = ["photo", "document", "video", "video_note", "voice", "audio"]
             .iter()
@@ -682,7 +683,9 @@ impl Worker {
             }
             self.core.gateway.observe_message(incoming.event);
         } else {
-            if matches!(event.kind, MessageKind::Text | MessageKind::Command) {
+            if event.kind == MessageKind::Command
+                || (original_message && event.kind == MessageKind::Text && !incoming.immediate)
+            {
                 let chat = &incoming.message.chat;
                 self.core
                     .forum_menu(&self.api, chat.id, chat.is_forum == Some(true))

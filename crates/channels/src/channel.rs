@@ -13,6 +13,29 @@ use crate::{
 /// The place of the log lines that Hermes writes for each channel.
 pub(crate) const LOG: &str = "gateway.platforms.base";
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RelayPromptKind {
+    Approval,
+    Slash,
+    Question,
+}
+
+#[derive(Default)]
+pub struct RelayAnswerPolicy {
+    pub admins: Vec<String>,
+    pub allowed_commands: Vec<String>,
+    pub enabled: bool,
+}
+
+#[derive(Default)]
+pub struct RelayPromptAuthority {
+    pub requester_id: String,
+    pub requester_name: String,
+    pub approvers: Option<Vec<String>>,
+    pub approvers_only: bool,
+    pub invocation_keys: Vec<String>,
+}
+
 /// The gateway, as a channel sees it.
 pub trait Gateway: Send + Sync {
     /// Takes a message that came in. It returns at once and works later, because the chat app waits for its answer.
@@ -76,38 +99,19 @@ pub trait Gateway: Send + Sync {
     /// The settings of now. The owner can change them while a channel is connected.
     fn settings(&self) -> ChannelSettings;
 
-    fn relay_prompt_allowed(
-        &self,
-        source: &crate::SessionSource,
-        _session: &str,
-        _id: Option<&str>,
-        admitted: bool,
-        admins: &[String],
-    ) -> bool {
-        admitted
-            || source
-                .user_id
-                .as_ref()
-                .is_some_and(|user| !user.is_empty() && admins.contains(user))
+    fn relay_answer_policy(&self, _source: &crate::SessionSource) -> Option<RelayAnswerPolicy> {
+        None
     }
 
-    fn authorize_relay_prompt(
+    fn relay_prompt_authority(
         &self,
-        source: &crate::SessionSource,
-        session: &str,
-        id: Option<&str>,
-        admitted: bool,
-        admins: &[String],
-    ) -> Result<(), String> {
-        if self.relay_prompt_allowed(source, session, id, admitted, admins) {
-            Ok(())
-        } else {
-            Err(crate::telegram::control::tr(
-                self.settings_for_source(source).notices.language(),
-                "not_requester_admins_only",
-            )
-            .into())
-        }
+        _source: &crate::SessionSource,
+        _kind: RelayPromptKind,
+        _session: &str,
+        _id: Option<&str>,
+        _option: &str,
+    ) -> RelayPromptAuthority {
+        RelayPromptAuthority::default()
     }
 
     fn telegram_selection(

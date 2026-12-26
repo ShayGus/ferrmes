@@ -282,7 +282,7 @@ impl Line {
                 Self::announce(driver, descriptor);
             }
             Some("inbound") => {
-                let event = Incoming::decode(&frame["event"]);
+                let event = Incoming::configured(&frame["event"], &driver.context.settings.config);
                 let Some(admitted) = self.inbound(driver, socket, event).await else {
                     return Some(End::default());
                 };

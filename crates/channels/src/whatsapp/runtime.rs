@@ -58,16 +58,6 @@ impl Endpoint {
             }
         }
     }
-    async fn read(&self, key: &Value) -> bridge::Reply {
-        match self {
-            Self::Local(bridge) => bridge.read(key).await,
-            Self::Adopted(sender) => {
-                sender
-                    .request("read", Some(&serde_json::json!({"key":key})))
-                    .await
-            }
-        }
-    }
     async fn drain(&self) -> Result<Vec<Value>, String> {
         match self {
             Self::Local(bridge) => Ok(bridge.state().drain()),
@@ -612,7 +602,7 @@ impl Dispatcher {
             let key = key.clone();
             let bridge = self.bridge.clone();
             self.tasks.spawn(async move {
-                match timeout(Duration::from_secs(5),bridge.read(&key)).await {
+                match timeout(Duration::from_secs(5),bridge.post("read",&serde_json::json!({"key":key}))).await {
                     Ok(Err(error))=>warn!(target: LOG,"[Whatsapp] WhatsApp read receipt failed with HTTP {}",error.0.as_u16()),
                     Err(error)=>warn!(target: LOG,"[Whatsapp] WhatsApp read receipt failed: {error}"),
                     Ok(Ok(_))=>(),

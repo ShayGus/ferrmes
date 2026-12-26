@@ -30,6 +30,7 @@ pub(super) struct Prepared {
     pub raw: Value,
     pub topic: Option<i32>,
     authorized: bool,
+    pub original_message: bool,
 }
 
 impl Prepared {
@@ -439,6 +440,7 @@ impl Routing {
         let Some(id) = update["update_id"].as_i64() else {
             return Ok(None);
         };
+        let original_message = update["message"].is_object();
         let Some((message, raw)) = decode(update)? else {
             return Ok(None);
         };
@@ -466,6 +468,7 @@ impl Routing {
         let authorized = gates.senders.authorized(&message, authorize);
         let topic = self.topic(&message, authorized);
         Ok(Some(Prepared {
+            original_message,
             id,
             message,
             raw: raw.take(),
@@ -482,6 +485,7 @@ impl Routing {
         continues: bool,
     ) -> Option<Incoming> {
         let Prepared {
+            original_message: _,
             id,
             message,
             raw,

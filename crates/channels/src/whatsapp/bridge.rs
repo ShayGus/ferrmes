@@ -41,15 +41,13 @@ const QUEUE_LIMIT: usize = 100;
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub(super) enum Status {
     #[default]
-    Connecting,
-    Connected,
     Disconnected,
+    Connected,
 }
 
 impl Status {
     fn name(self) -> &'static str {
         match self {
-            Self::Connecting => "connecting",
             Self::Connected => "connected",
             Self::Disconnected => "disconnected",
         }
@@ -297,7 +295,7 @@ impl Bridge {
         }
     }
 
-    pub(super) async fn read(&self, key: &Value) -> Reply {
+    async fn read(&self, key: &Value) -> Reply {
         let marked = self.settings.receipts
             && !on(&key["fromMe"])
             && !s(&key["id"]).is_empty()
