@@ -3642,6 +3642,401 @@
     ]
   },
   {
+    "name": "an empty second part",
+    "requests": [
+      [
+        [
+          "user",
+          "One?"
+        ]
+      ],
+      [
+        [
+          "user",
+          "One?"
+        ],
+        [
+          "assistant",
+          "Part one"
+        ],
+        [
+          "user",
+          "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+        ]
+      ],
+      [
+        [
+          "user",
+          "One?"
+        ],
+        [
+          "assistant",
+          "Part one"
+        ],
+        [
+          "user",
+          "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]\n\n[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+        ]
+      ],
+      [
+        [
+          "user",
+          "One?"
+        ],
+        [
+          "assistant",
+          "Part one"
+        ],
+        [
+          "user",
+          "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]\n\n[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]"
+        ],
+        [
+          "assistant",
+          "part two."
+        ],
+        [
+          "user",
+          "Two?"
+        ]
+      ]
+    ],
+    "rows": {
+      "messages": [
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "One?",
+          "display_metadata": "{\"gateway_input_owner\": \"OWNER1\", \"submission_id\": \"1\"}",
+          "display_order": 1,
+          "id": 1,
+          "message_uid": "ID1",
+          "observed": 0,
+          "platform_message_id": "ID2",
+          "role": "user",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Part one",
+          "display_order": 2,
+          "finish_reason": "length",
+          "id": 2,
+          "message_uid": "ID3",
+          "observed": 0,
+          "role": "assistant",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]\n\n[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]",
+          "display_order": 3,
+          "id": 3,
+          "message_uid": "ID4",
+          "observed": 0,
+          "role": "user",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "part two.",
+          "display_order": 4,
+          "finish_reason": "stop",
+          "id": 4,
+          "message_uid": "ID5",
+          "observed": 0,
+          "role": "assistant",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Two?",
+          "display_metadata": "{\"gateway_input_owner\": \"OWNER2\", \"submission_id\": \"2\"}",
+          "display_order": 5,
+          "id": 5,
+          "message_uid": "ID6",
+          "observed": 0,
+          "platform_message_id": "ID7",
+          "role": "user",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Yes.",
+          "display_order": 6,
+          "finish_reason": "stop",
+          "id": 6,
+          "message_uid": "ID8",
+          "observed": 0,
+          "role": "assistant",
+          "session_id": "CHAT1",
+          "timestamp": "now"
+        }
+      ],
+      "sessions": [
+        {
+          "api_call_count": 2,
+          "archived": 0,
+          "auto_archived": 0,
+          "billing_base_url": "http://ADDRESS/v1",
+          "billing_provider": "custom",
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "chat_id": "CHAT1",
+          "chat_type": "dm",
+          "compression_fallback_streak": 0,
+          "compression_ineffective_count": 0,
+          "compression_overload_streak": 0,
+          "cost_source": "none",
+          "cost_status": "unknown",
+          "created_source": "cli",
+          "cwd": "/",
+          "estimated_cost_usd": 0.0,
+          "expiry_finalized": 0,
+          "hidden": 0,
+          "id": "CHAT1",
+          "input_tokens": 200,
+          "message_count": 6,
+          "model": "small",
+          "origin_json": "{\"platform\": \"local\", \"chat_id\": \"CHAT1\", \"chat_name\": null, \"chat_type\": \"dm\", \"user_id\": \"uid:N\", \"user_name\": null, \"thread_id\": null, \"chat_topic\": null}",
+          "output_tokens": 20,
+          "pinned": 0,
+          "profile_name": "default",
+          "reasoning_tokens": 0,
+          "rewind_count": 0,
+          "runtime_generation": 2,
+          "runtime_revision": 2,
+          "session_key": "agent:main:local:dm:CHAT1",
+          "source": "local",
+          "started_at": "now",
+          "tool_call_count": 0,
+          "transcript_revision": 0,
+          "user_id": "uid:N"
+        }
+      ]
+    },
+    "steps": [
+      {
+        "execution_generation": 0,
+        "info": {
+          "cwd": "/",
+          "model": "small",
+          "provider": "custom",
+          "source": "cli",
+          "started_at": "now"
+        },
+        "message_count": 0,
+        "messages": [],
+        "revision": 0,
+        "running": false
+      },
+      {
+        "event": {
+          "outcome": "completed",
+          "persisted_turn": {
+            "complete": false,
+            "row_ids": [
+              1,
+              2,
+              3,
+              4
+            ],
+            "submission_id": "1",
+            "user_row_id": 1,
+            "user_row_ids": [
+              1,
+              3
+            ]
+          },
+          "status": "complete",
+          "text": "Part one part two."
+        },
+        "execution_generation": 1,
+        "outcome": "completed",
+        "result": {
+          "_messages_are_turn_suffix": true,
+          "completed": true,
+          "error": null,
+          "failed": false,
+          "failure_reason": null,
+          "final_response": "Part one part two.",
+          "history_offset": 0,
+          "interrupted": false,
+          "messages": [
+            {
+              "_db_persisted": true,
+              "_row_id": 2,
+              "content": "Part one",
+              "finish_reason": "length",
+              "message_uid": "ID3",
+              "role": "assistant",
+              "timestamp": "now"
+            },
+            {
+              "_db_persisted": true,
+              "_merged_turn_prefix": "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]",
+              "_row_id": 3,
+              "content": "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]\n\n[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]",
+              "message_uid": "ID4",
+              "role": "user",
+              "timestamp": "now"
+            },
+            {
+              "_db_persisted": true,
+              "_row_id": 4,
+              "content": "part two.",
+              "finish_reason": "stop",
+              "message_uid": "ID5",
+              "role": "assistant",
+              "timestamp": "now"
+            }
+          ],
+          "persisted_turn": {
+            "complete": false,
+            "row_ids": [
+              1,
+              2,
+              3,
+              4
+            ],
+            "user_row_id": 1,
+            "user_row_ids": [
+              1,
+              3
+            ]
+          },
+          "session_id": "CHAT1"
+        }
+      },
+      {
+        "execution_generation": 1,
+        "info": {
+          "cwd": "/",
+          "model": "small",
+          "provider": "custom",
+          "source": "cli",
+          "started_at": "now"
+        },
+        "message_count": 4,
+        "messages": [
+          {
+            "_db_persisted": true,
+            "content": "One?",
+            "display_metadata": {
+              "gateway_input_owner": "OWNER1",
+              "submission_id": "1"
+            },
+            "message_id": "ID2",
+            "message_uid": "ID1",
+            "role": "user",
+            "row_id": 1,
+            "timestamp": "now"
+          },
+          {
+            "_db_persisted": true,
+            "content": "Part one",
+            "finish_reason": "length",
+            "message_uid": "ID3",
+            "role": "assistant",
+            "row_id": 2,
+            "timestamp": "now"
+          },
+          {
+            "_db_persisted": true,
+            "content": "[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]\n\n[System: Your previous response was truncated by the output length limit. Continue exactly where you left off. Do not restart or repeat prior text. Finish the answer directly.]",
+            "message_uid": "ID4",
+            "role": "user",
+            "row_id": 3,
+            "timestamp": "now"
+          },
+          {
+            "_db_persisted": true,
+            "content": "part two.",
+            "finish_reason": "stop",
+            "message_uid": "ID5",
+            "role": "assistant",
+            "row_id": 4,
+            "timestamp": "now"
+          }
+        ],
+        "revision": 1,
+        "running": false
+      },
+      {
+        "event": {
+          "outcome": "completed",
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 6,
+            "row_ids": [
+              5,
+              6
+            ],
+            "submission_id": "2",
+            "user_row_id": 5,
+            "user_row_ids": [
+              5
+            ]
+          },
+          "status": "complete",
+          "text": "Yes."
+        },
+        "execution_generation": 2,
+        "outcome": "completed",
+        "result": {
+          "_messages_are_turn_suffix": true,
+          "completed": true,
+          "error": null,
+          "failed": false,
+          "failure_reason": null,
+          "final_response": "Yes.",
+          "history_offset": 4,
+          "interrupted": false,
+          "messages": [
+            {
+              "_db_persisted": true,
+              "_row_id": 6,
+              "content": "Yes.",
+              "finish_reason": "stop",
+              "message_uid": "ID8",
+              "role": "assistant",
+              "timestamp": "now"
+            }
+          ],
+          "persisted_turn": {
+            "complete": true,
+            "final_assistant_row_id": 6,
+            "row_ids": [
+              5,
+              6
+            ],
+            "user_row_id": 5,
+            "user_row_ids": [
+              5
+            ]
+          },
+          "session_id": "CHAT1"
+        }
+      }
+    ]
+  },
+  {
     "name": "an answer that is always too long",
     "requests": [
       [

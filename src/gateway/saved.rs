@@ -268,6 +268,7 @@ pub(super) fn in_result(added: &[Added], rows: &[Appended], now: Timestamp) -> V
             };
             fields.set(mark, true);
         }
+        fields.set_text("_merged_turn_prefix", added.before_addition.as_deref());
         let row = rows.next();
         if let Some(row) = row {
             fields.set("_db_persisted", true);

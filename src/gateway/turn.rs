@@ -7,6 +7,7 @@ use std::{
     mem,
     ops::ControlFlow,
     slice,
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -148,6 +149,8 @@ pub(super) struct Added {
     has_only_thoughts: bool,
     /// A part of a cut answer, or the question for the next part. The last part makes them usual messages.
     pub(super) is_of_a_cut: bool,
+    /// The text before the last addition to the message.
+    pub(super) before_addition: Option<Arc<str>>,
 }
 
 impl Added {
@@ -166,6 +169,7 @@ impl Added {
             for_model: None,
             has_only_thoughts: false,
             is_of_a_cut: false,
+            before_addition: None,
         }
     }
 
@@ -846,8 +850,9 @@ impl Turn {
         // Some model servers refuse a chat with two messages of the person in a row.
         match self.added.last_mut() {
             None => self.after_question.extend(["\n\n", more]),
-            Some(Added { message, .. }) if message.role == Role::User => {
-                message.append(&format!("\n\n{more}"));
+            Some(last) if last.message.role == Role::User => {
+                last.before_addition = Some(Arc::clone(&last.message.content));
+                last.message.append(&format!("\n\n{more}"));
             }
             Some(_) => self.added.push(Added {
                 is_of_a_cut: true,
@@ -1845,6 +1850,25 @@ mod tests {
                 "Right",
                 "Thanks"
             ]
+        );
+    }
+
+    /// Hermes v1.0.8 sends this chat after a first part with thoughts and a space.
+    #[test]
+    fn a_part_with_only_thoughts_is_not_for_the_model() {
+        let mut turn = turn();
+        let answered = Answered {
+            text: " ".to_owned(),
+            ending: Ending::CutAtLimit,
+            reason: String::new(),
+            usage: None,
+            has_thoughts: true,
+        };
+        let next = turn.add_good_answer(answered, &Route::example(), Instant::now());
+        let (chat, _) = next_part(&mut turn, &next);
+        assert_eq!(
+            texts(&chat),
+            [format!("Write a report\n\n{GO_ON_AFTER_LIMIT}")]
         );
     }
 
