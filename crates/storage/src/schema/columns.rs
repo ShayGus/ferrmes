@@ -64,6 +64,35 @@ pub(super) fn add_missing(conn: &Connection, folder: &Path) -> Result<(), StoreE
     Ok(())
 }
 
+/// Refuses a file that lacks a table or a column. The error is the one of `SQLite` for the first of them.
+pub(crate) fn check(conn: &Connection, folder: &Path) -> Result<(), StoreError> {
+    let quoted = |name: &str| format!("\"{}\"", name.replace('"', "\"\""));
+    let mut tables = expected(folder)?;
+    tables.sort_unstable_keys();
+    for (table, columns) in tables {
+        let table = quoted(&table);
+        // `SQLite` takes an unknown name in quotes as a text, but not after the name of a table.
+        let columns: Vec<_> = columns
+            .keys()
+            .map(|column| format!("{table}.{}", quoted(column)))
+            .collect();
+        let look = format!("SELECT {} FROM {table} LIMIT 0", columns.join(", "));
+        let Err(error) = conn.prepare(&look) else {
+            continue;
+        };
+        let message = sqlite_message(&error);
+        let is_missing = ["no such table", "no such column"]
+            .iter()
+            .any(|start| message.to_lowercase().contains(start));
+        return Err(if is_missing && is_operational(&error) {
+            StoreError::MissingParts(message)
+        } else {
+            error.into()
+        });
+    }
+    Ok(())
+}
+
 fn expected(folder: &Path) -> rusqlite::Result<Tables> {
     let path = folder.join("cache").join("schema_columns.json");
     let schema_hash = base16ct::lower::encode_string(&Sha256::digest(DECLARED));

@@ -46,4 +46,7 @@ pub use messages::{
 pub use options::{DatabaseSettings, StoreOptions, profile_option};
 pub use search_index::renewal::{FileSize, Renewal, Unfinished};
 pub use sessions::local::{NextPart, TurnUsage};
-pub use store::{StorageProbe, Store, reader::Reader};
+pub use store::{
+    SmallValue, StorageProbe, Store,
+    reader::{ReadOptions, Reader},
+};

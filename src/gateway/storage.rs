@@ -1,7 +1,7 @@
 //! `state.db` for the tasks of the gateway.
 //!
-//! One connection writes, one change after the other. A few more connections read, so that a chat opens while another
-//! one waits for the disk.
+//! One change is written after the other. A few readers work at the same time, so that a chat opens while another one
+//! waits for the disk.
 
 use std::{
     mem,
@@ -69,8 +69,7 @@ impl StorageError {
             Self::Task(_) => return None,
         };
         let name = match error {
-            StoreError::Locked | StoreError::WriteLocked { .. } => "StoreContention",
-            StoreError::Damaged(_) => "StoreQuarantined",
+            StoreError::Damaged(_) | StoreError::ReopenRefused(..) => "StoreQuarantined",
             StoreError::Replaced => "StoreReplaced",
             StoreError::LogLost => "DeletedWalGeneration",
             error => match error.sqlite_problem()? {
@@ -93,8 +92,7 @@ impl StorageError {
             return "unknown";
         };
         match error {
-            StoreError::Locked | StoreError::WriteLocked { .. } => "locked",
-            StoreError::Damaged(_) => "corrupt",
+            StoreError::Damaged(_) | StoreError::ReopenRefused(..) => "corrupt",
             StoreError::Replaced => "replaced",
             StoreError::LogLost => "deleted_wal",
             StoreError::NoSession(_) => "session_row_missing",
@@ -139,7 +137,7 @@ fn cause_in(text: &str) -> &'static str {
 pub(super) struct Storage {
     /// `None` after the close.
     writer: Arc<Mutex<Option<Store>>>,
-    /// The connections that nobody uses now. Each one has a permit in `free`.
+    /// The readers that nobody uses now. Each one has a permit in `free`.
     readers: Arc<std::sync::Mutex<Vec<Reader>>>,
     free: Arc<Semaphore>,
 }
@@ -184,7 +182,7 @@ impl Storage {
             let reader = readers().pop().ok_or(StorageError::Closed)?;
             let result = work(&reader);
             readers().push(reader);
-            // The next one takes the connection that is there now.
+            // The next one takes the reader that is there now.
             drop(permit);
             Ok(result?)
         })
@@ -340,9 +338,9 @@ mod tests {
         assert!(!error.can_pass());
     }
 
-    /// As in Hermes, a read does not wait for one certain connection.
+    /// As in Hermes, a read does not wait for one certain reader.
     #[tokio::test]
-    async fn a_read_takes_the_first_connection_that_is_free() {
+    async fn a_read_takes_the_first_reader_that_is_free() {
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");
         let storage = Storage::open(path, StoreOptions::default()).await.unwrap();

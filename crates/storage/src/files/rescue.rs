@@ -431,7 +431,7 @@ mod tests {
 
         let home = tempfile::tempdir()?;
         let path = home.path().join("state.db");
-        let mut store = Store::open(&path, StoreOptions::default())?;
+        let store = Store::open_alone(&path, StoreOptions::default())?;
         store.write(|tx| {
             tx.execute(
                 "INSERT INTO sessions (id, source, started_at) VALUES ('retired', 'cli', 1)",
@@ -469,8 +469,8 @@ mod tests {
         let home = tempfile::tempdir()?;
         let path = home.path().join("state.db");
         let stores = [
-            Store::open(&path, StoreOptions::default())?,
-            Store::open(&path, StoreOptions::default())?,
+            Store::open_alone(&path, StoreOptions::default())?,
+            Store::open_alone(&path, StoreOptions::default())?,
         ];
         let writer = Connection::open(&path)?;
         writer.execute_batch("PRAGMA wal_autocheckpoint=0; CREATE TABLE payload (data); INSERT INTO payload VALUES (zeroblob(9000000))")?;

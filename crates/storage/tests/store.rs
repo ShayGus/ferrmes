@@ -69,6 +69,12 @@ fn only_the_owner_can_use_the_files() {
         assert_eq!(rights(file), 0o600, "{}", file.display());
         fs::set_permissions(file, Permissions::from_mode(0o644)).unwrap();
     }
+    // Another program keeps the log and its index there. A store of this program would share the open file.
+    let other = Connection::open(&path).unwrap();
+    other
+        .query_row("SELECT 1 FROM sessions", [], |_| Ok(()))
+        .unwrap();
+    store.close().unwrap();
     let _second = open(&path).unwrap();
     for file in &files {
         assert_eq!(rights(file), 0o600, "{}", file.display());
@@ -95,13 +101,12 @@ fn a_link_to_another_users_file_is_refused() {
     assert_eq!(before.uid(), 0);
     let bytes = fs::read(target).unwrap();
     symlink(target, &path).unwrap();
-    // The answer of Hermes.
-    let shown = path.display();
+    // The answer of Hermes, where `acquire` looks at the link before all else.
     assert_eq!(
         open(&path).unwrap_err().to_string(),
         format!(
-            "state.db is not writable: file {shown} is read-only for this user. Hermes needs read-write access to open the \
-             database. Fix with: chmod u+rw '{shown}' (files owned by another user may need sudo/chown)."
+            "[Errno 40] Too many levels of symbolic links: '{}'",
+            path.display()
         )
     );
     assert_eq!(

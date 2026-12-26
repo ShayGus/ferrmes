@@ -76,7 +76,7 @@ impl Store {
         let profile = details
             .profile_name
             .clone()
-            .or_else(|| self.profile.clone());
+            .or_else(|| self.options.profile.clone());
         self.write_for(WAIT, |tx| {
             check_not_retired(tx, &session.id)?;
             let added = tx.prepare_cached(CREATE)?.execute(named_params! {
@@ -154,7 +154,7 @@ impl Store {
         part: &SessionId,
         route: &Route,
     ) -> Result<(), StoreError> {
-        let profile = self.profile.clone();
+        let profile = self.options.profile.clone();
         self.write_for(WAIT, |tx| {
             tx.prepare_cached(SET_ROUTE)?.execute(named_params! {
                 ":chat": chat.as_str(),

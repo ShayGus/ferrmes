@@ -30,6 +30,10 @@ impl Patience {
         self.total
     }
 
+    pub(crate) fn left(self) -> Duration {
+        self.total.saturating_sub(self.start.elapsed())
+    }
+
     /// Waits for a moment. Returns `false` if the time is over.
     pub(crate) fn pause(self) -> bool {
         let is_long = self.start.elapsed() >= SHORT_PAUSES_FOR;
@@ -42,7 +46,7 @@ impl Patience {
     }
 
     fn pause_for(self, milliseconds: RangeInclusive<u64>) -> bool {
-        let left = self.total.saturating_sub(self.start.elapsed());
+        let left = self.left();
         if left.is_zero() {
             return false;
         }

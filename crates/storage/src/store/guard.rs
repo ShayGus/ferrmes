@@ -63,12 +63,18 @@ impl Guard {
         }
     }
 
-    pub(super) fn path(&self) -> &Path {
-        &self.path
+    pub(super) fn number(&self) -> Option<u32> {
+        self.number
+    }
+
+    /// The damage that this store found, if the file is still the one that has it.
+    pub(super) fn damage_of_this_file(&self) -> Option<String> {
+        let is_other = self.is_replaced || self.has_other_file();
+        self.damage.clone().filter(|_| !is_other)
     }
 
     /// Whether a write is safe. The log gets a line only for the first problem.
-    pub(super) fn check(&mut self, conn: &Connection) -> Result<(), StoreError> {
+    pub(super) fn check(&mut self, conn: Option<&Connection>) -> Result<(), StoreError> {
         if let Some(cause) = &self.damage {
             return Err(StoreError::Damaged(cause.clone()));
         }
@@ -84,7 +90,7 @@ impl Guard {
     }
 
     /// Whether the store still has the file that it opened, and its log.
-    pub(super) fn check_file(&mut self, conn: &Connection) -> Result<(), StoreError> {
+    pub(super) fn check_file(&mut self, conn: Option<&Connection>) -> Result<(), StoreError> {
         if self.is_replaced {
             return Err(StoreError::Replaced);
         }
@@ -139,7 +145,7 @@ impl Guard {
     }
 
     /// Ends all writes after an error that says that the file is damaged.
-    pub(super) fn stop_for_damage(&mut self, conn: &Connection, cause: String) -> StoreError {
+    pub(super) fn stop_for_damage(&mut self, conn: Option<&Connection>, cause: String) -> StoreError {
         mark_damaged(&self.path, &cause);
         self.stop_last_checkpoint(conn);
         let path = show_path(&self.path);
@@ -154,8 +160,10 @@ impl Guard {
     }
 
     /// The last connection to a file copies the log into it when it closes. After a problem, this would damage the file.
-    fn stop_last_checkpoint(&self, conn: &Connection) {
-        if let Err(error) = conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true) {
+    fn stop_last_checkpoint(&self, conn: Option<&Connection>) {
+        if let Some(conn) = conn
+            && let Err(error) = conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)
+        {
             error!(
                 target: LOG,
                 "Could not disable SQLite's close-time checkpoint on the quarantined handle for {}; closing it may \
@@ -212,7 +220,7 @@ impl Guard {
         let is_lost = self.is_log_lost || (!self.side_files.is_empty() && self.has_lost_log());
         if is_lost {
             self.is_log_lost = true;
-            self.stop_last_checkpoint(conn);
+            self.stop_last_checkpoint(Some(conn));
             let folder = self.rescue(Moment::Close).map_err(|reason| {
                 error!(
                     target: LOG,
@@ -231,7 +239,7 @@ impl Guard {
             return Ok(false);
         }
         let problem = self.problem().or_else(|| {
-            log_header::damage(&self.path).inspect(|_| self.stop_last_checkpoint(conn))
+            log_header::damage(&self.path).inspect(|_| self.stop_last_checkpoint(Some(conn)))
         });
         if let Some(problem) = &problem {
             warn!(
@@ -246,6 +254,19 @@ impl Guard {
 
     pub(super) fn release_locks(&mut self) {
         self.range_locks.release();
+    }
+
+    /// The last connection deletes the log when it closes. So its files are not lost, and new ones are fine.
+    pub(super) fn forget_log(&mut self) {
+        self.side_files = SideFiles::default();
+    }
+
+    /// Goes on with a new connection to the same file.
+    pub(super) fn go_on(&mut self, uses_log: bool) {
+        self.uses_log = uses_log;
+        if uses_log {
+            self.range_locks.hold(&self.path);
+        }
     }
 }
 
@@ -286,7 +307,7 @@ mod tests {
         }
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");
-        let open = || crate::Store::open(&path, crate::StoreOptions::default()).unwrap();
+        let open = || crate::Store::open_alone(&path, crate::StoreOptions::default()).unwrap();
         let store = open();
         delete_log(&path);
         store.close().unwrap();
@@ -343,9 +364,9 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");
         let (mut guard, conn) = guard_before_log(&path);
-        guard.check(&conn).unwrap();
+        guard.check(Some(&conn)).unwrap();
         delete_log(&path);
-        assert!(matches!(guard.check(&conn), Err(StoreError::LogLost)));
+        assert!(matches!(guard.check(Some(&conn)), Err(StoreError::LogLost)));
         guard.release_locks();
     }
 
@@ -357,7 +378,7 @@ mod tests {
         let path = home.path().join("state.db");
         let (mut guard, conn) = guard_before_log(&path);
         delete_log(&path);
-        assert!(matches!(guard.check(&conn), Err(StoreError::LogLost)));
+        assert!(matches!(guard.check(Some(&conn)), Err(StoreError::LogLost)));
         guard.release_locks();
     }
 }

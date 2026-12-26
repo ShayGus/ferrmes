@@ -72,6 +72,16 @@ fn create_if_missing(path: &Path) -> io::Result<()> {
     }
 }
 
+/// Refuses a link that somebody else can have put here as a trap. This must come before [`resolved`](super::resolved) hides
+/// the link.
+pub(crate) fn refuse_planted_link(path: &Path) -> Result<(), StoreError> {
+    let is_link = fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_symlink());
+    if is_link && !is_link_of_owner(path) {
+        return Err(file_error(path, Errno::LOOP.into()));
+    }
+    Ok(())
+}
+
 /// This user made the link and owns the file behind it.
 fn is_link_of_owner(path: &Path) -> bool {
     let owner = geteuid().as_raw();

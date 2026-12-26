@@ -46,7 +46,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use ferrmes_storage::StoreOptions;
+use ferrmes_storage::{Store, StoreOptions};
 use ferrmes_types::{Route as SavedRoute, Session as SavedSession, SessionId as SavedId, Source};
 use tokio::{net::TcpListener, sync::Notify};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -487,6 +487,10 @@ impl Gateway {
             }
         }
         self.storage.close().await;
+        // Other parts of the program can still have a store. No lock may stay after the end of the gateway.
+        if let Ok(closed @ 1..) = tokio::task::spawn_blocking(Store::close_all).await {
+            tracing::debug!(target: "gateway.run", "Closed {closed} shared store(s) at shutdown");
+        }
         self.ownership.remove_process();
         if wants_restart {
             return Ok(RESTART_ME.into());

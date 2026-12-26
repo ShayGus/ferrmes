@@ -41,6 +41,19 @@ pub(crate) fn set(conn: &Connection, key: &str, value: &str) -> rusqlite::Result
     Ok(())
 }
 
+/// Returns whether the note had the expected value, and has the new one now.
+pub(crate) fn replace(
+    conn: &Connection,
+    key: &str,
+    expected: &str,
+    value: &str,
+) -> rusqlite::Result<bool> {
+    let changed = conn
+        .prepare_cached("UPDATE state_meta SET value = ? WHERE key = ? AND value = ?")?
+        .execute((value, key, expected))?;
+    Ok(changed == 1)
+}
+
 /// Two programs can do this at the same time. The first one wins.
 pub(crate) fn set_if_missing(conn: &Connection, key: &str, value: &str) -> rusqlite::Result<()> {
     conn.prepare_cached("INSERT OR IGNORE INTO state_meta (key, value) VALUES (?, ?)")?

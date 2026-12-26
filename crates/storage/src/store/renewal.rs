@@ -5,6 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use rusqlite::Connection;
 use tracing::{debug, info, warn};
 
 use crate::{
@@ -30,7 +31,7 @@ impl Store {
     ///
     /// If the file does not work.
     pub fn can_renew_search_index(&self) -> Result<bool, StoreError> {
-        if !self.index.is_in_use() {
+        if !self.has_index()? {
             return Ok(false);
         }
         self.read(|conn| Ok(renewal::is_available(conn)?))
@@ -47,23 +48,24 @@ impl Store {
     /// If the file does not work, or if another program writes to it all the time.
     pub fn renew_search_index(&mut self, make_file_smaller: bool) -> Result<Renewal, StoreError> {
         let ended = |unfinished, file| Ok(Renewal { unfinished, file });
-        if !self.index.is_in_use() {
+        if !self.has_index()? {
             return ended(Some(Unfinished::OutOfUse), FileSize::Same);
         }
         self.write(renewal::repair_notes)?;
-        if renewal::must_put_aside(&self.conn)? {
+        let must_put_aside = self.on_writer(renewal::must_put_aside)?;
+        if must_put_aside {
             self.write(renewal::put_aside)?;
-            renewal::make_tables(&self.conn)?;
-        } else if renewal::can_lack_tables(&self.conn)? {
-            renewal::make_tables(&self.conn)?;
+        }
+        if must_put_aside || self.on_writer(renewal::can_lack_tables)? {
+            self.on_writer(renewal::make_tables)?;
         }
 
         self.drive(|store, rows| {
-            let Some(last) = renewal::last_message(&store.conn)? else {
+            let Some(last) = store.on_writer(renewal::last_message)? else {
                 return Ok(Step::Done);
             };
             let step = store.write(|tx| renewal::add_messages(tx, last, rows))?;
-            if step == Step::Done && renewal::has_all_messages(&store.conn)? {
+            if step == Step::Done && store.on_writer(renewal::has_all_messages)? {
                 store.write(renewal::finish_messages)?;
                 info!(target: LOG, "Deferred FTS rebuild complete — all messages indexed.");
             }
@@ -98,7 +100,7 @@ impl Store {
 
         let file = if !make_file_smaller {
             FileSize::Same
-        } else if self.is_shared() {
+        } else if self.has_other_programs() {
             info!(
                 target: LOG,
                 "Skipping VACUUM after FTS optimize: another process is using {}",
@@ -129,7 +131,7 @@ impl Store {
         let mut rows = RowsPerStep::start();
         let mut failures = 0;
         let mut last_look = Instant::now();
-        let mut is_shared = self.is_shared();
+        let mut is_shared = self.has_other_programs();
         loop {
             let start = Instant::now();
             match step(self, rows.count()) {
@@ -147,7 +149,7 @@ impl Store {
             failures = 0;
             let needed = start.elapsed();
             if last_look.elapsed() >= LOOK_AGAIN {
-                is_shared = self.is_shared();
+                is_shared = self.has_other_programs();
                 last_look = Instant::now();
             }
             let wanted = if is_shared {
@@ -162,28 +164,41 @@ impl Store {
         }
     }
 
-    fn is_shared(&self) -> bool {
-        !foreign_holders(self.path(), self.hermes_home.as_deref()).is_empty()
+    fn has_other_programs(&self) -> bool {
+        !foreign_holders(self.path(), self.options.home.as_deref()).is_empty()
+    }
+
+    fn has_index(&self) -> Result<bool, StoreError> {
+        self.with_writer(|writer| Ok(writer.state.index.is_in_use()))
+    }
+
+    fn on_writer<T, E: Into<StoreError>>(
+        &self,
+        work: impl FnOnce(&Connection) -> Result<T, E>,
+    ) -> Result<T, StoreError> {
+        self.with_writer(|writer| work(writer.conn).map_err(Into::into))
     }
 
     /// `SQLite` writes the complete file again, without the empty pages.
     fn make_file_smaller(&self) -> Result<FileSize, StoreError> {
-        let file = match self.conn.execute_batch("VACUUM") {
-            Err(error) if is_operational(&error) => {
+        self.on_writer(|conn| {
+            let file = match conn.execute_batch("VACUUM") {
+                Err(error) if is_operational(&error) => {
+                    let error = sqlite_message(&error);
+                    warn!(target: LOG, "VACUUM after FTS optimize failed: {error}");
+                    FileSize::Failed
+                }
+                result => {
+                    result?;
+                    FileSize::Smaller
+                }
+            };
+            if let Err(error) = super::open::copy_log(conn) {
                 let error = sqlite_message(&error);
-                warn!(target: LOG, "VACUUM after FTS optimize failed: {error}");
-                FileSize::Failed
+                debug!(target: LOG, "WAL checkpoint (PASSIVE) after optimize VACUUM failed: {error}");
             }
-            result => {
-                result?;
-                FileSize::Smaller
-            }
-        };
-        if let Err(error) = super::open::copy_log(&self.conn) {
-            let error = sqlite_message(&error);
-            debug!(target: LOG, "WAL checkpoint (PASSIVE) after optimize VACUUM failed: {error}");
-        }
-        Ok(file)
+            Ok::<_, StoreError>(file)
+        })
     }
 }
 
@@ -228,7 +243,7 @@ mod tests {
     fn drive(steps: Vec<Result<Step, StoreError>>) -> Driven {
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");
-        let mut store = Store::open(&path, StoreOptions::default()).unwrap();
+        let mut store = Store::open_alone(&path, StoreOptions::default()).unwrap();
         let mut steps = steps.into_iter();
         let mut rows = Vec::new();
         let start = Instant::now();
@@ -275,13 +290,16 @@ mod tests {
     fn a_smaller_file_has_its_new_size_at_once() -> Result<(), Box<dyn std::error::Error>> {
         let home = tempfile::tempdir()?;
         let path = home.path().join("state.db");
-        let store = Store::open(&path, StoreOptions::default())?;
-        store.conn.execute_batch(
-            "CREATE TABLE large (content); INSERT INTO large VALUES (zeroblob(1000000)); PRAGMA wal_checkpoint(PASSIVE)",
-        )?;
+        let store = Store::open_alone(&path, StoreOptions::default())?;
+        store.with_conn(|conn| {
+            conn.execute_batch(
+                "CREATE TABLE large (content); INSERT INTO large VALUES (zeroblob(1000000));
+                 PRAGMA wal_checkpoint(PASSIVE)",
+            )
+        })?;
         let size = || path.metadata().map(|file| file.len());
         let before = size()?;
-        store.conn.execute_batch("DROP TABLE large")?;
+        store.with_conn(|conn| conn.execute_batch("DROP TABLE large"))?;
         assert_eq!(store.make_file_smaller()?, FileSize::Smaller);
         assert!(size()? + 900_000 < before);
         assert_ne!(home.path().join("state.db-wal").metadata()?.len(), 0);
@@ -292,7 +310,7 @@ mod tests {
     fn a_smaller_file_needs_the_file_for_a_moment() -> Result<(), Box<dyn std::error::Error>> {
         let home = tempfile::tempdir()?;
         let path = home.path().join("state.db");
-        let store = Store::open(&path, StoreOptions::default())?;
+        let store = Store::open_alone(&path, StoreOptions::default())?;
         let other = rusqlite::Connection::open(&path)?;
         other.execute_batch("BEGIN IMMEDIATE")?;
         assert_eq!(store.make_file_smaller()?, FileSize::Failed);
@@ -315,7 +333,7 @@ mod tests {
         const STEP: Duration = Duration::from_millis(100);
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");
-        let mut store = Store::open(&path, StoreOptions::default()).unwrap();
+        let mut store = Store::open_alone(&path, StoreOptions::default()).unwrap();
         let mut other = None;
         let mut rows = Vec::new();
         let start = Instant::now();

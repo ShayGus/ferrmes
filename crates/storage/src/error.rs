@@ -78,6 +78,36 @@ pub enum StoreError {
         .waited.as_secs()
     )]
     WriteLocked { waited: Duration },
+    #[error("database is locked (in-process state.db writer mutex exceeded write patience)")]
+    WriterInUse,
+    #[error(
+        "database is locked (writer mutex unavailable for a read of {file} after {}s)",
+        .waited.as_secs()
+    )]
+    WriterInUseForRead { file: String, waited: Duration },
+    /// A read-only open found a table or a column missing. Only an open that writes can add it.
+    #[error("{0}")]
+    MissingParts(String),
+    #[error("{0}{DAMAGED} (cause: {1})")]
+    ReopenRefused(String, String),
+    #[error(
+        "state.db connection was closed while a {work} was still in flight (a session-teardown path called close() \
+         before this worker finished — #94736) and the automatic reopen failed: {reason}"
+    )]
+    ReopenFailed {
+        work: &'static str,
+        #[source]
+        reason: Box<Self>,
+    },
+    /// `persistence.provider` of `config.yaml` names storage that nobody made.
+    #[error(
+        "unknown persistence provider {} for {} (known: sqlite)",
+        crate::hermes_format::repr::str_repr(.provider.as_str()),
+        .home.display()
+    )]
+    UnknownProvider { provider: String, home: PathBuf },
+    #[error("state_meta {0} must be non-empty")]
+    EmptyKey(&'static str),
     #[error("{}", sqlite_message(.0))]
     Sqlite(#[source] rusqlite::Error),
     #[error("state.db has JSON that Hermes cannot read either")]
@@ -136,7 +166,52 @@ impl StoreError {
     pub fn sqlite_problem(&self) -> Option<SqliteProblem> {
         match self {
             Self::Sqlite(error) => Some(sqlite_problem(error)),
+            Self::Locked
+            | Self::WriteLocked { .. }
+            | Self::WriterInUse
+            | Self::WriterInUseForRead { .. } => Some(SqliteProblem::Busy),
+            // Its text has the text of the reason, and the text decides.
+            Self::ReopenFailed { reason, .. } => {
+                Some(reason.sqlite_problem().unwrap_or(SqliteProblem::Permanent))
+            }
             _ => None,
+        }
+    }
+
+    /// The name of the exception that Hermes raises here. Some texts for the user start with it.
+    pub(crate) fn name_in_python(&self) -> &'static str {
+        match self {
+            Self::Sqlite(error) => match error.sqlite_error_code() {
+                Some(ErrorCode::ConstraintViolation | ErrorCode::TypeMismatch) => "IntegrityError",
+                _ if is_operational(error) => "OperationalError",
+                _ => "DatabaseError",
+            },
+            Self::NoSession(_) => "IntegrityError",
+            Self::File { .. } => "OSError",
+            Self::InvalidGeneration(_)
+            | Self::InvalidNumber(_)
+            | Self::UnknownProvider { .. }
+            | Self::EmptyKey(_)
+            | Self::Json(_) => "ValueError",
+            Self::WrongType(_) => "TypeError",
+            Self::TooLarge => "OverflowError",
+            Self::NoProfileHome(_) => "FileNotFoundError",
+            Self::NoDatabase(_) => "DatabaseError",
+            Self::Locked
+            | Self::WriteLocked { .. }
+            | Self::NotWritable(_)
+            | Self::JournalUnknown
+            | Self::JournalNotSet(_)
+            | Self::ReopenFailed { .. } => "OperationalError",
+            Self::WriterInUse => "WriterMutexTimeout",
+            Self::WriterInUseForRead { .. } => "StoreContention",
+            Self::MissingParts(_) => "DeclarativeDrift",
+            Self::TestRun { .. } => "RuntimeError",
+            Self::Replaced => "StateDbReplacedError",
+            Self::LogLost => "DeletedWalGenerationError",
+            Self::Damaged(_) | Self::ReopenRefused(..) => "StateDbCorruptError",
+            Self::LogNotSaved(_) => "RetiredGenerationCaptureError",
+            _ => "RuntimeStoreError",
         }
     }
 }

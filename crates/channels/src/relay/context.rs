@@ -210,10 +210,18 @@ impl Context {
         }
         let write = current.clone();
         let db_key = format!("gateway_chat_labels:discord:{}:{}", key.0, key.1);
+        // The gateway shares this store, so the first one of them that opens it chooses the settings. JSON is YAML too.
+        let options = ferrmes_storage::StoreOptions {
+            home: Some(self.settings.home.clone()),
+            database: ferrmes_storage::DatabaseSettings::from_config(
+                &self.settings.config.to_string(),
+                |text| text,
+            ),
+            ..ferrmes_storage::StoreOptions::default()
+        };
         let result =
             tokio::task::spawn_blocking(move || -> Result<_, ferrmes_storage::StoreError> {
-                let mut store =
-                    ferrmes_storage::Store::open(&path, ferrmes_storage::StoreOptions::default())?;
+                let mut store = ferrmes_storage::Store::open(&path, options)?;
                 if save {
                     store.record_chat_labels(&db_key, &crate::wire_json::ascii(&json!(write)))?;
                     Ok(None)

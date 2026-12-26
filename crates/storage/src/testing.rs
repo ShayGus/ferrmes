@@ -11,7 +11,7 @@ use std::{
 #[cfg(target_os = "linux")]
 use std::{thread, time::Instant};
 
-use rusqlite::{Connection, ErrorCode};
+use rusqlite::Connection;
 use serde_json::{Value, json};
 use tracing::Level;
 
@@ -19,7 +19,7 @@ use tracing::Level;
 use crate::holders::command_line;
 use crate::{
     Store, StoreError, StoreOptions,
-    error::{SqliteProblem, is_lock, is_operational},
+    error::{SqliteProblem, is_lock},
     repair,
 };
 
@@ -263,33 +263,11 @@ pub(crate) fn name_in_hermes(problem: SqliteProblem) -> &'static str {
 
 /// The type and the text that the error has in Hermes.
 pub(crate) fn shown_error(error: &StoreError) -> Value {
-    let name = match error {
+    if let StoreError::NoSession(_) = error {
         // Hermes gives this error a type of its own later.
-        StoreError::NoSession(_) => {
-            return json!({"error": "IntegrityError", "text": "FOREIGN KEY constraint failed"});
-        }
-        StoreError::Sqlite(error) => match error.sqlite_error_code() {
-            Some(ErrorCode::ConstraintViolation | ErrorCode::TypeMismatch) => "IntegrityError",
-            _ if is_operational(error) => "OperationalError",
-            _ => "DatabaseError",
-        },
-        StoreError::File { .. } => "OSError",
-        StoreError::InvalidGeneration(_) | StoreError::InvalidNumber(_) => "ValueError",
-        StoreError::WrongType(_) => "TypeError",
-        StoreError::TooLarge => "OverflowError",
-        StoreError::NoProfileHome(_) => "FileNotFoundError",
-        StoreError::NoDatabase(_) => "DatabaseError",
-        StoreError::Locked
-        | StoreError::WriteLocked { .. }
-        | StoreError::NotWritable(_)
-        | StoreError::JournalUnknown
-        | StoreError::JournalNotSet(_) => "OperationalError",
-        StoreError::TestRun { .. } => "RuntimeError",
-        StoreError::Replaced => "StateDbReplacedError",
-        StoreError::LogLost => "DeletedWalGenerationError",
-        StoreError::Damaged(_) => "StateDbCorruptError",
-        StoreError::LogNotSaved(_) => "RetiredGenerationCaptureError",
-        error => panic!("{error:?}"),
-    };
+        return json!({"error": "IntegrityError", "text": "FOREIGN KEY constraint failed"});
+    }
+    let name = error.name_in_python();
+    assert_ne!(name, "RuntimeStoreError", "{error:?}");
     json!({"error": name, "text": error.to_string()})
 }

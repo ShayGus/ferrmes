@@ -258,6 +258,32 @@ pub(crate) fn index_shown_chats(conn: &Connection, chats: &[Value]) -> rusqlite:
     Ok(())
 }
 
+/// Looks at the indexes of a file that somebody only reads. A file without them is fine, but not one with a damaged list
+/// of tables.
+pub(crate) fn check(conn: &Connection) -> rusqlite::Result<()> {
+    for table in [WORDS, SUBSTRINGS] {
+        let Err(error) = probe(conn, table) else {
+            continue;
+        };
+        if is_missing(&error) {
+            return Ok(());
+        }
+        let message = sqlite_message(&error);
+        // `rusqlite` puts this sign in the place of bytes that are no text. Python has an error for them, and then Hermes
+        // opens the file without the search.
+        if !message.contains(char::REPLACEMENT_CHARACTER) {
+            return Err(error);
+        }
+        warn!(
+            target: LOG,
+            "{table} probe encountered invalid UTF-8 in FTS content; search may return incomplete results until FTS is \
+             rebuilt: {message}",
+        );
+        return Ok(());
+    }
+    Ok(())
+}
+
 /// Whether somebody can read the table now.
 fn probe(conn: &Connection, table: &str) -> rusqlite::Result<()> {
     conn.execute_batch(&format!("SELECT * FROM {table} LIMIT 0"))
@@ -372,7 +398,7 @@ mod tests {
         for table in [WORDS, SUBSTRINGS] {
             let home = tempfile::tempdir()?;
             let path = home.path().join("state.db");
-            let open = || Store::open(&path, StoreOptions::default());
+            let open = || Store::open_alone(&path, StoreOptions::default());
             drop(open()?);
             let conn = Connection::open(&path)?;
             assert_eq!(

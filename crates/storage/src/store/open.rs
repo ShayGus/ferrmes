@@ -6,7 +6,7 @@ use rusqlite::{Connection, Transaction, TransactionBehavior};
 use tracing::{debug, error};
 
 use crate::{
-    Store, StoreError, StoreOptions,
+    StoreError, StoreOptions,
     error::{LOG_LOST, is_schema_damage, sqlite_message},
     files::{
         folder, folder_of,
@@ -24,7 +24,7 @@ use crate::{
     search_index::{Place, SearchIndex},
 };
 
-use super::{guard::Guard, patience::Patience, test_run, write::BUSY_TIMEOUT};
+use super::{last_open_error, patience::Patience, write::BUSY_TIMEOUT};
 
 /// How long an open waits for another program that writes to the file, as in Hermes.
 pub(super) const WAIT_TO_OPEN: Duration = Duration::from_secs(20);
@@ -36,55 +36,50 @@ pub(crate) const TIME_FOR_OLD_ROWS: Duration = if cfg!(test) {
     Duration::from_secs(1)
 };
 /// The name of the file in the log lines.
-const LABEL: &str = "state.db";
+pub(super) const LABEL: &str = "state.db";
 
-impl Store {
-    /// Opens the database of a home, or makes it. If the file is empty or no database, it moves aside, and a new one
-    /// takes its place. Opening an older database upgrades its schema in place. See
-    /// [`Self::can_renew_search_index`] for index changes that require a separate call.
-    ///
-    /// # Errors
-    ///
-    /// If the file cannot be used, or if a test run opens the real file of the user.
-    pub fn open(path: &Path, options: StoreOptions) -> Result<Self, StoreError> {
-        Self::open_for(WAIT_TO_OPEN, path, options)
-    }
-
-    pub(super) fn open_for(
-        wait: Duration,
-        path: &Path,
-        options: StoreOptions,
-    ) -> Result<Self, StoreError> {
-        test_run::check(path)?;
-        let home = options.home.as_deref();
-        folder::make(folder_of(path), home)?;
-        let store = match open_or_replace(wait, path, &options) {
-            Err(StoreError::Sqlite(error))
-                if is_schema_damage(&error) && repair::is_first_try(path) =>
-            {
-                error!(
-                    target: LOG,
-                    "state.db schema is malformed ({}) — attempting automatic repair (a backup copy is made first).",
-                    sqlite_message(&error),
-                );
-                if !repair::repair(path, &options) {
-                    return Err(error.into());
-                }
-                Opened::patiently(wait, path, &options)?
+/// Opens the file, or makes it. If the file is empty or no database, it moves aside, and a new one takes its place. An
+/// older database gets the present tables.
+pub(super) fn open_file(
+    wait: Duration,
+    path: &Path,
+    options: &StoreOptions,
+) -> Result<(Opened, Option<u32>), StoreError> {
+    folder::make(folder_of(path), options.home.as_deref())?;
+    let opened = match open_or_replace(wait, path, options) {
+        Err(StoreError::Sqlite(error))
+            if is_schema_damage(&error) && repair::is_first_try(path) =>
+        {
+            error!(
+                target: LOG,
+                "state.db schema is malformed ({}) — attempting automatic repair (a backup copy is made first).",
+                sqlite_message(&error),
+            );
+            if !repair::repair(path, options) {
+                return Err(error.into());
             }
-            opened => opened?,
-        };
-        let number = store.name_file()?;
-        Ok(Self {
-            guard: Guard::new(path, number, store.uses_log),
-            conn: store.conn,
-            index: store.index,
-            writes: 0,
-            profile: options.profile,
-            hermes_home: options.home,
-            is_closed: false,
-        })
-    }
+            Opened::patiently(wait, path, options)?
+        }
+        opened => opened?,
+    };
+    let number = opened.name_file()?;
+    Ok((opened, number))
+}
+
+/// A connection that writes, and whether the file has a write-ahead log.
+pub(super) fn connect(
+    path: &Path,
+    options: &StoreOptions,
+) -> Result<(LiveConnection, bool), StoreError> {
+    let conn = LiveConnection::open_store(path)?;
+    conn.busy_timeout(BUSY_TIMEOUT)?;
+    let chosen = journal::choose(&conn, LABEL, &options.database)?;
+    // Another program can hold the file. The choice is only the usual mode then, and not the one of the file.
+    let uses_log = confirmed_wal(&chosen, &conn)?;
+    restrict_all(path)?;
+    apply_settings(&conn, LABEL, &options.database)?;
+    conn.pragma_update(None, "foreign_keys", true)?;
+    Ok((conn, uses_log))
 }
 
 fn open_or_replace(
@@ -127,6 +122,7 @@ fn move_invalid(path: &Path, held: Option<&FileLock>) -> Result<(), StoreError> 
         show_path(new_path.as_deref().unwrap_or(path)),
     );
     error!(target: LOG, "{message}");
+    last_open_error::set(message.clone());
     if new_path.is_none() && NoDatabase::at(path).is_some() {
         return Err(StoreError::NoDatabase(message));
     }
@@ -134,10 +130,10 @@ fn move_invalid(path: &Path, held: Option<&FileLock>) -> Result<(), StoreError> 
 }
 
 /// A connection to a file with all tables.
-struct Opened {
-    conn: LiveConnection,
-    index: SearchIndex,
-    uses_log: bool,
+pub(super) struct Opened {
+    pub(super) conn: LiveConnection,
+    pub(super) index: SearchIndex,
+    pub(super) uses_log: bool,
 }
 
 impl Opened {
@@ -164,14 +160,7 @@ impl Opened {
             return Err(StoreError::LogLost);
         }
         make_private(path)?;
-        let conn = LiveConnection::open_store(path)?;
-        conn.busy_timeout(BUSY_TIMEOUT)?;
-        let chosen = journal::choose(&conn, LABEL, &options.database)?;
-        // Another program can hold the file. The choice is only the usual mode then, and not the one of the file.
-        let uses_log = confirmed_wal(&chosen, &conn)?;
-        restrict_all(path)?;
-        apply_settings(&conn, LABEL, &options.database)?;
-        conn.pragma_update(None, "foreign_keys", true)?;
+        let (conn, uses_log) = connect(path, options)?;
         let place = Place {
             database: path,
             hermes_home: options.home.as_deref(),
@@ -244,6 +233,8 @@ pub(super) fn copy_log(conn: &Connection) -> rusqlite::Result<(i64, i64)> {
 
 #[cfg(test)]
 mod tests {
+    use crate::Store;
+
     use super::*;
 
     #[test]
@@ -281,15 +272,15 @@ mod tests {
     -> Result<(), Box<dyn std::error::Error>> {
         let home = tempfile::tempdir()?;
         let path = home.path().join("state.db");
-        let open = || Store::open(&path, StoreOptions::default());
+        let open = || Store::open_alone(&path, StoreOptions::default());
         let store = open()?;
         let set = |name| -> rusqlite::Result<()> {
-            store.conn.pragma_update(None, "application_id", 0)?;
-            schema::meta::set(&store.conn, "db_file_generation", name)
+            store.with_conn(|conn| conn.pragma_update(None, "application_id", 0))?;
+            store.with_conn(|conn| schema::meta::set(conn, "db_file_generation", name))
         };
         set("abcdef")?;
         let second = open()?;
-        assert_eq!(schema::application_id(&second.conn)?, 11_259_375);
+        assert_eq!(second.with_conn(schema::application_id)?, 11_259_375);
         drop(second);
         set("invalid")?;
         assert_eq!(
@@ -304,21 +295,23 @@ mod tests {
     -> Result<(), Box<dyn std::error::Error>> {
         let home = tempfile::tempdir()?;
         let path = home.path().join("state.db");
-        let open = || Store::open(&path, StoreOptions::default());
+        let open = || Store::open_alone(&path, StoreOptions::default());
         let store = open()?;
         let set = |bytes: &[u8]| -> rusqlite::Result<()> {
-            store.conn.pragma_update(None, "application_id", 0)?;
-            store.conn.execute(
-                "UPDATE state_meta SET value = ? WHERE key = 'db_file_generation'",
-                [bytes],
-            )?;
+            store.with_conn(|conn| conn.pragma_update(None, "application_id", 0))?;
+            store.with_conn(|conn| {
+                conn.execute(
+                    "UPDATE state_meta SET value = ? WHERE key = 'db_file_generation'",
+                    [bytes],
+                )
+            })?;
             Ok(())
         };
         set(b"")?;
-        assert_ne!(schema::application_id(&open()?.conn)?, 0);
+        assert_ne!(open()?.with_conn(schema::application_id)?, 0);
         set(b"abc")?;
         assert!(matches!(open(), Err(StoreError::InvalidGeneration(prefix)) if prefix == "b'abc'"));
-        assert_eq!(schema::application_id(&store.conn)?, 0);
+        assert_eq!(store.with_conn(schema::application_id)?, 0);
         Ok(())
     }
 

@@ -7,7 +7,11 @@ use std::{
 
 use ferrmes_yaml::{Yaml, safe_load};
 
-use crate::hermes_format::{is_whitespace, parse_integer};
+use crate::{
+    StoreError,
+    files::folder_of,
+    hermes_format::{is_whitespace, parse_integer},
+};
 
 /// How to open a `state.db`.
 #[derive(Clone, Debug, Default)]
@@ -17,6 +21,19 @@ pub struct StoreOptions {
     /// The Hermes home. Inside it, the store repairs the rights of files that nobody can write to.
     pub home: Option<PathBuf>,
     pub database: DatabaseSettings,
+}
+
+impl StoreOptions {
+    /// Hermes looks for the program that keeps the chats by its name, and it has only one.
+    pub(crate) fn check_provider(&self, path: &Path) -> Result<(), StoreError> {
+        match &self.database.provider {
+            Some(provider) if provider != "sqlite" => Err(StoreError::UnknownProvider {
+                provider: provider.clone(),
+                home: self.home.clone().unwrap_or_else(|| folder_of(path).to_owned()),
+            }),
+            _ => Ok(()),
+        }
+    }
 }
 
 /// The option for the profile in a command of Hermes, with a space after it. It is empty if the command uses this
@@ -38,7 +55,7 @@ pub fn profile_option(profile: &str, home: Option<&Path>) -> String {
     }
 }
 
-/// The `database` section of `config.yaml`.
+/// The `database` section of `config.yaml`, and the provider of the `persistence` section.
 ///
 /// ```
 /// use ferrmes_storage::{DatabaseSettings, StoreOptions};
@@ -56,6 +73,8 @@ pub struct DatabaseSettings {
     /// The settings with a number, in the order in which Hermes uses them.
     pub(crate) sizes: Vec<(&'static str, Yaml)>,
     pub(crate) synchronous: Option<Yaml>,
+    /// `persistence.provider`, if it has a value.
+    provider: Option<String>,
 }
 
 /// The value of `database.journal_mode`.
@@ -84,7 +103,10 @@ impl DatabaseSettings {
     #[must_use]
     pub fn from_config(yaml: &str, expand: impl Fn(String) -> String) -> Self {
         match safe_load(yaml) {
-            Ok(file @ Yaml::Map(_)) => Self::from_file(&file, expand),
+            Ok(file @ Yaml::Map(_)) => Self {
+                provider: provider_in(&file, &expand),
+                ..Self::from_section(&file, &expand)
+            },
             Ok(Yaml::Null) => Self::default(),
             Ok(_) | Err(_) => Self::unreadable(),
         }
@@ -99,13 +121,13 @@ impl DatabaseSettings {
         }
     }
 
-    fn from_file(file: &Yaml, expand: impl Fn(String) -> String) -> Self {
+    fn from_section(file: &Yaml, expand: &impl Fn(String) -> String) -> Self {
         let Some(section) = file.get("database") else {
             return Self::default();
         };
         let setting = |name| {
             let value = section.get(name).filter(|value| **value != Yaml::Null)?;
-            Some(expanded(value, &expand))
+            Some(expanded(value, expand))
         };
         let journal = match setting("journal_mode") {
             Some(Yaml::Text(mode)) if is_delete(&mode) => ConfiguredJournal::Delete,
@@ -119,7 +141,27 @@ impl DatabaseSettings {
             journal,
             sizes: sizes.collect(),
             synchronous: setting("synchronous"),
+            provider: None,
         }
+    }
+}
+
+fn provider_in(file: &Yaml, expand: &impl Fn(String) -> String) -> Option<String> {
+    let provider = expanded(file.get("persistence")?.get("provider")?, expand);
+    is_true(&provider).then(|| provider.to_text())
+}
+
+/// `bool(value)` of Python.
+fn is_true(value: &Yaml) -> bool {
+    match value {
+        Yaml::Null => false,
+        Yaml::Bool(value) => *value,
+        Yaml::Integer(digits) => digits != "0",
+        Yaml::Float(number) => *number != 0.0,
+        Yaml::Text(text) => !text.is_empty(),
+        Yaml::List(values) => !values.is_empty(),
+        Yaml::Map(pairs) => !pairs.is_empty(),
+        Yaml::Date(_) | Yaml::Time(_) | Yaml::ListAgain | Yaml::MapAgain => true,
     }
 }
 

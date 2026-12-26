@@ -105,13 +105,10 @@ fn whole_case(steps: Vec<Value>) -> Value {
         json!({"files": ""}),
     ];
     end.extend(QUERIES.map(|query| json!({"query": [FILE, query]})));
-    let steps = close_before_open(leave_out_effects_of_log_size(leave_out_late_reads(steps)));
+    let steps = close_before_open(leave_out_effects_of_log_size(steps));
     let steps = [&start, &*steps, &end].concat();
     json!({"name": "random", "steps": steps})
 }
-
-/// The steps that use a connection for readers in Hermes.
-const READS: [&str; 3] = ["read", "optimize", "optimize_available"];
 
 /// A change that `SQLite` itself does not make in this way.
 fn is_file_change(step: &Value) -> bool {
@@ -120,16 +117,6 @@ fn is_file_change(step: &Value) -> bool {
         Some(change) => change.contains("writable_schema"),
         None => change.is_object() && change.get("hold").or(change.get("old")).is_none(),
     }
-}
-
-/// Until ferrmes-7th.8, a read does not open the file again, so it does not see what happened to it.
-fn leave_out_late_reads(mut steps: Vec<Value>) -> Vec<Value> {
-    if let Some(change) = steps.iter().position(is_file_change) {
-        let later = steps.split_off(change);
-        let is_read = |step: &Value| READS.iter().any(|verb| step.get(verb).is_some());
-        steps.extend(later.into_iter().filter(|step| !is_read(step)));
-    }
-    steps
 }
 
 /// The `SQLite` of Hermes writes some more pages into the log than the newer one of this package, for example for a value

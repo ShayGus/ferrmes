@@ -34,7 +34,7 @@ use regex::Regex;
 use rusqlite::{Connection, ffi, types::ValueRef};
 use serde_json::{Map, Value, json};
 
-use super::{open::WAIT_TO_OPEN, write::WAIT_TO_WRITE};
+use super::{holder::Writer, open::WAIT_TO_OPEN, write::WAIT_TO_WRITE};
 
 use crate::{
     DatabaseSettings, FileSize, Renewal, Store, StoreError, StoreOptions, Unfinished,
@@ -83,14 +83,12 @@ fn both_generations_survive_writer_exit() -> Result<(), Box<dyn std::error::Erro
 
     const LOSS: &str = "FERRMES_SIDECAR_LOSS";
     if let Ok(loss) = env::var(LOSS) {
-        let mut store = Store::open(Path::new("state.db"), StoreOptions::default())?;
+        let mut store = Store::open_alone(Path::new("state.db"), StoreOptions::default())?;
         let session = |name: &str| {
             NewSession::new(SessionId::new(name).unwrap(), Source::new("cli").unwrap())
         };
         store.create_session(&session("base"))?;
-        store
-            .conn
-            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")?;
+        store.with_conn(|conn| conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)"))?;
         store.create_session(&session("retired"))?;
         for name in ["state.db-wal", "state.db-shm"] {
             if loss == "rename" {
@@ -383,17 +381,17 @@ impl Run {
             "open" => {
                 let name = value.get(0).unwrap_or(value);
                 let file = value.get(1).map_or("state.db", text);
-                let store = Store::open(&self.path(file), self.options())?;
+                let store = Store::open_alone(&self.path(file), self.options())?;
                 self.stores.insert(text(name).to_owned(), store);
             }
             "open_here" => {
                 env::set_current_dir(&self.home).unwrap();
-                let store = Store::open(Path::new("state.db"), self.options())?;
+                let store = Store::open_alone(Path::new("state.db"), self.options())?;
                 self.stores.insert(text(value).to_owned(), store);
             }
             "open_for" => {
                 let wait = Duration::from_secs(value[1].as_u64().unwrap());
-                let store = Store::open_for(wait, &self.path("state.db"), self.options())?;
+                let store = Store::open_alone_for(wait, &self.path("state.db"), self.options())?;
                 self.stores.insert(text(&value[0]).to_owned(), store);
             }
             "close" => {
@@ -426,21 +424,20 @@ impl Run {
             }
             "pragmas" => {
                 let names = value.as_array().unwrap();
-                let conn = &self.store(&names[0]).conn;
-                let read = |name| {
-                    conn.pragma_query_value(None, text(name), |row| Ok(cell(row.get_ref(0)?)))
-                };
-                return Ok(names[1..]
-                    .iter()
-                    .map(read)
-                    .collect::<Result<Vec<_>, _>>()?
-                    .into());
+                let values = self.store(&names[0]).with_conn(|conn| {
+                    let read = |name| {
+                        conn.pragma_query_value(None, text(name), |row| Ok(cell(row.get_ref(0)?)))
+                    };
+                    names[1..].iter().map(read).collect::<Result<Vec<_>, _>>()
+                });
+                return Ok(values?.into());
             }
             "merge" => {
-                let store = self.store(value);
-                let before = store.conn.total_changes();
-                store.index.merge(&store.conn);
-                return Ok((store.conn.total_changes() - before).into());
+                return self.store(value).with_writer(|Writer { conn, state }| {
+                    let before = conn.total_changes();
+                    state.index.merge(conn);
+                    Ok((conn.total_changes() - before).into())
+                });
             }
             "is_journal_chosen" => {
                 return Ok((self.options().database.journal != ConfiguredJournal::Unset).into());
@@ -516,12 +513,12 @@ impl Run {
             }
             "in_transaction" => {
                 let store = self.store(&value[0]);
-                store.conn.execute_batch("BEGIN IMMEDIATE")?;
+                store.with_conn(|conn| conn.execute_batch("BEGIN IMMEDIATE"))?;
                 if text(&value[1]) == "close" {
                     return self.step("close", &value[0]);
                 }
-                store.copy_log_into_file();
-                store.conn.execute_batch("ROLLBACK")?;
+                store.lease()?.holder.copy_log_into_file();
+                store.with_conn(|conn| conn.execute_batch("ROLLBACK"))?;
             }
             "kinds" => {
                 let answers = value.as_array().unwrap().iter().map(|error| {
