@@ -4,9 +4,10 @@
 
 use std::ops::Range;
 
+use ferrmes_yaml::safe_load;
 use serde_json::Value;
 
-use super::{parse, yaml_name};
+use super::{is_expected, parse, yaml_name};
 
 struct Collection {
     end: usize,
@@ -163,9 +164,10 @@ pub(super) fn edit(raw: &str, expected: &Value, row: usize, topic: usize) -> Opt
         };
         let range = start..start + span.end + 1;
         let fragment = &raw[range.clone()];
-        let Ok(old) = serde_saphyr::from_str::<Value>(fragment) else {
+        let Ok(old) = safe_load(fragment) else {
             continue;
         };
+        let old = old.to_json();
         for path in paths {
             if original.pointer(path) != Some(&old) {
                 continue;
@@ -178,7 +180,7 @@ pub(super) fn edit(raw: &str, expected: &Value, row: usize, topic: usize) -> Opt
             };
             let mut edited = raw.to_owned();
             edited.replace_range(range.clone(), &change);
-            if parse(&edited).is_ok_and(|parsed| &parsed == expected) {
+            if is_expected(&edited, raw, expected) {
                 return Some(edited);
             }
         }

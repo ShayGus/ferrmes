@@ -16,5 +16,10 @@ rustpython-wtf8.workspace = true
 # Hermes keeps the order of the names in an object, so the same must hold here.
 serde_json = { workspace = true, features = ["preserve_order"] }
 thiserror.workspace = true
+unicode-general-category.workspace = true
 uuid.workspace = true
 zmij = "1.0.23"
+
+[dev-dependencies]
+base16ct.workspace = true
+sha2.workspace = true

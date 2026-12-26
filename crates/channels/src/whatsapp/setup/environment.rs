@@ -9,6 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use ferrmes_yaml::{YamlError, granit_parser::ErrorKind, safe_load};
 use serde_json::{Map, Value};
 use tempfile::NamedTempFile;
 use tracing::warn;
@@ -74,10 +75,8 @@ fn legacy(home: &Path) -> Value {
     }
 }
 
-fn yaml_error(text: &str, error: &serde_saphyr::Error) -> String {
-    use serde_saphyr::{Error, ExternalMessageSource, granit_parser::ErrorKind};
-    if let Error::ExternalMessage { source, .. } = error.original_error()
-        && let ExternalMessageSource::Parser(parser) = source.as_ref()
+fn yaml_error(text: &str, error: &YamlError) -> String {
+    if let YamlError::Syntax(parser) = error
         && matches!(
             parser.kind(),
             ErrorKind::UnclosedFlowCollection { .. }
@@ -103,14 +102,9 @@ fn layer(path: &Path, values: &BTreeMap<String, String>) -> Result<Value, String
     let Some(yaml) = optional(path)? else {
         return Ok(Value::Null);
     };
-    let options = serde_saphyr::options! {
-        with_snippet: false,
-        duplicate_keys: serde_saphyr::DuplicateKeyPolicy::Error,
-        reject_unsupported_tags: true,
-    };
-    let mut parsed = serde_saphyr::from_str_with_options::<Option<Value>>(&yaml, options)
+    let mut parsed = safe_load(&yaml)
         .map_err(|error| yaml_error(&yaml, &error))?
-        .unwrap_or_default();
+        .to_json();
     if parsed.is_object() {
         expand(&mut parsed, values);
     }

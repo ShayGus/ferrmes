@@ -25,6 +25,7 @@ encoding_rs = "0.8.44"
 fancy-regex.workspace = true
 ferrmes-storage = { path = "../storage" }
 ferrmes-types.workspace = true
+ferrmes-yaml.workspace = true
 form_urlencoded = "1.2.3"
 frankenstein = { version = "=0.54.0", default-features = false }
 futures-util.workspace = true
@@ -55,7 +56,6 @@ rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs
 rustls-platform-verifier = "0.7.1"
 rustpython-wtf8.workspace = true
 serde.workspace = true
-serde-saphyr.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order", "raw_value"] }
 sha1 = "0.11.0"
 sha2.workspace = true

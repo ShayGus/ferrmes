@@ -48,8 +48,8 @@ fn source(src: &SessionSource) -> Option<Value> {
 fn config(args: &Arguments) -> Value {
     args.get::<std::path::PathBuf>("$HERMES_HOME")
         .and_then(|home| std::fs::read_to_string(home.join("config.yaml")).ok())
-        .and_then(|yaml| serde_saphyr::from_str(&yaml).ok())
-        .unwrap_or(Value::Null)
+        .and_then(|yaml| ferrmes_yaml::safe_load(&yaml).ok())
+        .map_or(Value::Null, |yaml| yaml.to_json())
 }
 
 pub(super) fn event(args: &Arguments, _: &mut Homes) -> Option<Answer> {

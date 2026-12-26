@@ -14,6 +14,7 @@ base16ct.workspace = true
 chrono.workspace = true
 fastrand = "2.5.0"
 ferrmes-types.workspace = true
+ferrmes-yaml.workspace = true
 indexmap = { workspace = true, features = ["serde"] }
 # From version 0.30, a lock on a part of a file needs `unsafe` code.
 nix = { version = "0.29.0", default-features = false, features = ["fs"] }
@@ -21,7 +22,6 @@ regex.workspace = true
 rusqlite = { workspace = true, features = ["backup", "fallible_uint"] }
 rustix = { workspace = true, features = ["process", "fs"] }
 serde.workspace = true
-serde-saphyr.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 tempfile.workspace = true

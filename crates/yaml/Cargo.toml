@@ -1,0 +1,20 @@
+[package]
+name = "ferrmes-yaml"
+version.workspace = true
+edition.workspace = true
+description = "Reads `config.yaml` with the values that Hermes Agent v1.0.8 reads from it."
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+chrono.workspace = true
+ferrmes-types.workspace = true
+# Without the feature for comments, because the reader has no use for them.
+granit-parser = { version = "3.1.1", default-features = false, features = ["std", "error_messages"] }
+indexmap.workspace = true
+regex.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

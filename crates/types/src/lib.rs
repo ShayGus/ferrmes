@@ -17,6 +17,7 @@
 mod ids;
 mod json;
 mod message;
+mod repr;
 mod session;
 mod timestamp;
 mod unusual;
@@ -31,6 +32,7 @@ pub use message::{
     MessageLinks, NewMessage, OtherMessage, ProviderJson, Reasoning, Role, StoredMessage,
     SystemMessage, ToolCall, ToolCallUids, ToolMessage, UserMessage,
 };
+pub use repr::{bytes_repr, float_repr, str_repr};
 /// Text that can have half of a surrogate pair, as a text of Python can.
 pub use rustpython_wtf8::{CodePoint, Wtf8, Wtf8Buf};
 pub use session::{ModelConfig, NewSession, Route, Session, SessionDetails, SessionUsage};

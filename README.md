@@ -17,6 +17,7 @@ The goal is a program that does what the Hermes command line program does, with 
 | `crates/storage/` | The `ferrmes-storage` library: the database of a Hermes home |
 | `crates/channels/` | The `ferrmes-channels` library and its recorded comparisons with Hermes |
 | `crates/plugin-library/` | The `ferrmes-plugin-library` library: the Python modules that plugins of Hermes import |
+| `crates/yaml/` | The `ferrmes-yaml` library: reads `config.yaml` with the values of Hermes |
 | `crates/redact/` | The `ferrmes-redact` library: hides keys and passwords in the log and in texts for people |
 | [`test-kit/`](test-kit/README.md) | Runs the original Hermes tests and recorded sessions against another gateway or store |
 | [`AGENTS.md`](AGENTS.md) | Rules for work on the code, for people and AI agents |
@@ -120,11 +121,10 @@ The caller passes the profile, Hermes home and database settings to `Store::open
 - If the store can detach a damaged search index, it retries the write without it. The next open or a call to `Store::retry_search_index` can rebuild the index when no other program holds the file.
 - Every 50 successful writes the store tries to copy WAL pages into the database without waiting for other users. Every 1,000 successful writes it also tries to merge parts of the search index.
 
-Four differences remain:
+Three differences remain:
 
 - Python stops at JSON with too many levels. The number depends on the size of its stack, and it was about 65,000 in a test. ferrmes reads any number of levels.
 - In JSON encoded twice, Python can keep the two halves of a surrogate pair as separate characters. ferrmes joins them into one.
-- In the section `database` of `config.yaml`, five rare forms of a value give another result: `0o10`, `1__0`, a number with colons such as `1:30`, a date, and a whole number with more than 128 bits.
 - The manifest beside a saved log has `null` in place of the version of Python.
 
 ## The library for plugins today
@@ -203,6 +203,21 @@ The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The pa
 A mistake in `config.yaml` does not stop the gateway. It writes a warning and starts with its defaults, and refuses each new chat with `internal error` until the file is correct. A saved chat opens, and its next message gets the reason as its answer. The file is read again for each chat that opens. A wrong value of `model.context_length`, `gateway.unmanaged_idle_exit_seconds` or a setting of `agent` counts as no value. The gateway reads the settings for its stop only when it starts. The gateway does not start when it cannot read `.env`.
 
 Hermes stops working in four cases in which ferrmes goes on: a date anywhere in `config.yaml`, a list as the `gateway` section, a list as the name of the model, and a value of `logging` that has the wrong type.
+
+The storage, the gateway and the channels read `config.yaml` with one reader, `crates/yaml`. It has the rules of YAML 1.1, as Hermes does: `1:30` is 90, `1__0` is 10, `010` is 8, `0o10` is a text, `y` is true, `2026-01-02` is a date, and a whole number can have any length.
+
+As in Hermes, a file that starts with `---` can get the rules of YAML 1.2 instead. That happens when a list or map in brackets holds a text with `:` or `?`, such as `[http://localhost]`, when an anchor has the name of an earlier one, or when a key is empty. Then `yes` is a text, `010` is 10 and `0o10` is 8. `%YAML 1.1` before the `---` prevents it.
+
+These differences remain:
+
+- ferrmes refuses `!!set`, `!!omap`, `!!pairs`, `!!binary`, half of a surrogate pair, and `!!int` with digits of another script. Hermes reads them.
+- Hermes also ends a line at U+0085, U+2028 and U+2029, and ferrmes does the same. But ferrmes refuses such a line end in a key. It also refuses one outside a text if the file has brackets such as `[a:b]`.
+- Hermes refuses a tab at some places before a key, a list item or a comment. ferrmes reads the file. Inside `{ }` it is the other way round.
+- In brackets, ferrmes refuses a `-` that stands alone and some texts with two colons in a row. Hermes reads them. Hermes refuses a key on more than one line, and `['k':v]` if the file has the rules of YAML 1.2. ferrmes reads them.
+- ferrmes refuses an alias as a key without a space before the colon, such as `*name: 1`.
+- ferrmes refuses a file that is only one text block if a line in it starts with `---`, `...`, `#` or a tab.
+- ferrmes refuses a file with more than 250,000 values or 255 levels.
+- When Hermes saves the id of a Telegram topic, it writes other values in its own form, such as `90` for `1:30`. ferrmes leaves them as they are.
 
 The older ways to write these settings work too. A model name can be `model: my-model`, or the first non-empty name in `model.default`, `model.model`, `model.name` order. Each of those three fields can also hold an object with `model` (or `default`) and `provider`. Nested providers fill an absent or `auto` section provider, in the same field order; the top-level `provider` fills an absent provider after that.
 
@@ -326,4 +341,4 @@ Follow the [verification requirements](AGENTS.md#verification) and [pull request
 
 ## License
 
-The recorded sessions in the test kit, some messages in `src/`, the notices and log texts in `crates/channels/`, the log lines and errors of `crates/storage`, the patterns and log texts in `crates/redact/src/`, the texts in `crates/redact/tests/hermes/`, the [internal message texts](crates/storage/src/messages/internal_texts.json), the scripts in `crates/storage/src/schema/` and `crates/storage/src/search_index/`, `create.sql`, `create_local.sql` and `usage.sql` in `crates/storage/src/sessions/`, the answers in `crates/storage/tests/hermes/` and `crates/plugin-library/tests/hermes/`, and the Python code in `crates/plugin-library/library/` are from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
+The recorded sessions in the test kit, some messages in `src/`, the notices and log texts in `crates/channels/`, the log lines and errors of `crates/storage`, the patterns and log texts in `crates/redact/src/`, the texts in `crates/redact/tests/hermes/`, the [internal message texts](crates/storage/src/messages/internal_texts.json), the scripts in `crates/storage/src/schema/` and `crates/storage/src/search_index/`, `create.sql`, `create_local.sql` and `usage.sql` in `crates/storage/src/sessions/`, the answers in `crates/storage/tests/hermes/`, `crates/yaml/tests/hermes/` and `crates/plugin-library/tests/hermes/`, and the Python code in `crates/plugin-library/library/` are from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
