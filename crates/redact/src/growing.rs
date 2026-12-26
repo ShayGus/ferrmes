@@ -9,7 +9,7 @@ use crate::{
     Outgoing,
     pattern::{Flags, Pattern, Result, anywhere, whole},
     prefix::{is_in_key, without_noise},
-    python::{back, forward, is_word},
+    python::{back, forward, is_digit, is_word},
 };
 
 // In these numbers, a letter counts as one, and not its bytes.
@@ -192,7 +192,7 @@ impl Outgoing<'_> {
             // A number alone can be the start of a key of Google, whose first letters can be seen anyway.
             let can_grow = || {
                 !is_after_letter
-                    && !end.bytes().all(|byte| byte.is_ascii_digit())
+                    && !end.chars().all(is_digit)
                     && starts()
                         .chain(OTHER_STARTS)
                         .any(|start| start.starts_with(end))

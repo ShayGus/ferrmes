@@ -331,10 +331,12 @@ const PLUGINS: &[&str] = &[
     "zz[a-z.]{5,}",
     "one_(?i:[a-z]{4,})(?:-[0-9]+)?",
     "sk-x[0-9]{3,}",
+    "\u{662}\u{b2}k_[a-z]{4,}",
 ];
 const PARTS_OF_PLUGINS: &[&str] = &[
     "foo-", "foo-foo-", "fo", "a_", "a_a_", "aa", "b", "zz", "ZZ_A", "x-", "x-x-", "one_", "sk-x",
-    "abcd", "ABCD", "12345", "Zq7mW2xV", "-", "_", ".", " ", " ", "é", "\u{200b}",
+    "abcd", "ABCD", "12345", "Zq7mW2xV", "-", "_", ".", " ", " ", "é", "\u{200b}", "\u{662}",
+    "\u{b2}", "k_",
 ];
 
 fn text() -> impl Strategy<Value = String> {
