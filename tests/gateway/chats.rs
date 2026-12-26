@@ -9,7 +9,7 @@ use std::{
 };
 
 use assert_json_diff::{CompareMode, Config, assert_json_matches_no_panic};
-use futures_util::future::join_all;
+use futures_util::{StreamExt, stream};
 use regex::{Captures, Regex};
 use rusqlite::{Connection, types::ValueRef};
 use rustix::process::Signal;
@@ -37,6 +37,9 @@ const OF_OTHER_PARTS: [&str; 12] = [
     "tool_names",
 ];
 
+/// Some steps must come while a turn waits. With all chats at once, this program is too slow for that.
+const AT_THE_SAME_TIME: usize = 16;
+
 #[tokio::test]
 async fn a_chat_is_saved_as_in_hermes() {
     compare(|holds_the_file| !holds_the_file).await;
@@ -56,7 +59,7 @@ async fn compare(is_wanted: impl Fn(bool) -> bool) {
         // A case can wait for the part of the port that it `needs`. It names the task in Beads.
         case.get("needs").is_none() && is_wanted(steps.any(|step| step.get("hold").is_some()))
     });
-    let compared = join_all(cases.map(async |(case, expected)| {
+    let compared = cases.map(async |(case, expected)| {
         let found = play(case).await;
         let parts = ["steps", "rows", "requests"].into_iter();
         let different = parts.filter_map(|part| {
@@ -66,8 +69,9 @@ async fn compare(is_wanted: impl Fn(bool) -> bool) {
             Some(format!("{}, {part}: {difference}\n\n", case["name"]))
         });
         different.collect::<String>()
-    }));
-    let different = compared.await.concat();
+    });
+    let compared = stream::iter(compared).buffered(AT_THE_SAME_TIME);
+    let different: String = compared.collect().await;
     assert!(different.is_empty(), "{different}");
 }
 
@@ -104,6 +108,11 @@ async fn play(case: &Value) -> Value {
     let address = model.base_url().trim_start_matches("http://");
     let mut names = Names {
         started,
+        numbers: [
+            (r"\d+\.\ds elapsed", "SECONDS elapsed"),
+            (r"uid:\d+", "uid:N"),
+        ]
+        .map(|(pattern, name)| (Regex::new(pattern).unwrap(), name)),
         texts: [
             (as_text(&prepared.home), "HERMES_HOME"),
             ("~/home".to_owned(), "HERMES_HOME"),
@@ -208,6 +217,7 @@ fn saved_rows(path: &Path) -> Value {
 /// Replaces what is different in each run. The names of chats and messages keep their order of appearance.
 struct Names {
     started: f64,
+    numbers: [(Regex, &'static str); 2],
     texts: [(String, &'static str); 4],
     kinds: [(&'static str, Regex, HashMap<String, String>); 4],
 }
@@ -245,14 +255,8 @@ impl Names {
         for (found, name) in &self.texts {
             text = text.replace(found, name);
         }
-        for (pattern, name) in [
-            (r"\d+\.\ds elapsed", "SECONDS elapsed"),
-            (r"uid:\d+", "uid:N"),
-        ] {
-            text = Regex::new(pattern)
-                .unwrap()
-                .replace_all(&text, name)
-                .into_owned();
+        for (pattern, name) in &self.numbers {
+            text = pattern.replace_all(&text, *name).into_owned();
         }
         for (kind, pattern, known) in &mut self.kinds {
             let name = |found: &Captures<'_>| {
@@ -499,6 +503,9 @@ impl Player<'_> {
         .await;
         if step.get("sees_text").is_some() {
             self.client.event_of_type("message.delta").await;
+        }
+        if let Some(text) = step["after_log"].as_str() {
+            self.line_of_the_log(text).await;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
         answer

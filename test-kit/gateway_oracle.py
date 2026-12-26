@@ -1415,6 +1415,8 @@ async def play_a_chat(run, case, outage):
             await asyncio.sleep(0.05)
         while step.get("sees_text") and (await client.next_event())["type"] != "message.delta":
             pass
+        while step.get("after_log", "") not in (run.home / "logs/agent.log").read_text():
+            await asyncio.sleep(0.05)
         await asyncio.sleep(0.5)
         return accepted
 
