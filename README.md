@@ -2,7 +2,7 @@
 
 A Rust port of [Hermes Agent](https://github.com/NousResearch/hermes-agent) by Nous Research.
 
-**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, and it returns the answer of the model and saves the chat. The gateway has no tools or memory. For storage support, see [the database today](#the-database-today). For chat apps, see [the channels today](#the-channels-today). This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
+**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, and it returns the answer of the model and saves the chat. The gateway has no tools or long-term memory across chats. For storage support, see [the database today](#the-database-today). For chat apps, see [the channels today](#the-channels-today). This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
 
 ## Goal
 
@@ -27,9 +27,9 @@ These things work with the `hermes` command of Hermes v1.0.8:
 
 - `hermes -z "question"`, `hermes chat -q "question"` and a typed `hermes chat`, with the answer as it comes and Ctrl-C to stop it.
 - More than one chat at the same time, and messages that wait for the running one.
-- Chats that stay. The gateway saves each chat in `state.db` of the home, and `hermes --resume` finds it again, also after a stop of the gateway. It also opens the chats that the gateway of Hermes v1.0.8 made. The model gets the older messages again. A chat that nobody can read gives an error, and never an empty chat. When the file does not take a message, the person sees a warning, and the chat goes on in the memory of the gateway.
+- `hermes --resume` continues a saved local chat even after the gateway restarts. It also works with compatible local chats from the Hermes v1.0.8 gateway. The model gets the active history again. If the gateway cannot read the chat, it returns an error instead of starting an empty chat.
 - When the model reaches its output limit, the gateway can ask it to continue up to three times. It discards repetitive cut answers. It also stops an answer, or the thoughts of the model, when they only repeat themselves, and discards a complete answer of that kind from 16,000 characters on. If the connection breaks mid-answer, the gateway asks the model to continue from the text a client could show. With no visible text it retries the request instead. `hermes -z` and `hermes chat -q` show only the final answer, so they also discard the unfinished part on interruption.
-- A model that does not want to answer. The person sees the reason, and the model does not get that question again.
+- When the model refuses to answer, the person sees the reason. The gateway hides the refused question from the model on later turns. If it cannot save that change, it logs a warning and the model may see the question again.
 - The numbers of tokens after each step of an answer, which the command reads for its status bar. Individual counts and totals are capped at 18,446,744,073,709,551,615.
 - `hermes gateway status` and `hermes gateway stop`, if ferrmes was started under the name `hermes-gateway`. Hermes knows a gateway by the name of its program.
 - `hermes logs`, with the lines about the parts that ferrmes has.
@@ -66,7 +66,7 @@ The library can send SMS without starting the web hook. Sending SMS from timed j
 
 ## The database today
 
-`crates/storage` reads and writes `state.db`, the database of Hermes v1.0.8. Python Hermes can use a file that Rust made, and Rust can use a file of Hermes. The library makes a new file, saves a chat, adds messages to it one by one or as a group, and reads back the chat and its active messages in the order of the stored `messages.id` column. For the gateway it also counts the turns, saves the tokens they used, and starts a chat new. `Store::reader` gives one more connection that reads while the store waits for another program. In older files that store IDs as text, `11022` comes before `5078`.
+`crates/storage` reads and writes `state.db`, the database of Hermes v1.0.8. Python Hermes and ferrmes can each read a database created by the other. [Gateway compatibility](#the-gateway-today) also depends on the settings saved for each chat. The library makes a new file, saves a chat, adds messages to it one by one or as a group, and reads back the chat and its active messages in the order of the stored `messages.id` column. For the gateway it also counts the turns, saves the tokens they used, and starts a chat new. `Store::reader` opens a separate read connection. In older files that store IDs as text, `11022` comes before `5078`.
 
 - Saving a chat again fills missing details and can replace an unknown source. A deleted chat does not come back.
 - Messages and assistant tool calls with a provider ID get stable IDs. Within a batch, the store links tool results to matching earlier calls since the last user message. It does not look up calls from earlier writes.
@@ -152,7 +152,9 @@ The server URL is the first non-empty value in this order: `model.base_url`, top
 
 The key comes from `model.api_key`, then the variable named by `model.key_env`, then the variable that belongs to the host of the server. For example, `api.deepseek.com` gets `DEEPSEEK_API_KEY`. Without one, the server gets no real key.
 
-The gateway saves a new chat in `state.db` at once, a message before it asks the model, and the answer at the end of the turn. When the file does not open at the start, the gateway ends with code 1, and `gateway_state.json` has `unavailable` as the status of `session_store`. One connection to the file writes, and four others read, so one chat can open while another one waits for the disk.
+The gateway saves a new chat in `state.db` at once, a message before it asks the model, and the answer at the end of the turn. When the file does not open at the start, the gateway ends with code 1, and `gateway_state.json` has `unavailable` as the status of `session_store`. One connection writes and four others read. With a write-ahead log, one chat can open while another waits for a writer.
+
+If the gateway cannot save a reply, it warns the person and keeps the turn in memory for the next question. After the next successfully saved turn, the model gets the history from `state.db` again, without the lost reply.
 
 A single question (`hermes -z`) stops when the last subscribed client disconnects. Each client can queue up to 16,384 events or 4 MiB per chat. Exceeding either limit drops that chat's queued events and subscription. The turn continues even if the client then disconnects. The client can use `session.resume` after `session.replay_gap`.
 
