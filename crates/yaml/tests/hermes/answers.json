@@ -2176,5 +2176,56 @@
 },
 {
 "value": "{'a': 1, 'b': 2, 'd': True}"
+},
+{
+"value": "{'a': ''}"
+},
+{
+"value": "{'a': None}"
+},
+{
+"value": "{'a': None}"
+},
+{
+"value": "{'a': ''}"
+},
+{
+"value": "{'a': '~'}"
+},
+{
+"error": "IndexError"
+},
+{
+"value": "{'a': None}"
+},
+{
+"error": "IndexError"
+},
+{
+"error": "KeyError"
+},
+{
+"value": "{'a': '', 'b': ''}"
+},
+{
+"value": "{'': 'v'}"
+},
+{
+"value": "['', 1]"
+},
+{
+"error": "ConstructorError"
+},
+{
+"error": "ConstructorError"
+},
+{
+"value": "{'a': ['b:c', None]}"
+},
+{
+"value": "''"
+},
+{
+"value": "{'a': ['b:c', None]}"
 }
 ]

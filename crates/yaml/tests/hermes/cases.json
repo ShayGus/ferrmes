@@ -724,5 +724,22 @@
 "---\na: 'x'#c\nb: yes",
 "a: 'x'#c\nb: [http://h]",
 "---\na: &x 1\nb: *x\nd: yes",
-"---\na: &x 1\nb: &y 2\nd: yes"
+"---\na: &x 1\nb: &y 2\nd: yes",
+"a: !",
+"a: ! ~",
+"a: ! ''",
+"a: !!str",
+"a: !!str ~",
+"a: !!int",
+"a: !!null",
+"a: !!float",
+"a: !!bool",
+"a: &x ! \nb: *x",
+"! : v",
+"[! , 1]",
+"a: !!timestamp",
+"a: !!seq",
+"---\na: [b:c, ! ]",
+"! ",
+"a: [b:c, ! ]"
 ]

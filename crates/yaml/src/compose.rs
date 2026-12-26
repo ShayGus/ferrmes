@@ -85,6 +85,8 @@ struct Composer<'a> {
     open: Vec<Open>,
     /// The scalars without a tag. Their rules are known only at the end of the text.
     untagged: Vec<NodeId>,
+    /// A `!` without a text. It is a text for `libyaml` and no value for the parser in Python.
+    lone_marks: Vec<NodeId>,
     has_document: bool,
     can_be_newer: bool,
     libyaml_refuses: bool,
@@ -146,7 +148,12 @@ impl Composer<'_> {
                     None if !matches!(style, ScalarStyle::Plain { .. }) => Tag::Str,
                     Some(tag) if !is_non_specific(tag) => Tag::from_written(tag),
                     // Hermes also takes a text in quotes for a number if `!` stands before it.
-                    _ => {
+                    mark => {
+                        if mark.is_some()
+                            && matches!(style, ScalarStyle::Plain { implicit: true, .. })
+                        {
+                            self.lone_marks.push(self.nodes.len());
+                        }
                         self.untagged.push(self.nodes.len());
                         Tag::Str
                     }
@@ -275,6 +282,11 @@ impl Composer<'_> {
             let node = &mut self.nodes[id];
             if let Kind::Scalar(text) = &node.kind {
                 node.tag = resolve(text, rules);
+            }
+        }
+        if !self.libyaml_refuses {
+            for id in self.lone_marks {
+                self.nodes[id].tag = Tag::Str;
             }
         }
         Document {
