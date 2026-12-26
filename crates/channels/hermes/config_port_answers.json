@@ -1,0 +1,129 @@
+[
+{
+"port": "8644",
+"url": "http://localhost:8644",
+"check": {
+"status": "ok"
+}
+},
+{
+"port": "1:30",
+"url": "http://localhost:90",
+"check": {
+"status": "ok"
+}
+},
+{
+"port": "22:30",
+"url": "http://localhost:1350",
+"check": {
+"status": "ok"
+}
+},
+{
+"port": "-1:30",
+"url": "http://localhost:-90",
+"check": {
+"status": "ok"
+}
+},
+{
+"port": "1:30.5",
+"url": "http://localhost:90.5",
+"check": {
+"status": "ok"
+}
+},
+{
+"port": "09:30",
+"url": "http://localhost:09:30",
+"check": {
+"status": "ok"
+}
+},
+{
+"port": "0o10",
+"url": "http://localhost:0o10",
+"check": {
+"status": "ok"
+}
+},
+{
+"port": "010",
+"url": "http://localhost:8",
+"check": {
+"status": "ok"
+}
+},
+{
+"port": "1__0",
+"url": "http://localhost:10",
+"check": {
+"status": "ok"
+}
+},
+{
+"port": "2026-01-02",
+"url": "http://localhost:2026-01-02",
+"check": {
+"status": "ok"
+}
+},
+{
+"port": "2026-01-02T03:04:05Z",
+"url": "http://localhost:2026-01-02 03:04:05+00:00",
+"check": {
+"status": "ok"
+}
+},
+{
+"port": "2026-13-02",
+"url": "http://localhost:8644",
+"check": {
+"status": "degraded",
+"detail": "invalid config (ValueError)"
+}
+},
+{
+"port": "10000000000000000000000000000000000000000",
+"url": "http://localhost:10000000000000000000000000000000000000000",
+"check": {
+"status": "ok"
+}
+},
+{
+"port": "y",
+"url": "http://localhost:True",
+"check": {
+"status": "ok"
+}
+},
+{
+"port": "'1:30'",
+"url": "http://localhost:1:30",
+"check": {
+"status": "ok"
+}
+},
+{
+"port": "1e3",
+"url": "http://localhost:1000.0",
+"check": {
+"status": "ok"
+}
+},
+{
+"port": "1.0e+3",
+"url": "http://localhost:1000.0",
+"check": {
+"status": "ok"
+}
+},
+{
+"port": "[1:30, 2]",
+"url": "http://localhost:[90, 2]",
+"check": {
+"status": "ok"
+}
+}
+]

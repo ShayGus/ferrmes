@@ -359,7 +359,8 @@ impl Output {
         self.notify_all.get_or_insert_with(|| {
             std::fs::read_to_string(home.join("config.yaml"))
                 .ok()
-                .and_then(|raw| serde_saphyr::from_str::<Value>(&raw).ok())
+                .and_then(|raw| ferrmes_yaml::safe_load(&raw).ok())
+                .map(|config| config.to_json())
                 .is_some_and(|config| {
                     notification_mode(
                         config["display"]["platforms"]["telegram"]["notifications"]

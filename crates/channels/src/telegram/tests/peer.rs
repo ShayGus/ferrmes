@@ -118,8 +118,9 @@ impl Peer {
                     if !path.try_exists()? {
                         continue;
                     }
-                    let layer: Config = serde_saphyr::from_str(&std::fs::read_to_string(path)?)
+                    let layer = ferrmes_yaml::safe_load(&std::fs::read_to_string(path)?)
                         .map_err(std::io::Error::other)?;
+                    let layer: Config = serde_json::from_value(layer.to_json())?;
                     if layer.platforms.values().any(|p| {
                         p.home_channel
                             .as_ref()

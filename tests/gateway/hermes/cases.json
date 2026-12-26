@@ -783,5 +783,29 @@
     {"name": "the text: Try again in 1s500ms", "body": "{\"error\": {\"message\": \"Try again in 1s500ms\"}}"},
     {"name": "the text: Try again in 2 minutes, 3 seconds, 500 ms", "body": "{\"error\": {\"message\": \"Try again in 2 minutes, 3 seconds, 500 ms\"}}"},
     {"name": "a pause beside a list of errors", "body": "{\"error\": [{\"message\": \"Too many requests\"}], \"retry_after\": 300}"}
+  ],
+  "numbers": [
+    {"name": "90"},
+    {"name": "1.5"},
+    {"name": "1:30"},
+    {"name": "-1:30"},
+    {"name": "1:30.5"},
+    {"name": "0:30"},
+    {"name": "0o10"},
+    {"name": "010"},
+    {"name": "0x10"},
+    {"name": "1__0"},
+    {"name": "1_0.5"},
+    {"name": "2026-01-02"},
+    {"name": "2026-01-02T03:04:05Z"},
+    {"name": "10000000000000000000000000000000000000000"},
+    {"name": "-10000000000000000000000000000000000000000"},
+    {"name": "'1:30'"},
+    {"name": "'1_0'"},
+    {"name": "y"},
+    {"name": "n"},
+    {"name": "~"},
+    {"name": "many"},
+    {"name": "[1]"}
   ]
 }

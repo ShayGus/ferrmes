@@ -1,19 +1,13 @@
 //! What the store needs to know beside the place of the file.
 
 use std::{
-    fmt, fs,
+    fs,
     path::{Path, PathBuf},
 };
 
-use serde::{
-    Deserialize, Deserializer,
-    de::{MapAccess, SeqAccess, Visitor},
-};
+use ferrmes_yaml::{Yaml, safe_load};
 
-use crate::hermes_format::{
-    is_whitespace, parse_integer,
-    repr::{float_repr, str_repr},
-};
+use crate::hermes_format::{is_whitespace, parse_integer};
 
 /// How to open a `state.db`.
 #[derive(Clone, Debug, Default)]
@@ -60,8 +54,8 @@ pub fn profile_option(profile: &str, home: Option<&Path>) -> String {
 pub struct DatabaseSettings {
     pub(crate) journal: ConfiguredJournal,
     /// The settings with a number, in the order in which Hermes uses them.
-    pub(crate) sizes: Vec<(&'static str, Setting)>,
-    pub(crate) synchronous: Option<Setting>,
+    pub(crate) sizes: Vec<(&'static str, Yaml)>,
+    pub(crate) synchronous: Option<Yaml>,
 }
 
 /// The value of `database.journal_mode`.
@@ -89,16 +83,9 @@ impl DatabaseSettings {
     /// Only the store says that a value is wrong, at each open, as Hermes does.
     #[must_use]
     pub fn from_config(yaml: &str, expand: impl Fn(String) -> String) -> Self {
-        let options = serde_saphyr::options! {
-            with_snippet: false,
-            duplicate_keys: serde_saphyr::DuplicateKeyPolicy::Error,
-            legacy_octal_numbers: true,
-            lowercase_radix_prefixes_only: true,
-            non_finite_float_policy: serde_saphyr::NonFiniteFloatPolicy::PassThrough,
-        };
-        match serde_saphyr::from_str_with_options::<Setting>(yaml, options) {
-            Ok(Setting::Map(file)) => Self::from_section(&file, expand),
-            Ok(Setting::Null) => Self::default(),
+        match safe_load(yaml) {
+            Ok(file @ Yaml::Map(_)) => Self::from_file(&file, expand),
+            Ok(Yaml::Null) => Self::default(),
             Ok(_) | Err(_) => Self::unreadable(),
         }
     }
@@ -112,17 +99,17 @@ impl DatabaseSettings {
         }
     }
 
-    fn from_section(file: &[(Setting, Setting)], expand: impl Fn(String) -> String) -> Self {
-        let Some(Setting::Map(section)) = value_of(file, "database") else {
+    fn from_file(file: &Yaml, expand: impl Fn(String) -> String) -> Self {
+        let Some(section) = file.get("database") else {
             return Self::default();
         };
         let setting = |name| {
-            let value = value_of(section, name).filter(|value| **value != Setting::Null)?;
-            Some(value.expanded(&expand))
+            let value = section.get(name).filter(|value| **value != Yaml::Null)?;
+            Some(expanded(value, &expand))
         };
         let journal = match setting("journal_mode") {
-            Some(Setting::Text(mode)) if is_delete(&mode) => ConfiguredJournal::Delete,
-            Some(Setting::Text(_)) => ConfiguredJournal::WriteAheadLog,
+            Some(Yaml::Text(mode)) if is_delete(&mode) => ConfiguredJournal::Delete,
+            Some(Yaml::Text(_)) => ConfiguredJournal::WriteAheadLog,
             _ => ConfiguredJournal::Unset,
         };
         let sizes = SIZES
@@ -140,134 +127,27 @@ fn is_delete(mode: &str) -> bool {
     mode.to_lowercase().trim_matches(is_whitespace) == "delete"
 }
 
-fn value_of<'a>(map: &'a [(Setting, Setting)], name: &str) -> Option<&'a Setting> {
-    let is_name = |key: &Setting| matches!(key, Setting::Text(text) if text == name);
-    map.iter()
-        .find(|(key, _)| is_name(key))
-        .map(|(_, value)| value)
-}
-
-/// A value of `config.yaml`. It prints as in Python, because the log shows a wrong value in this form.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Setting {
-    Null,
-    Bool(bool),
-    /// The decimal digits, because Python has no limit for a whole number.
-    Integer(String),
-    Float(f64),
-    Text(String),
-    List(Vec<Self>),
-    Map(Vec<(Self, Self)>),
-}
-
-impl Setting {
-    /// `int(str(value).strip())`, as decimal digits.
-    pub(crate) fn to_integer(&self) -> Option<String> {
-        match self {
-            Self::Integer(digits) => Some(digits.clone()),
-            Self::Text(text) => parse_integer(text),
-            _ => None,
-        }
-    }
-
-    fn expanded(&self, expand: &impl Fn(String) -> String) -> Self {
-        match self {
-            Self::Text(text) => Self::Text(expand(text.clone())),
-            Self::List(values) => {
-                Self::List(values.iter().map(|value| value.expanded(expand)).collect())
-            }
-            Self::Map(values) => {
-                let values = values.iter();
-                let values = values.map(|(key, value)| (key.clone(), value.expanded(expand)));
-                Self::Map(values.collect())
-            }
-            other => other.clone(),
-        }
+/// `int(str(value).strip())`, as decimal digits.
+pub(crate) fn to_integer(value: &Yaml) -> Option<String> {
+    match value {
+        Yaml::Integer(digits) => Some(digits.clone()),
+        Yaml::Text(text) => parse_integer(text),
+        _ => None,
     }
 }
 
-impl fmt::Display for Setting {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Null => f.write_str("None"),
-            Self::Bool(true) => f.write_str("True"),
-            Self::Bool(false) => f.write_str("False"),
-            Self::Integer(digits) => f.write_str(digits),
-            Self::Float(number) => f.write_str(&float_repr(*number)),
-            Self::Text(text) => f.write_str(&str_repr(text.as_str())),
-            Self::List(values) => {
-                let values: Vec<_> = values.iter().map(Self::to_string).collect();
-                write!(f, "[{}]", values.join(", "))
-            }
-            Self::Map(values) => {
-                let values = values.iter().map(|(key, value)| format!("{key}: {value}"));
-                write!(f, "{{{}}}", values.collect::<Vec<_>>().join(", "))
-            }
+fn expanded(value: &Yaml, expand: &impl Fn(String) -> String) -> Yaml {
+    match value {
+        Yaml::Text(text) => Yaml::Text(expand(text.clone())),
+        Yaml::List(values) => {
+            Yaml::List(values.iter().map(|value| expanded(value, expand)).collect())
         }
-    }
-}
-
-impl<'de> Deserialize<'de> for Setting {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        deserializer.deserialize_any(SettingVisitor)
-    }
-}
-
-struct SettingVisitor;
-
-impl<'de> Visitor<'de> for SettingVisitor {
-    type Value = Setting;
-
-    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("a value")
-    }
-
-    fn visit_unit<E>(self) -> Result<Setting, E> {
-        Ok(Setting::Null)
-    }
-
-    fn visit_bool<E>(self, value: bool) -> Result<Setting, E> {
-        Ok(Setting::Bool(value))
-    }
-
-    fn visit_i64<E>(self, value: i64) -> Result<Setting, E> {
-        Ok(Setting::Integer(value.to_string()))
-    }
-
-    fn visit_u64<E>(self, value: u64) -> Result<Setting, E> {
-        Ok(Setting::Integer(value.to_string()))
-    }
-
-    fn visit_i128<E>(self, value: i128) -> Result<Setting, E> {
-        Ok(Setting::Integer(value.to_string()))
-    }
-
-    fn visit_u128<E>(self, value: u128) -> Result<Setting, E> {
-        Ok(Setting::Integer(value.to_string()))
-    }
-
-    fn visit_f64<E>(self, value: f64) -> Result<Setting, E> {
-        Ok(Setting::Float(value))
-    }
-
-    fn visit_str<E>(self, value: &str) -> Result<Setting, E> {
-        Ok(Setting::Text(value.to_owned()))
-    }
-
-    fn visit_seq<A: SeqAccess<'de>>(self, mut values: A) -> Result<Setting, A::Error> {
-        let mut list = Vec::new();
-        while let Some(value) = values.next_element()? {
-            list.push(value);
+        Yaml::Map(pairs) => {
+            let pairs = pairs.iter();
+            let pairs = pairs.map(|(key, value)| (key.clone(), expanded(value, expand)));
+            Yaml::Map(pairs.collect())
         }
-        Ok(Setting::List(list))
-    }
-
-    fn visit_map<A: MapAccess<'de>>(self, mut values: A) -> Result<Setting, A::Error> {
-        let mut map = Vec::new();
-        while let Some(value) = values.next_entry()? {
-            map.push(value);
-        }
-        Ok(Setting::Map(map))
+        other => other.clone(),
     }
 }
 

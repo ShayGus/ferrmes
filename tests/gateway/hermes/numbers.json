@@ -1,0 +1,200 @@
+[
+  {
+    "name": "90",
+    "idle_exit": 90.0,
+    "drain": 90.0,
+    "restart_warning": 90.0,
+    "silence": 90.0,
+    "network_wait": 5400.0,
+    "log_size": 94371840
+  },
+  {
+    "name": "1.5",
+    "idle_exit": 1.5,
+    "drain": 1.5,
+    "restart_warning": 1.5,
+    "silence": 1.5,
+    "network_wait": 90.0,
+    "log_size": 1572864.0
+  },
+  {
+    "name": "1:30",
+    "idle_exit": 90.0,
+    "drain": 90.0,
+    "restart_warning": 90.0,
+    "silence": 90.0,
+    "network_wait": 5400.0,
+    "log_size": 94371840
+  },
+  {
+    "name": "-1:30",
+    "idle_exit": 0.0,
+    "drain": 0.0,
+    "restart_warning": 0.0,
+    "silence": -90.0,
+    "network_wait": 0.0,
+    "log_size": -94371840
+  },
+  {
+    "name": "1:30.5",
+    "idle_exit": 90.5,
+    "drain": 90.5,
+    "restart_warning": 90.5,
+    "silence": 90.5,
+    "network_wait": 5430.0,
+    "log_size": 94896128.0
+  },
+  {
+    "name": "0:30",
+    "idle_exit": 600.0,
+    "drain": 0.0,
+    "restart_warning": 1800.0,
+    "silence": 1800.0,
+    "network_wait": 21600.0,
+    "log_size": "TypeError"
+  },
+  {
+    "name": "0o10",
+    "idle_exit": 600.0,
+    "drain": 0.0,
+    "restart_warning": 1800.0,
+    "silence": 1800.0,
+    "network_wait": 21600.0,
+    "log_size": "TypeError"
+  },
+  {
+    "name": "010",
+    "idle_exit": 8.0,
+    "drain": 8.0,
+    "restart_warning": 8.0,
+    "silence": 8.0,
+    "network_wait": 480.0,
+    "log_size": 8388608
+  },
+  {
+    "name": "0x10",
+    "idle_exit": 16.0,
+    "drain": 16.0,
+    "restart_warning": 16.0,
+    "silence": 16.0,
+    "network_wait": 960.0,
+    "log_size": 16777216
+  },
+  {
+    "name": "1__0",
+    "idle_exit": 10.0,
+    "drain": 10.0,
+    "restart_warning": 10.0,
+    "silence": 10.0,
+    "network_wait": 600.0,
+    "log_size": 10485760
+  },
+  {
+    "name": "1_0.5",
+    "idle_exit": 10.5,
+    "drain": 10.5,
+    "restart_warning": 10.5,
+    "silence": 10.5,
+    "network_wait": 630.0,
+    "log_size": 11010048.0
+  },
+  {
+    "name": "2026-01-02",
+    "idle_exit": 600.0,
+    "drain": 0.0,
+    "restart_warning": 1800.0,
+    "silence": 1800.0,
+    "network_wait": 21600.0,
+    "log_size": "TypeError"
+  },
+  {
+    "name": "2026-01-02T03:04:05Z",
+    "idle_exit": 600.0,
+    "drain": 0.0,
+    "restart_warning": 1800.0,
+    "silence": 1800.0,
+    "network_wait": 21600.0,
+    "log_size": "TypeError"
+  },
+  {
+    "name": "10000000000000000000000000000000000000000",
+    "idle_exit": 1e+40,
+    "drain": 1e+40,
+    "restart_warning": 1e+40,
+    "silence": 1e+40,
+    "network_wait": 6.0000000000000004e+41,
+    "log_size": 10485760000000000000000000000000000000000000000
+  },
+  {
+    "name": "-10000000000000000000000000000000000000000",
+    "idle_exit": 0.0,
+    "drain": 0.0,
+    "restart_warning": 0.0,
+    "silence": -1e+40,
+    "network_wait": 0.0,
+    "log_size": -10485760000000000000000000000000000000000000000
+  },
+  {
+    "name": "'1:30'",
+    "idle_exit": 600.0,
+    "drain": 0.0,
+    "restart_warning": 1800.0,
+    "silence": 1800.0,
+    "network_wait": 21600.0,
+    "log_size": "TypeError"
+  },
+  {
+    "name": "'1_0'",
+    "idle_exit": 10.0,
+    "drain": 10.0,
+    "restart_warning": 10.0,
+    "silence": 10.0,
+    "network_wait": 600.0,
+    "log_size": "TypeError"
+  },
+  {
+    "name": "y",
+    "idle_exit": 1.0,
+    "drain": 0.0,
+    "restart_warning": 1.0,
+    "silence": 1800.0,
+    "network_wait": 60.0,
+    "log_size": 1048576
+  },
+  {
+    "name": "n",
+    "idle_exit": 0.0,
+    "drain": 0.0,
+    "restart_warning": 0.0,
+    "silence": 1800.0,
+    "network_wait": 0.0,
+    "log_size": 5242880
+  },
+  {
+    "name": "~",
+    "idle_exit": 600.0,
+    "drain": 0.0,
+    "restart_warning": 1800.0,
+    "silence": 1800.0,
+    "network_wait": 21600.0,
+    "log_size": 5242880
+  },
+  {
+    "name": "many",
+    "idle_exit": 600.0,
+    "drain": 0.0,
+    "restart_warning": 1800.0,
+    "silence": 1800.0,
+    "network_wait": 21600.0,
+    "log_size": "TypeError"
+  },
+  {
+    "name": "[1]",
+    "idle_exit": 600.0,
+    "drain": 0.0,
+    "restart_warning": 1800.0,
+    "silence": 1800.0,
+    "network_wait": 21600.0,
+    "log_size": "TypeError"
+  }
+]

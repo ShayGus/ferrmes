@@ -109,7 +109,7 @@ async fn topic_creation_directory_and_atomic_yaml_updates_match_hermes() {
             if let Some(raw) = expected["raw"].as_str() {
                 assert_eq!(text, raw, "{input}");
             }
-            serde_saphyr::from_str(&text).unwrap()
+            ferrmes_yaml::safe_load(&text).unwrap().to_json()
         } else {
             Value::Null
         };

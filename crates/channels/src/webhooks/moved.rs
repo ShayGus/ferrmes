@@ -1,6 +1,7 @@
 //! Delivery diagnostics for platforms that Hermes moved into plugins.
 //! Reporting an unloaded plugin must not require resolving profile secrets.
 
+use ferrmes_yaml::safe_load;
 use serde_json::Value;
 use std::path::Path;
 use tokio::fs;
@@ -92,7 +93,7 @@ impl Plugin {
 
 async fn layer(home: &Path) -> Value {
     match fs::read_to_string(home.join("config.yaml")).await {
-        Ok(raw) => serde_saphyr::from_str(&raw).unwrap_or_default(),
+        Ok(raw) => safe_load(&raw).map_or(Value::Null, |config| config.to_json()),
         Err(_) => Value::Null,
     }
 }

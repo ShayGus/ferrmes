@@ -14,12 +14,12 @@ base16ct.workspace = true
 chrono.workspace = true
 fastrand = "2.5.0"
 ferrmes-types.workspace = true
+ferrmes-yaml.workspace = true
 indexmap = { workspace = true, features = ["serde"] }
 regex.workspace = true
 rusqlite = { workspace = true, features = ["backup", "fallible_uint"] }
 rustix = { workspace = true, features = ["process", "fs"] }
 serde.workspace = true
-serde-saphyr.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 tempfile.workspace = true

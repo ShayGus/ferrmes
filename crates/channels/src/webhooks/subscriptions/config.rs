@@ -9,6 +9,7 @@ use super::{
     display::display_home,
 };
 use crate::python::strip;
+use ferrmes_yaml::safe_load;
 use serde_json::Value;
 use std::{collections::HashMap, env, fs, path::Path, sync::LazyLock};
 
@@ -58,8 +59,8 @@ fn effective(home: &Path, managed: Option<&Path>) -> Value {
     let layer = |dir: &Path, user: bool| {
         let mut data = fs::read_to_string(dir.join("config.yaml"))
             .ok()
-            .and_then(|raw| serde_saphyr::from_str::<Value>(&raw).ok())
-            .unwrap_or_default();
+            .and_then(|raw| safe_load(&raw).ok())
+            .map_or(Value::Null, |config| config.to_json());
         for path in [
             "/timezone",
             "/platforms/webhook/enabled",
@@ -175,4 +176,27 @@ fn hermes_managed_webhook_overrides_expanded_user_configuration() {
     assert!(resolve().is_err());
     fs::write(&policy, "platforms: {webhook: {extra: {host: admin}}}").unwrap();
     assert_eq!(resolve().unwrap(), "http://admin:9876");
+}
+
+/// Rule YAML-001, with the answers of `test-kit/yaml_oracle.py`.
+#[test]
+fn each_form_of_a_port_is_the_one_of_hermes() {
+    let answers = include_str!("../../../hermes/config_port_answers.json");
+    let answers: Vec<Value> = serde_json::from_str(answers).unwrap();
+    assert_ne!(answers.len(), 0);
+    for hermes in answers {
+        let port = hermes["port"].as_str().unwrap();
+        let home = tempfile::tempdir().unwrap();
+        fs::write(
+            home.path().join("config.yaml"),
+            format!("platforms: {{webhook: {{enabled: true, extra: {{port: {port}}}}}}}"),
+        )
+        .unwrap();
+        let url = base_url(home.path(), &effective(home.path(), None));
+        if hermes["check"]["status"] == "ok" {
+            assert_eq!(url.unwrap(), hermes["url"], "{port}");
+        } else {
+            assert!(url.is_err(), "{port}");
+        }
+    }
 }

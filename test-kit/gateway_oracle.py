@@ -14,6 +14,7 @@
     gateway_oracle.py HERMES CASES notes                        reads the notes of the JSON file as a gateway does
     gateway_oracle.py HERMES CASES records                      judges the records of a first gateway in the JSON file
     gateway_oracle.py HERMES CASES limits                       reads what model servers say about their limits
+    gateway_oracle.py HERMES CASES numbers [PART OF A NAME]     reads each value as a time and as the size of the log
 
 HERMES is the Hermes source directory. See test-kit/README.md, "Answers for the gateway in Rust",
 for the test environment and how to save a complete set of answers.
@@ -1503,6 +1504,46 @@ def in_chats(cases):
     return at_the_same_time(answer, cases)
 
 
+# Hermes copies settings into the environment when it starts, so each value needs a program of its own.
+READ_NUMBERS = """
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import hermes_logging
+try:
+    hermes_logging.setup_logging()
+    log_size = next(log.maxBytes for log in hermes_logging._queued_file_handlers if log.baseFilename.endswith("/agent.log"))
+except Exception as error:
+    log_size = type(error).__name__
+from agent.turn_recovery_autorecover import offline_wait_seconds
+from gateway.run import GatewayRunner, _float_env
+from gateway.run_idle_exit import idle_exit_seconds
+print(json.dumps({
+    "idle_exit": idle_exit_seconds(None), "drain": GatewayRunner._load_restart_drain_timeout(),
+    "restart_warning": GatewayRunner._load_restart_after_turn_timeout(), "silence": _float_env("HERMES_AGENT_TIMEOUT", 1800),
+    "network_wait": offline_wait_seconds(), "log_size": log_size,
+}))
+"""
+
+
+def in_numbers(cases):
+    """Reads each value in the place of a time and of the size of the log. The times are in seconds."""
+    def answer(case):
+        value = case["name"]
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "config.yaml").write_text(
+                f"gateway: {{unmanaged_idle_exit_seconds: {value}}}\n"
+                f"agent: {{restart_drain_timeout: {value}, restart_after_turn_timeout: {value}, gateway_timeout: {value}, "
+                f"offline_wait_minutes: {value}}}\nlogging: {{max_size_mb: {value}}}\n"
+            )
+            own = {"PATH": os.environ["PATH"], "HOME": folder, "HERMES_HOME": folder}
+            run = subprocess.run([sys.executable, "-c", READ_NUMBERS, HERMES], env=own, cwd=folder, capture_output=True, text=True)
+            if run.returncode:
+                raise RuntimeError(run.stderr)
+            return {"name": value} | json.loads(run.stdout.splitlines()[-1])
+
+    return at_the_same_time(answer, cases)
+
+
 PARTS = {
     "gateways": in_gateways,
     "firsts": in_firsts,
@@ -1518,6 +1559,7 @@ PARTS = {
     "notes": in_notes,
     "records": in_records,
     "limits": in_limits,
+    "numbers": in_numbers,
 }
 cases = json.loads(Path(CASES).read_text())[PART]
 print(json.dumps(PARTS[PART](cases), indent=2, ensure_ascii=False))

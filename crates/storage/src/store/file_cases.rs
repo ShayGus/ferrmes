@@ -39,7 +39,7 @@ use crate::{
     },
     holders::can_be_hermes_on,
     journal::set_synchronous,
-    options::{ConfiguredJournal, Setting},
+    options::ConfiguredJournal,
     repair::{self, Health},
     search_index::lock_rebuild,
     testing::{
@@ -462,7 +462,7 @@ impl Run {
             }
             "synchronous_on_macos" => {
                 let conn = Connection::open_in_memory()?;
-                let setting = Setting::Text(text(value).to_owned());
+                let setting = ferrmes_yaml::Yaml::Text(text(value).to_owned());
                 set_synchronous(&conn, "state.db", &setting, true)?;
                 return Ok(
                     conn.pragma_query_value(None, "synchronous", |row| Ok(cell(row.get_ref(0)?)))?

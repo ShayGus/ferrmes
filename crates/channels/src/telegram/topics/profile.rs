@@ -10,6 +10,7 @@ use std::{
     path::Path,
 };
 
+use ferrmes_yaml::{Yaml, safe_load};
 use serde_json::{Value, json};
 use tempfile::NamedTempFile;
 use tokio::task::spawn_blocking;
@@ -19,16 +20,39 @@ use super::Chat;
 use crate::python::{as_integer, integer, truth};
 
 fn parse(text: &str) -> io::Result<Value> {
-    let options = serde_saphyr::options! {
-        with_snippet:false,
-        duplicate_keys:serde_saphyr::DuplicateKeyPolicy::Error,
-        reject_unsupported_tags:true,
-    };
-    match serde_saphyr::from_str_with_options::<Option<Value>>(text, options) {
-        Ok(Some(value @ Value::Object(_))) => Ok(value),
-        Ok(None | Some(Value::Null)) => Ok(json!({})),
+    match safe_load(text) {
+        Ok(value @ Yaml::Map(_)) => Ok(value.to_json()),
+        Ok(Yaml::Null) => Ok(json!({})),
         _ => Err(io::Error::other("invalid Telegram profile configuration")),
     }
+}
+
+/// The values that are a text in JSON but not in YAML, such as a date. A comparison of JSON does not see that a change
+/// put quotes around one.
+fn only_in_yaml(text: &str) -> Vec<Yaml> {
+    fn collect(value: Yaml, found: &mut Vec<Yaml>) {
+        match value {
+            Yaml::List(items) => items.into_iter().for_each(|item| collect(item, found)),
+            Yaml::Map(pairs) => pairs.into_iter().for_each(|(_, item)| collect(item, found)),
+            Yaml::Text(_) => {}
+            other if other.to_json().is_string() => found.push(other),
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    if let Ok(value) = safe_load(text) {
+        collect(value, &mut found);
+    }
+    found
+}
+
+/// If the changed text has the expected values, and each other value kept its type.
+fn is_expected(updated: &str, raw: &str, expected: &Value) -> bool {
+    parse(updated).is_ok_and(|data| &data == expected)
+        && only_in_yaml(updated)
+            .iter()
+            .map(Yaml::to_string)
+            .eq(only_in_yaml(raw).iter().map(Yaml::to_string))
 }
 
 pub(super) async fn read(home: &Path) -> Option<Vec<Chat>> {
@@ -204,7 +228,7 @@ fn yaml_name(name: &str) -> String {
         && name
             .chars()
             .all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | ' '))
-        && serde_saphyr::from_str::<Value>(name).is_ok_and(|v| v == name)
+        && safe_load(name).is_ok_and(|value| matches!(value, Yaml::Text(text) if text == name))
     {
         name.to_owned()
     } else {
@@ -236,7 +260,7 @@ fn edit(raw: &str, chat: i64, name: &str, thread: i64, force: bool) -> io::Resul
             .thread(&mut lines, thread);
         format!("{}\n", lines.join("\n"))
     };
-    let updated = if parse(&updated).is_ok_and(|data| data == expected) {
+    let updated = if is_expected(&updated, raw, &expected) {
         updated
     } else {
         flow::edit(raw, &expected, row, topic).ok_or_else(invalid)?
@@ -266,7 +290,7 @@ fn edit(raw: &str, chat: i64, name: &str, thread: i64, force: bool) -> io::Resul
         normalized.push_str(value);
         normalized.push_str(&line[start + token.len()..]);
     }
-    if normalized != updated && parse(&normalized).is_ok_and(|data| data == expected) {
+    if normalized != updated && is_expected(&normalized, raw, &expected) {
         return Ok(Some(normalized));
     }
     Ok(Some(updated))
@@ -301,4 +325,39 @@ pub(super) async fn save(home: &Path, chat: &str, name: &str, thread: i64, force
         Ok(Err(error)) => warn!("Telegram topic persistence failed: {error}"),
         Err(error) => warn!("Telegram topic persistence worker failed: {error}"),
     }
+}
+
+/// The YAML writer of Hermes puts quotes around a name that its reader would take for another type, such as a date in
+/// `tests/test_hermes_yaml.py`.
+#[test]
+fn a_saved_topic_name_stays_a_text() {
+    for name in ["Work", "2026-01-02", "1__0", "010", "y", "0o10", "1:30"] {
+        let text = edit("display: {}\n", 42, name, 401, true).unwrap().unwrap();
+        let Yaml::List(chats) = safe_load(&text)
+            .unwrap()
+            .get("platforms")
+            .and_then(|value| value.get("telegram")?.get("extra")?.get("dm_topics"))
+            .unwrap()
+            .clone()
+        else {
+            panic!("{text}");
+        };
+        let Some(Yaml::List(topics)) = chats[0].get("topics") else {
+            panic!("{text}");
+        };
+        assert_eq!(
+            topics[0].get("name"),
+            Some(&Yaml::Text(name.to_owned())),
+            "{text}"
+        );
+    }
+}
+
+/// Hermes writes the values that it read, so a date stays a date, as in `tests/test_hermes_yaml.py`.
+#[test]
+fn an_edit_does_not_change_the_type_of_another_value() {
+    let raw = "since: 2026-01-02\n";
+    let expected = parse(raw).unwrap();
+    assert!(is_expected("since: 2026-01-02 # edited\n", raw, &expected));
+    assert!(!is_expected("since: '2026-01-02'\n", raw, &expected));
 }

@@ -7557,6 +7557,43 @@
         ]
       ],
       "raw": "platforms:\n  telegram:\n    extra:\n      dm_topics:\n      - chat_id: 42\n        topics:\n        - name: Existing\n          thread_id: 42\n"
+    },
+    {
+      "extra": {
+        "dm_topics": [
+          {
+            "chat_id": 42,
+            "topics": [
+              {
+                "name": "Work"
+              },
+              {
+                "name": "Docs"
+              },
+              {
+                "name": "Mail"
+              },
+              {
+                "name": "Late"
+              }
+            ]
+          }
+        ]
+      },
+      "raw": "platforms:\n  telegram:\n    extra:\n      dm_topics:\n        - chat_id: 42\n          topics:\n            - name: Work\n              thread_id: 1:30\n            - name: Docs\n              thread_id: 1__0\n            - name: Mail\n              thread_id: 010\n            - name: Late\n              thread_id: 22:30\n",
+      "steps": [
+        [
+          "setup"
+        ],
+        [
+          "list"
+        ],
+        [
+          "ensure",
+          "42",
+          "Work"
+        ]
+      ]
     }
   ],
   "pruning": [

@@ -18,6 +18,7 @@ publish = false
 ferrmes-redact = { path = "crates/redact" }
 ferrmes-storage = { path = "crates/storage" }
 ferrmes-types = { path = "crates/types" }
+ferrmes-yaml = { path = "crates/yaml" }
 # The versions of the libraries that more than one package uses.
 assert-json-diff = "2.0.2"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
@@ -40,7 +41,6 @@ rusqlite = { version = "0.44.0", features = ["bundled"] }
 rustix = "1.1.7"
 rustpython-wtf8 = "0.6.0"
 serde = { version = "1.0.230", features = ["derive"] }
-serde-saphyr = { version = "3.1.0", default-features = false, features = ["deserialize"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
 tempfile = "3.27.0"
@@ -102,6 +102,7 @@ clap = { version = "4.6.10", default-features = false, features = ["derive", "st
 dotenvy.workspace = true
 ferrmes-storage.workspace = true
 ferrmes-types.workspace = true
+ferrmes-yaml.workspace = true
 fastrand = "2.5.0"
 ferrmes-channels = { path = "crates/channels" }
 ferrmes-redact.workspace = true
@@ -113,7 +114,6 @@ reqwest = { workspace = true, features = ["json", "stream"] }
 rustix = { workspace = true, features = ["fs", "param", "process"] }
 serde = { workspace = true, features = ["rc"] }
 serde-aux = { version = "4.7.0", default-features = false }
-serde-saphyr.workspace = true
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }
 sha2.workspace = true
 sse-stream = "0.3.0"

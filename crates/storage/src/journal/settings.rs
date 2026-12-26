@@ -1,5 +1,6 @@
 //! The settings for the size and the safety of the database.
 
+use ferrmes_yaml::Yaml;
 use rusqlite::Connection;
 use tracing::warn;
 
@@ -7,7 +8,7 @@ use crate::{
     DatabaseSettings,
     error::if_it_works,
     hermes_format::{LOG, is_whitespace, parse_integer},
-    options::Setting,
+    options::to_integer,
 };
 
 /// The levels of `PRAGMA synchronous`, from the lowest.
@@ -20,7 +21,7 @@ pub(crate) fn apply_settings(
     settings: &DatabaseSettings,
 ) -> rusqlite::Result<()> {
     for (name, value) in &settings.sizes {
-        if let Some(number) = value.to_integer() {
+        if let Some(number) = to_integer(value) {
             set(conn, name, &number)?;
         } else {
             warn!(target: LOG, "{label}: ignoring non-integer database.{name}={value}");
@@ -35,7 +36,7 @@ pub(crate) fn apply_settings(
 pub(crate) fn set_synchronous(
     conn: &Connection,
     label: &str,
-    value: &Setting,
+    value: &Yaml,
     is_macos: bool,
 ) -> rusqlite::Result<()> {
     let Some(level) = level(value) else {
@@ -64,17 +65,17 @@ fn set(conn: &Connection, name: &str, value: &str) -> rusqlite::Result<()> {
 }
 
 /// In YAML, a plain `off` is the same as `false`. A plain `on` says no level.
-fn level(value: &Setting) -> Option<usize> {
+fn level(value: &Yaml) -> Option<usize> {
     let number = match value {
-        Setting::Bool(false) => return Some(0),
-        Setting::Text(text) => {
+        Yaml::Bool(false) => return Some(0),
+        Yaml::Text(text) => {
             let name = text.trim_matches(is_whitespace).to_uppercase();
             if let Some(level) = LEVELS.iter().position(|level| *level == name) {
                 return Some(level);
             }
             parse_integer(text)?
         }
-        Setting::Integer(digits) => digits.clone(),
+        Yaml::Integer(digits) => digits.clone(),
         _ => return None,
     };
     number.parse().ok().filter(|level| *level < LEVELS.len())

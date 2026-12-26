@@ -10813,6 +10813,70 @@
         }
       },
       "raw": "platforms:\n  telegram:\n    extra:\n      dm_topics:\n        - chat_id: 42\n          topics:\n            - name: Existing\n              thread_id: 42\n            - name: Work\n              thread_id: 401\n"
+    },
+    {
+      "calls": [],
+      "answers": [
+        [
+          {
+            "id": "42:90",
+            "thread_id": "90",
+            "type": "dm",
+            "name": "Work"
+          },
+          {
+            "id": "42:10",
+            "thread_id": "10",
+            "type": "dm",
+            "name": "Docs"
+          },
+          {
+            "id": "42:8",
+            "thread_id": "8",
+            "type": "dm",
+            "name": "Mail"
+          },
+          {
+            "id": "42:1350",
+            "thread_id": "1350",
+            "type": "dm",
+            "name": "Late"
+          }
+        ],
+        "90"
+      ],
+      "saved": {
+        "platforms": {
+          "telegram": {
+            "extra": {
+              "dm_topics": [
+                {
+                  "chat_id": 42,
+                  "topics": [
+                    {
+                      "name": "Work",
+                      "thread_id": 90
+                    },
+                    {
+                      "name": "Docs",
+                      "thread_id": 10
+                    },
+                    {
+                      "name": "Mail",
+                      "thread_id": 8
+                    },
+                    {
+                      "name": "Late",
+                      "thread_id": 1350
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      },
+      "raw": "platforms:\n  telegram:\n    extra:\n      dm_topics:\n        - chat_id: 42\n          topics:\n            - name: Work\n              thread_id: 1:30\n            - name: Docs\n              thread_id: 1__0\n            - name: Mail\n              thread_id: 010\n            - name: Late\n              thread_id: 22:30\n"
     }
   ],
   "pruning": [
