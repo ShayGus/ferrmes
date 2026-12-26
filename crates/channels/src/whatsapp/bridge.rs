@@ -154,6 +154,8 @@ impl StateData {
     }
 }
 
+pub(super) const SCRIPT_HASH: &str = "cbf5c2fd36d65bcb";
+
 pub(super) struct Bridge {
     pub(super) settings: Arc<WhatsAppSettings>,
     pub(super) transport: Arc<dyn Transport>,
@@ -248,7 +250,7 @@ impl Bridge {
             "decrypt":state.health.snapshot(),
             "queueLength":state.messages.len(),
             "uptime":self.started.elapsed().as_secs_f64(),
-            "scriptHash":"cbf5c2fd36d65bcb",
+            "scriptHash":SCRIPT_HASH,
             "sendReadReceipts":self.settings.receipts,
             "waVersion":state.version.map(Build::number),
             "waVersionSource":state.version.map_or("not connected yet",|version|version.source),

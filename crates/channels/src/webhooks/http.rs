@@ -303,7 +303,10 @@ impl Adapter {
         let config = &route.config;
         let name = &route.name;
         if route.profile.is_none() && config["coalesce"].is_object() {
-            match self.runtime.coalesced_profile(&route.source(&id.id)) {
+            match self
+                .runtime
+                .coalesced_profile(&route.source(&id.id, &self.settings.bots))
+            {
                 WebhookProfile::Unknown => {
                     return Err(problem(StatusCode::SERVICE_UNAVAILABLE, RETRY));
                 }

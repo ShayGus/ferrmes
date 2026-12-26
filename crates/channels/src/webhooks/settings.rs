@@ -17,6 +17,7 @@ pub(super) const LOCAL: &str = "INSECURE_NO_AUTH";
 /// Launch settings for the webhook listener. Profile-local subscriptions
 /// are read from the launch home even when a request serves another profile.
 pub struct WebhookSettings {
+    pub(super) bots: Vec<String>,
     pub enabled: bool,
     pub(super) home: PathBuf,
     pub(super) host: String,
@@ -70,6 +71,7 @@ impl WebhookSettings {
             }
         };
         Ok(Self {
+            bots: crate::event::bot_users(&extra["bot_users"]),
             enabled,
             home,
             host: extra["host"].as_str().unwrap_or_default().to_owned(),

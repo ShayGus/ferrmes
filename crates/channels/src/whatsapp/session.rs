@@ -163,29 +163,33 @@ fn allocate(home: &Path) -> Result<TcpListener, ConnectError> {
 
 /// The listener remains bound after allocation, so a second starting
 /// profile cannot race the first one between its probe and its bind.
-pub(super) fn bind(settings: &WhatsAppSettings) -> Result<TcpListener, ConnectError> {
+pub(super) fn bind(
+    settings: &WhatsAppSettings,
+) -> Result<TcpListener, (Option<u16>, ConnectError)> {
     let mut port = settings.port;
     if settings.secondary {
         if let Some(error) = &settings.port_error {
-            return Err(conflict(error));
+            return Err((None, conflict(error)));
         }
         if settings.port_source == super::settings::PortSource::Profile {
-            let Some(recorded) = recorded_port(&settings.home).map_err(conflict)? else {
-                return allocate(&settings.home);
+            let Some(recorded) =
+                recorded_port(&settings.home).map_err(|error| (None, conflict(error)))?
+            else {
+                return allocate(&settings.home).map_err(|error| (None, error));
             };
             port = recorded;
         }
     }
     TcpListener::bind((Ipv4Addr::LOCALHOST, port)).map_err(|error| {
         if error.kind() != io::ErrorKind::AddrInUse {
-            return conflict(error);
+            return (None,conflict(error));
         }
         if settings.secondary {
-            return conflict(format!("Bridge port {port} is bound by a process this profile does not own"));
+            return (Some(port),conflict(format!("Bridge port {port} is bound by a process this profile does not own")));
         }
-        fatal("whatsapp_bridge_foreign_session", format!(
+        (Some(port),fatal("whatsapp_bridge_foreign_session", format!(
             "Port {port} is held by a WhatsApp bridge (or another process) that cannot prove this session's token, most likely another profile's bridge; nothing on port {port} was stopped. Give this profile its own port via platforms.whatsapp.extra.bridge_port (one distinct bridge_port per profile)."
-        ), false)
+        ), false))
     })
 }
 

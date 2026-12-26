@@ -221,7 +221,7 @@ impl Adapter {
         source.chat_name = Some(name.clone());
         source.user_id = Some(address.clone());
         source.user_name = Some(name);
-        source.is_bot = self.settings.bots.contains(&address);
+        source.mark_bot(&self.settings.bots);
         source.message_id = (!id.is_empty()).then(|| id.clone());
         let mut event = MessageEvent::new(source, text, kind, RawMessage::None);
         event.attachments = files;

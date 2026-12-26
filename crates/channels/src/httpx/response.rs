@@ -4,6 +4,7 @@ use crate::web_client;
 
 pub(crate) struct Response {
     pub(crate) status: u16,
+    pub(crate) reason: String,
     pub(crate) headers: HeaderMap,
     pub(crate) body: Vec<u8>,
     #[cfg(test)]

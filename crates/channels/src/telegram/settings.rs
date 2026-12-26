@@ -101,6 +101,7 @@ pub(super) struct Rich {
 
 #[derive(Clone)]
 pub(super) struct Gates {
+    pub(super) bots: Vec<String>,
     pub groups: Groups,
     pub senders: Senders,
     pub allowed_chats: BTreeSet<String>,
@@ -618,6 +619,7 @@ impl Profile<'_> {
             prompts: (self.extra)("channel_prompts")
                 .and_then(|value| serde_json::from_value(value).ok())
                 .unwrap_or_default(),
+            bots: crate::event::bot_users(&(self.extra)("bot_users").unwrap_or_default()),
             senders: self.senders(),
             allowed_chats: self.list("allowed_chats"),
             ignored_threads: self

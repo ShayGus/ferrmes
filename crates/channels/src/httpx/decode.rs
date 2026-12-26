@@ -52,9 +52,22 @@ pub(super) async fn read(
     receive: Receive,
 ) -> Result<Response, HttpError> {
     let (meta, mut incoming) = reply.into_parts();
+    let reason = meta
+        .extensions
+        .get::<hyper::ext::ReasonPhrase>()
+        .map_or_else(
+            || {
+                meta.status
+                    .canonical_reason()
+                    .unwrap_or_default()
+                    .to_owned()
+            },
+            |phrase| String::from_utf8_lossy(phrase.as_bytes()).into_owned(),
+        );
     if !receive.read_body(meta.status.as_u16()) {
         return Ok(Response {
             status: meta.status.as_u16(),
+            reason,
             headers: meta.headers,
             body: Vec::new(),
             #[cfg(test)]
@@ -81,6 +94,7 @@ pub(super) async fn read(
         let body = decode(&encodings, reader, limit).await?;
         return Ok(Response {
             status: meta.status.as_u16(),
+            reason,
             headers: meta.headers,
             body,
             #[cfg(test)]
@@ -105,6 +119,7 @@ pub(super) async fn read(
     };
     Ok(Response {
         status: meta.status.as_u16(),
+        reason,
         headers: meta.headers,
         body,
         #[cfg(test)]

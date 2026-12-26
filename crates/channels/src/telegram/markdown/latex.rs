@@ -38,6 +38,9 @@ pub(super) fn macros(text: &str, in_math: bool) -> String {
                 .next_back()
                 .is_some_and(|ch| is_word(ch) || ":/\\.~%".contains(ch))
                 || text[run.end()..].starts_with('-')
+                || text[run.end()..]
+                    .strip_prefix('\\')
+                    .is_some_and(|s| s.starts_with(is_word))
             {
                 return m[0].to_owned();
             }
@@ -54,10 +57,11 @@ pub(super) fn macros(text: &str, in_math: bool) -> String {
 }
 
 fn prose(text: &str) -> String {
-    let math = re!(r"\$([^$\n]{1,120})\$").replace_all(text, |m: &Captures<'_>| {
-        let Some(span) = m.get(0) else {
-            return m[0].to_owned();
-        };
+    let pairs = re!(r"\$([^$\n]{1,120})\$");
+    let mut math = String::new();
+    let mut at = 0;
+    let mut search = 0;
+    while let Some(span) = pairs.find_at(text, search) {
         let after = &text[span.end()..];
         if text[..span.start()]
             .chars()
@@ -67,20 +71,30 @@ fn prose(text: &str) -> String {
                 .chars()
                 .next()
                 .is_some_and(|ch| is_word(ch) || ch == '$')
-            || m[1].starts_with(char::is_numeric)
-                && after
-                    .trim_start_matches([' ', '\t'])
-                    .starts_with(char::is_numeric)
         {
-            return m[0].to_owned();
+            search = span.end() - 1;
+            continue;
         }
-        let body = macros(&m[1], true);
-        if body == m[1] || body.contains(['\\', '{']) {
-            format!("${body}$")
+        search = span.end();
+        let raw = &text[span.start() + 1..span.end() - 1];
+        if raw.starts_with(char::is_numeric) && re!(r"^[ \t]?\d").is_match(after) {
+            continue;
+        }
+        let body = macros(raw, true);
+        if body == raw {
+            continue;
+        }
+        math.push_str(&text[at..span.start()]);
+        if body.contains(['\\', '{']) {
+            math.push('$');
+            math.push_str(&body);
+            math.push('$');
         } else {
-            body.trim().to_owned()
+            math.push_str(body.trim());
         }
-    });
+        at = span.end();
+    }
+    math.push_str(&text[at..]);
     macros(&math, false)
 }
 
@@ -88,6 +102,10 @@ pub(super) fn replace(text: &str) -> String {
     if !text.contains('\\') {
         return text.to_owned();
     }
+    outside_urls(text, prose)
+}
+
+pub(super) fn outside_urls(text: &str, prose: fn(&str) -> String) -> String {
     let regions = re!(
         r"(?i)\]\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)|\]\([^)\n]*\)|(?:https?|ftp)://[^\s<>]+|www\.[^\s<>]+"
     );

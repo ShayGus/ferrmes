@@ -51,6 +51,21 @@ pub(super) fn broadcast(jid: &str) -> bool {
     cleaned.ends_with("@broadcast") || cleaned.ends_with("@newsletter")
 }
 
+pub(super) fn bridge_ids(entries: &BTreeSet<String>) -> indexmap::IndexSet<&str> {
+    entries
+        .iter()
+        .flat_map(|item| item.split(','))
+        .map(|id| {
+            let id = python::strip(id);
+            let id = id
+                .split_once('@')
+                .map_or(id, |(name, _)| name.split(':').next().unwrap_or_default());
+            id.strip_prefix('+').unwrap_or(id)
+        })
+        .filter(|id| !id.is_empty())
+        .collect()
+}
+
 fn normalize(jid: &str) -> String {
     python::strip(jid)
         .replacen('+', "", 1)
@@ -115,6 +130,7 @@ impl WhatsAppSettings {
     /// The early transport check consults the precomputed bridge allowlist
     /// before downloading media. The adapter checks both directions again.
     pub(super) async fn bridge_matches(&self, entries: &BTreeSet<String>, jid: &str) -> bool {
+        let entries = bridge_ids(entries);
         if entries.is_empty() {
             return false;
         }
@@ -122,7 +138,7 @@ impl WhatsAppSettings {
             return true;
         }
         let ids = aliases(&self.session, jid).await;
-        entries.iter().any(|entry| ids.contains(&normalize(entry)))
+        entries.iter().any(|entry| ids.contains(*entry))
     }
 
     async fn allowed(&self, entries: &BTreeSet<String>, jid: &str) -> bool {

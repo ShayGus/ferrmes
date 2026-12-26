@@ -222,10 +222,10 @@ impl Context {
             })
             .await;
         let recorded: Option<Labels> = match result {
-            Ok(Ok(Some(raw))) => Some(serde_json::from_str(&raw).ok()?),
+            Ok(Ok(Some(raw))) => Some(serde_json::from_str(&raw).inspect_err(|_|tracing::debug!(target:super::LOG,"relay: recorded Discord chat labels unreadable")).ok()?),
             Ok(Ok(None)) => current,
             _ => {
-                tracing::debug!(target:super::LOG,"relay: Discord chat labels unavailable");
+                tracing::debug!(target:super::LOG,"{}",if save {"relay: Discord chat labels not recorded"}else{"relay: recorded Discord chat labels unreadable"});
                 return None;
             }
         };
@@ -290,6 +290,7 @@ impl Context {
             .unwrap_or_default();
         let admitted = known || matches!(command, "/approve" | "/deny");
         if !admitted {
+            tracing::info!(target:super::LOG,"relay: Discord interaction from a sender not admitted here dropped");
             return;
         }
         event.timestamp = std::time::UNIX_EPOCH;

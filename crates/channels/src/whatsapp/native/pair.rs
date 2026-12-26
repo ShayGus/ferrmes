@@ -23,6 +23,7 @@ use crate::ConnectError;
 use crate::whatsapp::{WhatsAppSettings, session::fatal};
 
 enum Failure {
+    Passkey(String),
     Closed(i32, String),
     Other(String),
     Interrupted,
@@ -124,14 +125,14 @@ impl Device {
         interactive: bool,
         emit: &mut (dyn FnMut(Value) + Send),
     ) -> Result<(), Failure> {
-        let mut verification = JoinSet::new();
+        let mut verification = JoinSet::<Result<Reply, String>>::new();
         loop {
             let event = tokio::select! {
                 biased;
                 event=self.next()=>event.map_err(|e|e.to_string())?,
                 Some(answer)=verification.join_next(),if !verification.is_empty()=>{
-                    let answer=answer.map_err(|e|e.to_string())??;
-                    self.reply(answer).await?;
+                    let answer=answer.map_err(|e|Failure::Passkey(e.to_string()))?.map_err(Failure::Passkey)?;
+                    self.reply(answer).await.map_err(Failure::Passkey)?;
                     continue;
                 }
             };
@@ -202,7 +203,9 @@ impl Device {
                         Ok(Reply::Confirm)
                     });
                 }
-                Event::PairPasskeyError(error) => return Err(error.error.clone().into()),
+                Event::PairPasskeyError(error) => {
+                    return Err(Failure::Passkey(error.error.clone()));
+                }
                 Event::Disconnected(_) => {
                     verification = JoinSet::new();
                     emit(json!({"event":"disconnected","reason":428}));
@@ -238,7 +241,8 @@ pub(in crate::whatsapp) async fn pair(
             return Err(error);
         }
     };
-    let outcome = device.pair_loop(settings, browser.as_deref(), dashboard.is_none(), emit);
+    let interactive = dashboard.is_none();
+    let outcome = device.pair_loop(settings, browser.as_deref(), interactive, emit);
     let result = tokio::select! {
         result=outcome=>result,
         ()=async {
@@ -251,6 +255,14 @@ pub(in crate::whatsapp) async fn pair(
         let message = match failure {
             Failure::Closed(reason, error) => {
                 emit(json!({"event":"error","error":error,"reason":reason}));
+                error
+            }
+            Failure::Passkey(error) => {
+                if interactive {
+                    emit(json!({"event":"error","error":error,"passkey":true}));
+                } else {
+                    emit(json!({"event":"error","error":error}));
+                }
                 error
             }
             Failure::Other(error) => {

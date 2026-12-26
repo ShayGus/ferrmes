@@ -31,7 +31,10 @@ use tokio::{
 };
 use tracing::warn;
 
-use self::{bridge::Bridge, inbound::Adapter, runtime::Running};
+use self::{
+    inbound::Adapter,
+    runtime::{Endpoint, Running},
+};
 use crate::{
     Attachment, Channel, ChatInfo, ChatKind, ConnectError, Connected, FileCache, Gateway, Platform,
     Question, Recipient, ScopedLockOwner, SendError, SendResult, Sent, TextUnit,
@@ -95,7 +98,7 @@ impl WhatsAppChannel {
         self.adapter.settings.lock.allow_takeover(replace);
     }
 
-    async fn bridge(&self) -> Result<Arc<Bridge>, SendError> {
+    async fn bridge(&self) -> Result<Endpoint, SendError> {
         self.running
             .lock()
             .await
@@ -177,7 +180,7 @@ impl WhatsAppChannel {
     }
 }
 
-async fn post(bridge: &Bridge, route: &str, payload: &Value, seconds: u64) -> SendResult {
+async fn post(bridge: &Endpoint, route: &str, payload: &Value, seconds: u64) -> SendResult {
     let result = timeout(Duration::from_secs(seconds), bridge.post(route, payload))
         .await
         .map_err(|_| SendError::new(""))?

@@ -267,6 +267,7 @@ fn unusual_answers_succeed_with_the_documented_values() {
         let body = base16ct::lower::decode_vec(recorded["body_hex"].as_str().unwrap()).unwrap();
         let response = Response {
             status: 200,
+            reason: "OK".into(),
             headers: HeaderMap::new(),
             encoded_body: body.clone(),
             body,

@@ -171,12 +171,17 @@ impl Senders {
         let Some(sender) = sender else { return true };
         let forum = msg.message_thread_id.is_some()
             && (msg.is_topic_message == Some(true) || msg.chat.is_forum == Some(true));
+        let kind = chat_kind(&msg.chat, forum);
+        let topic = msg.message_thread_id.filter(|_| {
+            kind == ChatKind::Forum
+                || kind == ChatKind::Direct && msg.is_topic_message == Some(true)
+        });
         self.allows(
             &sender,
-            chat_kind(&msg.chat, forum),
+            kind,
             &msg.chat.id.to_string(),
             msg.from.as_ref().is_some_and(|actor| actor.is_bot),
-            msg.message_thread_id.map(|id| id.to_string()).as_deref(),
+            topic.map(|id| id.to_string()).as_deref(),
             authorize,
         )
     }
@@ -510,6 +515,7 @@ impl Routing {
         let command = body.command();
         let mut trigger = Trigger::new(&message, &body, bot, gates);
         let mut src = source(&message, topic);
+        src.mark_bot(&gates.bots);
         let group = src.chat_kind != ChatKind::Direct;
         let delivery = if group {
             gates.group(&message, &trigger, command, self)

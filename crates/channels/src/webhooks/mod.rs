@@ -67,11 +67,12 @@ struct Route {
 }
 
 impl Route {
-    fn source(&self, id: &str) -> SessionSource {
+    fn source(&self, id: &str, bots: &[String]) -> SessionSource {
         let mut source = SessionSource::new(Platform::Webhook, self.chat_id(id));
         source.chat_name = Some(format!("webhook/{}", self.name));
         source.chat_kind = ChatKind::Webhook;
         source.user_id = Some(format!("webhook:{}", self.name));
+        source.mark_bot(bots);
         source.user_name = Some(self.name.clone());
         source
     }
@@ -139,7 +140,7 @@ impl Adapter {
 
     async fn admit(&self, incoming: Incoming) -> Admission {
         let destination = incoming.destination();
-        let source = incoming.route.source(&incoming.id.id);
+        let source = incoming.route.source(&incoming.id.id, &self.settings.bots);
         {
             let now = self.now();
             let mut state = self.memory();

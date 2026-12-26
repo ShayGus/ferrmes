@@ -58,7 +58,7 @@ fn normalize(mentions: &[String]) -> IndexSet<String> {
         .collect()
 }
 
-struct Sender {
+pub(super) struct Sender {
     base: String,
     token: String,
     http: Client,
@@ -80,28 +80,7 @@ impl Sender {
                 .map_err(failed)?
                 .map_err(failed)?
         };
-        let path = settings.session.join(session::TOKEN_FILE);
-        let missing = || {
-            SendError::new(format!(
-                "No WhatsApp bridge token at {}; start the gateway once so it spawns an authenticated bridge. Nothing was sent.",
-                path.display()
-            ))
-        };
-        let content = fs::read_to_string(&path).await.map_err(|_| missing())?;
-        let token = python::strip(content.trim_start_matches('\u{feff}'));
-        if token.is_empty() {
-            return Err(missing());
-        }
-        let sender = Self {
-            base: format!("http://127.0.0.1:{port}"),
-            token: token.to_owned(),
-            http: Client::builder()
-                .no_proxy()
-                .redirect(Policy::none())
-                .build()
-                .map_err(failed)?,
-            mentions: normalize(mentions),
-        };
+        let sender = Self::open(settings, port, normalize(mentions)).await?;
         let Some(health) = sender.probe().await.map_err(failed)? else {
             return Err(SendError::new(format!(
                 "WhatsApp bridge on port {port} failed authentication or answered /health with an error; nothing was sent."
@@ -121,7 +100,121 @@ impl Sender {
         Ok(sender)
     }
 
-    async fn probe(&self) -> Result<Option<Value>, reqwest::Error> {
+    async fn open(
+        settings: &WhatsAppSettings,
+        port: u16,
+        mentions: IndexSet<String>,
+    ) -> Result<Self, SendError> {
+        let path = settings.session.join(session::TOKEN_FILE);
+        let missing = || {
+            SendError::new(format!(
+                "No WhatsApp bridge token at {}; start the gateway once so it spawns an authenticated bridge. Nothing was sent.",
+                path.display()
+            ))
+        };
+        let content = fs::read_to_string(&path).await.map_err(|_| missing())?;
+        let token = python::strip(content.trim_start_matches('\u{feff}'));
+        if token.is_empty() {
+            return Err(missing());
+        }
+        Ok(Self {
+            base: format!("http://127.0.0.1:{port}"),
+            token: token.to_owned(),
+            http: Client::builder()
+                .no_proxy()
+                .redirect(Policy::none())
+                .build()
+                .map_err(failed)?,
+            mentions,
+        })
+    }
+
+    pub(super) async fn adopt(
+        settings: &std::sync::Arc<WhatsAppSettings>,
+        port: u16,
+        foreign: crate::ConnectError,
+    ) -> Result<(Self, Value), crate::ConnectError> {
+        let Ok(sender) = Self::open(settings, port, IndexSet::new()).await else {
+            return Err(foreign);
+        };
+        let Ok(Some(data)) = sender.probe().await else {
+            return Err(foreign);
+        };
+        if data["session"].as_str() != settings.session.to_str()
+            || data["session"].as_str().is_none()
+        {
+            return Err(foreign);
+        }
+        let stale = |reason: &str| {
+            session::fatal(
+                "whatsapp_bridge_conflict",
+                format!("Running bridge is stale ({reason}); stop the bridge before restarting"),
+                false,
+            )
+        };
+        if data["status"] != "connected" {
+            return Err(stale("not connected"));
+        }
+        if data["scriptHash"] != bridge::SCRIPT_HASH {
+            return Err(stale("version changed"));
+        }
+        if data["sendReadReceipts"] != settings.receipts {
+            return Err(stale("send_read_receipts config changed"));
+        }
+        let cfg = settings.clone();
+        let matches = spawn_blocking(move || {
+            let recorded = std::fs::read_to_string(cfg.session.join("bridge.env-fingerprint"))?;
+            Ok::<_, std::io::Error>(
+                !recorded.is_empty()
+                    && python::strip(recorded.trim_start_matches('\u{feff}'))
+                        == cfg.fingerprint()?,
+            )
+        })
+        .await;
+        if !matches!(matches, Ok(Ok(true))) {
+            return Err(stale("config changed"));
+        }
+        Ok((sender, data))
+    }
+
+    pub(super) async fn request(&self, route: &str, body: Option<&Value>) -> bridge::Reply {
+        if !self
+            .proven()
+            .await
+            .map_err(|e| bridge::Error::failed(e.to_string()))?
+        {
+            return Err(bridge::Error::failed(
+                "WhatsApp bridge failed authentication",
+            ));
+        }
+        let url = format!("{}/{route}", self.base);
+        let request = if let Some(data) = body {
+            self.http
+                .post(url)
+                .header("Content-Type", "application/json")
+                .body(data.to_string())
+        } else {
+            self.http.get(url).timeout(PROBE_TIMEOUT)
+        };
+        let response = request
+            .bearer_auth(&self.token)
+            .send()
+            .await
+            .map_err(|e| bridge::Error::failed(e.to_string()))?;
+        let status = response.status();
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|e| bridge::Error::failed(e.to_string()))?;
+        let data: Value =
+            serde_json::from_slice(&bytes).map_err(|e| bridge::Error::failed(e.to_string()))?;
+        if !status.is_success() {
+            return Err(bridge::Error(status, s(&data["error"]).to_owned()));
+        }
+        Ok(data)
+    }
+
+    async fn proven(&self) -> Result<bool, reqwest::Error> {
         let challenge = BASE64_URL_SAFE_NO_PAD.encode(rand::random::<[u8; 24]>());
         let proof = self
             .http
@@ -131,16 +224,20 @@ impl Sender {
             .send()
             .await?;
         if proof.status() != StatusCode::OK {
-            return Ok(None);
+            return Ok(false);
         }
         let Ok(body) = serde_json::from_slice::<Value>(&proof.bytes().await?) else {
-            return Ok(None);
+            return Ok(false);
         };
         let Some(expected) = bridge::answer(&self.token, challenge.as_bytes()) else {
-            return Ok(None);
+            return Ok(false);
         };
         let actual = s(&body["authProof"]).as_bytes();
-        if !bool::from(expected.as_bytes().ct_eq(actual)) {
+        Ok(bool::from(expected.as_bytes().ct_eq(actual)))
+    }
+
+    async fn probe(&self) -> Result<Option<Value>, reqwest::Error> {
+        if !self.proven().await? {
             return Ok(None);
         }
         let health = self

@@ -45,20 +45,20 @@ fn profile_ports_are_persisted_and_a_foreign_listener_is_never_displaced() {
     assert_eq!(standalone_port(&home, Some(&json!(4001))).unwrap(), 4001);
     assert!(matches!(
         bind(&profile),
-        Err(ConnectError::Fatal {
+        Err((Some(p),ConnectError::Fatal {
             code: "whatsapp_bridge_conflict",
             is_retryable: false,
             ..
-        })
+        })) if p==port
     ));
     let primary = read(&home, &json!({"extra":{"bridge_port":port}}));
     assert!(matches!(
         bind(&primary),
-        Err(ConnectError::Fatal {
+        Err((Some(p),ConnectError::Fatal {
             code: "whatsapp_bridge_foreign_session",
             is_retryable: false,
             ..
-        })
+        })) if p==port
     ));
     assert_eq!(first.local_addr().unwrap().port(), port);
     fs::write(home.join(PORT_FILE), "oops").unwrap();

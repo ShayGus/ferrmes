@@ -72,6 +72,16 @@ impl Health {
         self.failures = 0;
     }
 
+    pub(super) fn update(&mut self, value: &Value) -> Option<Change> {
+        self.failures = match value["state"].as_str() {
+            Some("ok") => 0,
+            Some("failing") => usize::try_from(value["failedMessages"].as_u64()?).ok()?,
+            _ => return None,
+        };
+        self.last_error = value["lastError"].as_str().map(str::to_owned);
+        self.change()
+    }
+
     pub(super) fn change(&mut self) -> Option<Change> {
         if self.healthy() {
             if self.detail.take().is_some() {

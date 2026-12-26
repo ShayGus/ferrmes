@@ -9,7 +9,7 @@ use crate::{
     url_safety::safe_url_for_log,
 };
 use reqwest::{
-    StatusCode, Url,
+    Url,
     header::{ACCEPT, HeaderMap, HeaderValue, LOCATION, USER_AGENT},
 };
 #[cfg(test)]
@@ -221,10 +221,7 @@ fn status_error(url: &Url, response: &Response) -> Failure {
         5 => "Server error",
         _ => "Invalid status code",
     };
-    let reason = StatusCode::from_u16(status)
-        .ok()
-        .and_then(|code| code.canonical_reason())
-        .unwrap_or_default();
+    let reason = &response.reason;
     let redirect = response
         .headers
         .get(LOCATION)

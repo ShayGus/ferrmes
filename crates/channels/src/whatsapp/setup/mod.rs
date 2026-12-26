@@ -166,6 +166,17 @@ fn show(event: &Value) {
             Err(error) => eprintln!("{error}"),
         },
         "connected" => println!("✅ WhatsApp connected!\n✅ Pairing complete. Credentials saved."),
+        "error" if event["passkey"] == true => {
+            let message = s(&event["error"]);
+            eprintln!(
+                "WhatsApp passkey verification failed: Error: {}",
+                if message.is_empty() {
+                    "unknown error"
+                } else {
+                    message
+                }
+            );
+        }
         "error" => match s(&event["error"]) {
             "logged_out" => {
                 println!("❌ Logged out. Delete session and restart to re-authenticate.");

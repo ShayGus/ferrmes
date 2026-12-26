@@ -173,6 +173,7 @@ impl WhatsAppSettings {
 /// Shared settings of the `WhatsApp` adapter and its local HTTP interface.
 #[derive(Clone)]
 pub struct WhatsAppSettings {
+    pub(super) bots: Vec<String>,
     pub(super) home: PathBuf,
     pub(super) session: PathBuf,
     pub(super) port: u16,
@@ -261,6 +262,9 @@ impl WhatsAppSettings {
                 number(s).and_then(|n| usize::try_from(n).ok()).unwrap_or(0)
             });
         Ok(Self {
+            bots: crate::event::bot_users(
+                extra.get("bot_users").unwrap_or(&serde_json::Value::Null),
+            ),
             home,
             session,
             port,

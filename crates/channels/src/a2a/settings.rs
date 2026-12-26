@@ -36,6 +36,7 @@ type Variable = dyn Fn(&str) -> Option<String> + Send + Sync;
 
 #[derive(Clone)]
 pub struct A2aSettings {
+    pub(super) bots: Vec<String>,
     pub(super) home: PathBuf,
     pub(super) port: i64,
     pub(super) security: Security,
@@ -69,20 +70,20 @@ fn names(raw: &Value) -> Vec<String> {
     }
 }
 
-fn profile_agent(key: &str, item: &Value, root: &Agent) -> Result<Option<Agent>, String> {
+fn profile_agent(key: &str, item: &Value, root: &Agent) -> Option<Agent> {
     if !item.is_object() {
-        return Ok(None);
+        return None;
     }
     let id = either(&item["slug"], &item["id"]);
     let slug = slugs(if id.is_empty() { key } else { &id });
     if slug.is_empty() {
-        return Ok(None);
+        return None;
     }
     let path = text(&item["path"]);
     let segment = slugs(if path.is_empty() { slug } else { &path });
     if matches!(segment, "" | "health" | "metrics" | ".well-known") {
         warn!(target:LOG,"A2A: ignoring served agent {} with reserved/invalid path {}",python::str_repr(slug),python::str_repr(segment));
-        return Ok(None);
+        return None;
     }
     let field = |k: &str, fallback: &str| {
         if truth(&item[k]) {
@@ -100,12 +101,7 @@ fn profile_agent(key: &str, item: &Value, root: &Agent) -> Result<Option<Agent>,
         .into_iter()
         .find_map(|name| truth(&item[name]).then(|| names(&item[name])))
         .unwrap_or_default();
-    let timeout = if truth(&item["timeout"]) {
-        parse_number(&item["timeout"])?
-    } else {
-        root.timeout
-    };
-    Ok(Some(Agent {
+    Some(Agent {
         slug: slug.to_owned(),
         path: format!("/{segment}"),
         tenant: strip(&field("tenant", slug)).to_owned(),
@@ -116,9 +112,9 @@ fn profile_agent(key: &str, item: &Value, root: &Agent) -> Result<Option<Agent>,
             "description",
             &format!("Hermes profile '{profile}' exposed over A2A."),
         ),
-        timeout,
+        timeout: root.timeout,
         toolsets,
-    }))
+    })
 }
 
 fn parse_number(value: &Value) -> Result<i64, String> {
@@ -155,13 +151,16 @@ fn load_agents(
     let mut agents = IndexMap::new();
     let mut tenants = BTreeMap::<String, String>::new();
     let mut add = |key: &str, item: &Value| -> Result<(), String> {
-        if let Some(agent) = profile_agent(key, item, root)? {
+        if let Some(mut agent) = profile_agent(key, item, root) {
             if !agent.tenant.is_empty() {
                 if let Some(existing) = tenants.get(&agent.tenant) {
                     warn!(target:LOG,"A2A: ignoring served agent {} with duplicate tenant {} already used by {}",python::str_repr(&agent.slug),python::str_repr(&agent.tenant),python::str_repr(existing));
                     return Ok(());
                 }
                 tenants.insert(agent.tenant.clone(), agent.slug.clone());
+            }
+            if truth(&item["timeout"]) {
+                agent.timeout = parse_number(&item["timeout"])?;
             }
             agents.insert(agent.slug.clone(), agent);
         }
@@ -280,6 +279,7 @@ impl A2aSettings {
             public_url: get("A2A_PUBLIC_URL"),
             enabled: truth(&extra["enabled"]) || !strip(&port_env).is_empty(),
             variable: std::sync::Arc::new(variable),
+            bots: crate::event::bot_users(&extra["bot_users"]),
             agents: load_agents(extra, config, &root)?,
             root,
         })
@@ -396,4 +396,25 @@ fn skills(mut registered: BTreeMap<String, Vec<String>>, configured: &[String]) 
         let tags=std::iter::once(&name).chain(tools.iter().take(10)).collect::<Vec<_>>();
         json!({"id":format!("toolset.{name}"),"name":name,"description":format!("Hermes '{name}' capabilities"),"tags":tags})
     }).collect()
+}
+
+#[test]
+fn hermes_skips_duplicate_tenant_before_timeout_conversion() {
+    let read = |agents| {
+        A2aSettings::read(
+            PathBuf::new(),
+            "default",
+            &json!({"agents":agents}),
+            &Value::Null,
+            |_| None,
+        )
+    };
+    let first = json!({"slug":"one","tenant":"same","timeout":42});
+    let second = json!({"slug":"two","tenant":"same","timeout":"invalid"});
+    for agents in [json!([first, second]), json!({"one":first,"two":second})] {
+        let settings = read(agents).unwrap();
+        assert_eq!(settings.agents.len(), 1);
+        assert_eq!(settings.agents["one"].timeout, 42);
+    }
+    assert!(read(json!([second])).is_err());
 }

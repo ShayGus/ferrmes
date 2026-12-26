@@ -357,6 +357,7 @@ impl Dispatch {
         let mut source = SessionSource::new(Platform::A2A, &id.context);
         source.chat_name = Some(format!("a2a:{}", request.peer));
         source.user_id = Some(request.peer.clone());
+        source.mark_bot(&core.settings.bots);
         source.user_name = Some(request.peer.clone());
         let mut event = MessageEvent::new(source, framed, MessageKind::Text, RawMessage::None);
         event.message_id.clone_from(&id.task);

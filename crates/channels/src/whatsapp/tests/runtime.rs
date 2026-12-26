@@ -22,7 +22,7 @@ async fn batches_by_sender_receipts_and_redacted_logs_match_hermes() {
         let profile = WhatsAppChannel::new(read(home.path(), case), gateway.clone());
         let socket = Arc::new(socket::Fake::default());
         let bridge = socket::bridge(&profile, socket.clone());
-        let mut dispatcher = Dispatcher::new(profile.adapter.clone(), bridge);
+        let mut dispatcher = Dispatcher::new(profile.adapter.clone(), Endpoint::Local(bridge));
         let messages = case["messages"].as_array().unwrap();
         for raw in messages {
             let event = profile.adapter.receive(raw.clone()).await.unwrap();
@@ -78,7 +78,7 @@ async fn last_chunk_controls_deadline_and_rejected_input_gets_no_receipt() {
     let profile = WhatsAppChannel::new(read(home.path(), &cfg), gateway.clone());
     let socket = Arc::new(socket::Fake::default());
     let bridge = socket::bridge(&profile, socket.clone());
-    let mut dispatcher = Dispatcher::new(profile.adapter.clone(), bridge);
+    let mut dispatcher = Dispatcher::new(profile.adapter.clone(), Endpoint::Local(bridge));
     let denied = json!({"isGroup":true,"chatId":"closed@g.us","senderId":"1@s.whatsapp.net",
         "readReceiptKey":{"id":"X","remoteJid":"closed@g.us"},"body":"ignored"});
     dispatcher.inbound(denied).await;
@@ -196,7 +196,7 @@ async fn hermes_control_commands_follow_ordinary_whatsapp_text() {
     for command in ["/stop", "/approve", "/deny"] {
         let mut dispatcher = Dispatcher::new(
             profile.adapter.clone(),
-            socket::bridge(&profile, Arc::default()),
+            Endpoint::Local(socket::bridge(&profile, Arc::default())),
         );
         for (id, body) in [("a", "first"), ("b", command)] {
             dispatcher.inbound(json!({"chatId":"1@s.whatsapp.net","senderId":"1@s.whatsapp.net","messageId":id,"body":body})).await;
@@ -205,4 +205,53 @@ async fn hermes_control_commands_follow_ordinary_whatsapp_text() {
         assert_eq!(held.text, format!("first\n{command}"));
         assert_eq!(held.message_id, "a");
     }
+}
+
+#[tokio::test]
+async fn hermes_reuses_connected_matching_bridge_and_leaves_stale_owner_alone() {
+    use crate::Channel as _;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let home = tempfile::tempdir().unwrap();
+    let profile =
+        crate::whatsapp::tests::channel(home.path(), &json!({"extra":{"bridge_port":port}}));
+    let cfg = profile.adapter.settings.clone();
+    let files = Files::start(&cfg, port).unwrap();
+    let socket = Arc::new(socket::Fake::default());
+    let bridge = Arc::new(Bridge::new(cfg.clone(), socket.clone(), files));
+    bridge.state().status = Status::Connected;
+    fs::write(cfg.session.join(session::DATABASE), b"x").unwrap();
+    fs::write(cfg.session.join("creds.json"), r#"{"me":{"id":"test"}}"#).unwrap();
+    let service = tokio::spawn(axum::serve(listener, bridge::router(bridge)).into_future());
+    profile.connect(false).await.unwrap();
+    profile
+        .send(&crate::Recipient::chat("15550000002"), "test")
+        .await
+        .unwrap();
+    assert_eq!(socket.calls.lock().unwrap().len(), 1);
+    profile.disconnect().await;
+    assert!(cfg.session.join("bridge.pid").exists());
+    fs::write(cfg.session.join("bridge.env-fingerprint"), "stale").unwrap();
+    assert!(matches!(
+        profile.connect(false).await,
+        Err(ConnectError::Fatal {
+            code: "whatsapp_bridge_conflict",
+            ..
+        })
+    ));
+    assert!(!service.is_finished());
+    service.abort();
+}
+
+#[test]
+fn hermes_allowlist_collapses_devices_and_phone_aliases() {
+    let entries = ["+1555", "1555@s.whatsapp.net", "222:1@lid", "+"]
+        .map(str::to_owned)
+        .into();
+    assert_eq!(
+        crate::whatsapp::identity::bridge_ids(&entries)
+            .into_iter()
+            .collect::<Vec<_>>(),
+        ["1555", "222"]
+    );
 }

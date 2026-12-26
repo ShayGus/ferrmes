@@ -380,7 +380,8 @@ impl Adapter {
         if admission == Admission::Reject {
             return None;
         }
-        let from = source(&data);
+        let mut from = source(&data);
+        from.mark_bot(&self.settings.bots);
         let kind = classify(&data);
         let mut files = self.media(&data, kind).await;
         let spoken = admission == Admission::Transcribe;

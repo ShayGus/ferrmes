@@ -94,7 +94,7 @@ fn math_span(text: &str, pos: usize) -> Option<usize> {
     None
 }
 
-fn prose(text: &str) -> String {
+fn math_prose(text: &str) -> String {
     let mut output = String::new();
     let mut at = 0;
     for (offset, ch) in text.match_indices(['$', '\\']) {
@@ -125,6 +125,10 @@ fn prose(text: &str) -> String {
         }
     }
     output.push_str(&latex::macros(&text[at..], false));
+    output
+}
+fn prose(text: &str) -> String {
+    let output = latex::outside_urls(text, math_prose);
     re!(r"\[([^\]\n]+)\]\(([^)\n]*)\)")
         .replace_all(&output, |m: &Captures<'_>| {
             if renderable(&m[2]) {
@@ -420,4 +424,16 @@ fn hermes_warns_when_a_single_line_must_be_cut() {
     assert!(crate::testing::Log::lines().iter().any(|line| {
         line.ends_with("Telegram rich part: a 6-char line exceeds the 4-char cap; cut mid-line")
     }));
+}
+
+#[test]
+fn hermes_prose_resumes_after_prices_and_keeps_paths_and_link_targets() {
+    assert_eq!(
+        latex::replace(r"Price $5 and $x\leq y$"),
+        "Price $5 and x≤ y"
+    );
+    for input in [r"\alpha\2026", r"[docs](https://e.com/?q=\to)"] {
+        assert_eq!(prose(input), input);
+        assert_eq!(latex::replace(input), input);
+    }
 }

@@ -320,6 +320,9 @@ impl Line {
             Some("passthrough_forward") => {
                 if let Some(event) = discord::interaction(&frame["forward"]) {
                     driver.context.interaction(event).await;
+                } else {
+                    let forward = &frame["forward"];
+                    tracing::info!(target:super::LOG,"relay passthrough_forward dropped (no handler): platform={} method={} path={}",text(&forward["platform"]),forward["method"].as_str().unwrap_or("?"),forward["path"].as_str().unwrap_or("?"));
                 }
             }
             _ => {}

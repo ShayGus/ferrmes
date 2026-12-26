@@ -29,8 +29,61 @@ use super::{
 };
 use crate::{ConnectError, Connected, MessageEvent, MessageKind, RawMessage};
 
+#[derive(Clone)]
+pub(super) enum Endpoint<B = Arc<Bridge>> {
+    Local(B),
+    Adopted(Arc<super::standalone::Sender>),
+}
+
+impl Endpoint {
+    pub(super) async fn post(&self, route: &str, data: &Value) -> bridge::Reply {
+        match self {
+            Self::Local(bridge) => bridge.post(route, data).await,
+            Self::Adopted(sender) => sender.request(route, Some(data)).await,
+        }
+    }
+    pub(super) async fn chat(&self, chat: &str) -> Value {
+        match self {
+            Self::Local(bridge) => bridge.chat(chat).await,
+            Self::Adopted(sender) => {
+                let id =
+                    percent_encoding::utf8_percent_encode(chat, percent_encoding::NON_ALPHANUMERIC);
+                match sender.request(&format!("chat/{id}"), None).await {
+                    Ok(value) => value,
+                    Err(error) => {
+                        warn!(target:LOG,"[Whatsapp] Chat lookup failed: {}",error.1);
+                        Value::Null
+                    }
+                }
+            }
+        }
+    }
+    async fn read(&self, key: &Value) -> bridge::Reply {
+        match self {
+            Self::Local(bridge) => bridge.read(key).await,
+            Self::Adopted(sender) => {
+                sender
+                    .request("read", Some(&serde_json::json!({"key":key})))
+                    .await
+            }
+        }
+    }
+    async fn drain(&self) -> Vec<Value> {
+        match self {
+            Self::Local(bridge) => bridge.state().drain(),
+            Self::Adopted(sender) => match sender.request("messages", None).await {
+                Ok(Value::Array(records)) => records,
+                _ => {
+                    warn!(target:LOG,"[Whatsapp] Failed to poll bridge messages");
+                    Vec::new()
+                }
+            },
+        }
+    }
+}
+
 pub(super) struct Running {
-    bridge: Weak<Bridge>,
+    bridge: Endpoint<Weak<Bridge>>,
     port: u16,
     stop: CancellationToken,
     failure: Arc<OnceLock<String>>,
@@ -58,15 +111,53 @@ impl Running {
         let lease = Reservation::acquire(&settings).await?;
         // If startup is cancelled, token rotation still owns the lease until
         // the blocking worker returns, including any filesystem cleanup.
-        let (listener, files, port, lease) = spawn_blocking(move || {
-            let listener = session::bind(&settings)?;
-            let port = listener.local_addr().map_err(storage_error)?.port();
-            listener.set_nonblocking(true).map_err(storage_error)?;
-            let files = Files::start(&settings, port).map_err(storage_error)?;
-            Ok::<_, ConnectError>((listener, files, port, lease))
-        })
-        .await
-        .map_err(storage_error)??;
+        let (binding, lease) = spawn_blocking(move || (session::bind(&settings), lease))
+            .await
+            .map_err(storage_error)?;
+        let listener = match binding {
+            Ok(listener) => listener,
+            Err((None, error)) => return Err(error),
+            Err((Some(port), error)) => {
+                let (sender, health) =
+                    super::standalone::Sender::adopt(&adapter.settings, port, error).await?;
+                let sender = Arc::new(sender);
+                let stop = CancellationToken::new();
+                let cancel = stop.clone();
+                let seconds = health["uptime"]
+                    .as_f64()
+                    .and_then(|n| Duration::try_from_secs_f64(n).ok())
+                    .map(|d| d.as_secs());
+                let uptime = match seconds {
+                    Some(n) if n >= 86400 => format!("{}d {}h", n / 86400, n / 3600 % 24),
+                    Some(n) if n >= 3600 => format!("{}h {}m", n / 3600, n / 60 % 60),
+                    Some(n) if n >= 60 => format!("{}m", n / 60),
+                    Some(n) => format!("{n}s"),
+                    None => "unknown".into(),
+                };
+                println!("[Whatsapp] Using existing bridge (status: connected, uptime: {uptime})");
+                let mut dispatcher = Dispatcher::new(adapter, Endpoint::Adopted(sender.clone()));
+                dispatcher.health(&health["decrypt"]);
+                let task = tokio::spawn(async move {
+                    let _ = cancel.run_until_cancelled(dispatcher.run()).await;
+                    lease.release().await;
+                });
+                return Ok(Self {
+                    bridge: Endpoint::Adopted(sender),
+                    port,
+                    stop,
+                    failure: Arc::default(),
+                    task: Some(task),
+                });
+            }
+        };
+        let port = listener.local_addr().map_err(storage_error)?.port();
+        listener.set_nonblocking(true).map_err(storage_error)?;
+        let settings = adapter.settings.clone();
+        let (files, lease) =
+            spawn_blocking(move || Files::start(&settings, port).map(|files| (files, lease)))
+                .await
+                .map_err(storage_error)?
+                .map_err(storage_error)?;
         let listener = TcpListener::from_std(listener).map_err(storage_error)?;
         let device = Device::start(&adapter.settings, false).await?;
         let bridge = Arc::new(Bridge::new(
@@ -88,17 +179,12 @@ impl Running {
                 settings.session.display()
             ))
             .await;
-        if !settings.direct.ids.is_empty() {
+        let allowed = super::identity::bridge_ids(&settings.direct.ids);
+        if !allowed.is_empty() {
             bridge
                 .console(&format!(
                     "🔒 Allowed users: {}",
-                    settings
-                        .direct
-                        .ids
-                        .iter()
-                        .cloned()
-                        .collect::<Vec<_>>()
-                        .join(", ")
+                    allowed.into_iter().collect::<Vec<_>>().join(", ")
                 ))
                 .await;
         } else if !bot {
@@ -137,7 +223,7 @@ impl Running {
         };
         let task = tokio::spawn(owner.run(listener, ready));
         let channel = Self {
-            bridge: weak,
+            bridge: Endpoint::Local(weak),
             port,
             stop,
             failure,
@@ -173,7 +259,7 @@ impl Running {
     #[cfg(test)]
     pub(super) fn fixture(bridge: &Arc<Bridge>) -> Self {
         Self {
-            bridge: Arc::downgrade(bridge),
+            bridge: Endpoint::Local(Arc::downgrade(bridge)),
             port: bridge.settings.port,
             stop: bridge.stopping.clone(),
             failure: Arc::default(),
@@ -181,17 +267,20 @@ impl Running {
         }
     }
 
-    pub(super) fn sending(&self) -> Result<Arc<Bridge>, crate::SendError> {
+    pub(super) fn sending(&self) -> Result<Endpoint, crate::SendError> {
         self.bridge().ok_or_else(|| {
             crate::SendError::new(self.failure.get().map_or("Not connected", String::as_str))
         })
     }
 
-    pub(super) fn bridge(&self) -> Option<Arc<Bridge>> {
+    pub(super) fn bridge(&self) -> Option<Endpoint> {
         if self.stop.is_cancelled() {
             None
         } else {
-            self.bridge.upgrade()
+            match &self.bridge {
+                Endpoint::Local(bridge) => bridge.upgrade().map(Endpoint::Local),
+                Endpoint::Adopted(sender) => Some(Endpoint::Adopted(sender.clone())),
+            }
         }
     }
 
@@ -231,7 +320,8 @@ impl Supervisor {
                 .with_graceful_shutdown(stop.clone().cancelled_owned())
                 .into_future();
             tokio::pin!(server);
-            let dispatcher = Dispatcher::new(self.adapter.clone(), self.bridge.clone());
+            let dispatcher =
+                Dispatcher::new(self.adapter.clone(), Endpoint::Local(self.bridge.clone()));
             let (failure, listening) = tokio::select! {
                 biased;
                 ()=stop.cancelled()=>(None,true),
@@ -370,7 +460,8 @@ fn bypasses_order(text: &str) -> bool {
 
 struct Dispatcher {
     adapter: Arc<Adapter>,
-    bridge: Arc<Bridge>,
+    bridge: Endpoint,
+    health: super::health::Health,
     available: Arc<Semaphore>,
     tasks: JoinSet<(Option<String>, Option<MessageEvent>)>,
     chats: HashMap<String, VecDeque<Value>>,
@@ -378,10 +469,11 @@ struct Dispatcher {
 }
 
 impl Dispatcher {
-    fn new(adapter: Arc<Adapter>, bridge: Arc<Bridge>) -> Self {
+    fn new(adapter: Arc<Adapter>, bridge: Endpoint) -> Self {
         Self {
             adapter,
             bridge,
+            health: Default::default(),
             available: Arc::new(Semaphore::new(4)),
             tasks: JoinSet::new(),
             chats: HashMap::new(),
@@ -389,15 +481,21 @@ impl Dispatcher {
         }
     }
 
+    fn health(&mut self, data: &Value) {
+        if let Some(change) = self.health.update(data) {
+            change.notify(self.adapter.gateway.as_ref());
+        }
+    }
     async fn run(mut self) {
         let mut poll = interval(Duration::from_secs(1));
         loop {
             let next = self.pending.values().map(|(due, _)| *due).min();
             tokio::select! {
                 _=poll.tick()=>{
-                    let records=self.bridge.state().drain();
+                    let records=self.bridge.drain().await;
                     for data in records {
                         match s(&data["event"]) {
+                            "session_health" if matches!(self.bridge,Endpoint::Adopted(_))=>self.health(&data),
                             "session_health"=>(),
                             "delivery_status"=>Bridge::log_delivery(&data),
                             _=>self.inbound(data).await,

@@ -122,3 +122,11 @@ async fn direct_image_download_checks_the_destination_again() {
         "Blocked request to private/internal address during connect: one.test -> 127.0.0.1"
     );
 }
+
+#[tokio::test]
+async fn hermes_preserves_server_reason_on_retry_and_final_failure() {
+    let result =
+        run(&json!({"kind":"audio","responses":vec![json!({"status":"503 Slow Down"});3]})).await;
+    assert!(result["error"].as_str().unwrap().contains("503 Slow Down"));
+    assert!(result["log"].to_string().contains("503 Slow Down"));
+}

@@ -322,7 +322,27 @@ pub struct SessionSource {
     pub message_id: Option<String>,
 }
 
+pub(crate) fn bot_users(value: &serde_json::Value) -> Vec<String> {
+    let ids: Vec<String> = match value {
+        serde_json::Value::String(csv) => csv.split(',').map(str::to_owned).collect(),
+        serde_json::Value::Array(list) => list.iter().map(crate::python::json_str).collect(),
+        _ => return Vec::new(),
+    };
+    ids.iter()
+        .map(|s| crate::python::strip(s))
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
 impl SessionSource {
+    pub(crate) fn mark_bot(&mut self, ids: &[String]) {
+        self.is_bot |= self
+            .user_id
+            .as_ref()
+            .is_some_and(|id| !id.is_empty() && ids.contains(id));
+    }
+
     /// A chat with one person, about whom nothing else is known.
     #[must_use]
     pub fn new(platform: Platform, chat_id: impl Into<String>) -> Self {

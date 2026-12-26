@@ -3,7 +3,29 @@
 
 use std::{collections::HashSet, sync::Arc, time::Duration};
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
+use serde_json::Value;
+
+fn tls<'de, D: Deserializer<'de>>(d: D) -> Result<Option<bool>, D::Error> {
+    Ok(match Value::deserialize(d)? {
+        Value::Null => None,
+        Value::String(s) => Some(matches!(
+            strip(&s).to_lowercase().as_str(),
+            "1" | "true" | "yes" | "on"
+        )),
+        value => Some(crate::python::truth(&value)),
+    })
+}
+fn flag<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    Ok(crate::python::truth(&Value::deserialize(d)?))
+}
+fn auth<'de, D: Deserializer<'de>>(d: D) -> Result<Option<bool>, D::Error> {
+    flag(d).map(Some)
+}
+fn bots<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    Ok(crate::event::bot_users(&Value::deserialize(d)?))
+}
+
 use tracing::warn;
 
 use super::LOG;
@@ -28,12 +50,17 @@ pub struct EmailConfig {
     pub smtp_host: String,
     pub imap_security: String,
     pub smtp_security: String,
+    #[serde(deserialize_with = "tls")]
     pub imap_tls_verify: Option<bool>,
+    #[serde(deserialize_with = "tls")]
     pub smtp_tls_verify: Option<bool>,
     pub authserv_id: String,
+    #[serde(deserialize_with = "auth")]
     pub require_authenticated_sender: Option<bool>,
     pub unauthorized_dm_behavior: String,
+    #[serde(deserialize_with = "flag")]
     pub skip_attachments: bool,
+    #[serde(deserialize_with = "bots")]
     pub bot_users: Vec<String>,
 }
 
@@ -172,6 +199,11 @@ impl EmailSettings {
             "1" | "true" | "yes" | "on" => true,
             _ => false,
         };
+        let imap_security = variable("EMAIL_IMAP_SECURITY").filter(|v| !v.is_empty());
+        let security = Security::read(
+            imap_security.as_deref().unwrap_or(&config.imap_security),
+            Security::Tls,
+        );
         let smtp = Server::smtp(&variable, &config, false);
         let pin = if config.authserv_id.is_empty() {
             read("EMAIL_AUTHSERV_ID")
@@ -191,10 +223,7 @@ impl EmailSettings {
                 timeout: Some(super::transport::TIMEOUT),
                 host: strip(&setting("EMAIL_IMAP_HOST", config.imap_host)).to_owned(),
                 port: integer("EMAIL_IMAP_PORT", 993),
-                security: Security::read(
-                    &setting("EMAIL_IMAP_SECURITY", config.imap_security),
-                    Security::Tls,
-                ),
+                security,
                 verify: boolean(
                     "EMAIL_IMAP_TLS_VERIFY",
                     config.imap_tls_verify.unwrap_or(true),
@@ -289,4 +318,28 @@ impl EmailSettings {
             open: strip(&raw).is_empty() && self.allow_all(),
         }
     }
+}
+
+#[test]
+fn hermes_distinguishes_truthy_strings_tls_tokens_and_explicit_null() {
+    let config: EmailConfig = serde_json::from_value(serde_json::json!({
+        "imap_tls_verify":"false","smtp_tls_verify":" YES ","require_authenticated_sender":null,
+        "skip_attachments":"false","bot_users":" a, b ,,"
+    }))
+    .unwrap();
+    assert_eq!(config.imap_tls_verify, Some(false));
+    assert_eq!(config.smtp_tls_verify, Some(true));
+    assert_eq!(config.require_authenticated_sender, Some(false));
+    assert!(config.skip_attachments);
+    assert_eq!(config.bot_users, ["a", "b"]);
+    let mut source = crate::SessionSource::new(crate::Platform::Email, "a");
+    source.user_id = Some("a".into());
+    source.mark_bot(&config.bot_users);
+    assert!(source.is_bot);
+    source.mark_bot(&[]);
+    assert!(source.is_bot);
+    assert_eq!(
+        crate::event::bot_users(&serde_json::json!([222, " a "])),
+        ["222", "a"]
+    );
 }
