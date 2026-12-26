@@ -333,11 +333,11 @@ impl Turn {
         let mut summaries = 0;
         for message in history {
             // The model gets a summary and the next question as one message. Hermes still counts two.
-            if message.role == Role::User
-                && let Some(last) = older.last_mut()
-                && mem::take(&mut last.is_summary)
-            {
+            if message.role == Role::User && older.last().is_some_and(|last| last.is_summary) {
                 summaries += 1;
+                if let Some(last) = older.last_mut() {
+                    last.is_summary = false;
+                }
             }
             add_message(&mut older, message);
         }
@@ -1027,12 +1027,7 @@ impl Turn {
 /// Adds a message to the chat for the model. Some model servers refuse a chat with two messages of the same side in a
 /// row.
 fn add_message(chat: &mut Vec<Message>, message: Message) {
-    let Some(last) = chat.last_mut().filter(|last| {
-        last.role == message.role
-            && last.role != Role::Tool
-            && last.of_tools.is_empty()
-            && message.of_tools.is_empty()
-    }) else {
+    let Some(last) = chat.last_mut().filter(|last| can_join(last, &message)) else {
         return chat.push(message);
     };
     let between = if last.role == Role::User {
@@ -1040,11 +1035,34 @@ fn add_message(chat: &mut Vec<Message>, message: Message) {
     } else {
         "\n"
     };
+    if last.role == Role::User {
+        // A joined question drops the saved other text. The live question still brings its own.
+        let prev = last.stored.clone();
+        let next = message.content.clone();
+        let merged: Arc<str> = if !prev.is_empty() && !next.is_empty() {
+            format!("{prev}{between}{next}").into()
+        } else if !prev.is_empty() {
+            prev
+        } else {
+            next
+        };
+        last.stored = Arc::clone(&merged);
+        last.content = merged;
+        last.api_content = None;
+        return;
+    }
     if last.content.is_empty() {
         *last = message;
     } else if !message.content.is_empty() {
         last.append(&format!("{between}{}", message.content));
     }
+}
+
+fn can_join(last: &Message, message: &Message) -> bool {
+    last.role == message.role
+        && last.role != Role::Tool
+        && last.of_tools.is_empty()
+        && message.of_tools.is_empty()
 }
 
 fn with(mut messages: Vec<Added>, last: Added) -> Vec<Added> {
@@ -1526,6 +1544,24 @@ fn rounded_up(seconds: u64) -> String {
 #[cfg(test)]
 mod tests {
     use chrono::Utc;
+
+    /// An empty earlier question does not leave a blank line before the next one.
+    #[test]
+    fn an_empty_earlier_question_does_not_add_a_blank_line() {
+        let mut chat = vec![Message::asked("", None)];
+        add_message(&mut chat, Message::asked("next", None));
+        assert_eq!(chat.len(), 1);
+        assert_eq!(&*chat[0].content, "next");
+    }
+
+    /// An empty later question keeps the earlier text. It does not clear the joined row.
+    #[test]
+    fn an_empty_later_question_keeps_the_earlier_text() {
+        let mut chat = vec![Message::asked("earlier", None)];
+        add_message(&mut chat, Message::asked("", None));
+        assert_eq!(chat.len(), 1);
+        assert_eq!(&*chat[0].content, "earlier");
+    }
     use reqwest::{
         StatusCode,
         header::{HeaderMap, HeaderValue, RETRY_AFTER},

@@ -75,6 +75,9 @@ pub(super) enum Refusal {
     /// The file works, but this chat in it does not fit, or it changes too fast for a look at it.
     #[error("storage_unavailable")]
     Unavailable,
+    /// The gateway is stopping, so it takes no new chat and no new message.
+    #[error("runtime_draining")]
+    Draining,
     #[error("internal_error")]
     NotWritten(#[from] serde_json::Error),
     /// The settings have a mistake.
@@ -669,8 +672,19 @@ impl Client {
         request
             .entry("source")
             .or_insert(serde_json::to_value(Source::default())?);
+        // Hermes checks this gate before it looks up a known chat (`session_local.py`).
+        if self.gateway.drain.is_cancelled() {
+            return Err(Refusal::Draining);
+        }
         let identity = &self.gateway.identity;
         let id = session_id(identity, &request_id);
+        // A known chat checks a changed request first, then the owner in the file.
+        if let Ok(session) = self.gateway.session(&id) {
+            session.check_request(&request)?;
+            return Ok(ControlFlow::Break(
+                self.gateway.open_saved_session(&id).await?,
+            ));
+        }
         match self.gateway.open_session(&id).await {
             Ok(session) => {
                 session.check_request(&request)?;
@@ -678,6 +692,9 @@ impl Client {
             }
             Err(Refusal::NotFound) => {}
             Err(refusal) => return Err(refusal),
+        }
+        if self.gateway.drain.is_cancelled() {
+            return Err(Refusal::Draining);
         }
         let config = Config::read(self.gateway.home.path()).await?;
         // The person sees a problem with the model server as the answer to the first message.
@@ -693,6 +710,7 @@ impl Client {
         let saved_id: SavedId = id.to_string().try_into().map_err(|_| Refusal::NotFound)?;
         Ok(ControlFlow::Continue(NewChat {
             request,
+            request_id,
             row_cwd,
             about: About {
                 id,
@@ -714,13 +732,17 @@ impl Client {
     async fn commit_create(&self, chat: NewChat) -> Result<Arc<Session>, Refusal> {
         let NewChat {
             request,
+            request_id,
             row_cwd,
             mut about,
         } = chat;
         let _one_at_a_time = self.gateway.creates.lock().await;
+        if self.gateway.drain.is_cancelled() {
+            return Err(Refusal::Draining);
+        }
         if let Ok(session) = self.gateway.session(&about.id) {
             session.check_request(&request)?;
-            return Ok(session);
+            return self.gateway.open_saved_session(&about.id).await;
         }
         let route = about.route.as_ref().ok();
         let source = about.source.clone().try_into();
@@ -735,8 +757,23 @@ impl Client {
             },
             ..SavedChat::new(about.saved_id.clone(), source)
         };
-        let create = move |store: &mut Store| store.create_local_session(&session, started_at);
+        let drain = self.gateway.drain.clone();
+        let refused = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = std::sync::Arc::clone(&refused);
+        let receipt = creation_receipt(&about, &request_id).map_err(|_| Refusal::Unavailable)?;
+        let create = move |store: &mut Store| {
+            store.create_local_session(&session, started_at, Some(&receipt), || {
+                let stop = drain.is_cancelled();
+                if stop {
+                    flag.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+                stop
+            })
+        };
         if !self.gateway.storage.write(create).await? {
+            if refused.load(std::sync::atomic::Ordering::Relaxed) {
+                return Err(Refusal::Draining);
+            }
             return Err(Refusal::Unavailable);
         }
         about.request = session::Request::Known(request);
@@ -787,9 +824,40 @@ impl Client {
 /// A chat that is not in the file yet.
 struct NewChat {
     request: Map<String, Value>,
+    request_id: String,
     /// The folder for the list of the chats.
     row_cwd: Option<String>,
     about: About,
+}
+
+/// The open record Hermes keeps for a new local chat, so a later open can refuse a mismatch.
+fn creation_receipt(about: &About, request_id: &str) -> Result<String, serde_json::Error> {
+    let id = about.saved_id.to_string();
+    let key = format!("agent:main:local:dm:{id}");
+    let origin = json!({
+        "platform": "local",
+        "chat_id": id,
+        "chat_name": null,
+        "chat_type": "dm",
+        "user_id": about.gateway.user,
+        "user_name": null,
+        "thread_id": null,
+        "chat_topic": null,
+    });
+    let receipt = json!({
+        "profile_id": about.gateway.profile_id.to_string(),
+        "principal_id": about.gateway.user,
+        "request_id": request_id,
+        "session_id": id,
+        "route": key,
+        "entry": {
+            "session_key": key,
+            "session_id": id,
+            "origin": origin,
+        },
+        "policy": {},
+    });
+    serde_json::to_string(&receipt)
 }
 
 /// A text for the log. The log of Hermes has only the start of a long one.
@@ -808,11 +876,16 @@ fn shorten(text: &str) -> String {
 /// got no answer sends the request again, and then gets the same chat.
 fn session_id(identity: &Identity, request_id: &str) -> SessionId {
     let profile = identity.profile_id.to_string();
-    // `Json` writes letters that are not ASCII as Python does.
-    let [profile, user, request] = [&*profile, &*identity.user, request_id].map(Json::from);
+    SessionId::from(local_session_id(&profile, &identity.user, request_id))
+}
+
+/// `local-` plus the sha256 of the compact JSON array `[profile, user, request]`, as Hermes
+/// `local_session_id`. `Json` writes letters that are not ASCII as Python does.
+pub(super) fn local_session_id(profile_id: &str, user: &str, request_id: &str) -> String {
+    let [profile, user, request] = [profile_id, user, request_id].map(Json::from);
     let origin = format!("[{profile},{user},{request}]");
     let digest = base16ct::lower::encode_string(&Sha256::digest(origin));
-    SessionId::from(format!("local-{digest}"))
+    format!("local-{digest}")
 }
 
 #[cfg(test)]
@@ -1338,5 +1411,461 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn settings(folder: &Path) {
+        let config = "model: {provider: custom, default: small, base_url: 'http://127.0.0.1:9/v1', api_key: a}";
+        std::fs::write(folder.join("config.yaml"), config).unwrap();
+    }
+
+    fn read_request(request: &Value) -> Request {
+        Request::read(&request.to_string()).unwrap()
+    }
+
+    /// Holds `state.db` so the next write waits, and releases it when dropped.
+    struct HeldFile(Connection);
+
+    impl HeldFile {
+        fn begin(folder: &Path) -> Self {
+            let file = Connection::open(folder.join("state.db")).unwrap();
+            file.execute_batch("BEGIN IMMEDIATE").unwrap();
+            Self(file)
+        }
+
+        fn release(self) {
+            self.0.execute_batch("COMMIT").unwrap();
+        }
+    }
+
+    /// Hermes queues a `prompt.submit` that is waiting on the writer when the stop begins, and the claim
+    /// pauses it. Recorded in the gateway of Hermes v1.0.8: status `queued`, no generation, no message.
+    #[tokio::test]
+    async fn a_message_waiting_on_the_file_when_the_stop_begins_is_queued_and_no_turn_starts() {
+        let folder = tempfile::tempdir().unwrap();
+        settings(folder.path());
+        let gateway = gateway(folder.path()).await;
+        let client = client(&gateway);
+        let create = read_request(&json!({
+            "method": "session.create",
+            "params": {"request_id": "1", "cwd": "/", "model": "small"}
+        }));
+        let session = client.create(&create).await.unwrap();
+        session.watch(&client.outbox).await.unwrap();
+        let held = HeldFile::begin(folder.path());
+        let submit = read_request(&json!({
+            "method": "prompt.submit",
+            "params": {"session_id": session.id(), "input_id": "1", "text": "waiting"}
+        }));
+        let pending = tokio::spawn({
+            let gateway = Arc::clone(&gateway);
+            async move { Client::new(gateway, client.outbox).submit(&submit).await }
+        });
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(!pending.is_finished(), "the write did not wait");
+        gateway.drain.cancel();
+        held.release();
+        let (found, receipt) = pending.await.unwrap().unwrap();
+        let receipt: Value = serde_json::from_str(receipt.get()).unwrap();
+        assert_eq!(receipt["status"], "queued");
+        assert!(receipt["execution_generation"].is_null());
+        let log = File::create(folder.path().join("log")).unwrap();
+        let log = tracing_subscriber::fmt()
+            .with_max_level(LevelFilter::WARN)
+            .without_time()
+            .with_ansi(false)
+            .with_writer(log)
+            .finish();
+        let _guard = tracing::subscriber::set_default(log);
+        Arc::clone(&found).work(Arc::clone(&gateway.llm)).await;
+        let log = std::fs::read_to_string(folder.path().join("log")).unwrap();
+        let chat = found.id();
+        assert!(log.contains(&format!(
+            "Session {chat} paused: runtime_draining at _require_admission_open:338"
+        )));
+        let admission = serde_json::from_value(receipt["admission_id"].clone()).unwrap();
+        let again = found.receipt_of(&admission, false).unwrap();
+        let again: Value = serde_json::from_str(again.get()).unwrap();
+        assert_eq!(again["status"], "queued");
+    }
+
+    /// A restart that still waits for its turns has not cancelled the drain token, so a message is accepted.
+    #[tokio::test]
+    async fn a_message_during_a_restart_that_waits_for_its_turns_is_still_accepted() {
+        let folder = tempfile::tempdir().unwrap();
+        settings(folder.path());
+        let gateway = gateway(folder.path()).await;
+        gateway.ownership.drain();
+        let client = client(&gateway);
+        let create = read_request(&json!({
+            "method": "session.create",
+            "params": {"request_id": "1", "cwd": "/", "model": "small"}
+        }));
+        let session = client.create(&create).await.unwrap();
+        session.watch(&client.outbox).await.unwrap();
+        let submit = read_request(&json!({
+            "method": "prompt.submit",
+            "params": {"session_id": session.id(), "input_id": "1", "text": "during restart"}
+        }));
+        let (_, receipt) = client.submit(&submit).await.unwrap();
+        let receipt: Value = serde_json::from_str(receipt.get()).unwrap();
+        assert_eq!(receipt["status"], "queued");
+        assert!(!gateway.drain.is_cancelled());
+    }
+
+    /// Hermes refuses `session.create` that is waiting on the writer when the stop begins, and inserts no chat.
+    #[tokio::test]
+    async fn a_session_create_that_waits_when_the_stop_begins_is_refused() {
+        let folder = tempfile::tempdir().unwrap();
+        settings(folder.path());
+        let gateway = gateway(folder.path()).await;
+        let held = HeldFile::begin(folder.path());
+        let create = read_request(&json!({
+            "method": "session.create",
+            "params": {"request_id": "held", "cwd": "/", "model": "small"}
+        }));
+        let pending = tokio::spawn({
+            let gateway = Arc::clone(&gateway);
+            async move {
+                Client::new(gateway, Outbox::default())
+                    .create(&create)
+                    .await
+            }
+        });
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(!pending.is_finished(), "the write did not wait");
+        gateway.drain.cancel();
+        held.release();
+        let refused = pending.await.unwrap();
+        assert!(matches!(refused, Err(Refusal::Draining)));
+        let rows = Connection::open(folder.path().join("state.db"))
+            .unwrap()
+            .query_row("SELECT COUNT(*) FROM sessions", [], |row| {
+                row.get::<_, i64>(0)
+            })
+            .unwrap();
+        assert_eq!(rows, 0);
+    }
+
+    async fn opened_chat(folder: &Path) -> (Arc<Gateway>, Client, Arc<Session>) {
+        settings(folder);
+        let gateway = gateway(folder).await;
+        let client = client(&gateway);
+        let create = read_request(&json!({
+            "method": "session.create",
+            "params": {"request_id": "1", "cwd": "/", "model": "small"}
+        }));
+        let session = client.create(&create).await.unwrap();
+        (gateway, client, session)
+    }
+
+    fn delete_chat(folder: &Path, id: &str) {
+        Connection::open(folder.join("state.db"))
+            .unwrap()
+            .execute("DELETE FROM sessions WHERE id = ?1", [id])
+            .unwrap();
+    }
+
+    /// Hermes `test_a_delete_during_the_resume_prepare_answers_not_found`: a chat removed in the open's read window
+    /// answers `not_found`.
+    #[tokio::test]
+    async fn a_chat_removed_between_the_open_and_the_read_answers_not_found() {
+        let folder = tempfile::tempdir().unwrap();
+        let (gateway, client, session) = opened_chat(folder.path()).await;
+        let id = session.id().to_string();
+        let path = folder.path().to_owned();
+        session.during_read(move || delete_chat(&path, &id));
+        let refused = session.watch(&client.outbox).await.unwrap_err();
+        assert!(matches!(refused, Refusal::NotFound));
+        assert_eq!(gateway.sessions().len(), 1);
+    }
+
+    /// A chat that was already gone before the open still answers `not_found`, as it did before this repair.
+    #[tokio::test]
+    async fn a_chat_removed_before_the_open_answers_not_found() {
+        let folder = tempfile::tempdir().unwrap();
+        let (gateway, client, session) = opened_chat(folder.path()).await;
+        delete_chat(folder.path(), &session.id().to_string());
+        let refused = session.watch(&client.outbox).await.unwrap_err();
+        assert!(matches!(refused, Refusal::NotFound));
+        let other = read_request(&json!({
+            "method": "session.create",
+            "params": {"request_id": "2", "cwd": "/", "model": "small"}
+        }));
+        let other = client.create(&other).await.unwrap();
+        other.watch(&client.outbox).await.unwrap();
+        assert_eq!(gateway.sessions().len(), 2);
+    }
+
+    /// Hermes `test_resume_joins_on_its_first_read_while_the_reply_streams_tokens`: parts of an answer do not
+    /// make the open read again.
+    #[tokio::test]
+    async fn an_open_works_at_the_first_read_while_an_answer_comes_in_parts() {
+        let folder = tempfile::tempdir().unwrap();
+        let (_gateway, client, session) = opened_chat(folder.path()).await;
+        let reads = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = std::sync::Arc::clone(&reads);
+        let live = std::sync::Arc::clone(&session);
+        session.during_read(move || {
+            count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            live.advance_answer_part();
+        });
+        session.watch(&client.outbox).await.unwrap();
+        assert_eq!(reads.load(std::sync::atomic::Ordering::Relaxed), 1);
+    }
+
+    /// Hermes `test_a_durable_frame_during_the_read_makes_the_resume_read_again`.
+    #[tokio::test]
+    async fn an_event_during_the_read_makes_the_open_read_again() {
+        let folder = tempfile::tempdir().unwrap();
+        let (_gateway, client, session) = opened_chat(folder.path()).await;
+        let reads = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = std::sync::Arc::clone(&reads);
+        let live = std::sync::Arc::clone(&session);
+        session.during_read(move || {
+            if count.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 0 {
+                live.advance_durable();
+            }
+        });
+        session.watch(&client.outbox).await.unwrap();
+        assert_eq!(reads.load(std::sync::atomic::Ordering::Relaxed), 2);
+    }
+
+    /// Hermes `test_a_resume_overtaken_on_every_read_answers_storage_unavailable`: eight reads, then it gives up.
+    #[tokio::test]
+    async fn an_open_with_an_event_during_each_of_eight_reads_gives_storage_unavailable() {
+        let folder = tempfile::tempdir().unwrap();
+        let (_gateway, client, session) = opened_chat(folder.path()).await;
+        let reads = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = std::sync::Arc::clone(&reads);
+        let live = std::sync::Arc::clone(&session);
+        session.during_read(move || {
+            count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            live.advance_durable();
+        });
+        let refused = session.watch(&client.outbox).await.unwrap_err();
+        assert!(matches!(refused, Refusal::Unavailable));
+        assert_eq!(reads.load(std::sync::atomic::Ordering::Relaxed), 8);
+    }
+
+    /// Point 1 of ferrmes-7th.28. A second create with the same request returns the same chat. A changed
+    /// request is refused before the owner check. The owner check then matches a resume.
+    #[tokio::test]
+    async fn a_known_chat_checks_a_changed_request_before_the_owner() {
+        let folder = tempfile::tempdir().unwrap();
+        settings(folder.path());
+        let gateway = gateway(folder.path()).await;
+        let client = client(&gateway);
+        let same = read_request(&json!({
+            "method": "session.create",
+            "params": {"request_id": "1", "cwd": "/", "model": "small"}
+        }));
+        let first = client.create(&same).await.unwrap();
+        let second = client.create(&same).await.unwrap();
+        assert_eq!(first.id(), second.id());
+        Connection::open(folder.path().join("state.db"))
+            .unwrap()
+            .execute(
+                "UPDATE sessions SET user_id = 'uid:77' WHERE id = ?1",
+                [first.id().to_string()],
+            )
+            .unwrap();
+        let changed = read_request(&json!({
+            "method": "session.create",
+            "params": {"request_id": "1", "cwd": "/", "model": "large"}
+        }));
+        let Err(refused) = client.create(&changed).await else {
+            panic!("a changed request was accepted");
+        };
+        assert!(matches!(refused, Refusal::ChangedRequest(_)), "{refused}");
+        let Err(refused) = client.create(&same).await else {
+            panic!("an owner mismatch was accepted");
+        };
+        assert!(matches!(refused, Refusal::Unavailable), "{refused}");
+        let resume = read_request(&json!({
+            "method": "session.resume",
+            "params": {"session_id": first.id().to_string()}
+        }));
+        client.handle(&resume).await;
+        let frames = client.outbox.take().await;
+        let text = frames
+            .iter()
+            .map(|frame| frame.text.as_str())
+            .collect::<String>();
+        assert!(text.contains("storage_unavailable"), "{text}");
+    }
+
+    /// Point 8 of ferrmes-7th.28. Hermes logs the owner check once, on `gateway.session_local_recovery`.
+    /// A chat that still fits its owner writes no such line.
+    #[tokio::test]
+    async fn a_chat_that_does_not_fit_its_owner_writes_the_hermes_warning_once() {
+        let folder = tempfile::tempdir().unwrap();
+        settings(folder.path());
+        let gateway = gateway(folder.path()).await;
+        let client = client(&gateway);
+        let create = read_request(&json!({
+            "method": "session.create",
+            "params": {"request_id": "1", "cwd": "/", "model": "small"}
+        }));
+        let session = client.create(&create).await.unwrap();
+        let id = session.id().to_string();
+        Connection::open(folder.path().join("state.db"))
+            .unwrap()
+            .execute(
+                "UPDATE sessions SET user_id = 'other' WHERE id = ?1",
+                [id.as_str()],
+            )
+            .unwrap();
+        let log_path = folder.path().join("log");
+        let log = tracing_subscriber::fmt()
+            .with_max_level(LevelFilter::WARN)
+            .without_time()
+            .with_ansi(false)
+            .with_writer(File::create(&log_path).unwrap())
+            .finish();
+        let _guard = tracing::subscriber::set_default(log);
+        let resume = read_request(&json!({
+            "method": "session.resume",
+            "params": {"session_id": id}
+        }));
+        client.handle(&resume).await;
+        let line = format!(
+            "WARN gateway.session_local_recovery: Local session {id} receipt refused: ValueError: stored identity mismatch at _checked_entry:160"
+        );
+        let text = std::fs::read_to_string(&log_path).unwrap();
+        assert_eq!(text.matches(line.as_str()).count(), 1, "{text}");
+        let other = read_request(&json!({
+            "method": "session.create",
+            "params": {"request_id": "2", "cwd": "/", "model": "small"}
+        }));
+        let other = client.create(&other).await.unwrap();
+        let resume = read_request(&json!({
+            "method": "session.resume",
+            "params": {"session_id": other.id().to_string()}
+        }));
+        client.handle(&resume).await;
+        let text = std::fs::read_to_string(&log_path).unwrap();
+        assert_eq!(text.matches("receipt refused").count(), 1, "{text}");
+    }
+
+    /// The other owner checks of Hermes, from the saved open record. Each names the check that failed.
+    #[tokio::test]
+    async fn a_saved_chat_refuses_the_other_mismatches() {
+        let route = receipt_warning(
+            "UPDATE state_meta SET value = json_set(value, '$.route', 'other') WHERE key LIKE 'gateway.local_policy.v1:%'",
+        )
+        .await;
+        assert_eq!(
+            route
+                .matches("ValueError: route mismatch at _checked_entry:146")
+                .count(),
+            1,
+            "{route}"
+        );
+        let entry = receipt_warning(
+            "UPDATE state_meta SET value = json_set(value, '$.entry.origin.user_id', 'other') WHERE key LIKE 'gateway.local_policy.v1:%'",
+        )
+        .await;
+        assert_eq!(
+            entry
+                .matches("ValueError: entry mismatch at _checked_entry:157")
+                .count(),
+            1,
+            "{entry}"
+        );
+        let identity = receipt_warning(
+            "UPDATE state_meta SET value = json_set(value, '$.request_id', 'tampered') WHERE key LIKE 'gateway.local_policy.v1:%'",
+        )
+        .await;
+        assert_eq!(
+            identity
+                .matches("ValueError: identity mismatch at owned_receipt:175")
+                .count(),
+            1,
+            "{identity}"
+        );
+        let missing =
+            receipt_warning("DELETE FROM state_meta WHERE key LIKE 'gateway.local_policy.v1:%'")
+                .await;
+        assert_eq!(
+            missing
+                .matches("storage_unavailable at local_receipt:137")
+                .count(),
+            1,
+            "{missing}"
+        );
+    }
+
+    /// Point 12 of ferrmes-7th.28. Opening a chat hides a prompt that was accepted and never ran.
+    #[tokio::test]
+    async fn a_resumed_chat_hides_a_prompt_that_never_ran() {
+        let folder = tempfile::tempdir().unwrap();
+        settings(folder.path());
+        let gateway = gateway(folder.path()).await;
+        let client = client(&gateway);
+        let create = read_request(&json!({
+            "method": "session.create",
+            "params": {"request_id": "1", "cwd": "/", "model": "small"}
+        }));
+        let session = client.create(&create).await.unwrap();
+        let id = session.id().to_string();
+        Connection::open(folder.path().join("state.db"))
+            .unwrap()
+            .execute(
+                "INSERT INTO messages (session_id, role, content, timestamp, display_metadata, active)
+                 VALUES (?1, 'user', 'never ran', 1, '{\"_queued_prompt\":1}', 1)",
+                [id.as_str()],
+            )
+            .unwrap();
+        let resume = read_request(&json!({
+            "method": "session.resume",
+            "params": {"session_id": id}
+        }));
+        client.handle(&resume).await;
+        let frames = client.outbox.take().await;
+        let text = frames
+            .iter()
+            .map(|frame| frame.text.as_str())
+            .collect::<String>();
+        assert!(!text.contains("never ran"), "{text}");
+        let active = Connection::open(folder.path().join("state.db"))
+            .unwrap()
+            .query_row(
+                "SELECT active, content FROM messages WHERE session_id = ?1",
+                [id.as_str()],
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
+            )
+            .unwrap();
+        assert_eq!(active, (0, "never ran".to_owned()));
+    }
+
+    async fn receipt_warning(sql: &str) -> String {
+        let folder = tempfile::tempdir().unwrap();
+        settings(folder.path());
+        let gateway = gateway(folder.path()).await;
+        let client = client(&gateway);
+        let create = read_request(&json!({
+            "method": "session.create",
+            "params": {"request_id": "1", "cwd": "/", "model": "small"}
+        }));
+        let session = client.create(&create).await.unwrap();
+        let id = session.id().to_string();
+        Connection::open(folder.path().join("state.db"))
+            .unwrap()
+            .execute(sql, [])
+            .unwrap();
+        let log_path = folder.path().join("log");
+        let log = tracing_subscriber::fmt()
+            .with_max_level(LevelFilter::WARN)
+            .without_time()
+            .with_ansi(false)
+            .with_writer(File::create(&log_path).unwrap())
+            .finish();
+        let _guard = tracing::subscriber::set_default(log);
+        let resume = read_request(&json!({
+            "method": "session.resume",
+            "params": {"session_id": id}
+        }));
+        client.handle(&resume).await;
+        std::fs::read_to_string(&log_path).unwrap()
     }
 }

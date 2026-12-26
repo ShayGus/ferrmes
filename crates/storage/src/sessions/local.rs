@@ -61,7 +61,7 @@ pub struct NextPart {
 
 impl Store {
     /// Saves a new chat of a client of the gateway. Returns `false` if the chat is there already, and then changes
-    /// nothing.
+    /// nothing. `receipt` is the open record Hermes keeps for the chat, written only when this call inserts it.
     ///
     /// # Errors
     ///
@@ -70,6 +70,8 @@ impl Store {
         &mut self,
         session: &NewSession,
         started_at: Timestamp,
+        receipt: Option<&str>,
+        refuse: impl Fn() -> bool,
     ) -> Result<bool, StoreError> {
         let details = &session.details;
         let route = &details.route;
@@ -78,6 +80,10 @@ impl Store {
             .clone()
             .or_else(|| self.options.profile.clone());
         self.write_for(WAIT, |tx| {
+            // The lock is held. A stop that began while this waited must not insert the chat.
+            if refuse() {
+                return Ok(false);
+            }
             check_not_retired(tx, &session.id)?;
             let added = tx.prepare_cached(CREATE)?.execute(named_params! {
                 ":id": session.id.as_str(),
@@ -92,6 +98,13 @@ impl Store {
                 ":origin_json": sorted_and_dense(&route.origin),
                 ":started_at": started_at.as_secs_f64(),
             })?;
+            // A chat that is already there keeps the record written with it.
+            if added > 0
+                && let Some(receipt) = receipt
+            {
+                let key = format!("gateway.local_policy.v1:{}", session.id);
+                crate::schema::meta::set(tx, &key, receipt)?;
+            }
             Ok(added > 0)
         })
     }
@@ -113,6 +126,17 @@ impl Store {
                 }
             }
             Ok(())
+        })
+    }
+
+    /// Hides a prompt that was accepted while the chat was busy and never ran. The row stays.
+    ///
+    /// # Errors
+    ///
+    /// If the file does not work.
+    pub fn retire_queued_prompts(&mut self, session: &SessionId) -> Result<usize, StoreError> {
+        self.write_for(WAIT, |tx| {
+            retire_queued(tx, session.as_str()).map_err(StoreError::from)
         })
     }
 
@@ -204,15 +228,24 @@ impl Store {
         next: &NextPart,
     ) -> Result<(i64, i64), StoreError> {
         let config = JsonObject::from_iter([(RESET_FROM.into(), Json::from(part.as_str()))]);
+        let store_profile = self.profile.clone();
         self.write_for(WAIT, |tx| {
             check_open(tx, part)?;
+            let (created, profile): (Option<String>, Option<String>) = tx
+                .prepare_cached("SELECT created_source, profile_name FROM sessions WHERE id = ?")?
+                .query_row([part.as_str()], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            let created_source =
+                created_surface(created.as_deref()).or_else(|| created_surface(Some(&next.source)));
+            let profile_name = filled(profile.as_deref()).or(filled(store_profile.as_deref()));
             let added = tx.prepare_cached(RESET)?.execute(named_params! {
                 ":next": next.id.as_str(),
                 ":part": part.as_str(),
                 ":source": next.source,
+                ":created_source": created_source,
                 ":cwd": next.cwd,
                 ":model": next.model,
                 ":model_config": Json::from(&config).as_str(),
+                ":profile_name": profile_name,
                 ":started_at": next.started_at.as_secs_f64(),
             })?;
             if added == 0 {
@@ -228,6 +261,32 @@ impl Store {
 }
 
 impl Reader {
+    /// Whether a prompt was accepted while the chat was busy and has not run.
+    ///
+    /// # Errors
+    ///
+    /// If the file does not work.
+    pub fn has_queued_prompt(&self, id: &SessionId) -> Result<bool, StoreError> {
+        self.read(|conn| {
+            conn.prepare_cached(
+                "SELECT 1 FROM messages WHERE session_id = ? AND role = 'user' AND active = 1 \
+                 AND COALESCE(json_extract((CASE WHEN json_valid(display_metadata) THEN display_metadata ELSE json_object() END), '$._queued_prompt'), 0) = 1",
+            )?
+            .exists([id.as_str()])
+            .map_err(StoreError::from)
+        })
+    }
+
+    /// The open record Hermes keeps for a local chat. `None` if this chat has none.
+    ///
+    /// # Errors
+    ///
+    /// If the file does not work.
+    pub fn local_receipt(&self, id: &SessionId) -> Result<Option<String>, StoreError> {
+        let key = format!("gateway.local_policy.v1:{id}");
+        self.read(|conn| Ok(crate::schema::meta::get(conn, &key)?))
+    }
+
     /// The parts of a chat with a person at this computer, from the `first` one to the newest. The list is empty if the
     /// first part is missing. A row with the same route that does not come from a part of the chat is no part of it.
     ///
@@ -260,8 +319,67 @@ impl Reader {
     }
 }
 
+/// A known creating surface. `local` and `unknown` are none. `gui` is the desktop app.
+fn created_surface(label: Option<&str>) -> Option<String> {
+    match filled(label)? {
+        "local" | "unknown" => None,
+        "gui" => Some("desktop".to_owned()),
+        other => Some(other.to_owned()),
+    }
+}
+
+fn filled(value: Option<&str>) -> Option<&str> {
+    value.filter(|text| !text.is_empty())
+}
+
+/// Writes `_reset_from` into later chats of an older version, then the caller clears the end.
+fn mark_later_chats(tx: &Transaction<'_>, part: &str) -> rusqlite::Result<()> {
+    let mark = |name: &str| {
+        format!(
+            "json_extract(CASE WHEN json_valid(child.model_config) THEN child.model_config ELSE '{{}}' END, '$.{name}')"
+        )
+    };
+    let reasons =
+        "'session_reset', 'session_switch', 'idle', 'daily', 'suspended', 'resume_pending_expired'";
+    let sql = format!(
+        "UPDATE sessions AS child SET model_config = json_set(
+            CASE WHEN json_valid(COALESCE(child.model_config, '{{}}'))
+                THEN COALESCE(child.model_config, '{{}}') ELSE '{{}}' END,
+            '$._reset_from', child.parent_session_id)
+         WHERE child.parent_session_id = ?1
+           AND {reset} IS NULL
+           AND {branch} IS NULL
+           AND {delegate} IS NULL
+           AND COALESCE(child.source, '') != 'tool'
+           AND child.started_at >= (
+               SELECT p.started_at FROM sessions p WHERE p.id = child.parent_session_id)
+           AND EXISTS (
+               SELECT 1 FROM sessions p
+               WHERE p.id = child.parent_session_id
+                 AND p.end_reason IN ({reasons})
+                 AND child.session_key IS NOT NULL AND child.session_key != ''
+                 AND child.session_key = p.session_key)",
+        reset = mark("_reset_from"),
+        branch = mark("_branched_from"),
+        delegate = mark("_delegate_from"),
+    );
+    tx.execute(&sql, [part])?;
+    Ok(())
+}
+
+/// The statement is from Hermes (MIT, see test-kit/HERMES-LICENSE).
+const RETIRE_QUEUED: &str = "UPDATE messages SET active = 0 \
+    WHERE session_id = ? AND role = 'user' AND active = 1 \
+    AND COALESCE(json_extract((CASE WHEN json_valid(display_metadata) THEN display_metadata ELSE json_object() END), '$._queued_prompt'), 0) = 1";
+
+fn retire_queued(tx: &Transaction<'_>, session: &str) -> rusqlite::Result<usize> {
+    tx.prepare_cached(RETIRE_QUEUED)?.execute([session])
+}
+
 /// Lets a chat go on that ended, and takes it out of the archive. A chat that a person put there stays there.
 fn open_again(tx: &Transaction<'_>, part: &str) -> rusqlite::Result<()> {
+    retire_queued(tx, part)?;
+    mark_later_chats(tx, part)?;
     tx.prepare_cached("UPDATE sessions SET ended_at = NULL, end_reason = NULL WHERE id = ?")?
         .execute([part])?;
     let mut parts = earlier_parts(tx, part)?;
@@ -331,6 +449,7 @@ fn sorted_and_dense(route: &JsonObject) -> String {
 mod tests {
     use std::{fs, io::Write};
 
+    use ferrmes_types::{NewSession, Source, Timestamp};
     use rusqlite::Connection;
 
     use super::*;
@@ -403,5 +522,296 @@ mod tests {
         assert_eq!(log.lines(), [""; 0]);
         assert_eq!(reader.session(&chat).unwrap_err().to_string(), damaged);
         assert_eq!(log.lines().len(), 1, "{:?}", log.lines());
+    }
+
+    fn opened(profile: &str) -> (tempfile::TempDir, Store) {
+        let home = tempfile::tempdir().unwrap();
+        let options = StoreOptions {
+            profile: Some(profile.to_owned()),
+            ..StoreOptions::default()
+        };
+        let store = Store::open(&home.path().join("state.db"), options).unwrap();
+        (home, store)
+    }
+
+    fn add_parent(path: &std::path::Path, created: Option<&str>, profile: Option<&str>) {
+        let file = Connection::open(path).unwrap();
+        file.execute(
+            "INSERT INTO sessions (id, source, created_source, profile_name, started_at, session_key)
+             VALUES ('parent', 'local', ?1, ?2, 10, 'same')",
+            (created, profile),
+        )
+        .unwrap();
+    }
+
+    fn child_fields(path: &std::path::Path) -> (Option<String>, Option<String>) {
+        Connection::open(path)
+            .unwrap()
+            .query_row(
+                "SELECT created_source, profile_name FROM sessions WHERE id = 'child'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap()
+    }
+
+    fn reset(store: &mut Store) {
+        let parent = SessionId::new("parent").unwrap();
+        let next = NextPart {
+            id: SessionId::new("child").unwrap(),
+            source: "cli".to_owned(),
+            cwd: None,
+            model: None,
+            started_at: Timestamp::from_secs_f64(20.0),
+        };
+        store.reset_local_session(&parent, &parent, &next).unwrap();
+    }
+
+    /// Point 7 of ferrmes-7th.28. An empty profile takes the store's profile. `unknown` is not a surface,
+    /// so the next part uses the source of the new start. A good pair is copied.
+    #[test]
+    fn a_new_start_after_a_closed_chat_keeps_a_known_profile_and_origin() {
+        let (home, mut store) = opened("desk");
+        let path = home.path().join("state.db");
+        add_parent(&path, Some("unknown"), Some(""));
+        reset(&mut store);
+        assert_eq!(
+            child_fields(&path),
+            (Some("cli".to_owned()), Some("desk".to_owned()))
+        );
+
+        let (home, mut store) = opened("desk");
+        let path = home.path().join("state.db");
+        add_parent(&path, Some("cli"), Some("ops"));
+        reset(&mut store);
+        assert_eq!(
+            child_fields(&path),
+            (Some("cli".to_owned()), Some("ops".to_owned()))
+        );
+
+        let (home, mut store) = opened("desk");
+        let path = home.path().join("state.db");
+        add_parent(&path, Some("gui"), None);
+        reset(&mut store);
+        assert_eq!(
+            child_fields(&path),
+            (Some("desktop".to_owned()), Some("desk".to_owned()))
+        );
+    }
+
+    /// Point 12 of ferrmes-7th.28. Continuing an ended chat marks later chats of that version and leaves the rest.
+    #[test]
+    fn an_ended_chat_that_goes_on_marks_only_later_chats_of_its_version() {
+        let (home, mut store) = opened("desk");
+        let path = home.path().join("state.db");
+        let file = Connection::open(&path).unwrap();
+        let add = "INSERT INTO sessions (id, source, started_at, end_reason, parent_session_id, session_key, model_config)
+             VALUES (?1, ?2, ?3, ?4, ?5, 'same', ?6)";
+        for row in [
+            ("parent", "local", 10.0, Some("session_reset"), None, None),
+            ("later", "local", 20.0, None, Some("parent"), None),
+            ("older", "local", 5.0, None, Some("parent"), None),
+            (
+                "branch",
+                "local",
+                20.0,
+                None,
+                Some("parent"),
+                Some("{\"_branched_from\":\"x\"}"),
+            ),
+            ("tool", "tool", 20.0, None, Some("parent"), None),
+            (
+                "kept",
+                "local",
+                20.0,
+                None,
+                Some("parent"),
+                Some("{\"_reset_from\":\"already\"}"),
+            ),
+        ] {
+            file.execute(add, row).unwrap();
+        }
+        drop(file);
+        let parent = SessionId::new("parent").unwrap();
+        store.start_turn(&parent, &parent).unwrap();
+        let file = Connection::open(&path).unwrap();
+        let mark = |id: &str| {
+            file.query_row(
+                "SELECT json_extract(model_config, '$._reset_from') FROM sessions WHERE id = ?1",
+                [id],
+                |row| row.get::<_, Option<String>>(0),
+            )
+            .unwrap()
+        };
+        assert_eq!(mark("later").as_deref(), Some("parent"));
+        assert_eq!(mark("older"), None);
+        assert_eq!(mark("branch"), None);
+        assert_eq!(mark("tool"), None);
+        assert_eq!(mark("kept").as_deref(), Some("already"));
+        let ended = file
+            .query_row(
+                "SELECT end_reason FROM sessions WHERE id = 'parent'",
+                [],
+                |row| row.get::<_, Option<String>>(0),
+            )
+            .unwrap();
+        assert_eq!(ended, None);
+    }
+
+    /// Point 5 of ferrmes-7th.28. Hermes `int()` keeps the sign and drops only the fraction. An empty number is 0.
+    #[test]
+    fn token_numbers_below_zero_or_with_a_fraction_match_python_int() {
+        let (home, store) = opened("desk");
+        let path = home.path().join("state.db");
+        Connection::open(&path)
+            .unwrap()
+            .execute(
+                "INSERT INTO sessions (id, source, started_at, input_tokens, output_tokens, reasoning_tokens, api_call_count)
+                 VALUES ('s', 'cli', 1, -3.9, 1.9, NULL, '')",
+                [],
+            )
+            .unwrap();
+        let found = store
+            .reader()
+            .unwrap()
+            .session(&SessionId::new("s").unwrap())
+            .unwrap()
+            .unwrap();
+        assert_eq!(found.usage.input, -3);
+        assert_eq!(found.usage.output, 1);
+        assert_eq!(found.usage.reasoning, 0);
+        assert_eq!(found.usage.calls, 0);
+    }
+
+    /// Point 5 of ferrmes-7th.28. A token number outside `i64` is not a count. The largest `f64` the cast keeps still is.
+    #[test]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "the bound is the same float the reader compares"
+    )]
+    fn a_token_number_outside_i64_is_zero_and_the_bound_is_kept() {
+        let (home, store) = opened("desk");
+        let path = home.path().join("state.db");
+        let file = Connection::open(&path).unwrap();
+        file.execute(
+            "INSERT INTO sessions (id, source, started_at, input_tokens, output_tokens, reasoning_tokens, cache_read_tokens)
+             VALUES ('wide', 'cli', 1, ?1, ?2, ?3, ?4)",
+            (1e20_f64, -1e20_f64, i64::MAX as f64, i64::MIN as f64),
+        )
+        .unwrap();
+        let found = store
+            .reader()
+            .unwrap()
+            .session(&SessionId::new("wide").unwrap())
+            .unwrap()
+            .unwrap();
+        assert_eq!(found.usage.input, 0);
+        assert_eq!(found.usage.output, 0);
+        assert_eq!(found.usage.reasoning, i64::MAX);
+        assert_eq!(found.usage.cache_read, i64::MIN);
+    }
+
+    /// Point 4 of ferrmes-7th.28. A new local chat is in the file, and a stop that already began inserts nothing.
+    #[test]
+    fn a_new_local_chat_is_saved_unless_the_stop_began() {
+        let (_home, mut store) = opened("desk");
+        let chat = SessionId::new("local").unwrap();
+        let session = NewSession::new(chat.clone(), Source::new("cli").unwrap());
+        let added = store
+            .create_local_session(&session, Timestamp::from_secs_f64(1.0), None, || false)
+            .unwrap();
+        assert!(added);
+        let found = store.reader().unwrap().session(&chat).unwrap();
+        assert!(found.is_some());
+        let again = store
+            .create_local_session(&session, Timestamp::from_secs_f64(2.0), None, || true)
+            .unwrap();
+        assert!(!again);
+    }
+
+    /// Point 12 of ferrmes-7th.28. A prompt accepted while the chat was busy, and never run, is hidden when the
+    /// chat goes on. The row stays. A prompt that ran, and an answer, stay on screen.
+    #[test]
+    fn a_prompt_that_never_ran_is_hidden_when_the_chat_goes_on() {
+        let (home, mut store) = opened("desk");
+        let path = home.path().join("state.db");
+        let file = Connection::open(&path).unwrap();
+        file.execute(
+            "INSERT INTO sessions (id, source, started_at, end_reason) VALUES ('parent', 'local', 1, 'idle')",
+            [],
+        )
+        .unwrap();
+        let add =
+            "INSERT INTO messages (session_id, role, content, timestamp, display_metadata, active)
+             VALUES ('parent', ?1, ?2, ?3, ?4, 1)";
+        file.execute(add, ("user", "never ran", 1.0, r#"{"_queued_prompt":1}"#))
+            .unwrap();
+        file.execute(add, ("user", "asked", 2.0, None::<String>))
+            .unwrap();
+        file.execute(
+            add,
+            ("assistant", "queued answer", 3.0, r#"{"_queued_prompt":1}"#),
+        )
+        .unwrap();
+        drop(file);
+        let parent = SessionId::new("parent").unwrap();
+        store.start_turn(&parent, &parent).unwrap();
+        let file = Connection::open(&path).unwrap();
+        let active = |content: &str| {
+            file.query_row(
+                "SELECT active FROM messages WHERE content = ?1",
+                [content],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap()
+        };
+        assert_eq!(active("never ran"), 0);
+        assert_eq!(active("asked"), 1);
+        assert_eq!(active("queued answer"), 1);
+        let ended = file
+            .query_row(
+                "SELECT end_reason FROM sessions WHERE id = 'parent'",
+                [],
+                |row| row.get::<_, Option<String>>(0),
+            )
+            .unwrap();
+        assert_eq!(ended, None);
+    }
+
+    /// Point 12 of ferrmes-7th.28. Reading the chat hides that prompt without clearing the end.
+    #[test]
+    fn a_prompt_that_never_ran_is_hidden_when_the_chat_is_read() {
+        let (home, mut store) = opened("desk");
+        let path = home.path().join("state.db");
+        Connection::open(&path)
+            .unwrap()
+            .execute_batch(
+                "INSERT INTO sessions (id, source, started_at, end_reason) VALUES ('parent', 'local', 1, 'idle');
+                 INSERT INTO messages (session_id, role, content, timestamp, display_metadata, active)
+                 VALUES ('parent', 'user', 'never ran', 1, '{\"_queued_prompt\":1}', 1);",
+            )
+            .unwrap();
+        let parent = SessionId::new("parent").unwrap();
+        let hidden = store.retire_queued_prompts(&parent).unwrap();
+        assert_eq!(hidden, 1);
+        let again = store.retire_queued_prompts(&parent).unwrap();
+        assert_eq!(again, 0);
+        let file = Connection::open(&path).unwrap();
+        let (active, ended) = file
+            .query_row(
+                "SELECT messages.active, sessions.end_reason FROM messages JOIN sessions ON sessions.id = messages.session_id",
+                [],
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Option<String>>(1)?)),
+            )
+            .unwrap();
+        assert_eq!(active, 0);
+        assert_eq!(ended.as_deref(), Some("idle"));
+        let shown = store
+            .reader()
+            .unwrap()
+            .shown_messages(&parent)
+            .unwrap()
+            .unwrap();
+        assert_eq!(shown.len(), 0);
     }
 }

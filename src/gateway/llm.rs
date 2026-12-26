@@ -55,6 +55,14 @@ pub(super) struct Message {
     pub(super) of_tools: Map<String, Value>,
     /// The message is a summary of older messages.
     pub(super) is_summary: bool,
+    /// The text in the file, before a saved request to the model replaces it.
+    pub(super) stored: Arc<str>,
+    /// The text the model got last time, when it is not `stored`.
+    pub(super) api_content: Option<Arc<str>>,
+    /// The bot only saw this message. It is not one the person sent to it.
+    pub(super) observed: bool,
+    /// How a person sees the row, for example a model switch or a steer.
+    pub(super) display_kind: Option<Arc<str>>,
 }
 
 impl Serialize for Message {
@@ -77,7 +85,26 @@ impl Message {
             is_null: false,
             of_tools: Map::new(),
             is_summary: false,
+            stored: content.into(),
+            api_content: None,
+            observed: false,
+            display_kind: None,
         }
+    }
+
+    /// A question. A request that stands alone keeps `api`. Joining it with the question before it uses `stored`.
+    pub(super) fn asked(stored: &str, api: Option<&str>) -> Self {
+        let shown = api.unwrap_or(stored);
+        Self {
+            api_content: api.map(Into::into),
+            ..Self::new(Role::User, shown)
+        }
+        .with_stored(stored)
+    }
+
+    fn with_stored(mut self, stored: &str) -> Self {
+        self.stored = stored.into();
+        self
     }
 
     pub(super) fn append(&mut self, more: &str) {
@@ -1006,6 +1033,15 @@ fn readable_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A question that stands alone keeps the other text. Joining uses the stored text instead.
+    #[test]
+    fn a_question_keeps_its_other_text() {
+        let asked = Message::asked("stored", Some("api"));
+        assert_eq!(asked.api_content.as_deref(), Some("api"));
+        assert_eq!(&*asked.stored, "stored");
+        assert_eq!(&*asked.content, "api");
+    }
 
     /// `_stale_elapsed` in Hermes: only a part of the answer ends the silence, not a comment in the stream.
     #[tokio::test(start_paused = true)]

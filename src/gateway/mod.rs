@@ -48,6 +48,7 @@ use std::{
 
 use ferrmes_storage::{Store, StoreOptions};
 use ferrmes_types::{Route as SavedRoute, Session as SavedSession, SessionId as SavedId, Source};
+use serde_json::Value;
 use tokio::{net::TcpListener, sync::Notify};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::level_filters::LevelFilter;
@@ -604,12 +605,19 @@ impl Gateway {
         mut parts: Vec<SavedSession>,
     ) -> Result<Arc<Session>, Refusal> {
         let newest = parts.last().ok_or(Refusal::Unavailable)?;
-        // The turns go into the newest part, so the person must own that one.
-        let route = &newest.details.route;
-        let own = SavedRoute::local(&parts[0].id, &self.identity.user);
-        if (&route.session_key, &route.chat_id, &route.user_id)
-            != (&own.session_key, &own.chat_id, &own.user_id)
-        {
+        let profile = self.identity.profile_name.clone();
+        let id = parts[0].id.clone();
+        let receipt = self
+            .storage
+            .read(move |reader| reader.local_receipt(&id))
+            .await?;
+        if let Some(reason) = refused_receipt(&parts, &profile, receipt.as_deref()) {
+            // The end of the line is the raise site in Hermes v1.0.8, not a line of this program.
+            let id = &parts[0].id;
+            tracing::warn!(
+                target: "gateway.session_local_recovery",
+                "Local session {id} receipt refused: {reason}"
+            );
             return Err(Refusal::Unavailable);
         }
         let part = Part {
@@ -831,6 +839,159 @@ impl Gateway {
             began.elapsed().as_secs_f64()
         );
     }
+}
+
+/// Why Hermes refuses the open record, as the warning names the check. `None` when the record matches.
+fn refused_receipt(
+    parts: &[SavedSession],
+    profile: &str,
+    receipt: Option<&str>,
+) -> Option<&'static str> {
+    const MISSING: &str = "storage_unavailable at local_receipt:137";
+    const DAMAGED: &str = "storage_unavailable at local_receipt:144";
+    const IDENTITY: &str = "ValueError: identity mismatch at owned_receipt:175";
+    const ROUTE: &str = "ValueError: route mismatch at _checked_entry:146";
+    const ENTRY_NONE: &str = "ValueError: entry mismatch at _checked_entry:152";
+    const ENTRY: &str = "ValueError: entry mismatch at _checked_entry:157";
+    const STORED: &str = "ValueError: stored identity mismatch at _checked_entry:160";
+    let sid = parts.first()?.id.as_str();
+    let Some(text) = receipt else {
+        return Some(MISSING);
+    };
+    let mut receipt = match serde_json::from_str::<Value>(text) {
+        Ok(value) if value.is_object() => value,
+        _ => return Some(DAMAGED),
+    };
+    let Some(chat_id) = identity_chat(sid, &receipt) else {
+        return Some(IDENTITY);
+    };
+    let chat_id = chat_id.to_owned();
+    let Some(principal) = receipt.get("principal_id").and_then(Value::as_str) else {
+        return Some(IDENTITY);
+    };
+    let principal = principal.to_owned();
+    let generated = format!("agent:main:local:dm:{chat_id}");
+    promote_legacy_route(&mut receipt, profile, &generated);
+    if receipt.get("route").and_then(Value::as_str) != Some(generated.as_str()) {
+        return Some(ROUTE);
+    }
+    let Some(entry) = receipt.get("entry").filter(|entry| entry.is_object()) else {
+        return Some(ENTRY_NONE);
+    };
+    let Some(origin) = entry.get("origin").filter(|origin| origin.is_object()) else {
+        return Some(ENTRY_NONE);
+    };
+    let session_key = entry
+        .get("session_key")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let origin = filled_origin(origin, profile);
+    let expected = local_origin(&chat_id, &principal, profile);
+    if session_key != generated || !origin_matches(&origin, &expected) {
+        return Some(ENTRY);
+    }
+    // The receipt names the first part. After a reset, Hermes checks the current target: the newest part.
+    let Some(newest) = parts.last() else {
+        return Some(STORED);
+    };
+    let matches = newest.details.route.session_key.as_deref() == Some(generated.as_str())
+        && newest.details.route.chat_id.as_deref() == Some(chat_id.as_str())
+        && newest.details.route.user_id.as_deref() == Some(principal.as_str());
+    (!matches).then_some(STORED)
+}
+
+/// The chat id the receipt must be, or `None` when it is not this chat.
+fn identity_chat<'a>(sid: &'a str, receipt: &'a Value) -> Option<&'a str> {
+    let session_id = receipt.get("session_id").and_then(Value::as_str)?;
+    if session_id != sid {
+        return None;
+    }
+    if receipt.get("legacy_session_id").is_some() {
+        let legacy = receipt.get("legacy_session_id").and_then(Value::as_str)?;
+        return (sid == legacy).then_some(legacy);
+    }
+    let profile = receipt.get("profile_id").and_then(Value::as_str)?;
+    let principal = receipt.get("principal_id").and_then(Value::as_str)?;
+    let request = receipt.get("request_id").and_then(Value::as_str)?;
+    (sid == rpc::local_session_id(profile, principal, request)).then_some(sid)
+}
+
+fn filled_origin(origin: &Value, profile: &str) -> Value {
+    let mut origin = origin.clone();
+    if !profile.is_empty() && origin.get("profile").is_none() {
+        origin["profile"] = Value::String(profile.to_owned());
+    }
+    origin
+}
+
+fn local_origin(chat_id: &str, user: &str, profile: &str) -> Value {
+    let mut origin = serde_json::json!({
+        "platform": "local",
+        "chat_id": chat_id,
+        "chat_name": null,
+        "chat_type": "dm",
+        "user_id": user,
+        "user_name": null,
+        "thread_id": null,
+        "chat_topic": null,
+    });
+    if !profile.is_empty() {
+        origin["profile"] = Value::String(profile.to_owned());
+    }
+    origin
+}
+
+fn origin_matches(stored: &Value, expected: &Value) -> bool {
+    let (Some(stored), Some(expected)) = (stored.as_object(), expected.as_object()) else {
+        return false;
+    };
+    expected
+        .iter()
+        .all(|(key, value)| stored.get(key) == Some(value))
+}
+
+/// Rewrites a standalone `agent:main:local:` route when this profile's key is its namespaced twin.
+fn promote_legacy_route(receipt: &mut Value, profile: &str, generated: &str) -> bool {
+    const PREFIX: &str = "agent:main:local:";
+    if profile.is_empty() || profile == "default" {
+        return false;
+    }
+    let Some(legacy) = receipt.get("route").and_then(Value::as_str) else {
+        return false;
+    };
+    if !legacy.starts_with(PREFIX) {
+        return false;
+    }
+    let suffix = &legacy["agent:main".len()..];
+    let namespaced = if profile == "main" {
+        format!("agent:main~{suffix}")
+    } else {
+        format!("agent:{profile}{suffix}")
+    };
+    if generated != namespaced {
+        return false;
+    }
+    let legacy = legacy.to_owned();
+    let Some(entry) = receipt.get("entry") else {
+        return false;
+    };
+    if entry.get("session_key").and_then(Value::as_str) != Some(legacy.as_str()) {
+        return false;
+    }
+    if let Some(origin) = entry.get("origin").filter(|origin| origin.is_object()) {
+        let marked = origin.get("profile").and_then(Value::as_str);
+        let allowed = marked
+            .is_none_or(|marked| marked.is_empty() || marked == "default" || marked == profile);
+        if !allowed {
+            return false;
+        }
+    }
+    receipt["route"] = Value::String(generated.to_owned());
+    receipt["entry"]["session_key"] = Value::String(generated.to_owned());
+    if receipt["entry"].get("origin").is_some_and(Value::is_object) {
+        receipt["entry"]["origin"]["profile"] = Value::String(profile.to_owned());
+    }
+    true
 }
 
 fn unix_seconds() -> f64 {

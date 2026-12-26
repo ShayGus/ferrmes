@@ -48,6 +48,12 @@ impl Store {
         question: Option<TurnQuestion<'_>>,
         answers: &[BatchMessage],
     ) -> Result<Vec<Appended>, StoreError> {
+        if let Some(question) = question {
+            super::checked_fields(&question.message.message)?;
+        }
+        for answer in answers {
+            super::checked_fields(&answer.message)?;
+        }
         self.write(|tx| {
             if let Some(question) = question
                 && !change_question(tx, session, question)?
@@ -166,11 +172,35 @@ fn last_question(tx: &Transaction<'_>, session: &SessionId) -> Result<Option<i64
             let content = Fields::from(&shown.message.body).content;
             let kind = shown.message.details.display_kind.as_deref();
             if author::is_from_person(content, kind)? {
-                last = Some(turn[0].message.id.get());
+                // A mark before a plain question does not stand for that question. Two marks keep the first.
+                last = Some(addressable(turn));
             }
         }
     }
     Ok(last)
+}
+
+/// The row a refusal addresses. Hermes keeps the plain question when the row before it is only a mark.
+fn addressable(turn: &[ShownMessage]) -> i64 {
+    let mut id = turn[0].message.id.get();
+    let mut marker = display_kind(&turn[0]);
+    for shown in turn.iter().skip(1) {
+        let next = display_kind(shown);
+        if marker.is_some() && next.is_none() {
+            id = shown.message.id.get();
+            marker = None;
+        }
+    }
+    id
+}
+
+fn display_kind(shown: &ShownMessage) -> Option<&str> {
+    shown
+        .message
+        .details
+        .display_kind
+        .as_deref()
+        .filter(|kind| !kind.is_empty())
 }
 
 /// Gives a question its new text, but not if its row has other values than the turn left there. A message with another
@@ -224,8 +254,8 @@ mod tests {
     use std::{sync::mpsc, thread, time::Duration};
 
     use ferrmes_types::{
-        AssistantMessage, MessageLinks, NewSession, OtherMessage, Role, Source, ToolCall,
-        ToolMessage, UserMessage,
+        AssistantMessage, Content, MessageDetails, MessageLinks, NewMessage, NewSession,
+        OtherMessage, Role, Source, ToolCall, ToolMessage, UserMessage,
     };
     use serde_json::json;
     use tempfile::TempDir;
@@ -253,6 +283,27 @@ mod tests {
 
     const NOTICE: &str =
         "This message was refused by the model's safety filter — try a different query.";
+
+    fn rows_of(store: &Store) -> Vec<(String, Option<String>, i64, i64)> {
+        store
+            .read(|conn| {
+                let mut query = conn.prepare(
+                    "SELECT content, display_kind, active, compacted FROM messages ORDER BY id",
+                )?;
+                let rows = query
+                    .query_map([], |row| {
+                        Ok((
+                            row.get::<_, String>(0)?,
+                            row.get::<_, Option<String>>(1)?,
+                            row.get::<_, i64>(2)?,
+                            row.get::<_, i64>(3)?,
+                        ))
+                    })?
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(rows)
+            })
+            .unwrap()
+    }
 
     /// An answered question, and the question that the model did not want to answer.
     fn store_with_refused_question() -> (TempDir, Store, SessionId) {
@@ -410,6 +461,105 @@ mod tests {
         }
     }
 
+    /// Point 2 of ferrmes-7th.28. A question before a mark stays the one that is hidden.
+    /// Hermes keeps that row: a mark after a plain question does not become the address.
+    #[test]
+    fn a_question_before_a_mark_is_the_one_that_is_hidden() {
+        let (_home, mut store, chat) = store_with_chat();
+        store
+            .append(&chat, &UserMessage::new("the question").into())
+            .unwrap();
+        let mark = NewMessage {
+            details: MessageDetails {
+                display_kind: Some("model_switch".to_owned()),
+                ..MessageDetails::default()
+            },
+            ..UserMessage::new("[System: switched]").into()
+        };
+        store.append(&chat, &mark).unwrap();
+        assert!(store.refuse_question(&chat, NOTICE).unwrap());
+        // Hermes keeps the question on screen as content_refused and leaves the later mark inactive, still a mark.
+        let rows = store
+            .read(|conn| {
+                let mut query = conn.prepare(
+                    "SELECT content, display_kind, active, compacted FROM messages ORDER BY id",
+                )?;
+                let rows = query
+                    .query_map([], |row| {
+                        Ok((
+                            row.get::<_, String>(0)?,
+                            row.get::<_, Option<String>>(1)?,
+                            row.get::<_, i64>(2)?,
+                            row.get::<_, i64>(3)?,
+                        ))
+                    })?
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(rows)
+            })
+            .unwrap();
+        assert_eq!(
+            rows,
+            vec![
+                ("the question".to_owned(), Some(REFUSED.to_owned()), 0, 1),
+                (
+                    "[System: switched]".to_owned(),
+                    Some("model_switch".to_owned()),
+                    0,
+                    0
+                ),
+            ]
+        );
+    }
+
+    /// Point 2 of ferrmes-7th.28. A mark before a plain question does not stand for that question.
+    /// Hermes `test_repair_marker_user_merge_keeps_plain_row_addressable`.
+    #[test]
+    fn a_mark_before_a_question_hides_the_question() {
+        let (_home, mut store, chat) = store_with_chat();
+        let mark = NewMessage {
+            details: MessageDetails {
+                display_kind: Some("model_switch".to_owned()),
+                ..MessageDetails::default()
+            },
+            ..UserMessage::new("[System: switched]").into()
+        };
+        store.append(&chat, &mark).unwrap();
+        store
+            .append(&chat, &UserMessage::new("the question").into())
+            .unwrap();
+        assert!(store.refuse_question(&chat, NOTICE).unwrap());
+        let rows = rows_of(&store);
+        assert_eq!(
+            rows,
+            vec![
+                (
+                    "[System: switched]".to_owned(),
+                    Some("model_switch".to_owned()),
+                    1,
+                    0
+                ),
+                ("the question".to_owned(), Some(REFUSED.to_owned()), 0, 1),
+            ]
+        );
+    }
+
+    /// The first of two plain questions stands for both. A later plain question is not a new address.
+    #[test]
+    fn two_plain_questions_hide_from_the_first() {
+        let (_home, mut store, chat) = store_with_chat();
+        store
+            .append(&chat, &UserMessage::new("first").into())
+            .unwrap();
+        store
+            .append(&chat, &UserMessage::new("second").into())
+            .unwrap();
+        assert!(store.refuse_question(&chat, NOTICE).unwrap());
+        let rows = rows_of(&store);
+        assert_eq!(rows[0].1.as_deref(), Some(REFUSED));
+        assert_eq!(rows[0].0, "first");
+        assert_eq!(rows[1].2, 0);
+    }
+
     /// Hermes says "active transcript changed before the rewind could be persisted" for a message that the model gets.
     #[test]
     fn a_message_that_came_in_the_meantime_is_not_refused() {
@@ -434,5 +584,36 @@ mod tests {
             assert_eq!(matches!(refused, Err(StoreError::InUse(_))), is_active);
             assert_eq!(matches!(refused, Ok(true)), !is_active);
         }
+    }
+
+    /// Point 6 of ferrmes-7th.28. Hermes refuses a message with no role when the message is made,
+    /// before the wait for the file. The same is true for the answers of a turn.
+    #[test]
+    fn a_message_without_a_role_is_refused_while_the_file_is_held() {
+        let (home, mut store, chat) = store_with_chat();
+        let path = home.path().join("state.db");
+        let (holds, held) = mpsc::channel();
+        let other = thread::spawn(move || {
+            let file = Connection::open(path).unwrap();
+            file.execute_batch("BEGIN IMMEDIATE").unwrap();
+            holds.send(()).unwrap();
+            thread::sleep(Duration::from_secs(2));
+            file.execute_batch("COMMIT").unwrap();
+        });
+        held.recv().unwrap();
+        let empty = BatchMessage {
+            message: OtherMessage::new(Role::from(""), "no role").into(),
+            links: MessageLinks::default(),
+            data_use: Vec::new(),
+        };
+        let started = std::time::Instant::now();
+        let refused = store.append_batch(&chat, std::slice::from_ref(&empty));
+        let answers = store.append_answers(&chat, None, std::slice::from_ref(&empty));
+        assert!(started.elapsed() < Duration::from_millis(500));
+        assert!(matches!(refused, Err(StoreError::NoRole)));
+        assert!(matches!(answers, Err(StoreError::NoRole)));
+        other.join().unwrap();
+        let left = store.messages(&chat).unwrap();
+        assert_eq!(left, []);
     }
 }

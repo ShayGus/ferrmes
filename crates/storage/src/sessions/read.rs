@@ -62,12 +62,12 @@ pub(super) fn session(id: &SessionId, row: &Row<'_>) -> Result<Session, StoreErr
         revision: counter(&cells, "runtime_revision")?,
         generation: counter(&cells, "runtime_generation")?,
         usage: SessionUsage {
-            input: cells.integer("input_tokens")?.unwrap_or(0),
-            output: cells.integer("output_tokens")?.unwrap_or(0),
-            cache_read: cells.integer("cache_read_tokens")?.unwrap_or(0),
-            cache_write: cells.integer("cache_write_tokens")?.unwrap_or(0),
-            reasoning: cells.integer("reasoning_tokens")?.unwrap_or(0),
-            calls: cells.integer("api_call_count")?.unwrap_or(0),
+            input: cells.counted("input_tokens")?.unwrap_or(0),
+            output: cells.counted("output_tokens")?.unwrap_or(0),
+            cache_read: cells.counted("cache_read_tokens")?.unwrap_or(0),
+            cache_write: cells.counted("cache_write_tokens")?.unwrap_or(0),
+            reasoning: cells.counted("reasoning_tokens")?.unwrap_or(0),
+            calls: cells.counted("api_call_count")?.unwrap_or(0),
         },
         unusual: cells.into_unusual(),
     })

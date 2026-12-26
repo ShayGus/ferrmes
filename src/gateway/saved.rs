@@ -131,17 +131,26 @@ fn message_for_model(stored: &StoredMessage) -> Option<Message> {
         // Hermes keeps notes about the chat under a role of their own.
         Body::System(_) | Body::Other(_) => return None,
     };
-    let text = text_of(content);
-    let text = details.api_content.as_deref().unwrap_or(&text).trim();
-    // Some model servers refuse an empty message.
-    if role == Role::User && text.is_empty() {
+    let stored = text_of(content);
+    let api = details
+        .api_content
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty());
+    let shown = api.map_or_else(|| stored.trim().to_owned(), str::to_owned);
+    // Some model servers refuse an empty message. A question that stands alone still keeps `api`.
+    if role == Role::User && shown.is_empty() {
         return None;
     }
     Some(Message {
         is_null: *content == Content::Empty && !of_tools.is_empty(),
         of_tools,
         is_summary: details.compressed_summary,
-        ..Message::new(role, text)
+        stored: stored.into(),
+        api_content: api.map(Into::into),
+        observed: details.observed,
+        display_kind: details.display_kind.clone().map(Into::into),
+        ..Message::new(role, &shown)
     })
 }
 
@@ -309,5 +318,35 @@ impl Fields {
 
     fn set_text(&mut self, name: &str, text: Option<&str>) {
         self.set_some(name, text.filter(|text| !text.is_empty()).map(Value::from));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ferrmes_types::{MessageDetails, MessageId, MessageLinks, StoredMessage, UserMessage};
+
+    use super::*;
+
+    /// A saved question keeps the other text, the observed flag, and the display kind for the model.
+    #[test]
+    fn a_saved_question_keeps_the_fields_the_model_uses() {
+        let stored = StoredMessage {
+            id: MessageId::new(1),
+            body: UserMessage::new("stored").into(),
+            timestamp: None,
+            uid: None,
+            details: MessageDetails {
+                api_content: Some("other".to_owned()),
+                observed: true,
+                display_kind: Some("steer".to_owned()),
+                ..MessageDetails::default()
+            },
+            links: MessageLinks::default(),
+            unusual: std::collections::BTreeMap::default(),
+        };
+        let message = message_for_model(&stored).unwrap();
+        assert_eq!(message.api_content.as_deref(), Some("other"));
+        assert!(message.observed);
+        assert_eq!(message.display_kind.as_deref(), Some("steer"));
     }
 }

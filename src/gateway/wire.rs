@@ -349,13 +349,13 @@ pub(super) struct UsageUpdate<'a> {
 #[derive(Serialize)]
 pub(super) struct StatusBar<'a> {
     pub(super) model: &'a str,
-    pub(super) input: u64,
-    pub(super) output: u64,
-    pub(super) reasoning: u64,
-    pub(super) prompt: u64,
-    pub(super) completion: u64,
-    pub(super) total: u64,
-    pub(super) calls: u64,
+    pub(super) input: i64,
+    pub(super) output: i64,
+    pub(super) reasoning: i64,
+    pub(super) prompt: i64,
+    pub(super) completion: i64,
+    pub(super) total: i64,
+    pub(super) calls: i64,
     #[serde(flatten)]
     pub(super) context: Option<ContextBar>,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -73,6 +73,19 @@ impl<'row> Cells<'row> {
         Ok(None)
     }
 
+    /// `int()` of Python: a fraction loses what follows the point, and a number below zero keeps its sign.
+    pub(crate) fn counted(&mut self, column: &'static str) -> rusqlite::Result<Option<i64>> {
+        let cell = self.get(column)?;
+        if let Ok(number) = cell.as_i64_or_null() {
+            return Ok(number);
+        }
+        if let ValueRef::Real(number) = cell {
+            return Ok(python_int(number));
+        }
+        self.keep_cell(column, cell);
+        Ok(None)
+    }
+
     /// A text that has a type of its own, and that type has no empty text.
     pub(crate) fn id<T>(&mut self, column: &'static str) -> rusqlite::Result<Option<T>>
     where
@@ -110,6 +123,26 @@ impl<'row> Cells<'row> {
     }
 }
 
+/// `int(number)` of Python, when the number fits in the token counters.
+fn python_int(number: f64) -> Option<i64> {
+    if !number.is_finite() {
+        return None;
+    }
+    let truncated = number.trunc();
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "the bound is only a range check"
+    )]
+    if truncated < i64::MIN as f64 || truncated > i64::MAX as f64 {
+        return None;
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the range check above keeps the value inside i64"
+    )]
+    Some(truncated as i64)
+}
+
 /// `bool(cell)`: Python counts zero and an empty text as false.
 pub(crate) fn is_truthy(cell: ValueRef<'_>) -> bool {
     match cell {
@@ -117,5 +150,21 @@ pub(crate) fn is_truthy(cell: ValueRef<'_>) -> bool {
         ValueRef::Integer(number) => number != 0,
         ValueRef::Real(number) => number != 0.0,
         ValueRef::Text(bytes) | ValueRef::Blob(bytes) => !bytes.is_empty(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::python_int;
+
+    /// Point 5 of ferrmes-7th.28. The float equal to the `i64` bound is still a count.
+    #[test]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "the bound is the float the check compares"
+    )]
+    fn the_float_bound_of_i64_is_kept() {
+        assert_eq!(python_int(i64::MIN as f64), Some(i64::MIN));
+        assert_eq!(python_int(i64::MAX as f64), Some(i64::MAX));
     }
 }

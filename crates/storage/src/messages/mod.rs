@@ -83,6 +83,10 @@ impl Store {
         if messages.is_empty() {
             return Ok(Vec::new());
         }
+        // Hermes refuses a message with no role when the message is made, before the wait for the file.
+        for item in messages {
+            checked_fields(&item.message)?;
+        }
         self.write(|tx| append_group(tx, session, messages))
     }
 
