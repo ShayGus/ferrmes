@@ -1148,6 +1148,40 @@ async fn the_control_socket_gives_a_ticket_only_for_its_own_profile() {
     assert_eq!(gateway.control(&from_browser).await["ok"], false);
 }
 
+/// The texts of `_session_ticket` and `TicketStore.mint` in Hermes. `hermes` compares some of them.
+#[tokio::test]
+async fn a_refused_ticket_has_the_reason_of_hermes() {
+    let model = Model::start([]).await;
+    let gateway = Gateway::start(&model).await;
+    let request = gateway.ticket_request().await;
+    let mut refused = Vec::new();
+    for (field, value, reason) in [
+        ("instance_id", "another", "stale runtime instance"),
+        ("profile_id", "/wrong", "bootstrap binding rejected"),
+        ("purpose", "worker", "bootstrap binding rejected"),
+        // A gateway that restarts cannot give a ticket later.
+        ("restart_wait", "wait", "invalid bootstrap parameters"),
+        ("more", "x", "invalid bootstrap parameters"),
+    ] {
+        let mut changed = request.clone();
+        changed["params"][field] = value.into();
+        refused.push((changed, reason));
+    }
+    for (field, value) in [("protocol", 2.into()), ("more", Value::Null)] {
+        let mut changed = request.clone();
+        changed[field] = value;
+        refused.push((changed, "invalid bootstrap envelope"));
+    }
+    for (request, reason) in refused {
+        let error = gateway.control(&request).await["error"].take();
+        assert_eq!(error, format!("PermissionError: {reason}"), "{request}");
+    }
+    let mut with_defaults = request;
+    with_defaults["params"]["scope"] = "profile".into();
+    with_defaults["params"]["restart_wait"] = "refuse".into();
+    assert_eq!(gateway.control(&with_defaults).await["ok"], true);
+}
+
 /// The parts about the ticket, the origin and the host in
 /// `test_native_http_grants_are_single_use_and_bound_to_daemon` (`tests/gateway/test_native_http_auth.py`) and
 /// `test_owner_serves_existing_routes_and_ws_without_signal_ownership` (`tests/gateway/test_runtime_api.py`) of Hermes.
@@ -1321,6 +1355,20 @@ async fn an_idle_gateway_that_a_client_started_ends_and_says_why() {
     let reason = "auto-started gateway idle for 0s (gateway.unmanaged_idle_exit_seconds)";
     assert_eq!(gateway.state()["exit_reason"], reason);
 }
+/// `attached_client` in `gateway/run_idle_exit.py` of Hermes, with a real client.
+#[tokio::test]
+async fn a_connected_client_keeps_an_idle_gateway_up_until_it_leaves() {
+    let model = Model::start([Reply::Text(&["Yes."])]).await;
+    let config = "gateway: {unmanaged_idle_exit_seconds: 0.3}\n";
+    let mut gateway = Gateway::start_with(&model, "home", config, &["--idle-exit"]).await;
+    let mut client = gateway.connect().await;
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    let chat = client.new_chat().await;
+    assert_eq!(client.ask(&chat, "Hello?").await["outcome"], "completed");
+    drop(client);
+    assert!(gateway.wait().await.success());
+}
+
 #[tokio::test]
 async fn a_gateway_of_a_supervisor_does_not_end_when_nobody_uses_it() {
     let model = Model::start([]).await;

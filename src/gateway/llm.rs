@@ -1036,6 +1036,27 @@ mod tests {
         assert!((900..=915).contains(&silence), "{silence}");
     }
 
+    /// `DEFAULT_ERROR_BODY_MAX_BYTES` in Hermes: what stands beside the error counts only in a body up to 64 KiB.
+    #[tokio::test]
+    async fn a_large_body_has_the_end_of_a_limit_only_in_its_error() {
+        const END: i64 = 4_102_444_800;
+        let more = |size| "x".repeat(size);
+        let beside =
+            |size| json!({"error": {"message": "No", "more": more(size)}, "resets_at": END});
+        let inside =
+            |size| json!({"error": {"message": "No", "more": more(size), "resets_at": END}});
+        for (body, end) in [
+            (beside(1), Some(END)),
+            (beside(LONGEST_BODY_OF_A_LIMIT), None),
+            (inside(LONGEST_BODY_OF_A_LIMIT), Some(END)),
+        ] {
+            let response = axum::http::Response::builder().status(429);
+            let response = response.body(body.to_string()).unwrap();
+            let problem = refusal(&Route::example(), response.into()).await;
+            assert_eq!(problem.limit().end.map(|end| end.timestamp()), end);
+        }
+    }
+
     #[test]
     fn only_a_server_that_does_not_know_the_option_rejects_it() {
         assert!(rejects_usage(

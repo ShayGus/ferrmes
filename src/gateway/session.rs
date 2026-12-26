@@ -1832,3 +1832,17 @@ fn to_body(question: &Question, route: &Route) -> ControlFlow<Stop, Vec<u8>> {
         ))),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The seconds are those of `_CLAIM_RETRY_MIN_S` and `_CLAIM_RETRY_MAX_S` in Hermes.
+    #[test]
+    fn a_turn_that_cannot_start_waits_longer_each_time_and_at_most_5_seconds() {
+        let mut last = Duration::ZERO;
+        let pauses = [0.25, 0.5, 1.0, 2.0, 4.0, 5.0, 5.0];
+        let found = pauses.map(|_| longer(&mut last, &PAUSES_AT_THE_START).as_secs_f64());
+        assert_eq!(found, pauses);
+    }
+}

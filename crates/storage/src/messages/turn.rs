@@ -224,8 +224,8 @@ mod tests {
     use std::{sync::mpsc, thread, time::Duration};
 
     use ferrmes_types::{
-        AssistantMessage, MessageLinks, NewSession, OtherMessage, Role, Source, ToolMessage,
-        UserMessage,
+        AssistantMessage, MessageLinks, NewSession, OtherMessage, Role, Source, ToolCall,
+        ToolMessage, UserMessage,
     };
     use serde_json::json;
     use tempfile::TempDir;
@@ -334,6 +334,30 @@ mod tests {
         let (_home, mut store, chat) = store_with_chat();
         assert!(!store.refuse_question(&chat, NOTICE).unwrap());
     }
+    /// The answers and the numbers are those of `retain_refused_turn_for_display` of Hermes.
+    #[test]
+    fn a_question_is_refused_one_time() {
+        let (_home, mut store, chat) = store_with_chat();
+        let mut turn = |text: &str, calls: &[&str]| {
+            store.append(&chat, &UserMessage::new(text).into()).unwrap();
+            let calls = calls.iter().map(|id| ToolCall::from(json!({"id": id})));
+            let answer = AssistantMessage {
+                tool_calls: calls.collect(),
+                ..AssistantMessage::new("")
+            };
+            store.append(&chat, &answer.into()).unwrap();
+        };
+        turn("One?", &["a"]);
+        turn("Two?", &["b", "c"]);
+        for (is_there, messages, calls) in [(true, 2, 1), (true, 0, 0), (false, 0, 0)] {
+            let refused = store.refuse_question(&chat, "No.").unwrap();
+            assert_eq!(refused, is_there);
+            let session = store.session(&chat).unwrap().unwrap();
+            assert_eq!(session.message_count, Some(messages));
+            assert_eq!(session.tool_call_count, Some(calls));
+        }
+    }
+
     #[test]
     fn an_answer_without_a_role_changes_nothing() {
         let (_home, mut store, chat) = store_with_chat();

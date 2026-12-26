@@ -250,6 +250,11 @@ fn two_programs_can_make_the_same_file_at_the_same_time() {
             .map(|()| scope.spawn(|| open(&path)))
             .map(|opener| opener.join().unwrap().unwrap())
     });
+    let conn = Connection::open(&path).unwrap();
+    let versions = conn.query_one("SELECT count(*) FROM schema_version", [], |row| {
+        row.get::<_, i64>(0)
+    });
+    assert_eq!(versions.unwrap(), 1);
     // The last close deletes the log, and an open at this moment fails, as in Hermes. So both stores are open here.
     for store in &stores {
         assert_eq!(store.session(&id("s")).unwrap(), None);

@@ -203,6 +203,30 @@ mod tests {
         a_read_waits_for_the_commit_of_another_program(false);
     }
 
+    /// `_READ_BUSY_TIMEOUT_S` in Hermes.
+    #[test]
+    fn a_read_gives_up_after_5_seconds() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let options = StoreOptions {
+            database: crate::DatabaseSettings::from_config(
+                "database: {journal_mode: delete}",
+                |text| text,
+            ),
+            ..StoreOptions::default()
+        };
+        let store = Store::open(&path, options).unwrap();
+        let other = Connection::open(&path).unwrap();
+        other.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        let start = Instant::now();
+        let read = store.session(&SessionId::new("s1").unwrap());
+        assert!(matches!(read, Err(StoreError::Locked)));
+        assert_eq!(start.elapsed().as_secs(), 5);
+        other.execute_batch("COMMIT").unwrap();
+        // A write keeps its short wait, also after a read that failed.
+        assert_eq!(pragma(&store, "busy_timeout"), 1_000);
+    }
+
     /// `test_append_message_survives_multi_second_lock_hold` in
     /// `tests/persistence_sqlite/core/test_write_lock_patience.py` of Hermes.
     #[test]

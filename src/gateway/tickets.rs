@@ -93,6 +93,7 @@ mod tests {
         for deadline in tickets.deadlines.lock().unwrap().values_mut() {
             *deadline -= Duration::from_secs(30);
         }
+        assert!(!tickets.any_open());
         assert!(!tickets.redeem(&expired));
         for _ in 0..LIMIT {
             tickets.issue().unwrap();

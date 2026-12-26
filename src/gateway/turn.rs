@@ -1834,7 +1834,8 @@ mod tests {
         chat.push(Message::new(Role::User, "try again"));
         let mut turn = ask(chat, Instant::now());
         let next = answer(&mut turn, "second turn partial ", Ending::BrokenOff);
-        next_part(&mut turn, &next);
+        let (_, limit) = next_part(&mut turn, &next);
+        assert_eq!(limit, Some(8192));
         let next = answer(&mut turn, "and the rest.", Ending::Finished);
         let end = end(turn, next);
         assert_eq!(end.outcome, Outcome::Completed);
@@ -1885,8 +1886,7 @@ mod tests {
     /// `an_error_has_the_end_of_its_limit_but_not_for_a_full_disk` has its part about the result of a turn.
     #[test]
     fn an_error_says_when_the_limit_ends_if_the_server_says_it() {
-        let surface = |pause: Option<HeaderValue>, message| {
-            let status = StatusCode::TOO_MANY_REQUESTS;
+        let surface = |status: StatusCode, pause: Option<HeaderValue>, message| {
             let head = pause.into_iter().map(|pause| (RETRY_AFTER, pause));
             let head = HeaderMap::from_iter(head);
             let body = json!({"error": {"message": message}});
@@ -1894,7 +1894,7 @@ mod tests {
             let mut turn = turn();
             let next = fail_to_the_end(&mut turn, || LlmError::Refused {
                 status,
-                summary: format!("HTTP 429: {message}"),
+                summary: format!("HTTP {}: {message}", status.as_u16()),
                 reason: Reason::new(status, message, &words.all),
                 limit: Limit::read(status, &head, &body, &words),
                 largest_request: None,
@@ -1905,13 +1905,20 @@ mod tests {
         let now = || seconds_since_1970(Utc::now());
         let before = now();
         let pause = HeaderValue::from_static("3600");
-        let limited = surface(Some(pause), "The usage limit has been reached");
+        let limited = surface(
+            StatusCode::TOO_MANY_REQUESTS,
+            Some(pause.clone()),
+            "The usage limit has been reached",
+        );
         assert_eq!(limited["code"], "rate_limit");
         assert_eq!(limited["retryable"], true);
         let end = limited["resets_at"].as_f64().unwrap();
         assert!((before + 3500.0..=now() + 3600.0).contains(&end), "{end}");
-        let bare = surface(None, "Rate limit exceeded");
+        let bare = surface(StatusCode::TOO_MANY_REQUESTS, None, "Rate limit exceeded");
         assert_eq!(bare["resets_at"], Value::Null);
+        let wrong_key = surface(StatusCode::UNAUTHORIZED, Some(pause), "No");
+        assert_eq!(wrong_key["code"], "auth");
+        assert_eq!(wrong_key["resets_at"], Value::Null);
     }
 
     /// `test_zero_char_partial_stream_retries_instead_of_empty_stub` in `tests/agent/test_streaming.py` of Hermes.
