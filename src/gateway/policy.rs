@@ -1,22 +1,23 @@
 //! Builds the frozen local session policy (`config_json`, `terminal_json`, `toolsets`,
-//! `request_json`, and `config_secret_ref`) from `config.yaml` and `.env` for the subset of
-//! settings recorded and byte-verified against Hermes v1.0.8:
-//! - `model:` as a map (`default`, `provider`, `base_url`, `api_key`, `max_tokens`, `temperature`,
-//!   `top_p`, `reasoning_effort`), with an explicit non-`auto` `provider` whenever `base_url` or
-//!   `api_key` is set,
-//! - `terminal:` keys known to Hermes `build_profile_terminal_scope` plus `.env` `TERMINAL_*`
-//!   values without secret fields,
-//! - `platform_toolsets` (`cli`/`acp` string lists), `agent.disabled_toolsets`, and `approvals`,
-//! - `cli`, `tui`, `gui`, and `acp` sources without launch-time overrides.
+//! `request_json`, and `config_secret_ref`) from `config.yaml` and `.env` only for the exact
+//! allowlist of settings recorded and compared byte-for-byte against Hermes v1.0.8:
+//! - sources `cli` and `oneshot` with request keys `request_id`, `source`, `cwd`, `row_cwd`, and
+//!   optional `model` matching `model.default`,
+//! - `model:` as a map containing only `provider` (`"custom"`), `default`, `base_url`, and
+//!   optional `api_key`, with a working resolved route,
+//! - the 33 non-secret `terminal:` keys (plus `env_type` alias) and matching `.env` `TERMINAL_*`
+//!   keys in file order,
+//! - `platform_toolsets.cli` containing only `"hermes-cli"` or plain names from
+//!   `CLI_DEFAULT_TOOLSETS`, `agent.disabled_toolsets` containing only plain names from
+//!   `CLI_DEFAULT_TOOLSETS`, and `approvals.mode` as a string,
+//! - no `${NAME}` interpolation, no managed scope (`/etc/hermes` or `HERMES_MANAGED_DIR`), and no
+//!   xAI credentials (`XAI_API_KEY` or `auth.json` xAI tokens).
 //!
-//! Any other profile setting (`${NAME}` interpolation, `base_url` without an explicit `provider`,
-//! legacy string `model:`, `providers`/`custom_providers`/`fallback_model`/`auxiliary`,
-//! `mcp_servers`, secrets outside `model.api_key`, or extra create request fields) writes an
-//! unfrozen marker (`{"ferrmes_unfrozen": true}`) that Hermes refuses on open while ferrmes still
-//! opens it, until `ferrmes-9ac.4` and Steps 11–12 port full policy, plugin, `/etc/hermes` managed
-//! scope, and coding-workspace resolution.
+//! Any setting outside this allowlist writes `{"ferrmes_unfrozen": true}` (which Hermes refuses on
+//! open while ferrmes still opens it), until `ferrmes-9ac.4` and Steps 11–12 port full policy,
+//! plugin, managed scope, and coding-workspace resolution.
 
-use std::collections::{BTreeSet, HashMap};
+use std::{collections::BTreeSet, env, path::Path};
 
 use ferrmes_types::{Json, JsonObject};
 use indexmap::IndexMap;
@@ -30,11 +31,64 @@ use sha2::{Digest, Sha256};
 
 use super::{config::Route, rpc::sort_value};
 
-/// Marker stored inside `policy` when the active profile uses settings outside the subset whose
-/// frozen policy is verified against Hermes v1.0.8. Hermes strips unknown keys and refuses it as
-/// missing required fields, while ferrmes opens the chat and still enforces owner, origin, route,
-/// and lineage checks.
+/// Marker stored inside `policy` when the active profile uses settings outside the allowlist
+/// recorded from Hermes v1.0.8. Hermes strips unknown keys and refuses it as missing required
+/// fields, while ferrmes opens the chat and still enforces owner, origin, route, and lineage.
 pub(super) const UNFROZEN_POLICY_KEY: &str = "ferrmes_unfrozen";
+
+/// Host environment inputs checked when deciding whether a profile stays inside the verified
+/// Hermes v1.0.8 policy allowlist.
+pub(super) struct PolicyEnv<'a> {
+    pub(super) env_file: &'a IndexMap<String, String>,
+    pub(super) managed_dir_exists: bool,
+    pub(super) xai_credentials_present: bool,
+}
+
+impl<'a> PolicyEnv<'a> {
+    pub(super) fn from_host(home: &Path, env_file: &'a IndexMap<String, String>) -> Self {
+        Self {
+            env_file,
+            managed_dir_exists: host_managed_dir_exists(),
+            xai_credentials_present: host_xai_credentials_present(home, env_file),
+        }
+    }
+}
+
+fn host_managed_dir_exists() -> bool {
+    if let Ok(dir) = env::var("HERMES_MANAGED_DIR") {
+        let trimmed = dir.trim();
+        if !trimmed.is_empty() && Path::new(trimmed).is_dir() {
+            return true;
+        }
+    }
+    Path::new("/etc/hermes").is_dir()
+}
+
+fn host_xai_credentials_present(home: &Path, env_file: &IndexMap<String, String>) -> bool {
+    if env_file
+        .get("XAI_API_KEY")
+        .is_some_and(|v| !v.trim().is_empty())
+    {
+        return true;
+    }
+    if env::var("XAI_API_KEY").is_ok_and(|v| !v.trim().is_empty()) {
+        return true;
+    }
+    let auth_path = home.join("auth.json");
+    if let Ok(text) = std::fs::read_to_string(auth_path)
+        && let Ok(Value::Object(root)) = serde_json::from_str::<Value>(&text)
+    {
+        if root.get("xai_grok").is_some_and(|v| !v.is_null()) {
+            return true;
+        }
+        if let Some(Value::Object(providers)) = root.get("providers")
+            && providers.get("xai_grok").is_some_and(|v| !v.is_null())
+        {
+            return true;
+        }
+    }
+    false
+}
 
 #[derive(Clone, Debug)]
 enum OrderedValue {
@@ -123,7 +177,14 @@ impl OrderedValue {
             Self::Bool(true) => "True".to_owned(),
             Self::Bool(false) => "False".to_owned(),
             Self::Int(n) => n.to_string(),
-            Self::Float(n) => n.to_string(),
+            Self::Float(n) => {
+                let s = n.to_string();
+                if s.contains('.') || s.contains('e') || s.contains('E') {
+                    s
+                } else {
+                    format!("{s}.0")
+                }
+            }
             Self::Str(s) => s.clone(),
             Self::Seq(_) | Self::Map(_) => self.to_json().as_str().to_owned(),
         }
@@ -207,9 +268,9 @@ impl<'de> Deserialize<'de> for OrderedValue {
     }
 }
 
-/// Builds the frozen local session policy for the verified Hermes v1.0.8 subset described at the
-/// module top, or returns `{"ferrmes_unfrozen": true}` when the profile or request uses settings
-/// outside that subset. Propagates YAML parse errors instead of falling back to an empty config.
+/// Builds the frozen local session policy for the verified Hermes v1.0.8 allowlist described at
+/// the module top, or returns `{"ferrmes_unfrozen": true}` when the profile, environment, or
+/// request falls outside that allowlist. Propagates YAML parse errors instead of falling back.
 #[expect(
     clippy::too_many_arguments,
     reason = "policy construction takes the validated creation inputs directly"
@@ -222,21 +283,16 @@ pub(super) fn build_local_policy(
     route: Option<&Route>,
     request: &Map<String, Value>,
     raw_yaml: &str,
-    env_file: &HashMap<String, String>,
+    env: &PolicyEnv<'_>,
 ) -> Result<Value, serde_saphyr::Error> {
     let mut config_map = parse_config_map(raw_yaml)?;
-    let terminal_map = build_terminal_scope(&config_map, env_file, cwd);
-    if !supports_frozen_policy(&config_map, &terminal_map, request, source) {
+    let Some(route) = route else {
+        return Ok(json!({ UNFROZEN_POLICY_KEY: true }));
+    };
+    if !supports_frozen_policy(&config_map, env, request, source) {
         return Ok(json!({ UNFROZEN_POLICY_KEY: true }));
     }
 
-    let platform = match source {
-        "tui" => "tui",
-        "gui" => "desktop",
-        "acp" => "acp",
-        _ => "cli",
-    };
-    let model = route.map_or(Value::Null, |route| Value::String(route.model.clone()));
     let mut asked = request.clone();
     asked.remove("request_id");
     asked
@@ -244,7 +300,8 @@ pub(super) fn build_local_policy(
         .or_insert_with(|| source.into());
     let request_json = sorted_python_json(&Value::Object(asked));
 
-    let toolsets = resolve_toolsets(&config_map, source);
+    let toolsets = resolve_toolsets(&config_map);
+    let terminal_map = build_terminal_scope(&config_map, env.env_file, cwd);
     let api_key = extract_model_api_key(&mut config_map);
     let config_val = OrderedValue::Map(config_map);
     let terminal_val = OrderedValue::Map(terminal_map);
@@ -254,9 +311,9 @@ pub(super) fn build_local_policy(
 
     let mut policy = json!({
         "source": source,
-        "platform": platform,
+        "platform": "cli",
         "cwd": cwd,
-        "model": model,
+        "model": route.model,
         "toolsets": toolsets,
         "config_json": config_json,
         "request_json": request_json,
@@ -293,13 +350,12 @@ fn sorted_python_json(value: &Value) -> String {
 }
 
 /// Parses `config.yaml` into an ordered map and drops top-level `null` sections as Hermes
-/// `present_sections` does.
+/// `present_sections` does. Uses the same `serde_saphyr` options as `config::parse_yaml` so
+/// source snippets never leak secrets and `.nan`/`.inf` in ignored sections still parse.
 fn parse_config_map(raw_yaml: &str) -> Result<IndexMap<String, OrderedValue>, serde_saphyr::Error> {
     if raw_yaml.trim().is_empty() {
         return Ok(IndexMap::new());
     }
-    // Use the same YAML options as `config::parse_yaml`: no source snippets (may hold keys),
-    // and accept `.nan`/`.inf` as strings so `supports_frozen_policy` can fall back cleanly.
     let options = serde_saphyr::options! {
         with_snippet: false,
         duplicate_keys: serde_saphyr::DuplicateKeyPolicy::Error,
@@ -319,11 +375,12 @@ fn parse_config_map(raw_yaml: &str) -> Result<IndexMap<String, OrderedValue>, se
     Ok(map)
 }
 
-/// Whether `config`, `terminal`, `request`, and `source` stay inside the subset whose frozen
-/// policy matches Hermes v1.0.8 byte-for-byte.
+/// Whether `config`, `env`, `request`, and `source` stay inside the exact allowlist of settings
+/// recorded from Hermes v1.0.8. Every accepted key is non-secret except `model.api_key`, which
+/// `build_local_policy` extracts into `config_secret_ref`.
 fn supports_frozen_policy(
     config: &IndexMap<String, OrderedValue>,
-    terminal: &IndexMap<String, OrderedValue>,
+    env: &PolicyEnv<'_>,
     request: &Map<String, Value>,
     source: &str,
 ) -> bool {
@@ -334,9 +391,12 @@ fn supports_frozen_policy(
         "agent",
         "approvals",
     ];
-    const ALLOWED_REQUEST_KEYS: &[&str] = &["request_id", "source", "cwd", "model"];
+    const ALLOWED_REQUEST_KEYS: &[&str] = &["request_id", "source", "cwd", "row_cwd", "model"];
 
-    if !matches!(source, "cli" | "tui" | "gui" | "acp") {
+    if env.managed_dir_exists || env.xai_credentials_present {
+        return false;
+    }
+    if !matches!(source, "cli" | "oneshot") {
         return false;
     }
     if !request
@@ -359,7 +419,8 @@ fn supports_frozen_policy(
     if !supported_model_section(config.get("model"), request.get("model")) {
         return false;
     }
-    if !supported_terminal_section(config.get("terminal")) {
+    if !supported_terminal_section(config.get("terminal")) || !supported_terminal_env(env.env_file)
+    {
         return false;
     }
     if !supported_platform_toolsets(config.get("platform_toolsets")) {
@@ -368,12 +429,7 @@ fn supports_frozen_policy(
     if !supported_agent_section(config.get("agent")) {
         return false;
     }
-    if let Some(approvals) = config.get("approvals")
-        && approvals.as_map().is_none()
-    {
-        return false;
-    }
-    !has_unsupported_secret(config, terminal)
+    supported_approvals_section(config.get("approvals"))
 }
 
 fn contains_env_interpolation(value: &OrderedValue) -> bool {
@@ -388,20 +444,8 @@ fn contains_env_interpolation(value: &OrderedValue) -> bool {
 }
 
 fn supported_model_section(model: Option<&OrderedValue>, request_model: Option<&Value>) -> bool {
-    const ALLOWED_MODEL_KEYS: &[&str] = &[
-        "default",
-        "provider",
-        "base_url",
-        "api_key",
-        "max_tokens",
-        "temperature",
-        "top_p",
-        "reasoning_effort",
-    ];
-    let Some(model) = model else {
-        return request_model.is_none();
-    };
-    let Some(map) = model.as_map() else {
+    const ALLOWED_MODEL_KEYS: &[&str] = &["provider", "default", "base_url", "api_key"];
+    let Some(map) = model.and_then(OrderedValue::as_map) else {
         return false;
     };
     if map
@@ -410,30 +454,30 @@ fn supported_model_section(model: Option<&OrderedValue>, request_model: Option<&
     {
         return false;
     }
-    if let Some(asked) = request_model {
-        let Some(asked) = asked.as_str() else {
-            return false;
-        };
-        if map.get("default").and_then(OrderedValue::as_str) != Some(asked) {
-            return false;
-        }
+    let Some(provider) = map.get("provider").and_then(OrderedValue::as_str) else {
+        return false;
+    };
+    if provider != "custom" {
+        return false;
     }
+    let Some(default_model) = map
+        .get("default")
+        .and_then(OrderedValue::as_str)
+        .filter(|s| !s.trim().is_empty())
+    else {
+        return false;
+    };
     let has_base_url = map
         .get("base_url")
         .and_then(OrderedValue::as_str)
         .is_some_and(|url| !url.trim().is_empty());
-    let has_api_key = map
-        .get("api_key")
-        .is_some_and(OrderedValue::is_truthy_secret);
-    if has_base_url || has_api_key {
-        let explicit_provider = map
-            .get("provider")
-            .and_then(OrderedValue::as_str)
-            .map(str::trim)
-            .is_some_and(|p| !p.is_empty() && !p.eq_ignore_ascii_case("auto"));
-        if !explicit_provider {
-            return false;
-        }
+    if !has_base_url {
+        return false;
+    }
+    if let Some(asked) = request_model
+        && asked.as_str() != Some(default_model)
+    {
+        return false;
     }
     true
 }
@@ -449,6 +493,13 @@ fn supported_terminal_section(terminal: Option<&OrderedValue>) -> bool {
         .all(|key| key == "env_type" || terminal_env_var(key).is_some())
 }
 
+fn supported_terminal_env(env_file: &IndexMap<String, String>) -> bool {
+    env_file
+        .keys()
+        .filter(|key| key.starts_with("TERMINAL_"))
+        .all(|key| is_safe_terminal_env_var(key))
+}
+
 fn supported_platform_toolsets(section: Option<&OrderedValue>) -> bool {
     let Some(section) = section else {
         return true;
@@ -457,13 +508,14 @@ fn supported_platform_toolsets(section: Option<&OrderedValue>) -> bool {
         return false;
     };
     map.iter().all(|(platform, value)| {
-        matches!(platform.as_str(), "cli" | "acp")
+        platform == "cli"
             && matches!(
                 value,
                 OrderedValue::Seq(items)
                     if items.iter().all(|item| {
-                        item.as_str()
-                            .is_some_and(|name| !matches!(name.trim(), "all" | "*"))
+                        item.as_str().is_some_and(|name| {
+                            name == "hermes-cli" || CLI_DEFAULT_TOOLSETS.contains(&name)
+                        })
                     })
             )
     })
@@ -480,49 +532,30 @@ fn supported_agent_section(agent: Option<&OrderedValue>) -> bool {
         key == "disabled_toolsets"
             && matches!(
                 value,
-                OrderedValue::Seq(items) if items.iter().all(|item| item.as_str().is_some())
+                OrderedValue::Seq(items)
+                    if items.iter().all(|item| {
+                        item.as_str()
+                            .is_some_and(|name| CLI_DEFAULT_TOOLSETS.contains(&name))
+                    })
             )
     })
 }
 
-fn has_unsupported_secret(
-    config: &IndexMap<String, OrderedValue>,
-    terminal: &IndexMap<String, OrderedValue>,
-) -> bool {
-    let config_has_other = config.iter().any(|(section, value)| {
-        if section == "model"
-            && let Some(map) = value.as_map()
-        {
-            return map.iter().any(|(key, child)| {
-                if key == "api_key" {
-                    false
-                } else {
-                    is_sensitive_key(key) && child.is_truthy_secret() || value_has_secret(child)
-                }
-            });
-        }
-        is_sensitive_key(section) && value.is_truthy_secret() || value_has_secret(value)
-    });
-    let terminal_has_secret = terminal
-        .iter()
-        .any(|(key, value)| is_sensitive_key(key) && value.is_truthy_secret());
-    config_has_other || terminal_has_secret
-}
-
-fn value_has_secret(value: &OrderedValue) -> bool {
-    match value {
-        OrderedValue::Map(map) => map.iter().any(|(key, child)| {
-            (is_sensitive_key(key) && child.is_truthy_secret()) || value_has_secret(child)
-        }),
-        OrderedValue::Seq(items) => items.iter().any(value_has_secret),
-        _ => false,
-    }
+fn supported_approvals_section(approvals: Option<&OrderedValue>) -> bool {
+    let Some(approvals) = approvals else {
+        return true;
+    };
+    let Some(map) = approvals.as_map() else {
+        return false;
+    };
+    map.iter()
+        .all(|(key, value)| key == "mode" && value.as_str().is_some())
 }
 
 /// Builds the complete `TERMINAL_*` map matching `terminal_backends/terminal_scope.py:build_profile_terminal_scope`.
 fn build_terminal_scope(
     config: &IndexMap<String, OrderedValue>,
-    env_file: &HashMap<String, String>,
+    env_file: &IndexMap<String, String>,
     cwd: &str,
 ) -> IndexMap<String, OrderedValue> {
     const DEFAULTS: [(&str, &str); 36] = [
@@ -579,13 +612,8 @@ fn build_terminal_scope(
         .collect();
 
     let mut image_pinned = env_file.contains_key("TERMINAL_DOCKER_IMAGE");
-    let mut env_keys: Vec<&String> = env_file
-        .keys()
-        .filter(|k| k.starts_with("TERMINAL_"))
-        .collect();
-    env_keys.sort();
-    for key in env_keys {
-        if let Some(value) = env_file.get(key) {
+    for (key, value) in env_file {
+        if key.starts_with("TERMINAL_") {
             scope.insert(key.clone(), OrderedValue::Str(value.clone()));
         }
     }
@@ -642,47 +670,62 @@ fn terminal_uses_host_cwd(scope: &IndexMap<String, OrderedValue>) -> bool {
     backend.eq_ignore_ascii_case("local") || (backend.eq_ignore_ascii_case("docker") && mounts)
 }
 
+/// The 33 non-secret terminal settings recorded against Hermes v1.0.8. Secret-holding keys
+/// (`ssh_key`, `docker_env`, `docker_extra_args`, `docker_shared_container_key`) are omitted so
+/// they fall back to the unfrozen record instead of risking plaintext secrets.
+const SAFE_TERMINAL_VARS: &[(&str, &str)] = &[
+    ("backend", "TERMINAL_ENV"),
+    ("modal_mode", "TERMINAL_MODAL_MODE"),
+    ("degraded_mode", "TERMINAL_DEGRADED_MODE"),
+    ("cwd", "TERMINAL_CWD"),
+    ("temp_dir", "TERMINAL_TEMP_DIR"),
+    ("timeout", "TERMINAL_TIMEOUT"),
+    ("lifetime_seconds", "TERMINAL_LIFETIME_SECONDS"),
+    ("docker_image", "TERMINAL_DOCKER_IMAGE"),
+    ("docker_forward_env", "TERMINAL_DOCKER_FORWARD_ENV"),
+    ("modal_image", "TERMINAL_MODAL_IMAGE"),
+    ("daytona_image", "TERMINAL_DAYTONA_IMAGE"),
+    ("vercel_runtime", "TERMINAL_VERCEL_RUNTIME"),
+    ("vercel_image", "TERMINAL_VERCEL_IMAGE"),
+    ("ssh_host", "TERMINAL_SSH_HOST"),
+    ("ssh_user", "TERMINAL_SSH_USER"),
+    ("ssh_port", "TERMINAL_SSH_PORT"),
+    ("ssh_sync_files", "TERMINAL_SSH_SYNC_FILES"),
+    ("ssh_passthrough_env", "TERMINAL_SSH_PASSTHROUGH_ENV"),
+    ("container_cpu", "TERMINAL_CONTAINER_CPU"),
+    ("container_memory", "TERMINAL_CONTAINER_MEMORY"),
+    ("container_disk", "TERMINAL_CONTAINER_DISK"),
+    ("container_persistent", "TERMINAL_CONTAINER_PERSISTENT"),
+    ("docker_volumes", "TERMINAL_DOCKER_VOLUMES"),
+    (
+        "docker_mount_cwd_to_workspace",
+        "TERMINAL_DOCKER_MOUNT_CWD_TO_WORKSPACE",
+    ),
+    ("docker_network", "TERMINAL_DOCKER_NETWORK"),
+    ("docker_shm_size", "TERMINAL_DOCKER_SHM_SIZE"),
+    (
+        "docker_run_as_host_user",
+        "TERMINAL_DOCKER_RUN_AS_HOST_USER",
+    ),
+    ("docker_snap_compat", "TERMINAL_DOCKER_SNAP_COMPAT"),
+    (
+        "docker_persist_across_processes",
+        "TERMINAL_DOCKER_PERSIST_ACROSS_PROCESSES",
+    ),
+    ("docker_orphan_reaper", "TERMINAL_DOCKER_ORPHAN_REAPER"),
+    ("sandbox_dir", "TERMINAL_SANDBOX_DIR"),
+    ("persistent_shell", "TERMINAL_PERSISTENT_SHELL"),
+    ("home_mode", "TERMINAL_HOME_MODE"),
+];
+
 fn terminal_env_var(cfg_key: &str) -> Option<&'static str> {
-    match cfg_key {
-        "backend" => Some("TERMINAL_ENV"),
-        "modal_mode" => Some("TERMINAL_MODAL_MODE"),
-        "degraded_mode" => Some("TERMINAL_DEGRADED_MODE"),
-        "cwd" => Some("TERMINAL_CWD"),
-        "temp_dir" => Some("TERMINAL_TEMP_DIR"),
-        "timeout" => Some("TERMINAL_TIMEOUT"),
-        "lifetime_seconds" => Some("TERMINAL_LIFETIME_SECONDS"),
-        "docker_image" => Some("TERMINAL_DOCKER_IMAGE"),
-        "docker_forward_env" => Some("TERMINAL_DOCKER_FORWARD_ENV"),
-        "modal_image" => Some("TERMINAL_MODAL_IMAGE"),
-        "daytona_image" => Some("TERMINAL_DAYTONA_IMAGE"),
-        "vercel_runtime" => Some("TERMINAL_VERCEL_RUNTIME"),
-        "vercel_image" => Some("TERMINAL_VERCEL_IMAGE"),
-        "ssh_host" => Some("TERMINAL_SSH_HOST"),
-        "ssh_user" => Some("TERMINAL_SSH_USER"),
-        "ssh_port" => Some("TERMINAL_SSH_PORT"),
-        "ssh_key" => Some("TERMINAL_SSH_KEY"),
-        "ssh_sync_files" => Some("TERMINAL_SSH_SYNC_FILES"),
-        "ssh_passthrough_env" => Some("TERMINAL_SSH_PASSTHROUGH_ENV"),
-        "container_cpu" => Some("TERMINAL_CONTAINER_CPU"),
-        "container_memory" => Some("TERMINAL_CONTAINER_MEMORY"),
-        "container_disk" => Some("TERMINAL_CONTAINER_DISK"),
-        "container_persistent" => Some("TERMINAL_CONTAINER_PERSISTENT"),
-        "docker_volumes" => Some("TERMINAL_DOCKER_VOLUMES"),
-        "docker_env" => Some("TERMINAL_DOCKER_ENV"),
-        "docker_mount_cwd_to_workspace" => Some("TERMINAL_DOCKER_MOUNT_CWD_TO_WORKSPACE"),
-        "docker_network" => Some("TERMINAL_DOCKER_NETWORK"),
-        "docker_extra_args" => Some("TERMINAL_DOCKER_EXTRA_ARGS"),
-        "docker_shm_size" => Some("TERMINAL_DOCKER_SHM_SIZE"),
-        "docker_run_as_host_user" => Some("TERMINAL_DOCKER_RUN_AS_HOST_USER"),
-        "docker_snap_compat" => Some("TERMINAL_DOCKER_SNAP_COMPAT"),
-        "docker_persist_across_processes" => Some("TERMINAL_DOCKER_PERSIST_ACROSS_PROCESSES"),
-        "docker_shared_container_key" => Some("TERMINAL_DOCKER_SHARED_CONTAINER_KEY"),
-        "docker_orphan_reaper" => Some("TERMINAL_DOCKER_ORPHAN_REAPER"),
-        "sandbox_dir" => Some("TERMINAL_SANDBOX_DIR"),
-        "persistent_shell" => Some("TERMINAL_PERSISTENT_SHELL"),
-        "home_mode" => Some("TERMINAL_HOME_MODE"),
-        _ => None,
-    }
+    SAFE_TERMINAL_VARS
+        .iter()
+        .find_map(|(k, env_var)| (*k == cfg_key).then_some(*env_var))
+}
+
+fn is_safe_terminal_env_var(env_var: &str) -> bool {
+    SAFE_TERMINAL_VARS.iter().any(|(_, var)| *var == env_var)
 }
 
 const CLI_DEFAULT_TOOLSETS: &[&str] = &[
@@ -705,53 +748,28 @@ const CLI_DEFAULT_TOOLSETS: &[&str] = &[
     "web",
 ];
 
-const ACP_DEFAULT_TOOLSETS: &[&str] = &[
-    "browser",
-    "code_execution",
-    "connections",
-    "delegation",
-    "file",
-    "hermes-acp",
-    "memory",
-    "session_search",
-    "skills",
-    "terminal",
-    "todo",
-    "vision",
-    "web",
-];
-
-/// Resolves enabled toolsets for the verified subset (`platform_toolsets`, `agent.disabled_toolsets`,
-/// and surface defaults), matching `gateway/session_policy.py:_resolve_toolsets`.
-fn resolve_toolsets(config: &IndexMap<String, OrderedValue>, source: &str) -> Vec<String> {
-    let platform = if source == "acp" { "acp" } else { "cli" };
+/// Resolves enabled toolsets for the CLI allowlist (`platform_toolsets.cli` and
+/// `agent.disabled_toolsets`), matching `gateway/session_policy.py:_resolve_toolsets`.
+fn resolve_toolsets(config: &IndexMap<String, OrderedValue>) -> Vec<String> {
     let configured = config
         .get("platform_toolsets")
         .and_then(OrderedValue::as_map)
-        .and_then(|map| map.get(platform))
+        .and_then(|map| map.get("cli"))
         .and_then(string_seq);
 
     let raw_names: Vec<String> = configured.unwrap_or_else(|| {
-        let defaults = if platform == "acp" {
-            ACP_DEFAULT_TOOLSETS
-        } else {
-            CLI_DEFAULT_TOOLSETS
-        };
-        defaults.iter().map(|s| (*s).to_owned()).collect()
+        CLI_DEFAULT_TOOLSETS
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect()
     });
 
     let mut enabled: BTreeSet<String> = BTreeSet::new();
     for name in &raw_names {
-        match name.as_str() {
-            "hermes-cli" | "hermes" => {
-                enabled.extend(CLI_DEFAULT_TOOLSETS.iter().map(|s| (*s).to_owned()));
-            }
-            "hermes-acp" => {
-                enabled.extend(ACP_DEFAULT_TOOLSETS.iter().map(|s| (*s).to_owned()));
-            }
-            other => {
-                enabled.insert(other.to_owned());
-            }
+        if name == "hermes-cli" {
+            enabled.extend(CLI_DEFAULT_TOOLSETS.iter().map(|s| (*s).to_owned()));
+        } else {
+            enabled.insert(name.clone());
         }
     }
 
@@ -762,21 +780,9 @@ fn resolve_toolsets(config: &IndexMap<String, OrderedValue>, source: &str) -> Ve
         .and_then(string_seq)
         .unwrap_or_default()
         .into_iter()
-        .map(|name| name.trim().to_owned())
-        .filter(|name| !name.is_empty())
         .collect();
     for name in &disabled {
         enabled.remove(name);
-    }
-
-    if source == "tui" && !disabled.contains("project") {
-        enabled.insert("project".to_owned());
-    } else if source == "gui" {
-        for name in ["catalog", "desktop_ui", "project"] {
-            if name == "desktop_ui" || !disabled.contains(name) {
-                enabled.insert(name.to_owned());
-            }
-        }
     }
 
     enabled.into_iter().collect()
@@ -803,115 +809,6 @@ fn extract_model_api_key(config: &mut IndexMap<String, OrderedValue>) -> Option<
         return None;
     }
     Some(std::mem::replace(slot, OrderedValue::Null))
-}
-
-const SECRET_CONFIG_KEYS: &[&str] = &[
-    "access_token",
-    "api_key",
-    "apikey",
-    "authorization",
-    "bearer",
-    "client_secret",
-    "id_token",
-    "jwt",
-    "key",
-    "passwd",
-    "password",
-    "private_key",
-    "refresh_token",
-    "secret",
-    "token",
-];
-
-const SECRET_CONTAINERS: &[&str] = &[
-    "env",
-    "headers",
-    "extra_headers",
-    "docker_env",
-    "docker_extra_args",
-    "terminal_docker_env",
-    "terminal_docker_extra_args",
-];
-
-const SAFE_SECRET_METADATA: &[&str] = &[
-    "agent_key_expires_at",
-    "agent_key_expires_in",
-    "agent_key_id",
-    "agent_key_obtained_at",
-    "agent_key_reused",
-    "client_id",
-    "expires_at",
-    "expires_at_ms",
-    "expires_in",
-    "last_error_code",
-    "last_error_message",
-    "last_error_reason",
-    "last_error_reset_at",
-    "last_refresh",
-    "last_status",
-    "last_status_at",
-    "scope",
-    "secret_fingerprint",
-    "secret_source",
-    "token_type",
-];
-
-const SECRET_PAYLOAD_KEYS: &[&str] = &[
-    "access_token",
-    "agent_key",
-    "api_key",
-    "api_token",
-    "apikey",
-    "auth_token",
-    "authorization",
-    "bearer_token",
-    "client_secret",
-    "credential",
-    "credentials",
-    "id_token",
-    "oauth_token",
-    "password",
-    "private_key",
-    "refresh_token",
-    "secret",
-    "secret_key",
-    "session_token",
-    "token",
-    "tokens",
-];
-
-const SECRET_PAYLOAD_SUFFIXES: &[&str] = &[
-    "_api_key",
-    "_api_token",
-    "_access_token",
-    "_auth_token",
-    "_refresh_token",
-    "_bearer_token",
-    "_client_secret",
-    "_id_token",
-    "_oauth_token",
-    "_private_key",
-    "_session_token",
-    "_secret_key",
-    "_password",
-    "_secret",
-    "_token",
-    "_key",
-];
-
-fn is_sensitive_key(key: &str) -> bool {
-    let lower = key.to_ascii_lowercase();
-    if SECRET_CONFIG_KEYS.contains(&lower.as_str()) || SECRET_CONTAINERS.contains(&lower.as_str()) {
-        return true;
-    }
-    let normalized = lower.trim().replace('-', "_");
-    if normalized.is_empty() || SAFE_SECRET_METADATA.contains(&normalized.as_str()) {
-        return false;
-    }
-    SECRET_PAYLOAD_KEYS.contains(&normalized.as_str())
-        || SECRET_PAYLOAD_SUFFIXES
-            .iter()
-            .any(|suffix| normalized.ends_with(suffix))
 }
 
 /// Computes `profile-config-v1:<json>` for `["model", "api_key"]`, matching
@@ -1011,11 +908,6 @@ fn model_binding_digest(model_block: &IndexMap<String, OrderedValue>) -> String 
         };
         endpoint.insert("base_url".to_owned(), normalized);
     }
-    let resolved_provider = model_block
-        .get("provider")
-        .and_then(OrderedValue::as_str)
-        .map_or("", str::trim)
-        .to_ascii_lowercase();
     let resolved_url = model_block
         .get("base_url")
         .and_then(OrderedValue::as_str)
@@ -1023,7 +915,7 @@ fn model_binding_digest(model_block: &IndexMap<String, OrderedValue>) -> String 
     endpoint.insert(
         "resolved".to_owned(),
         OrderedValue::Seq(vec![
-            OrderedValue::Str(resolved_provider),
+            OrderedValue::Str("custom".to_owned()),
             OrderedValue::Str(normalize_route_base_url(resolved_url)),
         ]),
     );

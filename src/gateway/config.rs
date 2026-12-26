@@ -1,7 +1,6 @@
 //! Reads the settings that this part of the gateway uses from `config.yaml` and `.env`.
 
 use std::{
-    collections::HashMap,
     env, fmt, fs, io,
     num::NonZeroU32,
     path::{Path, PathBuf},
@@ -10,6 +9,7 @@ use std::{
 
 use ferrmes_storage::DatabaseSettings;
 use ferrmes_yaml::{Yaml, safe_load};
+use indexmap::IndexMap;
 use reqwest::Url;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
@@ -358,7 +358,7 @@ impl Config {
         &self.raw_yaml
     }
 
-    pub(super) fn env_file(&self) -> &HashMap<String, String> {
+    pub(super) fn env_file(&self) -> &IndexMap<String, String> {
         &self.env.file
     }
 
@@ -581,7 +581,7 @@ fn chat_completions(base_url: &str) -> Option<Url> {
 
 /// The variables from `.env`, and then those of the process. Hermes uses the same order.
 pub(super) struct Environment {
-    file: HashMap<String, String>,
+    file: IndexMap<String, String>,
 }
 
 impl Environment {
@@ -602,7 +602,7 @@ impl Environment {
     }
 
     fn parse(text: &str) -> Self {
-        let mut file = HashMap::new();
+        let mut file = IndexMap::new();
         for line in dotenvy::from_read_iter(text.as_bytes()) {
             match line {
                 Ok((name, value)) => {
