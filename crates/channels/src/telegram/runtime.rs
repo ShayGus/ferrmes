@@ -220,6 +220,7 @@ impl Poller {
     async fn run(mut self) -> Self {
         let failure = self.poll().await;
         if let Err(error) = failure {
+            self.core.inbox.set_offline(true);
             self.shutdown.cancel();
             self.live.send_replace(Link::Offline);
             self.core.gateway.notify_fatal_error(error);
@@ -405,6 +406,7 @@ impl Running {
                 }))
                 .await;
         });
+        core.inbox.set_offline(false);
         let inbound_api = Arc::clone(&api);
         let draining = stop.clone();
         jobs.spawn(async move {
@@ -468,6 +470,7 @@ impl TelegramChannel {
         let settings = &core.settings;
         if settings.token.is_empty() {
             tracing::error!(target:LOG,"[Telegram] No bot token configured");
+            core.inbox.permanent("missing_credentials");
             self.live.send_replace(Link::Permanent);
             return Err(fatal(
                 "missing_credentials",
@@ -495,18 +498,19 @@ impl TelegramChannel {
             Err(error) => {
                 let reason = super::api::sanitized(&error.to_string(), &settings.token);
                 tracing::error!(target:LOG,"[Telegram] Failed to connect to Telegram: {}",reason.trim_start_matches("Telegram startup failed: "));
-                let permanent = matches!(
-                    error,
-                    ConnectError::Fatal {
+                self.live.send_replace(
+                    if let ConnectError::Fatal {
+                        code,
                         is_retryable: false,
                         ..
-                    }
+                    } = &error
+                    {
+                        core.inbox.permanent(code);
+                        Link::Permanent
+                    } else {
+                        Link::Offline
+                    },
                 );
-                self.live.send_replace(if permanent {
-                    Link::Permanent
-                } else {
-                    Link::Offline
-                });
                 Err(error)
             }
         }
@@ -514,6 +518,7 @@ impl TelegramChannel {
 
     pub(super) async fn stop(&self) {
         let mut active = self.running.lock().await;
+        self.core.inbox.set_offline(true);
         self.live.send_replace(Link::Offline);
         if let Some(running) = active.take() {
             running.stop().await;

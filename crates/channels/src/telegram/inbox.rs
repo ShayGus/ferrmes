@@ -39,6 +39,9 @@ static NEXT: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Default)]
 struct Held {
+    offline: bool,
+    permanent: bool,
+    lanes: Vec<Weak<Mutex<Batches>>>,
     queue: VecDeque<Envelope>,
     successor: Weak<Inbox>,
 }
@@ -53,20 +56,69 @@ pub(super) struct Inbox {
 }
 
 impl Inbox {
-    fn hold(&self, envelope: Envelope, wake: bool) {
+    pub fn set_offline(&self, offline: bool) {
+        self.held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .offline = offline;
+    }
+
+    pub fn permanent(&self, code: &str) {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        held.permanent = true;
+        for lane in held.lanes.iter().filter_map(Weak::upgrade) {
+            drop(
+                lane.lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .salvage(),
+            );
+        }
+        let count = held.queue.len();
+        if count > 0 {
+            held.queue.clear();
+            warn!(target:super::runtime::LOG,"[Telegram] Non-retryable fatal ({code}); discarding {count} held inbound message(s)");
+        }
+    }
+
+    fn batches(&self) -> Arc<Mutex<Batches>> {
+        let batches = Arc::new(Mutex::new(Batches::new(self.media.clone())));
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        held.lanes.retain(|lane| lane.strong_count() > 0);
+        held.lanes.push(Arc::downgrade(&batches));
+        batches
+    }
+
+    fn hold(&self, envelope: Envelope, wake: bool, reason: &str) {
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        self.insert(&mut held, envelope, wake, reason);
+    }
+
+    fn insert(&self, held: &mut Held, envelope: Envelope, wake: bool, reason: &str) {
+        let chars = envelope.event.text.chars().count();
+        if held.permanent {
+            warn!(target:super::runtime::LOG,"[Telegram] Discarding inbound under non-retryable fatal ({reason}, {chars} chars)");
+            return;
+        }
         if let Some(next) = held.successor.upgrade() {
-            drop(held);
-            next.hold(envelope, wake);
+            next.hold(envelope, wake, &format!("{reason}-forwarded"));
             return;
         }
         let queued = &mut held.queue;
-        if queued.len() >= 64 {
-            queued.pop_front();
-            warn!("Telegram held inbound queue full, dropping oldest event");
+        if queued.len() >= 64
+            && let Some(old) = queued.pop_front()
+        {
+            warn!(target:super::runtime::LOG,"[Telegram] Held-inbound queue full (64); dropping oldest ({} chars)",old.event.text.chars().count());
         }
         let pos = queued.partition_point(|e| e.sequence < envelope.sequence);
         queued.insert(pos, envelope);
+        let suffix = if held.offline {
+            " - will redispatch on reconnect"
+        } else if wake {
+            " - scheduling redispatch"
+        } else {
+            ""
+        };
+        warn!(target:super::runtime::LOG,"[Telegram] Holding inbound ({reason}, {chars} chars, queue={}){suffix}",queued.len());
         if wake {
             self.arrival.notify_one();
         }
@@ -85,9 +137,21 @@ impl Inbox {
             .unwrap_or_else(PoisonError::into_inner)
             .successor = Weak::new();
         let mut predecessor = previous.held.lock().unwrap_or_else(PoisonError::into_inner);
+        for lane in std::mem::take(&mut predecessor.lanes)
+            .into_iter()
+            .filter_map(|w| w.upgrade())
+        {
+            let events = lane
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .salvage();
+            for (event, reason) in events {
+                previous.insert(&mut predecessor, event, false, reason);
+            }
+        }
         predecessor.successor = Arc::downgrade(self);
         for event in predecessor.queue.drain(..) {
-            self.hold(event, false);
+            self.hold(event, false, "adopted");
         }
         self.arrival.notify_one();
     }
@@ -104,18 +168,29 @@ impl Inbox {
 
     fn enqueue(
         &self,
-        batches: &mut Batches,
+        batches: &Mutex<Batches>,
         envelope: Envelope,
         album: Option<String>,
         caption: String,
         timers: Batching,
         stopped: bool,
     ) -> Option<Envelope> {
-        if stopped {
-            self.hold(envelope, true);
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        if stopped || held.permanent || held.successor.upgrade().is_some() {
+            let reason = if album.is_some() {
+                "media-group-enqueue"
+            } else if envelope.event.kind == MessageKind::Photo {
+                "photo-enqueue"
+            } else {
+                "text-enqueue"
+            };
+            self.insert(&mut held, envelope, true, reason);
             None
         } else {
-            batches.add(envelope, album, caption, timers)
+            batches
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .add(envelope, album, caption, timers)
         }
     }
 }
@@ -400,11 +475,20 @@ impl Core {
                 .unwrap_or_else(PoisonError::into_inner)
                 .queue,
         );
+        if !arrivals.is_empty() {
+            warn!(target:super::runtime::LOG,"[Telegram] Redispatching {} held inbound message(s)",arrivals.len());
+        }
         while let Some(mut envelope) = arrivals.pop_front() {
             if stop.is_cancelled() || self.admit(&mut envelope.event).await == Admission::Retry {
-                self.inbox.hold(envelope, false);
+                let reason = if stop.is_cancelled() {
+                    "redispatch-interrupted"
+                } else {
+                    tracing::error!(target:super::runtime::LOG,"[Telegram] Failed to redispatch held inbound ({} chars); re-holding",envelope.event.text.chars().count());
+                    "redispatch-failed"
+                };
+                self.inbox.hold(envelope, false, reason);
                 for other in arrivals {
-                    self.inbox.hold(other, false);
+                    self.inbox.hold(other, false, reason);
                 }
                 break;
             }
@@ -428,35 +512,43 @@ impl Worker {
         if self.stop.is_cancelled()
             || self.core.admit(&mut envelope.event).await == Admission::Retry
         {
-            self.core.inbox.hold(envelope, true);
+            let reason = if envelope.event.kind == MessageKind::Photo {
+                "photo-batch-flush"
+            } else {
+                "text-batch-flush"
+            };
+            self.core.inbox.hold(envelope, true, reason);
         }
     }
 
     async fn lane(self, mut queue: mpsc::UnboundedReceiver<Item>) {
-        let mut batches = Batches::new(Arc::clone(&self.core.inbox.media));
+        let batches = self.core.inbox.batches();
         loop {
-            let due = batches.due();
+            let due = batches.lock().unwrap_or_else(PoisonError::into_inner).due();
             let wake = due.unwrap_or_else(|| Instant::now() + Duration::from_secs(30));
             tokio::select! {
                 item=queue.recv()=>{
                     let Some(item)=item else{break;};
-                    Box::pin(self.handle(item,&mut batches)).await;
+                    Box::pin(self.handle(item,&batches)).await;
                 }
                 ()=sleep_until(wake)=>{
                     if due.is_none(){
                         // Close before the last read to avoid losing a racing send
                         // between an idle check and this task's exit.
                         queue.close();
-                        while let Some(item)=queue.recv().await{Box::pin(self.handle(item,&mut batches)).await;}
+                        while let Some(item)=queue.recv().await{Box::pin(self.handle(item,&batches)).await;}
                         break;
                     }
-                    for envelope in batches.ready(Instant::now()){self.dispatch(envelope).await;}
+                    let ready=batches.lock().unwrap_or_else(PoisonError::into_inner).ready(Instant::now());for envelope in ready{self.dispatch(envelope).await;}
                 }
             }
         }
         // A restart marker closes the lanes without fencing delivery.
         // Keep the original debounce deadline until disconnect intervenes.
-        while let Some(due) = batches.due() {
+        loop {
+            let Some(due) = batches.lock().unwrap_or_else(PoisonError::into_inner).due() else {
+                break;
+            };
             if self
                 .stop
                 .run_until_cancelled(sleep_until(due))
@@ -465,16 +557,26 @@ impl Worker {
             {
                 break;
             }
-            for envelope in batches.ready(Instant::now()) {
+            let ready = batches
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .ready(Instant::now());
+            for envelope in ready {
                 self.dispatch(envelope).await;
             }
         }
-        for envelope in batches.drain() {
-            self.dispatch(envelope).await;
+        let inbox = &self.core.inbox;
+        let mut held = inbox.held.lock().unwrap_or_else(PoisonError::into_inner);
+        let events = batches
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .salvage();
+        for (event, reason) in events {
+            inbox.insert(&mut held, event, true, reason);
         }
     }
 
-    async fn handle(&self, mut item: Item, batches: &mut Batches) {
+    async fn handle(&self, mut item: Item, batches: &Mutex<Batches>) {
         // Never consume a concurrency permit waiting for another lane.
         if let Some(previous) = item.root.as_mut().and_then(|root| root.previous.as_mut()) {
             previous.closed().await;
@@ -511,7 +613,10 @@ impl Worker {
         let carries = ["photo", "document", "video", "video_note", "voice", "audio"]
             .iter()
             .any(|field| !prepared.raw[*field].is_null());
-        let continues = batches.continues(&prepared.raw);
+        let continues = batches
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .continues(&prepared.raw);
         let result = {
             let mut routing = self
                 .core
@@ -566,11 +671,14 @@ impl Worker {
             }
             let caption = event.text.clone();
             if media::attachment(event.kind) {
-                batches.hold_media(
-                    event,
-                    album.as_deref(),
-                    carries && sender == event.user_id && !incoming.immediate,
-                );
+                batches
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .hold_media(
+                        event,
+                        album.as_deref(),
+                        carries && sender == event.user_id && !incoming.immediate,
+                    );
                 let download = async {
                     if event.attachments.is_empty() {
                         self.core.attach(&self.api, event, false).await;
@@ -578,13 +686,14 @@ impl Worker {
                 };
                 tokio::pin!(download);
                 loop {
-                    let Some(due) = batches.due() else {
+                    let deadline = batches.lock().unwrap_or_else(PoisonError::into_inner).due();
+                    let Some(due) = deadline else {
                         download.await;
                         break;
                     };
                     tokio::select! {
                         biased;
-                        ()=sleep_until(due)=>for envelope in batches.ready(Instant::now()){self.dispatch(envelope).await;},
+                        ()=sleep_until(due)=>{let ready=batches.lock().unwrap_or_else(PoisonError::into_inner).ready(Instant::now());for envelope in ready{self.dispatch(envelope).await;}},
                         ()=&mut download=>break,
                     }
                 }
@@ -601,7 +710,10 @@ impl Worker {
                 self.dispatch(envelope).await;
             } else {
                 let caption = if carries && sender == envelope.event.user_id {
-                    batches.absorb(&mut envelope, caption)
+                    batches
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .absorb(&mut envelope, caption)
                 } else {
                     caption
                 };

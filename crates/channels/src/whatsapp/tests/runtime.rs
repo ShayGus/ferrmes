@@ -208,7 +208,7 @@ async fn hermes_control_commands_follow_ordinary_whatsapp_text() {
 }
 
 #[tokio::test]
-async fn hermes_reuses_connected_matching_bridge_and_leaves_stale_owner_alone() {
+async fn hermes_reuses_matching_bridge_and_replaces_stale_session() {
     use crate::Channel as _;
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -222,7 +222,30 @@ async fn hermes_reuses_connected_matching_bridge_and_leaves_stale_owner_alone() 
     bridge.state().status = Status::Connected;
     fs::write(cfg.session.join(session::DATABASE), b"x").unwrap();
     fs::write(cfg.session.join("creds.json"), r#"{"me":{"id":"test"}}"#).unwrap();
-    let service = tokio::spawn(axum::serve(listener, bridge::router(bridge)).into_future());
+    let stop = bridge.stopping.clone();
+    let mode = Arc::new(std::sync::atomic::AtomicU8::new(0));
+    let selected = mode.clone();
+    let app = bridge::router(bridge.clone()).layer(axum::middleware::from_fn(
+        move |request: axum::extract::Request, next: axum::middleware::Next| {
+            use axum::response::IntoResponse as _;
+            let mode = selected.load(std::sync::atomic::Ordering::Relaxed);
+            async move {
+                if request.uri().path() == "/messages" {
+                    match mode {
+                        1 => return axum::http::StatusCode::SERVICE_UNAVAILABLE.into_response(),
+                        2 => return "malformed".into_response(),
+                        _ => (),
+                    }
+                }
+                next.run(request).await
+            }
+        },
+    ));
+    let service = tokio::spawn(
+        axum::serve(listener, app)
+            .with_graceful_shutdown(stop.cancelled_owned())
+            .into_future(),
+    );
     profile.connect(false).await.unwrap();
     profile
         .send(&crate::Recipient::chat("15550000002"), "test")
@@ -231,16 +254,46 @@ async fn hermes_reuses_connected_matching_bridge_and_leaves_stale_owner_alone() 
     assert_eq!(socket.calls.lock().unwrap().len(), 1);
     profile.disconnect().await;
     assert!(cfg.session.join("bridge.pid").exists());
+    let probe = || {
+        super::super::standalone::Sender::adopt(
+            &cfg,
+            port,
+            ConnectError::Connection("foreign".into()),
+        )
+    };
+    let (sender, _) = probe().await.unwrap().unwrap();
+    assert!(
+        sender
+            .request("shutdown", Some(&json!({"session":"different"})))
+            .await
+            .is_err()
+    );
+    assert!(!bridge.stopping.is_cancelled());
+    bridge
+        .state()
+        .enqueue(json!({"event":"delivery_status","messageId":"first","status":"read"}));
+    for i in 0..5 {
+        bridge
+            .state()
+            .health
+            .failed("chat", &i.to_string(), "bad mac", 0);
+    }
+    let mut dispatcher =
+        Dispatcher::new(profile.adapter.clone(), Endpoint::Adopted(Arc::new(sender)));
+    Log::start();
+    assert_eq!(dispatcher.poll().await, Duration::from_secs(1));
+    let logs = Log::lines();
+    let position = |needle: &str| logs.iter().position(|l| l.contains(needle)).unwrap();
+    assert!(position("cannot decrypt") < position("delivery status"));
+    mode.store(1, std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(dispatcher.poll().await, Duration::from_secs(1));
+    mode.store(2, std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(dispatcher.poll().await, Duration::from_secs(6));
+    drop(bridge);
     fs::write(cfg.session.join("bridge.env-fingerprint"), "stale").unwrap();
-    assert!(matches!(
-        profile.connect(false).await,
-        Err(ConnectError::Fatal {
-            code: "whatsapp_bridge_conflict",
-            ..
-        })
-    ));
-    assert!(!service.is_finished());
-    service.abort();
+    assert!(probe().await.unwrap().is_none());
+    service.await.unwrap().unwrap();
+    assert!(TcpListener::bind(("127.0.0.1", port)).await.is_ok());
 }
 
 #[test]

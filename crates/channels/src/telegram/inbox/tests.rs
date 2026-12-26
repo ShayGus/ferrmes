@@ -51,20 +51,13 @@ fn delayed_text_bursts_and_albums_keep_arrival_order_during_replacement() {
     for (steps, expected) in cases::<Vec<Step>, Vec<String>>("held") {
         let first = Arc::<Inbox>::default();
         let second = Arc::<Inbox>::default();
-        let mut batches = Batches::new(Arc::clone(&first.media));
+        let batches = first.batches();
         for (sequence, (family, text, stopped)) in steps.iter().enumerate() {
             let album = (family == "album").then(|| "album".to_owned());
             let incoming = event(sequence, family, text);
             assert!(
                 first
-                    .enqueue(
-                        &mut batches,
-                        incoming,
-                        album,
-                        text.clone(),
-                        timers,
-                        *stopped
-                    )
+                    .enqueue(&batches, incoming, album, text.clone(), timers, *stopped)
                     .is_none()
             );
             if family != "text" || *stopped {
@@ -73,9 +66,7 @@ fn delayed_text_bursts_and_albums_keep_arrival_order_during_replacement() {
         }
         // An already fenced update can be held before earlier batches drain.
         second.take_from(&first);
-        for envelope in batches.drain() {
-            first.hold(envelope, true);
-        }
+        assert!(batches.lock().unwrap().due().is_none());
         assert!(!first.pending());
         assert!(second.pending());
         // Rolling back a cutover must break the prior successor link.
@@ -206,7 +197,7 @@ fn hermes_command_album_keeps_warnings_when_inline_text_is_removed() {
             .add(command, Some("a".into()), "/read".into(), timers)
             .is_none()
     );
-    let merged = batches.drain().next().unwrap().event;
+    let merged = batches.salvage().next().unwrap().0.event;
     assert_eq!(merged.text, "/read\n\ntoo large");
     assert_eq!(merged.media_text_inlined, [Some(false)]);
 }
@@ -235,7 +226,35 @@ async fn hermes_slow_album_sibling_rearms_and_keeps_each_warning() {
         tokio::time::Instant::now() + timers.album
     );
     assert_eq!(
-        batches.drain().next().unwrap().event.text,
+        batches.salvage().next().unwrap().0.event.text,
         "too large\n\ntoo large"
     );
+}
+
+#[test]
+fn hermes_permanent_failure_discards_queued_and_late_input() {
+    use crate::testing::Log;
+    let inbox = Arc::<Inbox>::default();
+    let next = Arc::<Inbox>::default();
+    Log::start();
+    inbox.set_offline(true);
+    for i in 0..65 {
+        inbox.hold(event(i, "text", "🦊"), true, "text-enqueue");
+    }
+    inbox.permanent("invalid_token");
+    next.take_from(&inbox);
+    inbox.hold(event(65, "text", "late"), true, "text-enqueue");
+    assert!(!inbox.pending() && !next.pending());
+    let log = Log::lines();
+    for expected in [
+        "[Telegram] Holding inbound (text-enqueue, 1 chars, queue=64) - will redispatch on reconnect",
+        "[Telegram] Held-inbound queue full (64); dropping oldest (1 chars)",
+        "[Telegram] Non-retryable fatal (invalid_token); discarding 64 held inbound message(s)",
+        "[Telegram] Discarding inbound under non-retryable fatal (text-enqueue, 4 chars)",
+    ] {
+        assert!(
+            log.iter().any(|line| line.ends_with(expected)),
+            "{expected}"
+        );
+    }
 }

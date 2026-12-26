@@ -143,7 +143,7 @@ impl Fragments {
     }
 
     fn links(&mut self, text: &str) -> String {
-        let links = re!(r"\[([^\]]+)\]\(([^()]*(?:\([^()]*\)[^()]*)*)\)");
+        let links = links();
         links
             .replace_all(text, |m: &Captures<'_>| {
                 if m[0].contains('\n')
@@ -217,6 +217,10 @@ fn crosses_quote(text: &str, start: usize, end: usize) -> bool {
     text[first..end]
         .split('\n')
         .any(|line| line.starts_with('>') || line.starts_with(QUOTE))
+}
+
+fn links() -> &'static regex::Regex {
+    re!(r"\[([^\]]+)\]\(([^()]*(?:\([^()]*\)[^()]*)*)\)")
 }
 
 fn renderable(target: &str) -> bool {

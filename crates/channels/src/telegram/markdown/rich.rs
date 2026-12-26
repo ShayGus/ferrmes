@@ -55,12 +55,15 @@ fn amount_formula(body: &str, after: &str) -> bool {
     !re!(r"[\\`]|[\p{L}\p{Nl}\p{No}]{2}").is_match(&rest)
 }
 
-fn math_span(text: &str, pos: usize) -> Option<usize> {
+fn math_span(text: &str, pos: usize, brackets: bool) -> Option<usize> {
     let rest = &text[pos..];
     for (left, right) in [("\\[", "\\]"), ("\\(", "\\)"), ("$$", "$$")] {
+        if !brackets && left != "$$" {
+            continue;
+        }
         if let Some(range) = rest.strip_prefix(left) {
             let end = range.find(right)?;
-            if left == "$$" && re!(r"(?:^|[^\\])\$\d").is_match(&range[..end]) {
+            if left == "$$" && re!(r"(?:^|[^\\])\$\d|\n[ \t>]*\n|\x60").is_match(&range[..end]) {
                 return None;
             }
             return Some(pos + left.len() + end + right.len());
@@ -76,6 +79,9 @@ fn math_span(text: &str, pos: usize) -> Option<usize> {
     }
     let mut escaped = false;
     for (i, c) in range.char_indices() {
+        if c == '\n' {
+            return None;
+        }
         if !escaped && c == '$' {
             let body = &range[..i];
             let after = &range[i + 1..];
@@ -94,7 +100,14 @@ fn math_span(text: &str, pos: usize) -> Option<usize> {
     None
 }
 
-fn math_prose(text: &str) -> String {
+fn math_prose(text: &str, replace: bool) -> String {
+    let transform = |part: &str| {
+        if replace {
+            latex::outside_urls(part, |s| latex::macros(s, false))
+        } else {
+            part.to_owned()
+        }
+    };
     let mut output = String::new();
     let mut at = 0;
     for (offset, ch) in text.match_indices(['$', '\\']) {
@@ -106,8 +119,9 @@ fn math_prose(text: &str) -> String {
             continue;
         }
         let tail = &text[offset + ch.len()..];
-        let math = math_span(text, offset);
-        let currency = ch == "$"
+        let math = math_span(text, offset, replace);
+        let currency = !replace
+            && ch == "$"
             && !left.ends_with('$')
             && (tail.starts_with(digit)
                 || left.ends_with(|c: char| c.is_ascii_uppercase())
@@ -115,7 +129,7 @@ fn math_prose(text: &str) -> String {
         if math.is_none() && !currency {
             continue;
         }
-        output.push_str(&latex::macros(&text[at..offset], false));
+        output.push_str(&transform(&text[at..offset]));
         if let Some(end) = math {
             output.push_str(&text[offset..end]);
             at = end;
@@ -124,13 +138,12 @@ fn math_prose(text: &str) -> String {
             at = offset + 1;
         }
     }
-    output.push_str(&latex::macros(&text[at..], false));
+    output.push_str(&transform(&text[at..]));
     output
 }
-fn prose(text: &str) -> String {
-    let output = latex::outside_urls(text, math_prose);
-    re!(r"\[([^\]\n]+)\]\(([^)\n]*)\)")
-        .replace_all(&output, |m: &Captures<'_>| {
+fn degrade(output: &str) -> String {
+    super::links()
+        .replace_all(output, |m: &Captures<'_>| {
             if renderable(&m[2]) {
                 m[0].to_owned()
             } else {
@@ -152,7 +165,7 @@ fn rendered_line(line: &str, escaped_hash: bool) -> String {
         result.push_str(&"\\#".repeat(marks.len()));
         start = marks.end();
     }
-    result.push_str(&prose(&line[start..]));
+    result.push_str(&line[start..]);
     result
 }
 
@@ -173,7 +186,8 @@ fn normalize(text: &str) -> String {
     let out = code::map(text, |chunk, offset| {
         let mut out = String::with_capacity(chunk.len());
         let mut math = false;
-        for (i, line) in chunk.split('\n').enumerate() {
+        let normalized = math_prose(chunk, true);
+        for (i, line) in normalized.split('\n').enumerate() {
             if i != 0 {
                 out.push('\n');
             }
@@ -188,7 +202,9 @@ fn normalize(text: &str) -> String {
         }
         out
     });
-    super::breaks::hard(&out)
+    code::map(&super::breaks::hard(&out), |part, _| {
+        degrade(&math_prose(part, false))
+    })
 }
 
 pub(in crate::telegram) fn payload(text: &str) -> Value {
@@ -433,7 +449,22 @@ fn hermes_prose_resumes_after_prices_and_keeps_paths_and_link_targets() {
         "Price $5 and x≤ y"
     );
     for input in [r"\alpha\2026", r"[docs](https://e.com/?q=\to)"] {
-        assert_eq!(prose(input), input);
+        assert_eq!(payload(input)["markdown"], input);
         assert_eq!(latex::replace(input), input);
+    }
+}
+
+#[test]
+fn hermes_rich_targets_currency_and_multiline_math() {
+    for (input, expected) in [
+        ("[report](Report (final))", "report"),
+        (
+            "[price](https://example.org/$5)",
+            r"[price](https://example.org/\$5)",
+        ),
+        ("$$\n\\alpha + \\beta\n$$", "$$  \n\\alpha + \\beta  \n$$"),
+        ("\\[\n\\alpha\n\\] \\beta", "\\[  \n\\alpha  \n\\] β"),
+    ] {
+        assert_eq!(payload(input)["markdown"], expected);
     }
 }

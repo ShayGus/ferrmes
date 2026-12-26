@@ -433,7 +433,16 @@ async fn handle_request(bridge: &Bridge, request: Request) -> Result<Json<Value>
         let bytes = to_bytes(body, 100 * 1024)
             .await
             .map_err(|e| Error(StatusCode::PAYLOAD_TOO_LARGE, e.to_string()))?;
-        let input = serde_json::from_slice(&bytes).map_err(|e| Error::bad(e.to_string()))?;
+        let input: Value = serde_json::from_slice(&bytes).map_err(|e| Error::bad(e.to_string()))?;
+        if route == "shutdown" {
+            if input["session"].as_str().is_none()
+                || input["session"].as_str() != bridge.settings.session.to_str()
+            {
+                return Err(Error(StatusCode::FORBIDDEN, "Session mismatch".into()));
+            }
+            bridge.stopping.cancel();
+            return Ok(Json(json!({"stopping":true})));
+        }
         return bridge.post(route, &input).await.map(Json);
     }
     Err(Error(StatusCode::NOT_FOUND, "Not Found".to_owned()))

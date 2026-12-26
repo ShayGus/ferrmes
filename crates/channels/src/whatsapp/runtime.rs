@@ -11,7 +11,7 @@ use tokio::{
     net::TcpListener,
     sync::{Semaphore, oneshot},
     task::{JoinHandle, JoinSet, spawn_blocking},
-    time::{Instant, interval, sleep_until, timeout},
+    time::{Instant, sleep_until, timeout},
 };
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
@@ -68,16 +68,10 @@ impl Endpoint {
             }
         }
     }
-    async fn drain(&self) -> Vec<Value> {
+    async fn drain(&self) -> Result<Vec<Value>, String> {
         match self {
-            Self::Local(bridge) => bridge.state().drain(),
-            Self::Adopted(sender) => match sender.request("messages", None).await {
-                Ok(Value::Array(records)) => records,
-                _ => {
-                    warn!(target:LOG,"[Whatsapp] Failed to poll bridge messages");
-                    Vec::new()
-                }
-            },
+            Self::Local(bridge) => Ok(bridge.state().drain()),
+            Self::Adopted(sender) => sender.messages().await,
         }
     }
 }
@@ -115,50 +109,59 @@ impl Running {
             .await
             .map_err(storage_error)?;
         let listener = match binding {
-            Ok(listener) => listener,
+            Ok(listener) => {
+                listener.set_nonblocking(true).map_err(storage_error)?;
+                TcpListener::from_std(listener).map_err(storage_error)?
+            }
             Err((None, error)) => return Err(error),
             Err((Some(port), error)) => {
-                let (sender, health) =
-                    super::standalone::Sender::adopt(&adapter.settings, port, error).await?;
-                let sender = Arc::new(sender);
-                let stop = CancellationToken::new();
-                let cancel = stop.clone();
-                let seconds = health["uptime"]
-                    .as_f64()
-                    .and_then(|n| Duration::try_from_secs_f64(n).ok())
-                    .map(|d| d.as_secs());
-                let uptime = match seconds {
-                    Some(n) if n >= 86400 => format!("{}d {}h", n / 86400, n / 3600 % 24),
-                    Some(n) if n >= 3600 => format!("{}h {}m", n / 3600, n / 60 % 60),
-                    Some(n) if n >= 60 => format!("{}m", n / 60),
-                    Some(n) => format!("{n}s"),
-                    None => "unknown".into(),
-                };
-                println!("[Whatsapp] Using existing bridge (status: connected, uptime: {uptime})");
-                let mut dispatcher = Dispatcher::new(adapter, Endpoint::Adopted(sender.clone()));
-                dispatcher.health(&health["decrypt"]);
-                let task = tokio::spawn(async move {
-                    let _ = cancel.run_until_cancelled(dispatcher.run()).await;
-                    lease.release().await;
-                });
-                return Ok(Self {
-                    bridge: Endpoint::Adopted(sender),
-                    port,
-                    stop,
-                    failure: Arc::default(),
-                    task: Some(task),
-                });
+                if let Some((sender, health)) =
+                    super::standalone::Sender::adopt(&adapter.settings, port, error).await?
+                {
+                    let sender = Arc::new(sender);
+                    let stop = CancellationToken::new();
+                    let cancel = stop.clone();
+                    let seconds = health["uptime"]
+                        .as_f64()
+                        .and_then(|n| Duration::try_from_secs_f64(n).ok())
+                        .map(|d| d.as_secs());
+                    let uptime = match seconds {
+                        Some(n) if n >= 86400 => format!("{}d {}h", n / 86400, n / 3600 % 24),
+                        Some(n) if n >= 3600 => format!("{}h {}m", n / 3600, n / 60 % 60),
+                        Some(n) if n >= 60 => format!("{}m", n / 60),
+                        Some(n) => format!("{n}s"),
+                        None => "unknown".into(),
+                    };
+                    println!(
+                        "[Whatsapp] Using existing bridge (status: connected, uptime: {uptime})"
+                    );
+                    let mut dispatcher =
+                        Dispatcher::new(adapter, Endpoint::Adopted(sender.clone()));
+                    dispatcher.health(&health["decrypt"]);
+                    let task = tokio::spawn(async move {
+                        let _ = cancel.run_until_cancelled(dispatcher.run()).await;
+                        lease.release().await;
+                    });
+                    return Ok(Self {
+                        bridge: Endpoint::Adopted(sender),
+                        port,
+                        stop,
+                        failure: Arc::default(),
+                        task: Some(task),
+                    });
+                }
+                TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port))
+                    .await
+                    .map_err(storage_error)?
             }
         };
         let port = listener.local_addr().map_err(storage_error)?.port();
-        listener.set_nonblocking(true).map_err(storage_error)?;
         let settings = adapter.settings.clone();
         let (files, lease) =
             spawn_blocking(move || Files::start(&settings, port).map(|files| (files, lease)))
                 .await
                 .map_err(storage_error)?
                 .map_err(storage_error)?;
-        let listener = TcpListener::from_std(listener).map_err(storage_error)?;
         let device = Device::start(&adapter.settings, false).await?;
         let bridge = Arc::new(Bridge::new(
             adapter.settings.clone(),
@@ -486,21 +489,38 @@ impl Dispatcher {
             change.notify(self.adapter.gateway.as_ref());
         }
     }
+    async fn poll(&mut self) -> Duration {
+        let records = match self.bridge.drain().await {
+            Ok(records) => records,
+            Err(error) => {
+                println!("[Whatsapp] Poll error: {error}");
+                return Duration::from_secs(6);
+            }
+        };
+        if matches!(self.bridge, Endpoint::Adopted(_)) {
+            for record in &records {
+                if record["event"] == "session_health" {
+                    self.health(record);
+                }
+            }
+        }
+        for data in records {
+            match s(&data["event"]) {
+                "session_health" => (),
+                "delivery_status" => Bridge::log_delivery(&data),
+                _ => self.inbound(data).await,
+            }
+        }
+        Duration::from_secs(1)
+    }
     async fn run(mut self) {
-        let mut poll = interval(Duration::from_secs(1));
+        let mut poll = Instant::now();
         loop {
             let next = self.pending.values().map(|(due, _)| *due).min();
             tokio::select! {
-                _=poll.tick()=>{
-                    let records=self.bridge.drain().await;
-                    for data in records {
-                        match s(&data["event"]) {
-                            "session_health" if matches!(self.bridge,Endpoint::Adopted(_))=>self.health(&data),
-                            "session_health"=>(),
-                            "delivery_status"=>Bridge::log_delivery(&data),
-                            _=>self.inbound(data).await,
-                        }
-                    }
+                ()=sleep_until(poll)=>{
+                    let delay=self.poll().await;
+                    poll=Instant::now()+delay;
                 }
                 Some(result)=self.tasks.join_next(),if !self.tasks.is_empty()=>{
                     match result {

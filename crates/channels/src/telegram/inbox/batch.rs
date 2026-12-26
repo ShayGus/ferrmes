@@ -198,8 +198,19 @@ impl Batches {
             .collect()
     }
 
-    pub fn drain(self) -> impl Iterator<Item = Envelope> {
-        self.entries.into_values().map(|entry| entry.delivery)
+    pub fn salvage(&mut self) -> impl Iterator<Item = (Envelope, &'static str)> + use<> {
+        std::mem::take(&mut self.entries)
+            .into_iter()
+            .map(|(key, entry)| {
+                (
+                    entry.delivery,
+                    match key.family {
+                        Family::Text => "text-batch-teardown",
+                        Family::Photos => "photo-batch-teardown",
+                        Family::Album(_) => "media-group-teardown",
+                    },
+                )
+            })
     }
 
     fn comment_key(&self, event: &MessageEvent) -> Option<Key> {

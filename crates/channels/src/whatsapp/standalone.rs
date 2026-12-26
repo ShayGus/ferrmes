@@ -133,7 +133,7 @@ impl Sender {
         settings: &std::sync::Arc<WhatsAppSettings>,
         port: u16,
         foreign: crate::ConnectError,
-    ) -> Result<(Self, Value), crate::ConnectError> {
+    ) -> Result<Option<(Self, Value)>, crate::ConnectError> {
         let Ok(sender) = Self::open(settings, port, IndexSet::new()).await else {
             return Err(foreign);
         };
@@ -145,36 +145,87 @@ impl Sender {
         {
             return Err(foreign);
         }
-        let stale = |reason: &str| {
-            session::fatal(
-                "whatsapp_bridge_conflict",
-                format!("Running bridge is stale ({reason}); stop the bridge before restarting"),
-                false,
-            )
+        let stale = if data["status"] != "connected" {
+            Some(format!(
+                "Bridge found but not connected (status: {})",
+                data["status"].as_str().unwrap_or("unknown")
+            ))
+        } else if data["scriptHash"] != bridge::SCRIPT_HASH {
+            Some(format!(
+                "Running bridge is stale (running={}, disk={})",
+                data["scriptHash"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("unversioned"),
+                bridge::SCRIPT_HASH
+            ))
+        } else if data["sendReadReceipts"] != settings.receipts {
+            Some("Running bridge is stale (send_read_receipts config changed)".into())
+        } else {
+            let cfg = settings.clone();
+            let matches = spawn_blocking(move || {
+                let recorded = std::fs::read_to_string(cfg.session.join("bridge.env-fingerprint"))?;
+                Ok::<_, std::io::Error>(
+                    !recorded.is_empty()
+                        && python::strip(recorded.trim_start_matches('\u{feff}'))
+                            == cfg.fingerprint()?,
+                )
+            })
+            .await;
+            (!matches!(matches, Ok(Ok(true))))
+                .then(|| "Running bridge is stale (config changed)".to_owned())
         };
-        if data["status"] != "connected" {
-            return Err(stale("not connected"));
-        }
-        if data["scriptHash"] != bridge::SCRIPT_HASH {
-            return Err(stale("version changed"));
-        }
-        if data["sendReadReceipts"] != settings.receipts {
-            return Err(stale("send_read_receipts config changed"));
-        }
-        let cfg = settings.clone();
-        let matches = spawn_blocking(move || {
-            let recorded = std::fs::read_to_string(cfg.session.join("bridge.env-fingerprint"))?;
-            Ok::<_, std::io::Error>(
-                !recorded.is_empty()
-                    && python::strip(recorded.trim_start_matches('\u{feff}'))
-                        == cfg.fingerprint()?,
+        if let Some(reason) = stale {
+            println!("[Whatsapp] {reason}, restarting");
+            let result = tokio::time::timeout(
+                PROBE_TIMEOUT,
+                sender.request("shutdown", Some(&json!({"session":settings.session}))),
             )
-        })
-        .await;
-        if !matches!(matches, Ok(Ok(true))) {
-            return Err(stale("config changed"));
+            .await;
+            if !matches!(result,Ok(Ok(ref reply)) if reply["stopping"]==true) {
+                return Err(session::fatal(
+                    "whatsapp_bridge_conflict",
+                    format!("{reason}; bridge did not confirm shutdown"),
+                    false,
+                ));
+            }
+            let pid = settings.session.join("bridge.pid");
+            tokio::time::timeout(PROBE_TIMEOUT, async {
+                while fs::try_exists(&pid).await.map_err(session::storage_error)? {
+                    tokio::time::sleep(Duration::from_millis(25)).await;
+                }
+                Ok::<_, crate::ConnectError>(())
+            })
+            .await
+            .map_err(|_| {
+                session::fatal(
+                    "whatsapp_bridge_conflict",
+                    "Bridge did not finish shutting down".to_owned(),
+                    false,
+                )
+            })??;
+            return Ok(None);
         }
-        Ok((sender, data))
+        Ok(Some((sender, data)))
+    }
+
+    pub(super) async fn messages(&self) -> Result<Vec<Value>, String> {
+        if !self.proven().await.map_err(|e| e.to_string())? {
+            return Err("WhatsApp bridge failed authentication".into());
+        }
+        let response = self
+            .http
+            .get(format!("{}/messages", self.base))
+            .bearer_auth(&self.token)
+            .timeout(Duration::from_secs(30))
+            .send()
+            .await
+            .map_err(|e| e.to_string())?;
+        if response.status() != StatusCode::OK {
+            return Ok(Vec::new());
+        }
+        let bytes = response.bytes().await.map_err(|e| e.to_string())?;
+        serde_json::from_slice(&bytes).map_err(|e| e.to_string())
     }
 
     pub(super) async fn request(&self, route: &str, body: Option<&Value>) -> bridge::Reply {
@@ -194,7 +245,7 @@ impl Sender {
                 .header("Content-Type", "application/json")
                 .body(data.to_string())
         } else {
-            self.http.get(url).timeout(PROBE_TIMEOUT)
+            self.http.get(url)
         };
         let response = request
             .bearer_auth(&self.token)
