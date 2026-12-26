@@ -854,6 +854,7 @@ mod tests {
                 profile_id: home.id().clone(),
                 profile_name: home.name().to_owned(),
                 user: "uid:1".to_owned(),
+                shown_home: String::new(),
             }),
             ownership: Ownership::claim(&home).unwrap(),
             home,
@@ -877,7 +878,7 @@ mod tests {
                 longest_silence: None,
             },
             drain: CancellationToken::new(),
-            stop: CancellationToken::new(),
+            halt: Arc::default(),
             hang_up: CancellationToken::new(),
         })
     }

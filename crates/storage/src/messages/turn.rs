@@ -37,8 +37,8 @@ impl Store {
     }
 
     /// Takes a question that the model did not want to answer, and all after it, away from the model. A person still
-    /// sees the question, with `notice`. Returns `false` if the question is not there for the model, and then changes
-    /// nothing.
+    /// sees the question, with `notice`. If the question is not there for the model, this takes the last one that is, as
+    /// Hermes does. Returns `false` if there is none.
     ///
     /// # Errors
     ///
@@ -46,23 +46,30 @@ impl Store {
     pub fn refuse_question(
         &mut self,
         session: &SessionId,
-        question: MessageId,
+        question: Option<MessageId>,
         notice: &str,
     ) -> Result<bool, StoreError> {
         let mut warnings = Vec::new();
         let is_there = self.write_for(WAIT, |tx| {
-            let place = (question.get(), session.as_str());
-            let metadata = tx
+            // Questions in a row are one for the model, and the first of them stands for all.
+            let found = tx
                 .prepare_cached(
-                    "SELECT display_metadata FROM messages WHERE id = ? AND session_id = ? AND active = 1",
+                    "SELECT id, display_metadata FROM messages AS question
+                     WHERE session_id = ?1 AND active = 1 AND role = 'user' AND (id = ?2 OR (
+                         SELECT role FROM messages
+                         WHERE session_id = ?1 AND active = 1 AND id < question.id ORDER BY id DESC LIMIT 1
+                     ) IS NOT 'user')
+                     ORDER BY id = ?2 DESC, id DESC LIMIT 1",
                 )?
-                .query_row(place, |row| {
-                    Ok(read::metadata(row.get_ref(0)?, &mut warnings))
+                .query_row((session.as_str(), question.map(MessageId::get)), |row| {
+                    let metadata = read::metadata(row.get_ref(1)?, &mut warnings);
+                    Ok((row.get::<_, i64>(0)?, metadata))
                 })
                 .optional()?;
-            let Some(metadata) = metadata else {
+            let Some((question, metadata)) = found else {
                 return Ok(false);
             };
+            let place = (question, session.as_str());
             let mut metadata = metadata?.unwrap_or_default();
             let note = JsonObject::from_iter([("notice".into(), Json::from(notice))]);
             metadata.insert(REFUSED, (&note).into());
@@ -76,7 +83,7 @@ impl Store {
             .execute((
                 REFUSED,
                 json::object_if_any(&metadata).as_ref().map(Json::as_str),
-                question.get(),
+                question,
             ))?;
             tx.prepare_cached(
                 "UPDATE sessions SET rewind_count = COALESCE(rewind_count, 0) + 1, message_count =
@@ -139,7 +146,7 @@ mod tests {
         let question = UserMessage::new("One?").into();
         let question = store.append(&chat, &question).unwrap();
         for is_there in [true, false] {
-            let refused = store.refuse_question(&chat, question, "No.").unwrap();
+            let refused = store.refuse_question(&chat, Some(question), "No.").unwrap();
             assert_eq!(refused, is_there);
         }
     }

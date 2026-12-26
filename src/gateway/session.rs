@@ -8,13 +8,13 @@ use std::{
     collections::BTreeSet,
     iter, mem,
     ops::{ControlFlow, RangeInclusive},
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
     time::{Duration, Instant},
 };
 
 use axum::extract::ws::Utf8Bytes;
 use chrono::Local;
-use ferrmes_storage::{Appended, Store, TurnUsage};
+use ferrmes_storage::{Appended, NextPart, Store, StoreError, TurnUsage};
 use ferrmes_types::{
     BatchMessage, MessageId, Route as SavedRoute, SessionId as SavedId, Timestamp,
 };
@@ -45,7 +45,7 @@ use super::{
     saved::{self, Placed},
     storage::{Storage, StorageError},
     text::WireText,
-    turn::{Added, GATEWAY_STOPS, Kept, Stop, Turn, TurnEnd},
+    turn::{Added, GATEWAY_RESTARTS, GATEWAY_STOPS, Kept, Stop, Turn, TurnEnd},
     usage::{ChatUsage, TokenUsage},
     wire::{
         self, Event, EventParams, EventSource, ExecutionHandle, Line, Now, Outcome, PendingMessage,
@@ -130,7 +130,7 @@ pub(super) struct Session {
     /// No new turn starts, because the gateway stops.
     drain: CancellationToken,
     /// Ends the running turn when the gateway stops.
-    stop: CancellationToken,
+    halt: Arc<Halt>,
     /// Tells the gateway that a turn began or ended.
     turns_changed: Arc<Notify>,
     state: Mutex<State>,
@@ -186,6 +186,8 @@ struct Ended {
     saved: Saved,
     /// The tokens of the chat since the gateway started, up to the end of this turn.
     usage: TokenUsage,
+    /// The disk is full, so the file does not have the end of the turn yet.
+    storage_warning: Option<String>,
 }
 
 /// What the file has of a turn.
@@ -195,6 +197,46 @@ struct Saved {
     answers: Vec<Appended>,
     /// Why the file does not have all of it.
     problem: Option<&'static str>,
+}
+
+/// Ends all turns when the gateway stops.
+#[derive(Default)]
+pub(super) struct Halt {
+    token: CancellationToken,
+    notice: OnceLock<&'static str>,
+}
+
+impl Halt {
+    pub(super) fn end_turns(&self, starts_again: bool) {
+        self.notice.get_or_init(|| {
+            if starts_again {
+                GATEWAY_RESTARTS
+            } else {
+                GATEWAY_STOPS
+            }
+        });
+        self.token.cancel();
+    }
+
+    /// What a person reads about a turn that this ended.
+    fn notice(&self) -> Option<&'static str> {
+        self.notice.get().copied()
+    }
+}
+
+/// What the file gets at the end of a turn.
+struct Settlement {
+    admission: AdmissionId,
+    /// A turn that did not begin has none.
+    route: Option<SavedRoute>,
+    usage: Option<TurnUsage>,
+}
+
+impl Saved {
+    fn has_the_answer(&self) -> bool {
+        let turn = self.turn.as_ref();
+        turn.is_some_and(|turn| turn.final_assistant_row_id.is_some())
+    }
 }
 
 struct Running {
@@ -208,6 +250,8 @@ struct Running {
     is_in_older_question: bool,
     turn: Turn,
     cancel: CancellationToken,
+    /// Says that the gateway stopped the turn, and not a person.
+    stop_notice: Option<&'static str>,
     began: Instant,
     /// When the model sent something, or was asked.
     heard: tokio::time::Instant,
@@ -244,7 +288,7 @@ impl Session {
         turns: (Generation, Revision),
         storage: Arc<Storage>,
         drain: CancellationToken,
-        stop: CancellationToken,
+        halt: Arc<Halt>,
         turns_changed: Arc<Notify>,
     ) -> Self {
         Self {
@@ -267,7 +311,7 @@ impl Session {
             storage,
             replay_epoch: random_hex(),
             drain,
-            stop,
+            halt,
             turns_changed,
         }
     }
@@ -311,10 +355,7 @@ impl Session {
                 let state = self.state();
                 (state.changes, state.part.id.clone())
             };
-            let messages = self.storage.read(move |reader| {
-                let is_there = reader.session(&id)?.is_some();
-                is_there.then(|| reader.shown_messages(&id)).transpose()
-            });
+            let messages = self.storage.read(move |reader| reader.shown_messages(&id));
             // Another program can remove a chat that the gateway has open.
             let messages = messages.await?.ok_or(Refusal::Unavailable)?;
             let messages = messages.iter().map(saved::shown).collect();
@@ -462,10 +503,17 @@ impl Session {
         if !self.is_watched_by(outbox) {
             return Err(Refusal::NotWatching);
         }
-        let id = self.about.saved_id.clone();
-        self.storage
-            .write(move |store| store.check_session(&id))
-            .await?;
+        let (id, part) = (self.about.saved_id.clone(), self.part());
+        let check = self
+            .storage
+            .write(move |store| store.check_session(&id, &part));
+        check.await.map_err(|problem| match problem {
+            // The chat is there, but its newest part is away.
+            StorageError::Store(StoreError::NoSession(id)) if id != self.about.saved_id => {
+                Refusal::Unavailable
+            }
+            problem => problem.into(),
+        })?;
         let mut state = self.state();
         let known = state
             .admissions
@@ -510,6 +558,9 @@ impl Session {
                             biased;
                             () = cancel.cancelled() => {
                                 tracing::info!(target: "run_agent", parent: None, "Interrupt requested (hard)");
+                                if let Some(running) = &mut self.state().running {
+                                    running.stop_notice = self.halt.notice();
+                                }
                                 Stop::Interrupted
                             }
                             stop = self.ask(&llm) => stop,
@@ -586,7 +637,10 @@ impl Session {
             return None;
         };
         let id = self.part();
-        let history = self.storage.read(move |reader| reader.shown_messages(&id));
+        let history = self.storage.read(move |reader| {
+            let messages = reader.active_messages(&id)?;
+            messages.ok_or(StoreError::NoSession(id))
+        });
         let history = history.await;
         let mut state = self.state();
         state.generation = generation.into();
@@ -600,7 +654,7 @@ impl Session {
             Ok(history) => (history, None),
             Err(problem) => (Vec::new(), Some(problem)),
         };
-        let last_row = history.last().map_or(0, |last| last.message.id.get());
+        let last_row = history.last().map_or(0, |last| last.id.get());
         let history = saved::for_model(&history, state.unsaved.clone());
         let is_in_older_question = history.last().is_some_and(|last| last.role == Role::User);
         let turn = Turn::new(history, asked, mem::take(&mut state.health));
@@ -635,7 +689,7 @@ impl Session {
             "message.start",
             &TurnStart { turn_id: turn.id() },
         );
-        let cancel = self.stop.child_token();
+        let cancel = self.halt.token.child_token();
         state.running = Some(Running {
             admission: place,
             question: None,
@@ -643,6 +697,7 @@ impl Session {
             is_in_older_question,
             turn,
             cancel: cancel.clone(),
+            stop_notice: None,
             began: Instant::now(),
             heard: tokio::time::Instant::now(),
         });
@@ -993,7 +1048,7 @@ impl Session {
 
     /// Saves how the turn ended, and tells the watchers.
     async fn end_turn(&self, stop: Stop) {
-        let (end, question, history, is_in_older_question) = {
+        let (end, question, history, is_in_older_question, stop_notice) = {
             let mut state = self.state();
             let Some(mut running) = state.running.take() else {
                 return;
@@ -1007,27 +1062,57 @@ impl Session {
             state.health = health;
             let history = running.turn.history();
             let (question, is_in_older_question) = (running.question, running.is_in_older_question);
+            let stop_notice = running
+                .stop_notice
+                .filter(|_| end.outcome == Outcome::Interrupted);
             // The turn runs until its end is in the file.
             state.running = Some(running);
-            (end, question, history, is_in_older_question)
+            (end, question, history, is_in_older_question, stop_notice)
         };
         let mut saved = if end.has_run {
-            self.save_end(&end, question).await
+            self.save_end(&end, question, stop_notice).await
         } else {
             Saved::default()
         };
         if is_in_older_question {
             saved.turn = None;
         }
-        let revision = self.settle(&end).await;
+        let Some(settlement) = self.settlement(&end) else {
+            return;
+        };
+        let settled = self.settle(&settlement).await;
+        let is_full = settled.as_ref().is_err_and(StorageError::is_disk_full);
+        let storage_warning = is_full.then(|| self.explain_full_disk(&settlement, &saved));
         let kept = end.kept;
-        self.announce_end(end, saved, history, revision);
+        let warning = storage_warning
+            .clone()
+            .or_else(|| saved.problem.map(|cause| self.warn_unsaved(cause)))
+            .or_else(|| stop_notice.map(str::to_owned));
+        self.announce_end(
+            end,
+            saved,
+            history,
+            (storage_warning, warning),
+            settled.ok(),
+        );
+        if is_full {
+            // The person sees the end now. The next turn waits for the file.
+            self.leave_turn();
+            self.settle_when_there_is_space(&settlement).await;
+        }
         if kept == Kept::Nothing {
             self.start_new().await;
         }
+        self.leave_turn();
+    }
+
+    /// Tells the watchers that no turn runs any more.
+    fn leave_turn(&self) {
         let mut state = self.state();
-        let place = state.running.take().map(|running| running.admission);
-        self.publish_queue(&mut state, place);
+        let Some(running) = state.running.take() else {
+            return;
+        };
+        self.publish_queue(&mut state, Some(running.admission));
         self.turns_changed.notify_one();
     }
 
@@ -1043,8 +1128,19 @@ impl Session {
         };
         let started_at = Timestamp::now();
         let next_id = next.clone();
-        let reset =
-            move |store: &mut Store| store.reset_local_session(&id, &part, &next, started_at);
+        let next = NextPart {
+            id: next,
+            source: self.about.source.clone(),
+            cwd: self.about.cwd.clone(),
+            model: self
+                .about
+                .route
+                .as_ref()
+                .ok()
+                .map(|route| route.model.clone()),
+            started_at,
+        };
+        let reset = move |store: &mut Store| store.reset_local_session(&id, &part, &next);
         match self.storage.write(reset).await {
             Ok((generation, revision)) => {
                 let mut state = self.state();
@@ -1071,16 +1167,19 @@ impl Session {
     }
 
     /// Writes the answers of the turn into the file.
-    async fn save_end(&self, end: &TurnEnd, question: Option<MessageId>) -> Saved {
+    async fn save_end(
+        &self,
+        end: &TurnEnd,
+        question: Option<MessageId>,
+        stop_notice: Option<&'static str>,
+    ) -> Saved {
         if end.kept == Kept::AllButTheQuestion {
             self.refuse(question).await;
             return Saved::default();
         }
         let id = self.part();
         let mut batch: Vec<_> = end.added.iter().map(saved::answer).collect();
-        if self.stop.is_cancelled() && end.outcome == Outcome::Interrupted {
-            batch.push(saved::answer(&Added::no_answer(GATEWAY_STOPS)));
-        }
+        batch.extend(stop_notice.map(|notice| saved::answer(&Added::no_answer(notice))));
         let text = self.text_of_question() + &end.after_question;
         if question.is_none() {
             batch.splice(..0, self.question(&text)).for_each(drop);
@@ -1110,19 +1209,17 @@ impl Session {
     /// hear of a problem with this. The log lines are from Hermes (MIT, see test-kit/HERMES-LICENSE).
     async fn refuse(&self, question: Option<MessageId>) {
         let part = self.part();
-        if let Some(row) = question {
-            let id = part.clone();
-            let work = move |store: &mut Store| store.refuse_question(&id, row, REFUSED_NOTE);
-            match self.storage.write(work).await {
-                Ok(true) => return,
-                Ok(false) => {}
-                Err(problem) => {
-                    tracing::debug!(
-                        target: "gateway.session",
-                        parent: None,
-                        "retain_refused_turn_for_display: failed: {problem}"
-                    );
-                }
+        let id = part.clone();
+        let work = move |store: &mut Store| store.refuse_question(&id, question, REFUSED_NOTE);
+        match self.storage.write(work).await {
+            Ok(true) => return,
+            Ok(false) => {}
+            Err(problem) => {
+                tracing::debug!(
+                    target: "gateway.session",
+                    parent: None,
+                    "retain_refused_turn_for_display: failed: {problem}"
+                );
             }
         }
         tracing::warn!(
@@ -1157,12 +1254,7 @@ impl Session {
         state.unsaved.extend(unsaved);
     }
 
-    /// Writes the end of the turn and its costs into the file. Returns the number of turns that ended, if the file
-    /// took it. The log lines are from Hermes (MIT, see test-kit/HERMES-LICENSE).
-    async fn settle(&self, end: &TurnEnd) -> Option<u64> {
-        let route = end
-            .has_run
-            .then(|| SavedRoute::local(&self.about.saved_id, &self.about.gateway.user));
+    fn settlement(&self, end: &TurnEnd) -> Option<Settlement> {
         let usage = self.about.route.as_ref().ok().filter(|_| end.counted > 0);
         let usage = usage.map(|route| {
             let tokens = wire::Usage::from(end.usage);
@@ -1178,28 +1270,44 @@ impl Session {
                 reasoning: tokens.reasoning_tokens,
             }
         });
-        let admission = {
-            let state = self.state();
-            let place = state.running.as_ref()?.admission;
-            state.admissions[place].id.clone()
-        };
+        let state = self.state();
+        let place = state.running.as_ref()?.admission;
+        let (chat, user) = (&self.about.saved_id, &self.about.gateway.user);
+        Some(Settlement {
+            admission: state.admissions[place].id.clone(),
+            route: end.has_run.then(|| SavedRoute::local(chat, user)),
+            usage,
+        })
+    }
+
+    /// Writes the end of the turn and its costs into the file. Returns the number of turns that ended.
+    async fn write_end(&self, settlement: &Settlement) -> Result<u64, StorageError> {
+        let (id, part) = (self.about.saved_id.clone(), self.part());
+        let (route, usage) = (settlement.route.clone(), settlement.usage.clone());
+        let work =
+            move |store: &mut Store| store.end_turn(&id, &part, route.as_ref(), usage.as_ref());
+        self.storage.write(work).await
+    }
+
+    /// Writes the end of the turn, also with a second and a third try. The log lines are from Hermes (MIT, see
+    /// test-kit/HERMES-LICENSE).
+    async fn settle(&self, settlement: &Settlement) -> Result<u64, StorageError> {
+        let admission = &settlement.admission;
         let mut pauses = PAUSES_AT_THE_END.into_iter();
         loop {
-            let (id, part) = (self.about.saved_id.clone(), self.part());
-            let (route, usage) = (route.clone(), usage.clone());
-            let work =
-                move |store: &mut Store| store.end_turn(&id, &part, route.as_ref(), usage.as_ref());
-            let problem = match self.storage.write(work).await {
-                Ok(revision) => return Some(revision),
+            let problem = match self.write_end(settlement).await {
+                Ok(revision) => return Ok(revision),
                 Err(problem) => problem,
             };
             let Some((error, pause)) = problem.repr().zip(pauses.next()) else {
-                tracing::error!(
-                    target: "gateway.session_settlement_recovery",
-                    parent: None,
-                    "Settlement or publication of admission {admission} failed: {problem}"
-                );
-                return None;
+                if !problem.is_disk_full() {
+                    tracing::error!(
+                        target: "gateway.session_settlement_recovery",
+                        parent: None,
+                        "Settlement or publication of admission {admission} failed: {problem}"
+                    );
+                }
+                return Err(problem);
             };
             tracing::warn!(
                 target: "gateway.session_settlement_recovery",
@@ -1211,7 +1319,84 @@ impl Session {
         }
     }
 
-    fn announce_end(&self, end: TurnEnd, saved: Saved, history: usize, revision: Option<u64>) {
+    /// Tells the person what the full disk did to the answer. The texts are from Hermes (MIT, see
+    /// test-kit/HERMES-LICENSE).
+    fn explain_full_disk(&self, settlement: &Settlement, saved: &Saved) -> String {
+        tracing::warn!(
+            target: "gateway.session_settlement_recovery",
+            parent: None,
+            "Admission {}: the disk is full; its reply is shown unsaved and settlement retries with backoff up to \
+             {:.0}s until space is freed",
+            settlement.admission,
+            PAUSES_OF_FULL_DISK.end().as_secs_f64()
+        );
+        let home = &self.about.gateway.shown_home;
+        if saved.has_the_answer() {
+            format!(
+                "The disk holding {home} is full, so Hermes could not record how this turn ended. The reply is in \
+                 the session history; Hermes will record the rest once some disk space is free."
+            )
+        } else {
+            format!(
+                "The disk holding {home} is full, so this reply was not saved to the session history. Free some disk \
+                 space before you send another message."
+            )
+        }
+    }
+
+    /// Tries to write the end of the turn until the disk has space again, or the gateway stops. The log line is from
+    /// Hermes (MIT, see test-kit/HERMES-LICENSE).
+    async fn settle_when_there_is_space(&self, settlement: &Settlement) {
+        let admission = &settlement.admission;
+        let mut last = Duration::ZERO;
+        let mut pause = longer(&mut last, &PAUSES_OF_FULL_DISK);
+        let revision = loop {
+            tokio::select! {
+                () = self.halt.token.cancelled() => return,
+                () = tokio::time::sleep(pause) => {}
+            }
+            let problem = match self.write_end(settlement).await {
+                Ok(revision) => break revision,
+                Err(problem) => problem,
+            };
+            let Some(error) = problem.repr() else {
+                tracing::error!(
+                    target: "gateway.session_settlement_recovery",
+                    parent: None,
+                    "Settlement or publication of admission {admission} failed: {problem}"
+                );
+                return;
+            };
+            pause = longer(&mut last, &PAUSES_OF_FULL_DISK);
+            tracing::debug!(
+                target: "gateway.session_settlement_recovery",
+                parent: None,
+                "Settlement of admission {admission} still deferred by storage ({error}); retrying in {:.0}s",
+                pause.as_secs_f64()
+            );
+        };
+        let mut state = self.state();
+        state.revision = revision.into();
+        let mut admissions = state.admissions.iter_mut();
+        let ended = admissions.find_map(|known| match &mut known.progress {
+            Progress::Ended(_, ended) if known.id == *admission => Some(ended),
+            _ => None,
+        });
+        // A lost answer stays lost.
+        if let Some(ended) = ended.filter(|ended| ended.saved.has_the_answer()) {
+            ended.storage_warning = None;
+        }
+    }
+
+    /// The warnings are the one for the receipt, and the one for the last event.
+    fn announce_end(
+        &self,
+        end: TurnEnd,
+        saved: Saved,
+        history: usize,
+        (storage_warning, warning): (Option<String>, Option<String>),
+        revision: Option<u64>,
+    ) {
         let mut state = self.state();
         let Some(running) = &state.running else {
             return;
@@ -1236,6 +1421,7 @@ impl Session {
             messages: saved::in_result(&end.added, &saved.answers, Timestamp::now()),
             history,
             usage: state.usage.tokens(),
+            storage_warning,
             saved,
             end,
         };
@@ -1245,8 +1431,11 @@ impl Session {
             admission_id: &id,
             outcome,
             status,
-            failure_reason: ended.end.failure_reason,
-            warning: ended.saved.problem.map(|cause| self.warn_unsaved(cause)),
+            failure_reason: match &ended.storage_warning {
+                Some(_) => Some("disk_full"),
+                None => ended.end.failure_reason,
+            },
+            warning,
             unsaved: ended.saved.problem,
             persisted_turn: ended.saved.turn.as_ref().map(|turn| SavedTurnEvent {
                 turn,
@@ -1275,11 +1464,11 @@ impl Session {
             "default" => String::new(),
             name => format!("-p {name} "),
         };
-        let home = &self.about.gateway.profile_id;
+        let home = &self.about.gateway.shown_home;
         let why = if cause == "disk" {
             format!(
-                "The disk holding {home} is probably full: free some space (`hermes {profile}worktree prune : \
-                 emergency` reclaims what old Hermes worktrees hold) or fix the permissions on {home}/state.db."
+                "The disk holding {home} is probably full: free some space (`hermes {profile}worktree prune \
+                 --emergency` reclaims what old Hermes worktrees hold) or fix the permissions on {home}/state.db."
             )
         } else {
             format!(
@@ -1470,6 +1659,7 @@ impl Session {
             has_only_the_turn: true,
             history_offset: ended.history,
             persisted_turn: ended.saved.turn.as_ref(),
+            storage_warning: ended.storage_warning.as_deref(),
             session_id: ended.part.as_str(),
             model: route.map(|route| route.model.as_str()),
             provider: route.map(|route| route.provider.as_str()),

@@ -52,7 +52,8 @@ async fn compare(is_wanted: impl Fn(bool) -> bool) {
     let cases = cases("chats", include_str!("hermes/chats.json"));
     let cases = cases.iter().filter(|(case, _)| {
         let mut steps = case["do"].as_array().unwrap().iter();
-        is_wanted(steps.any(|step| step.get("hold").is_some()))
+        // A case can wait for the part of the port that it `needs`. It names the task in Beads.
+        case.get("needs").is_none() && is_wanted(steps.any(|step| step.get("hold").is_some()))
     });
     let compared = join_all(cases.map(async |(case, expected)| {
         let found = play(case).await;
@@ -80,7 +81,8 @@ async fn play(case: &Value) -> Value {
     let prepared = Case::prepare(&settings, folder.path());
     let options = json!(["--sessions-only"]);
     let process = prepared.command(Some(&options), None).spawn().unwrap();
-    let user = folder.path().to_str().unwrap().to_owned();
+    let as_text = |path: &Path| path.to_str().unwrap().to_owned();
+    let user = as_text(folder.path());
     let gateway = Gateway::of(folder, prepared.home.clone(), process);
     gateway.wait_for_the_socket().await;
     let client = gateway.connect().await;
@@ -102,6 +104,8 @@ async fn play(case: &Value) -> Value {
     let mut names = Names {
         started,
         texts: [
+            (as_text(&prepared.home), "HERMES_HOME"),
+            ("~/home".to_owned(), "HERMES_HOME"),
             (user, "USER_HOME"),
             (address.trim_end_matches("/v1").to_owned(), "ADDRESS"),
         ],
@@ -169,7 +173,8 @@ fn saved_rows(path: &Path) -> Value {
             let mut found = Map::new();
             for (index, name) in names.iter().enumerate() {
                 let value = match row.get_ref(index)? {
-                    ValueRef::Null | ValueRef::Blob(_) => continue,
+                    ValueRef::Null => continue,
+                    ValueRef::Blob(bytes) => json!({ "bytes": bytes }),
                     ValueRef::Integer(number) => number.into(),
                     ValueRef::Real(number) => number.into(),
                     ValueRef::Text(text) => String::from_utf8_lossy(text).into(),
@@ -196,7 +201,7 @@ fn saved_rows(path: &Path) -> Value {
 /// Replaces what is different in each run. The names of chats and messages keep their order of appearance.
 struct Names {
     started: f64,
-    texts: [(String, &'static str); 2],
+    texts: [(String, &'static str); 4],
     kinds: [(&'static str, Regex, HashMap<String, String>); 4],
 }
 
@@ -320,12 +325,24 @@ impl Player<'_> {
             }
             "end_in" => {
                 self.begin(step, value).await;
-                self.start_again().await;
+                let signal = match step["signal"].as_str() {
+                    Some("SIGUSR1") => Signal::USR1,
+                    _ => Signal::TERM,
+                };
+                self.gateway.send_signal(signal);
+                let event = self.last_event().await;
+                self.found.push(json!({"event": event}));
+                self.start_after_the_end().await;
             }
             "reset" => {
+                // The gateway does this a moment after the end of the turn.
                 let request = json!({"session_id": self.chat});
-                let now = self.client.call("session.resume", request).await;
-                assert_eq!(now["result"]["message_count"], 0);
+                soon(async {
+                    while self.count_messages(&request).await > 0 {
+                        tokio::time::sleep(A_MOMENT).await;
+                    }
+                })
+                .await;
             }
             "restart" => self.start_again().await,
             "settings" => {
@@ -343,18 +360,8 @@ impl Player<'_> {
                 });
             }
             "sql" => self.change_the_file(step, as_str(value)),
-            // The first line with this text, without its time. The gateway writes it a moment after the answer.
             "log" => {
-                let line = soon(async {
-                    loop {
-                        let log = std::fs::read_to_string(self.log()).unwrap();
-                        if let Some(line) = log.lines().find(|line| line.contains(as_str(value))) {
-                            break line[24..].to_owned();
-                        }
-                        tokio::time::sleep(A_MOMENT).await;
-                    }
-                });
-                let line = line.await;
+                let line = self.line_of_the_log(as_str(value)).await;
                 self.found.push(line.into());
             }
             other => panic!("unknown step: {other}"),
@@ -386,6 +393,20 @@ impl Player<'_> {
         } else {
             file.execute_batch(&statements).unwrap();
         }
+    }
+
+    /// The first line with this text, without its time. The gateway writes it a moment after the answer.
+    async fn line_of_the_log(&self, text: &str) -> String {
+        soon(async {
+            loop {
+                let log = std::fs::read_to_string(self.log()).unwrap();
+                if let Some(line) = log.lines().find(|line| line.contains(text)) {
+                    break line[24..].to_owned();
+                }
+                tokio::time::sleep(A_MOMENT).await;
+            }
+        })
+        .await
     }
 
     fn log(&self) -> PathBuf {
@@ -453,8 +474,13 @@ impl Player<'_> {
         answer
     }
 
-    /// How a turn ends for its client, and in its receipt.
-    async fn end_of(&mut self, accepted: &Value) -> Value {
+    async fn count_messages(&mut self, chat: &Value) -> u64 {
+        let now = self.client.call("session.resume", chat.clone()).await;
+        now["result"]["message_count"].as_u64().unwrap()
+    }
+
+    /// How a turn ends for its client.
+    async fn last_event(&mut self) -> Value {
         let mut event = self.client.event_of_type("message.complete").await;
         let names = [
             "text",
@@ -470,6 +496,12 @@ impl Player<'_> {
             .as_object_mut()
             .unwrap()
             .retain(|_, value| !value.is_null());
+        event
+    }
+
+    /// How a turn ends for its client, and in its receipt.
+    async fn end_of(&mut self, accepted: &Value) -> Value {
+        let event = self.last_event().await;
         let chat = self.chat.clone().unwrap();
         let admission = &accepted["result"]["admission_id"];
         let receipt = self.client.receipt(&chat, admission).await;
@@ -486,16 +518,24 @@ impl Player<'_> {
             "session_id",
             "_messages_are_turn_suffix",
         ];
+        let mut result = part_of(&receipt["result"], &names);
+        if let Some(warning) = receipt["result"].get("storage_warning") {
+            result["storage_warning"] = warning.clone();
+        }
         json!({
             "event": event,
             "outcome": receipt["outcome"],
             "execution_generation": receipt["execution_generation"],
-            "result": part_of(&receipt["result"], &names),
+            "result": result,
         })
     }
 
     async fn start_again(&mut self) {
         self.gateway.send_signal(Signal::TERM);
+        self.start_after_the_end().await;
+    }
+
+    async fn start_after_the_end(&mut self) {
         self.gateway.wait().await;
         let options = json!(["--sessions-only"]);
         let process = self.prepared.command(Some(&options), None).spawn();

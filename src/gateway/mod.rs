@@ -46,8 +46,8 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use ferrmes_storage::{Store, StoreOptions, str_repr};
-use ferrmes_types::{Route as SavedRoute, Session as SavedSession, SessionId as SavedId, Source};
+use ferrmes_storage::StoreOptions;
+use ferrmes_types::{Session as SavedSession, SessionId as SavedId, Source};
 use tokio::{net::TcpListener, sync::Notify};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::level_filters::LevelFilter;
@@ -65,7 +65,7 @@ use ids::{InstanceId, ProfileId, SessionId, random_hex};
 use llm::LlmClient;
 use ownership::{Ownership, OwnershipError, RuntimeStatus, SessionStore};
 use rpc::Refusal;
-use session::{About, Part, Request, Session};
+use session::{About, Halt, Part, Request, Session};
 use stopping::{Asked, Signals, StopRequests};
 use storage::{Storage, StorageError};
 use tickets::Tickets;
@@ -84,10 +84,9 @@ const STATUS_TIME: Duration = Duration::from_secs(30);
 /// How often the state file gets a new time. `hermes gateway status` warns when it is two minutes old.
 const HEARTBEAT: Duration = Duration::from_secs(60);
 
-/// The programs of an older Hermes that made a chat on this computer.
-const LOCAL_SOURCES: [&str; 7] = ["cli", "tui", "gui", "desktop", "oneshot", "tool", "acp"];
-
-/// The first part of a chat with a person at this computer. `None` for a chat of another kind.
+/// The first part of a chat with a person at this computer. `None` for a chat of a chat app, and for a chat from before
+/// the gateway. Hermes takes over such an old chat, and saves its settings with the new route. Without these settings
+/// it could not open the chat any more, so ferrmes leaves the chat alone (ferrmes-9ac.4).
 fn first_part(session: &SavedSession) -> Option<SavedId> {
     let route = &session.details.route;
     let first = route.chat_id.clone()?;
@@ -104,9 +103,14 @@ fn home_of_the_person() -> Option<String> {
     Some(env::home_dir()?.to_string_lossy().into_owned())
 }
 
-async fn is_folder(path: &str) -> bool {
-    let is_folder = |found: std::fs::Metadata| found.is_dir();
-    Path::new(path).is_absolute() && tokio::fs::metadata(path).await.is_ok_and(is_folder)
+/// `display_hermes_home` of Hermes.
+fn shown_path(path: &Path) -> String {
+    let person = env::home_dir();
+    let short = person.and_then(|person| Some(path.strip_prefix(person).ok()?.to_owned()));
+    short.map_or_else(
+        || path.display().to_string(),
+        |short| format!("~/{}", short.display()),
+    )
 }
 
 /// The gateway could not start.
@@ -147,6 +151,8 @@ struct Identity {
     profile_name: String,
     /// The name of the person for the chats: `uid:` and the number of the user.
     user: String,
+    /// The path of the home for a person, with `~` for the folder of the person.
+    shown_home: String,
 }
 
 /// Why the gateway stops.
@@ -221,8 +227,7 @@ struct Gateway {
     patience: Patience,
     /// The gateway takes no more work, and waits for its turns.
     drain: CancellationToken,
-    /// Ends the turns.
-    stop: CancellationToken,
+    halt: Arc<Halt>,
     /// Ends the connections, after the turns.
     hang_up: CancellationToken,
 }
@@ -313,6 +318,7 @@ async fn serve(
             profile_id: home.id().clone(),
             profile_name: home.name().to_owned(),
             user: format!("uid:{}", rustix::process::getuid().as_raw()),
+            shown_home: shown_path(home.path()),
         }),
         ownership,
         home,
@@ -334,7 +340,7 @@ async fn serve(
             longest_silence: config.longest_silence(),
         },
         drain: CancellationToken::new(),
-        stop: CancellationToken::new(),
+        halt: Arc::default(),
         hang_up: CancellationToken::new(),
     });
     let requests = StopRequests::new(signals, &gateway.home, gateway.ownership.process());
@@ -564,77 +570,43 @@ impl Gateway {
             return Ok(session);
         }
         let saved_id = id.to_string().try_into().map_err(|_| Refusal::NotFound)?;
-        let session = self.storage.read(move |reader| {
-            let Some(session) = reader.session(&saved_id)? else {
-                return Ok(None);
-            };
+        let found = self.storage.read(move |reader| {
             // A client can name a later part, for example from the list of the chats.
-            let first = match first_part(&session) {
-                Some(first) => reader.session(&first)?,
-                None => None,
+            let Some(first) = reader.session(&saved_id)?.as_ref().and_then(first_part) else {
+                return Ok(Err(Refusal::NotFound));
             };
-            let session = first.unwrap_or(session);
-            let part = reader.newest_part(&session)?;
-            Ok(Some((session, part)))
+            let parts = reader.parts(&first)?;
+            // A row that only says that it is a part of the chat is none.
+            if parts.iter().all(|part| part.id != saved_id) {
+                return Ok(Err(Refusal::Unavailable));
+            }
+            Ok(Ok(parts))
         });
-        let (session, part) = session.await?.ok_or(Refusal::NotFound)?;
-        self.add_saved_session(session, part).await
+        self.add_saved_session(found.await??).await
     }
 
-    /// Adds a chat that is in the file. A chat of another person or of a chat app is none for a local client. A chat of
-    /// an older program gets the route of a chat of the gateway.
+    /// Adds a chat that is in the file, with all its parts.
     async fn add_saved_session(
         &self,
-        session: SavedSession,
-        part: SavedSession,
+        mut parts: Vec<SavedSession>,
     ) -> Result<Arc<Session>, Refusal> {
-        let source = session.source.as_ref().map_or("", Source::as_str);
-        let details = &session.details;
-        let route = &details.route;
-        let text = |text: &Option<String>| text.clone().filter(|text| !text.is_empty());
-        let is_older = text(&route.session_key).is_none()
-            && text(&route.chat_id).is_none()
-            && route.origin.is_empty();
-        let is_local = if is_older {
-            let profile = text(&details.profile_name);
-            LOCAL_SOURCES.contains(&source)
-                && profile.is_none_or(|profile| profile == self.identity.profile_name)
-        } else {
-            first_part(&session).is_some()
+        let newest = parts.last().ok_or(Refusal::Unavailable)?;
+        let part = Part {
+            id: newest.id.clone(),
+            started_at: newest.started_at.as_secs_f64(),
         };
-        let is_of_this_person =
-            text(&route.user_id).is_none_or(|owner| owner == self.identity.user);
+        // The first row can have another folder, only for the lists.
+        let cwd = newest.details.cwd.clone();
         // Hermes goes on in another chat after this end.
-        let goes_on_elsewhere = part.end_reason.as_deref() == Some("compression");
-        if !is_local || (is_older && !is_of_this_person) || goes_on_elsewhere {
+        if newest.end_reason.as_deref() == Some("compression") {
             return Err(Refusal::NotFound);
         }
-        if !is_of_this_person {
+        let session = parts.swap_remove(0);
+        let owner = session.details.route.user_id.as_deref().unwrap_or_default();
+        if !owner.is_empty() && owner != self.identity.user {
             return Err(Refusal::Unavailable);
         }
-        // The folder of a chat of an older program can be away, or on another computer.
-        let mut cwd = details.cwd.clone();
-        if !session.id.as_str().starts_with("local-")
-            && let Some(folder) = text(&cwd)
-            && !is_folder(&folder).await
-        {
-            if is_older {
-                tracing::warn!(
-                    target: "gateway.session_local_migration",
-                    "legacy session {}: saved cwd {} is not an existing directory on this host; adopting on the \
-                     profile's cwd",
-                    session.id,
-                    str_repr(folder.as_str())
-                );
-            }
-            cwd = None;
-        }
-        if is_older {
-            let id = session.id.clone();
-            let route = SavedRoute::local(&id, &self.identity.user);
-            let adopt = move |store: &mut Store| store.adopt_session(&id, &route);
-            self.storage.write(adopt).await?;
-        }
+        let source = session.source.as_ref().map_or("", Source::as_str);
         let source = match (source, &session.created_source) {
             ("local", Some(created)) => created.as_str(),
             (source, _) => source,
@@ -652,10 +624,7 @@ impl Gateway {
         let about = About {
             id: session.id.to_string().into(),
             saved_id: session.id,
-            part: Part {
-                id: part.id,
-                started_at: part.started_at.as_secs_f64(),
-            },
+            part,
             request: Request::FromFile {
                 source: source.clone(),
                 model,
@@ -695,7 +664,7 @@ impl Gateway {
                 (generation.into(), revision.into()),
                 Arc::clone(&self.storage),
                 self.drain.clone(),
-                self.stop.clone(),
+                Arc::clone(&self.halt),
                 Arc::clone(&self.turns_changed),
             ))
         });
@@ -827,7 +796,7 @@ impl Gateway {
                 began.elapsed().as_secs_f64(),
                 self.running_turns()
             );
-            self.stop.cancel();
+            self.halt.end_turns(self.ownership.wants_restart());
             self.turns.wait().await;
         }
         self.hang_up.cancel();

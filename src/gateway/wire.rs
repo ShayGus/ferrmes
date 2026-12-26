@@ -401,6 +401,8 @@ pub(super) struct TurnResult<'a> {
     /// The number of messages that the model had before the question.
     pub(super) history_offset: usize,
     pub(super) persisted_turn: Option<&'a SavedTurn>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) storage_warning: Option<&'a str>,
     pub(super) session_id: &'a str,
     pub(super) model: Option<&'a str>,
     pub(super) provider: Option<&'a str>,

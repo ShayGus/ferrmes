@@ -183,7 +183,7 @@ At the first difference, Proptest tries to simplify the failing case and prints 
 | `answers` | `answers.json` | Answers of the model that end too early, with and without a person who sees the parts, answers that repeat themselves, and answers with thoughts between marks |
 | `settings` | `settings.json` | One question with a mistake in `config.yaml` or `.env` |
 | `outages` | `outages.json` | A model server with problems: each request, each notice, and the time between them |
-| `chats` | `chats.json` | Whole chats with restarts, stops, errors, files that another program changed, and chats of an older Hermes: what a client sees, the rows in `state.db`, what the model gets, and some log lines. The list `OF_OTHER_PARTS` in the script has the values that belong to parts that ferrmes does not have yet |
+| `chats` | `chats.json` | Whole chats with restarts, stops, errors, files that another program changed, and chats of an older Hermes: what a client sees, the rows in `state.db`, what the model gets, and some log lines. The list `OF_OTHER_PARTS` in the script has the values that belong to parts that ferrmes does not have yet. A case with `needs` waits for the task in Beads that it names, and the Rust test leaves it out |
 | `logs` | `logs.json` | The files of the log and stderr after one question, with different settings and options. The list `EVENTS` in the script has the lines for the parts that ferrmes has. The answers have only these lines, and ferrmes must write no other line |
 | `rotations` | `rotations.json` | A log file that is full, or that another program renames or removes |
 | `notes` | `notes.json` | Notes in the home that announce a stop |

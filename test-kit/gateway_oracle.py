@@ -1351,8 +1351,8 @@ def saved_rows(path):
         found = {}
         for table in ("sessions", "messages"):
             rows = db.execute(f"SELECT * FROM {table} ORDER BY {'started_at, ' if table == 'sessions' else ''}rowid")
-            found[table] = [{name: row[name] for name in row.keys() if row[name] is not None
-                             and not isinstance(row[name], bytes)} for row in rows]
+            found[table] = [{name: {"bytes": list(row[name])} if isinstance(row[name], bytes) else row[name]
+                             for name in row.keys() if row[name] is not None} for row in rows]
         for row in found["sessions"]:
             # The other settings of the model are from another part.
             config = {name: value for name, value in json.loads(row.pop("model_config", "{}")).items() if name == "_reset_from"}
@@ -1379,15 +1379,19 @@ async def play_a_chat(run, case, outage):
         await asyncio.to_thread(run.wait_until_ready)
         client = await Client.connect(run)
 
-    async def end_of(accepted):
+    async def last_event():
         while (event := await client.next_event())["type"] != "message.complete":
             pass
         names = ("text", "outcome", "status", "failure_reason", "warning", "unsaved", "persisted_turn")
-        end = {"event": {name: event["payload"][name] for name in names if event["payload"].get(name) is not None}}
+        return {"event": {name: event["payload"][name] for name in names if event["payload"].get(name) is not None}}
+
+    async def end_of(accepted):
+        end = await last_event()
         receipt = await client.call("prompt.receipt", session_id=chat, admission_id=accepted["admission_id"], include_result=True)
         names = ("final_response", "completed", "failed", "interrupted", "error", "failure_reason", "history_offset",
                  "persisted_turn", "messages", "session_id", "_messages_are_turn_suffix")
         result = {name: receipt["result"].get(name) for name in names}
+        result |= {name: receipt["result"][name] for name in ("storage_warning",) if name in receipt["result"]}
         return end | {name: receipt[name] for name in ("outcome", "execution_generation")} | {"result": result}
 
     async def submit(step, text):
@@ -1433,7 +1437,8 @@ async def play_a_chat(run, case, outage):
             found.append(await end_of(accepted))
         elif kind == "end_in":
             await begin(step, value)
-            run.process.send_signal(signal.SIGTERM)
+            run.process.send_signal(getattr(signal, step.get("signal", "SIGTERM")))
+            found.append(await last_event())
             await start_again()
         elif kind == "reset":  # Hermes does this a moment after the end of the turn
             while (await client.call("session.resume", session_id=chat))["message_count"]:
@@ -1481,7 +1486,7 @@ def in_chats(cases):
                 rows = saved_rows(run.home / "state.db")
             finally:
                 end_all(folder)
-            texts = [(str(Path(folder) / "user"), "USER_HOME"), (f"127.0.0.1:{outage.server.server_port}", "ADDRESS")]
+            texts = [(str(run.home), "HERMES_HOME"), (str(run.user), "USER_HOME"), (f"127.0.0.1:{outage.server.server_port}", "ADDRESS")]
             found = {"steps": steps, "rows": rows, "requests": outage.chats}
             return {"name": case["name"]} | settled(found, (started,), {"texts": texts})
 

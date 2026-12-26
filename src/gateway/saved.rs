@@ -1,9 +1,12 @@
 //! The messages of a chat in their form in `state.db`: what a turn saves, and what the gateway reads back.
 
-use ferrmes_storage::{Appended, ShownMessage};
+use std::collections::VecDeque;
+
+use ferrmes_storage::{Appended, ShownMessage, has_notes};
 use ferrmes_types::{
     BatchMessage, Content, Effect, Json, JsonObject, Message as Body, MessageDetails, MessageLinks,
-    NewMessage, OtherMessage, PlatformMessageId, ProviderJson, Role as StoredRole, Timestamp,
+    NewMessage, OtherMessage, PlatformMessageId, ProviderJson, Role as StoredRole, StoredMessage,
+    Timestamp,
 };
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
@@ -28,11 +31,19 @@ pub(super) fn question(
     });
     let details = MessageDetails {
         platform_message_id: PlatformMessageId::new(admission.to_string()).ok(),
-        api_content: text_for_model.map(str::to_owned),
+        api_content: text_for_model
+            .filter(|for_model| *for_model != text)
+            .map(str::to_owned)
+            .or_else(|| again(text)),
         display_metadata: to_object(metadata),
         ..MessageDetails::default()
     };
     new_message(OtherMessage::new(StoredRole::User, text), details)
+}
+
+/// The text for the model in the next turns, if a read of the message gives another one back.
+fn again(text: &str) -> Option<String> {
+    has_notes(text).then(|| text.to_owned())
 }
 
 /// The name of the message in all chats of all apps, as in Hermes.
@@ -61,7 +72,10 @@ pub(super) fn answer(added: &Added) -> BatchMessage {
         ..OtherMessage::new(role, &*added.message.content)
     };
     let details = MessageDetails {
-        api_content: added.for_model.map(str::to_owned),
+        api_content: added
+            .for_model
+            .map(str::to_owned)
+            .or_else(|| again(&added.message.content)),
         display_kind: added.display_kind.map(str::to_owned),
         display_metadata: added
             .display_metadata
@@ -89,60 +103,70 @@ fn to_object(value: Value) -> JsonObject {
     Json::from(value).to_object().unwrap_or_default()
 }
 
-/// A message for the model, and its place in the chat.
+/// A message that the file did not take, and its place in the chat.
 #[derive(Clone)]
 pub(super) struct Placed {
-    /// Its row. A message that the file did not take has the row before it, or zero.
+    /// The row before it, or zero.
     pub(super) row: i64,
     pub(super) message: Message,
 }
 
 /// The messages that the model gets of the chat with the next question.
-pub(super) fn for_model(messages: &[ShownMessage], unsaved: Vec<Placed>) -> Vec<Message> {
-    let messages = messages.iter().filter(|shown| !shown.is_archived);
-    let messages = messages.filter_map(|shown| {
-        let details = &shown.message.details;
-        let (role, content, fields) = match &shown.message.body {
-            Body::User(message) => (Role::User, &message.content, Map::new()),
-            Body::Assistant(message) => {
-                let calls = message
-                    .tool_calls
-                    .iter()
-                    .map(|call| to_value(call.as_json()));
-                let calls: Vec<_> = calls.collect();
-                let fields = [("tool_calls", Value::from(calls))];
-                let fields = fields.map(|(name, value)| (name.to_owned(), value));
-                let has_calls = !message.tool_calls.is_empty();
-                let fields = fields.into_iter().filter(|_| has_calls).collect();
-                (Role::Assistant, &message.content, fields)
-            }
-            Body::Tool(message) => {
-                let id = message.call_id.as_ref();
-                let id = id.map(|id| to_value(&Json::from(id.as_wtf8())));
-                let fields = Map::from_iter([("tool_call_id".to_owned(), id.into())]);
-                (Role::Tool, &message.content, fields)
-            }
-            // Hermes keeps notes about the chat under a role of their own.
-            Body::System(_) | Body::Other(_) => return None,
-        };
-        let text = text_of(content);
-        let text = details.api_content.as_deref().unwrap_or(&text);
-        // Some model servers refuse an empty message.
-        let is_nothing = role == Role::User && text.is_empty();
-        (!is_nothing).then(|| Placed {
-            row: shown.message.id.get(),
-            message: Message {
-                is_null: *content == Content::Empty && !fields.is_empty(),
-                of_tools: fields,
-                is_summary: details.compressed_summary,
-                ..Message::new(role, text)
-            },
-        })
-    });
-    let mut messages: Vec<_> = messages.chain(unsaved).collect();
-    // The order of equal rows stays, so an unsaved message comes after its row.
-    messages.sort_by_key(|placed| placed.row);
-    messages.into_iter().map(|placed| placed.message).collect()
+pub(super) fn for_model(messages: &[StoredMessage], unsaved: Vec<Placed>) -> Vec<Message> {
+    let mut unsaved = VecDeque::from(unsaved);
+    let mut all = Vec::new();
+    let mut add_after = |row: i64, all: &mut Vec<Message>| {
+        while let Some(placed) = unsaved.pop_front_if(|placed| placed.row == row) {
+            all.push(placed.message);
+        }
+    };
+    add_after(0, &mut all);
+    for stored in messages {
+        all.extend(message_for_model(stored));
+        add_after(stored.id.get(), &mut all);
+    }
+    // The model does not get the row before these any more.
+    all.extend(unsaved.into_iter().map(|placed| placed.message));
+    all
+}
+
+/// A message without its details. `None` for a message that the model does not get.
+fn message_for_model(stored: &StoredMessage) -> Option<Message> {
+    let details = &stored.details;
+    let (role, content, of_tools) = match &stored.body {
+        Body::User(message) => (Role::User, &message.content, Map::new()),
+        Body::Assistant(message) => {
+            let calls = message.tool_calls.iter();
+            let calls: Value = calls.map(|call| to_value(call.as_json())).collect();
+            let has_calls = !message.tool_calls.is_empty();
+            let calls = has_calls.then(|| ("tool_calls".to_owned(), calls));
+            (
+                Role::Assistant,
+                &message.content,
+                calls.into_iter().collect(),
+            )
+        }
+        Body::Tool(message) => {
+            let id = message.call_id.as_ref();
+            let id = id.map(|id| to_value(&Json::from(id.as_wtf8())));
+            let fields = Map::from_iter([("tool_call_id".to_owned(), id.into())]);
+            (Role::Tool, &message.content, fields)
+        }
+        // Hermes keeps notes about the chat under a role of their own.
+        Body::System(_) | Body::Other(_) => return None,
+    };
+    let text = text_of(content);
+    let text = details.api_content.as_deref().unwrap_or(&text);
+    // Some model servers refuse an empty message.
+    if role == Role::User && text.is_empty() {
+        return None;
+    }
+    Some(Message {
+        is_null: *content == Content::Empty && !of_tools.is_empty(),
+        of_tools,
+        is_summary: details.compressed_summary,
+        ..Message::new(role, text)
+    })
 }
 
 /// The text of a content. A list of parts comes as its JSON.
@@ -303,5 +327,39 @@ impl Fields {
 
     fn set_text(&mut self, name: &str, text: Option<&str>) {
         self.set_some(name, text.filter(|text| !text.is_empty()).map(Value::from));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ferrmes_types::{MessageId, UnusualValues, UserMessage};
+
+    use super::*;
+
+    /// The numbers of the rows in a file of an older Hermes are texts, so `11022` comes before `5078`.
+    #[test]
+    fn an_unsaved_message_comes_after_its_row() {
+        let stored = |id: i64| StoredMessage {
+            id: MessageId::new(id),
+            uid: None,
+            timestamp: None,
+            body: UserMessage::new(id.to_string()).into(),
+            details: MessageDetails::default(),
+            links: MessageLinks::default(),
+            unusual: UnusualValues::default(),
+        };
+        let placed = |row, text| Placed {
+            row,
+            message: Message::new(Role::User, text),
+        };
+        let unsaved = vec![
+            placed(0, "first"),
+            placed(11022, "a"),
+            placed(11022, "b"),
+            placed(7, "lost"),
+        ];
+        let all = for_model(&[stored(11022), stored(5078)], unsaved);
+        let texts: Vec<_> = all.iter().map(|message| &*message.content).collect();
+        assert_eq!(texts, ["first", "11022", "a", "b", "5078", "lost"]);
     }
 }

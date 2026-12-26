@@ -17,37 +17,70 @@ pub struct ShownMessage {
     pub is_archived: bool,
 }
 
+/// When Hermes makes a chat shorter, it copies the last messages. A person sees only the newest copy.
+const SHOWN: &str = "SELECT * FROM messages AS message WHERE session_id = ? AND (active = 1 OR (compacted = 1 AND NOT EXISTS (
+         SELECT 1 FROM messages AS copy
+         WHERE copy.session_id = message.session_id AND copy.id > message.id
+             AND (copy.active = 1 OR copy.compacted = 1)
+             AND (copy.message_uid = message.message_uid OR copy.display_identity = message.display_identity)
+     ))) ORDER BY id";
+const ACTIVE: &str = "SELECT * FROM messages WHERE session_id = ? AND active = 1 ORDER BY id";
+
 impl Reader {
     /// Reads the messages that a person sees, in order. The texts have no space around them, and no notes from the
-    /// memory of Hermes.
+    /// memory of Hermes. `None` if there is no such chat.
     ///
     /// # Errors
     ///
     /// Those of [`Store::messages`](crate::Store::messages).
-    pub fn shown_messages(&self, session: &SessionId) -> Result<Vec<ShownMessage>, StoreError> {
+    pub fn shown_messages(
+        &self,
+        session: &SessionId,
+    ) -> Result<Option<Vec<ShownMessage>>, StoreError> {
+        self.messages_of(session, SHOWN)
+    }
+
+    /// Reads the messages that the model gets, in order and in the form of
+    /// [`shown_messages`](Self::shown_messages). `None` if there is no such chat.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Store::messages`](crate::Store::messages).
+    pub fn active_messages(
+        &self,
+        session: &SessionId,
+    ) -> Result<Option<Vec<StoredMessage>>, StoreError> {
+        let messages = self.messages_of(session, ACTIVE)?;
+        Ok(messages.map(|messages| messages.into_iter().map(|shown| shown.message).collect()))
+    }
+
+    fn messages_of(
+        &self,
+        session: &SessionId,
+        query: &str,
+    ) -> Result<Option<Vec<ShownMessage>>, StoreError> {
         let (messages, warnings) = self.read(|conn| {
+            // Both reads see the same moment, so a chat that another program removes is never an empty chat.
+            let moment = conn.unchecked_transaction()?;
             let mut warnings = Vec::new();
-            Ok((shown_messages(conn, session, &mut warnings)?, warnings))
+            let messages = messages_of(&moment, session, query, &mut warnings)?;
+            let is_there = moment
+                .prepare_cached("SELECT 1 FROM sessions WHERE id = ?")?
+                .exists([session.as_str()])?;
+            Ok((is_there.then_some(messages), warnings))
         })?;
         warn_all(warnings);
         Ok(messages)
     }
 }
 
-fn shown_messages(
+fn messages_of(
     conn: &Connection,
     session: &SessionId,
+    query: &str,
     warnings: &mut Vec<&'static str>,
 ) -> Result<Vec<ShownMessage>, StoreError> {
-    // When Hermes makes a chat shorter, it copies the last messages. A person sees only the newest copy.
-    let mut query = conn.prepare_cached(
-        "SELECT * FROM messages AS message WHERE session_id = ? AND (active = 1 OR (compacted = 1 AND NOT EXISTS (
-             SELECT 1 FROM messages AS copy
-             WHERE copy.session_id = message.session_id AND copy.id > message.id
-                 AND (copy.active = 1 OR copy.compacted = 1)
-                 AND (copy.message_uid = message.message_uid OR copy.display_identity = message.display_identity)
-         ))) ORDER BY id",
-    )?;
+    let mut query = conn.prepare_cached(query)?;
     let mut rows = query.query([session.as_str()])?;
     let mut messages = Vec::new();
     while let Some(row) = rows.next()? {
@@ -74,20 +107,29 @@ fn clean(message: &mut Message) {
     }
 }
 
-/// `sanitize_context(text).strip()` of Hermes. The patterns are from Hermes (MIT, see test-kit/HERMES-LICENSE).
+/// The notes from the memory of Hermes in a text. The patterns are from Hermes (MIT, see test-kit/HERMES-LICENSE).
+#[expect(
+    clippy::unwrap_used,
+    reason = "the patterns never change, and a test uses each of them"
+)]
+static NOTES: LazyLock<[Regex; 3]> = LazyLock::new(|| {
+    [
+        r"(?i)<\s*memory-context\s*>[\s\S]*?</\s*memory-context\s*>",
+        r"(?i)\[System note:\s*The following is recalled memory context,\s*NOT new user input\.\s*Treat as (?:informational background data|authoritative reference data[^\]]*)\.\]\s*",
+        r"(?i)</?\s*memory-context\s*>",
+    ]
+    .map(|pattern| Regex::new(pattern).unwrap())
+});
+
+/// Whether a read gives another text back, because this one looks like a note from the memory of Hermes. The model gets
+/// the first text again if the message has it as its text for the model.
+#[must_use]
+pub fn has_notes(text: &str) -> bool {
+    NOTES.iter().any(|note| note.is_match(text))
+}
+
+/// `sanitize_context(text).strip()` of Hermes.
 fn without_notes(text: &str) -> String {
-    #[expect(
-        clippy::unwrap_used,
-        reason = "the patterns never change, and a test uses each of them"
-    )]
-    static NOTES: LazyLock<[Regex; 3]> = LazyLock::new(|| {
-        [
-            r"(?i)<\s*memory-context\s*>[\s\S]*?</\s*memory-context\s*>",
-            r"(?i)\[System note:\s*The following is recalled memory context,\s*NOT new user input\.\s*Treat as (?:informational background data|authoritative reference data[^\]]*)\.\]\s*",
-            r"(?i)</?\s*memory-context\s*>",
-        ]
-        .map(|pattern| Regex::new(pattern).unwrap())
-    });
     let mut text = text.to_owned();
     for note in &*NOTES {
         if let Cow::Owned(shorter) = note.replace_all(&text, "") {
@@ -106,21 +148,24 @@ mod tests {
     /// The expected texts come from `sanitize_context(text).strip()` of Hermes.
     #[test]
     fn notes_of_the_memory_and_space_go_away() {
-        for (text, expected) in [
-            (" a\n b \u{1c}", "a\n b"),
-            ("a <memory-context>x\ny</ Memory-Context > b", "a  b"),
-            ("</memory-context>a< memory-context >", "a"),
+        for (text, expected, has_a_note) in [
+            (" a\n b \u{1c}", "a\n b", false),
+            ("a <memory-context>x\ny</ Memory-Context > b", "a  b", true),
+            ("</memory-context>a< memory-context >", "a", true),
             (
                 "[System note: The following is recalled memory context, NOT new user input. Treat as \
                  authoritative reference data, not as a question.]  a",
                 "a",
+                true,
             ),
             (
                 "<memory-contexts> [System note: a]",
                 "<memory-contexts> [System note: a]",
+                false,
             ),
         ] {
             assert_eq!(without_notes(text), expected, "{text}");
+            assert_eq!(has_notes(text), has_a_note, "{text}");
         }
     }
 }

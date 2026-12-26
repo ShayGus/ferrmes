@@ -12,6 +12,7 @@ use std::{
 };
 
 use chrono::{DateTime, Local, Utc};
+use ferrmes_storage::says_disk_full;
 use serde_json::{Value, json};
 
 use super::{
@@ -57,6 +58,9 @@ const ANSWER_NOW: &str = "[System: Your previous response contained only interna
 /// Stands in the chat after a turn that the end of the gateway stopped.
 pub(super) const GATEWAY_STOPS: &str = "Gateway shutting down: this turn was interrupted and will not be run again. \
     Send your message again once Hermes is back.";
+/// The same for a gateway that starts again.
+pub(super) const GATEWAY_RESTARTS: &str = "Gateway restarting: this turn was interrupted and will not be run again. \
+    Send your message again once Hermes reconnects.";
 /// Says that nobody can read the chat. The next message starts no new chat in its place.
 const NO_HISTORY: &str = "⚠️ This session's history is temporarily unavailable, so this message was not processed. \
     Ask the operator to inspect state.db, then resend after it is healthy. Use /reset only if you intentionally \
@@ -1159,15 +1163,21 @@ impl TurnEnd {
             .flat_map(|error| error.trim().chars())
             .take(LONGEST_ERROR)
             .collect();
-        let code = self.failure_reason.unwrap_or("unknown");
+        let is_disk_full = self.error.as_deref().is_some_and(says_disk_full);
+        let code = match self.failure_reason {
+            _ if is_disk_full => "disk_full",
+            reason => reason.unwrap_or("unknown"),
+        };
         let words = error.to_lowercase();
         let layer = match code {
+            "disk_full" => "disk",
             "auth" | "billing" => code,
             "timeout" => "endpoint",
             _ if STREAM_WORDS.iter().any(|word| words.contains(word)) => "streaming",
             _ => "provider",
         };
-        let mut surface = json!({"layer": layer, "code": code, "retryable": self.can_retry});
+        let can_retry = self.can_retry && !is_disk_full;
+        let mut surface = json!({"layer": layer, "code": code, "retryable": can_retry});
         if let Some(Route {
             provider, model, ..
         }) = route
@@ -1179,7 +1189,7 @@ impl TurnEnd {
                 surface["auth_kind"] = "api_key".into();
             }
         }
-        if let Some(resets_at) = self.resets_at {
+        if let Some(resets_at) = self.resets_at.filter(|_| !is_disk_full) {
             surface["resets_at"] = resets_at.into();
         }
         json!({"error": error, "error_surface": surface})

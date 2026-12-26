@@ -12,6 +12,11 @@ const CREATE: &str = include_str!("create_local.sql");
 const ADD_USAGE: &str = include_str!("usage.sql");
 const RESET: &str = include_str!("reset.sql");
 const SET_ROUTE: &str = include_str!("set_route.sql");
+/// The part after another one, see [`RESET_FROM`].
+const NEXT_PART: &str = "SELECT next.id FROM sessions part JOIN sessions next ON next.parent_session_id = part.id
+     WHERE part.id = ? AND next.session_key = part.session_key
+         AND CASE WHEN json_valid(next.model_config) THEN next.model_config ->> '$._reset_from' END = part.id
+     ORDER BY next.started_at DESC, next.rowid DESC LIMIT 1";
 /// How long the gateway waits for another program, as in Hermes. A client waits for the answer.
 pub(crate) const WAIT: Duration = Duration::from_secs(20);
 
@@ -29,6 +34,18 @@ pub struct TurnUsage {
     pub cache_read: u64,
     pub cache_write: u64,
     pub reasoning: u64,
+}
+
+/// The part of a chat that starts new.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NextPart {
+    pub id: SessionId,
+    /// The kind of program that made the chat.
+    pub source: String,
+    /// The folder in which the chat works. The part before it can have another one, for the lists.
+    pub cwd: Option<String>,
+    pub model: Option<String>,
+    pub started_at: Timestamp,
 }
 
 impl Store {
@@ -68,47 +85,23 @@ impl Store {
         })
     }
 
-    /// Gives a chat of an older program the `route` of a chat of the gateway. A chat that has a route already stays as
-    /// it is.
-    ///
-    /// # Errors
-    ///
-    /// If the file does not work.
-    pub fn adopt_session(&mut self, chat: &SessionId, route: &Route) -> Result<(), StoreError> {
-        self.write_for(WAIT, |tx| {
-            tx.prepare_cached(
-                "UPDATE sessions SET session_key = :session_key, user_id = :user_id, chat_id = :chat_id,
-                     chat_type = :chat_type, origin_json = :origin
-                 WHERE id = :id AND CONCAT(session_key, chat_id, origin_json) = ''",
-            )?
-            .execute(named_params! {
-                ":id": chat.as_str(),
-                ":session_key": route.session_key,
-                ":user_id": route.user_id,
-                ":chat_id": route.chat_id,
-                ":chat_type": route.chat_type,
-                ":origin": sorted_and_dense(&route.origin),
-            })?;
-            Ok(())
-        })
-    }
-
-    /// Checks that the file can take a message for this chat now.
+    /// Checks that the file can take a message for this chat now. `part` is its newest part.
     ///
     /// # Errors
     ///
     /// If the chat is missing, or if the file does not work.
-    pub fn check_session(&mut self, session: &SessionId) -> Result<(), StoreError> {
+    pub fn check_session(&mut self, chat: &SessionId, part: &SessionId) -> Result<(), StoreError> {
         self.write_for(WAIT, |tx| {
             // The subquery finds a file without its messages.
             let mut query = tx.prepare_cached(
                 "SELECT EXISTS (SELECT 1 FROM messages WHERE session_id = sessions.id) FROM sessions WHERE id = ?",
             )?;
-            if query.exists([session.as_str()])? {
-                Ok(())
-            } else {
-                Err(StoreError::NoSession(session.clone()))
+            for id in [chat, part] {
+                if !query.exists([id.as_str()])? {
+                    return Err(StoreError::NoSession(id.clone()));
+                }
             }
+            Ok(())
         })
     }
 
@@ -119,10 +112,14 @@ impl Store {
     /// If the chat is missing, or if the file does not work.
     pub fn start_turn(&mut self, chat: &SessionId, part: &SessionId) -> Result<u64, StoreError> {
         self.write_for(WAIT, |tx| {
-            tx.prepare_cached(
-                "UPDATE sessions SET ended_at = NULL, end_reason = NULL WHERE id = ?",
-            )?
-            .execute([part.as_str()])?;
+            let found = tx
+                .prepare_cached(
+                    "UPDATE sessions SET ended_at = NULL, end_reason = NULL WHERE id = ?",
+                )?
+                .execute([part.as_str()])?;
+            if found == 0 {
+                return Err(StoreError::NoSession(part.clone()));
+            }
             count(tx, chat, "runtime_generation")
         })
     }
@@ -171,16 +168,18 @@ impl Store {
         &mut self,
         chat: &SessionId,
         part: &SessionId,
-        next: &SessionId,
-        started_at: Timestamp,
+        next: &NextPart,
     ) -> Result<(u64, u64), StoreError> {
         let config = JsonObject::from_iter([(RESET_FROM.into(), Json::from(part.as_str()))]);
         self.write_for(WAIT, |tx| {
             let added = tx.prepare_cached(RESET)?.execute(named_params! {
-                ":next": next.as_str(),
+                ":next": next.id.as_str(),
                 ":part": part.as_str(),
+                ":source": next.source,
+                ":cwd": next.cwd,
+                ":model": next.model,
                 ":model_config": Json::from(&config).as_str(),
-                ":started_at": started_at.as_secs_f64(),
+                ":started_at": next.started_at.as_secs_f64(),
             })?;
             if added == 0 {
                 return Err(StoreError::NoSession(part.clone()));
@@ -196,27 +195,26 @@ impl Store {
 }
 
 impl Reader {
-    /// The newest part of a chat with a person at this computer. All parts have the same route.
+    /// The parts of a chat with a person at this computer, from the `first` one to the newest. The list is empty if the
+    /// first part is missing. A row with the same route that does not come from a part of the chat is no part of it.
     ///
     /// # Errors
     ///
     /// If the file does not work.
-    pub fn newest_part(&self, chat: &Session) -> Result<Session, StoreError> {
-        let Some(key) = &chat.details.route.session_key else {
-            return Ok(chat.clone());
-        };
+    pub fn parts(&self, first: &SessionId) -> Result<Vec<Session>, StoreError> {
         self.read(|conn| {
-            let id: Option<String> = conn
-                .prepare_cached(
-                    "SELECT id FROM sessions WHERE session_key = ? ORDER BY started_at DESC, rowid DESC LIMIT 1",
-                )?
-                .query_row([key], |row| row.get(0))
-                .optional()?;
-            let part = match id.and_then(|id| SessionId::new(id).ok()) {
-                Some(id) => super::session(conn, &id)?,
-                None => None,
-            };
-            Ok(part.unwrap_or_else(|| chat.clone()))
+            let mut next = conn.prepare_cached(NEXT_PART)?;
+            let mut parts: Vec<Session> = Vec::new();
+            let mut id = Some(first.clone());
+            while let Some(part) = id.take_if(|id| parts.iter().all(|part| part.id != *id)) {
+                let Some(part) = super::session(conn, &part)? else {
+                    break;
+                };
+                let found = next.query_row([part.id.as_str()], |row| row.get::<_, String>(0));
+                id = found.optional()?.and_then(|id| SessionId::new(id).ok());
+                parts.push(part);
+            }
+            Ok(parts)
         })
     }
 }

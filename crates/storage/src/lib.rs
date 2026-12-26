@@ -35,10 +35,13 @@ mod store;
 #[cfg(test)]
 mod testing;
 
-pub use error::{SqliteProblem, StoreError};
+pub use error::{SqliteProblem, StoreError, says_disk_full};
 pub use hermes_format::repr::str_repr;
-pub use messages::{Appended, view::ShownMessage};
+pub use messages::{
+    Appended,
+    view::{ShownMessage, has_notes},
+};
 pub use options::{DatabaseSettings, StoreOptions};
 pub use search_index::renewal::{FileSize, Renewal, Unfinished};
-pub use sessions::local::TurnUsage;
+pub use sessions::local::{NextPart, TurnUsage};
 pub use store::{Store, reader::Reader};

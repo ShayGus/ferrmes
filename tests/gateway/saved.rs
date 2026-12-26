@@ -107,6 +107,25 @@ async fn a_saved_chat_opens_with_a_mistake_in_the_settings() {
     );
 }
 
+/// Hermes takes over such a chat and saves its settings with the new route. With the route alone Hermes would not open
+/// the chat any more, so ferrmes does not touch it (ferrmes-9ac.4).
+#[tokio::test]
+async fn a_chat_from_before_the_gateway_stays_as_it_is() {
+    let model = Model::start([]).await;
+    let gateway = Gateway::start(&model).await;
+    let file = Connection::open(gateway.home().join("state.db")).unwrap();
+    let old = "INSERT INTO sessions(id, source, started_at) VALUES ('old1', 'cli', 1798000000)";
+    file.execute_batch(old).unwrap();
+    let mut client = gateway.connect().await;
+    for method in ["session.resume", "session.stats"] {
+        let answer = client.call(method, json!({"session_id": "old1"})).await;
+        assert_eq!(answer["error"]["message"], "not_found", "{answer}");
+    }
+    let has_route = "SELECT CONCAT(session_key, chat_id, user_id, origin_json) != '' FROM sessions";
+    let has_route: bool = file.query_row(has_route, [], |row| row.get(0)).unwrap();
+    assert!(!has_route);
+}
+
 /// The lines are those of Hermes for the same steps.
 #[tokio::test]
 async fn a_problem_with_the_file_is_in_the_log() {

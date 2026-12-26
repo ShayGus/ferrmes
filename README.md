@@ -27,7 +27,7 @@ These things work with the `hermes` command of Hermes v1.0.8:
 
 - `hermes -z "question"`, `hermes chat -q "question"` and a typed `hermes chat`, with the answer as it comes and Ctrl-C to stop it.
 - More than one chat at the same time, and messages that wait for the running one.
-- Chats that stay. The gateway saves each chat in `state.db` of the home, and `hermes --resume` finds it again, also after a stop of the gateway. It opens the chats of an older Hermes on this computer too. The model gets the older messages again. A chat that nobody can read gives an error, and never an empty chat. When the file does not take a message, the person sees a warning, and the chat goes on in the memory of the gateway.
+- Chats that stay. The gateway saves each chat in `state.db` of the home, and `hermes --resume` finds it again, also after a stop of the gateway. It also opens the chats that the gateway of Hermes v1.0.8 made. The model gets the older messages again. A chat that nobody can read gives an error, and never an empty chat. When the file does not take a message, the person sees a warning, and the chat goes on in the memory of the gateway.
 - When the model reaches its output limit, the gateway can ask it to continue up to three times. It discards repetitive cut answers. It also stops an answer, or the thoughts of the model, when they only repeat themselves, and discards a complete answer of that kind from 16,000 characters on. If the connection breaks mid-answer, the gateway asks the model to continue from the text a client could show. With no visible text it retries the request instead. `hermes -z` and `hermes chat -q` show only the final answer, so they also discard the unfinished part on interruption.
 - A model that does not want to answer. The person sees the reason, and the model does not get that question again.
 - The numbers of tokens after each step of an answer, which the command reads for its status bar. Individual counts and totals are capped at 18,446,744,073,709,551,615.
@@ -38,6 +38,7 @@ These things work with the `hermes` command of Hermes v1.0.8:
 These things are not ported:
 
 - Tools, skills, plugins, MCP, memory, the system prompt, `SOUL.md`, images, [chat app integration](#the-channels-today) and timed jobs. The model gets only the text of the chat.
+- Chats from before the gateway of Hermes, and going back to Hermes with a chat that ferrmes made. Both need the settings that Hermes saves for each chat. ferrmes does not save them yet, so it leaves the old chats alone, and Hermes does not open the chats of ferrmes. The messages are in `state.db`.
 - Some parts of a saved chat: its title, the thoughts of the model, the settings that the chat began with, the numbers for each model, and the mark that a client closed it. A message that waits while the gateway stops is lost. ferrmes cannot make a chat shorter. A chat that Hermes made shorter goes on, but not if Hermes went on in a new chat.
 - Model providers other than custom endpoints that speak the "chat completions" format. See the [supported settings](#contract-of-the-program-today) below.
 - Named profiles. ferrmes serves only the default one, or the home in `HERMES_HOME`.
