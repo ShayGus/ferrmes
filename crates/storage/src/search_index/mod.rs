@@ -273,7 +273,7 @@ pub(crate) fn check(conn: &Connection) -> rusqlite::Result<()> {
         }
         let message = sqlite_message(&error);
         // Python has an error of its own for a text with other bytes, and then Hermes opens the file without the search.
-        let Some(problem) = problem_of_bytes(conn, &message)? else {
+        let Some(problem) = problem_of_bytes(conn, table, &message)? else {
             return Err(error);
         };
         warn!(
@@ -287,71 +287,87 @@ pub(crate) fn check(conn: &Connection) -> rusqlite::Result<()> {
 }
 
 /// What Python says about the text of this error if its bytes are no UTF-8. `rusqlite` puts U+FFFD in their place, but a
-/// name can also have this sign itself. So this takes the bytes from the list of tables, where a text about damage comes
-/// from.
-fn problem_of_bytes(conn: &Connection, message: &str) -> rusqlite::Result<Option<String>> {
+/// name can also have this sign itself.
+fn problem_of_bytes(
+    conn: &Connection,
+    table: &str,
+    message: &str,
+) -> rusqlite::Result<Option<String>> {
     if !message.contains(char::REPLACEMENT_CHARACTER) {
         return Ok(None);
     }
     // With this setting, `SQLite` reads the rows of a damaged list too. It changes nothing in the file.
     conn.pragma_update(None, "writable_schema", true)?;
-    let found = find_problem(conn, message);
+    let bytes = bytes_of_message(conn, table);
     conn.pragma_update(None, "writable_schema", false)?;
-    found
+    let bytes = bytes?.filter(|bytes| String::from_utf8_lossy(bytes) == message);
+    Ok(bytes.and_then(|bytes| Some(utf8_error(&bytes, str::from_utf8(&bytes).err()?))))
 }
 
-fn find_problem(conn: &Connection, message: &str) -> rusqlite::Result<Option<String>> {
-    let mut statement = conn.prepare("SELECT name, sql FROM sqlite_master")?;
-    let mut rows = statement.query([])?;
-    while let Some(row) = rows.next()? {
-        let [name, sql] = [row.get_ref(0)?, row.get_ref(1)?].map(|value| match value {
-            ValueRef::Text(bytes) | ValueRef::Blob(bytes) => bytes,
-            _ => b"?",
-        });
-        let shown = format!("({}) - ", String::from_utf8_lossy(name));
-        let Some((start, reason)) = message.split_once(&shown) else {
-            continue;
-        };
-        let reason = bytes_of_reason(sql, reason)?;
-        let bytes = [start.as_bytes(), b"(", name, b") - ", &reason].concat();
-        if let Err(error) = str::from_utf8(&bytes) {
-            return Ok(Some(utf8_error(&bytes, error)));
-        }
-    }
-    Ok(None)
-}
-
-/// The bytes that `SQLite` had in this reason for a wrong statement. It shows only a part of the statement, so other
-/// broken bytes do not count. The same statement with a mark in place of each broken part shows which ones it names.
-fn bytes_of_reason(sql: &[u8], reason: &str) -> rusqlite::Result<Vec<u8>> {
+/// The bytes of the text that `SQLite` has for a look at this table. A copy of the list of tables gives the same text, and
+/// there each broken part has a mark. The same part always has the same mark, so equal names stay equal.
+fn bytes_of_message(conn: &Connection, table: &str) -> rusqlite::Result<Option<Vec<u8>>> {
     // These signs have no meaning of their own. As all signs outside of ASCII, they are a part of a name for `SQLite`.
     const MARKS: RangeInclusive<char> = '\u{100000}'..='\u{10fffd}';
-    if !reason.contains(char::REPLACEMENT_CHARACTER) {
-        return Ok(reason.into());
-    }
-    let mut marked = String::new();
-    let mut broken = HashMap::new();
-    let mut marks = MARKS;
-    for chunk in sql.utf8_chunks() {
-        marked.push_str(chunk.valid());
-        if !chunk.invalid().is_empty()
-            && let Some(mark) = marks.next()
-        {
-            marked.push(mark);
-            broken.insert(mark, chunk.invalid());
-        }
-    }
-    let mut bytes = Vec::new();
-    if let Err(error) = Connection::open_in_memory()?.prepare(&marked) {
-        for sign in sqlite_message(&error).chars() {
-            match broken.get(&sign) {
-                Some(part) => bytes.extend_from_slice(part),
-                None => bytes.extend_from_slice(sign.encode_utf8(&mut [0; 4]).as_bytes()),
+    let mut free = MARKS;
+    let mut marks: HashMap<Vec<u8>, char> = HashMap::new();
+    let mut marked = |bytes: &[u8]| {
+        let mut text = String::new();
+        for chunk in bytes.utf8_chunks() {
+            text.push_str(chunk.valid());
+            if !chunk.invalid().is_empty() {
+                let mark = marks.entry(chunk.invalid().into());
+                text.push(*mark.or_insert_with(|| free.next().unwrap_or_default()));
             }
         }
+        Value::Text(text)
+    };
+    let pages: i64 = conn.pragma_query_value(None, "page_count", |row| row.get(0))?;
+    let mut copied = Vec::new();
+    let mut page_of_copy = HashMap::new();
+    let mut statement = conn.prepare("SELECT * FROM sqlite_master")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let mut values = [const { Value::Null }; 5];
+        for (index, value) in values.iter_mut().enumerate() {
+            *value = match row.get_ref(index)? {
+                ValueRef::Text(bytes) | ValueRef::Blob(bytes) => marked(bytes),
+                other => other.try_into()?,
+            };
+        }
+        if let Value::Integer(page @ 2..) = &mut values[3]
+            && *page <= pages
+        {
+            let next = page_of_copy.len() + 2;
+            *page = i64::try_from(*page_of_copy.entry(*page).or_insert(next)).unwrap_or(i64::MAX);
+        }
+        copied.push(values);
     }
-    let is_same = String::from_utf8_lossy(&bytes) == reason;
-    Ok(if is_same { bytes } else { reason.into() })
+    let copy = Connection::open_in_memory()?;
+    // `SQLite` refuses a table whose page is not there, so the copy has as many pages. Each empty table makes one.
+    for page in page_of_copy.values() {
+        copy.execute_batch(&format!("CREATE TABLE page_{page}(x)"))?;
+    }
+    copy.pragma_update(None, "writable_schema", true)?;
+    copy.execute("DELETE FROM sqlite_master", [])?;
+    for values in copied {
+        copy.execute("INSERT INTO sqlite_master VALUES (?, ?, ?, ?, ?)", values)?;
+    }
+    // `SQLite` reads the list again after this.
+    copy.execute_batch("PRAGMA writable_schema = RESET")?;
+    let Err(error) = probe(&copy, table) else {
+        return Ok(None);
+    };
+    let broken: HashMap<char, Vec<u8>> =
+        marks.into_iter().map(|(part, mark)| (mark, part)).collect();
+    let mut bytes = Vec::new();
+    for sign in sqlite_message(&error).chars() {
+        match broken.get(&sign) {
+            Some(part) => bytes.extend_from_slice(part),
+            None => bytes.extend_from_slice(sign.encode_utf8(&mut [0; 4]).as_bytes()),
+        }
+    }
+    Ok(Some(bytes))
 }
 
 /// Whether somebody can read the table now.
@@ -496,6 +512,102 @@ mod tests {
         Ok(())
     }
 
+    /// The old name of an entry, its new name and text, and what Hermes says: the broken byte, or the error.
+    type DamagedList = (
+        &'static str,
+        &'static [u8],
+        &'static [u8],
+        Result<&'static str, &'static str>,
+    );
+
+    const DAMAGED_LISTS: &[DamagedList] = &[
+        (
+            SUBSTRINGS,
+            b"tbl_\x81\x82",
+            b"CREATE GARBAGE \x81\x82",
+            Ok("byte 0x81 in position 31: invalid start byte"),
+        ),
+        (
+            SUBSTRINGS,
+            b"no such table \x81",
+            b"CREATE GARBAGE x",
+            Ok("byte 0x81 in position 41: invalid start byte"),
+        ),
+        (
+            SUBSTRINGS,
+            b"tbl",
+            b"CREATE \x81\x82 x",
+            Ok("byte 0x81 in position 40: invalid start byte"),
+        ),
+        (
+            SUBSTRINGS,
+            b"tbl",
+            b"CREATE \xef\xbf\xbd\xe2\x82 x",
+            Ok("bytes in position 43-44: invalid continuation byte"),
+        ),
+        (
+            SUBSTRINGS,
+            b"tbl_\xef\xbf\xbd",
+            b"CREATE GARBAGE x",
+            Err("malformed database schema (tbl_\u{fffd}) - near \"GARBAGE\": syntax error"),
+        ),
+        (
+            SUBSTRINGS,
+            b"tbl_\xef\xbf\xbd",
+            b"CREATE GARBAGE \x81",
+            Err("malformed database schema (tbl_\u{fffd}) - near \"GARBAGE\": syntax error"),
+        ),
+        (
+            SUBSTRINGS,
+            b"tbl",
+            b"CREATE GARBAGE \x81",
+            Err("malformed database schema (tbl) - near \"GARBAGE\": syntax error"),
+        ),
+        (
+            SUBSTRINGS,
+            b"tbl",
+            b"CREATE \xef\xbf\xbd x \x81",
+            Err("malformed database schema (tbl) - near \"\u{fffd}\": syntax error"),
+        ),
+        (
+            SUBSTRINGS,
+            b"no such table",
+            b"CREATE GARBAGE x",
+            Err("malformed database schema (no such table) - near \"GARBAGE\": syntax error"),
+        ),
+        // `SQLite` compares the names, and looks for them in the other tables.
+        (
+            "state_meta",
+            b"state_meta",
+            b"CREATE TABLE state_meta(x\x81,x\x81)",
+            Ok("byte 0x81 in position 65: invalid start byte"),
+        ),
+        (
+            "state_meta",
+            b"state_meta",
+            b"CREATE TABLE state_meta(x\xef\xbf\xbd,x\xef\xbf\xbd,y\x81)",
+            Err("malformed database schema (state_meta) - duplicate column name: x\u{fffd}"),
+        ),
+        (
+            "idx_sessions_source",
+            b"idx_sessions_source",
+            b"CREATE INDEX idx_sessions_source ON sessions(source\x81)",
+            Ok("byte 0x81 in position 72: invalid start byte"),
+        ),
+        (
+            "idx_sessions_source",
+            b"idx_sessions_source",
+            b"CREATE INDEX idx_sessions_source ON sessions\x81(source)",
+            Ok("byte 0x81 in position 78: invalid start byte"),
+        ),
+        (
+            WORDS,
+            b"messages_fts",
+            b"CREATE VIRTUAL TABLE messages_fts USING a\x81(content)",
+            Ok("byte 0x81 in position 17: invalid start byte"),
+        ),
+    ];
+
     /// DAM-006: `_fts_table_probe` in `persistence/sqlite/_schema.py` of Hermes. Python cannot decode a text about damage
     /// with other bytes than UTF-8, and then the file opens with a warning. A name can also have the sign U+FFFD itself.
     /// Hermes gave these answers. The first one is for the file of `TestSchemaBytesDecodeError`.
@@ -508,62 +620,17 @@ mod tests {
         }
         let log = Log::start();
         let mut expected = Vec::new();
-        for (name, sql, answer) in [
-            (
-                &b"tbl_\x81\x82"[..],
-                &b"CREATE GARBAGE \x81\x82"[..],
-                Ok("byte 0x81 in position 31: invalid start byte"),
-            ),
-            (
-                b"no such table \x81",
-                b"CREATE GARBAGE x",
-                Ok("byte 0x81 in position 41: invalid start byte"),
-            ),
-            (
-                b"tbl",
-                b"CREATE \x81\x82 x",
-                Ok("byte 0x81 in position 40: invalid start byte"),
-            ),
-            (
-                b"tbl",
-                b"CREATE \xef\xbf\xbd\xe2\x82 x",
-                Ok("bytes in position 43-44: invalid continuation byte"),
-            ),
-            (
-                b"tbl_\xef\xbf\xbd",
-                b"CREATE GARBAGE x",
-                Err("(tbl_\u{fffd}) - near \"GARBAGE\": syntax error"),
-            ),
-            (
-                b"tbl_\xef\xbf\xbd",
-                b"CREATE GARBAGE \x81",
-                Err("(tbl_\u{fffd}) - near \"GARBAGE\": syntax error"),
-            ),
-            (
-                b"tbl",
-                b"CREATE GARBAGE \x81",
-                Err("(tbl) - near \"GARBAGE\": syntax error"),
-            ),
-            (
-                b"tbl",
-                b"CREATE \xef\xbf\xbd x \x81",
-                Err("(tbl) - near \"\u{fffd}\": syntax error"),
-            ),
-            (
-                b"no such table",
-                b"CREATE GARBAGE x",
-                Err("(no such table) - near \"GARBAGE\": syntax error"),
-            ),
-        ] {
+        for (old, name, sql, answer) in DAMAGED_LISTS {
             let home = tempfile::tempdir().unwrap();
             let path = home.path().join("state.db");
             drop(Store::open_alone(&path, StoreOptions::default()).unwrap());
             let conn = Connection::open(&path).unwrap();
             conn.pragma_update(None, "writable_schema", true).unwrap();
             let changed = conn.execute(
-                "UPDATE sqlite_master SET name = CAST(?1 AS TEXT), tbl_name = CAST(?1 AS TEXT), sql = CAST(?2 AS TEXT)
-                 WHERE name = 'messages_fts_trigram'",
-                (name, sql),
+                "UPDATE sqlite_master SET name = CAST(?1 AS TEXT), sql = CAST(?2 AS TEXT),
+                     tbl_name = CASE tbl_name WHEN name THEN CAST(?1 AS TEXT) ELSE tbl_name END
+                 WHERE name = ?3",
+                (name, sql, old),
             );
             assert_eq!(changed.unwrap(), 1);
             // The next connection must read the list again.
@@ -575,9 +642,7 @@ mod tests {
             drop(conn);
             let opened = Reader::open(&path, &StoreOptions::default(), ReadOptions::default());
             let found = opened.err().map(|error| error.to_string());
-            let refused = answer.err();
-            let refused = refused.map(|text| format!("malformed database schema {text}"));
-            assert_eq!(found, refused, "{}", sql.escape_ascii());
+            assert_eq!(found.as_deref(), answer.err(), "{}", sql.escape_ascii());
             expected.extend(answer.ok().map(|problem| {
                 format!(
                     "WARNING hermes_state: messages_fts probe encountered invalid UTF-8 in FTS content; search may return \
