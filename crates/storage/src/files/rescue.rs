@@ -15,8 +15,9 @@ use std::{
 
 use chrono::{DateTime, Utc};
 use nix::{
+    fcntl::{FcntlArg, fcntl},
     sys::stat::fstat,
-    unistd::{Whence, lseek, read},
+    unistd::{Whence, close, lseek, read},
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -65,15 +66,11 @@ pub(crate) fn save(path: &Path, lost: SideFiles, moment: Moment) -> Result<PathB
             log.device, log.inode
         )
     };
-    let open_log = descriptor(log).ok_or_else(missing)?;
-    let info = fstat(open_log).map_err(|error| {
+    let open_log = OwnLog::of(log).ok_or_else(missing)?;
+    let info = fstat(open_log.0).map_err(|error| {
         let error = os_error(&error.into(), &[]);
         format!("cannot stat the retired WAL of {shown}: {error}")
     })?;
-    // Another part of the program can close the file and open another one with this number.
-    if FileId::from(&info) != log {
-        return Err(missing());
-    }
     let log_size = u64::try_from(info.st_size).map_err(|_| missing())?;
     let (folder, unfinished) = reserve(path, Utc::now())?;
     let saved = (|| {
@@ -86,7 +83,7 @@ pub(crate) fn save(path: &Path, lost: SideFiles, moment: Moment) -> Result<PathB
                 .into(),
             folder: &unfinished,
         };
-        rescue.save(lost, (log, open_log, log_size), moment)?;
+        rescue.save(lost, (log, open_log.0, log_size), moment)?;
         sync(&unfinished)?;
         fs::rename(&unfinished, &folder).map_err(Fault::of(&[&unfinished, &folder]))
     })()
@@ -154,6 +151,28 @@ fn reserve(path: &Path, now: DateTime<Utc>) -> Result<(PathBuf, PathBuf), String
 /// Hermes calls this only for files that `SQLite` does not lock.
 fn sync(path: &Path) -> Result<(), Fault> {
     Ok(File::open(path).map_err(Fault::of(&[path]))?.sync_all()?)
+}
+
+/// A second number for the log that `SQLite` has open. Another store of this program can close the first one during the
+/// copy, and then the number can belong to another file. `SQLite` has no lock on the log, so a close of this number drops
+/// none. The shared memory has locks, so it gets no second number.
+struct OwnLog(RawFd);
+
+impl OwnLog {
+    fn of(id: FileId) -> Option<Self> {
+        let files = own_files().into_iter().filter(|(_, own)| *own == id);
+        files
+            .filter_map(|(number, _)| fcntl(number, FcntlArg::F_DUPFD_CLOEXEC(0)).ok())
+            .map(Self)
+            .find(|log| fstat(log.0).is_ok_and(|info| FileId::from(&info) == id))
+    }
+}
+
+impl Drop for OwnLog {
+    fn drop(&mut self) {
+        // The number is only for reads, so nothing can be lost here.
+        close(self.0).ok();
+    }
 }
 
 fn descriptor(id: FileId) -> Option<RawFd> {

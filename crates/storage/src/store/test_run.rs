@@ -84,7 +84,7 @@ fn parent(pid: u32) -> Option<u32> {
     }
     #[cfg(target_os = "macos")]
     {
-        macos::program(pid)?.0
+        macos::parent(pid)
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
@@ -96,7 +96,7 @@ fn parent(pid: u32) -> Option<u32> {
 fn arguments(pid: u32) -> Option<Vec<String>> {
     #[cfg(target_os = "macos")]
     {
-        macos::program(pid).map(|(_, arguments)| arguments)
+        macos::arguments(pid)
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -106,10 +106,30 @@ fn arguments(pid: u32) -> Option<Vec<String>> {
 
 #[cfg(target_os = "macos")]
 mod macos {
+    use libproc::{
+        bsd_info::BSDInfo,
+        proc_pid::pidinfo,
+        processes::{ProcFilter, pids_by_type},
+    };
     use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
-    /// The parent of a program, and its command line.
-    pub(super) fn program(pid: u32) -> Option<(Option<u32>, Vec<String>)> {
+    /// The system says nothing about a program of another user, such as `login` or `sudo`. But it lists the children of
+    /// each program.
+    pub(super) fn parent(pid: u32) -> Option<u32> {
+        let parent = match pidinfo::<BSDInfo>(i32::try_from(pid).ok()?, 0) {
+            Ok(info) => Some(info.pbi_ppid),
+            Err(_) => pids_by_type(ProcFilter::All)
+                .ok()?
+                .into_iter()
+                .find(|ppid| {
+                    pids_by_type(ProcFilter::ByParentProcess { ppid: *ppid })
+                        .is_ok_and(|children| children.contains(&pid))
+                }),
+        };
+        parent.filter(|parent| *parent != 0)
+    }
+
+    pub(super) fn arguments(pid: u32) -> Option<Vec<String>> {
         let pid = Pid::from_u32(pid);
         let mut system = System::new().ok()?;
         system.refresh_processes_specifics(
@@ -117,11 +137,9 @@ mod macos {
             false,
             ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always),
         );
-        let program = system.process(pid)?;
-        let arguments = program.cmd().iter();
+        let arguments = system.process(pid)?.cmd().iter();
         let arguments = arguments.map(|argument| argument.to_string_lossy().into_owned());
-        let parent = program.parent().map(Pid::as_u32).filter(|pid| *pid != 0);
-        Some((parent, arguments.collect()))
+        Some(arguments.collect())
     }
 }
 
@@ -131,9 +149,9 @@ fn is_test_run(arguments: &[String]) -> bool {
         let name = argument.rsplit(['/', '\\']).next();
         name.unwrap_or_default().to_lowercase()
     };
-    // A program can write a title in place of its arguments.
+    // A program can write a title in place of its arguments. `psutil` splits it only on Linux.
     let names: Vec<_> = match arguments {
-        [title] => title.split(' ').map(name).collect(),
+        [title] if cfg!(not(target_os = "macos")) => title.split(' ').map(name).collect(),
         arguments => arguments.iter().map(|argument| name(argument)).collect(),
     };
     if names.iter().any(|name| PYTEST.contains(&name.as_str())) {
@@ -166,7 +184,7 @@ mod tests {
             (&["/venv/bin/pytest", "-q"], true),
             (&[r"C:\venv\Scripts\pytest.exe", "-q"], true),
             (&["/usr/bin/py.test", "tests/"], true),
-            (&["pytest tests/a.py"], true),
+            (&["pytest tests/a.py"], cfg!(target_os = "linux")),
             (
                 &[
                     "/venv/bin/python",
@@ -304,6 +322,29 @@ mod tests {
         assert_refused(home.path(), &home.path().join(".hermes/state.db"));
         assert_refused(home.path(), &disk.join("state.db"));
         assert!(!disk.exists());
+    }
+
+    /// `psutil` also knows the parent of a program of another user. `ps` can look at all of them.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_program_of_the_system_has_a_parent_too() {
+        let output = Command::new("ps")
+            .args(["-axo", "uid=,pid=,ppid="])
+            .output();
+        let output = String::from_utf8(output.unwrap().stdout).unwrap();
+        // The first ones start with the system and stay.
+        let [_, pid, expected] = output
+            .lines()
+            .map(|line| {
+                let numbers = line
+                    .split_whitespace()
+                    .map(|number| number.parse().unwrap());
+                <[u32; 3]>::try_from(numbers.collect::<Vec<_>>()).unwrap()
+            })
+            .find(|[user, pid, _]| *user == 0 && *pid > 1)
+            .unwrap();
+        assert_eq!(parent(pid), Some(expected));
+        assert_eq!(parent(1), None);
     }
 
     #[test]

@@ -164,7 +164,7 @@ impl Opened {
             return Err(StoreError::LogLost);
         }
         make_private(path)?;
-        let conn = LiveConnection::open(path)?;
+        let conn = LiveConnection::open_store(path)?;
         conn.busy_timeout(BUSY_TIMEOUT)?;
         let chosen = journal::choose(&conn, LABEL, &options.database)?;
         // Another program can hold the file. The choice is only the usual mode then, and not the one of the file.

@@ -86,14 +86,21 @@ enum Fault {
 /// The names of the normal files that a program has open. One error hides all of them, as in `psutil`.
 fn names_of(pid: u32) -> Result<Vec<PathBuf>, Fault> {
     let mut names = Vec::new();
-    for file in open_files(pid).map_err(|error| fault(pid, &error, "PROC_PIDLISTFDS"))? {
+    for file in open_files(pid).map_err(|error| {
+        // `psutil` asks twice. Only the second time tells that a program has no open file.
+        let call = match error.raw_os_error() {
+            None => "proc_pidinfo(PROC_PIDLISTFDS) 2/2",
+            Some(_) => "proc_pidinfo(PROC_PIDLISTFDS) 1/2",
+        };
+        fault(pid, &error, call)
+    })? {
         if !matches!(file.proc_fdtype.into(), ProcFDType::VNode) {
             continue;
         }
         let info = match file_info(pid, file.proc_fd) {
             Ok(info) => info,
             Err(error) if is_closed(&error) => continue,
-            Err(error) => return Err(fault(pid, &error, "PROC_PIDFDVNODEPATHINFO")),
+            Err(error) => return Err(fault(pid, &error, "proc_pidinfo(PROC_PIDFDVNODEPATHINFO)")),
         };
         let name = PathBuf::from(OsStr::from_bytes(info.path()));
         match fs::metadata(&name) {
@@ -119,9 +126,7 @@ fn fault(pid: u32, error: &io::Error, call: &str) -> Fault {
         pid.is_some_and(|pid| test_kill_process(pid) != Err(Errno::SRCH))
     };
     match error.raw_os_error() {
-        None if is_there() && !is_zombie(pid) => {
-            Fault::Other(format!("proc_pidinfo({call}) syscall failed"))
-        }
+        None if is_there() && !is_zombie(pid) => Fault::Other(format!("{call} syscall failed")),
         None => Fault::Hidden,
         Some(number)
             if [Errno::PERM, Errno::ACCESS, Errno::SRCH]
@@ -130,10 +135,7 @@ fn fault(pid: u32, error: &io::Error, call: &str) -> Fault {
         {
             Fault::Hidden
         }
-        Some(_) => Fault::Other(format!(
-            "{} (originated from proc_pidinfo({call}))",
-            os_error(error, &[])
-        )),
+        Some(_) => Fault::Other(format!("{} (originated from {call})", os_error(error, &[]))),
     }
 }
 
@@ -161,7 +163,8 @@ pub(crate) fn uses_deleted_log(database: &Path) -> bool {
     let watched: Watched = [LOG, SHARED_MEMORY]
         .map(|suffix| beside(&base, suffix))
         .into_iter()
-        .map(|path| (key(&path.to_string_lossy()), path))
+        // The names that the system gives have a sign in place of an unknown byte. So Hermes never finds such a path.
+        .filter_map(|path| Some((key(path.to_str()?), path)))
         .collect();
     // The number tells if the log is still the one with the name. The count of its names does not: a lost log can have a
     // second name, such as one in a backup.
@@ -275,5 +278,39 @@ impl FileInfo {
             .split(|byte| *byte == 0)
             .next()
             .unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::fd::AsRawFd;
+
+    use rustix::process::{Resource, getrlimit, setrlimit};
+
+    use super::*;
+
+    /// The first list has 512 places. Hermes asks again with more when a list is full.
+    #[test]
+    fn a_long_list_of_open_files_is_complete() {
+        let mut limit = getrlimit(Resource::Nofile);
+        limit.current = Some(4096);
+        setrlimit(Resource::Nofile, limit).unwrap();
+        let home = tempfile::tempdir().unwrap();
+        let file = fs::File::create(home.path().join("state.db")).unwrap();
+        let files: Vec<_> = (0..1100).map(|_| file.try_clone().unwrap()).collect();
+        let found = open_files(process::id()).unwrap();
+        let numbers: Vec<_> = found.iter().map(|file| file.proc_fd).collect();
+        for file in &files {
+            assert!(numbers.contains(&file.as_raw_fd()));
+        }
+    }
+
+    /// The texts are those of `libproc` 0.14.11.
+    #[test]
+    fn an_error_without_a_reason_has_no_number() {
+        for (number, expected) in [(0, None), (3, Some(3))] {
+            let text = format!("return code = 0, errno = {number}, message = 'x'");
+            assert_eq!(system_error(&text).raw_os_error(), expected);
+        }
     }
 }

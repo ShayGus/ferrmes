@@ -46,7 +46,7 @@ pub(crate) fn folder_of(path: &Path) -> &Path {
 
 /// The path without links, also if parts of it are missing, as `Path.resolve` of Python gives it.
 pub(crate) fn resolved(path: &Path) -> PathBuf {
-    /// The system stops at so many links too.
+    /// Linux stops at so many links too.
     const MOST_LINKS: usize = 40;
 
     // This function of macOS also gives the name on the disk for one with other large and small letters. Python does not.
@@ -167,7 +167,22 @@ impl SideFiles {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::symlink;
+
     use super::*;
+
+    /// `Path.resolve` of Python 3.14 gives the same paths.
+    #[test]
+    fn a_circle_of_links_stays_in_the_path() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path().canonicalize().unwrap();
+        for (link, target) in [("own", "own"), ("one", "two"), ("two", "one")] {
+            symlink(target, home.join(link)).unwrap();
+        }
+        for name in ["own", "own/state.db", "one/state.db", "two/state.db"] {
+            assert_eq!(resolved(&home.join(name)), home.join(name));
+        }
+    }
 
     #[test]
     fn a_disk_without_numbers_for_its_files_gives_none() {
