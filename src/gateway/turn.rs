@@ -1875,6 +1875,21 @@ mod tests {
         }
     }
 
+    /// `build_error_surface_from_result` of Hermes.
+    #[test]
+    fn an_error_without_a_reason_can_be_a_broken_connection() {
+        let mut end = TurnEnd::failed("", "error", String::new(), 1, usage(0));
+        end.failure_reason = None;
+        for (error, layer, code) in [
+            ("no model", "provider", "unknown"),
+            ("Connection broken", "streaming", "stream_drop"),
+        ] {
+            end.error = Some(error.to_owned());
+            let expected = json!({"layer": layer, "code": code, "retryable": true});
+            assert_eq!(end.error_surface(None), expected);
+        }
+    }
+
     /// Hermes v1.0.8 sends this chat after a first part with thoughts and a space.
     #[test]
     fn a_part_with_only_thoughts_is_not_for_the_model() {
