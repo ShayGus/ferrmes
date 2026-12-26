@@ -1082,6 +1082,9 @@ fn policy_refusal(policy: Option<&Value>) -> Option<String> {
                 .to_owned(),
         );
     };
+    if policy.len() == 1 && policy.get(policy::UNFROZEN_POLICY_KEY) == Some(&Value::Bool(true)) {
+        return None;
+    }
     for name in REQUIRED {
         if !policy.contains_key(*name) {
             return Some(format!(

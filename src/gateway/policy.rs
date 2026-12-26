@@ -1,7 +1,20 @@
 //! Builds the frozen local session policy (`config_json`, `terminal_json`, `toolsets`,
-//! `request_json`, and `config_secret_ref`) from `config.yaml` and `.env`, matching Hermes v1.0.8
-//! (`gateway/session_policy.py`, `gateway/session_policy_credentials.py`,
-//! `terminal_backends/terminal_scope.py`, and `tools/toolsets.py`).
+//! `request_json`, and `config_secret_ref`) from `config.yaml` and `.env` for the subset of
+//! settings recorded and byte-verified against Hermes v1.0.8:
+//! - `model:` as a map (`default`, `provider`, `base_url`, `api_key`, `max_tokens`, `temperature`,
+//!   `top_p`, `reasoning_effort`), with an explicit non-`auto` `provider` whenever `base_url` or
+//!   `api_key` is set,
+//! - `terminal:` keys known to Hermes `build_profile_terminal_scope` plus `.env` `TERMINAL_*`
+//!   values without secret fields,
+//! - `platform_toolsets` (`cli`/`acp` string lists), `agent.disabled_toolsets`, and `approvals`,
+//! - `cli`, `tui`, `gui`, and `acp` sources without launch-time overrides.
+//!
+//! Any other profile setting (`${NAME}` interpolation, `base_url` without an explicit `provider`,
+//! legacy string `model:`, `providers`/`custom_providers`/`fallback_model`/`auxiliary`,
+//! `mcp_servers`, secrets outside `model.api_key`, or extra create request fields) writes an
+//! unfrozen marker (`{"ferrmes_unfrozen": true}`) that Hermes refuses on open while ferrmes still
+//! opens it, until `ferrmes-9ac.4` and Steps 11–12 port full policy, plugin, `/etc/hermes` managed
+//! scope, and coding-workspace resolution.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -15,12 +28,13 @@ use serde::{
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
-use super::config::Route;
+use super::{config::Route, rpc::sort_value};
 
-/// The frozen policy object stored inside a local session receipt.
-pub(super) struct BuiltPolicy {
-    pub(super) value: Value,
-}
+/// Marker stored inside `policy` when the active profile uses settings outside the subset whose
+/// frozen policy is verified against Hermes v1.0.8. Hermes strips unknown keys and refuses it as
+/// missing required fields, while ferrmes opens the chat and still enforces owner, origin, route,
+/// and lineage checks.
+pub(super) const UNFROZEN_POLICY_KEY: &str = "ferrmes_unfrozen";
 
 #[derive(Clone, Debug)]
 enum OrderedValue {
@@ -193,28 +207,9 @@ impl<'de> Deserialize<'de> for OrderedValue {
     }
 }
 
-#[derive(Clone, Debug)]
-enum PathKey {
-    None,
-    Str(String),
-    Idx(usize),
-}
-
-impl PathKey {
-    fn to_ordered(&self) -> OrderedValue {
-        match self {
-            Self::None => OrderedValue::Null,
-            Self::Str(s) => OrderedValue::Str(s.clone()),
-            Self::Idx(i) =>
-            {
-                #[expect(clippy::cast_possible_wrap, reason = "config array index fits in i64")]
-                OrderedValue::Int(*i as i64)
-            }
-        }
-    }
-}
-
-/// Builds the frozen local session policy object matching Hermes `build_policy` + `config_reference`.
+/// Builds the frozen local session policy for the verified Hermes v1.0.8 subset described at the
+/// module top, or returns `{"ferrmes_unfrozen": true}` when the profile or request uses settings
+/// outside that subset. Propagates YAML parse errors instead of falling back to an empty config.
 #[expect(
     clippy::too_many_arguments,
     reason = "policy construction takes the validated creation inputs directly"
@@ -228,7 +223,13 @@ pub(super) fn build_local_policy(
     request: &Map<String, Value>,
     raw_yaml: &str,
     env_file: &HashMap<String, String>,
-) -> BuiltPolicy {
+) -> Result<Value, serde_saphyr::Error> {
+    let mut config_map = parse_config_map(raw_yaml)?;
+    let terminal_map = build_terminal_scope(&config_map, env_file, cwd);
+    if !supports_frozen_policy(&config_map, &terminal_map, request, source) {
+        return Ok(json!({ UNFROZEN_POLICY_KEY: true }));
+    }
+
     let platform = match source {
         "tui" => "tui",
         "gui" => "desktop",
@@ -243,15 +244,10 @@ pub(super) fn build_local_policy(
         .or_insert_with(|| source.into());
     let request_json = sorted_python_json(&Value::Object(asked));
 
-    let mut config_map = parse_config_map(raw_yaml);
     let toolsets = resolve_toolsets(&config_map, source);
-    let mut terminal_map = build_terminal_scope(&config_map, env_file, cwd);
-
-    let mut secrets = Vec::new();
-    let mut config_val = OrderedValue::Map(std::mem::take(&mut config_map));
-    extract_config_secrets(&mut config_val, &mut secrets, &[]);
-    let mut terminal_val = OrderedValue::Map(std::mem::take(&mut terminal_map));
-    extract_config_secrets(&mut terminal_val, &mut secrets, &[PathKey::None]);
+    let api_key = extract_model_api_key(&mut config_map);
+    let config_val = OrderedValue::Map(config_map);
+    let terminal_val = OrderedValue::Map(terminal_map);
 
     let config_json = config_val.to_json().as_str().to_owned();
     let terminal_json = terminal_val.to_json().as_str().to_owned();
@@ -279,62 +275,248 @@ pub(super) fn build_local_policy(
         "edit_approval_policy": "ask",
     });
 
-    if !secrets.is_empty() {
-        let reference = config_reference(profile_id, session_id, &policy, &config_val, &secrets);
+    if let Some(secret) = api_key
+        && let Some(model_block) = config_val
+            .as_map()
+            .and_then(|m| m.get("model"))
+            .and_then(OrderedValue::as_map)
+    {
+        let reference = config_reference(profile_id, session_id, &policy, model_block, &secret);
         policy["config_secret_ref"] = Value::String(reference);
     }
 
-    BuiltPolicy { value: policy }
+    Ok(policy)
 }
 
 fn sorted_python_json(value: &Value) -> String {
-    Json::from(sort_json_value(value)).as_str().to_owned()
+    Json::from(sort_value(value)).as_str().to_owned()
 }
 
-fn sort_json_value(value: &Value) -> Value {
-    match value {
-        Value::Object(map) => {
-            let mut keys: Vec<_> = map.keys().cloned().collect();
-            keys.sort();
-            let mut sorted = Map::new();
-            for key in keys {
-                if let Some(item) = map.get(&key) {
-                    sorted.insert(key, sort_json_value(item));
-                }
-            }
-            Value::Object(sorted)
-        }
-        Value::Array(items) => Value::Array(items.iter().map(sort_json_value).collect()),
-        other => other.clone(),
-    }
-}
-
-/// Parses `config.yaml` into an ordered map and applies Hermes `present_sections`.
-fn parse_config_map(raw_yaml: &str) -> IndexMap<String, OrderedValue> {
+/// Parses `config.yaml` into an ordered map and drops top-level `null` sections as Hermes
+/// `present_sections` does.
+fn parse_config_map(raw_yaml: &str) -> Result<IndexMap<String, OrderedValue>, serde_saphyr::Error> {
     if raw_yaml.trim().is_empty() {
-        return IndexMap::new();
+        return Ok(IndexMap::new());
     }
-    let Ok(OrderedValue::Map(raw)) = serde_saphyr::from_str::<OrderedValue>(raw_yaml) else {
-        return IndexMap::new();
+    // Use the same YAML options as `config::parse_yaml`: no source snippets (may hold keys),
+    // and accept `.nan`/`.inf` as strings so `supports_frozen_policy` can fall back cleanly.
+    let options = serde_saphyr::options! {
+        with_snippet: false,
+        duplicate_keys: serde_saphyr::DuplicateKeyPolicy::Error,
+        reject_unsupported_tags: true,
+        non_finite_float_policy: serde_saphyr::NonFiniteFloatPolicy::AsString,
+    };
+    let parsed = serde_saphyr::from_str_with_options::<OrderedValue>(raw_yaml, options)?;
+    let OrderedValue::Map(raw) = parsed else {
+        return Ok(IndexMap::new());
     };
     let mut map = IndexMap::new();
     for (key, value) in raw {
-        if value.is_null() {
-            continue;
+        if !value.is_null() {
+            map.insert(key, value);
         }
-        if key == "model"
-            && let OrderedValue::Str(text) = &value
-        {
-            let mut model_map = IndexMap::new();
-            if !text.trim().is_empty() {
-                model_map.insert("default".to_owned(), OrderedValue::Str(text.clone()));
-            }
-            map.insert(key, OrderedValue::Map(model_map));
-            continue;
-        }
-        map.insert(key, value);
     }
-    map
+    Ok(map)
+}
+
+/// Whether `config`, `terminal`, `request`, and `source` stay inside the subset whose frozen
+/// policy matches Hermes v1.0.8 byte-for-byte.
+fn supports_frozen_policy(
+    config: &IndexMap<String, OrderedValue>,
+    terminal: &IndexMap<String, OrderedValue>,
+    request: &Map<String, Value>,
+    source: &str,
+) -> bool {
+    const ALLOWED_SECTIONS: &[&str] = &[
+        "model",
+        "terminal",
+        "platform_toolsets",
+        "agent",
+        "approvals",
+    ];
+    const ALLOWED_REQUEST_KEYS: &[&str] = &["request_id", "source", "cwd", "model"];
+
+    if !matches!(source, "cli" | "tui" | "gui" | "acp") {
+        return false;
+    }
+    if !request
+        .keys()
+        .all(|key| ALLOWED_REQUEST_KEYS.contains(&key.as_str()))
+    {
+        return false;
+    }
+    if config
+        .keys()
+        .any(|key| !ALLOWED_SECTIONS.contains(&key.as_str()))
+    {
+        return false;
+    }
+    if config.values().any(contains_env_interpolation)
+        || config.keys().any(|key| key.contains("${"))
+    {
+        return false;
+    }
+    if !supported_model_section(config.get("model"), request.get("model")) {
+        return false;
+    }
+    if !supported_terminal_section(config.get("terminal")) {
+        return false;
+    }
+    if !supported_platform_toolsets(config.get("platform_toolsets")) {
+        return false;
+    }
+    if !supported_agent_section(config.get("agent")) {
+        return false;
+    }
+    if let Some(approvals) = config.get("approvals")
+        && approvals.as_map().is_none()
+    {
+        return false;
+    }
+    !has_unsupported_secret(config, terminal)
+}
+
+fn contains_env_interpolation(value: &OrderedValue) -> bool {
+    match value {
+        OrderedValue::Str(text) => text.contains("${"),
+        OrderedValue::Seq(items) => items.iter().any(contains_env_interpolation),
+        OrderedValue::Map(map) => map
+            .iter()
+            .any(|(k, v)| k.contains("${") || contains_env_interpolation(v)),
+        _ => false,
+    }
+}
+
+fn supported_model_section(model: Option<&OrderedValue>, request_model: Option<&Value>) -> bool {
+    const ALLOWED_MODEL_KEYS: &[&str] = &[
+        "default",
+        "provider",
+        "base_url",
+        "api_key",
+        "max_tokens",
+        "temperature",
+        "top_p",
+        "reasoning_effort",
+    ];
+    let Some(model) = model else {
+        return request_model.is_none();
+    };
+    let Some(map) = model.as_map() else {
+        return false;
+    };
+    if map
+        .keys()
+        .any(|key| !ALLOWED_MODEL_KEYS.contains(&key.as_str()))
+    {
+        return false;
+    }
+    if let Some(asked) = request_model {
+        let Some(asked) = asked.as_str() else {
+            return false;
+        };
+        if map.get("default").and_then(OrderedValue::as_str) != Some(asked) {
+            return false;
+        }
+    }
+    let has_base_url = map
+        .get("base_url")
+        .and_then(OrderedValue::as_str)
+        .is_some_and(|url| !url.trim().is_empty());
+    let has_api_key = map
+        .get("api_key")
+        .is_some_and(OrderedValue::is_truthy_secret);
+    if has_base_url || has_api_key {
+        let explicit_provider = map
+            .get("provider")
+            .and_then(OrderedValue::as_str)
+            .map(str::trim)
+            .is_some_and(|p| !p.is_empty() && !p.eq_ignore_ascii_case("auto"));
+        if !explicit_provider {
+            return false;
+        }
+    }
+    true
+}
+
+fn supported_terminal_section(terminal: Option<&OrderedValue>) -> bool {
+    let Some(terminal) = terminal else {
+        return true;
+    };
+    let Some(map) = terminal.as_map() else {
+        return false;
+    };
+    map.keys()
+        .all(|key| key == "env_type" || terminal_env_var(key).is_some())
+}
+
+fn supported_platform_toolsets(section: Option<&OrderedValue>) -> bool {
+    let Some(section) = section else {
+        return true;
+    };
+    let Some(map) = section.as_map() else {
+        return false;
+    };
+    map.iter().all(|(platform, value)| {
+        matches!(platform.as_str(), "cli" | "acp")
+            && matches!(
+                value,
+                OrderedValue::Seq(items)
+                    if items.iter().all(|item| {
+                        item.as_str()
+                            .is_some_and(|name| !matches!(name.trim(), "all" | "*"))
+                    })
+            )
+    })
+}
+
+fn supported_agent_section(agent: Option<&OrderedValue>) -> bool {
+    let Some(agent) = agent else {
+        return true;
+    };
+    let Some(map) = agent.as_map() else {
+        return false;
+    };
+    map.iter().all(|(key, value)| {
+        key == "disabled_toolsets"
+            && matches!(
+                value,
+                OrderedValue::Seq(items) if items.iter().all(|item| item.as_str().is_some())
+            )
+    })
+}
+
+fn has_unsupported_secret(
+    config: &IndexMap<String, OrderedValue>,
+    terminal: &IndexMap<String, OrderedValue>,
+) -> bool {
+    let config_has_other = config.iter().any(|(section, value)| {
+        if section == "model"
+            && let Some(map) = value.as_map()
+        {
+            return map.iter().any(|(key, child)| {
+                if key == "api_key" {
+                    false
+                } else {
+                    is_sensitive_key(key) && child.is_truthy_secret() || value_has_secret(child)
+                }
+            });
+        }
+        is_sensitive_key(section) && value.is_truthy_secret() || value_has_secret(value)
+    });
+    let terminal_has_secret = terminal
+        .iter()
+        .any(|(key, value)| is_sensitive_key(key) && value.is_truthy_secret());
+    config_has_other || terminal_has_secret
+}
+
+fn value_has_secret(value: &OrderedValue) -> bool {
+    match value {
+        OrderedValue::Map(map) => map.iter().any(|(key, child)| {
+            (is_sensitive_key(key) && child.is_truthy_secret()) || value_has_secret(child)
+        }),
+        OrderedValue::Seq(items) => items.iter().any(value_has_secret),
+        _ => false,
+    }
 }
 
 /// Builds the complete `TERMINAL_*` map matching `terminal_backends/terminal_scope.py:build_profile_terminal_scope`.
@@ -539,29 +721,23 @@ const ACP_DEFAULT_TOOLSETS: &[&str] = &[
     "web",
 ];
 
-/// Resolves enabled toolsets from `config.yaml` (`platform_toolsets`, `mcp_servers`,
-/// `agent.disabled_toolsets`, and surface defaults) matching `gateway/session_policy.py:_resolve_toolsets`.
+/// Resolves enabled toolsets for the verified subset (`platform_toolsets`, `agent.disabled_toolsets`,
+/// and surface defaults), matching `gateway/session_policy.py:_resolve_toolsets`.
 fn resolve_toolsets(config: &IndexMap<String, OrderedValue>, source: &str) -> Vec<String> {
     let platform = if source == "acp" { "acp" } else { "cli" };
     let configured = config
         .get("platform_toolsets")
         .and_then(OrderedValue::as_map)
         .and_then(|map| map.get(platform))
-        .and_then(string_list);
+        .and_then(string_seq);
 
-    let explicitly_configured = configured.is_some();
     let raw_names: Vec<String> = configured.unwrap_or_else(|| {
-        if platform == "acp" {
+        let defaults = if platform == "acp" {
             ACP_DEFAULT_TOOLSETS
-                .iter()
-                .map(|s| (*s).to_owned())
-                .collect()
         } else {
             CLI_DEFAULT_TOOLSETS
-                .iter()
-                .map(|s| (*s).to_owned())
-                .collect()
-        }
+        };
+        defaults.iter().map(|s| (*s).to_owned()).collect()
     });
 
     let mut enabled: BTreeSet<String> = BTreeSet::new();
@@ -579,32 +755,11 @@ fn resolve_toolsets(config: &IndexMap<String, OrderedValue>, source: &str) -> Ve
         }
     }
 
-    if !(explicitly_configured && raw_names.is_empty())
-        && let Some(mcp) = config.get("mcp_servers").and_then(OrderedValue::as_map)
-    {
-        for (name, entry) in mcp {
-            if let Some(server) = entry.as_map()
-                && !matches!(server.get("enabled"), Some(OrderedValue::Bool(false)))
-            {
-                enabled.insert(name.clone());
-            }
-        }
-    }
-
-    if !explicitly_configured
-        && config
-            .get("toolsets")
-            .and_then(string_list)
-            .is_some_and(|list| list.iter().any(|item| item == "kanban"))
-    {
-        enabled.insert("kanban".to_owned());
-    }
-
     let disabled: BTreeSet<String> = config
         .get("agent")
         .and_then(OrderedValue::as_map)
         .and_then(|agent| agent.get("disabled_toolsets"))
-        .and_then(string_list)
+        .and_then(string_seq)
         .unwrap_or_default()
         .into_iter()
         .map(|name| name.trim().to_owned())
@@ -627,60 +782,27 @@ fn resolve_toolsets(config: &IndexMap<String, OrderedValue>, source: &str) -> Ve
     enabled.into_iter().collect()
 }
 
-fn string_list(value: &OrderedValue) -> Option<Vec<String>> {
-    match value {
-        OrderedValue::Seq(items) => Some(
-            items
-                .iter()
-                .map(OrderedValue::to_terminal_env_string)
-                .collect(),
-        ),
-        OrderedValue::Str(text) => {
-            let trimmed = text.trim();
-            if trimmed.starts_with('[')
-                && let Ok(Value::Array(items)) = serde_json::from_str::<Value>(trimmed)
-            {
-                return Some(
-                    items
-                        .into_iter()
-                        .filter_map(|v| v.as_str().map(str::to_owned))
-                        .collect(),
-                );
-            }
-            (!trimmed.is_empty()).then(|| vec![trimmed.to_owned()])
-        }
-        _ => None,
-    }
+fn string_seq(value: &OrderedValue) -> Option<Vec<String>> {
+    let OrderedValue::Seq(items) = value else {
+        return None;
+    };
+    Some(
+        items
+            .iter()
+            .filter_map(|item| item.as_str().map(str::to_owned))
+            .collect(),
+    )
 }
 
-/// Extracts sensitive keys in insertion order, matching `gateway/session_policy.py:_extract_config_secrets`.
-fn extract_config_secrets(
-    value: &mut OrderedValue,
-    secrets: &mut Vec<(Vec<PathKey>, OrderedValue)>,
-    path: &[PathKey],
-) {
-    match value {
-        OrderedValue::Map(map) => {
-            for (key, child) in map.iter_mut() {
-                let mut child_path = path.to_vec();
-                child_path.push(PathKey::Str(key.clone()));
-                if is_sensitive_key(key) && child.is_truthy_secret() {
-                    let extracted = std::mem::replace(child, OrderedValue::Null);
-                    secrets.push((child_path, extracted));
-                } else {
-                    extract_config_secrets(child, secrets, &child_path);
-                }
-            }
-        }
-        OrderedValue::Seq(items) => {
-            for (idx, child) in items.iter_mut().enumerate() {
-                let mut child_path = path.to_vec();
-                child_path.push(PathKey::Idx(idx));
-                extract_config_secrets(child, secrets, &child_path);
-            }
-        }
-        _ => {}
+fn extract_model_api_key(config: &mut IndexMap<String, OrderedValue>) -> Option<OrderedValue> {
+    let OrderedValue::Map(model) = config.get_mut("model")? else {
+        return None;
+    };
+    let slot = model.get_mut("api_key")?;
+    if !slot.is_truthy_secret() {
+        return None;
     }
+    Some(std::mem::replace(slot, OrderedValue::Null))
 }
 
 const SECRET_CONFIG_KEYS: &[&str] = &[
@@ -792,33 +914,37 @@ fn is_sensitive_key(key: &str) -> bool {
             .any(|suffix| normalized.ends_with(suffix))
 }
 
-/// Computes `profile-config-v1:<json>` matching `gateway/session_policy_credentials.py:config_reference`.
+/// Computes `profile-config-v1:<json>` for `["model", "api_key"]`, matching
+/// `gateway/session_policy_credentials.py:config_reference`.
 fn config_reference(
     profile_id: &str,
     session_id: &str,
     policy: &Value,
-    config: &OrderedValue,
-    secrets: &[(Vec<PathKey>, OrderedValue)],
+    model_block: &IndexMap<String, OrderedValue>,
+    secret: &OrderedValue,
 ) -> String {
     let policy_hash = policy_identity(policy);
-    let mut bound = Vec::with_capacity(secrets.len());
-    let mut entries = Vec::with_capacity(secrets.len());
-    for (path, value) in secrets {
-        let path_val = OrderedValue::Seq(path.iter().map(PathKey::to_ordered).collect());
-        let digest = binding_digest(config, path);
-        bound.push(OrderedValue::Seq(vec![
+    let path_val = OrderedValue::Seq(vec![
+        OrderedValue::Str("model".to_owned()),
+        OrderedValue::Str("api_key".to_owned()),
+    ]);
+    let digest = model_binding_digest(model_block);
+    let fp = secret_fingerprint(secret);
+    let mut payload = IndexMap::new();
+    payload.insert(
+        "bound".to_owned(),
+        OrderedValue::Seq(vec![OrderedValue::Seq(vec![
             path_val.clone(),
             OrderedValue::Str(digest),
-        ]));
-        let fp = secret_fingerprint(value);
-        entries.push(OrderedValue::Seq(vec![
+        ])]),
+    );
+    payload.insert(
+        "entries".to_owned(),
+        OrderedValue::Seq(vec![OrderedValue::Seq(vec![
             path_val,
             fp.map_or(OrderedValue::Null, OrderedValue::Str),
-        ]));
-    }
-    let mut payload = IndexMap::new();
-    payload.insert("bound".to_owned(), OrderedValue::Seq(bound));
-    payload.insert("entries".to_owned(), OrderedValue::Seq(entries));
+        ])]),
+    );
     payload.insert("home".to_owned(), OrderedValue::Str(profile_id.to_owned()));
     payload.insert("policy".to_owned(), OrderedValue::Str(policy_hash));
     payload.insert(
@@ -873,125 +999,42 @@ fn secret_fingerprint(value: &OrderedValue) -> Option<String> {
     Some(format!("sha256:{}", &digest[..16]))
 }
 
-fn binding_digest(config: &OrderedValue, path: &[PathKey]) -> String {
-    const ENDPOINT_KEYS: &[&str] = &[
-        "provider", "base_url", "api", "url", "command", "args", "api_mode",
-    ];
-    const URL_KEYS: &[&str] = &["base_url", "api", "url"];
-
+fn model_binding_digest(model_block: &IndexMap<String, OrderedValue>) -> String {
     let mut endpoint = IndexMap::new();
-    let is_terminal = matches!(path.first(), Some(PathKey::None));
-    if !is_terminal
-        && let Some(owner_path) = owner_block_path(config, path)
-        && let Some(OrderedValue::Map(block)) = lookup_path(config, &owner_path)
-    {
-        for key in ENDPOINT_KEYS {
-            if let Some(val) = block.get(*key) {
-                let val = if URL_KEYS.contains(key)
-                    && let OrderedValue::Str(url) = val
-                {
-                    OrderedValue::Str(normalize_route_base_url(url))
-                } else {
-                    val.clone()
-                };
-                endpoint.insert((*key).to_owned(), val);
-            }
-        }
-        if is_route_owner(&owner_path) {
-            let (provider, url) = resolve_route_identity(block);
-            endpoint.insert(
-                "resolved".to_owned(),
-                OrderedValue::Seq(vec![
-                    OrderedValue::Str(provider),
-                    OrderedValue::Str(normalize_route_base_url(&url)),
-                ]),
-            );
-        }
+    if let Some(provider) = model_block.get("provider") {
+        endpoint.insert("provider".to_owned(), provider.clone());
     }
+    if let Some(base_url) = model_block.get("base_url") {
+        let normalized = match base_url {
+            OrderedValue::Str(url) => OrderedValue::Str(normalize_route_base_url(url)),
+            other => other.clone(),
+        };
+        endpoint.insert("base_url".to_owned(), normalized);
+    }
+    let resolved_provider = model_block
+        .get("provider")
+        .and_then(OrderedValue::as_str)
+        .map_or("", str::trim)
+        .to_ascii_lowercase();
+    let resolved_url = model_block
+        .get("base_url")
+        .and_then(OrderedValue::as_str)
+        .map_or("", str::trim);
+    endpoint.insert(
+        "resolved".to_owned(),
+        OrderedValue::Seq(vec![
+            OrderedValue::Str(resolved_provider),
+            OrderedValue::Str(normalize_route_base_url(resolved_url)),
+        ]),
+    );
     let payload = OrderedValue::Seq(vec![
-        OrderedValue::Seq(path.iter().map(PathKey::to_ordered).collect()),
+        OrderedValue::Seq(vec![
+            OrderedValue::Str("model".to_owned()),
+            OrderedValue::Str("api_key".to_owned()),
+        ]),
         OrderedValue::Map(endpoint),
     ]);
     sha256_hex(payload.to_sorted_json().as_str())
-}
-
-fn owner_block_path(config: &OrderedValue, path: &[PathKey]) -> Option<Vec<PathKey>> {
-    let head = match path.first()? {
-        PathKey::Str(s) => s.as_str(),
-        _ => return None,
-    };
-    if head == "model" {
-        if matches!(path.get(1), Some(PathKey::Str(s)) if s == "aliases") && path.len() > 3 {
-            return Some(path[..3].to_vec());
-        }
-        return Some(vec![PathKey::Str("model".to_owned())]);
-    }
-    if head == "model_aliases" && path.len() > 2 {
-        return Some(path[..2].to_vec());
-    }
-    if matches!(head, "fallback_model" | "fallback_providers") {
-        if matches!(
-            lookup_path(config, &[PathKey::Str(head.to_owned())]),
-            Some(OrderedValue::Seq(_))
-        ) && matches!(path.get(1), Some(PathKey::Idx(_)))
-        {
-            return Some(path[..2].to_vec());
-        }
-        return Some(vec![PathKey::Str(head.to_owned())]);
-    }
-    if head == "auxiliary" && path.len() > 2 {
-        if matches!(path.get(2), Some(PathKey::Str(s)) if s == "fallback_chain") && path.len() > 4 {
-            return Some(path[..4].to_vec());
-        }
-        return Some(path[..2].to_vec());
-    }
-    if matches!(head, "providers" | "custom_providers") && path.len() >= 2 {
-        return Some(path[..2].to_vec());
-    }
-    Some(path[..path.len().saturating_sub(1)].to_vec())
-}
-
-fn is_route_owner(owner: &[PathKey]) -> bool {
-    matches!(
-        owner.first(),
-        Some(PathKey::Str(s))
-            if matches!(
-                s.as_str(),
-                "model" | "model_aliases" | "fallback_model" | "fallback_providers" | "auxiliary"
-            )
-    )
-}
-
-fn lookup_path<'a>(root: &'a OrderedValue, path: &[PathKey]) -> Option<&'a OrderedValue> {
-    let mut cur = root;
-    for key in path {
-        cur = match (cur, key) {
-            (OrderedValue::Map(map), PathKey::Str(name)) => map.get(name)?,
-            (OrderedValue::Seq(items), PathKey::Idx(idx)) => items.get(*idx)?,
-            _ => return None,
-        };
-    }
-    Some(cur)
-}
-
-fn resolve_route_identity(block: &IndexMap<String, OrderedValue>) -> (String, String) {
-    let provider = block
-        .get("provider")
-        .and_then(OrderedValue::as_str)
-        .map_or("", str::trim);
-    let base_url = block
-        .get("base_url")
-        .or_else(|| block.get("api_base"))
-        .and_then(OrderedValue::as_str)
-        .map_or("", str::trim);
-    let resolved_provider = if !provider.is_empty() && !provider.eq_ignore_ascii_case("auto") {
-        provider.to_ascii_lowercase()
-    } else if !base_url.is_empty() {
-        "custom".to_owned()
-    } else {
-        "auto".to_owned()
-    };
-    (resolved_provider, base_url.to_owned())
 }
 
 fn normalize_route_base_url(raw: &str) -> String {

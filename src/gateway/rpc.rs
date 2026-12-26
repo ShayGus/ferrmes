@@ -83,6 +83,8 @@ pub(super) enum Refusal {
     Draining,
     #[error("internal_error")]
     NotWritten(#[from] serde_json::Error),
+    #[error("internal_error")]
+    PolicyYaml(#[from] serde_saphyr::Error),
     /// The settings have a mistake.
     #[error("internal error")]
     Settings(#[from] ConfigError),
@@ -108,7 +110,7 @@ impl Refusal {
                 return json!({"code": -32603, "message": message});
             }
             Self::UnknownMethod(_) => (-32601, "unknown_method"),
-            Self::NotWritten(_) => (-32603, message.as_str()),
+            Self::NotWritten(_) | Self::PolicyYaml(_) => (-32603, message.as_str()),
             Self::Storage(_) => (5001, message.as_str()),
             _ => (4001, message.as_str()),
         };
@@ -854,7 +856,7 @@ fn creation_receipt(
     request_id: &str,
     request: &Map<String, Value>,
     config: &Config,
-) -> Result<PreparedReceipt, serde_json::Error> {
+) -> Result<PreparedReceipt, Refusal> {
     let id = about.saved_id.to_string();
     let key = format!("agent:main:local:dm:{id}");
     let cwd = about
@@ -874,7 +876,7 @@ fn creation_receipt(
         request,
         config.raw_yaml(),
         config.env_file(),
-    );
+    )?;
     let sorted_entry = sort_value(&entry);
     let receipt = json!({
         "profile_id": profile_id,
@@ -883,7 +885,7 @@ fn creation_receipt(
         "session_id": id,
         "route": key,
         "entry": sorted_entry,
-        "policy": policy.value,
+        "policy": policy,
     });
     Ok(PreparedReceipt {
         receipt: serde_json::to_string(&sort_value(&receipt))?,
@@ -937,7 +939,7 @@ fn new_entry(key: &str, id: &str, when: &str, user: &str) -> Value {
     })
 }
 
-fn sort_value(value: &Value) -> Value {
+pub(super) fn sort_value(value: &Value) -> Value {
     match value {
         Value::Object(map) => {
             let mut keys: Vec<_> = map.keys().cloned().collect();
@@ -2003,13 +2005,13 @@ mod tests {
     }
 
     /// The open record and route entry match the whole Hermes v1.0.8 fixture byte-for-byte
-    /// across cli, tui, gui, acp, custom terminal/toolsets/mcp/approvals settings, and a non-ASCII cwd.
+    /// across cli, tui, gui, acp, custom terminal/toolsets/approvals settings, and a non-ASCII cwd.
     #[tokio::test]
     async fn a_new_chat_saves_the_hermes_open_record() {
         let fixture: Value =
             serde_json::from_str(include_str!("../../tests/gateway/hermes/receipt.json")).unwrap();
         let std_cfg = "model: {provider: custom, default: small, base_url: 'http://127.0.0.1:9/v1', api_key: a}\n";
-        let custom_cfg = "model:\n  provider: custom\n  default: small\n  base_url: http://127.0.0.1:9/v1\n  api_key: a\nterminal:\n  backend: docker\n  docker_image: alpine:latest\n  timeout: 60\nplatform_toolsets:\n  cli:\n    - terminal\n    - file\nagent:\n  disabled_toolsets:\n    - file\nmcp_servers:\n  docs:\n    command: echo\napprovals:\n  mode: manual\n";
+        let custom_cfg = "model:\n  provider: custom\n  default: small\n  base_url: http://127.0.0.1:9/v1\n  api_key: a\nterminal:\n  backend: docker\n  docker_image: alpine:latest\n  timeout: 60\nplatform_toolsets:\n  cli:\n    - terminal\n    - file\nagent:\n  disabled_toolsets:\n    - file\napprovals:\n  mode: manual\n";
 
         assert_receipt_case(&fixture, "cli", "/", std_cfg, None, "create_state_meta").await;
         assert_receipt_case(&fixture, "tui", "/", std_cfg, None, "tui_state_meta").await;
@@ -2060,6 +2062,108 @@ mod tests {
                 .is_some_and(|s| s.starts_with("profile-config-v1:")),
             "{receipt}"
         );
+    }
+
+    /// Settings outside the Hermes-verified subset write `{"ferrmes_unfrozen": true}` (which
+    /// Hermes refuses on open) while ferrmes reopens the chat and still enforces ownership; invalid
+    /// YAML returns an error instead of silently falling back.
+    #[tokio::test]
+    async fn unsupported_settings_save_an_unfrozen_record_that_ferrmes_reopens() {
+        let unfrozen = json!({ super::super::policy::UNFROZEN_POLICY_KEY: true });
+        let req = Map::from_iter([("cwd".to_owned(), json!("/"))]);
+        let empty_env = HashMap::new();
+        for (label, yaml) in [
+            (
+                "env_interpolation",
+                "model: {provider: custom, default: small, base_url: 'http://127.0.0.1:9/v1', api_key: '${MY_KEY}'}\n",
+            ),
+            (
+                "base_url_without_provider",
+                "model: {default: small, base_url: 'http://127.0.0.1:9/v1', api_key: a}\n",
+            ),
+            (
+                "providers_section",
+                "model: {provider: custom, default: small, base_url: 'http://127.0.0.1:9/v1', api_key: a}\nproviders:\n  other:\n    api_key: b\n",
+            ),
+            (
+                "mcp_servers_section",
+                "model: {provider: custom, default: small, base_url: 'http://127.0.0.1:9/v1', api_key: a}\nmcp_servers:\n  docs:\n    command: echo\n",
+            ),
+            ("legacy_string_model", "model: small\n"),
+            (
+                "terminal_secret",
+                "model: {provider: custom, default: small, base_url: 'http://127.0.0.1:9/v1', api_key: a}\nterminal:\n  ssh_key: /tmp/id_ed25519\n",
+            ),
+        ] {
+            let policy = super::super::policy::build_local_policy(
+                "/home/user/.hermes",
+                "local-test",
+                "cli",
+                "/",
+                None,
+                &req,
+                yaml,
+                &empty_env,
+            )
+            .unwrap();
+            assert_eq!(policy, unfrozen, "{label}");
+        }
+
+        let err = super::super::policy::build_local_policy(
+            "/home/user/.hermes",
+            "local-test",
+            "cli",
+            "/",
+            None,
+            &req,
+            "model: [unterminated\n",
+            &empty_env,
+        );
+        assert!(
+            err.is_err(),
+            "invalid YAML must fail instead of returning an empty policy"
+        );
+
+        // End-to-end: a profile with mcp_servers saves the unfrozen marker and reopens in ferrmes.
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(
+            folder.path().join("config.yaml"),
+            "model:\n  provider: custom\n  default: small\n  base_url: http://127.0.0.1:9/v1\n  api_key: a\nmcp_servers:\n  docs:\n    command: echo\n",
+        )
+        .unwrap();
+        let gateway = gateway(folder.path()).await;
+        let client = client(&gateway);
+        let create = read_request(&json!({
+            "method": "session.create",
+            "params": {"request_id": "1", "cwd": "/", "model": "small"}
+        }));
+        let session = client.create(&create).await.unwrap();
+        let id = session.id().to_string();
+        let raw: String = Connection::open(folder.path().join("state.db"))
+            .unwrap()
+            .query_row(
+                "SELECT value FROM state_meta WHERE key = ?1",
+                [format!("gateway.local_policy.v1:{id}")],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let receipt: Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(receipt["policy"], unfrozen);
+
+        // Drop in-memory session so session.resume reads and validates from state.db.
+        gateway.sessions.lock().unwrap().clear();
+        let resume = read_request(&json!({
+            "method": "session.resume",
+            "params": {"session_id": id}
+        }));
+        client.handle(&resume).await;
+        let frames = client.outbox.take().await;
+        let text = frames
+            .iter()
+            .map(|frame| frame.text.as_str())
+            .collect::<String>();
+        assert!(text.contains("\"message_count\":0"), "{text}");
+        assert!(!text.contains("storage_unavailable"), "{text}");
     }
 
     /// A compressed chat (`end_reason = 'compression'`) answers `not_found` without logging a
