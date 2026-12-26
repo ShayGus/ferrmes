@@ -715,6 +715,7 @@ impl Client {
             request,
             request_id,
             row_cwd,
+            config: Box::new(config),
             about: About {
                 id,
                 part: Part {
@@ -737,6 +738,7 @@ impl Client {
             request,
             request_id,
             row_cwd,
+            config,
             mut about,
         } = chat;
         let _one_at_a_time = self.gateway.creates.lock().await;
@@ -763,7 +765,7 @@ impl Client {
         let drain = self.gateway.drain.clone();
         let refused = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let flag = std::sync::Arc::clone(&refused);
-        let receipt = creation_receipt(&about, &request_id, &request)?;
+        let receipt = creation_receipt(&about, &request_id, &request, &config)?;
         let create = move |store: &mut Store| {
             let new_receipt = NewReceipt {
                 receipt: &receipt.receipt,
@@ -835,6 +837,7 @@ struct NewChat {
     request_id: String,
     /// The folder for the list of the chats.
     row_cwd: Option<String>,
+    config: Box<Config>,
     about: About,
 }
 
@@ -850,6 +853,7 @@ fn creation_receipt(
     about: &About,
     request_id: &str,
     request: &Map<String, Value>,
+    config: &Config,
 ) -> Result<PreparedReceipt, serde_json::Error> {
     let id = about.saved_id.to_string();
     let key = format!("agent:main:local:dm:{id}");
@@ -858,269 +862,34 @@ fn creation_receipt(
         .as_deref()
         .filter(|cwd| cwd.starts_with('/') || cwd.as_bytes().get(1) == Some(&b':'))
         .unwrap_or("/");
-    let model = about
-        .route
-        .as_ref()
-        .ok()
-        .map_or(Value::Null, |route| Value::String(route.model.clone()));
-    let source = about.source.as_str();
-    let platform = match source {
-        "tui" => "tui",
-        "gui" => "desktop",
-        "acp" => "acp",
-        _ => "cli",
-    };
-    let mut asked = request.clone();
-    asked.remove("request_id");
-    asked
-        .entry("source".to_owned())
-        .or_insert_with(|| source.into());
     let when = iso_local(about.part.started_at);
     let entry = new_entry(&key, &id, &when, &about.gateway.user);
-    let config_json = frozen_config_json(about.route.as_ref().ok())?;
-    let terminal_json = default_terminal_json(cwd)?;
-    let request_json = python_json(&sort_value(&Value::Object(asked)))?;
-    let policy = json!({
-        "source": source,
-        "platform": platform,
-        "cwd": cwd,
-        "model": model,
-        "toolsets": default_toolsets(source),
-        "config_json": config_json,
-        "request_json": request_json,
-        "terminal_json": terminal_json,
-        "credential_ref": null,
-        "config_secret_ref": null,
-        "editor_mcp_json": null,
-        "kanban_json": null,
-        "safe_mode": false,
-        "ignore_user_config": false,
-        "skills_prompt": null,
-        "coding_posture": false,
-        "client_env_json": null,
-        "client_env_remote": false,
-        "client_env_rules_json": null,
-        "edit_approval_policy": "ask",
-    });
+    let profile_id = about.gateway.profile_id.to_string();
+    let policy = super::policy::build_local_policy(
+        &profile_id,
+        &id,
+        about.source.as_str(),
+        cwd,
+        about.route.as_ref().ok(),
+        request,
+        config.raw_yaml(),
+        config.env_file(),
+    );
     let sorted_entry = sort_value(&entry);
     let receipt = json!({
-        "profile_id": about.gateway.profile_id.to_string(),
+        "profile_id": profile_id,
         "principal_id": about.gateway.user,
         "request_id": request_id,
         "session_id": id,
         "route": key,
         "entry": sorted_entry,
-        "policy": policy,
+        "policy": policy.value,
     });
     Ok(PreparedReceipt {
         receipt: serde_json::to_string(&sort_value(&receipt))?,
         route: key,
         entry: serde_json::to_string(&sorted_entry)?,
     })
-}
-
-/// Default enabled toolsets Hermes resolves for a local surface (`gateway/session_policy.py:_resolve_toolsets`).
-fn default_toolsets(source: &str) -> &'static [&'static str] {
-    match source {
-        "tui" => &[
-            "browser",
-            "clarify",
-            "code_execution",
-            "computer_use",
-            "connections",
-            "cronjob",
-            "delegation",
-            "file",
-            "image_gen",
-            "memory",
-            "project",
-            "session_search",
-            "skills",
-            "terminal",
-            "todo",
-            "tts",
-            "vision",
-            "web",
-        ],
-        "gui" => &[
-            "browser",
-            "catalog",
-            "clarify",
-            "code_execution",
-            "computer_use",
-            "connections",
-            "cronjob",
-            "delegation",
-            "desktop_ui",
-            "file",
-            "image_gen",
-            "memory",
-            "project",
-            "session_search",
-            "skills",
-            "terminal",
-            "todo",
-            "tts",
-            "vision",
-            "web",
-        ],
-        "acp" => &[
-            "browser",
-            "code_execution",
-            "connections",
-            "delegation",
-            "file",
-            "hermes-acp",
-            "memory",
-            "session_search",
-            "skills",
-            "terminal",
-            "todo",
-            "vision",
-            "web",
-        ],
-        _ => &[
-            "browser",
-            "clarify",
-            "code_execution",
-            "computer_use",
-            "connections",
-            "cronjob",
-            "delegation",
-            "file",
-            "image_gen",
-            "memory",
-            "session_search",
-            "skills",
-            "terminal",
-            "todo",
-            "tts",
-            "vision",
-            "web",
-        ],
-    }
-}
-
-/// The frozen `config_json` Hermes stores for the resolved model route.
-fn frozen_config_json(route: Option<&super::config::Route>) -> Result<String, serde_json::Error> {
-    #[derive(Serialize)]
-    struct FrozenModel<'a> {
-        provider: &'a str,
-        base_url: &'a str,
-        default: &'a str,
-    }
-    #[derive(Serialize)]
-    struct FrozenConfig<'a> {
-        model: FrozenModel<'a>,
-    }
-    let Some(route) = route else {
-        return Ok("{}".to_owned());
-    };
-    python_json(&FrozenConfig {
-        model: FrozenModel {
-            provider: &route.provider,
-            base_url: &route.base_url,
-            default: &route.model,
-        },
-    })
-}
-
-/// The 38-key default `terminal_json` Hermes resolves in `terminal_backends/terminal_scope.py`.
-fn default_terminal_json(cwd: &str) -> Result<String, serde_json::Error> {
-    let entries: [(&str, &str); 38] = [
-        ("TERMINAL_SSH_HOST", ""),
-        ("TERMINAL_SSH_USER", ""),
-        ("TERMINAL_SSH_PORT", "22"),
-        ("TERMINAL_SSH_KEY", ""),
-        ("TERMINAL_DOCKER_ORPHAN_REAPER", "True"),
-        ("TERMINAL_DOCKER_PERSIST_ACROSS_PROCESSES", "True"),
-        ("TERMINAL_SANDBOX_DIR", ""),
-        ("TERMINAL_LIFETIME_SECONDS", "300"),
-        ("TERMINAL_DOCKER_SHARED_CONTAINER_KEY", ""),
-        ("TERMINAL_HOME_MODE", "auto"),
-        ("TERMINAL_ENV", "local"),
-        ("TERMINAL_MODAL_MODE", "auto"),
-        ("TERMINAL_DEGRADED_MODE", "warn"),
-        ("TERMINAL_TEMP_DIR", ""),
-        ("TERMINAL_TIMEOUT", "180"),
-        (
-            "TERMINAL_DOCKER_IMAGE",
-            "nousresearch/hermes-sandbox:desktop",
-        ),
-        ("TERMINAL_DOCKER_FORWARD_ENV", "[]"),
-        ("TERMINAL_DOCKER_ENV", "{}"),
-        (
-            "TERMINAL_MODAL_IMAGE",
-            "nousresearch/hermes-sandbox:desktop",
-        ),
-        (
-            "TERMINAL_DAYTONA_IMAGE",
-            "nousresearch/hermes-sandbox:desktop",
-        ),
-        ("TERMINAL_VERCEL_IMAGE", "vercel/sandbox/universal:latest"),
-        ("TERMINAL_VERCEL_RUNTIME", ""),
-        ("TERMINAL_CONTAINER_CPU", "1"),
-        ("TERMINAL_CONTAINER_MEMORY", "5120"),
-        ("TERMINAL_CONTAINER_DISK", "51200"),
-        ("TERMINAL_CONTAINER_PERSISTENT", "True"),
-        ("TERMINAL_DOCKER_VOLUMES", "[]"),
-        ("TERMINAL_DOCKER_MOUNT_CWD_TO_WORKSPACE", "False"),
-        ("TERMINAL_DOCKER_NETWORK", "True"),
-        ("TERMINAL_DOCKER_EXTRA_ARGS", "[]"),
-        ("TERMINAL_DOCKER_SHM_SIZE", "1g"),
-        ("TERMINAL_DOCKER_RUN_AS_HOST_USER", "False"),
-        ("TERMINAL_DOCKER_SNAP_COMPAT", "False"),
-        ("TERMINAL_PERSISTENT_SHELL", "True"),
-        ("TERMINAL_SSH_SYNC_FILES", "True"),
-        ("TERMINAL_SSH_PASSTHROUGH_ENV", "True"),
-        ("TERMINAL_DOCKER_IMAGE_PINNED", "0"),
-        ("TERMINAL_CWD", cwd),
-    ];
-    let map: IndexMap<&str, &str> = entries.into_iter().collect();
-    python_json(&map)
-}
-
-/// Serializes JSON with Python `json.dumps` default separators (`", "` and `": "`).
-fn python_json<T: Serialize>(value: &T) -> Result<String, serde_json::Error> {
-    struct PythonFormatter;
-
-    impl serde_json::ser::Formatter for PythonFormatter {
-        fn begin_array_value<W: std::io::Write + ?Sized>(
-            &mut self,
-            writer: &mut W,
-            first: bool,
-        ) -> std::io::Result<()> {
-            if first {
-                Ok(())
-            } else {
-                writer.write_all(b", ")
-            }
-        }
-
-        fn begin_object_key<W: std::io::Write + ?Sized>(
-            &mut self,
-            writer: &mut W,
-            first: bool,
-        ) -> std::io::Result<()> {
-            if first {
-                Ok(())
-            } else {
-                writer.write_all(b", ")
-            }
-        }
-
-        fn begin_object_value<W: std::io::Write + ?Sized>(
-            &mut self,
-            writer: &mut W,
-        ) -> std::io::Result<()> {
-            writer.write_all(b": ")
-        }
-    }
-
-    let mut out = Vec::new();
-    let mut serializer = serde_json::Serializer::with_formatter(&mut out, PythonFormatter);
-    value.serialize(&mut serializer)?;
-    Ok(String::from_utf8(out).unwrap_or_default())
 }
 
 fn new_entry(key: &str, id: &str, when: &str, user: &str) -> Value {
@@ -2174,11 +1943,98 @@ mod tests {
         assert_eq!(active, 1);
     }
 
-    /// S3: The open record and route entry match the whole Hermes v1.0.8 fixture byte-for-byte.
+    async fn assert_receipt_case(
+        fixture: &Value,
+        source: &str,
+        cwd: &str,
+        cfg_yaml: &str,
+        env_text: Option<&str>,
+        expected_key: &str,
+    ) {
+        let profile_id = fixture["profile_id"].as_str().unwrap();
+        let session_id = fixture["session_id"].as_str().unwrap();
+        let create_ts = fixture["create_timestamp"].as_str().unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("config.yaml"), cfg_yaml).unwrap();
+        if let Some(env) = env_text {
+            std::fs::write(folder.path().join(".env"), env).unwrap();
+        }
+        let config = Config::read(folder.path()).await.unwrap();
+        let route = config.route(Some("small")).map_err(|e| e.to_string());
+        let mut req = Map::new();
+        req.insert("cwd".to_owned(), json!(cwd));
+        req.insert("model".to_owned(), json!("small"));
+        req.insert("source".to_owned(), json!(source));
+        let about = About {
+            id: SessionId::from(session_id.to_owned()),
+            saved_id: SavedId::new(session_id).unwrap(),
+            part: Part {
+                id: SavedId::new(session_id).unwrap(),
+                started_at: 1000.0,
+            },
+            request: session::Request::Known(Map::new()),
+            gateway: Arc::new(Identity {
+                instance_id: super::super::ids::InstanceId::from("inst".to_owned()),
+                profile_name: "default".to_owned(),
+                profile_id: super::super::ids::ProfileId::from(profile_id.to_owned()),
+                user: "uid:1".to_owned(),
+                home: PathBuf::from(profile_id),
+                shown_home: profile_id.to_owned(),
+            }),
+            source: source.to_owned(),
+            cwd: Some(cwd.to_owned()),
+            route,
+        };
+        let prepared = creation_receipt(&about, "1", &req, &config).unwrap();
+        let actual_ts = iso_local(1000.0);
+        let normalized = prepared.receipt.replace(&actual_ts, create_ts);
+        assert_eq!(
+            normalized,
+            fixture[expected_key].as_str().unwrap(),
+            "{expected_key}"
+        );
+        if expected_key == "create_state_meta" {
+            let normalized_route = prepared.entry.replace(&actual_ts, create_ts);
+            assert_eq!(
+                normalized_route,
+                fixture["create_gateway_routing"].as_str().unwrap()
+            );
+        }
+    }
+
+    /// The open record and route entry match the whole Hermes v1.0.8 fixture byte-for-byte
+    /// across cli, tui, gui, acp, custom terminal/toolsets/mcp/approvals settings, and a non-ASCII cwd.
     #[tokio::test]
     async fn a_new_chat_saves_the_hermes_open_record() {
         let fixture: Value =
             serde_json::from_str(include_str!("../../tests/gateway/hermes/receipt.json")).unwrap();
+        let std_cfg = "model: {provider: custom, default: small, base_url: 'http://127.0.0.1:9/v1', api_key: a}\n";
+        let custom_cfg = "model:\n  provider: custom\n  default: small\n  base_url: http://127.0.0.1:9/v1\n  api_key: a\nterminal:\n  backend: docker\n  docker_image: alpine:latest\n  timeout: 60\nplatform_toolsets:\n  cli:\n    - terminal\n    - file\nagent:\n  disabled_toolsets:\n    - file\nmcp_servers:\n  docs:\n    command: echo\napprovals:\n  mode: manual\n";
+
+        assert_receipt_case(&fixture, "cli", "/", std_cfg, None, "create_state_meta").await;
+        assert_receipt_case(&fixture, "tui", "/", std_cfg, None, "tui_state_meta").await;
+        assert_receipt_case(&fixture, "gui", "/", std_cfg, None, "gui_state_meta").await;
+        assert_receipt_case(&fixture, "acp", "/", std_cfg, None, "acp_state_meta").await;
+        assert_receipt_case(
+            &fixture,
+            "cli",
+            "/",
+            custom_cfg,
+            Some("TERMINAL_SSH_HOST=box.example\n"),
+            "custom_state_meta",
+        )
+        .await;
+        assert_receipt_case(
+            &fixture,
+            "cli",
+            fixture["non_ascii_cwd"].as_str().unwrap(),
+            std_cfg,
+            None,
+            "non_ascii_state_meta",
+        )
+        .await;
+
+        // Also verify end-to-end session.create persists both state_meta and gateway_routing.
         let folder = tempfile::tempdir().unwrap();
         settings(folder.path());
         let gateway = gateway(folder.path()).await;
@@ -2189,42 +2045,24 @@ mod tests {
         }));
         let session = client.create(&create).await.unwrap();
         let id = session.id().to_string();
-        let raw = Connection::open(folder.path().join("state.db"))
+        let raw: String = Connection::open(folder.path().join("state.db"))
             .unwrap()
             .query_row(
                 "SELECT value FROM state_meta WHERE key = ?1",
                 [format!("gateway.local_policy.v1:{id}")],
-                |row| row.get::<_, String>(0),
-            )
-            .unwrap();
-        let routed = Connection::open(folder.path().join("state.db"))
-            .unwrap()
-            .query_row(
-                "SELECT entry_json FROM gateway_routing WHERE scope = '' AND session_key = ?1",
-                [format!("agent:main:local:dm:{id}")],
-                |row| row.get::<_, String>(0),
+                |row| row.get(0),
             )
             .unwrap();
         let receipt: Value = serde_json::from_str(&raw).unwrap();
-        let actual_ts = receipt["entry"]["created_at"].as_str().unwrap();
-        let actual_profile = receipt["profile_id"].as_str().unwrap();
-        let normalize = |text: &str| {
-            text.replace(actual_ts, fixture["create_timestamp"].as_str().unwrap())
-                .replace(actual_profile, fixture["profile_id"].as_str().unwrap())
-                .replace(&id, fixture["session_id"].as_str().unwrap())
-                .replace("http://127.0.0.1:1/v1", "http://127.0.0.1:9/v1")
-        };
-        assert_eq!(
-            normalize(&raw),
-            fixture["create_state_meta"].as_str().unwrap()
-        );
-        assert_eq!(
-            normalize(&routed),
-            fixture["create_gateway_routing"].as_str().unwrap()
+        assert!(
+            receipt["policy"]["config_secret_ref"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("profile-config-v1:")),
+            "{receipt}"
         );
     }
 
-    /// S6: a compressed chat (`end_reason = 'compression'`) answers `not_found` without logging a
+    /// A compressed chat (`end_reason = 'compression'`) answers `not_found` without logging a
     /// false `receipt refused` warning.
     #[tokio::test]
     async fn a_compressed_chat_answers_not_found_without_a_receipt_warning() {

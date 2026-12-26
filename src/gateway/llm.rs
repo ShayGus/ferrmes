@@ -57,8 +57,6 @@ pub(super) struct Message {
     pub(super) is_summary: bool,
     /// The text in the file, before a saved request to the model replaces it.
     pub(super) stored: Arc<str>,
-    /// The text the model got last time, when it is not `stored`.
-    pub(super) api_content: Option<Arc<str>>,
 }
 
 impl Serialize for Message {
@@ -82,18 +80,13 @@ impl Message {
             of_tools: Map::new(),
             is_summary: false,
             stored: content.into(),
-            api_content: None,
         }
     }
 
     /// A question. A request that stands alone keeps `api`. Joining it with the question before it uses `stored`.
     pub(super) fn asked(stored: &str, api: Option<&str>) -> Self {
         let shown = api.unwrap_or(stored);
-        Self {
-            api_content: api.map(Into::into),
-            ..Self::new(Role::User, shown)
-        }
-        .with_stored(stored)
+        Self::new(Role::User, shown).with_stored(stored)
     }
 
     fn with_stored(mut self, stored: &str) -> Self {

@@ -17,6 +17,7 @@ mod network;
 mod outages;
 mod outbox;
 mod ownership;
+mod policy;
 mod privacy;
 mod recovery;
 mod repetition;
@@ -855,13 +856,15 @@ fn refused_receipt(
     let Some(text) = receipt else {
         return Some(MISSING.to_owned());
     };
-    let receipt = match serde_json::from_str::<Value>(text) {
-        Ok(value) if value.is_object() => value,
-        Ok(_) => return Some(NOT_OBJECT.to_owned()),
+    let receipt = match ferrmes_types::Json::parse(text) {
+        Ok(_) => match serde_json::from_str::<Value>(text) {
+            Ok(value) if value.is_object() => value,
+            _ => return Some(NOT_OBJECT.to_owned()),
+        },
         Err(error) => {
             return Some(format!(
                 "storage_unavailable at local_receipt:144, caused by {}",
-                json_decode_cause(text, &error)
+                json_decode_cause(&error.to_string())
             ));
         }
     };
@@ -916,11 +919,26 @@ fn refused_receipt(
     lineage.map(str::to_owned)
 }
 
-fn json_decode_cause(text: &str, error: &serde_json::Error) -> String {
-    if text == "{" {
-        "JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1) at raw_decode:361".to_owned()
+fn json_decode_cause(message: &str) -> String {
+    let site = if message.starts_with("Expecting value") {
+        "raw_decode:363"
+    } else if message.starts_with("Extra data") {
+        "decode:348"
     } else {
-        format!("JSONDecodeError: {error} at raw_decode:363")
+        "raw_decode:361"
+    };
+    format!("JSONDecodeError: {message} at {site}")
+}
+
+fn python_type_name(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "NoneType",
+        Value::Bool(_) => "bool",
+        Value::Number(number) if number.is_i64() || number.is_u64() => "int",
+        Value::Number(_) => "float",
+        Value::String(_) => "str",
+        Value::Array(_) => "list",
+        Value::Object(_) => "dict",
     }
 }
 
@@ -1215,19 +1233,27 @@ fn policy_flags_refusal(
 fn policy_json_refusal(policy: &serde_json::Map<String, Value>, cwd: &str) -> Option<String> {
     let mut terminal = None;
     for name in ["config_json", "request_json", "terminal_json"] {
-        let Some(text) = policy.get(name).and_then(Value::as_str) else {
+        let Some(raw_val) = policy.get(name) else {
             return Some(format!(
                 "storage_unavailable[{name}]: the stored policy object is not valid JSON at restore_policy:1263"
             ));
         };
-        let parsed = match serde_json::from_str::<Value>(text) {
-            Ok(value) => value,
-            Err(error) => {
-                return Some(format!(
-                    "storage_unavailable[{name}]: the stored policy object is not valid JSON at restore_policy:1263, caused by {}",
-                    json_decode_cause(text, &error)
-                ));
-            }
+        let Some(text) = raw_val.as_str() else {
+            let py_type = python_type_name(raw_val);
+            return Some(format!(
+                "storage_unavailable[{name}]: the stored policy object is not valid JSON at restore_policy:1263, caused by TypeError: the JSON object must be str, bytes or bytearray, not {py_type} at loads:345"
+            ));
+        };
+        if let Err(error) = ferrmes_types::Json::parse(text) {
+            return Some(format!(
+                "storage_unavailable[{name}]: the stored policy object is not valid JSON at restore_policy:1263, caused by {}",
+                json_decode_cause(&error.to_string())
+            ));
+        }
+        let Ok(parsed) = serde_json::from_str::<Value>(text) else {
+            return Some(format!(
+                "storage_unavailable[{name}]: the stored policy object is not valid JSON at restore_policy:1263"
+            ));
         };
         if !parsed.is_object() {
             return Some(format!(
@@ -1428,7 +1454,7 @@ mod receipt_tests {
         (fixture, expected, base, parts)
     }
 
-    /// S7: binding and entry refusal lines match the recorded Hermes v1.0.8 lines.
+    /// Binding and entry refusal lines match the recorded Hermes v1.0.8 lines.
     #[test]
     fn refused_receipt_matches_hermes_binding_and_entry_refusals() {
         let (_fixture, expected, base, parts) = receipt_fixtures();
@@ -1437,14 +1463,19 @@ mod receipt_tests {
             refused_receipt(&parts, None, None).as_deref(),
             expected["missing_receipt"].as_str()
         );
-        assert_eq!(
-            refused_receipt(&parts, Some("{"), None).as_deref(),
-            expected["damaged_brace"].as_str()
-        );
-        assert_eq!(
-            refused_receipt(&parts, Some("123"), None).as_deref(),
-            expected["not_object"].as_str()
-        );
+        for (key, raw) in [
+            ("damaged_brace", "{"),
+            ("damaged_cut", r#"{"a":"#),
+            ("damaged_empty", ""),
+            ("damaged_extra", "{}{}"),
+            ("not_object", "123"),
+        ] {
+            assert_eq!(
+                refused_receipt(&parts, Some(raw), None).as_deref(),
+                expected[key].as_str(),
+                "{key}"
+            );
+        }
         for (key, field) in [
             ("missing_session_id", "session_id"),
             ("missing_profile_id", "profile_id"),
@@ -1489,11 +1520,11 @@ mod receipt_tests {
         }
     }
 
-    /// S7: every `restore_policy` refusal line matches the recorded Hermes v1.0.8 lines.
+    /// Every `restore_policy` refusal line matches the recorded Hermes v1.0.8 lines.
     #[test]
     fn refused_receipt_matches_hermes_policy_refusals() {
         let (_fixture, expected, base, parts) = receipt_fixtures();
-        let policy_cases: [(&str, Mutator); 21] = [
+        let policy_cases: [(&str, Mutator); 22] = [
             ("policy_not_dict", |p| *p = json!("x")),
             ("policy_missing_config_json", |p| {
                 p.as_object_mut().unwrap().remove("config_json");
@@ -1539,6 +1570,9 @@ mod receipt_tests {
                 p["ignore_user_config"] = json!(false);
             }),
             ("policy_bad_config_json", |p| p["config_json"] = json!("{")),
+            ("policy_non_str_config_json", |p| {
+                p["config_json"] = json!(123);
+            }),
             ("policy_non_obj_request_json", |p| {
                 p["request_json"] = json!("[]");
             }),
@@ -1557,7 +1591,7 @@ mod receipt_tests {
         }
     }
 
-    /// S8: `origin_matches` follows Hermes `SessionSource.from_dict` for the launch profile.
+    /// `origin_matches` follows Hermes `SessionSource.from_dict` for the launch profile.
     #[test]
     fn origin_matches_follows_hermes_session_source_from_dict() {
         let base = json!({

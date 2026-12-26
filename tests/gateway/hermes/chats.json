@@ -3205,7 +3205,7 @@
             ]
           },
           "status": "error",
-          "text": "custom rejected your API key, so the model can't be reached. Update it in Settings \u2192 Providers, or run `hermes setup` in a terminal.\n\nProvider said: HTTP 401: bad key\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+          "text": "custom rejected your API key, so the model can't be reached. Update it in Settings → Providers, or run `hermes setup` in a terminal.\n\nProvider said: HTTP 401: bad key\n\nYour request was not processed. Send it again if you still want me to carry it out.",
           "usage": {
             "active_subagents": 0,
             "calls": 0,
@@ -3227,7 +3227,7 @@
           "error": "HTTP 401: bad key",
           "failed": true,
           "failure_reason": "auth",
-          "final_response": "custom rejected your API key, so the model can't be reached. Update it in Settings \u2192 Providers, or run `hermes setup` in a terminal.\n\nProvider said: HTTP 401: bad key",
+          "final_response": "custom rejected your API key, so the model can't be reached. Update it in Settings → Providers, or run `hermes setup` in a terminal.\n\nProvider said: HTTP 401: bad key",
           "history_offset": 0,
           "interrupted": false,
           "messages": [
@@ -4423,7 +4423,7 @@
           "failure_reason": "content_policy_blocked",
           "outcome": "failed",
           "status": "error",
-          "text": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+          "text": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
           "usage": {
             "active_subagents": 0,
             "calls": 0,
@@ -4445,7 +4445,7 @@
           "error": "content_policy_blocked: I cannot.",
           "failed": true,
           "failure_reason": "content_policy_blocked",
-          "final_response": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
+          "final_response": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
           "history_offset": 0,
           "interrupted": false,
           "messages": [],
@@ -4481,7 +4481,7 @@
             "display_kind": "content_refused",
             "display_metadata": {
               "content_refused": {
-                "notice": "This message was refused by the model's safety filter \u2014 try a different query."
+                "notice": "This message was refused by the model's safety filter — try a different query."
               },
               "gateway_input_owner": "OWNER1",
               "submission_id": "1"
@@ -4603,7 +4603,7 @@
             "display_kind": "content_refused",
             "display_metadata": {
               "content_refused": {
-                "notice": "This message was refused by the model's safety filter \u2014 try a different query."
+                "notice": "This message was refused by the model's safety filter — try a different query."
               },
               "gateway_input_owner": "OWNER1",
               "submission_id": "1"
@@ -4774,7 +4774,7 @@
             ]
           },
           "status": "error",
-          "text": "custom reported it was overloaded on all 1 attempts \u2014 it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: HTTP 503: busy\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+          "text": "custom reported it was overloaded on all 1 attempts — it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: HTTP 503: busy\n\nYour request was not processed. Send it again if you still want me to carry it out.",
           "usage": {
             "active_subagents": 0,
             "calls": 0,
@@ -4796,7 +4796,7 @@
           "error": "HTTP 503: busy",
           "failed": true,
           "failure_reason": "overloaded",
-          "final_response": "custom reported it was overloaded on all 1 attempts \u2014 it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: HTTP 503: busy",
+          "final_response": "custom reported it was overloaded on all 1 attempts — it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: HTTP 503: busy",
           "history_offset": 0,
           "interrupted": false,
           "messages": [
@@ -6394,7 +6394,7 @@
             ]
           },
           "status": "error",
-          "text": "Part one\n\ncustom rejected your API key, so the model can't be reached. Update it in Settings \u2192 Providers, or run `hermes setup` in a terminal.\n\nProvider said: HTTP 401: bad key\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+          "text": "Part one\n\ncustom rejected your API key, so the model can't be reached. Update it in Settings → Providers, or run `hermes setup` in a terminal.\n\nProvider said: HTTP 401: bad key\n\nYour request was not processed. Send it again if you still want me to carry it out.",
           "usage": {
             "active_subagents": 0,
             "calls": 0,
@@ -6416,7 +6416,7 @@
           "error": "HTTP 401: bad key",
           "failed": true,
           "failure_reason": "auth",
-          "final_response": "Part one\n\ncustom rejected your API key, so the model can't be reached. Update it in Settings \u2192 Providers, or run `hermes setup` in a terminal.\n\nProvider said: HTTP 401: bad key",
+          "final_response": "Part one\n\ncustom rejected your API key, so the model can't be reached. Update it in Settings → Providers, or run `hermes setup` in a terminal.\n\nProvider said: HTTP 401: bad key",
           "history_offset": 0,
           "interrupted": false,
           "messages": [
@@ -7203,7 +7203,7 @@
           "failure_reason": "content_policy_blocked",
           "outcome": "failed",
           "status": "error",
-          "text": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+          "text": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
           "usage": {
             "active_subagents": 0,
             "calls": 0,
@@ -7225,7 +7225,7 @@
           "error": "content_policy_blocked: I cannot.",
           "failed": true,
           "failure_reason": "content_policy_blocked",
-          "final_response": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
+          "final_response": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
           "history_offset": 0,
           "interrupted": false,
           "messages": [],
@@ -7261,7 +7261,7 @@
             "display_kind": "content_refused",
             "display_metadata": {
               "content_refused": {
-                "notice": "This message was refused by the model's safety filter \u2014 try a different query."
+                "notice": "This message was refused by the model's safety filter — try a different query."
               },
               "gateway_input_owner": "OWNER1",
               "submission_id": "1"
@@ -7582,7 +7582,7 @@
             ]
           },
           "status": "error",
-          "text": "\u26a0\ufe0f **Response Stopped \u2014 Repetition Detected**\n\nThe model fell into a repetition loop while writing this response, so continuing would only produce more repeated text. The partial response was discarded.\n\n\u2192 Switch to a different model with `/model`\n\u2192 Or resend your message (your conversation history is preserved)",
+          "text": "⚠️ **Response Stopped — Repetition Detected**\n\nThe model fell into a repetition loop while writing this response, so continuing would only produce more repeated text. The partial response was discarded.\n\n→ Switch to a different model with `/model`\n→ Or resend your message (your conversation history is preserved)",
           "usage": {
             "active_subagents": 0,
             "calls": 0,
@@ -7604,7 +7604,7 @@
           "error": "Model output entered a repetition loop and was truncated mid-loop; refusing to continue a degenerate response.",
           "failed": true,
           "failure_reason": "truncated",
-          "final_response": "\u26a0\ufe0f **Response Stopped \u2014 Repetition Detected**\n\nThe model fell into a repetition loop while writing this response, so continuing would only produce more repeated text. The partial response was discarded.\n\n\u2192 Switch to a different model with `/model`\n\u2192 Or resend your message (your conversation history is preserved)",
+          "final_response": "⚠️ **Response Stopped — Repetition Detected**\n\nThe model fell into a repetition loop while writing this response, so continuing would only produce more repeated text. The partial response was discarded.\n\n→ Switch to a different model with `/model`\n→ Or resend your message (your conversation history is preserved)",
           "history_offset": 0,
           "interrupted": false,
           "messages": [
@@ -7983,7 +7983,7 @@
             ]
           },
           "status": "complete",
-          "text": "One.\n\n\u26a0\ufe0f No reply: streaming stopped early and only a partial response was recovered. Send `continue` to resume from where it stopped.",
+          "text": "One.\n\n⚠️ No reply: streaming stopped early and only a partial response was recovered. Send `continue` to resume from where it stopped.",
           "usage": {
             "active_subagents": 0,
             "calls": 1,
@@ -8009,7 +8009,7 @@
           "error": null,
           "failed": false,
           "failure_reason": null,
-          "final_response": "One.\n\n\u26a0\ufe0f No reply: streaming stopped early and only a partial response was recovered. Send `continue` to resume from where it stopped.",
+          "final_response": "One.\n\n⚠️ No reply: streaming stopped early and only a partial response was recovered. Send `continue` to resume from where it stopped.",
           "history_offset": 0,
           "interrupted": false,
           "messages": [
@@ -8542,7 +8542,7 @@
         ],
         [
           "user",
-          "[System: The previous response was cut off by a network error mid-stream \u2014 a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+          "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
         ]
       ],
       [
@@ -8556,7 +8556,7 @@
         ],
         [
           "user",
-          "[System: The previous response was cut off by a network error mid-stream \u2014 a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+          "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
         ],
         [
           "assistant",
@@ -8603,7 +8603,7 @@
           "_compressed_summary": 0,
           "active": 1,
           "compacted": 0,
-          "content": "[System: The previous response was cut off by a network error mid-stream \u2014 a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]",
+          "content": "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]",
           "display_order": 3,
           "id": 3,
           "message_uid": "ID4",
@@ -8785,7 +8785,7 @@
             {
               "_db_persisted": true,
               "_row_id": 3,
-              "content": "[System: The previous response was cut off by a network error mid-stream \u2014 a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]",
+              "content": "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]",
               "message_uid": "ID4",
               "role": "user",
               "timestamp": "now"
@@ -8868,7 +8868,7 @@
           },
           {
             "_db_persisted": true,
-            "content": "[System: The previous response was cut off by a network error mid-stream \u2014 a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]",
+            "content": "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]",
             "message_uid": "ID4",
             "role": "user",
             "row_id": 3,
@@ -9141,7 +9141,7 @@
             ]
           },
           "status": "error",
-          "text": "\u26a0\ufe0f **Response Stopped \u2014 Repetition Detected**\n\nThe model fell into a repetition loop while writing this response, so continuing would only produce more repeated text. The partial response was discarded.\n\n\u2192 Switch to a different model with `/model`\n\u2192 Or resend your message (your conversation history is preserved)",
+          "text": "⚠️ **Response Stopped — Repetition Detected**\n\nThe model fell into a repetition loop while writing this response, so continuing would only produce more repeated text. The partial response was discarded.\n\n→ Switch to a different model with `/model`\n→ Or resend your message (your conversation history is preserved)",
           "usage": {
             "active_subagents": 0,
             "calls": 0,
@@ -9163,7 +9163,7 @@
           "error": "Model output entered a repetition loop and was truncated mid-loop; refusing to continue a degenerate response.",
           "failed": true,
           "failure_reason": "truncated",
-          "final_response": "\u26a0\ufe0f **Response Stopped \u2014 Repetition Detected**\n\nThe model fell into a repetition loop while writing this response, so continuing would only produce more repeated text. The partial response was discarded.\n\n\u2192 Switch to a different model with `/model`\n\u2192 Or resend your message (your conversation history is preserved)",
+          "final_response": "⚠️ **Response Stopped — Repetition Detected**\n\nThe model fell into a repetition loop while writing this response, so continuing would only produce more repeated text. The partial response was discarded.\n\n→ Switch to a different model with `/model`\n→ Or resend your message (your conversation history is preserved)",
           "history_offset": 0,
           "interrupted": false,
           "messages": [
@@ -9909,17 +9909,17 @@
       [
         [
           "user",
-          "a\ufffd b\ufffd"
+          "a� b�"
         ]
       ],
       [
         [
           "user",
-          "a\ufffd b\ufffd"
+          "a� b�"
         ],
         [
           "assistant",
-          "Hi\ufffd."
+          "Hi�."
         ],
         [
           "user",
@@ -9929,11 +9929,11 @@
       [
         [
           "user",
-          "a\ufffd b\ufffd"
+          "a� b�"
         ],
         [
           "assistant",
-          "Hi\ufffd."
+          "Hi�."
         ],
         [
           "user",
@@ -9955,7 +9955,7 @@
           "_compressed_summary": 0,
           "active": 1,
           "compacted": 0,
-          "content": "a\ufffd b\ufffd",
+          "content": "a� b�",
           "display_metadata": "{\"gateway_input_owner\": \"OWNER1\", \"submission_id\": \"1\"}",
           "display_order": 1,
           "id": 1,
@@ -9970,7 +9970,7 @@
           "_compressed_summary": 0,
           "active": 1,
           "compacted": 0,
-          "content": "Hi\ufffd.",
+          "content": "Hi�.",
           "display_order": 2,
           "finish_reason": "stop",
           "id": 2,
@@ -10124,7 +10124,7 @@
             ]
           },
           "status": "complete",
-          "text": "Hi\ufffd.",
+          "text": "Hi�.",
           "usage": {
             "active_subagents": 0,
             "calls": 1,
@@ -10150,14 +10150,14 @@
           "error": null,
           "failed": false,
           "failure_reason": null,
-          "final_response": "Hi\ufffd.",
+          "final_response": "Hi�.",
           "history_offset": 0,
           "interrupted": false,
           "messages": [
             {
               "_db_persisted": true,
               "_row_id": 2,
-              "content": "Hi\ufffd.",
+              "content": "Hi�.",
               "finish_reason": "stop",
               "message_uid": "ID3",
               "role": "assistant",
@@ -10208,7 +10208,7 @@
         "messages": [
           {
             "_db_persisted": true,
-            "content": "a\ufffd b\ufffd",
+            "content": "a� b�",
             "display_metadata": {
               "gateway_input_owner": "OWNER1",
               "submission_id": "1"
@@ -10221,7 +10221,7 @@
           },
           {
             "_db_persisted": true,
-            "content": "Hi\ufffd.",
+            "content": "Hi�.",
             "finish_reason": "stop",
             "message_uid": "ID3",
             "role": "assistant",
@@ -10328,7 +10328,7 @@
         "messages": [
           {
             "_db_persisted": true,
-            "content": "a\ufffd b\ufffd",
+            "content": "a� b�",
             "display_metadata": {
               "gateway_input_owner": "OWNER1",
               "submission_id": "1"
@@ -10341,7 +10341,7 @@
           },
           {
             "_db_persisted": true,
-            "content": "Hi\ufffd.",
+            "content": "Hi�.",
             "finish_reason": "stop",
             "message_uid": "ID3",
             "role": "assistant",
@@ -12078,7 +12078,7 @@
             ]
           },
           "status": "error",
-          "text": "custom rejected your API key, so the model can't be reached. Update it in Settings \u2192 Providers, or run `hermes setup` in a terminal.\n\nProvider said: HTTP 401: bad key\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+          "text": "custom rejected your API key, so the model can't be reached. Update it in Settings → Providers, or run `hermes setup` in a terminal.\n\nProvider said: HTTP 401: bad key\n\nYour request was not processed. Send it again if you still want me to carry it out.",
           "usage": {
             "active_subagents": 0,
             "calls": 0,
@@ -12105,7 +12105,7 @@
           "error": "HTTP 401: bad key",
           "failed": true,
           "failure_reason": "auth",
-          "final_response": "custom rejected your API key, so the model can't be reached. Update it in Settings \u2192 Providers, or run `hermes setup` in a terminal.\n\nProvider said: HTTP 401: bad key",
+          "final_response": "custom rejected your API key, so the model can't be reached. Update it in Settings → Providers, or run `hermes setup` in a terminal.\n\nProvider said: HTTP 401: bad key",
           "history_offset": 2,
           "interrupted": false,
           "messages": [
@@ -12158,7 +12158,7 @@
           "failure_reason": "content_policy_blocked",
           "outcome": "failed",
           "status": "error",
-          "text": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+          "text": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
           "usage": {
             "active_subagents": 0,
             "calls": 0,
@@ -12180,7 +12180,7 @@
           "error": "content_policy_blocked: I cannot.",
           "failed": true,
           "failure_reason": "content_policy_blocked",
-          "final_response": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
+          "final_response": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
           "history_offset": 4,
           "interrupted": false,
           "messages": [],
@@ -12505,7 +12505,7 @@
             "display_kind": "content_refused",
             "display_metadata": {
               "content_refused": {
-                "notice": "This message was refused by the model's safety filter \u2014 try a different query."
+                "notice": "This message was refused by the model's safety filter — try a different query."
               },
               "gateway_input_owner": "OWNER3",
               "submission_id": "3"
@@ -13144,7 +13144,7 @@
             ]
           },
           "status": "error",
-          "text": "custom rejected your API key, so the model can't be reached. Update it in Settings \u2192 Providers, or run `hermes setup` in a terminal.\n\nProvider said: HTTP 401: bad key\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+          "text": "custom rejected your API key, so the model can't be reached. Update it in Settings → Providers, or run `hermes setup` in a terminal.\n\nProvider said: HTTP 401: bad key\n\nYour request was not processed. Send it again if you still want me to carry it out.",
           "usage": {
             "active_subagents": 0,
             "calls": 0,
@@ -13166,7 +13166,7 @@
           "error": "HTTP 401: bad key",
           "failed": true,
           "failure_reason": "auth",
-          "final_response": "custom rejected your API key, so the model can't be reached. Update it in Settings \u2192 Providers, or run `hermes setup` in a terminal.\n\nProvider said: HTTP 401: bad key",
+          "final_response": "custom rejected your API key, so the model can't be reached. Update it in Settings → Providers, or run `hermes setup` in a terminal.\n\nProvider said: HTTP 401: bad key",
           "history_offset": 2,
           "interrupted": false,
           "messages": [
@@ -13435,7 +13435,7 @@
         ],
         [
           "user",
-          "[System: The previous response was cut off by a network error mid-stream \u2014 a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+          "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
         ]
       ],
       [
@@ -13457,7 +13457,7 @@
         ],
         [
           "user",
-          "[System: The previous response was cut off by a network error mid-stream \u2014 a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+          "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
         ],
         [
           "assistant",
@@ -13535,7 +13535,7 @@
           "_compressed_summary": 0,
           "active": 1,
           "compacted": 0,
-          "content": "[System: The previous response was cut off by a network error mid-stream \u2014 a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]",
+          "content": "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]",
           "display_order": 5,
           "id": 5,
           "message_uid": "ID7",
@@ -13684,7 +13684,7 @@
             ]
           },
           "status": "error",
-          "text": "Part one\n\ncustom rejected your API key, so the model can't be reached. Update it in Settings \u2192 Providers, or run `hermes setup` in a terminal.\n\nProvider said: HTTP 401: bad key\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+          "text": "Part one\n\ncustom rejected your API key, so the model can't be reached. Update it in Settings → Providers, or run `hermes setup` in a terminal.\n\nProvider said: HTTP 401: bad key\n\nYour request was not processed. Send it again if you still want me to carry it out.",
           "usage": {
             "active_subagents": 0,
             "calls": 0,
@@ -13711,7 +13711,7 @@
           "error": "HTTP 401: bad key",
           "failed": true,
           "failure_reason": "auth",
-          "final_response": "Part one\n\ncustom rejected your API key, so the model can't be reached. Update it in Settings \u2192 Providers, or run `hermes setup` in a terminal.\n\nProvider said: HTTP 401: bad key",
+          "final_response": "Part one\n\ncustom rejected your API key, so the model can't be reached. Update it in Settings → Providers, or run `hermes setup` in a terminal.\n\nProvider said: HTTP 401: bad key",
           "history_offset": 0,
           "interrupted": false,
           "messages": [
@@ -13805,7 +13805,7 @@
             {
               "_db_persisted": true,
               "_row_id": 5,
-              "content": "[System: The previous response was cut off by a network error mid-stream \u2014 a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]",
+              "content": "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]",
               "message_uid": "ID7",
               "role": "user",
               "timestamp": "now"
@@ -13862,7 +13862,7 @@
             ]
           },
           "status": "error",
-          "text": "\u26a0\ufe0f **Response Stopped \u2014 Repetition Detected**\n\nThe model fell into a repetition loop while writing this response, so continuing would only produce more repeated text. The partial response was discarded.\n\n\u2192 Switch to a different model with `/model`\n\u2192 Or resend your message (your conversation history is preserved)",
+          "text": "⚠️ **Response Stopped — Repetition Detected**\n\nThe model fell into a repetition loop while writing this response, so continuing would only produce more repeated text. The partial response was discarded.\n\n→ Switch to a different model with `/model`\n→ Or resend your message (your conversation history is preserved)",
           "usage": {
             "active_subagents": 0,
             "calls": 1,
@@ -13893,7 +13893,7 @@
           "error": "Model output entered a repetition loop and was truncated mid-loop; refusing to continue a degenerate response.",
           "failed": true,
           "failure_reason": "truncated",
-          "final_response": "\u26a0\ufe0f **Response Stopped \u2014 Repetition Detected**\n\nThe model fell into a repetition loop while writing this response, so continuing would only produce more repeated text. The partial response was discarded.\n\n\u2192 Switch to a different model with `/model`\n\u2192 Or resend your message (your conversation history is preserved)",
+          "final_response": "⚠️ **Response Stopped — Repetition Detected**\n\nThe model fell into a repetition loop while writing this response, so continuing would only produce more repeated text. The partial response was discarded.\n\n→ Switch to a different model with `/model`\n→ Or resend your message (your conversation history is preserved)",
           "history_offset": 6,
           "interrupted": false,
           "messages": [
@@ -14299,7 +14299,7 @@
             ]
           },
           "status": "error",
-          "text": "This conversation (including attachments) has grown too large to send to small, and Hermes couldn't shrink it enough automatically. Start a new session with /new (your history is kept), or try /compress once more.\n\n\ud83d\udd04 Session auto-reset \u2014 the conversation exceeded the maximum context size and could not be compressed further. Your next message will start a fresh session.",
+          "text": "This conversation (including attachments) has grown too large to send to small, and Hermes couldn't shrink it enough automatically. Start a new session with /new (your history is kept), or try /compress once more.\n\n🔄 Session auto-reset — the conversation exceeded the maximum context size and could not be compressed further. Your next message will start a fresh session.",
           "usage": {
             "active_subagents": 0,
             "calls": 1,
@@ -18995,7 +18995,7 @@
             ]
           },
           "status": "error",
-          "text": "This conversation (including attachments) has grown too large to send to small, and Hermes couldn't shrink it enough automatically. Start a new session with /new (your history is kept), or try /compress once more.\n\n\ud83d\udd04 Session auto-reset \u2014 the conversation exceeded the maximum context size and could not be compressed further. Your next message will start a fresh session.",
+          "text": "This conversation (including attachments) has grown too large to send to small, and Hermes couldn't shrink it enough automatically. Start a new session with /new (your history is kept), or try /compress once more.\n\n🔄 Session auto-reset — the conversation exceeded the maximum context size and could not be compressed further. Your next message will start a fresh session.",
           "usage": {
             "active_subagents": 0,
             "calls": 0,
@@ -19416,7 +19416,7 @@
             ]
           },
           "status": "error",
-          "text": "This conversation (including attachments) has grown too large to send to small, and Hermes couldn't shrink it enough automatically. Start a new session with /new (your history is kept), or try /compress once more.\n\n\ud83d\udd04 Session auto-reset \u2014 the conversation exceeded the maximum context size and could not be compressed further. Your next message will start a fresh session.",
+          "text": "This conversation (including attachments) has grown too large to send to small, and Hermes couldn't shrink it enough automatically. Start a new session with /new (your history is kept), or try /compress once more.\n\n🔄 Session auto-reset — the conversation exceeded the maximum context size and could not be compressed further. Your next message will start a fresh session.",
           "usage": {
             "active_subagents": 0,
             "calls": 1,
@@ -21317,14 +21317,14 @@
           },
           "outcome": "failed",
           "status": "error",
-          "text": "\u26a0\ufe0f This session's history is temporarily unavailable, so this message was not processed. Ask the operator to inspect state.db, then resend after it is healthy. Use /reset only if you intentionally want to start a new conversation."
+          "text": "⚠️ This session's history is temporarily unavailable, so this message was not processed. Ask the operator to inspect state.db, then resend after it is healthy. Use /reset only if you intentionally want to start a new conversation."
         },
         "execution_generation": 2,
         "outcome": "failed",
         "result": {
           "_messages_are_turn_suffix": true,
           "completed": false,
-          "error": "\u26a0\ufe0f This session's history is temporarily unavailable, so this message was not processed. Ask the operator to inspect state.db, then resend after it is healthy. Use /reset only if you intentionally want to start a new conversation.",
+          "error": "⚠️ This session's history is temporarily unavailable, so this message was not processed. Ask the operator to inspect state.db, then resend after it is healthy. Use /reset only if you intentionally want to start a new conversation.",
           "failed": true,
           "failure_reason": null,
           "final_response": "",
@@ -21335,7 +21335,7 @@
           "session_id": null
         }
       },
-      "ERROR gateway.session: Transcript read failed for session CHAT1; refusing to treat the conversation as empty: Could not decode to UTF-8 column 'content' with text '\ufffdA'",
+      "ERROR gateway.session: Transcript read failed for session CHAT1; refusing to treat the conversation as empty: Could not decode to UTF-8 column 'content' with text '�A'",
       {
         "event": {
           "outcome": "completed",
@@ -24629,7 +24629,7 @@
           "failure_reason": "content_policy_blocked",
           "outcome": "failed",
           "status": "error",
-          "text": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+          "text": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
           "usage": {
             "active_subagents": 0,
             "calls": 0,
@@ -24651,7 +24651,7 @@
           "error": "content_policy_blocked: I cannot.",
           "failed": true,
           "failure_reason": "content_policy_blocked",
-          "final_response": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
+          "final_response": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
           "history_offset": 0,
           "interrupted": false,
           "messages": [],
@@ -26739,7 +26739,7 @@
           "_compressed_summary": 0,
           "active": 0,
           "compacted": 1,
-          "content": "\ufffdA",
+          "content": "�A",
           "display_order": 3,
           "id": 3,
           "message_uid": "ID4",
@@ -27314,7 +27314,7 @@
             ]
           },
           "status": "error",
-          "text": "This conversation (including attachments) has grown too large to send to small, and Hermes couldn't shrink it enough automatically. Start a new session with /new (your history is kept), or try /compress once more.\n\n\ud83d\udd04 Session auto-reset \u2014 the conversation exceeded the maximum context size and could not be compressed further. Your next message will start a fresh session.",
+          "text": "This conversation (including attachments) has grown too large to send to small, and Hermes couldn't shrink it enough automatically. Start a new session with /new (your history is kept), or try /compress once more.\n\n🔄 Session auto-reset — the conversation exceeded the maximum context size and could not be compressed further. Your next message will start a fresh session.",
           "usage": {
             "active_subagents": 0,
             "calls": 1,
@@ -28431,7 +28431,7 @@
           "failure_reason": "content_policy_blocked",
           "outcome": "failed",
           "status": "error",
-          "text": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+          "text": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
           "usage": {
             "active_subagents": 0,
             "calls": 1,
@@ -28457,7 +28457,7 @@
           "error": "content_policy_blocked: I cannot.",
           "failed": true,
           "failure_reason": "content_policy_blocked",
-          "final_response": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
+          "final_response": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
           "history_offset": 2,
           "interrupted": false,
           "messages": [],
@@ -28494,7 +28494,7 @@
             "display_kind": "content_refused",
             "display_metadata": {
               "content_refused": {
-                "notice": "This message was refused by the model's safety filter \u2014 try a different query."
+                "notice": "This message was refused by the model's safety filter — try a different query."
               },
               "gateway_input_owner": "OWNER1",
               "submission_id": "1"
@@ -28616,7 +28616,7 @@
             "display_kind": "content_refused",
             "display_metadata": {
               "content_refused": {
-                "notice": "This message was refused by the model's safety filter \u2014 try a different query."
+                "notice": "This message was refused by the model's safety filter — try a different query."
               },
               "gateway_input_owner": "OWNER1",
               "submission_id": "1"
@@ -29316,7 +29316,7 @@
             ]
           },
           "status": "error",
-          "text": "This conversation (including attachments) has grown too large to send to small, and Hermes couldn't shrink it enough automatically. Start a new session with /new (your history is kept), or try /compress once more.\n\n\ud83d\udd04 Session auto-reset \u2014 the conversation exceeded the maximum context size and could not be compressed further. Your next message will start a fresh session.",
+          "text": "This conversation (including attachments) has grown too large to send to small, and Hermes couldn't shrink it enough automatically. Start a new session with /new (your history is kept), or try /compress once more.\n\n🔄 Session auto-reset — the conversation exceeded the maximum context size and could not be compressed further. Your next message will start a fresh session.",
           "usage": {
             "active_subagents": 0,
             "calls": 1,
@@ -29814,7 +29814,7 @@
             ]
           },
           "status": "error",
-          "text": "This conversation (including attachments) has grown too large to send to small, and Hermes couldn't shrink it enough automatically. Start a new session with /new (your history is kept), or try /compress once more.\n\n\ud83d\udd04 Session auto-reset \u2014 the conversation exceeded the maximum context size and could not be compressed further. Your next message will start a fresh session.",
+          "text": "This conversation (including attachments) has grown too large to send to small, and Hermes couldn't shrink it enough automatically. Start a new session with /new (your history is kept), or try /compress once more.\n\n🔄 Session auto-reset — the conversation exceeded the maximum context size and could not be compressed further. Your next message will start a fresh session.",
           "usage": {
             "active_subagents": 0,
             "calls": 1,
@@ -30556,7 +30556,7 @@
             ]
           },
           "status": "error",
-          "text": "This conversation (including attachments) has grown too large to send to small, and Hermes couldn't shrink it enough automatically. Start a new session with /new (your history is kept), or try /compress once more.\n\n\ud83d\udd04 Session auto-reset \u2014 the conversation exceeded the maximum context size and could not be compressed further. Your next message will start a fresh session.",
+          "text": "This conversation (including attachments) has grown too large to send to small, and Hermes couldn't shrink it enough automatically. Start a new session with /new (your history is kept), or try /compress once more.\n\n🔄 Session auto-reset — the conversation exceeded the maximum context size and could not be compressed further. Your next message will start a fresh session.",
           "usage": {
             "active_subagents": 0,
             "calls": 1,
@@ -31928,7 +31928,7 @@
           "failure_reason": "content_policy_blocked",
           "outcome": "failed",
           "status": "error",
-          "text": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+          "text": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
           "usage": {
             "active_subagents": 0,
             "calls": 0,
@@ -31950,7 +31950,7 @@
           "error": "content_policy_blocked: I cannot.",
           "failed": true,
           "failure_reason": "content_policy_blocked",
-          "final_response": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
+          "final_response": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
           "history_offset": 0,
           "interrupted": false,
           "messages": [],
@@ -32259,7 +32259,7 @@
           "failure_reason": "content_policy_blocked",
           "outcome": "failed",
           "status": "error",
-          "text": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+          "text": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
           "usage": {
             "active_subagents": 0,
             "calls": 0,
@@ -32281,7 +32281,7 @@
           "error": "content_policy_blocked: I cannot.",
           "failed": true,
           "failure_reason": "content_policy_blocked",
-          "final_response": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
+          "final_response": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
           "history_offset": 0,
           "interrupted": false,
           "messages": [],
@@ -32552,7 +32552,7 @@
           "failure_reason": "content_policy_blocked",
           "outcome": "failed",
           "status": "error",
-          "text": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+          "text": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
           "usage": {
             "active_subagents": 0,
             "calls": 0,
@@ -32574,7 +32574,7 @@
           "error": "content_policy_blocked: I cannot.",
           "failed": true,
           "failure_reason": "content_policy_blocked",
-          "final_response": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
+          "final_response": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
           "history_offset": 0,
           "interrupted": false,
           "messages": [],
@@ -34253,7 +34253,7 @@
         ],
         [
           "user",
-          "[System: The previous response was cut off by a network error mid-stream \u2014 a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+          "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
         ]
       ],
       [
@@ -34267,7 +34267,7 @@
         ],
         [
           "user",
-          "[System: The previous response was cut off by a network error mid-stream \u2014 a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+          "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
         ],
         [
           "assistant",
@@ -34321,7 +34321,7 @@
           "_compressed_summary": 0,
           "active": 0,
           "compacted": 0,
-          "content": "[System: The previous response was cut off by a network error mid-stream \u2014 a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]",
+          "content": "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]",
           "display_order": 3,
           "id": 3,
           "message_uid": "ID4",
@@ -34503,7 +34503,7 @@
             {
               "_db_persisted": true,
               "_row_id": 3,
-              "content": "[System: The previous response was cut off by a network error mid-stream \u2014 a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]",
+              "content": "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]",
               "message_uid": "ID4",
               "role": "user",
               "timestamp": "now"
@@ -34548,7 +34548,7 @@
           "failure_reason": "content_policy_blocked",
           "outcome": "failed",
           "status": "error",
-          "text": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+          "text": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
           "usage": {
             "active_subagents": 0,
             "calls": 1,
@@ -34574,7 +34574,7 @@
           "error": "content_policy_blocked: I cannot.",
           "failed": true,
           "failure_reason": "content_policy_blocked",
-          "final_response": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
+          "final_response": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
           "history_offset": 4,
           "interrupted": false,
           "messages": [],
@@ -34610,7 +34610,7 @@
             "display_kind": "content_refused",
             "display_metadata": {
               "content_refused": {
-                "notice": "This message was refused by the model's safety filter \u2014 try a different query."
+                "notice": "This message was refused by the model's safety filter — try a different query."
               },
               "gateway_input_owner": "OWNER1",
               "submission_id": "1"
@@ -35005,7 +35005,7 @@
           "failure_reason": "content_policy_blocked",
           "outcome": "failed",
           "status": "error",
-          "text": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+          "text": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
           "usage": {
             "active_subagents": 0,
             "calls": 1,
@@ -35031,7 +35031,7 @@
           "error": "content_policy_blocked: I cannot.",
           "failed": true,
           "failure_reason": "content_policy_blocked",
-          "final_response": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
+          "final_response": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
           "history_offset": 4,
           "interrupted": false,
           "messages": [],
@@ -35067,7 +35067,7 @@
             "display_kind": "content_refused",
             "display_metadata": {
               "content_refused": {
-                "notice": "This message was refused by the model's safety filter \u2014 try a different query."
+                "notice": "This message was refused by the model's safety filter — try a different query."
               },
               "gateway_input_owner": "OWNER1",
               "submission_id": "1"
@@ -36814,7 +36814,7 @@
           "failure_reason": "content_policy_blocked",
           "outcome": "failed",
           "status": "error",
-          "text": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+          "text": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
           "usage": {
             "active_subagents": 0,
             "calls": 1,
@@ -36840,7 +36840,7 @@
           "error": "content_policy_blocked: I cannot.",
           "failed": true,
           "failure_reason": "content_policy_blocked",
-          "final_response": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
+          "final_response": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
           "history_offset": 2,
           "interrupted": false,
           "messages": [],
@@ -36876,7 +36876,7 @@
             "display_kind": "content_refused",
             "display_metadata": {
               "content_refused": {
-                "notice": "This message was refused by the model's safety filter \u2014 try a different query."
+                "notice": "This message was refused by the model's safety filter — try a different query."
               },
               "gateway_input_owner": "OWNER1",
               "submission_id": "1"
@@ -36998,7 +36998,7 @@
             "display_kind": "content_refused",
             "display_metadata": {
               "content_refused": {
-                "notice": "This message was refused by the model's safety filter \u2014 try a different query."
+                "notice": "This message was refused by the model's safety filter — try a different query."
               },
               "gateway_input_owner": "OWNER1",
               "submission_id": "1"
@@ -37278,7 +37278,7 @@
           "failure_reason": "content_policy_blocked",
           "outcome": "failed",
           "status": "error",
-          "text": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+          "text": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
           "usage": {
             "active_subagents": 0,
             "calls": 1,
@@ -37304,7 +37304,7 @@
           "error": "content_policy_blocked: I cannot.",
           "failed": true,
           "failure_reason": "content_policy_blocked",
-          "final_response": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
+          "final_response": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
           "history_offset": 2,
           "interrupted": false,
           "messages": [],
@@ -38106,7 +38106,7 @@
         ],
         [
           "user",
-          "[System: The previous response was cut off by a network error mid-stream \u2014 a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+          "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
         ]
       ],
       [
@@ -38120,7 +38120,7 @@
         ],
         [
           "user",
-          "[System: The previous response was cut off by a network error mid-stream \u2014 a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
+          "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]"
         ],
         [
           "assistant",
@@ -38421,7 +38421,7 @@
               "timestamp": "now"
             },
             {
-              "content": "[System: The previous response was cut off by a network error mid-stream \u2014 a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]",
+              "content": "[System: The previous response was cut off by a network error mid-stream — a transport interruption, NOT a change in your capabilities. Your tools are still fully available; call them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you left off. Do not restart or repeat prior text.]",
               "role": "user",
               "timestamp": "now"
             },
@@ -39009,7 +39009,7 @@
           "failure_reason": "content_policy_blocked",
           "outcome": "failed",
           "status": "error",
-          "text": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+          "text": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
           "usage": {
             "active_subagents": 0,
             "calls": 1,
@@ -39035,7 +39035,7 @@
           "error": "content_policy_blocked: I cannot.",
           "failed": true,
           "failure_reason": "content_policy_blocked",
-          "final_response": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
+          "final_response": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
           "history_offset": 2,
           "interrupted": false,
           "messages": [],
@@ -40124,7 +40124,7 @@
           "failure_reason": "content_policy_blocked",
           "outcome": "failed",
           "status": "error",
-          "text": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+          "text": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
           "usage": {
             "active_subagents": 0,
             "calls": 2,
@@ -40150,7 +40150,7 @@
           "error": "content_policy_blocked: I cannot.",
           "failed": true,
           "failure_reason": "content_policy_blocked",
-          "final_response": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
+          "final_response": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
           "history_offset": 4,
           "interrupted": false,
           "messages": [],
@@ -40208,7 +40208,7 @@
             "display_kind": "content_refused",
             "display_metadata": {
               "content_refused": {
-                "notice": "This message was refused by the model's safety filter \u2014 try a different query."
+                "notice": "This message was refused by the model's safety filter — try a different query."
               },
               "gateway_input_owner": "OWNER2",
               "submission_id": "2"
@@ -43610,7 +43610,7 @@
             ]
           },
           "status": "error",
-          "text": "custom didn't respond in time on any of 1 attempts \u2014 it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: HTTP 408: slow\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+          "text": "custom didn't respond in time on any of 1 attempts — it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: HTTP 408: slow\n\nYour request was not processed. Send it again if you still want me to carry it out.",
           "usage": {
             "active_subagents": 0,
             "calls": 0,
@@ -43632,7 +43632,7 @@
           "error": "HTTP 408: slow",
           "failed": true,
           "failure_reason": "timeout",
-          "final_response": "custom didn't respond in time on any of 1 attempts \u2014 it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: HTTP 408: slow",
+          "final_response": "custom didn't respond in time on any of 1 attempts — it looks temporarily unavailable. Wait a minute and send /retry, or switch models with /model. To avoid this in future, add a backup provider with `hermes fallback add`.\n\nProvider said: HTTP 408: slow",
           "history_offset": 0,
           "interrupted": false,
           "messages": [
@@ -44414,7 +44414,7 @@
           "failure_reason": "content_policy_blocked",
           "outcome": "failed",
           "status": "error",
-          "text": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+          "text": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
           "usage": {
             "active_subagents": 0,
             "calls": 0,
@@ -44436,7 +44436,7 @@
           "error": "content_policy_blocked: I cannot.",
           "failed": true,
           "failure_reason": "content_policy_blocked",
-          "final_response": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
+          "final_response": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
           "history_offset": 1,
           "interrupted": false,
           "messages": [],
@@ -44481,7 +44481,7 @@
             "display_kind": "content_refused",
             "display_metadata": {
               "content_refused": {
-                "notice": "This message was refused by the model's safety filter \u2014 try a different query."
+                "notice": "This message was refused by the model's safety filter — try a different query."
               },
               "gateway_input_owner": "OWNER1",
               "submission_id": "1"
@@ -44632,7 +44632,7 @@
           "failure_reason": "content_policy_blocked",
           "outcome": "failed",
           "status": "error",
-          "text": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
+          "text": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.\n\nYour request was not processed. Send it again if you still want me to carry it out.",
           "usage": {
             "active_subagents": 0,
             "calls": 0,
@@ -44654,7 +44654,7 @@
           "error": "content_policy_blocked: I cannot.",
           "failed": true,
           "failure_reason": "content_policy_blocked",
-          "final_response": "\u26a0\ufe0f custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck \u2014 just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
+          "final_response": "⚠️ custom's safety filter refused this request, so the model didn't answer. That message has been left out of this conversation, so you're not stuck — just ask something else and you can keep going. Rewording it, removing any sensitive attachments, or switching models with /model can also help. If a later message is refused too, start a new chat with /new (in a Bot Chat, Archive it from its tab menu).\n\nProvider said: I cannot.",
           "history_offset": 1,
           "interrupted": false,
           "messages": [],
@@ -44708,7 +44708,7 @@
             "display_kind": "content_refused",
             "display_metadata": {
               "content_refused": {
-                "notice": "This message was refused by the model's safety filter \u2014 try a different query."
+                "notice": "This message was refused by the model's safety filter — try a different query."
               },
               "gateway_input_owner": "OWNER1",
               "submission_id": "1"
@@ -46586,7 +46586,7 @@
             ]
           },
           "status": "error",
-          "text": "This conversation (including attachments) has grown too large to send to small, and Hermes couldn't shrink it enough automatically. Start a new session with /new (your history is kept), or try /compress once more.\n\n\ud83d\udd04 Session auto-reset \u2014 the conversation exceeded the maximum context size and could not be compressed further. Your next message will start a fresh session.",
+          "text": "This conversation (including attachments) has grown too large to send to small, and Hermes couldn't shrink it enough automatically. Start a new session with /new (your history is kept), or try /compress once more.\n\n🔄 Session auto-reset — the conversation exceeded the maximum context size and could not be compressed further. Your next message will start a fresh session.",
           "usage": {
             "active_subagents": 0,
             "calls": 1,

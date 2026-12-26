@@ -1037,7 +1037,6 @@ fn merge_saved(chat: &mut Vec<Message>, message: Message, is_live: bool) {
         let merged = join_texts(&prev, &next, "\n\n");
         last.stored = Arc::clone(&merged);
         last.content = merged;
-        last.api_content = None;
         return;
     }
     if last.content.is_empty() {
@@ -1048,7 +1047,7 @@ fn merge_saved(chat: &mut Vec<Message>, message: Message, is_live: bool) {
 }
 
 /// Pass 2 of Hermes (`agent/agent_runtime_helpers.py:drop_thinking_only_and_merge_users`): joins
-/// any remaining adjacent messages of the same side right before sending, keeping `api_content`.
+/// any remaining adjacent messages of the same side right before sending, keeping `content`.
 fn merge_for_send(chat: &mut Vec<Message>, message: Message) {
     let Some(last) = chat.last_mut().filter(|last| can_join(last, &message)) else {
         return chat.push(message);
@@ -1059,11 +1058,8 @@ fn merge_for_send(chat: &mut Vec<Message>, message: Message) {
         "\n"
     };
     if last.role == Role::User {
-        let prev = last.api_content.as_deref().unwrap_or(&last.content);
-        let next = message.api_content.as_deref().unwrap_or(&message.content);
-        let merged = join_texts(prev, next, between);
+        let merged = join_texts(&last.content, &message.content, between);
         last.content = merged;
-        last.api_content = None;
         return;
     }
     if last.content.is_empty() {
@@ -1652,6 +1648,17 @@ mod tests {
         let (messages, _) = turn.ask(Instant::now());
         assert_eq!(messages.len(), 1);
         assert_eq!(&*messages[0].content, "Api summary.\n\nApi next?");
+    }
+
+    /// Text appended to a question with other text (such as a continuation nudge after an empty cut)
+    /// is preserved when a later user message joins onto it at send time.
+    #[test]
+    fn appended_continuation_text_is_kept_when_joining_at_send_time() {
+        let mut chat = vec![Message::asked("Stored", Some("Api"))];
+        chat[0].append("\n\nContinue.");
+        merge_for_send(&mut chat, Message::asked("More?", Some("Api more?")));
+        assert_eq!(chat.len(), 1);
+        assert_eq!(&*chat[0].content, "Api\n\nContinue.\n\nApi more?");
     }
     use reqwest::{
         StatusCode,

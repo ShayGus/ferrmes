@@ -147,7 +147,6 @@ fn message_for_model(stored: &StoredMessage) -> Option<Message> {
         of_tools,
         is_summary: details.compressed_summary,
         stored: stored.into(),
-        api_content: api.map(Into::into),
         ..Message::new(role, &shown)
     })
 }

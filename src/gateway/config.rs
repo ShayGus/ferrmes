@@ -59,6 +59,7 @@ pub(super) struct Config {
     model: ModelSettings,
     database: DatabaseSettings,
     env: Environment,
+    raw_yaml: String,
 }
 
 /// The settings of the model. As in Hermes, a wrong value of one setting counts as no value, but a wrong `model` is a
@@ -315,7 +316,11 @@ impl Config {
         let env = Environment::read(home).await?;
         let database = DatabaseSettings::from_config(&text, |value| env.expand(&value));
         let config = Self::new(file, env).map_err(|error| invalid(error.to_string()))?;
-        Ok(Self { database, ..config })
+        Ok(Self {
+            database,
+            raw_yaml: text,
+            ..config
+        })
     }
 
     /// The settings of a gateway that starts with a mistake in `config.yaml`, as Hermes does.
@@ -325,6 +330,7 @@ impl Config {
             model: ModelSettings::default(),
             database: DatabaseSettings::unreadable(),
             env: Environment::parse(""),
+            raw_yaml: String::new(),
         }
     }
 
@@ -335,6 +341,7 @@ impl Config {
             file,
             database: DatabaseSettings::unreadable(),
             env,
+            raw_yaml: String::new(),
         })
     }
 
@@ -345,6 +352,14 @@ impl Config {
 
     fn number(&self, section: &str, name: &str) -> Option<f64> {
         self.setting(section, name)?.to_float()
+    }
+
+    pub(super) fn raw_yaml(&self) -> &str {
+        &self.raw_yaml
+    }
+
+    pub(super) fn env_file(&self) -> &HashMap<String, String> {
+        &self.env.file
     }
 
     /// How to open the `state.db` of this home. A connection that opens later takes the settings of that time.

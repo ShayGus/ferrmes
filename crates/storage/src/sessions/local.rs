@@ -1167,7 +1167,7 @@ mod tests {
         assert_eq!(kept, "{");
     }
 
-    /// S4: `iso_local_in` writes naive local wall-clock time, not UTC.
+    /// `iso_local_in` writes naive local wall-clock time, not UTC.
     #[test]
     fn iso_local_in_writes_local_time_for_fixed_offsets() {
         let east = chrono::FixedOffset::east_opt(2 * 3600).unwrap();
@@ -1178,7 +1178,7 @@ mod tests {
         assert_eq!(iso_local_in(ts, &west), "2026-12-26T05:00:00.123456");
     }
 
-    /// S5: resetting a local chat writes the fresh sorted entry and lineage that Hermes writes
+    /// Resetting a local chat writes the fresh sorted entry and lineage that Hermes writes
     /// in `state_meta` and `gateway_routing`.
     #[test]
     fn a_reset_writes_the_hermes_state_meta_and_gateway_routing() {
@@ -1261,7 +1261,7 @@ mod tests {
         );
     }
 
-    /// S1: `Reader::open_local` reads parts, open record, and lineage in one read transaction so
+    /// `Reader::open_local` reads parts, open record, and lineage in one read transaction so
     /// concurrent resets never produce a split snapshot.
     #[test]
     fn open_local_sees_one_consistent_snapshot_during_a_reset() {
@@ -1341,7 +1341,7 @@ mod tests {
         assert!(reads >= 5);
     }
 
-    /// S7: every lineage refusal line matches the recorded Hermes v1.0.8 lines (`:22`, `:27`, `:34`).
+    /// Every lineage refusal line matches the recorded Hermes v1.0.8 lines (`:22`, `:27`, `:34`).
     #[test]
     fn lineage_warning_matches_recorded_hermes_lines() {
         let fixture: serde_json::Value = serde_json::from_str(include_str!(

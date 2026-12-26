@@ -39,5 +39,9 @@
   "lineage_shape": "storage_unavailable at validate_local_lineage:22",
   "lineage_missing_child": "storage_unavailable at validate_local_lineage:27",
   "lineage_wrong_parent": "storage_unavailable at validate_local_lineage:27",
-  "lineage_unmarked_reset": "storage_unavailable at validate_local_lineage:34"
+  "lineage_unmarked_reset": "storage_unavailable at validate_local_lineage:34",
+  "damaged_cut": "storage_unavailable at local_receipt:144, caused by JSONDecodeError: Expecting value: line 1 column 6 (char 5) at raw_decode:363",
+  "damaged_empty": "storage_unavailable at local_receipt:144, caused by JSONDecodeError: Expecting value: line 1 column 1 (char 0) at raw_decode:363",
+  "damaged_extra": "storage_unavailable at local_receipt:144, caused by JSONDecodeError: Extra data: line 1 column 3 (char 2) at decode:348",
+  "policy_non_str_config_json": "storage_unavailable[config_json]: the stored policy object is not valid JSON at restore_policy:1263, caused by TypeError: the JSON object must be str, bytes or bytearray, not int at loads:345"
 }
