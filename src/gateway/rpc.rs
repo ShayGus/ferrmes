@@ -68,6 +68,9 @@ pub(super) enum Refusal {
     /// A second message has the name of another message.
     #[error("admission_conflict")]
     AdmissionConflict,
+    /// The saved chat belongs to another person.
+    #[error("permission_denied")]
+    NotTheOwner,
     #[error("stale_generation")]
     StaleGeneration,
     #[error("storage_unavailable")]
@@ -760,7 +763,7 @@ impl Client {
         let drain = self.gateway.drain.clone();
         let refused = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let flag = std::sync::Arc::clone(&refused);
-        let receipt = creation_receipt(&about, &request_id).map_err(|_| Refusal::Unavailable)?;
+        let receipt = creation_receipt(&about, &request_id, &request)?;
         let create = move |store: &mut Store| {
             store.create_local_session(&session, started_at, Some(&receipt), || {
                 let stop = drain.is_cancelled();
@@ -831,18 +834,59 @@ struct NewChat {
 }
 
 /// The open record Hermes keeps for a new local chat, so a later open can refuse a mismatch.
-fn creation_receipt(about: &About, request_id: &str) -> Result<String, serde_json::Error> {
+fn creation_receipt(
+    about: &About,
+    request_id: &str,
+    request: &Map<String, Value>,
+) -> Result<String, serde_json::Error> {
     let id = about.saved_id.to_string();
     let key = format!("agent:main:local:dm:{id}");
-    let origin = json!({
-        "platform": "local",
-        "chat_id": id,
-        "chat_name": null,
-        "chat_type": "dm",
-        "user_id": about.gateway.user,
-        "user_name": null,
-        "thread_id": null,
-        "chat_topic": null,
+    let cwd = about
+        .cwd
+        .as_deref()
+        .filter(|cwd| cwd.starts_with('/') || cwd.as_bytes().get(1) == Some(&b':'))
+        .unwrap_or("/");
+    let model = about
+        .route
+        .as_ref()
+        .ok()
+        .map_or(Value::Null, |route| Value::String(route.model.clone()));
+    let source = about.source.as_str();
+    let platform = match source {
+        "tui" => "tui",
+        "gui" => "desktop",
+        "acp" => "acp",
+        _ => "cli",
+    };
+    let mut asked = request.clone();
+    asked.remove("request_id");
+    asked
+        .entry("source".to_owned())
+        .or_insert_with(|| source.into());
+    let when = iso_utc(about.part.started_at);
+    let entry = new_entry(&key, &id, &when, &about.gateway.user);
+    let terminal = json!({"TERMINAL_CWD": cwd, "TERMINAL_ENV": "local"});
+    let policy = json!({
+        "source": source,
+        "platform": platform,
+        "cwd": cwd,
+        "model": model,
+        "toolsets": [],
+        "config_json": "{}",
+        "request_json": serde_json::to_string(&sort_value(&Value::Object(asked)))?,
+        "terminal_json": serde_json::to_string(&sort_value(&terminal))?,
+        "credential_ref": null,
+        "config_secret_ref": null,
+        "editor_mcp_json": null,
+        "kanban_json": null,
+        "safe_mode": false,
+        "ignore_user_config": false,
+        "skills_prompt": null,
+        "coding_posture": false,
+        "client_env_json": null,
+        "client_env_remote": false,
+        "client_env_rules_json": null,
+        "edit_approval_policy": "ask",
     });
     let receipt = json!({
         "profile_id": about.gateway.profile_id.to_string(),
@@ -850,14 +894,93 @@ fn creation_receipt(about: &About, request_id: &str) -> Result<String, serde_jso
         "request_id": request_id,
         "session_id": id,
         "route": key,
-        "entry": {
-            "session_key": key,
-            "session_id": id,
-            "origin": origin,
-        },
-        "policy": {},
+        "entry": entry,
+        "policy": policy,
     });
-    serde_json::to_string(&receipt)
+    serde_json::to_string(&sort_value(&receipt))
+}
+
+fn new_entry(key: &str, id: &str, when: &str, user: &str) -> Value {
+    json!({
+        "session_key": key,
+        "session_id": id,
+        "created_at": when,
+        "updated_at": when,
+        "display_name": null,
+        "platform": "local",
+        "chat_type": "dm",
+        "metadata": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "total_tokens": 0,
+        "last_prompt_tokens": 0,
+        "estimated_cost_usd": 0.0,
+        "cost_status": "unknown",
+        "expiry_finalized": false,
+        "suspended": false,
+        "resume_pending": false,
+        "resume_reason": null,
+        "yolo": false,
+        "yolo_toggle": null,
+        "last_resume_marked_at": null,
+        "active_turn_token": null,
+        "active_turn_started_at": null,
+        "is_fresh_reset": false,
+        "was_auto_reset": false,
+        "auto_reset_reason": null,
+        "reset_had_activity": false,
+        "prev_session_id": null,
+        "origin": {
+            "platform": "local",
+            "chat_id": id,
+            "chat_name": null,
+            "chat_type": "dm",
+            "user_id": user,
+            "user_name": null,
+            "thread_id": null,
+            "chat_topic": null,
+        },
+    })
+}
+
+fn sort_value(value: &Value) -> Value {
+    match value {
+        Value::Object(map) => {
+            let mut keys: Vec<_> = map.keys().cloned().collect();
+            keys.sort();
+            let mut sorted = Map::new();
+            for key in keys {
+                if let Some(item) = map.get(&key) {
+                    sorted.insert(key, sort_value(item));
+                }
+            }
+            Value::Object(sorted)
+        }
+        Value::Array(items) => Value::Array(items.iter().map(sort_value).collect()),
+        other => other.clone(),
+    }
+}
+
+/// A naive UTC time, as Hermes writes `created_at`.
+fn iso_utc(seconds: f64) -> String {
+    let whole = seconds.floor();
+    // A chat start fits in `i64` seconds. The fraction is under one second and not negative.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a chat start fits in i64 seconds"
+    )]
+    let secs = whole as i64;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the fraction is under one second"
+    )]
+    #[expect(clippy::cast_sign_loss, reason = "the fraction is not negative")]
+    let micros = ((seconds - whole) * 1_000_000.0).round() as u32;
+    let when = chrono::DateTime::from_timestamp(secs, micros.saturating_mul(1_000))
+        .unwrap_or(chrono::DateTime::UNIX_EPOCH);
+    when.format("%Y-%m-%dT%H:%M:%S%.6f").to_string()
 }
 
 /// A text for the log. The log of Hermes has only the start of a long one.
@@ -1579,14 +1702,24 @@ mod tests {
         assert_eq!(gateway.sessions().len(), 1);
     }
 
-    /// A chat that was already gone before the open still answers `not_found`, as it did before this repair.
+    /// A chat that was already gone answers `storage_unavailable` on `session.resume`.
     #[tokio::test]
-    async fn a_chat_removed_before_the_open_answers_not_found() {
+    async fn a_chat_removed_before_the_open_answers_storage_unavailable() {
         let folder = tempfile::tempdir().unwrap();
         let (gateway, client, session) = opened_chat(folder.path()).await;
-        delete_chat(folder.path(), &session.id().to_string());
-        let refused = session.watch(&client.outbox).await.unwrap_err();
-        assert!(matches!(refused, Refusal::NotFound));
+        let id = session.id().to_string();
+        delete_chat(folder.path(), &id);
+        let resume = read_request(&json!({
+            "method": "session.resume",
+            "params": {"session_id": id}
+        }));
+        client.handle(&resume).await;
+        let frames = client.outbox.take().await;
+        let text = frames
+            .iter()
+            .map(|frame| frame.text.as_str())
+            .collect::<String>();
+        assert!(text.contains("storage_unavailable"), "{text}");
         let other = read_request(&json!({
             "method": "session.create",
             "params": {"request_id": "2", "cwd": "/", "model": "small"}
@@ -1795,9 +1928,9 @@ mod tests {
         );
     }
 
-    /// Point 12 of ferrmes-7th.28. Opening a chat hides a prompt that was accepted and never ran.
+    /// Opening a chat does not hide a prompt that never ran. Continuing an ended chat still does.
     #[tokio::test]
-    async fn a_resumed_chat_hides_a_prompt_that_never_ran() {
+    async fn a_resumed_chat_keeps_a_prompt_that_never_ran() {
         let folder = tempfile::tempdir().unwrap();
         settings(folder.path());
         let gateway = gateway(folder.path()).await;
@@ -1826,16 +1959,201 @@ mod tests {
             .iter()
             .map(|frame| frame.text.as_str())
             .collect::<String>();
-        assert!(!text.contains("never ran"), "{text}");
+        assert!(text.contains("never ran"), "{text}");
         let active = Connection::open(folder.path().join("state.db"))
             .unwrap()
             .query_row(
-                "SELECT active, content FROM messages WHERE session_id = ?1",
+                "SELECT active FROM messages WHERE session_id = ?1",
                 [id.as_str()],
-                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
+                |row| row.get::<_, i64>(0),
             )
             .unwrap();
-        assert_eq!(active, (0, "never ran".to_owned()));
+        assert_eq!(active, 1);
+    }
+
+    fn object_keys(value: &Value) -> Vec<&str> {
+        let mut names: Vec<_> = value
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        names.sort_unstable();
+        names
+    }
+
+    fn assert_hermes_receipt(receipt: &Value, id: &str) {
+        assert_eq!(
+            object_keys(receipt),
+            [
+                "entry",
+                "policy",
+                "principal_id",
+                "profile_id",
+                "request_id",
+                "route",
+                "session_id",
+            ]
+        );
+        assert!(receipt.get("lineage").is_none());
+        assert_eq!(receipt["principal_id"], "uid:1");
+        assert_eq!(receipt["route"], format!("agent:main:local:dm:{id}"));
+        assert_eq!(
+            object_keys(&receipt["entry"]),
+            [
+                "active_turn_started_at",
+                "active_turn_token",
+                "auto_reset_reason",
+                "cache_read_tokens",
+                "cache_write_tokens",
+                "chat_type",
+                "cost_status",
+                "created_at",
+                "display_name",
+                "estimated_cost_usd",
+                "expiry_finalized",
+                "input_tokens",
+                "is_fresh_reset",
+                "last_prompt_tokens",
+                "last_resume_marked_at",
+                "metadata",
+                "origin",
+                "output_tokens",
+                "platform",
+                "prev_session_id",
+                "reset_had_activity",
+                "resume_pending",
+                "resume_reason",
+                "session_id",
+                "session_key",
+                "suspended",
+                "total_tokens",
+                "updated_at",
+                "was_auto_reset",
+                "yolo",
+                "yolo_toggle",
+            ]
+        );
+        assert_eq!(
+            object_keys(&receipt["entry"]["origin"]),
+            [
+                "chat_id",
+                "chat_name",
+                "chat_topic",
+                "chat_type",
+                "platform",
+                "thread_id",
+                "user_id",
+                "user_name",
+            ]
+        );
+    }
+
+    /// The open record has the fields Hermes writes for a new local chat.
+    /// Profile secrets stay out: this program has no secret store, so `config_json` is `{}`.
+    #[tokio::test]
+    async fn a_new_chat_saves_the_hermes_open_record() {
+        let folder = tempfile::tempdir().unwrap();
+        settings(folder.path());
+        let gateway = gateway(folder.path()).await;
+        let client = client(&gateway);
+        let create = read_request(&json!({
+            "method": "session.create",
+            "params": {"request_id": "1", "cwd": "/", "model": "small"}
+        }));
+        let session = client.create(&create).await.unwrap();
+        let id = session.id().to_string();
+        let raw = Connection::open(folder.path().join("state.db"))
+            .unwrap()
+            .query_row(
+                "SELECT value FROM state_meta WHERE key = ?1",
+                [format!("gateway.local_policy.v1:{id}")],
+                |row| row.get::<_, String>(0),
+            )
+            .unwrap();
+        let receipt: Value = serde_json::from_str(&raw).unwrap();
+        assert_hermes_receipt(&receipt, &id);
+        assert_eq!(receipt["policy"]["source"], "cli");
+        assert_eq!(receipt["policy"]["platform"], "cli");
+        assert_eq!(receipt["policy"]["cwd"], "/");
+        assert_eq!(receipt["policy"]["model"], "small");
+        assert_eq!(receipt["policy"]["config_json"], "{}");
+        let routed = Connection::open(folder.path().join("state.db"))
+            .unwrap()
+            .query_row(
+                "SELECT entry_json FROM gateway_routing WHERE scope = '' AND session_key = ?1",
+                [receipt["route"].as_str().unwrap()],
+                |row| row.get::<_, String>(0),
+            )
+            .unwrap();
+        let routed: Value = serde_json::from_str(&routed).unwrap();
+        assert_eq!(routed["session_id"], id);
+    }
+
+    /// A saved chat whose record names another person answers `permission_denied`.
+    #[tokio::test]
+    async fn a_chat_of_another_person_is_refused() {
+        let folder = tempfile::tempdir().unwrap();
+        settings(folder.path());
+        let gateway = gateway(folder.path()).await;
+        let client = client(&gateway);
+        let create = read_request(&json!({
+            "method": "session.create",
+            "params": {"request_id": "1", "cwd": "/", "model": "small"}
+        }));
+        client.create(&create).await.unwrap();
+        let profile = gateway.identity.profile_id.to_string();
+        let other = local_session_id(&profile, "uid:9", "other");
+        let key = format!("agent:main:local:dm:{other}");
+        let file = Connection::open(folder.path().join("state.db")).unwrap();
+        let raw: String = file
+            .query_row(
+                "SELECT value FROM state_meta WHERE key LIKE 'gateway.local_policy.v1:%'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let mut receipt: Value = serde_json::from_str(&raw).unwrap();
+        receipt["principal_id"] = json!("uid:9");
+        receipt["request_id"] = json!("other");
+        receipt["session_id"] = json!(other);
+        receipt["route"] = json!(key);
+        receipt["entry"]["session_id"] = json!(other);
+        receipt["entry"]["session_key"] = json!(key);
+        receipt["entry"]["origin"]["chat_id"] = json!(other);
+        receipt["entry"]["origin"]["user_id"] = json!("uid:9");
+        file.execute(
+            "INSERT INTO sessions (id, source, started_at, session_key, user_id, chat_id, chat_type)
+             VALUES (?1, 'cli', 1, ?2, 'uid:9', ?1, 'dm')",
+            (other.as_str(), key.as_str()),
+        )
+        .unwrap();
+        file.execute(
+            "INSERT INTO state_meta (key, value) VALUES (?1, ?2)",
+            (
+                format!("gateway.local_policy.v1:{other}"),
+                receipt.to_string(),
+            ),
+        )
+        .unwrap();
+        file.execute(
+            "INSERT INTO gateway_routing (scope, session_key, entry_json, updated_at) VALUES ('', ?1, ?2, 1)",
+            (key.as_str(), receipt["entry"].to_string()),
+        )
+        .unwrap();
+        drop(file);
+        let resume = read_request(&json!({
+            "method": "session.resume",
+            "params": {"session_id": other}
+        }));
+        client.handle(&resume).await;
+        let frames = client.outbox.take().await;
+        let text = frames
+            .iter()
+            .map(|frame| frame.text.as_str())
+            .collect::<String>();
+        assert!(text.contains("permission_denied"), "{text}");
+        assert!(!text.contains("storage_unavailable"), "{text}");
     }
 
     async fn receipt_warning(sql: &str) -> String {

@@ -157,8 +157,6 @@ struct State {
     running: Option<Running>,
     /// Whether a task works on the waiting messages.
     has_worker: bool,
-    /// How many times the watchers heard of a change in the file.
-    changes: u64,
     /// The chat with the last turn, if the file did not take that turn. The next turn uses it, as in Hermes.
     kept: Option<Vec<Message>>,
     usage: ChatUsage,
@@ -330,7 +328,6 @@ impl Session {
                 admissions: Vec::new(),
                 running: None,
                 has_worker: false,
-                changes: 0,
                 kept: None,
                 usage: ChatUsage::default(),
                 server_counts_no_tokens: false,
@@ -403,19 +400,6 @@ impl Session {
 
     /// Lets a connection watch the chat, and returns all that it needs to show the chat.
     pub(super) async fn watch(&self, outbox: &Outbox) -> Answer {
-        // A prompt accepted while the chat was busy, and never run, is hidden before the read.
-        // A read with none of those prompts must not wait on a writer: other chats still answer.
-        let part = self.part();
-        let queued = self
-            .storage
-            .read(move |reader| reader.has_queued_prompt(&part))
-            .await?;
-        if queued {
-            let part = self.part();
-            self.storage
-                .write(move |store| store.retire_queued_prompts(&part))
-                .await?;
-        }
         for _ in 0..READS {
             let (before, id) = {
                 let state = self.state();
@@ -719,7 +703,6 @@ impl Session {
         )?)
     }
 
-    /// Takes the oldest waiting message. Returns the way to stop its turn.
     /// Hermes logs the claim gate, including its line, and leaves the message queued.
     fn paused_for_drain(&self, state: &mut State, queued: bool) -> bool {
         if !queued || !self.drain.is_cancelled() {
@@ -735,6 +718,7 @@ impl Session {
         true
     }
 
+    /// Takes the oldest waiting message. Returns the way to stop its turn.
     async fn start_turn(&self) -> Option<Result<CancellationToken, NoHistory>> {
         let place = {
             let mut state = self.state();
@@ -903,7 +887,6 @@ impl Session {
         match saved.await {
             Ok(row) => {
                 let mut state = self.state();
-                state.changes += 1;
                 if let Some(running) = &mut state.running {
                     running.question = Some(row);
                 }
@@ -1290,7 +1273,6 @@ impl Session {
         match self.storage.write(reset).await {
             Ok((generation, revision)) => {
                 let mut state = self.state();
-                state.changes += 1;
                 state.generation = generation.into();
                 state.revision = revision.into();
                 state.part = Part {
@@ -1579,7 +1561,6 @@ impl Session {
             return;
         };
         let (place, began) = (running.admission, running.began);
-        state.changes += 1;
         if let Some(revision) = revision {
             state.revision = revision.into();
         }

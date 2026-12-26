@@ -1036,7 +1036,7 @@ fn add_message(chat: &mut Vec<Message>, message: Message) {
         "\n"
     };
     if last.role == Role::User {
-        // A joined question drops the saved other text. The live question still brings its own.
+        // A recorded gateway request joins the earlier saved text with the live question's other text.
         let prev = last.stored.clone();
         let next = message.content.clone();
         let merged: Arc<str> = if !prev.is_empty() && !next.is_empty() {
@@ -1561,6 +1561,14 @@ mod tests {
         add_message(&mut chat, Message::asked("", None));
         assert_eq!(chat.len(), 1);
         assert_eq!(&*chat[0].content, "earlier");
+    }
+
+    /// A recorded gateway request joins the earlier saved text with the live question's other text.
+    #[test]
+    fn a_saved_question_joins_the_live_other_text() {
+        let mut chat = vec![Message::asked("Stored one", Some("Api one"))];
+        add_message(&mut chat, Message::asked("Stored two", Some("Api two")));
+        assert_eq!(&*chat[0].content, "Stored one\n\nApi two");
     }
     use reqwest::{
         StatusCode,

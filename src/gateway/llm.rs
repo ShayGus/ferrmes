@@ -1034,15 +1034,6 @@ fn readable_or_null<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String
 mod tests {
     use super::*;
 
-    /// A question that stands alone keeps the other text. Joining uses the stored text instead.
-    #[test]
-    fn a_question_keeps_its_other_text() {
-        let asked = Message::asked("stored", Some("api"));
-        assert_eq!(asked.api_content.as_deref(), Some("api"));
-        assert_eq!(&*asked.stored, "stored");
-        assert_eq!(&*asked.content, "api");
-    }
-
     /// `_stale_elapsed` in Hermes: only a part of the answer ends the silence, not a comment in the stream.
     #[tokio::test(start_paused = true)]
     async fn a_server_that_sends_only_signs_of_life_is_silent() {

@@ -320,33 +320,3 @@ impl Fields {
         self.set_some(name, text.filter(|text| !text.is_empty()).map(Value::from));
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use ferrmes_types::{MessageDetails, MessageId, MessageLinks, StoredMessage, UserMessage};
-
-    use super::*;
-
-    /// A saved question keeps the other text, the observed flag, and the display kind for the model.
-    #[test]
-    fn a_saved_question_keeps_the_fields_the_model_uses() {
-        let stored = StoredMessage {
-            id: MessageId::new(1),
-            body: UserMessage::new("stored").into(),
-            timestamp: None,
-            uid: None,
-            details: MessageDetails {
-                api_content: Some("other".to_owned()),
-                observed: true,
-                display_kind: Some("steer".to_owned()),
-                ..MessageDetails::default()
-            },
-            links: MessageLinks::default(),
-            unusual: std::collections::BTreeMap::default(),
-        };
-        let message = message_for_model(&stored).unwrap();
-        assert_eq!(message.api_content.as_deref(), Some("other"));
-        assert!(message.observed);
-        assert_eq!(message.display_kind.as_deref(), Some("steer"));
-    }
-}

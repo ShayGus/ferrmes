@@ -45092,7 +45092,7 @@
     ]
   },
   {
-    "name": "an empty second question drops the other text",
+    "name": "an empty second question keeps the other text",
     "requests": [
       [
         [
@@ -45267,7 +45267,7 @@
     ]
   },
   {
-    "name": "questions with a different observed stay apart",
+    "name": "questions with a different observed are joined",
     "requests": [
       [
         [
@@ -45440,7 +45440,7 @@
     ]
   },
   {
-    "name": "a question after a summary is not joined",
+    "name": "a question after a summary is joined",
     "requests": [
       [
         [

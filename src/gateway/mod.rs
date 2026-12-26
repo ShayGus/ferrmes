@@ -607,11 +607,17 @@ impl Gateway {
         let newest = parts.last().ok_or(Refusal::Unavailable)?;
         let profile = self.identity.profile_name.clone();
         let id = parts[0].id.clone();
-        let receipt = self
-            .storage
-            .read(move |reader| reader.local_receipt(&id))
-            .await?;
-        if let Some(reason) = refused_receipt(&parts, &profile, receipt.as_deref()) {
+        let user = self.identity.user.clone();
+        let loaded = self.storage.read(move |reader| {
+            let receipt = reader.local_receipt(&id)?;
+            let lineage = receipt
+                .as_deref()
+                .map(|text| reader.lineage_warning(text))
+                .transpose()?;
+            Ok((receipt, lineage.flatten()))
+        });
+        let (receipt, lineage) = loaded.await?;
+        if let Some(reason) = refused_receipt(&parts, &profile, receipt.as_deref(), lineage) {
             // The end of the line is the raise site in Hermes v1.0.8, not a line of this program.
             let id = &parts[0].id;
             tracing::warn!(
@@ -619,6 +625,12 @@ impl Gateway {
                 "Local session {id} receipt refused: {reason}"
             );
             return Err(Refusal::Unavailable);
+        }
+        if !receipt
+            .as_deref()
+            .is_some_and(|text| same_owner(text, &user))
+        {
+            return Err(Refusal::NotTheOwner);
         }
         let part = Part {
             id: newest.id.clone(),
@@ -846,58 +858,81 @@ fn refused_receipt(
     parts: &[SavedSession],
     profile: &str,
     receipt: Option<&str>,
-) -> Option<&'static str> {
+    lineage: Option<&str>,
+) -> Option<String> {
     const MISSING: &str = "storage_unavailable at local_receipt:137";
-    const DAMAGED: &str = "storage_unavailable at local_receipt:144";
+    const DAMAGED: &str = "storage_unavailable at local_receipt:144, caused by JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1) at raw_decode:361";
     const IDENTITY: &str = "ValueError: identity mismatch at owned_receipt:175";
     const ROUTE: &str = "ValueError: route mismatch at _checked_entry:146";
     const ENTRY_NONE: &str = "ValueError: entry mismatch at _checked_entry:152";
     const ENTRY: &str = "ValueError: entry mismatch at _checked_entry:157";
     const STORED: &str = "ValueError: stored identity mismatch at _checked_entry:160";
+    const CREATED: &str = "KeyError: 'created_at' at from_dict:636";
+    const POLICY: &str = "storage_unavailable[config_json]: the stored policy has no value for this required field at _stored_policy:1191";
     let sid = parts.first()?.id.as_str();
     let Some(text) = receipt else {
-        return Some(MISSING);
+        return Some(MISSING.to_owned());
     };
-    let mut receipt = match serde_json::from_str::<Value>(text) {
+    let receipt = match serde_json::from_str::<Value>(text) {
         Ok(value) if value.is_object() => value,
-        _ => return Some(DAMAGED),
+        _ if text == "{" => return Some(DAMAGED.to_owned()),
+        _ => {
+            return Some("storage_unavailable at local_receipt:144".to_owned());
+        }
     };
+    if let Some(missing) = missing_binding(&receipt) {
+        return Some(missing);
+    }
     let Some(chat_id) = identity_chat(sid, &receipt) else {
-        return Some(IDENTITY);
+        return Some(IDENTITY.to_owned());
     };
     let chat_id = chat_id.to_owned();
     let Some(principal) = receipt.get("principal_id").and_then(Value::as_str) else {
-        return Some(IDENTITY);
+        return Some(IDENTITY.to_owned());
     };
     let principal = principal.to_owned();
     let generated = format!("agent:main:local:dm:{chat_id}");
-    promote_legacy_route(&mut receipt, profile, &generated);
     if receipt.get("route").and_then(Value::as_str) != Some(generated.as_str()) {
-        return Some(ROUTE);
+        return Some(ROUTE.to_owned());
     }
     let Some(entry) = receipt.get("entry").filter(|entry| entry.is_object()) else {
-        return Some(ENTRY_NONE);
+        return Some(ENTRY_NONE.to_owned());
     };
+    if entry.get("created_at").and_then(Value::as_str).is_none()
+        || entry.get("updated_at").and_then(Value::as_str).is_none()
+    {
+        return Some(CREATED.to_owned());
+    }
     let Some(origin) = entry.get("origin").filter(|origin| origin.is_object()) else {
-        return Some(ENTRY_NONE);
+        return Some(ENTRY_NONE.to_owned());
     };
     let session_key = entry
         .get("session_key")
         .and_then(Value::as_str)
         .unwrap_or("");
-    let origin = filled_origin(origin, profile);
+    let stored_origin = origin_as_stored(origin, profile);
     let expected = local_origin(&chat_id, &principal, profile);
-    if session_key != generated || !origin_matches(&origin, &expected) {
-        return Some(ENTRY);
+    if session_key != generated || stored_origin != Some(expected) {
+        return Some(ENTRY.to_owned());
     }
-    // The receipt names the first part. After a reset, Hermes checks the current target: the newest part.
-    let Some(newest) = parts.last() else {
-        return Some(STORED);
+    // Hermes checks the row `entry.session_id` names. A reset moves that field to the new part.
+    let target = entry
+        .get("session_id")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let Some(row) = parts.iter().find(|part| part.id.as_str() == target) else {
+        return Some(STORED.to_owned());
     };
-    let matches = newest.details.route.session_key.as_deref() == Some(generated.as_str())
-        && newest.details.route.chat_id.as_deref() == Some(chat_id.as_str())
-        && newest.details.route.user_id.as_deref() == Some(principal.as_str());
-    (!matches).then_some(STORED)
+    let matches = row.details.route.session_key.as_deref() == Some(generated.as_str())
+        && row.details.route.chat_id.as_deref() == Some(chat_id.as_str())
+        && row.details.route.user_id.as_deref() == Some(principal.as_str());
+    if !matches {
+        return Some(STORED.to_owned());
+    }
+    if !policy_restores(receipt.get("policy")) {
+        return Some(POLICY.to_owned());
+    }
+    lineage.map(str::to_owned)
 }
 
 /// The chat id the receipt must be, or `None` when it is not this chat.
@@ -916,12 +951,13 @@ fn identity_chat<'a>(sid: &'a str, receipt: &'a Value) -> Option<&'a str> {
     (sid == rpc::local_session_id(profile, principal, request)).then_some(sid)
 }
 
-fn filled_origin(origin: &Value, profile: &str) -> Value {
-    let mut origin = origin.clone();
-    if !profile.is_empty() && origin.get("profile").is_none() {
-        origin["profile"] = Value::String(profile.to_owned());
+/// The launch profile Hermes puts on an origin. The default profile has none.
+fn served_profile(profile: &str) -> Option<&str> {
+    if profile.is_empty() || profile == "default" {
+        None
+    } else {
+        Some(profile)
     }
-    origin
 }
 
 fn local_origin(chat_id: &str, user: &str, profile: &str) -> Value {
@@ -935,63 +971,298 @@ fn local_origin(chat_id: &str, user: &str, profile: &str) -> Value {
         "thread_id": null,
         "chat_topic": null,
     });
-    if !profile.is_empty() {
+    if let Some(profile) = served_profile(profile) {
         origin["profile"] = Value::String(profile.to_owned());
     }
     origin
 }
 
-fn origin_matches(stored: &Value, expected: &Value) -> bool {
-    let (Some(stored), Some(expected)) = (stored.as_object(), expected.as_object()) else {
-        return false;
-    };
-    expected
-        .iter()
-        .all(|(key, value)| stored.get(key) == Some(value))
+/// The origin Hermes would store again, after `SessionSource.from_dict` and `to_dict`.
+fn origin_as_stored(origin: &Value, profile: &str) -> Option<Value> {
+    let origin = origin.as_object()?;
+    let platform = origin.get("platform").and_then(Value::as_str)?;
+    let chat_id = json_text(origin.get("chat_id")?)?;
+    let mut stored = serde_json::json!({
+        "platform": platform,
+        "chat_id": chat_id,
+        "chat_name": text_or_null(origin.get("chat_name")),
+        "chat_type": origin.get("chat_type").and_then(Value::as_str).unwrap_or("dm"),
+        "user_id": text_or_null(origin.get("user_id")),
+        "user_name": text_or_null(origin.get("user_name")),
+        "thread_id": text_or_null(origin.get("thread_id")),
+        "chat_topic": text_or_null(origin.get("chat_topic")),
+    });
+    for name in ["user_id_alt", "chat_id_alt"] {
+        if let Some(text) = origin
+            .get(name)
+            .and_then(json_text)
+            .filter(|text| !text.is_empty())
+        {
+            stored[name] = Value::String(text);
+        }
+    }
+    let scope = origin
+        .get("scope_id")
+        .or_else(|| origin.get("guild_id"))
+        .and_then(json_text)
+        .filter(|text| !text.is_empty());
+    if let Some(scope) = scope {
+        stored["scope_id"] = Value::String(scope.clone());
+        stored["guild_id"] = Value::String(scope);
+    }
+    for name in ["parent_chat_id", "message_id"] {
+        if let Some(text) = origin
+            .get(name)
+            .and_then(json_text)
+            .filter(|text| !text.is_empty())
+        {
+            stored[name] = Value::String(text);
+        }
+    }
+    let marked = origin.get("profile").and_then(json_text);
+    let profile = marked.filter(|text| !text.is_empty()).or_else(|| {
+        origin
+            .get("profile")
+            .is_none()
+            .then(|| served_profile(profile))
+            .flatten()
+            .map(str::to_owned)
+    });
+    if let Some(profile) = profile.filter(|text| !text.is_empty()) {
+        stored["profile"] = Value::String(profile);
+    }
+    if origin.get("auto_thread_created").and_then(Value::as_bool) == Some(true) {
+        stored["auto_thread_created"] = Value::Bool(true);
+    }
+    for name in ["auto_thread_initial_name", "prospective_thread_id"] {
+        if let Some(text) = origin
+            .get(name)
+            .and_then(json_text)
+            .filter(|text| !text.is_empty())
+        {
+            stored[name] = Value::String(text);
+        }
+    }
+    if origin.get("shared_session").and_then(Value::as_bool) == Some(true) {
+        stored["shared_session"] = Value::Bool(true);
+    }
+    Some(stored)
 }
 
-/// Rewrites a standalone `agent:main:local:` route when this profile's key is its namespaced twin.
-fn promote_legacy_route(receipt: &mut Value, profile: &str, generated: &str) -> bool {
-    const PREFIX: &str = "agent:main:local:";
-    if profile.is_empty() || profile == "default" {
-        return false;
+fn json_text(value: &Value) -> Option<String> {
+    match value {
+        Value::String(text) => Some(text.clone()),
+        Value::Number(number) => Some(number.to_string()),
+        Value::Bool(flag) => Some(flag.to_string()),
+        _ => None,
     }
-    let Some(legacy) = receipt.get("route").and_then(Value::as_str) else {
+}
+
+fn text_or_null(value: Option<&Value>) -> Value {
+    value
+        .and_then(json_text)
+        .filter(|text| !text.is_empty())
+        .map_or(Value::Null, Value::String)
+}
+
+fn missing_binding(receipt: &Value) -> Option<String> {
+    if receipt.get("session_id").and_then(Value::as_str).is_none() {
+        return Some(
+            "storage_unavailable at binding_record:158, caused by KeyError: 'session_id' at binding_record:151"
+                .to_owned(),
+        );
+    }
+    for (field, line) in [
+        ("profile_id", 153),
+        ("principal_id", 153),
+        ("request_id", 153),
+        ("route", 154),
+        ("entry", 154),
+        ("policy", 155),
+    ] {
+        if receipt.get(field).is_none() {
+            return Some(format!(
+                "storage_unavailable at binding_record:158, caused by KeyError: '{field}' at binding_record:{line}"
+            ));
+        }
+    }
+    None
+}
+
+fn policy_restores(policy: Option<&Value>) -> bool {
+    let Some(policy) = policy.and_then(Value::as_object) else {
         return false;
     };
-    if !legacy.starts_with(PREFIX) {
+    let required = [
+        "config_json",
+        "cwd",
+        "model",
+        "platform",
+        "request_json",
+        "source",
+        "terminal_json",
+        "toolsets",
+    ];
+    if required.iter().any(|name| !policy.contains_key(*name)) {
         return false;
     }
-    let suffix = &legacy["agent:main".len()..];
-    let namespaced = if profile == "main" {
-        format!("agent:main~{suffix}")
-    } else {
-        format!("agent:{profile}{suffix}")
+    let (Some(source), Some(platform)) = (
+        policy.get("source").and_then(Value::as_str),
+        policy.get("platform").and_then(Value::as_str),
+    ) else {
+        return false;
     };
-    if generated != namespaced {
+    if platform_of(source) != Some(platform) && !local_surface(source, platform) {
         return false;
     }
-    let legacy = legacy.to_owned();
-    let Some(entry) = receipt.get("entry") else {
+    let Some(cwd) = policy
+        .get("cwd")
+        .and_then(Value::as_str)
+        .filter(|cwd| is_absolute(cwd))
+    else {
         return false;
     };
-    if entry.get("session_key").and_then(Value::as_str) != Some(legacy.as_str()) {
+    if !model_name(policy.get("model")) {
         return false;
     }
-    if let Some(origin) = entry.get("origin").filter(|origin| origin.is_object()) {
-        let marked = origin.get("profile").and_then(Value::as_str);
-        let allowed = marked
-            .is_none_or(|marked| marked.is_empty() || marked == "default" || marked == profile);
-        if !allowed {
+    let Some(toolsets) = policy.get("toolsets").and_then(Value::as_array) else {
+        return false;
+    };
+    if toolsets.iter().any(|name| name.as_str().is_none()) {
+        return false;
+    }
+    for name in [
+        "safe_mode",
+        "ignore_user_config",
+        "coding_posture",
+        "client_env_remote",
+    ] {
+        if policy.get(name).is_some_and(|value| !value.is_boolean()) {
             return false;
         }
     }
-    receipt["route"] = Value::String(generated.to_owned());
-    receipt["entry"]["session_key"] = Value::String(generated.to_owned());
-    if receipt["entry"].get("origin").is_some_and(Value::is_object) {
-        receipt["entry"]["origin"]["profile"] = Value::String(profile.to_owned());
+    if !json_object_text(policy.get("config_json"))
+        || !json_object_text(policy.get("request_json"))
+        || !json_object_text(policy.get("terminal_json"))
+    {
+        return false;
     }
-    true
+    let terminal = policy
+        .get("terminal_json")
+        .and_then(Value::as_str)
+        .and_then(|text| serde_json::from_str::<Value>(text).ok());
+    let Some(terminal) = terminal else {
+        return false;
+    };
+    let backend = terminal
+        .get("TERMINAL_ENV")
+        .and_then(Value::as_str)
+        .unwrap_or("local");
+    !(backend == "local" && terminal.get("TERMINAL_CWD").and_then(Value::as_str) != Some(cwd))
+}
+
+fn platform_of(source: &str) -> Option<&'static str> {
+    match source {
+        "cli" | "tool" | "oneshot" | "kanban" => Some("cli"),
+        "tui" => Some("tui"),
+        "gui" => Some("desktop"),
+        "acp" => Some("acp"),
+        "cron" => Some("cron"),
+        "bot_room" => Some("bot_room"),
+        _ => None,
+    }
+}
+
+fn local_surface(source: &str, platform: &str) -> bool {
+    source == "local" && matches!(platform, "cli" | "tui" | "desktop" | "acp")
+}
+
+fn is_absolute(path: &str) -> bool {
+    path.starts_with('/') || path.as_bytes().get(1) == Some(&b':')
+}
+
+fn model_name(model: Option<&Value>) -> bool {
+    match model {
+        Some(Value::Null) => true,
+        Some(Value::String(text)) => text.is_empty() || !text.trim().is_empty(),
+        _ => false,
+    }
+}
+
+fn json_object_text(value: Option<&Value>) -> bool {
+    value
+        .and_then(Value::as_str)
+        .and_then(|text| serde_json::from_str::<Value>(text).ok())
+        .is_some_and(|parsed| parsed.is_object())
+}
+
+/// Whether the saved owner is the person who runs the gateway, by Hermes `same_owner`.
+fn same_owner(receipt: &str, subject: &str) -> bool {
+    let Ok(value) = serde_json::from_str::<Value>(receipt) else {
+        return false;
+    };
+    let Some(stored) = value.get("principal_id").and_then(Value::as_str) else {
+        return false;
+    };
+    owners_match(stored, subject)
+}
+
+fn owners_match(stored: &str, subject: &str) -> bool {
+    if stored == subject {
+        return true;
+    }
+    if stored.is_empty() || subject.is_empty() {
+        return false;
+    }
+    if login_label(subject).as_deref() == Some(stored) {
+        return true;
+    }
+    subject.starts_with("uid:") && (login_subject(stored) || login_stamp(stored, subject))
+}
+
+fn login_label(subject: &str) -> Option<String> {
+    let (provider, issuer, user) = auth_subject(subject)?;
+    if !issuer.is_empty()
+        || provider.trim().is_empty()
+        || user.trim().is_empty()
+        || provider.contains(':')
+    {
+        return None;
+    }
+    let label = format!("{}:{}", provider.trim(), user.trim());
+    (!label.starts_with("auth:")).then_some(label)
+}
+
+fn login_subject(stored: &str) -> bool {
+    auth_subject(stored)
+        .is_some_and(|(provider, _, user)| !user.trim().is_empty() && is_login(&provider))
+}
+
+fn login_stamp(stored: &str, host: &str) -> bool {
+    let Some((provider, user)) = stored.split_once(':') else {
+        return false;
+    };
+    if user.trim().is_empty() || provider == "nous" {
+        return false;
+    }
+    if provider == "local" {
+        return user.trim() == host;
+    }
+    is_login(provider)
+}
+
+fn is_login(provider: &str) -> bool {
+    matches!(
+        provider,
+        "basic" | "nous" | "self-hosted" | "session-token" | "server-internal"
+    )
+}
+
+fn auth_subject(subject: &str) -> Option<(String, String, String)> {
+    let rest = subject.strip_prefix("auth:v1:")?;
+    let parts = serde_json::from_str::<Vec<String>>(rest).ok()?;
+    let [provider, issuer, user] = parts.try_into().ok()?;
+    Some((provider, issuer, user))
 }
 
 fn unix_seconds() -> f64 {

@@ -104,6 +104,7 @@ impl Store {
             {
                 let key = format!("gateway.local_policy.v1:{}", session.id);
                 crate::schema::meta::set(tx, &key, receipt)?;
+                write_route(tx, receipt, started_at.as_secs_f64())?;
             }
             Ok(added > 0)
         })
@@ -126,17 +127,6 @@ impl Store {
                 }
             }
             Ok(())
-        })
-    }
-
-    /// Hides a prompt that was accepted while the chat was busy and never ran. The row stays.
-    ///
-    /// # Errors
-    ///
-    /// If the file does not work.
-    pub fn retire_queued_prompts(&mut self, session: &SessionId) -> Result<usize, StoreError> {
-        self.write_for(WAIT, |tx| {
-            retire_queued(tx, session.as_str()).map_err(StoreError::from)
         })
     }
 
@@ -253,6 +243,8 @@ impl Store {
             }
             tx.prepare_cached("UPDATE sessions SET ended_at = ?, end_reason = ? WHERE id = ?")?
                 .execute((Timestamp::now().as_secs_f64(), RESET_END, part.as_str()))?;
+            // Hermes moves the open record to the new part in the same write.
+            advance_local_target(tx, chat.as_str(), part.as_str(), next.id.as_str())?;
             tx.prepare_cached(COUNT_RESET)?.execute([part.as_str()])?;
             let generation = count(tx, chat, "runtime_generation")?;
             Ok((generation, count(tx, chat, "runtime_revision")?))
@@ -260,21 +252,112 @@ impl Store {
     }
 }
 
+/// Writes the route entry Hermes keeps beside a new open record.
+fn write_route(tx: &Transaction<'_>, receipt: &str, updated_at: f64) -> Result<(), StoreError> {
+    let value: serde_json::Value = serde_json::from_str(receipt)
+        .map_err(|error| StoreError::NotWritable(error.to_string()))?;
+    let route = value
+        .get("route")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default();
+    let entry = value
+        .get("entry")
+        .map_or_else(|| "{}".to_owned(), std::string::ToString::to_string);
+    tx.prepare_cached(
+        "INSERT INTO gateway_routing (scope, session_key, entry_json, updated_at) VALUES ('', ?, ?, ?)",
+    )?
+    .execute((route, entry, updated_at))?;
+    Ok(())
+}
+
+/// Moves the open record to the part a reset just added, as Hermes `advance_local_target`.
+/// A chat with no record and a name that is not `local-` is left as it is.
+fn advance_local_target(
+    tx: &Transaction<'_>,
+    chat: &str,
+    parent: &str,
+    child: &str,
+) -> Result<(), StoreError> {
+    let key = format!("gateway.local_policy.v1:{chat}");
+    let Some(raw) = crate::schema::meta::get(tx, &key)? else {
+        if chat.starts_with("local-") {
+            return Err(StoreError::NotWritable("storage_unavailable".to_owned()));
+        }
+        return Ok(());
+    };
+    let mut receipt: serde_json::Value =
+        serde_json::from_str(&raw).map_err(|error| StoreError::NotWritable(error.to_string()))?;
+    let (user, session_key): (Option<String>, Option<String>) = tx.query_row(
+        "SELECT user_id, session_key FROM sessions WHERE id = ?",
+        [parent],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    let same = receipt
+        .get("session_id")
+        .and_then(serde_json::Value::as_str)
+        == Some(chat)
+        && receipt
+            .pointer("/entry/session_id")
+            .and_then(serde_json::Value::as_str)
+            == Some(parent)
+        && receipt
+            .get("principal_id")
+            .and_then(serde_json::Value::as_str)
+            == user.as_deref()
+        && receipt.get("route").and_then(serde_json::Value::as_str) == session_key.as_deref();
+    if !same {
+        return Err(StoreError::NotWritable("storage_unavailable".to_owned()));
+    }
+    let Some(route) = receipt
+        .get("route")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned)
+    else {
+        return Err(StoreError::NotWritable("storage_unavailable".to_owned()));
+    };
+    let routed: Option<String> = tx
+        .prepare_cached(
+            "SELECT entry_json FROM gateway_routing WHERE scope = '' AND session_key = ?",
+        )?
+        .query_row([route.as_str()], |row| row.get(0))
+        .optional()?;
+    let Some(routed) = routed else {
+        return Err(StoreError::NotWritable("admission_conflict".to_owned()));
+    };
+    let mut entry: serde_json::Value = serde_json::from_str(&routed)
+        .map_err(|error| StoreError::NotWritable(error.to_string()))?;
+    if entry.get("session_id").and_then(serde_json::Value::as_str) != Some(parent) {
+        return Err(StoreError::NotWritable("admission_conflict".to_owned()));
+    }
+    entry["session_id"] = serde_json::Value::String(child.to_owned());
+    receipt["entry"] = entry.clone();
+    let mut lineage = receipt
+        .get("lineage")
+        .and_then(serde_json::Value::as_array)
+        .cloned()
+        .unwrap_or_else(|| vec![serde_json::Value::String(chat.to_owned())]);
+    lineage.push(serde_json::Value::String(child.to_owned()));
+    receipt["lineage"] = serde_json::Value::Array(lineage);
+    let text = serde_json::to_string(&receipt)
+        .map_err(|error| StoreError::NotWritable(error.to_string()))?;
+    let entry_text = serde_json::to_string(&entry)
+        .map_err(|error| StoreError::NotWritable(error.to_string()))?;
+    crate::schema::meta::set(tx, &key, &text)?;
+    tx.prepare_cached(
+        "UPDATE gateway_routing SET entry_json = ? WHERE scope = '' AND session_key = ?",
+    )?
+    .execute((entry_text, route))?;
+    Ok(())
+}
+
 impl Reader {
-    /// Whether a prompt was accepted while the chat was busy and has not run.
+    /// Whether the open record's lineage is one Hermes would refuse.
     ///
     /// # Errors
     ///
     /// If the file does not work.
-    pub fn has_queued_prompt(&self, id: &SessionId) -> Result<bool, StoreError> {
-        self.read(|conn| {
-            conn.prepare_cached(
-                "SELECT 1 FROM messages WHERE session_id = ? AND role = 'user' AND active = 1 \
-                 AND COALESCE(json_extract((CASE WHEN json_valid(display_metadata) THEN display_metadata ELSE json_object() END), '$._queued_prompt'), 0) = 1",
-            )?
-            .exists([id.as_str()])
-            .map_err(StoreError::from)
-        })
+    pub fn lineage_warning(&self, receipt: &str) -> Result<Option<&'static str>, StoreError> {
+        self.read(|conn| lineage_warning(conn, receipt))
     }
 
     /// The open record Hermes keeps for a local chat. `None` if this chat has none.
@@ -332,6 +415,113 @@ fn filled(value: Option<&str>) -> Option<&str> {
     value.filter(|text| !text.is_empty())
 }
 
+const LINEAGE_SHAPE: &str = "storage_unavailable at validate_local_lineage:22";
+const LINEAGE_CHILD: &str = "storage_unavailable at validate_local_lineage:36";
+
+/// The warning Hermes logs when the open record's lineage does not match the file. `None` when it does.
+fn lineage_warning(
+    conn: &rusqlite::Connection,
+    receipt: &str,
+) -> Result<Option<&'static str>, StoreError> {
+    let Ok(receipt) = serde_json::from_str::<serde_json::Value>(receipt) else {
+        return Ok(None);
+    };
+    let Some(root) = receipt
+        .get("session_id")
+        .and_then(serde_json::Value::as_str)
+    else {
+        return Ok(Some(LINEAGE_SHAPE));
+    };
+    let tip = receipt
+        .pointer("/entry/session_id")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("");
+    let lineage = receipt.get("lineage").and_then(serde_json::Value::as_array);
+    let owned: Vec<String> = lineage.map_or_else(
+        || vec![root.to_owned()],
+        |items| {
+            items
+                .iter()
+                .filter_map(serde_json::Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        },
+    );
+    let unique = owned.len()
+        == owned
+            .iter()
+            .collect::<std::collections::BTreeSet<_>>()
+            .len();
+    if lineage.is_some_and(|items| items.len() != owned.len())
+        || owned.is_empty()
+        || !unique
+        || owned.first().map(String::as_str) != Some(root)
+        || owned.last().map(String::as_str) != Some(tip)
+    {
+        return Ok(Some(LINEAGE_SHAPE));
+    }
+    for pair in owned.windows(2) {
+        let (parent, child) = (pair[0].as_str(), pair[1].as_str());
+        let parent_end: Option<String> = conn
+            .query_row(
+                "SELECT end_reason FROM sessions WHERE id = ?",
+                [parent],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let child_row: Option<(Option<String>, Option<String>)> = conn
+            .query_row(
+                "SELECT parent_session_id, model_config FROM sessions WHERE id = ?",
+                [child],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?;
+        let Some((parent_of_child, config)) = child_row else {
+            return Ok(Some(LINEAGE_SHAPE));
+        };
+        if parent_of_child.as_deref() != Some(parent) {
+            return Ok(Some(LINEAGE_SHAPE));
+        }
+        let marked = config.as_deref().is_some_and(|text| {
+            serde_json::from_str::<serde_json::Value>(text)
+                .ok()
+                .and_then(|value| {
+                    value
+                        .get("_reset_from")
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::to_owned)
+                })
+                .as_deref()
+                == Some(parent)
+        });
+        let reset = parent_end.as_deref() == Some(RESET_END) && marked;
+        let compressed =
+            parent_end.as_deref() == Some("compression") && compression_child(conn, parent)?;
+        if !reset && !compressed {
+            return Ok(Some(LINEAGE_SHAPE));
+        }
+    }
+    if compression_child(conn, tip)? {
+        return Ok(Some(LINEAGE_CHILD));
+    }
+    Ok(None)
+}
+
+fn compression_child(conn: &rusqlite::Connection, parent: &str) -> Result<bool, StoreError> {
+    Ok(conn
+        .prepare_cached(
+            "SELECT 1 FROM sessions parent
+             JOIN sessions child ON child.parent_session_id = parent.id
+             WHERE parent.id = ?1 AND parent.end_reason = 'compression'
+               AND json_extract(child.model_config, '$._branched_from') IS NULL
+               AND json_extract(child.model_config, '$._delegate_from') IS NULL
+               AND json_extract(child.model_config, '$._reset_from') IS NULL
+               AND COALESCE(child.source, '') != 'tool'
+             LIMIT 1",
+        )?
+        .exists([parent])?)
+}
+
 /// Writes `_reset_from` into later chats of an older version, then the caller clears the end.
 fn mark_later_chats(tx: &Transaction<'_>, part: &str) -> rusqlite::Result<()> {
     let mark = |name: &str| {
@@ -343,8 +533,7 @@ fn mark_later_chats(tx: &Transaction<'_>, part: &str) -> rusqlite::Result<()> {
         "'session_reset', 'session_switch', 'idle', 'daily', 'suspended', 'resume_pending_expired'";
     let sql = format!(
         "UPDATE sessions AS child SET model_config = json_set(
-            CASE WHEN json_valid(COALESCE(child.model_config, '{{}}'))
-                THEN COALESCE(child.model_config, '{{}}') ELSE '{{}}' END,
+            COALESCE(child.model_config, '{{}}'),
             '$._reset_from', child.parent_session_id)
          WHERE child.parent_session_id = ?1
            AND {reset} IS NULL
@@ -778,40 +967,32 @@ mod tests {
         assert_eq!(ended, None);
     }
 
-    /// Point 12 of ferrmes-7th.28. Reading the chat hides that prompt without clearing the end.
+    /// A damaged setting stays when a later chat is marked. Hermes `json_set` fails and changes nothing.
     #[test]
-    fn a_prompt_that_never_ran_is_hidden_when_the_chat_is_read() {
+    fn a_damaged_setting_stays_when_a_later_chat_is_marked() {
         let (home, mut store) = opened("desk");
         let path = home.path().join("state.db");
         Connection::open(&path)
             .unwrap()
             .execute_batch(
-                "INSERT INTO sessions (id, source, started_at, end_reason) VALUES ('parent', 'local', 1, 'idle');
-                 INSERT INTO messages (session_id, role, content, timestamp, display_metadata, active)
-                 VALUES ('parent', 'user', 'never ran', 1, '{\"_queued_prompt\":1}', 1);",
+                "INSERT INTO sessions (id, source, started_at, end_reason, session_key)
+                 VALUES ('parent', 'local', 1, 'session_reset', 'same');
+                 INSERT INTO sessions (id, source, started_at, parent_session_id, session_key, model_config)
+                 VALUES ('child', 'local', 2, 'parent', 'same', '{');
+                ",
             )
             .unwrap();
         let parent = SessionId::new("parent").unwrap();
-        let hidden = store.retire_queued_prompts(&parent).unwrap();
-        assert_eq!(hidden, 1);
-        let again = store.retire_queued_prompts(&parent).unwrap();
-        assert_eq!(again, 0);
-        let file = Connection::open(&path).unwrap();
-        let (active, ended) = file
+        let refused = store.start_turn(&parent, &parent);
+        assert!(refused.is_err(), "{refused:?}");
+        let kept = Connection::open(&path)
+            .unwrap()
             .query_row(
-                "SELECT messages.active, sessions.end_reason FROM messages JOIN sessions ON sessions.id = messages.session_id",
+                "SELECT model_config FROM sessions WHERE id = 'child'",
                 [],
-                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Option<String>>(1)?)),
+                |row| row.get::<_, String>(0),
             )
             .unwrap();
-        assert_eq!(active, 0);
-        assert_eq!(ended.as_deref(), Some("idle"));
-        let shown = store
-            .reader()
-            .unwrap()
-            .shown_messages(&parent)
-            .unwrap()
-            .unwrap();
-        assert_eq!(shown.len(), 0);
+        assert_eq!(kept, "{");
     }
 }
