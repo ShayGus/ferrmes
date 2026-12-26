@@ -441,10 +441,14 @@ async fn hermes_slack_draft_seals_once_and_cards_share_identity() {
     tokio::join!(
         async {
             channel.send_draft("C1", 7, "hel", json!({})).await.unwrap();
-            channel
-                .send_with_metadata(&to, "progress", json!({"_interim_send":true}))
-                .await
-                .unwrap();
+            assert!(
+                channel
+                    .send_with_metadata(&to, "progress", json!({"_interim_send":true}))
+                    .await
+                    .unwrap()
+                    .raw_response
+                    .is_none()
+            );
             channel
                 .send_for_platform("slack", &to, "hello", json!({}), false)
                 .await
@@ -514,10 +518,10 @@ async fn hermes_slack_draft_seals_once_and_cards_share_identity() {
                         .await;
                         assert_eq!(next(&mut peer).await["bufferId"], id);
                         if id == "tap" {
-                            assert_eq!(
-                                next(&mut peer).await["action"]["content"],
-                                "✏️ Type your answer:"
-                            );
+                            let ack = next(&mut peer).await;
+                            assert_eq!(ack["action"]["content"], "✏️ Type your answer:");
+                            assert!(ack["action"]["metadata"].get("_interim_send").is_none());
+                            result(&mut peer, &ack, &json!({"success":true})).await;
                         }
                     }
                 }
@@ -595,6 +599,22 @@ async fn check_abandonment(channel: &RelayChannel, to: &Recipient, peer: &mut Pe
         }
     );
     draft.unwrap();
+    for metadata in [
+        json!({}),
+        json!({"message_id":"turn9"}),
+        json!({"_interim_send":true}),
+    ] {
+        let (sent, ()) = tokio::join!(
+            channel.send_for_platform("slack", to, "old", metadata, true),
+            async {
+                let frame = next(peer).await;
+                assert_eq!(frame["action"]["op"], "send");
+                assert!(frame["action"]["metadata"].get("_interim_send").is_none());
+                result(peer, &frame, &json!({"success":true})).await;
+            }
+        );
+        assert!(sent.unwrap().raw_response.is_some());
+    }
     crate::testing::Log::start();
     tokio::select! {
         _ = channel.send(to,"final") => panic!("seal finished without acknowledgement"),

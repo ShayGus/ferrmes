@@ -389,13 +389,13 @@ async fn metrics_heartbeat_stops_and_the_port_is_released() {
     assert_eq!(json!([false, error.text]), expected["send"]);
     tokio::task::yield_now().await;
     let count = || runtime.published.lock().unwrap().len();
-    assert_eq!(count(), 1);
+    assert_eq!(count(), 2);
     tokio::time::advance(HEARTBEAT).await;
     tokio::task::yield_now().await;
-    assert_eq!(count(), 2);
+    assert_eq!(count(), 3);
     server.disconnect().await;
     tokio::time::advance(HEARTBEAT).await;
-    assert_eq!(count(), 2);
+    assert_eq!(count(), 3);
     let _bound = TcpListener::bind(url.strip_prefix("http://").unwrap())
         .await
         .unwrap();

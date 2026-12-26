@@ -44,11 +44,17 @@ fn containers(mut prefix: &str, previous: &str) -> Vec<usize> {
         prefix = &prefix[m.end()..];
     }
     if result.is_empty()
-        && let Some(item) = re!(r"^ *(?:[-+*]|\d{1,9}[.)])[ \t]+").find(previous)
-        && columns(prefix) >= columns(item.as_str())
+        && let Some(item) = re!(r"^[ \t]*(?:[-+*]|\d{1,9}[.)])(?:[ \t]+|$)").find(previous)
         && prefix.trim().is_empty()
     {
-        result.push(columns(item.as_str()));
+        let width = if item.end() == previous.len() {
+            columns(item.as_str().trim_end()) + 1
+        } else {
+            columns(item.as_str())
+        };
+        if columns(prefix) >= width {
+            result.push(width);
+        }
     }
     result
 }
@@ -138,7 +144,9 @@ fn blocks(text: &str) -> Vec<Range<usize>> {
                     || re!(r"^[ \t]*(?:[-+*]|\d+[.)])[ \t]").is_match(line);
             }
         }
-        previous = line;
+        if !blank || re!(r"^[ \t]*(?:[-+*]|\d{1,9}[.)])[ \t]*$").is_match(previous) {
+            previous = line;
+        }
         paragraph = !blank;
     }
     if let Some(start) = indented.or_else(|| fence.map(|(from, _)| from)) {

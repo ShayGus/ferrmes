@@ -260,3 +260,66 @@ async fn only_final_sends_wake_the_oldest_waiter() {
         assert_eq!(pair(&reply), expected["replies"][i], "waiter {i}");
     }
 }
+
+#[tokio::test]
+async fn hermes_claim_survives_eviction_before_first_dispatch() {
+    let home = tempfile::tempdir().unwrap();
+    let files = Arc::new(Conversations::new(home.path().to_owned()));
+    assert_eq!(
+        files.admit("held", "alice", true, 100.0, None).await,
+        Ok(false)
+    );
+    for i in 0..10_000 {
+        files
+            .admit(&format!("other{i}"), "alice", false, 101.0, None)
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        files.admit("held", "bob", true, 102.0, None).await,
+        Err(
+            "This contextId belongs to another client. Omit contextId to start a new conversation."
+        )
+    );
+    files
+        .record(
+            &id("first", "held"),
+            "alice",
+            103.0,
+            "ok",
+            conversation::Direction::Out,
+        )
+        .await;
+    let log = fs::read_to_string(home.path().join("a2a_conversations/held.jsonl")).unwrap();
+    assert_eq!(log.lines().count(), 2);
+}
+
+#[tokio::test]
+async fn hermes_audit_never_recreates_removed_or_renamed_profiles() {
+    for rename in [true, false] {
+        let base = tempfile::tempdir().unwrap();
+        let home = base.path().join(".hermes/profiles/b");
+        fs::create_dir_all(&home).unwrap();
+        let files = Arc::new(Conversations::new(home.clone()));
+        if rename {
+            fs::rename(&home, home.with_file_name("c")).unwrap();
+        } else {
+            let deleted = home.with_file_name(".deleted");
+            fs::create_dir(&deleted).unwrap();
+            fs::write(deleted.join("b"), "{}").unwrap();
+            fs::remove_dir(&home).unwrap();
+        }
+        for direction in [
+            conversation::Direction::In {
+                input: None,
+                retry: false,
+            },
+            conversation::Direction::Out,
+        ] {
+            files
+                .record(&id("task", "ctx"), "alice", 101.0, "sample", direction)
+                .await;
+            assert!(!home.exists());
+        }
+    }
+}

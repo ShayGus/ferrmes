@@ -93,21 +93,29 @@ impl Drop for Running {
 impl Running {
     pub(super) async fn start(adapter: Arc<Adapter>) -> Result<Self, ConnectError> {
         let settings = adapter.settings.clone();
-        let dir = settings.session.clone();
-        if !spawn_blocking(move || session::paired(&dir))
-            .await
-            .map_err(storage_error)?
-        {
+        let (early, paired) = spawn_blocking(move || {
+            let binding = settings.secondary.then(|| session::bind(&settings));
+            if let Some(Err((None, error))) = binding {
+                return Err(error);
+            }
+            Ok((binding, session::paired(&settings.session)))
+        })
+        .await
+        .map_err(storage_error)??;
+        let settings = &adapter.settings;
+        if !paired {
             warn!(target: LOG,"[Whatsapp] WhatsApp is enabled but not paired (no creds.json at {}). Pair from the dashboard or run `hermes whatsapp`; remove WHATSAPP_ENABLED from your .env to disable.",
                 settings.session.join("creds.json").display());
             return Err(session::not_paired());
         }
-        let lease = Reservation::acquire(&settings).await?;
+        let lease = Reservation::acquire(settings).await?;
         // If startup is cancelled, token rotation still owns the lease until
         // the blocking worker returns, including any filesystem cleanup.
-        let (binding, lease) = spawn_blocking(move || (session::bind(&settings), lease))
-            .await
-            .map_err(storage_error)?;
+        let settings = adapter.settings.clone();
+        let (binding, lease) =
+            spawn_blocking(move || (early.unwrap_or_else(|| session::bind(&settings)), lease))
+                .await
+                .map_err(storage_error)?;
         let listener = match binding {
             Ok(listener) => {
                 listener.set_nonblocking(true).map_err(storage_error)?;
@@ -115,6 +123,11 @@ impl Running {
             }
             Err((None, error)) => return Err(error),
             Err((Some(port), error)) => {
+                let settings = adapter.settings.clone();
+                spawn_blocking(move || session::protect_existing(&settings))
+                    .await
+                    .map_err(storage_error)?
+                    .map_err(storage_error)?;
                 if let Some((sender, health)) =
                     super::standalone::Sender::adopt(&adapter.settings, port, error).await?
                 {

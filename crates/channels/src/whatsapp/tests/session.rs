@@ -45,11 +45,14 @@ fn profile_ports_are_persisted_and_a_foreign_listener_is_never_displaced() {
     assert_eq!(standalone_port(&home, Some(&json!(4001))).unwrap(), 4001);
     assert!(matches!(
         bind(&profile),
-        Err((Some(p),ConnectError::Fatal {
-            code: "whatsapp_bridge_conflict",
-            is_retryable: false,
-            ..
-        })) if p==port
+        Err((
+            None,
+            ConnectError::Fatal {
+                code: "whatsapp_bridge_conflict",
+                is_retryable: false,
+                ..
+            }
+        ))
     ));
     let primary = read(&home, &json!({"extra":{"bridge_port":port}}));
     assert!(matches!(
@@ -293,6 +296,26 @@ fn hermes_profile_fingerprint_and_pin_are_scoped() {
     ] {
         assert_ne!(read(home, &case).fingerprint().unwrap(), expected, "{case}");
     }
+    for (left, right) in [
+        (
+            json!({"extra":{"web_version":"02.3000.12"}}),
+            json!({"extra":{"web_version":"2.3000.12"}}),
+        ),
+        (
+            json!({"variables":{"WHATSAPP_REPLY_PREFIX":"a\\nb"}}),
+            json!({"variables":{"WHATSAPP_REPLY_PREFIX":"a\nb"}}),
+        ),
+        (json!({"variables":{"WHATSAPP_MODE":"custom"}}), json!({})),
+        (
+            json!({"extra":{"reply_prefix":settings.bridge_prefix}}),
+            json!({}),
+        ),
+    ] {
+        assert_ne!(
+            read(home, &left).fingerprint().unwrap(),
+            read(home, &right).fingerprint().unwrap()
+        );
+    }
     let inherited = read(
         home,
         &json!({"variables":{"WHATSAPP_WEB_VERSION":"2.3000.1","OTHER_SECRET":"synthetic"}}),
@@ -300,7 +323,7 @@ fn hermes_profile_fingerprint_and_pin_are_scoped() {
     assert!(inherited.version.is_none());
     assert_eq!(inherited.fingerprint().unwrap(), expected);
     let pin = read(home, &json!({"extra":{"web_version":"2.3000.12"}}));
-    assert_eq!(pin.version, Some([2, 3000, 12]));
+    assert_eq!(pin.version.map(|(_, v)| v), Some([2, 3000, 12]));
     fs::create_dir_all(&settings.session).unwrap();
     let creds = settings.session.join("creds.json");
     fs::write(&creds, "existing account").unwrap();
@@ -337,4 +360,52 @@ fn hermes_profile_fingerprint_and_pin_are_scoped() {
         crate::whatsapp::bridge::answer(&token, b"a"),
         crate::whatsapp::bridge::answer("other", b"a")
     );
+}
+
+#[tokio::test]
+async fn hermes_secondary_allocates_before_pairing_and_never_probes_an_unowned_port() {
+    let base = tempdir().unwrap();
+    let home = base.path().join("alice");
+    fs::create_dir(&home).unwrap();
+    let settings = read(&home, &json!({})).secondary();
+    let channel = crate::WhatsAppChannel::new(
+        settings.clone(),
+        std::sync::Arc::new(crate::testing::Recorder::new(
+            &Value::Null,
+            crate::Proxies::default(),
+        )),
+    );
+    assert!(matches!(
+        channel.connect(false).await,
+        Err(ConnectError::Fatal {
+            code: "whatsapp_not_paired",
+            ..
+        })
+    ));
+    assert!(recorded_port(&home).unwrap().is_some());
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    fs::write(home.join(PORT_FILE), port.to_string()).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let dir = &settings.session;
+    fs::create_dir_all(dir).unwrap();
+    fs::write(dir.join(TOKEN_FILE), "synthetic").unwrap();
+    for paired in [false, true] {
+        if paired {
+            fs::write(dir.join(DATABASE), b"synthetic").unwrap();
+            fs::write(dir.join("creds.json"), r#"{"me":{"id":"test"}}"#).unwrap();
+        }
+        fs::write(dir.join("bridge.pid"), pid(port - 1)).unwrap();
+        assert!(matches!(
+            channel.connect(false).await,
+            Err(ConnectError::Fatal {
+                code: "whatsapp_bridge_conflict",
+                ..
+            })
+        ));
+        assert_eq!(
+            listener.accept().unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+    }
 }

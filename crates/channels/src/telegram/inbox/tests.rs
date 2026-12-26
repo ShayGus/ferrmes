@@ -83,6 +83,12 @@ fn a_threadless_opener_holds_the_chat_and_topic_until_the_handler_finishes() {
     use super::{Roots, Routing, Update};
     use serde_json::{Value, json};
 
+    assert!(Update::Inline(json!({"id":"inline"})).lane().is_none());
+    assert!(
+        Update::Callback(json!({"inline_message_id":"inline"}))
+            .lane()
+            .is_none()
+    );
     type Lanes = Vec<(i64, Option<String>)>;
     let settings = TelegramSettings::read(
         |name| (name == "TELEGRAM_ALLOWED_USERS").then(|| "7".to_string()),
@@ -99,8 +105,9 @@ fn a_threadless_opener_holds_the_chat_and_topic_until_the_handler_finishes() {
                 .prepare(&settings.gates, &mut input, &|_, _, _, _, _| None)
                 .unwrap()
                 .unwrap();
-            let lane =
-                Update::Message(prepared, std::sync::Arc::new(settings.gates.clone())).lane();
+            let lane = Update::Message(prepared, std::sync::Arc::new(settings.gates.clone()))
+                .lane()
+                .unwrap();
             let mut keys = Vec::new();
             if lane.private_root {
                 held.push(roots.register(lane.chat));

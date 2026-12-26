@@ -111,12 +111,8 @@ fn updated_at(home: &Path) -> String {
     time.to_rfc3339_opts(chrono::SecondsFormat::Micros, false)
 }
 
-fn publish_repair(
-    home: &Path,
-    path: &Path,
-    jobs: &mut Vec<Value>,
-    original: &str,
-) -> io::Result<()> {
+fn publish_repair(home: &Path, path: &Path, jobs: &[Value], original: &str) -> io::Result<()> {
+    let mut jobs = jobs.to_vec();
     let mut baseline = original.to_owned();
     for attempt in 0..=5 {
         let snapshot = serde_json::json!({"jobs":jobs,"updated_at":updated_at(home)});
@@ -171,7 +167,7 @@ fn publish_repair(
     Err(io::Error::other("concurrent modification"))
 }
 
-fn jobs(home: &Path) -> Result<Value, String> {
+fn jobs(home: &Path, launch: &Path) -> Result<Value, String> {
     let directory = home.join("cron");
     let output = directory.join("output");
     for dir in [&directory, &output] {
@@ -357,7 +353,7 @@ fn jobs(home: &Path) -> Result<Value, String> {
                 for note in notes {
                     tracing::warn!(target:"cron.jobs","{note}");
                 }
-                match publish_repair(home, &path, &mut jobs, &raw) {
+                match publish_repair(launch, &path, &jobs, &raw) {
                     Ok(()) => {
                         if let Ok(target) = path.canonicalize()
                             && let Some(parent) = target.parent()
@@ -380,37 +376,50 @@ pub(super) fn job_id(home: &Path, profile: &str, reference: &str) -> Result<Stri
     // A retained binding from the file also has to be a valid path component.
     let profile = normalize(profile)?;
     let data = if profile == "default" {
-        jobs(home)?
+        jobs(home, home)?
     } else {
-        jobs(&profiles(home).join(profile))?
+        jobs(&profiles(home).join(profile), home)?
     };
     let mut matches = vec![];
     let query = reference.to_lowercase();
     for job in data.as_array().into_iter().flatten() {
-        let Some(id) = job["id"].as_str() else {
-            continue;
-        };
-        if id == reference {
-            return Ok(id.to_owned());
+        if job["id"] == reference {
+            return Ok(reference.to_owned());
         }
         if job["name"]
             .as_str()
             .is_some_and(|name| name.to_lowercase() == query)
         {
-            matches.push(id);
+            matches.push(if job["id"].is_null() {
+                String::new()
+            } else {
+                crate::python::json_str(&job["id"])
+            });
         }
     }
     match matches.as_slice() {
         [] => Err(format!(
             "no cron job matches '{reference}'. List jobs with: hermes cron list"
         )),
-        [id] => Ok((*id).to_owned()),
+        [id] => Ok(id.clone()),
         _ => Err(format!(
             "Job name '{reference}' is ambiguous — matches {} jobs: {}. Use the job ID instead.",
             matches.len(),
             matches.join(", ")
         )),
     }
+}
+
+#[test]
+fn hermes_name_lookup_counts_numeric_ids_and_prefers_exact_ids() {
+    let home = tempfile::tempdir().unwrap();
+    fs::create_dir(home.path().join("cron")).unwrap();
+    fs::write(home.path().join("cron/jobs.json"),r#"{"jobs":[{"id":7,"name":"daily"},{"id":"other","name":"Daily"},{"id":42,"name":"weekly"},{"id":"weekly","name":"special"}]}"#).unwrap();
+    let lookup = |name| job_id(home.path(), "default", name);
+    assert!(lookup("daily").unwrap_err().contains("7, other"));
+    assert_eq!(lookup("WEEKLY").unwrap(), "42");
+    assert_eq!(lookup("weekly").unwrap(), "weekly");
+    assert!(lookup("7").is_err());
 }
 
 #[test]
@@ -422,7 +431,7 @@ fn hermes_repair_publishes_to_shared_cron_database() {
     let shared = home.path().join("shared");
     fs::write(&shared, r#"[{"id":"one"},{"id":"two"}]"#).unwrap();
     std::os::unix::fs::symlink("../shared", &path).unwrap();
-    jobs(home.path()).unwrap();
+    jobs(home.path(), home.path()).unwrap();
     assert!(path.is_symlink());
     let saved: Value = serde_json::from_slice(&fs::read(shared).unwrap()).unwrap();
     assert_eq!(
@@ -436,7 +445,7 @@ fn hermes_missing_jobs_creates_output_under_selected_home() {
     let root = tempfile::tempdir().unwrap();
     for home in [root.path().to_owned(), root.path().join("profiles/test")] {
         fs::create_dir_all(&home).unwrap();
-        assert_eq!(jobs(&home).unwrap(), serde_json::json!([]));
+        assert_eq!(jobs(&home, &home).unwrap(), serde_json::json!([]));
         assert!(home.join("cron/output").is_dir());
     }
 }
@@ -446,9 +455,10 @@ fn hermes_cron_repair_preserves_a_concurrent_create() {
     let home = tempfile::tempdir().unwrap();
     let path = home.path().join("jobs.json");
     let original = r#"[{"id":"old"}]"#;
-    let mut pending: Vec<Value> = serde_json::from_str(original).unwrap();
+    let pending: Vec<Value> = serde_json::from_str(original).unwrap();
     fs::write(&path, r#"{"jobs":[{"id":"old"},{"id":"created"}]}"#).unwrap();
-    publish_repair(home.path(), &path, &mut pending, original).unwrap();
+    publish_repair(home.path(), &path, &pending, original).unwrap();
+    assert_eq!(pending, [serde_json::json!({"id":"old"})]);
     let saved: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
     assert_eq!(
         saved["jobs"],
@@ -459,12 +469,14 @@ fn hermes_cron_repair_preserves_a_concurrent_create() {
 #[test]
 fn hermes_cron_repair_uses_profile_timezone_and_logs_skipped_entries() {
     let home = tempfile::tempdir().unwrap();
-    fs::write(home.path().join("config.yaml"), "timezone: Asia/Tokyo").unwrap();
+    let launch = tempfile::tempdir().unwrap();
+    fs::write(launch.path().join("config.yaml"), "timezone: Asia/Tokyo").unwrap();
+    fs::write(home.path().join("config.yaml"), "timezone: UTC").unwrap();
     fs::create_dir(home.path().join("cron")).unwrap();
     let path = home.path().join("cron/jobs.json");
     fs::write(&path, r#"{"jobs":{"ok":{},"junk":1}}"#).unwrap();
     crate::testing::Log::start();
-    jobs(home.path()).unwrap();
+    jobs(home.path(), launch.path()).unwrap();
     let saved: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
     if env::var("HERMES_TIMEZONE").is_err() {
         assert!(saved["updated_at"].as_str().unwrap().ends_with("+09:00"));

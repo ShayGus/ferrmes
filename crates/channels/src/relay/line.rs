@@ -29,6 +29,7 @@ struct Pending {
 #[derive(Default)]
 pub(super) struct Line {
     buffer: String,
+    acknowledgements: tokio::task::JoinSet<()>,
     pending: HashMap<String, Pending>,
     idle: Option<(bool, oneshot::Sender<bool>)>,
 }
@@ -329,22 +330,26 @@ impl Line {
         }
         let replies = std::mem::take(&mut driver.context.routing().prompts.acks);
         for (chat, content, thread) in replies {
-            let route = driver.context.route(&chat);
-            let mut metadata = json!({});
-            if let Some(thread) = thread {
-                metadata["thread_id"] = json!(thread);
-            }
-            route.scope(&chat, &mut metadata, None);
-            let mut frame = json!({"type":"outbound","requestId":Uuid::new_v4().simple().to_string(),"action":{"op":"send","chat_id":chat,"content":content,"reply_to":null,"metadata":metadata}});
-            if let Some(platform) = route.platform {
-                if let Some(bot) = driver.context.bot(&platform).filter(|id| !id.is_empty()) {
-                    frame["botId"] = json!(bot);
+            while self.acknowledgements.try_join_next().is_some() {}
+            let Some(running) = driver.running.upgrade() else {
+                break;
+            };
+            let channel = super::RelayChannel {
+                context: driver.context.clone(),
+                running,
+                launching: Default::default(),
+                startup: Default::default(),
+            };
+            self.acknowledgements.spawn(async move {
+                let mut to = crate::Recipient::chat(chat);
+                to.thread_id = thread;
+                if let Err(error) = channel
+                    .send_with_metadata(&to, &content, json!({"_interim_send":true}))
+                    .await
+                {
+                    tracing::debug!(target:super::LOG,"relay lifecycle ack failed: {error}");
                 }
-                frame["platform"] = json!(platform);
-            }
-            if Self::write(driver, socket, &frame).await.is_err() {
-                return Some(End::default());
-            }
+            });
         }
         None
     }

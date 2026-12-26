@@ -170,7 +170,7 @@ impl Device {
                     drop(tx.send(Update::Native(event)).await);
                 }
             });
-        if let Some([a, b, c]) = settings.version {
+        if let Some([a, b, c]) = settings.version.as_ref().map(|(_, v)| *v) {
             builder = builder.with_version((a, b, c));
         }
         // Also replace the HTTP client before build. The library can look up the
@@ -184,7 +184,7 @@ impl Device {
         let handle = bot.spawn();
         Ok(Self {
             gate,
-            selector: Selector::new(settings.version),
+            selector: Selector::new(settings.version.as_ref().map(|(_, v)| *v)),
             handle: Some(handle),
             inbox,
             client,

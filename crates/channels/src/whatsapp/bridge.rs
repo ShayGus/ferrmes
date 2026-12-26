@@ -197,7 +197,7 @@ impl Bridge {
         transport: Arc<dyn Transport>,
         files: Files,
     ) -> Self {
-        let version = settings.version.map(Build::pinned);
+        let version = settings.version.as_ref().map(|(_, v)| Build::pinned(*v));
         Self {
             settings,
             transport,
@@ -439,25 +439,6 @@ async fn handle_request(bridge: &Bridge, request: Request) -> Result<Json<Value>
     Err(Error(StatusCode::NOT_FOUND, "Not Found".to_owned()))
 }
 
-static OWNED: Mutex<Vec<std::sync::Weak<Bridge>>> = Mutex::new(Vec::new());
-
-pub(super) fn stop_owned(session: &std::path::Path, port: u16, token: &str) -> bool {
-    let mut owned = OWNED.lock().unwrap_or_else(PoisonError::into_inner);
-    let Some(bridge) = owned
-        .iter()
-        .filter_map(std::sync::Weak::upgrade)
-        .find(|b| b.files.port == port && b.settings.session == session && b.files.token == token)
-    else {
-        return false;
-    };
-    bridge.stopping.cancel();
-    owned.retain(|weak| !weak.ptr_eq(&Arc::downgrade(&bridge)));
-    true
-}
-
 pub(super) fn router(bridge: Arc<Bridge>) -> Router {
-    let mut owned = OWNED.lock().unwrap_or_else(PoisonError::into_inner);
-    owned.retain(|b| b.strong_count() > 0);
-    owned.push(Arc::downgrade(&bridge));
     Router::new().fallback(handle).with_state(bridge)
 }

@@ -155,3 +155,100 @@ async fn keyboard_authorization_expiry_and_toggles_follow_the_ptb_handler() {
         peer.close().await;
     }
 }
+
+#[tokio::test]
+async fn hermes_vault_replies_are_author_bound_deleted_and_retired() {
+    use std::time::Duration;
+    let input = json!({});
+    let peer = Peer::new(&input).await;
+    let gateway = Arc::new(Resolver {
+        expired: false,
+        answers: Mutex::default(),
+        reply: None,
+    });
+    let channel = peer.channel(&input, gateway);
+    let api = Arc::new(Api::new(&channel.core.settings, None).await.unwrap());
+    channel.live.send_replace(Link::Live(api.clone()));
+    let to = Recipient::chat("-12");
+    let answers = Arc::new(Mutex::new(Vec::new()));
+    for timeout in [Duration::ZERO, Duration::from_secs(60)] {
+        let answers = answers.clone();
+        channel
+            .send_vault_code_prompt(
+                &to,
+                "example.test",
+                "<hint>",
+                "42",
+                move |code| {
+                    answers.lock().unwrap().push(code.to_owned());
+                    true
+                },
+                timeout,
+            )
+            .await
+            .unwrap();
+        if timeout.is_zero() {
+            tokio::time::timeout(Duration::from_secs(3), async {
+                while !peer
+                    .state
+                    .lock()
+                    .unwrap()
+                    .calls
+                    .iter()
+                    .any(|call| call[0] == "editMessageText")
+                {
+                    tokio::task::yield_now().await;
+                }
+            })
+            .await
+            .unwrap();
+        }
+    }
+    let calls = peer.take();
+    assert!(
+        calls[0][1]["text"]
+            .as_str()
+            .unwrap()
+            .contains("&lt;hint&gt;")
+    );
+    assert!(
+        calls[1][1]["text"]
+            .as_str()
+            .unwrap()
+            .contains("request has ended")
+    );
+    let mut msg = json!({"message_id":900,"chat":{"id":-12,"type":"supergroup"},"from":{"id":43},"text":"  synthetic  ","reply_to_message":{"message_id":213}});
+    assert!(!channel.core.consume_vault_code_reply(&api, &msg).await);
+    assert!(peer.take().is_empty());
+    msg["from"]["id"] = json!(42);
+    msg["reply_to_message"]["message_id"] = json!(211);
+    assert!(channel.core.consume_vault_code_reply(&api, &msg).await);
+    assert!(answers.lock().unwrap().is_empty());
+    msg["reply_to_message"]["message_id"] = json!(213);
+    assert!(channel.core.consume_vault_code_reply(&api, &msg).await);
+    assert!(channel.core.consume_vault_code_reply(&api, &msg).await);
+    assert_eq!(*answers.lock().unwrap(), ["synthetic"]);
+    let calls = peer.take();
+    assert_eq!(
+        calls
+            .iter()
+            .map(|v| v[0].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        [
+            "deleteMessage",
+            "sendMessage",
+            "deleteMessage",
+            "editMessageText",
+            "deleteMessage",
+            "sendMessage"
+        ]
+    );
+    assert!(
+        calls[3][1]["text"]
+            .as_str()
+            .unwrap()
+            .ends_with("✓ Code submitted")
+    );
+    assert!(!serde_json::to_string(&calls).unwrap().contains("synthetic"));
+    peer.close().await;
+}

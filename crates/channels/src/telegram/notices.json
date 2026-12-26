@@ -117,7 +117,13 @@
     "action_session": "Allow Session",
     "action_always": "Always Allow",
     "action_deny": "Deny",
-    "picker.page_info": " ({start}–{end} of {total})"
+    "picker.page_info": " ({start}–{end} of {total})",
+    "vault_code.title": "🔐 Verification code for {site}",
+    "vault_code.ended": "This code request has ended; nothing was entered.",
+    "vault_code.submitted_footer": "✓ Code submitted",
+    "vault_code.input_label": "One-time code",
+    "vault_code.body": "Reply to this message with the code. Hermes deletes your reply right away and enters the code into the page; the model never sees it.",
+    "vault_code.delete_failed": "Couldn't delete your reply here. Please delete it yourself."
   },
   "zh": {
     "approval.action_once": "✅ 允许一次",
@@ -237,7 +243,13 @@
     "action_session": "本会话允许",
     "action_always": "始终允许",
     "action_deny": "拒绝",
-    "picker.page_info": " （第 {start}–{end} 项，共 {total} 项）"
+    "picker.page_info": " （第 {start}–{end} 项，共 {total} 项）",
+    "vault_code.title": "🔐 {site} 的验证码",
+    "vault_code.ended": "这个验证码请求已结束，没有填入任何内容。",
+    "vault_code.submitted_footer": "✓ 验证码已提交",
+    "vault_code.input_label": "一次性验证码",
+    "vault_code.body": "请用验证码回复此消息。Hermes 会立即删除你的回复并把验证码填入页面；模型不会看到它。",
+    "vault_code.delete_failed": "无法在此删除你的回复，请手动删除。"
   },
   "zh-hant": {
     "approval.action_once": "✅ 允許一次",
@@ -357,7 +369,13 @@
     "action_session": "允許本次工作階段",
     "action_always": "永久允許",
     "action_deny": "拒絕",
-    "picker.page_info": " （第 {start}–{end} 項，共 {total} 項）"
+    "picker.page_info": " （第 {start}–{end} 項，共 {total} 項）",
+    "vault_code.title": "🔐 {site} 的驗證碼",
+    "vault_code.ended": "這個驗證碼請求已結束，沒有填入任何內容。",
+    "vault_code.submitted_footer": "✓ 驗證碼已送出",
+    "vault_code.input_label": "一次性驗證碼",
+    "vault_code.body": "請用驗證碼回覆此訊息。Hermes 會立即刪除你的回覆並把驗證碼填入頁面；模型不會看到它。",
+    "vault_code.delete_failed": "無法在此刪除你的回覆，請手動刪除。"
   },
   "ja": {
     "approval.action_once": "✅ 一度だけ許可",
@@ -477,7 +495,13 @@
     "action_session": "セッション中許可",
     "action_always": "常に許可",
     "action_deny": "拒否",
-    "picker.page_info": " ({total} 件中 {start}–{end})"
+    "picker.page_info": " ({total} 件中 {start}–{end})",
+    "vault_code.title": "🔐 {site} の確認コード",
+    "vault_code.ended": "このコードのリクエストは終了しました。何も入力されていません。",
+    "vault_code.submitted_footer": "✓ コードを送信しました",
+    "vault_code.input_label": "ワンタイムコード",
+    "vault_code.body": "このメッセージにコードを返信してください。Hermes は返信をすぐに削除し、コードをページに入力します。モデルがコードを見ることはありません。",
+    "vault_code.delete_failed": "ここで返信を削除できませんでした。ご自身で削除してください。"
   },
   "de": {
     "approval.action_once": "✅ Einmalig",
@@ -597,7 +621,13 @@
     "action_session": "Für Sitzung erlauben",
     "action_always": "Immer erlauben",
     "action_deny": "Ablehnen",
-    "picker.page_info": " ({start}–{end} von {total})"
+    "picker.page_info": " ({start}–{end} von {total})",
+    "vault_code.title": "🔐 Bestätigungscode für {site}",
+    "vault_code.ended": "Diese Code-Anfrage ist beendet; es wurde nichts eingetragen.",
+    "vault_code.submitted_footer": "✓ Code gesendet",
+    "vault_code.input_label": "Einmalcode",
+    "vault_code.body": "Antworte auf diese Nachricht mit dem Code. Hermes löscht deine Antwort sofort und trägt den Code in die Seite ein; das Modell sieht ihn nie.",
+    "vault_code.delete_failed": "Deine Antwort konnte hier nicht gelöscht werden. Bitte lösche sie selbst."
   },
   "es": {
     "approval.action_once": "✅ Permitir una vez",
@@ -717,7 +747,13 @@
     "action_session": "Permitir en la sesión",
     "action_always": "Permitir siempre",
     "action_deny": "Denegar",
-    "picker.page_info": " ({start}–{end} de {total})"
+    "picker.page_info": " ({start}–{end} de {total})",
+    "vault_code.title": "🔐 Código de verificación de {site}",
+    "vault_code.ended": "Esta solicitud de código ha terminado; no se introdujo nada.",
+    "vault_code.submitted_footer": "✓ Código enviado",
+    "vault_code.input_label": "Código de un solo uso",
+    "vault_code.body": "Responde a este mensaje con el código. Hermes borra tu respuesta de inmediato e introduce el código en la página; el modelo nunca lo ve.",
+    "vault_code.delete_failed": "No se pudo borrar tu respuesta aquí. Bórrala tú, por favor."
   },
   "fr": {
     "approval.action_once": "✅ Une fois",
@@ -837,7 +873,13 @@
     "action_session": "Autoriser (session)",
     "action_always": "Toujours autoriser",
     "action_deny": "Refuser",
-    "picker.page_info": " ({start}–{end} sur {total})"
+    "picker.page_info": " ({start}–{end} sur {total})",
+    "vault_code.title": "🔐 Code de vérification pour {site}",
+    "vault_code.ended": "Cette demande de code est terminée ; rien n'a été saisi.",
+    "vault_code.submitted_footer": "✓ Code envoyé",
+    "vault_code.input_label": "Code à usage unique",
+    "vault_code.body": "Répondez à ce message avec le code. Hermes supprime aussitôt votre réponse et saisit le code dans la page ; le modèle ne le voit jamais.",
+    "vault_code.delete_failed": "Impossible de supprimer votre réponse ici. Supprimez-la vous-même."
   },
   "tr": {
     "approval.action_once": "✅ Bir Kez",
@@ -957,7 +999,13 @@
     "action_session": "Oturum İçin İzin Ver",
     "action_always": "Her Zaman İzin Ver",
     "action_deny": "Reddet",
-    "picker.page_info": " ({start}–{end} / {total})"
+    "picker.page_info": " ({start}–{end} / {total})",
+    "vault_code.title": "🔐 {site} doğrulama kodu",
+    "vault_code.ended": "Bu kod isteği sona erdi; hiçbir şey girilmedi.",
+    "vault_code.submitted_footer": "✓ Kod gönderildi",
+    "vault_code.input_label": "Tek kullanımlık kod",
+    "vault_code.body": "Bu mesajı kodla yanıtla. Hermes yanıtını hemen siler ve kodu sayfaya girer; model kodu hiç görmez.",
+    "vault_code.delete_failed": "Yanıtın burada silinemedi. Lütfen kendin sil."
   },
   "uk": {
     "approval.action_once": "✅ Один раз",
@@ -1077,7 +1125,13 @@
     "action_session": "Дозволити на сеанс",
     "action_always": "Дозволяти завжди",
     "action_deny": "Відхилити",
-    "picker.page_info": " ({start}–{end} з {total})"
+    "picker.page_info": " ({start}–{end} з {total})",
+    "vault_code.title": "🔐 Код підтвердження для {site}",
+    "vault_code.ended": "Цей запит коду завершено; нічого не введено.",
+    "vault_code.submitted_footer": "✓ Код надіслано",
+    "vault_code.input_label": "Одноразовий код",
+    "vault_code.body": "Дайте відповідь на це повідомлення кодом. Hermes одразу видалить вашу відповідь і введе код на сторінці; модель його не побачить.",
+    "vault_code.delete_failed": "Не вдалося видалити вашу відповідь. Видаліть її, будь ласка, самі."
   },
   "af": {
     "approval.action_once": "✅ Eenmalig",
@@ -1197,7 +1251,13 @@
     "action_session": "Sessie toelaat",
     "action_always": "Altyd toelaat",
     "action_deny": "Weier",
-    "picker.page_info": " ({start}–{end} van {total})"
+    "picker.page_info": " ({start}–{end} van {total})",
+    "vault_code.title": "🔐 Verifikasiekode vir {site}",
+    "vault_code.ended": "Hierdie kodeversoek is verby; niks is ingevoer nie.",
+    "vault_code.submitted_footer": "✓ Kode ingedien",
+    "vault_code.input_label": "Eenmalige kode",
+    "vault_code.body": "Antwoord op hierdie boodskap met die kode. Hermes vee jou antwoord dadelik uit en vul die kode op die bladsy in; die model sien dit nooit.",
+    "vault_code.delete_failed": "Kon nie jou antwoord hier uitvee nie. Vee dit asseblief self uit."
   },
   "ko": {
     "approval.action_once": "✅ 한 번 허용",
@@ -1317,7 +1377,13 @@
     "action_session": "세션 동안 허용",
     "action_always": "항상 허용",
     "action_deny": "거부",
-    "picker.page_info": " ({start}–{end} / {total})"
+    "picker.page_info": " ({start}–{end} / {total})",
+    "vault_code.title": "🔐 {site} 인증 코드",
+    "vault_code.ended": "이 코드 요청은 끝났어요. 아무것도 입력되지 않았어요.",
+    "vault_code.submitted_footer": "✓ 코드 제출됨",
+    "vault_code.input_label": "일회용 코드",
+    "vault_code.body": "이 메시지에 코드로 답장하세요. Hermes가 답장을 즉시 삭제하고 코드를 페이지에 입력합니다. 모델은 코드를 보지 않습니다.",
+    "vault_code.delete_failed": "여기서 답장을 삭제하지 못했습니다. 직접 삭제해 주세요."
   },
   "it": {
     "approval.action_once": "✅ Consenti una volta",
@@ -1437,7 +1503,13 @@
     "action_session": "Consenti per la sessione",
     "action_always": "Consenti sempre",
     "action_deny": "Nega",
-    "picker.page_info": " ({start}–{end} di {total})"
+    "picker.page_info": " ({start}–{end} di {total})",
+    "vault_code.title": "🔐 Codice di verifica per {site}",
+    "vault_code.ended": "Questa richiesta di codice è terminata; non è stato inserito nulla.",
+    "vault_code.submitted_footer": "✓ Codice inviato",
+    "vault_code.input_label": "Codice monouso",
+    "vault_code.body": "Rispondi a questo messaggio con il codice. Hermes elimina subito la tua risposta e inserisce il codice nella pagina; il modello non lo vede mai.",
+    "vault_code.delete_failed": "Impossibile eliminare la tua risposta qui. Eliminala tu."
   },
   "ga": {
     "approval.action_once": "✅ Uair amháin",
@@ -1557,7 +1629,13 @@
     "action_session": "Ceadaigh don Seisiún",
     "action_always": "Ceadaigh i gCónaí",
     "action_deny": "Diúltaigh",
-    "picker.page_info": " ({start}–{end} as {total})"
+    "picker.page_info": " ({start}–{end} as {total})",
+    "vault_code.title": "🔐 Cód fíoraithe do {site}",
+    "vault_code.ended": "Tá an t-iarratas cóid seo thart; níor cuireadh aon rud isteach.",
+    "vault_code.submitted_footer": "✓ Cód seolta",
+    "vault_code.input_label": "Cód aonúsáide",
+    "vault_code.body": "Freagair an teachtaireacht seo leis an gcód. Scriosann Hermes do fhreagra láithreach agus cuireann sé an cód isteach sa leathanach; ní fheiceann an tsamhail é riamh.",
+    "vault_code.delete_failed": "Níorbh fhéidir do fhreagra a scriosadh anseo. Scrios féin é, le do thoil."
   },
   "pt": {
     "approval.action_once": "✅ Permitir uma vez",
@@ -1677,7 +1755,13 @@
     "action_session": "Permitir na sessão",
     "action_always": "Sempre permitir",
     "action_deny": "Negar",
-    "picker.page_info": " ({start}–{end} de {total})"
+    "picker.page_info": " ({start}–{end} de {total})",
+    "vault_code.title": "🔐 Código de verificação para {site}",
+    "vault_code.ended": "Este pedido de código terminou; nada foi inserido.",
+    "vault_code.submitted_footer": "✓ Código enviado",
+    "vault_code.input_label": "Código de uso único",
+    "vault_code.body": "Responda a esta mensagem com o código. O Hermes apaga sua resposta na hora e insere o código na página; o modelo nunca o vê.",
+    "vault_code.delete_failed": "Não foi possível apagar sua resposta aqui. Apague-a você mesmo."
   },
   "ru": {
     "approval.action_once": "✅ Разрешить один раз",
@@ -1797,7 +1881,13 @@
     "action_session": "Разрешить на сеанс",
     "action_always": "Разрешать всегда",
     "action_deny": "Отклонить",
-    "picker.page_info": " ({start}–{end} из {total})"
+    "picker.page_info": " ({start}–{end} из {total})",
+    "vault_code.title": "🔐 Код подтверждения для {site}",
+    "vault_code.ended": "Этот запрос кода завершён; ничего не введено.",
+    "vault_code.submitted_footer": "✓ Код отправлен",
+    "vault_code.input_label": "Одноразовый код",
+    "vault_code.body": "Ответьте на это сообщение кодом. Hermes сразу удалит ваш ответ и введёт код на странице; модель его не увидит.",
+    "vault_code.delete_failed": "Не удалось удалить ваш ответ. Удалите его, пожалуйста, сами."
   },
   "hu": {
     "approval.action_once": "✅ Egyszer",
@@ -1917,7 +2007,13 @@
     "action_session": "Engedélyezés a munkamenetre",
     "action_always": "Engedélyezés mindig",
     "action_deny": "Elutasítás",
-    "picker.page_info": " ({start}–{end} / {total})"
+    "picker.page_info": " ({start}–{end} / {total})",
+    "vault_code.title": "🔐 Ellenőrző kód: {site}",
+    "vault_code.ended": "Ez a kódkérés lezárult; semmi nem lett beírva.",
+    "vault_code.submitted_footer": "✓ Kód elküldve",
+    "vault_code.input_label": "Egyszer használatos kód",
+    "vault_code.body": "Válaszolj erre az üzenetre a kóddal. A Hermes azonnal törli a válaszodat, és beírja a kódot az oldalba; a modell soha nem látja.",
+    "vault_code.delete_failed": "Nem sikerült törölni a válaszodat. Kérlek, töröld te."
   },
   "ar": {
     "approval.action_once": "✅ السماح مرة",
@@ -2037,6 +2133,12 @@
     "action_session": "السماح للجلسة",
     "action_always": "السماح دائمًا",
     "action_deny": "رفض",
-    "picker.page_info": " ({start}–{end} من {total})"
+    "picker.page_info": " ({start}–{end} من {total})",
+    "vault_code.title": "🔐 رمز التحقق لـ {site}",
+    "vault_code.ended": "انتهى طلب الرمز هذا؛ لم يُدخل أي شيء.",
+    "vault_code.submitted_footer": "✓ تم إرسال الرمز",
+    "vault_code.input_label": "رمز لمرة واحدة",
+    "vault_code.body": "رُدّ على هذه الرسالة بالرمز. يحذف Hermes ردّك فورًا ويُدخل الرمز في الصفحة؛ لا يرى النموذج الرمز أبدًا.",
+    "vault_code.delete_failed": "تعذّر حذف ردّك هنا. يُرجى حذفه بنفسك."
   }
 }

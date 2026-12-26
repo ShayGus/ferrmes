@@ -201,7 +201,7 @@ fn save(path: &Path, data: &Object) -> io::Result<()> {
     };
     let parent = target.parent().ok_or(io::ErrorKind::InvalidInput)?;
     let previous = match fs::metadata(&target) {
-        Ok(info) => Some(info.permissions()),
+        Ok(info) => Some(info),
         Err(e) if e.kind() == io::ErrorKind::NotFound => None,
         Err(e) => return Err(e),
     };
@@ -211,8 +211,10 @@ fn save(path: &Path, data: &Object) -> io::Result<()> {
         builder.permissions(Permissions::from_mode(0o666));
     }
     let mut temp = builder.tempfile_in(parent)?;
-    if let Some(mode) = previous {
-        temp.as_file().set_permissions(mode)?;
+    if let Some(meta) = previous {
+        use std::os::unix::fs::{MetadataExt as _, fchown};
+        let _ = fchown(temp.as_file(), Some(meta.uid()), Some(meta.gid()));
+        temp.as_file().set_permissions(meta.permissions())?;
     }
     // atomic_json_write retries the entire object with ensure_ascii=True
     // when an undecodable byte in a file name prevents UTF-8 output.

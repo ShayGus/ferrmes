@@ -152,3 +152,22 @@ async fn concurrent_writers_and_paths_that_are_not_utf8() {
     assert!(store(other.path()).lookup("a", "x").await.is_none());
     assert!(fs::read_to_string(&index.path).unwrap().contains("\\udcff"));
 }
+
+#[tokio::test]
+async fn hermes_replacement_keeps_runtime_ownership_and_mode() {
+    let home = tempfile::tempdir().unwrap();
+    let index = store(home.path());
+    assert!(index.record("42", "1", "original").await);
+    fs::set_permissions(&index.path, Permissions::from_mode(0o600)).unwrap();
+    if rustix::process::geteuid().is_root() {
+        std::os::unix::fs::chown(&index.path, Some(65534), Some(65534)).unwrap();
+    }
+    let before = fs::metadata(&index.path).unwrap();
+    assert!(index.record("42", "1", "updated").await);
+    let after = fs::metadata(&index.path).unwrap();
+    assert_eq!(
+        (after.uid(), after.gid(), after.mode() & 0o777),
+        (before.uid(), before.gid(), 0o600)
+    );
+    assert_eq!(index.lookup("42", "1").await.as_deref(), Some("updated"));
+}

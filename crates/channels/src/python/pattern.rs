@@ -38,6 +38,7 @@ pub(crate) fn compile(pattern: &str, insensitive: bool) -> Result<fancy_regex::R
     let mut chars = pattern.chars();
     let mut class = false;
     let mut ascii = false;
+    let mut prefix = 0;
     let mut stack = Vec::new();
     while let Some(ch) = chars.next() {
         match ch {
@@ -52,7 +53,7 @@ pub(crate) fn compile(pattern: &str, insensitive: bool) -> Result<fancy_regex::R
                 let rest = chars.as_str();
                 if let Some(flags) = rest.strip_prefix('?')
                     && let Some(end) = flags.find([':', ')'])
-                    && flags[..end].contains(['a', 'u'])
+                    && end > 0
                     && flags[..end].chars().all(|c| "aiumsx-".contains(c))
                 {
                     let scoped = flags.as_bytes()[end] == b':';
@@ -64,8 +65,19 @@ pub(crate) fn compile(pattern: &str, insensitive: bool) -> Result<fancy_regex::R
                     }
                     if scoped {
                         stack.push(ascii);
+                    } else {
+                        let start = pattern.len() - rest.len() - 1;
+                        if start != prefix {
+                            return Err(format!(
+                                "global flags not at the start of the expression at position {}",
+                                pattern[..start].chars().count()
+                            ));
+                        }
+                        prefix = start + end + 3;
                     }
-                    ascii = flags.contains('a');
+                    if flags.contains(['a', 'u']) {
+                        ascii = flags.contains('a');
+                    }
                     let others = flags.replace(['a', 'u'], "");
                     if scoped || !others.is_empty() {
                         translated.push_str("(?");
@@ -191,6 +203,15 @@ fn hermes_python_multiline_anchors_follow_scope() {
 
 #[test]
 fn python_ascii_classes_restore_unicode_after_nested_scopes() {
+    for invalid in ["^(?a)bot$", "b(?u)ot", "((?i)bot)"] {
+        assert!(compile(invalid, false).is_err());
+    }
+    assert!(
+        compile(r"(?i)(?a)^\w+$", false)
+            .unwrap()
+            .is_match("BOT")
+            .unwrap()
+    );
     for pattern in [r"(?a)^\b\w+\b$", r"^(?a:\w+)$"] {
         let re = compile(pattern, false).unwrap();
         assert!(re.is_match("bot").unwrap());

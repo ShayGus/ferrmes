@@ -311,6 +311,12 @@ async fn incoming_messages() {
 }
 
 #[test]
+fn hermes_wrapped_base64_preserves_encoded_replacement_character() {
+    let wire=b"Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\nYWJj\r\n77 +9\r\n";
+    assert_eq!(super::parts::Part::parse(wire, "text/plain").text(), "abc�");
+}
+
+#[test]
 fn appended_plain_lines_preserve_content_and_ending() {
     use super::parts::Part;
     use base64::{Engine as _, engine::general_purpose::STANDARD};

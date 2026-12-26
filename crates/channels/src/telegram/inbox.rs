@@ -265,12 +265,12 @@ struct Lane {
 }
 
 impl Update {
-    fn lane(&self) -> Lane {
+    fn lane(&self) -> Option<Lane> {
         let (message, topic) = match self {
             Self::Message(item, _) => (&item.raw, item.topic),
             Self::Inline(query) | Self::Callback(query) => (&query["message"], None),
         };
-        let chat = message["chat"]["id"].as_i64().unwrap_or(0);
+        let chat = message["chat"]["id"].as_i64()?;
         let raw = message["message_thread_id"].as_i64();
         // In an ordinary group, thread_id can point to a reply anchor.
         let explicit =
@@ -285,11 +285,11 @@ impl Update {
         } else {
             explicit
         };
-        Lane {
+        Some(Lane {
             chat,
             topic,
             private_root,
-        }
+        })
     }
 }
 
@@ -399,15 +399,17 @@ impl Core {
                 continue;
             };
             let lane = update.lane();
-            let key = (lane.chat, lane.topic);
+            let key = lane.as_ref().map(|l| (l.chat, l.topic));
             let item = Item {
                 completion,
                 update,
                 claim,
-                root: lane.private_root.then(|| roots.register(lane.chat)),
+                root: lane
+                    .filter(|l| l.private_root)
+                    .map(|l| roots.register(l.chat)),
                 sequence: NEXT.fetch_add(1, Ordering::Relaxed),
             };
-            let item = if let Some(sender) = lanes.get(&key) {
+            let item = if let Some(sender) = key.and_then(|k| lanes.get(&k)) {
                 match sender.send(item) {
                     Ok(()) => continue,
                     Err(err) => err.0,
@@ -425,7 +427,9 @@ impl Core {
             }
             let (sender, receiver) = mpsc::unbounded_channel();
             if sender.send(item).is_ok() {
-                lanes.insert(key, sender);
+                if let Some(key) = key {
+                    lanes.insert(key, sender);
+                }
                 jobs.spawn(worker.clone().lane(receiver));
             }
         }
@@ -615,6 +619,15 @@ impl Worker {
             }
             Update::Message(prepared, gates) => (prepared, gates),
         };
+        if prepared.authorized
+            && self
+                .core
+                .consume_vault_code_reply(&self.api, &prepared.raw)
+                .await
+        {
+            claim.complete();
+            return;
+        }
         let sender = prepared.raw["from"]["id"].as_i64().map(|id| id.to_string());
         let carries = ["photo", "document", "video", "video_note", "voice", "audio"]
             .iter()

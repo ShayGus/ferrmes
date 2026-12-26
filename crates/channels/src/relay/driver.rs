@@ -86,6 +86,7 @@ pub(super) fn redial(end: &End, authenticated: bool, seen: bool, fresh: bool) ->
 }
 
 pub(super) struct Driver {
+    pub running: std::sync::Weak<std::sync::Mutex<Option<super::transport::Running>>>,
     pub context: Arc<Context>,
     pub url: String,
     pub commands: mpsc::Receiver<Command>,

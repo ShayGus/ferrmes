@@ -105,6 +105,17 @@ impl Sender {
         port: u16,
         mentions: IndexSet<String>,
     ) -> Result<Self, SendError> {
+        if settings.secondary {
+            let dir = settings.session.clone();
+            if !spawn_blocking(move || session::owner(&dir, port).is_some())
+                .await
+                .map_err(failed)?
+            {
+                return Err(SendError::new(format!(
+                    "Bridge port {port} is bound by a process this profile does not own"
+                )));
+            }
+        }
         let path = settings.session.join(session::TOKEN_FILE);
         let missing = || {
             SendError::new(format!(
@@ -194,42 +205,23 @@ impl Sender {
                 .then(|| "Running bridge is stale (config changed)".to_owned())
         };
         if let Some(reason) = stale {
-            if !bridge::stop_owned(&settings.session, port, &sender.token) {
-                #[cfg(target_os = "linux")]
+            #[cfg(target_os = "linux")]
+            {
+                let dir = settings.session.clone();
+                if spawn_blocking(move || session::retire_legacy(&dir, port))
+                    .await
+                    .map_err(session::storage_error)?
+                    .is_some()
                 {
-                    let dir = settings.session.clone();
-                    if spawn_blocking(move || session::retire_legacy(&dir, port))
-                        .await
-                        .map_err(session::storage_error)?
-                        .is_some()
-                    {
-                        println!("[Whatsapp] {reason}, restarting");
-                        return Ok(None);
-                    }
+                    println!("[Whatsapp] {reason}, restarting");
+                    return Ok(None);
                 }
-                return Err(session::fatal(
-                    "whatsapp_bridge_conflict",
-                    format!("Bridge port {port} is bound by a process this profile does not own"),
-                    false,
-                ));
             }
-            println!("[Whatsapp] {reason}, restarting");
-            let pid = settings.session.join("bridge.pid");
-            tokio::time::timeout(PROBE_TIMEOUT, async {
-                while fs::try_exists(&pid).await.map_err(session::storage_error)? {
-                    tokio::time::sleep(Duration::from_millis(25)).await;
-                }
-                Ok::<_, crate::ConnectError>(())
-            })
-            .await
-            .map_err(|_| {
-                session::fatal(
-                    "whatsapp_bridge_conflict",
-                    "Bridge did not finish shutting down".to_owned(),
-                    false,
-                )
-            })??;
-            return Ok(None);
+            return Err(session::fatal(
+                "whatsapp_bridge_conflict",
+                format!("Bridge port {port} is bound by a process this profile does not own"),
+                false,
+            ));
         }
         Ok(Some((sender, data)))
     }

@@ -556,3 +556,15 @@ async fn hermes_filters_repeated_header_spellings_by_first_value() {
     assert!(response.contains("delivered"), "{response}");
     channel.disconnect().await;
 }
+
+#[tokio::test]
+async fn hermes_immediate_cron_response_preserves_numeric_event_type() {
+    let fixture = Arc::new(Fixture::new(
+        &json!({"extra":{"routes":{"r":{"cron_job":"event"}}}}),
+    ));
+    let (channel, base) = fixture.start().await;
+    let answer = request(&client(), &base, &json!({"body":r#"{"event_type":7}"#})).await;
+    assert_eq!(answer[0], 202);
+    assert_eq!(response(&answer)["event"], 7);
+    channel.disconnect().await;
+}

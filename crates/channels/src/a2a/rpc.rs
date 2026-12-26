@@ -407,7 +407,11 @@ impl Dispatch {
             context_id: turn.identity.context.clone(),
             text: framed,
             input_id: turn.key.as_ref().unwrap_or(&turn.identity.task).clone(),
-            timeout: agent.timeout,
+            timeout: if agent.timeout == 0 {
+                i64::try_from(core.settings.timeout().as_secs()).unwrap_or(i64::MAX)
+            } else {
+                agent.timeout
+            },
         };
         let receipt = tokio::select! {
             receipt=core.runtime.forward_to_owner(message)=>receipt,

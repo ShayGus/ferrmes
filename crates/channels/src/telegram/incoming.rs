@@ -29,7 +29,7 @@ pub(super) struct Prepared {
     message: Box<Message>,
     pub raw: Value,
     pub topic: Option<i32>,
-    authorized: bool,
+    pub authorized: bool,
 }
 
 pub(super) struct Incoming {
@@ -480,14 +480,24 @@ impl Routing {
             authorized,
         } = item;
         if !authorized {
+            if raw["forum_topic_created"].is_object() {
+                return None;
+            }
             let user = message
                 .from
                 .as_ref()
                 .map_or_else(|| "None".to_owned(), |actor| actor.id.to_string());
             let chat = message.chat.id;
-            if ["text", "rich_message", "location", "venue"]
-                .iter()
-                .any(|key| !raw[*key].is_null())
+            if [
+                "text",
+                "rich_message",
+                "location",
+                "venue",
+                "dice",
+                "contact",
+            ]
+            .iter()
+            .any(|key| !raw[*key].is_null())
             {
                 tracing::warn!(target:super::runtime::LOG,"[Telegram] Blocked unauthorized user {user} in chat {chat}");
             } else {

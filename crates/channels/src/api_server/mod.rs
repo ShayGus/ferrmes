@@ -258,8 +258,11 @@ impl Channel for ApiServer {
         let stop = token.clone().drop_guard();
         let state = self.state.clone();
         let heartbeat = tokio::spawn(async move {
-            while token.run_until_cancelled(sleep(HEARTBEAT)).await.is_some() {
+            while !token.is_cancelled() {
                 state.publish();
+                if token.run_until_cancelled(sleep(HEARTBEAT)).await.is_none() {
+                    break;
+                }
             }
         });
         *running = Some(Running {

@@ -123,7 +123,12 @@ impl WhatsAppChannel {
             return Err(SendError::new(format!("File not found: {path}")));
         }
         let chat = identity::target(&to.chat_id);
-        let payload = json!({"chatId":chat,"filePath":path,"mediaType":kind,"caption":caption,"fileName":name});
+        let mut payload = json!({"chatId":chat,"filePath":path,"mediaType":kind});
+        for (key, value) in [("caption", caption), ("fileName", name)] {
+            if let Some(s) = value.filter(|s| !s.is_empty()) {
+                payload[key] = json!(s);
+            }
+        }
         let sent = post(&bridge, "send-media", &payload, 120).await?;
         if let Some(id) = sent.message_id.as_deref() {
             let types = python::mime::types()
@@ -175,7 +180,13 @@ impl WhatsAppChannel {
         address: Option<&str>,
     ) -> SendResult {
         let bridge = self.bridge().await?;
-        let payload = json!({"chatId":identity::target(chat),"latitude":latitude,"longitude":longitude,"name":name,"address":address});
+        let mut payload =
+            json!({"chatId":identity::target(chat),"latitude":latitude,"longitude":longitude});
+        for (key, value) in [("name", name), ("address", address)] {
+            if let Some(s) = value.filter(|s| !s.is_empty()) {
+                payload[key] = json!(s);
+            }
+        }
         post(&bridge, "send-location", &payload, 30).await
     }
 }
@@ -358,7 +369,9 @@ impl Channel for WhatsAppChannel {
         file_name: Option<&str>,
         caption: Option<&str>,
     ) -> SendResult {
-        let name = file_name.or_else(|| Path::new(path).file_name()?.to_str());
+        let name = file_name
+            .filter(|s| !s.is_empty())
+            .or_else(|| Path::new(path).file_name()?.to_str());
         self.send_file(to, path, "document", caption, name).await
     }
 

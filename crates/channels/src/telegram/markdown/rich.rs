@@ -482,6 +482,8 @@ fn hermes_literal_continuations_and_container_fence_ends() {
         "> ```\n> #inside\n#outside",
         "- ~~~\n  #inside\n#outside",
         "- item\n  ```\n  #inside\n#outside",
+        "- item\n\n  ```\n  #inside\n#outside",
+        "- \n\n   ```\n#inside\n```\n#outside",
     ] {
         let data = payload(text);
         let md = data["markdown"].as_str().unwrap();

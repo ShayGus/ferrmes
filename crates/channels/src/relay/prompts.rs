@@ -111,11 +111,7 @@ impl RelayChannel {
                             json!({"_interim_send":true}),
                         )
                         .await
-                        .is_ok_and(|sent| {
-                            sent.raw_response.is_none_or(|raw| {
-                                !truth(&raw["warnings"]) && !truth(&raw["partial_overflow"])
-                            })
-                        });
+                        .is_ok();
                 if !full {
                     r.answers.retain(|a| *a == ApprovalAnswer::Deny);
                 }

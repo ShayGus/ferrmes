@@ -111,6 +111,7 @@ impl Drop for GoingIdle<'_> {
 impl Running {
     pub async fn start(
         context: Arc<Context>,
+        running: std::sync::Weak<std::sync::Mutex<Option<Running>>>,
     ) -> Result<(Self, oneshot::Receiver<Result<(), ConnectError>>), ConnectError> {
         let url = context.settings.url().ok_or_else(|| {
             ConnectError::Connection("RelayAdapter has no transport configured".into())
@@ -125,6 +126,7 @@ impl Running {
         let cancel = CancellationToken::new();
         let writes = Arc::new(AtomicU64::new(0));
         let driver = Driver {
+            running,
             context,
             url,
             commands,

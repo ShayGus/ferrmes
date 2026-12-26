@@ -169,7 +169,6 @@ impl RelayChannel {
             }
         }
         let chat = &to.chat_id;
-        let interim = truth(&metadata["_interim_send"]);
         if let Some(result) = self.absorb(chat, content, &mut metadata, None).await {
             return result;
         }
@@ -195,7 +194,7 @@ impl RelayChannel {
         if let Some(waiter) = state.waiters.remove(chat) {
             waiter.send_replace(state.threads.get(chat).cloned());
         }
-        send_result(result, None, interim)
+        send_result(result, None, false)
     }
 
     pub async fn wait_for_auto_thread_info(
@@ -296,7 +295,11 @@ impl RelayChannel {
             return Err(unsupported(platform));
         }
         let mut metadata = recipient_metadata(to, metadata);
-        if let Some(result) = self
+        if replay {
+            if let Some(fields) = metadata.as_object_mut() {
+                fields.remove("_interim_send");
+            }
+        } else if let Some(result) = self
             .absorb(&to.chat_id, content, &mut metadata, Some(platform))
             .await
         {

@@ -183,9 +183,9 @@ impl Adapter {
 
     pub(super) fn trigger(self: &Arc<Self>, incoming: Incoming) -> Value {
         let job = Job::new(&incoming.route);
+        let response = json!({"status":"accepted","route":incoming.route.name,"cron_job":job.name,"event":incoming.event,"delivery_id":incoming.id.id});
         let item = Queued::from(incoming);
         info!(target:LOG,"[webhook] cron-trigger event={} route={} job={} delivery={}",item.event,item.route.name,job.name,item.id);
-        let response = json!({"status":"accepted","route":item.route.name,"cron_job":job.name,"event":item.event,"delivery_id":item.id});
         let adapter = Arc::clone(self);
         self.work.spawn(async move {
             adapter.run(&job, &[item]).await;

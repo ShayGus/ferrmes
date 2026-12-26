@@ -967,6 +967,10 @@ def notices():
         names[key] = f"approval.window.{key}"
     names["unauthorized"] = "gateway.unauthorized.action_notice"
     names["response_as_file"] = "platform.shared.response_as_file"
+    for scope, fields in (("shared", "title ended submitted_footer input_label"),
+                          ("telegram", "body delete_failed")):
+        for field in fields.split():
+            names[f"vault_code.{field}"] = f"platform.{scope}.vault_code.{field}"
     return {language: {key: i18n.t(name, lang=language) for key, name in names.items()}
             for language in i18n.SUPPORTED_LANGUAGES}
 

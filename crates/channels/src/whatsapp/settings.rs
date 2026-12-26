@@ -181,7 +181,9 @@ pub struct WhatsAppSettings {
     pub(super) lock: PlatformLock,
     pub(super) port_source: PortSource,
     pub(super) secondary: bool,
-    pub(super) version: Option<[u32; 3]>,
+    pub(super) version: Option<(String, [u32; 3])>,
+    raw_mode: Option<String>,
+    raw_prefix: Option<String>,
     pub(super) mode: Mode,
     pub(super) source: SettingsSource,
     pub(super) direct: Access,
@@ -210,17 +212,15 @@ impl WhatsAppSettings {
         extra: &Map<String, Value>,
         variable: impl Fn(&str) -> Option<String> + Send + Sync + 'static,
     ) -> Result<Self, ConnectError> {
-        let mode = match variable("WHATSAPP_MODE").as_deref() {
+        let raw_mode = Some(variable("WHATSAPP_MODE").unwrap_or_else(|| "self-chat".into()))
+            .filter(|s| !s.is_empty());
+        let mode = match raw_mode.as_deref() {
             Some("bot") => Mode::Bot,
             _ => Mode::SelfChat,
         };
         let prefix = extra.get("reply_prefix").and_then(Value::as_str);
         let env_prefix = variable("WHATSAPP_REPLY_PREFIX");
-        let bridge_prefix = env_prefix
-            .as_deref()
-            .filter(|s| !s.is_empty())
-            .or(prefix)
-            .unwrap_or(PREFIX);
+        let bridge_prefix = env_prefix.as_deref().filter(|s| !s.is_empty()).or(prefix);
         let adapter_prefix = match mode {
             Mode::SelfChat => prefix.or(env_prefix.as_deref()).unwrap_or(PREFIX),
             Mode::Bot => "",
@@ -289,7 +289,9 @@ impl WhatsAppSettings {
                 .get("send_read_receipts")
                 .is_some_and(|v| truthy(python::strip(&python::json_str(v)))),
             adapter_prefix: adapter_prefix.replace("\\n", "\n"),
-            bridge_prefix: bridge_prefix.replace("\\n", "\n"),
+            raw_mode,
+            raw_prefix: bridge_prefix.map(str::to_owned),
+            bridge_prefix: bridge_prefix.unwrap_or(PREFIX).replace("\\n", "\n"),
             max_units,
             delays: Delays {
                 text,
@@ -417,17 +419,15 @@ fn allow_list(
 
 pub(super) fn configured_version(
     extra: &Map<String, Value>,
-) -> Result<Option<[u32; 3]>, ConnectError> {
-    web_version(extra.get("web_version").unwrap_or(&Value::Null))
-        .map_err(|text| {
-            warn!(target: LOG, "[Whatsapp] {text}");
-            ConnectError::Fatal {
-                code: "whatsapp_web_version_invalid",
-                text,
-                is_retryable: false,
-            }
-        })
-        .map(|version| version.map(|(_, parts)| parts))
+) -> Result<Option<(String, [u32; 3])>, ConnectError> {
+    web_version(extra.get("web_version").unwrap_or(&Value::Null)).map_err(|text| {
+        warn!(target: LOG, "[Whatsapp] {text}");
+        ConnectError::Fatal {
+            code: "whatsapp_web_version_invalid",
+            text,
+            is_retryable: false,
+        }
+    })
 }
 
 /// Hermes keeps any leading zeroes until the bridge parses the three integers.
@@ -522,27 +522,15 @@ impl WhatsAppSettings {
             };
             add(key, value);
         }
-        add(
-            "WHATSAPP_MODE",
-            Some(
-                match self.mode {
-                    Mode::Bot => "bot",
-                    Mode::SelfChat => "self-chat",
-                }
-                .into(),
-            ),
-        );
-        add(
-            "WHATSAPP_REPLY_PREFIX",
-            (self.bridge_prefix != PREFIX).then(|| self.bridge_prefix.clone()),
-        );
+        add("WHATSAPP_MODE", self.raw_mode.clone());
+        add("WHATSAPP_REPLY_PREFIX", self.raw_prefix.clone());
         add(
             "WHATSAPP_SEND_READ_RECEIPTS",
             Some(self.receipts.to_string()),
         );
         add(
             "WHATSAPP_WEB_VERSION",
-            self.version.map(|[a, b, c]| format!("{a}.{b}.{c}")),
+            self.version.as_ref().map(|(text, _)| text.clone()),
         );
         for (name, folder) in ["IMAGE", "AUDIO", "DOCUMENT"].into_iter().zip(folders) {
             add(&format!("HERMES_{name}_CACHE_DIR"), Some(folder));

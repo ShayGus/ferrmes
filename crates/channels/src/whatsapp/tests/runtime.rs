@@ -208,7 +208,7 @@ async fn hermes_control_commands_follow_ordinary_whatsapp_text() {
 }
 
 #[tokio::test]
-async fn hermes_reuses_matching_bridge_and_replaces_stale_session() {
+async fn hermes_reuses_matching_bridge_and_rejects_unverified_restart() {
     use crate::Channel as _;
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -246,7 +246,22 @@ async fn hermes_reuses_matching_bridge_and_replaces_stale_session() {
             .with_graceful_shutdown(stop.cancelled_owned())
             .into_future(),
     );
+    #[cfg(unix)]
+    let log = cfg.session.with_file_name("bridge.log");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(&log, fs::Permissions::from_mode(0o644)).unwrap();
+    }
     profile.connect(false).await.unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        assert_eq!(
+            log.metadata().unwrap().permissions().mode() & 0o777,
+            if session::private(&cfg) { 0o600 } else { 0o644 }
+        );
+    }
     profile
         .send(&crate::Recipient::chat("15550000002"), "test")
         .await
@@ -289,9 +304,9 @@ async fn hermes_reuses_matching_bridge_and_replaces_stale_session() {
     assert_eq!(dispatcher.poll().await, Duration::from_secs(1));
     mode.store(2, std::sync::atomic::Ordering::Relaxed);
     assert_eq!(dispatcher.poll().await, Duration::from_secs(6));
-    drop(bridge);
     fs::write(cfg.session.join("bridge.env-fingerprint"), "stale").unwrap();
-    assert!(probe().await.unwrap().is_none());
+    assert!(probe().await.is_err());
+    bridge.stopping.cancel();
     service.await.unwrap().unwrap();
     assert!(TcpListener::bind(("127.0.0.1", port)).await.is_ok());
 }

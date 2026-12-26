@@ -56,7 +56,7 @@ const SOCKET_LOG: &str = "gateway.relay.ws_transport";
 /// short disconnects. Only the socket driver can write frames.
 pub struct RelayChannel {
     context: Arc<Context>,
-    running: Mutex<Option<Running>>,
+    running: Arc<Mutex<Option<Running>>>,
     launching: Mutex<Option<CancellationToken>>,
     startup: tokio::sync::Mutex<()>,
 }
@@ -66,7 +66,7 @@ impl RelayChannel {
     pub fn new(settings: RelaySettings, gateway: Arc<dyn Gateway>) -> Self {
         Self {
             context: Arc::new(Context::new(settings, gateway)),
-            running: Mutex::default(),
+            running: Arc::default(),
             launching: Mutex::default(),
             startup: tokio::sync::Mutex::const_new(()),
         }
@@ -201,7 +201,7 @@ impl RelayChannel {
         let cancelled = || ConnectError::Connection("relay transport closed".into());
         let start = tokio::select! {
             ()=cancellation.cancelled()=>return Err(cancelled()),
-            result=Running::start(Arc::clone(&self.context))=>result
+            result=Running::start(Arc::clone(&self.context),Arc::downgrade(&self.running))=>result
         };
         let (running, handshake) = start?;
         let guard = running.cancel.clone().drop_guard();

@@ -343,14 +343,12 @@ fn with_footer(raw: &[u8], charset: Option<&str>) -> Option<String> {
                     .copied()
                     .filter(|c| !c.is_ascii_whitespace())
                     .collect();
-                if let Ok(bytes) = STANDARD.decode(compact) {
-                    let text = readable_bytes(&bytes, charset);
-                    if !text
-                        .chars()
-                        .any(|c| c == '\u{fffd}' || c.is_control() && !c.is_whitespace())
-                    {
-                        return Some(text);
-                    }
+                if let Ok(bytes) = STANDARD.decode(compact)
+                    && (charset.is_some_and(|s| {
+                        !s.eq_ignore_ascii_case("utf-8") && !s.eq_ignore_ascii_case("utf8")
+                    }) || std::str::from_utf8(&bytes).is_ok())
+                {
+                    return Some(readable_bytes(&bytes, charset));
                 }
             }
             let suffix = std::str::from_utf8(&raw[start..]).ok()?;

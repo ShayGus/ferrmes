@@ -185,7 +185,7 @@ pub(super) fn bind(
             return (None,conflict(error));
         }
         if settings.secondary {
-            return (Some(port),conflict(format!("Bridge port {port} is bound by a process this profile does not own")));
+            return (owner(&settings.session,port).map(|_|port),conflict(format!("Bridge port {port} is bound by a process this profile does not own")));
         }
         (Some(port),fatal("whatsapp_bridge_foreign_session", format!(
             "Port {port} is held by a WhatsApp bridge (or another process) that cannot prove this session's token, most likely another profile's bridge; nothing on port {port} was stopped. Give this profile its own port via platforms.whatsapp.extra.bridge_port (one distinct bridge_port per profile)."
@@ -305,17 +305,51 @@ fn token(dir: &Path) -> io::Result<String> {
     Ok(value)
 }
 
-fn log_file(dir: &Path, private: bool) -> io::Result<File> {
+fn tighten_log(dir: &Path, private: bool) -> io::Result<()> {
     let path = dir.with_file_name("bridge.log");
     if path.exists() && private {
         drop(append(&path, true)?);
     }
+    Ok(())
+}
+
+pub(super) fn protect_existing(settings: &WhatsAppSettings) -> io::Result<()> {
+    if private(settings) {
+        protect(&settings.session, true)?;
+        tighten_log(&settings.session, true)?;
+    }
+    Ok(())
+}
+
+fn log_file(dir: &Path, private: bool) -> io::Result<File> {
+    tighten_log(dir, private)?;
+    let path = dir.with_file_name("bridge.log");
     if path.metadata().is_ok_and(|m| m.len() > LOG_LIMIT)
         && let Err(error) = fs::rename(&path, path.with_file_name("bridge.log.1"))
     {
         debug!(target: LOG, "WhatsApp log rotation: {error}");
     }
     append(&path, private)
+}
+
+pub(super) fn owner(dir: &Path, port: u16) -> Option<(i32, String)> {
+    let identity = fs::read_to_string(dir.join("bridge.pid")).ok()?;
+    let mut lines = identity.trim_start_matches('\u{feff}').lines();
+    let pid = lines.next()?.trim().parse::<i32>().ok()?;
+    let start = lines.next()?.trim().parse::<u64>().ok()?;
+    if pid <= 0 || lines.next()?.trim().parse::<u16>().ok()? != port {
+        return None;
+    }
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    (stat
+        .rsplit_once(") ")?
+        .1
+        .split_whitespace()
+        .nth(19)?
+        .parse::<u64>()
+        .ok()?
+        == start)
+        .then_some((pid, identity))
 }
 
 fn pid(port: u16) -> String {
@@ -334,14 +368,8 @@ pub(super) fn retire_legacy(dir: &Path, port: u16) -> Option<()> {
     use rustix::process::{Pid, PidfdFlags, Signal, pidfd_open, pidfd_send_signal};
     use std::os::unix::fs::MetadataExt as _;
     let path = dir.join("bridge.pid");
-    let identity = fs::read_to_string(&path).ok()?;
-    let mut lines = identity.trim_start_matches('\u{feff}').lines();
-    let pid = lines.next()?.trim().parse::<i32>().ok()?;
-    let start = lines.next()?.trim().parse::<u64>().ok()?;
-    if pid <= 1
-        || pid.cast_unsigned() == std::process::id()
-        || lines.next()?.trim().parse::<u16>().ok()? != port
-    {
+    let (pid, identity) = owner(dir, port)?;
+    if pid <= 1 || pid.cast_unsigned() == std::process::id() {
         return None;
     }
     let handle = pidfd_open(Pid::from_raw(pid)?, PidfdFlags::empty()).ok()?;
@@ -349,15 +377,7 @@ pub(super) fn retire_legacy(dir: &Path, port: u16) -> Option<()> {
     if root.metadata().ok()?.uid() != rustix::process::geteuid().as_raw()
         || fs::read_link(root.join("ns/net")).ok()? != fs::read_link("/proc/self/ns/net").ok()?
         || fs::read_link(root.join("exe")).ok()?.file_name()? != "node"
-        || fs::read_to_string(root.join("stat"))
-            .ok()?
-            .rsplit_once(") ")?
-            .1
-            .split_whitespace()
-            .nth(19)?
-            .parse::<u64>()
-            .ok()?
-            != start
+        || owner(dir, port)?.1 != identity
     {
         return None;
     }
@@ -403,7 +423,6 @@ pub(super) fn retire_legacy(dir: &Path, port: u16) -> Option<()> {
 
 pub(super) struct Files {
     pub(super) token: String,
-    pub(super) port: u16,
     pub(super) log: Arc<File>,
     pid: PathBuf,
 }
@@ -426,7 +445,6 @@ impl Files {
         atomic_file(&pid_path, pid(port).as_bytes())?;
         Ok(Self {
             token,
-            port,
             log: Arc::new(log),
             pid: pid_path,
         })

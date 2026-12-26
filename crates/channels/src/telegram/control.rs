@@ -2,6 +2,7 @@
 //! The adapter binds each visible keyboard to the corresponding gateway entry.
 
 mod callback;
+mod vault;
 
 use std::{
     collections::{BTreeSet, HashMap},
@@ -44,6 +45,7 @@ pub(crate) fn tr(language: &str, key: &str) -> &'static str {
 }
 
 pub(super) struct Controls {
+    vault: Mutex<vault::Cards>,
     next: AtomicU64,
     cards: Mutex<HashMap<String, Card>>,
 }
@@ -224,6 +226,7 @@ impl Controls {
     pub fn new() -> Self {
         // A card left over from the previous process must not answer the next one.
         Self {
+            vault: Mutex::default(),
             next: AtomicU64::new(rand::random_range(1..=1_000_000_000_000)),
             cards: Mutex::default(),
         }
@@ -246,6 +249,19 @@ impl Outbound {
         mode: &str,
         keyboard: Option<&Value>,
     ) -> Result<String, SendError> {
+        self.prompt_message(api, to, body, mode, keyboard)
+            .await
+            .map(|(_, id)| id)
+    }
+
+    async fn prompt_message(
+        &self,
+        api: &Api,
+        to: &Recipient,
+        body: &str,
+        mode: &str,
+        keyboard: Option<&Value>,
+    ) -> Result<(String, String), SendError> {
         let mut route = Route::prompt(to, &self.options)?;
         loop {
             let mut form = Form::chat(&to.chat_id);
@@ -259,7 +275,11 @@ impl Outbound {
             route.reply(&mut form);
             match api.call("sendMessage", &form).await {
                 Ok(result) => {
+                    let chat = result["chat"]["id"]
+                        .as_i64()
+                        .map_or_else(|| to.chat_id.clone(), |id| id.to_string());
                     return outbound::message_id(&result, "sendMessage")
+                        .map(|id| (chat, id))
                         .map_err(|err| SendError::new(err.text));
                 }
                 Err(err)
