@@ -3,7 +3,7 @@
 use std::{
     fs, io,
     path::Path,
-    sync::{Mutex, PoisonError},
+    sync::{Arc, Mutex, PoisonError},
 };
 
 use indexmap::IndexMap;
@@ -68,8 +68,11 @@ pub(super) fn add_missing(conn: &Connection, folder: &Path) -> Result<(), StoreE
     Ok(())
 }
 
+/// The statements that fail if a table or a column is missing.
+type Looks = Arc<[String]>;
+
 /// Hermes reads or makes the list for these checks one time for each program, in the home of the first reader.
-static FOR_CHECKS: Mutex<Option<Tables>> = Mutex::new(None);
+static FOR_CHECKS: Mutex<Option<Looks>> = Mutex::new(None);
 
 /// Refuses a file that lacks a table or a column. The error is the one of `SQLite` for the first of them.
 pub(crate) fn check(conn: &Connection, folder: &Path) -> Result<(), StoreError> {
@@ -77,29 +80,12 @@ pub(crate) fn check(conn: &Connection, folder: &Path) -> Result<(), StoreError> 
 }
 
 fn check_with(
-    known: &Mutex<Option<Tables>>,
+    known: &Mutex<Option<Looks>>,
     conn: &Connection,
     folder: &Path,
 ) -> Result<(), StoreError> {
-    let quoted = |name: &str| format!("\"{}\"", name.replace('"', "\"\""));
-    let mut known = known.lock().unwrap_or_else(PoisonError::into_inner);
-    let tables = match &mut *known {
-        Some(tables) => tables,
-        none => {
-            let mut tables = expected(folder)?;
-            tables.sort_unstable_keys();
-            none.insert(tables)
-        }
-    };
-    for (table, columns) in tables {
-        let table = quoted(table);
-        // `SQLite` takes an unknown name in quotes as a text, but not after the name of a table.
-        let columns: Vec<_> = columns
-            .keys()
-            .map(|column| format!("{table}.{}", quoted(column)))
-            .collect();
-        let look = format!("SELECT {} FROM {table} LIMIT 0", columns.join(", "));
-        let Err(error) = conn.prepare(&look) else {
+    for look in &*looks(known, folder)? {
+        let Err(error) = conn.prepare(look) else {
             continue;
         };
         let message = sqlite_message(&error);
@@ -113,6 +99,29 @@ fn check_with(
         });
     }
     Ok(())
+}
+
+/// The lock ends here. A look can wait for another program, and the checks of other files must not wait with it.
+fn looks(known: &Mutex<Option<Looks>>, folder: &Path) -> rusqlite::Result<Looks> {
+    let mut known = known.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(looks) = &*known {
+        return Ok(Arc::clone(looks));
+    }
+    let quoted = |name: &str| format!("\"{}\"", name.replace('"', "\"\""));
+    let mut tables = expected(folder)?;
+    tables.sort_unstable_keys();
+    let look = |(table, columns): (&String, &IndexMap<String, String>)| {
+        let table = quoted(table);
+        // `SQLite` takes an unknown name in quotes as a text, but not after the name of a table.
+        let columns: Vec<_> = columns
+            .keys()
+            .map(|column| format!("{table}.{}", quoted(column)))
+            .collect();
+        format!("SELECT {} FROM {table} LIMIT 0", columns.join(", "))
+    };
+    let looks: Looks = tables.iter().map(look).collect();
+    *known = Some(Arc::clone(&looks));
+    Ok(looks)
 }
 
 fn expected(folder: &Path) -> rusqlite::Result<Tables> {
@@ -183,6 +192,15 @@ fn save(path: &Path, cache: &Cache) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        sync::{
+            atomic::{AtomicBool, Ordering},
+            mpsc,
+        },
+        thread,
+        time::Duration,
+    };
+
     use super::*;
 
     /// `_READ_PROBE_STATEMENTS` in `persistence/sqlite/_schema.py` of Hermes. Hermes answered the same for two homes.
@@ -197,6 +215,48 @@ mod tests {
         }
         let has_list = homes.map(|home| home.path().join("cache/schema_columns.json").exists());
         assert_eq!(has_list, [true, false]);
+        Ok(())
+    }
+
+    /// LOCKF-006: a check with no wait of its own ends at once, also while the check of another file waits for its lock.
+    #[test]
+    fn a_check_does_not_wait_for_the_one_of_another_file() -> Result<(), Box<dyn std::error::Error>>
+    {
+        static OTHER: Mutex<Option<mpsc::Receiver<bool>>> = Mutex::new(None);
+        static HAS_ANSWER: AtomicBool = AtomicBool::new(false);
+        // `SQLite` calls this while the first check waits.
+        fn other_check(_: i32) -> bool {
+            let other = OTHER.lock().unwrap().take();
+            let answer = other.and_then(|other| other.recv_timeout(Duration::from_secs(20)).ok());
+            HAS_ANSWER.store(answer == Some(true), Ordering::Relaxed);
+            false
+        }
+        let homes = [tempfile::tempdir()?, tempfile::tempdir()?];
+        let paths = homes.each_ref().map(|home| home.path().join("state.db"));
+        for path in &paths {
+            let conn = Connection::open(path)?;
+            conn.execute_batch(DECLARED)?;
+        }
+        let holder = Connection::open(&paths[0])?;
+        holder.execute_batch("BEGIN EXCLUSIVE")?;
+        let mut waiting = Connection::open(&paths[0])?;
+        waiting.busy_handler(Some(other_check))?;
+        let (say_answer, answer) = mpsc::channel();
+        *OTHER.lock().unwrap() = Some(answer);
+        let [first, second] = homes.each_ref().map(tempfile::TempDir::path);
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                // After the first check has begun to wait, the list of the statements is there.
+                while OTHER.lock().unwrap().is_some() {
+                    thread::yield_now();
+                }
+                let conn = Connection::open(&paths[1]).unwrap();
+                conn.busy_timeout(Duration::ZERO).unwrap();
+                say_answer.send(check(&conn, second).is_ok()).unwrap();
+            });
+            assert!(matches!(check(&waiting, first), Err(StoreError::Locked)));
+        });
+        assert!(HAS_ANSWER.load(Ordering::Relaxed));
         Ok(())
     }
 
