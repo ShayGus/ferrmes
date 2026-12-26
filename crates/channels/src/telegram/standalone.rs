@@ -11,12 +11,8 @@ fn extension(path: &str) -> String {
 }
 
 fn kind(path: &str, voice: bool, document: bool) -> Media {
-    if document {
-        return Media::Document;
-    }
     match extension(path).as_str() {
-        "jpg" | "jpeg" | "png" | "webp" => Media::Photo,
-        "gif" => Media::Animation,
+        "jpg" | "jpeg" | "png" | "webp" | "gif" if !document => Media::Photo,
         "mp4" | "mov" | "avi" | "mkv" | "webm" | "3gp" => Media::Video,
         "ogg" | "opus" if voice => Media::Voice,
         "mp3" | "m4a" => Media::Audio,
@@ -72,68 +68,264 @@ impl TelegramChannel {
         media: &[(String, bool)],
         force_document: bool,
     ) -> SendResult {
+        let text = if markdown::invisible(text) { "" } else { text };
+        let html = markdown::standalone_html(text);
+        let formatted = html.as_deref().map_or_else(
+            || std::borrow::Cow::Owned(markdown::format(text)),
+            std::borrow::Cow::Borrowed,
+        );
         let caption = matches!(media,[(path,false)] if matches!(extension(path).as_str(),"jpg"|"jpeg"|"png"|"webp"|"gif"|"mp4"|"mov"|"avi"|"mkv"|"webm"|"3gp"|"pdf"|"doc"|"docx"|"txt"|"md"|"csv"|"xlsx"|"zip"))
-            && markdown::format(text).encode_utf16().count() <= 1024
+            && formatted.encode_utf16().count() <= 1024
             && !text.trim().is_empty();
-        let mut last = None;
-        let mut warnings = Vec::new();
+        let mut delivery = Delivery::default();
+        let token = &self.core.settings.token;
         if !caption && !text.trim().is_empty() {
-            last = Some(self.core.output.send(api, to, text).await?);
+            delivery.sent = Some(
+                self.core
+                    .output
+                    .standalone_text(api, to, text, html.as_deref())
+                    .await?,
+            );
         }
-        if media.len() >= 2
+        let refused;
+        let media = if media.len() >= 2
             && media.iter().all(|(p, v)| {
-                !*v && kind(p, false, force_document) == Media::Photo && Path::new(p).exists()
-            })
-        {
+                !*v && extension(p) != "gif"
+                    && kind(p, false, force_document) == Media::Photo
+                    && Path::new(p).exists()
+            }) {
             let images = media
                 .iter()
                 .map(|(path, _)| Image {
-                    url: format!("file://{path}"),
+                    url: format!("file://{}", path.replace('%', "%25")),
                     caption: String::new(),
                 })
                 .collect::<Vec<_>>();
             let album = self
                 .core
-                .images(api, to, &images, Duration::ZERO, true)
-                .await?;
-            return Ok(last.unwrap_or(album));
-        }
+                .images(api, to, &images, Duration::ZERO, false)
+                .await;
+            refused = delivery.album(album, token);
+            &refused[..]
+        } else {
+            media
+        };
         for (path, voice) in media {
             if !Path::new(path).exists() {
-                warnings.push(format!("Media file not found, skipping: {path}"));
+                let warning = format!("Media file not found, skipping: {path}");
+                tracing::warn!("{warning}");
+                delivery.warnings.push(warning);
                 if caption {
-                    last = Some(self.core.output.send(api, to, text).await?);
+                    match self
+                        .core
+                        .output
+                        .standalone_text(api, to, text, html.as_deref())
+                        .await
+                    {
+                        Ok(sent) => delivery.sent = Some(sent),
+                        Err(e) => tracing::warn!(
+                            "Telegram caption-fallback send failed for missing media: {}",
+                            super::api::sanitized(&e.text, token)
+                        ),
+                    }
                 }
                 continue;
             }
-            match self
+            let result = self
                 .core
-                .file(
+                .standalone_file(
                     api,
                     to,
                     path,
                     kind(path, *voice, force_document),
-                    None,
-                    caption.then_some(text.trim()),
+                    caption.then_some((formatted.as_ref(), html.is_some())),
                 )
-                .await
-            {
-                Ok(sent) => last = Some(sent),
-                Err(err) => warnings.push(format!(
-                    "Failed to send Telegram media {path}: {}",
-                    err.text
-                )),
+                .await;
+            delivery.file(path, result, token);
+        }
+        delivery.finish()
+    }
+}
+
+#[derive(Default)]
+struct Delivery {
+    sent: Option<Sent>,
+    warnings: Vec<String>,
+    ambiguous: bool,
+}
+
+impl Delivery {
+    fn album(&mut self, result: SendResult, token: &str) -> Vec<(String, bool)> {
+        let raw = match &result {
+            Ok(s) => s.raw_response.as_deref(),
+            Err(e) => e.raw_response.as_deref(),
+        }
+        .unwrap_or(&serde_json::Value::Null);
+        let refused: Vec<_> = raw["refused"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|row| {
+                let url = row[0].as_str()?.strip_prefix("file://")?;
+                Some((
+                    percent_encoding::percent_decode_str(url)
+                        .decode_utf8_lossy()
+                        .into_owned(),
+                    false,
+                ))
+            })
+            .collect();
+        let failures = raw["failed"].as_array();
+        for row in failures.into_iter().flatten() {
+            self.warnings.push(super::api::sanitized(
+                &format!(
+                    "Failed to send Telegram photo {}: {}",
+                    row[0].as_str().unwrap_or_default(),
+                    row[1].as_str().unwrap_or_default()
+                ),
+                token,
+            ));
+        }
+        if super::outbound::files::uncertain(&result) {
+            self.ambiguous = true;
+            self.warnings.push("Telegram never confirmed a photo album; it may already be in the chat, so it was not resent".into());
+        }
+        if let Err(err) = &result
+            && refused.is_empty()
+            && failures.is_none_or(Vec::is_empty)
+        {
+            self.warnings.push(super::api::sanitized(
+                &format!("Failed to send Telegram photo album: {}", err.text),
+                token,
+            ));
+        }
+        if result.is_ok() || self.ambiguous {
+            self.sent.get_or_insert_default();
+        }
+        refused
+    }
+
+    fn file(&mut self, path: &str, result: SendResult, token: &str) {
+        let maybe = super::outbound::files::uncertain(&result);
+        match result {
+            Ok(sent) => {
+                if let Some(previous) = self.sent.as_mut().filter(|s| s.message_id.is_some()) {
+                    previous.continuation_message_ids.extend(sent.message_id);
+                    previous
+                        .continuation_message_ids
+                        .extend(sent.continuation_message_ids);
+                } else {
+                    self.sent = Some(sent);
+                }
+            }
+            Err(err) => {
+                let suffix = if maybe {
+                    self.ambiguous = true;
+                    self.sent.get_or_insert_default();
+                    " (Telegram may still deliver it; do not resend)"
+                } else {
+                    ""
+                };
+                let warning = super::api::sanitized(
+                    &format!("Failed to send media {path}: {}{suffix}", err.text),
+                    token,
+                );
+                tracing::error!("{warning}");
+                self.warnings.push(warning);
             }
         }
-        let mut sent: Sent = last.ok_or_else(|| {
-            SendError::new(warnings.first().map_or(
-                "No deliverable text or media remained after processing MEDIA tags",
-                String::as_str,
-            ))
-        })?;
-        if !warnings.is_empty() {
-            sent.raw_response = Some(Box::new(serde_json::json!({"warnings":warnings})));
+    }
+    fn finish(self) -> SendResult {
+        let Some(mut sent) = self.sent else {
+            return Err(SendError {
+                raw_response: (!self.warnings.is_empty())
+                    .then(|| Box::new(serde_json::json!({"warnings":self.warnings}))),
+                ..SendError::new(
+                    "No deliverable text or media remained after processing MEDIA tags",
+                )
+            });
+        };
+        if !self.warnings.is_empty() {
+            let raw = sent
+                .raw_response
+                .get_or_insert_with(|| Box::new(serde_json::json!({})));
+            raw["warnings"] = serde_json::json!(self.warnings);
+            if self.ambiguous {
+                raw["ambiguous"] = true.into();
+            }
         }
         Ok(sent)
     }
+}
+
+#[test]
+fn hermes_standalone_delivery_retains_text_and_uncertain_uploads() {
+    let mut delivery = Delivery {
+        sent: Some(Sent::new("42")),
+        ..Delivery::default()
+    };
+    delivery.album(Err(SendError::new("failed secret")), "secret");
+    delivery.file(
+        "a",
+        Err(SendError {
+            raw_response: Some(Box::new(serde_json::json!({"delivery_uncertain":true}))),
+            ..SendError::new("timeout")
+        }),
+        "secret",
+    );
+    delivery.file("b", Ok(Sent::new("43")), "secret");
+    let sent = delivery.finish().unwrap();
+    assert_eq!(sent.message_id.as_deref(), Some("42"));
+    assert_eq!(sent.continuation_message_ids, ["43"]);
+    let raw = sent.raw_response.unwrap();
+    assert_eq!(raw["ambiguous"], true);
+    assert_eq!(raw["warnings"].as_array().unwrap().len(), 2);
+    assert!(!raw.to_string().contains("secret"));
+}
+
+#[test]
+fn hermes_album_refusal_retries_only_unconfirmed_files() {
+    let mut delivery = Delivery::default();
+    let paths=delivery.album(Ok(Sent{raw_response:Some(Box::new(serde_json::json!({
+        "failed":[["bad.jpg","missing"]],"refused":[["file:///tmp/good.jpg",""]],"ambiguous":true
+    }))),..Sent::default()}),"");
+    assert_eq!(paths, vec![("/tmp/good.jpg".to_owned(), false)]);
+    let raw = delivery.finish().unwrap().raw_response.unwrap();
+    assert_eq!(
+        raw["warnings"][0],
+        "Failed to send Telegram photo bad.jpg: missing"
+    );
+    assert_eq!(raw["ambiguous"], true);
+    let mut failure = Delivery::default();
+    failure.file("bad.jpg", Err(SendError::new("missing")), "");
+    let error = failure.finish().unwrap_err();
+    assert_eq!(
+        error.text,
+        "No deliverable text or media remained after processing MEDIA tags"
+    );
+    assert_eq!(
+        error.raw_response.unwrap()["warnings"][0],
+        "Failed to send media bad.jpg: missing"
+    );
+}
+
+#[test]
+fn hermes_standalone_formats_only_supported_html_outside_code() {
+    assert_eq!(
+        markdown::standalone_html("<b>hi</b> & <service>").as_deref(),
+        Some("<b>hi</b> &amp; &lt;service&gt;")
+    );
+    assert_eq!(
+        markdown::standalone_html("limit \x60\x60<b>\x60\x60 <body>"),
+        None
+    );
+    for (file, expected) in [
+        ("v.mp4", Media::Video),
+        ("voice.ogg", Media::Voice),
+        ("a.mp3", Media::Audio),
+        ("a.gif", Media::Document),
+    ] {
+        assert!(kind(file, true, true) == expected);
+    }
+    assert!(kind("a.gif", false, false) == Media::Photo);
 }

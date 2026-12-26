@@ -236,7 +236,7 @@ impl Environment {
         }
         writeln!(next, "{}", lines.join("\n"))?;
         next.as_file().sync_all()?;
-        next.persist(target).map_err(|e| e.error)?;
+        crate::atomic::replace(next, &target)?;
         self.values.insert(key.to_owned(), value.to_owned());
         Ok(())
     }

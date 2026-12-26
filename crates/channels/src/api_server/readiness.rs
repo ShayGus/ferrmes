@@ -144,7 +144,7 @@ fn parsed_time(input: &str) -> Option<String> {
     let mut rest = raw[date_len..].chars();
     rest.next()?;
     let time = rest.as_str();
-    let (clock, zone) = time.split_at(time.find(['Z', '+', '-']).unwrap_or(time.len()));
+    let (clock, zone) = time.split_at(time.find(['Z', 'z', '+', '-']).unwrap_or(time.len()));
     let clock = clock.replace(',', ".");
     let (whole, fraction) = clock.split_once('.').unwrap_or((&clock, ""));
     if clock.contains('.') && (fraction.is_empty() || !fraction.bytes().all(|b| b.is_ascii_digit()))
@@ -171,7 +171,7 @@ fn parsed_time(input: &str) -> Option<String> {
     if naive.and_utc().timestamp_subsec_nanos() >= 1_000_000_000 {
         return None;
     }
-    if zone.is_empty() || zone == "Z" {
+    if zone.is_empty() || zone.eq_ignore_ascii_case("Z") {
         return Some(timestamp(&naive.and_utc()));
     }
     let zoned = DateTime::parse_from_str(
@@ -267,6 +267,7 @@ pub(super) fn detailed(
 #[test]
 fn hermes_minute_offsets_keep_the_zone() {
     for (input, expected) in [
+        ("2026-02-03T10:00:00z", "2026-02-03T10:00:00+00:00"),
         ("20260203T100000Z", "2026-02-03T10:00:00+00:00"),
         ("2026-02-03T10:00Z", "2026-02-03T10:00:00+00:00"),
         ("2026-02-03 10:00-05:30", "2026-02-03T10:00:00-05:30"),

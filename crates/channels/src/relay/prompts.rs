@@ -45,12 +45,16 @@ impl Prompt {
                     .iter()
                     .map(|answer| match answer {
                         ApprovalAnswer::Once => {
-                            json!({"id":"once","label":"Allow Once","style":"primary"})
+                            json!({"id":"once","label":tr(lang,"action_once"),"style":"primary"})
                         }
-                        ApprovalAnswer::Session => json!({"id":"session","label":"Allow Session"}),
-                        ApprovalAnswer::Always => json!({"id":"always","label":"Always Allow"}),
+                        ApprovalAnswer::Session => {
+                            json!({"id":"session","label":tr(lang,"action_session")})
+                        }
+                        ApprovalAnswer::Always => {
+                            json!({"id":"always","label":tr(lang,"action_always")})
+                        }
                         ApprovalAnswer::Deny => {
-                            json!({"id":"deny","label":"Deny","style":"danger"})
+                            json!({"id":"deny","label":tr(lang,"action_deny"),"style":"danger"})
                         }
                     })
                     .collect();
@@ -67,12 +71,12 @@ impl Prompt {
                 } else {
                     format!("**{}**\n\n{}", r.title, r.text)
                 },
-                json!([{"id":"once","label":"Approve Once","style":"primary"},{"id":"always","label":"Always Approve"},{"id":"cancel","label":"Cancel","style":"danger"}]),
+                json!([{"id":"once","label":tr(lang,"relay.confirm_approve_once"),"style":"primary"},{"id":"always","label":tr(lang,"relay.confirm_always_approve")},{"id":"cancel","label":tr(lang,"relay.confirm_cancel"),"style":"danger"}]),
             ),
             Self::Question(q) => {
                 let (body, numbered) = clarify(q, desc);
-                let mut options:Vec<_>=q.choices.iter().enumerate().map(|(i,c)|json!({"id":format!("c{i}"),"label":if numbered{(i+1).to_string()}else{c.clone()}})).collect();
-                options.push(json!({"id":"other","label":"✏️ Other (type answer)"}));
+                let mut options:Vec<_>=q.choices.iter().enumerate().map(|(i,c)|json!({"id":format!("c{i}"),"label":if numbered{(i+1).to_string()}else{crate::text::first_characters(c,75).to_owned()}})).collect();
+                options.push(json!({"id":"other","label":tr(lang,"relay.prompt_other")}));
                 ("clarify", body, Value::Array(options))
             }
         }
@@ -173,7 +177,15 @@ impl Context {
             .filter(|(expires, _, _)| *expires >= Instant::now())
         else {
             if !src.chat_id.is_empty() {
-                prompts.acks.push((src.chat_id.clone(),"⌛ That prompt is no longer waiting for an answer. Send your reply as a normal message.".into(),src.thread_id.clone()));
+                prompts.acks.push((
+                    src.chat_id.clone(),
+                    tr(
+                        self.gateway.settings_for_source(src).notices.language(),
+                        "relay.prompt_expired",
+                    )
+                    .into(),
+                    src.thread_id.clone(),
+                ));
             }
             return;
         };
@@ -314,6 +326,37 @@ fn clip(s: &str, limit: usize, d: &RelayDescriptor) -> String {
     text
 }
 
+fn short_choice(text: &str, each: usize, anchor: usize) -> String {
+    let n = text.chars().count();
+    if n <= each {
+        return text.to_owned();
+    }
+    let head = each.div_ceil(2);
+    let tail = each / 2;
+    let part =
+        |start: usize, width: usize| text.chars().skip(start).take(width).collect::<String>();
+    if anchor >= head && anchor < n - tail {
+        let edge = each / 4;
+        let width = each - edge * 2;
+        let start = anchor
+            .saturating_sub(width / 2)
+            .clamp(edge + 1, (n - edge - width - 1).max(edge + 1));
+        if n - edge - width - 1 > edge {
+            return format!(
+                "{}…{}…{}",
+                part(0, edge).trim_end(),
+                part(start, width).trim(),
+                part(n - edge, edge).trim_start()
+            );
+        }
+    }
+    format!(
+        "{}…{}",
+        part(0, head).trim_end(),
+        part(n - tail, tail).trim_start()
+    )
+}
+
 fn clarify(q: &Question, d: &RelayDescriptor) -> (String, bool) {
     use unicode_width::UnicodeWidthChar as _;
     let head = format!("❓ {}", q.text);
@@ -328,44 +371,68 @@ fn clarify(q: &Question, d: &RelayDescriptor) -> (String, bool) {
         return (clip(&head, limit, d), false);
     }
     let room = (limit / 2).max(limit.saturating_sub(2 + d.message_length(&head)));
-    let mut each = q
-        .choices
+    let texts: Vec<_> = q.choices.iter().map(|s| s.trim()).collect();
+    let mut each = texts
         .iter()
         .map(|s| s.chars().count())
         .max()
-        .unwrap_or_default()
-        .min(room);
+        .unwrap_or_default();
+    let common = |a: &str, b: &str| a.chars().zip(b.chars()).take_while(|(a, b)| a == b).count();
+    let anchors: Vec<_> = texts
+        .iter()
+        .enumerate()
+        .map(|(i, a)| {
+            texts
+                .iter()
+                .enumerate()
+                .filter(|(j, _)| i != *j)
+                .map(|(_, b)| common(a, b))
+                .max()
+                .unwrap_or_default()
+        })
+        .collect();
     let list = loop {
-        let list = q
-            .choices
+        let mut lines: Vec<_> = texts
+            .iter()
+            .zip(&anchors)
+            .map(|(text, &anchor)| short_choice(text, each, anchor))
+            .collect();
+        for _ in 0..texts.len() {
+            let mut groups: HashMap<String, Vec<usize>> = HashMap::new();
+            for (i, line) in lines.iter().enumerate() {
+                groups.entry(line.clone()).or_default().push(i);
+            }
+            let mut changed = false;
+            for group in groups.values().filter(|g| g.len() > 1) {
+                let first = texts[group[0]];
+                if let Some(anchor) = group
+                    .iter()
+                    .map(|&i| texts[i])
+                    .filter(|&s| s != first)
+                    .map(|s| common(first, s))
+                    .min()
+                {
+                    for &i in group {
+                        let next = short_choice(texts[i], each, anchor);
+                        changed |= lines[i] != next;
+                        lines[i] = next;
+                    }
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+        let list = lines
             .iter()
             .enumerate()
-            .map(|(i, c)| {
-                let s = c.trim();
-                let value = if s.chars().count() <= each {
-                    s.to_owned()
-                } else if each < 3 {
-                    clip(s, each, d)
-                } else {
-                    let left = each / 2;
-                    let right = each - left - 1;
-                    format!(
-                        "{}…{}",
-                        crate::text::first_characters(s, left),
-                        s.chars()
-                            .skip(s.chars().count() - right)
-                            .collect::<String>()
-                    )
-                };
-                format!("{}. {value}", i + 1)
-            })
+            .map(|(i, s)| format!("{}. {s}", i + 1))
             .collect::<Vec<_>>()
             .join("\n");
-        let size = d.message_length(&list);
-        if size <= room || each == 0 {
+        if d.message_length(&list) <= room || each <= 1 {
             break list;
         }
-        each = each.saturating_sub((size - room).div_ceil(q.choices.len()));
+        each = (each * 4 / 5).max(1);
     };
     (
         format!(
@@ -440,6 +507,15 @@ fn hermes_long_choices_and_fenced_approval() {
     };
     let (body, numbered) = clarify(&q, &d);
     assert!(numbered && body.ends_with("\n2. other"));
+    let choices = ["A", "B"].map(|c| format!("{}{c}{}", "x".repeat(3000), "z".repeat(3000)));
+    let (text, _) = clarify(
+        &Question {
+            choices: choices.into(),
+            ..q
+        },
+        &d,
+    );
+    assert!(text.contains('A') && text.contains('B') && text.len() <= 4096);
     let r = CommandApproval {
         request_id: None,
         session_key: "s".into(),

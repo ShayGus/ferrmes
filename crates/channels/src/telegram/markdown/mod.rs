@@ -337,3 +337,31 @@ pub(super) fn quotable(text: &str, formatted: bool) -> String {
     out.push_str(&plain(&text[at..]));
     out
 }
+
+pub(super) fn standalone_html(text: &str) -> Option<String> {
+    let tags = re!(
+        r#"(?i)</?(?:b|strong|i|em|u|ins|s|strike|del|a|code|pre|blockquote|tg-spoiler|span|tg-emoji)(?:\s(?:[^>"']|"[^"]*"|'[^']*')*)?>"#
+    );
+    if !text.contains('<') || !tags.is_match(&code::prose(text)) {
+        return None;
+    }
+    let escape = |s: &str| {
+        re!(r"&(?:#\d+|#x[0-9a-fA-F]+|[a-zA-Z]+);|[&<>]")
+            .replace_all(s, |hit: &Captures<'_>| match &hit[0] {
+                "&" => "&amp;".into(),
+                "<" => "&lt;".into(),
+                ">" => "&gt;".into(),
+                v => v.to_owned(),
+            })
+            .into_owned()
+    };
+    let mut result = String::new();
+    let mut start = 0;
+    for tag in tags.find_iter(text) {
+        result.push_str(&escape(&text[start..tag.start()]));
+        result.push_str(tag.as_str());
+        start = tag.end();
+    }
+    result.push_str(&escape(&text[start..]));
+    Some(result)
+}

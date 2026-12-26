@@ -172,7 +172,7 @@ async fn hermes_comment_hold_expires_without_stealing_a_command() {
                 .is_none()
         );
         let deadline = batches.due().unwrap();
-        batches.hold_comment(&photo.event);
+        batches.hold_media(&photo.event, None, true);
         assert_eq!(
             batches.ready(deadline).len(),
             usize::from(kind == MessageKind::Command)
@@ -185,4 +185,56 @@ async fn hermes_comment_hold_expires_without_stealing_a_command() {
         );
         assert_eq!(batches.absorb(&mut photo, "before".into()), "before");
     }
+}
+
+#[test]
+fn hermes_command_album_keeps_warnings_when_inline_text_is_removed() {
+    let timers = TelegramSettings::read(|_| None, |_| None).batching;
+    let mut batches = Batches::new(Arc::default());
+    let mut text = event(0, "photo", "inlined");
+    text.event.media_text_inlined.push(Some(true));
+    assert!(
+        batches
+            .add(text, Some("a".into()), String::new(), timers)
+            .is_none()
+    );
+    let mut command = event(1, "photo", "/read\n\ntoo large");
+    command.event.attachments.clear();
+    assert!(
+        batches
+            .add(command, Some("a".into()), "/read".into(), timers)
+            .is_none()
+    );
+    let merged = batches.drain().next().unwrap().event;
+    assert_eq!(merged.text, "/read\n\ntoo large");
+    assert_eq!(merged.media_text_inlined, [Some(false)]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn hermes_slow_album_sibling_rearms_and_keeps_each_warning() {
+    let timers = TelegramSettings::read(|_| None, |_| None).batching;
+    let mut batches = Batches::new(Arc::default());
+    for i in 0..2 {
+        let mut photo = event(i, "photo", "too large");
+        photo.event.attachments.clear();
+        if i == 1 {
+            let deadline = batches.due().unwrap();
+            batches.hold_media(&photo.event, Some("a"), false);
+            tokio::time::advance(timers.album).await;
+            assert!(batches.ready(deadline).is_empty());
+        }
+        assert!(
+            batches
+                .add(photo, Some("a".into()), String::new(), timers)
+                .is_none()
+        );
+    }
+    assert_eq!(
+        batches.due().unwrap(),
+        tokio::time::Instant::now() + timers.album
+    );
+    assert_eq!(
+        batches.drain().next().unwrap().event.text,
+        "too large\n\ntoo large"
+    );
 }

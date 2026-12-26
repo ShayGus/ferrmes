@@ -491,6 +491,38 @@ impl Outbound {
 }
 
 impl Core {
+    pub async fn standalone_file(
+        &self,
+        api: &Api,
+        to: &Recipient,
+        path: &str,
+        kind: Media,
+        caption: Option<(&str, bool)>,
+    ) -> SendResult {
+        let (method, field) = kind.fields();
+        let mut form = self.output.media_form(to, kind, None, None)?;
+        let plain = caption.map(|(text, html)| {
+            form.set("caption", text);
+            form.set("parse_mode", if html { "HTML" } else { MARKDOWN });
+            if html {
+                text.to_owned()
+            } else {
+                markdown::plain(text)
+            }
+        });
+        let bytes = fs::read(path)
+            .await
+            .map_err(|e| SendError::new(e.to_string()))?;
+        form.files.push(upload(field, filename(path), bytes));
+        super::metadata::attach(&mut form, kind, path).await;
+        self.output
+            .native(api, to, method, &mut form, plain.as_deref())
+            .await
+            .and_then(|v| message_id(&v, method))
+            .map(Sent::new)
+            .map_err(|e| e.delivery(&to.chat_id))
+    }
+
     pub async fn file(
         &self,
         api: &Arc<Api>,
@@ -796,7 +828,7 @@ impl Core {
     }
 }
 
-fn uncertain(result: &SendResult) -> bool {
+pub(in crate::telegram) fn uncertain(result: &SendResult) -> bool {
     match result {
         Ok(sent) => sent.raw_response.as_deref(),
         Err(err) => err.raw_response.as_deref(),

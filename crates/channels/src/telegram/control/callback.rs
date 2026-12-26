@@ -297,6 +297,9 @@ impl Core {
         let Some(tap) = Tap::read(query, lang) else {
             if let Some(id) = query["id"].as_str() {
                 let mut form = Form::new();
+                if data.starts_with("gt:") {
+                    form.set("text", tr(lang, "gmail_triage.invalid_data"));
+                }
                 form.set("callback_query_id", id);
                 let _answered = api.call("answerCallbackQuery", &form).await;
             }
@@ -336,7 +339,11 @@ impl Core {
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&key);
         let Some(card) = claimed else {
-            let stale = if tap.operation == "ea" {
+            let stale = if tap.id == "model"
+                && !matches!(tap.operation, "sc" | "cl" | "ea" | "update_prompt")
+            {
+                "picker.expired_model"
+            } else if tap.operation == "ea" {
                 "approval.toast_already_resolved"
             } else {
                 "slash_confirm.already_resolved"
@@ -466,33 +473,40 @@ impl Core {
         if matches!(card.action, Action::Update { .. }) {
             let path = self.cache.home().join(".update_response");
             let answer = tap.code.to_owned();
-            if !matches!(
-                tokio::task::spawn_blocking(move || crate::atomic::publish(
-                    &path,
-                    answer.as_bytes(),
-                    false
-                ))
-                .await,
-                Ok(Ok(()))
-            ) {
+            let result = tokio::task::spawn_blocking(move || {
+                crate::atomic::publish(&path, answer.as_bytes(), false)
+            })
+            .await
+            .map_err(std::io::Error::other)
+            .and_then(|r| r);
+            if let Err(error) = result {
+                tracing::error!("Failed to write update response from callback: {error}");
                 self.controls.save(key, card);
-                return tap
-                    .toast(api, "Failed to write update response", true)
-                    .await;
+                return;
             }
+            let actor = crate::log::hash_for_log(self.cache.home(), &tap.actor).await;
+            tracing::info!(
+                "Telegram update prompt answered '{}' by user {actor}",
+                tap.code
+            );
+            let lang = self.language();
             tap.toast(
                 api,
-                &format!("Sent '{}' to the update process.", tap.code),
+                &tr(lang, "prompt.update_sent").replace("{answer}", tap.code),
                 false,
             )
             .await;
-            let word = if tap.code == "y" { "Yes" } else { "No" };
+            let word = tr(
+                lang,
+                if tap.code == "y" {
+                    "prompt.affirm_word"
+                } else {
+                    "prompt.negate_word"
+                },
+            );
+            let text = tr(lang, "prompt.update_answered").replace("{answer}", &format!("*{word}*"));
             let _edited = tap
-                .edit(
-                    api,
-                    &markdown::format(&format!("☤ Answered: *{word}*")),
-                    "MarkdownV2",
-                )
+                .edit(api, &markdown::format(&format!("☤ {text}")), "MarkdownV2")
                 .await;
             return;
         }
@@ -500,10 +514,14 @@ impl Core {
             session,
             items,
             provider,
+            provider_page,
+            heading,
         } = &mut card.action
         else {
             return;
         };
+        let lang = self.language();
+        let previous = (*provider, *provider_page);
         let index = tap.code.parse::<usize>().ok();
         let mut page = 0;
         let mut group = None;
@@ -523,9 +541,16 @@ impl Core {
             }
             "mp" => *provider = items.iter().position(|p| p["slug"] == tap.code),
             "mpg" => group = Some(tap.code),
-            "mb" => *provider = None,
-            "mg" | "mpv" => page = index.unwrap_or_default(),
-            "mx" => result = Some(Ok("Cancelled".into())),
+            "mb" => {
+                *provider = None;
+                page = *provider_page;
+            }
+            "mg" => page = index.unwrap_or_default(),
+            "mpv" => {
+                page = index.unwrap_or_default();
+                *provider_page = page;
+            }
+            "mx" => result = Some(Ok(tr(lang, "picker.cancelled").into())),
             "mm" | "mc" => {
                 if let (Some(i), Some(p)) = (index, provider.and_then(|j| items.get(j)))
                     && let (Some(model), Some(slug)) = (p["models"][i].as_str(), p["slug"].as_str())
@@ -534,11 +559,9 @@ impl Core {
                         && let Some(warning) = self.gateway.telegram_model_warning(slug, model)
                     {
                         title = markdown::format(&warning);
-                        confirm = Some(super::keyboard(&[
-                            super::button("Switch anyway", &format!("mc:{i}")),
-                            super::button("◀ Back", "mb"),
-                            super::button("Cancel", "mx"),
-                        ]));
+                        confirm = Some(
+                            json!({"inline_keyboard":[[super::button(tr(lang,"picker.switch_anyway"),&format!("mc:{i}"))],[super::button(tr(lang,"picker.back"),"mb"),super::button(tr(lang,"picker.cancel"),"mx")]]}),
+                        );
                     } else {
                         result = Some(self.gateway.telegram_selection(
                             &tap.chat,
@@ -551,28 +574,108 @@ impl Core {
             }
             _ => (),
         }
-        tap.toast(api, "", false).await;
         if let Some(result) = result {
-            let text = result.unwrap_or_else(|e| e);
+            let model = matches!(tap.operation, "mm" | "mc");
+            let toast = if model {
+                tr(
+                    lang,
+                    if result.is_ok() {
+                        "picker.switched"
+                    } else {
+                        "picker.switch_failed"
+                    },
+                )
+            } else {
+                ""
+            };
+            let text = result.unwrap_or_else(|e| {
+                tr(
+                    lang,
+                    if model {
+                        "picker.switch_error"
+                    } else {
+                        "picker.apply_error"
+                    },
+                )
+                .replace("{error}", &e)
+            });
             let _edited = tap.edit(api, &markdown::format(&text), "MarkdownV2").await;
+            tap.toast(api, toast, false).await;
         } else {
-            if confirm.is_none()
-                && let Some(i) = *provider
-            {
-                title = markdown::format(&format!(
-                    "Select a model for {}:",
-                    items[i]["name"].as_str().unwrap_or_default()
-                ));
-            }
-            let markup =
-                confirm.unwrap_or_else(|| super::model_keyboard(items, *provider, page, group));
+            tap.toast(
+                api,
+                if confirm.is_some() {
+                    tr(lang, "picker.confirm_selection")
+                } else {
+                    ""
+                },
+                false,
+            )
+            .await;
+            let markup = if let Some(markup) = confirm {
+                markup
+            } else {
+                let (markup, info) = super::model_keyboard(items, *provider, page, group, lang);
+                let header = tr(lang, "picker.title");
+                let body = if let Some(i) = *provider {
+                    let p = &items[i];
+                    let name = p["name"]
+                        .as_str()
+                        .or_else(|| p["slug"].as_str())
+                        .unwrap_or_default();
+                    let label = tr(lang, "picker.provider_label")
+                        .replace("{provider}", &format!("*{name}*"));
+                    let plan = p["plan_line"]
+                        .as_str()
+                        .filter(|v| !v.is_empty())
+                        .map_or_else(String::new, |v| format!("\n⚠️ {v}"));
+                    let shown = p["models"].as_array().map_or(0, Vec::len) as u64;
+                    let extra = p["total_models"]
+                        .as_u64()
+                        .filter(|n| *n > shown)
+                        .map_or_else(String::new, |n| {
+                            format!(
+                                "\n*{}*",
+                                tr(lang, "picker.more_available")
+                                    .replace("{count}", &(n - shown).to_string())
+                            )
+                        });
+                    format!(
+                        "⚙ *{header}*\n\n{label}{info}{plan}\n{}{extra}",
+                        tr(lang, "picker.select_model")
+                    )
+                } else if let Some(id) = group {
+                    let name = items
+                        .iter()
+                        .find(|p| p["group_id"] == id)
+                        .and_then(|p| p["group_name"].as_str())
+                        .unwrap_or(id);
+                    format!(
+                        "⚙ *{header}*\n\n{}\n\n{}",
+                        tr(lang, "picker.provider_family")
+                            .replace("{family}", &format!("*{name}*")),
+                        tr(lang, "picker.select_provider")
+                    )
+                } else {
+                    format!("{heading}{info}")
+                };
+                title = markdown::format(&body);
+                markup
+            };
             let mut form = Form::chat(&tap.chat);
             form.set("message_id", &tap.message);
             form.set("text", title);
             form.set("parse_mode", "MarkdownV2");
             form.set_json("reply_markup", &markup);
-            if api.call("editMessageText", &form).await.is_ok() {
-                card.markup = markup;
+            match api.call("editMessageText", &form).await {
+                Ok(_) => card.markup = markup,
+                Err(error) => {
+                    (*provider, *provider_page) = previous;
+                    tracing::warn!(
+                        "[Telegram] model picker re-render failed: {}",
+                        super::super::api::sanitized(&error.text, &self.settings.token)
+                    );
+                }
             }
             self.controls.save(key, card);
         }
@@ -581,6 +684,9 @@ impl Core {
     async fn triage(&self, api: &Api, tap: &Tap<'_>) {
         use std::process::Stdio;
         let verb = tap.code;
+        let arg = tap.id;
+        let label =
+            |k: &str| tr(self.language(), &format!("gmail_triage.{k}")).replace("{verb}", verb);
         let script = match verb {
             "send" => "send-draft.sh",
             "archive" => "archive.sh",
@@ -589,11 +695,21 @@ impl Core {
             "mute" | "mute-domain" => "mute-add.sh",
             "trust" | "trust-domain" => "trusted-ops-add.sh",
             "vip" | "vip-domain" => "vip-add.sh",
-            _ => return tap.toast(api, "Unknown action", false).await,
+            _ => return tap.toast(api, &label("unknown_verb"), false).await,
         };
         let home = self.cache.home();
-        let mut command =
-            tokio::process::Command::new(home.join("scripts/gmail-triage").join(script));
+        let path = home.join("scripts/gmail-triage").join(script);
+        if !path.exists() {
+            tap.toast(
+                api,
+                &label("script_missing").replace("{script}", script),
+                false,
+            )
+            .await;
+            tracing::error!("[Telegram] gmail-triage script missing: {}", path.display());
+            return;
+        }
+        let mut command = tokio::process::Command::new(path);
         command
             .env_clear()
             .env("HERMES_HOME", home)
@@ -601,7 +717,7 @@ impl Core {
             .kill_on_drop(true)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null());
+            .stderr(Stdio::piped());
         for key in ["PATH", "HOME", "LANG", "USER", "TMPDIR"] {
             if let Some(value) = std::env::var_os(key) {
                 command.env(key, value);
@@ -615,13 +731,60 @@ impl Core {
                 "email"
             });
         }
-        let ok = matches!(tokio::time::timeout(std::time::Duration::from_secs(60),command.status()).await,Ok(Ok(status)) if status.success());
-        tap.toast(api, if ok { "Done" } else { "Action failed" }, false)
-            .await;
-        if ok && !sticky && !tap.message.is_empty() {
-            let mut form = Form::chat(&tap.chat);
-            form.set("message_id", &tap.message);
-            let _edited = api.call("editMessageReplyMarkup", &form).await;
-        }
+        let message = match tokio::time::timeout(
+            std::time::Duration::from_secs(60),
+            command.output(),
+        )
+        .await
+        {
+            Ok(Ok(output)) if output.status.success() => {
+                tracing::info!("[Telegram] gmail-triage callback ok: verb={verb} arg={arg}");
+                let action = label(&format!("done_{}", verb.replace('-', "_")));
+                tap.toast(api, &action, false).await;
+                if !tap.message.is_empty() {
+                    let note = label("appended_by")
+                        .replace("{label}", &action)
+                        .replace("{user}", tap.user);
+                    let mut form = Form::chat(&tap.chat);
+                    form.set("message_id", &tap.message);
+                    form.set("text", format!("{}\n{note}", tap.body));
+                    if !sticky {
+                        form.set_json("reply_markup", &Value::Null);
+                    }
+                    let _edited = api.call("editMessageText", &form).await;
+                }
+                return;
+            }
+            Ok(Ok(output)) => {
+                use std::os::unix::process::ExitStatusExt as _;
+                let code = output
+                    .status
+                    .code()
+                    .unwrap_or_else(|| -output.status.signal().unwrap_or_default());
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                let stderr = stderr.trim();
+                tracing::error!(
+                    "[Telegram] gmail-triage callback failed: verb={verb} arg={arg} rc={code} stderr={stderr}"
+                );
+                let exit = label("exit_code").replace("{code}", &code.to_string());
+                label("failed").replace(
+                    "{detail}",
+                    first_characters(stderr.lines().next_back().unwrap_or(&exit), 80),
+                )
+            }
+            Ok(Err(error)) => {
+                tracing::error!(
+                    "[Telegram] gmail-triage callback exception: verb={verb} arg={arg} err={error}"
+                );
+                label("error").replace("{error}", &error.to_string())
+            }
+            Err(_) => {
+                tracing::error!(
+                    "[Telegram] gmail-triage callback timed out: verb={verb} arg={arg}"
+                );
+                label("timed_out")
+            }
+        };
+        tap.toast(api, &message, false).await;
     }
 }

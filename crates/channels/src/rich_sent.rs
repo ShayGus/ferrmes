@@ -221,7 +221,7 @@ fn save(path: &Path, data: &Object) -> io::Result<()> {
     });
     wire_json::write_spaced(temp.as_file_mut(), data, ascii)?;
     temp.as_file().sync_all()?;
-    temp.persist(&target).map_err(|error| error.error)?;
+    crate::atomic::replace(temp, &target)?;
     Ok(())
 }
 

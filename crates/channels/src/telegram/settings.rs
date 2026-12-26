@@ -84,7 +84,7 @@ pub(super) struct Output {
     pub reply_mode: ReplyMode,
     pub anchor: bool,
     pub disable_previews: bool,
-    pub notify_all: bool,
+    pub notify_all: Option<bool>,
     pub typing_cooldown: Option<Duration>,
     pub retrigger: Duration,
     pub rich: Rich,
@@ -258,6 +258,36 @@ fn number(value: Option<String>, default: f64) -> f64 {
         .unwrap_or(default)
 }
 
+fn notification_mode(value: &str) -> bool {
+    let mode = value.trim().to_ascii_lowercase();
+    match mode.as_str() {
+        "all" => true,
+        "" | "important" => false,
+        _ => {
+            tracing::warn!(
+                "Unknown telegram notifications mode '{mode}', defaulting to 'important' (valid: all, important)"
+            );
+            false
+        }
+    }
+}
+impl Output {
+    pub fn resolve_notifications(&mut self, home: &std::path::Path) {
+        self.notify_all.get_or_insert_with(|| {
+            std::fs::read_to_string(home.join("config.yaml"))
+                .ok()
+                .and_then(|raw| serde_saphyr::from_str::<Value>(&raw).ok())
+                .is_some_and(|config| {
+                    notification_mode(
+                        config["display"]["platforms"]["telegram"]["notifications"]
+                            .as_str()
+                            .unwrap_or_default(),
+                    )
+                })
+        });
+    }
+}
+
 fn duration(seconds: f64) -> Duration {
     Duration::try_from_secs_f64(seconds.max(0.0)).unwrap_or(Duration::MAX)
 }
@@ -330,6 +360,15 @@ impl Profile<'_> {
             .collect()
     }
 
+    fn timing(&self, key: &str, default: f64, min: f64, max: f64) -> Duration {
+        let parsed = number(self.option(key), default);
+        let value = if parsed < 0. { default } else { parsed }.max(min);
+        if value > max {
+            tracing::warn!("{key}={value:?} exceeds the {max:?} ceiling; clamped");
+        }
+        duration(value.min(max))
+    }
+
     fn output(&self) -> Output {
         let reply_mode = match self.env("TELEGRAM_REPLY_TO_MODE").as_deref() {
             Some("off") => ReplyMode::Off,
@@ -343,13 +382,11 @@ impl Profile<'_> {
             disable_previews: self.flag("disable_link_previews", false),
             notify_all: self
                 .env("HERMES_TELEGRAM_NOTIFICATIONS")
-                .is_some_and(|s| s.eq_ignore_ascii_case("all")),
-            typing_cooldown: self.flag("typing_indicator", true).then(|| {
-                duration(number(self.option("typing_cooldown_seconds"), 30.).clamp(1., 300.))
-            }),
-            retrigger: duration(
-                number(self.option("typing_retrigger_min_interval_seconds"), 2.).clamp(0., 30.),
-            ),
+                .map(|s| notification_mode(&s)),
+            typing_cooldown: self
+                .flag("typing_indicator", true)
+                .then(|| self.timing("typing_cooldown_seconds", 30., 1., 300.)),
+            retrigger: self.timing("typing_retrigger_min_interval_seconds", 2., 0., 30.),
             rich: Rich {
                 enabled: self.flag("rich_messages", false),
                 allow_cjk: self.flag("allow_cjk_rich_messages", false),
@@ -445,7 +482,7 @@ impl Profile<'_> {
             text: duration(text),
             split: duration(split),
             media: duration(delay("MEDIA", 0.8)),
-            album: duration(number(self.option("media_group_wait_seconds"), 1.5).clamp(0., 10.)),
+            album: self.timing("media_group_wait_seconds", 1.5, 0., 10.),
         }
     }
 
@@ -588,4 +625,26 @@ pub(super) enum Drafts {
     Markdown,
     Plain,
     Rich,
+}
+
+#[test]
+fn hermes_negative_delays_and_profile_notifications() {
+    let mut settings = TelegramSettings::read(
+        |_| None,
+        |k| k.ends_with("_seconds").then(|| Value::from(-1)),
+    );
+    assert_eq!(settings.batching.album, Duration::from_millis(1500));
+    assert_eq!(
+        settings.output.typing_cooldown,
+        Some(Duration::from_secs(30))
+    );
+    assert_eq!(settings.output.retrigger, Duration::from_secs(2));
+    let home = tempfile::tempdir().unwrap();
+    std::fs::write(
+        home.path().join("config.yaml"),
+        "display:\n  platforms:\n    telegram:\n      notifications: all\n",
+    )
+    .unwrap();
+    settings.output.resolve_notifications(home.path());
+    assert_eq!(settings.output.notify_all, Some(true));
 }

@@ -220,6 +220,10 @@ fn jobs(home: &Path) -> Result<Value, String> {
                     &super::super::value::pretty(&snapshot, false),
                 ) {
                     tracing::warn!("jobs.json repair not persisted: {err}");
+                } else if let Ok(target) = path.canonicalize()
+                    && let Some(parent) = target.parent()
+                {
+                    let _ = fs::File::open(parent).and_then(|dir| dir.sync_all());
                 }
             }
         }

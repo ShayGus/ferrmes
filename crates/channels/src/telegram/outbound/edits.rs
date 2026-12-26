@@ -273,7 +273,10 @@ impl Outbound {
             } else {
                 markdown::plain(chunk)
             };
-            match self.post(api, to, &text, route, styled).await {
+            match self
+                .post(api, to, &text, route, styled.then_some(MARKDOWN))
+                .await
+            {
                 Ok(id) => return Ok(id),
                 Err(Error {
                     kind: Kind::Flood(wait),

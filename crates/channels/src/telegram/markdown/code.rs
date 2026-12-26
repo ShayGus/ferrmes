@@ -91,7 +91,7 @@ fn blocks(text: &str) -> Vec<Range<usize>> {
     regions
 }
 
-fn inline(text: &str, base: usize, regions: &mut Vec<Range<usize>>) {
+fn inline(text: &str, base: usize, html: bool, regions: &mut Vec<Range<usize>>) {
     let mut candidates = Vec::new();
     let mut ends = HashMap::new();
     let mut blank = text.len();
@@ -104,6 +104,9 @@ fn inline(text: &str, base: usize, regions: &mut Vec<Range<usize>>) {
         let value = token.as_str();
         if value.starts_with('\n') {
             blank = token.start();
+            continue;
+        }
+        if !html && value.starts_with('<') {
             continue;
         }
         let end = if value.starts_with('`') {
@@ -141,23 +144,33 @@ fn inline(text: &str, base: usize, regions: &mut Vec<Range<usize>>) {
 /// Keep literals verbatim. The transformer also receives the byte offset of
 /// its prose region so that mid-line text cannot start a heading.
 pub(super) fn map(text: &str, rewrite: impl Fn(&str, usize) -> String) -> String {
+    transform(text, true, rewrite)
+}
+
+pub(super) fn prose(text: &str) -> String {
+    transform(text, false, |part, _| part.to_owned())
+}
+
+fn transform(text: &str, keep_code: bool, rewrite: impl Fn(&str, usize) -> String) -> String {
     if !text.contains(['`', '<', '\n', '~']) && !text.starts_with(char::is_whitespace) {
         return rewrite(text, 0);
     }
     let mut regions = Vec::new();
     let mut pos = 0;
     for block in blocks(text) {
-        inline(&text[pos..block.start], pos, &mut regions);
+        inline(&text[pos..block.start], pos, keep_code, &mut regions);
         pos = block.end;
         regions.push(block);
     }
-    inline(&text[pos..], pos, &mut regions);
+    inline(&text[pos..], pos, keep_code, &mut regions);
     let mut out = String::with_capacity(text.len());
     pos = 0;
     for span in regions {
         out.push_str(&rewrite(&text[pos..span.start], pos));
         pos = span.end;
-        out.push_str(&text[span]);
+        if keep_code {
+            out.push_str(&text[span]);
+        }
     }
     out.push_str(&rewrite(&text[pos..], pos));
     out

@@ -27,18 +27,60 @@ pub(crate) fn publish(path: &Path, data: &[u8], private: bool) -> io::Result<()>
         }))
         .tempfile_in(parent)?;
     file.write_all(data)?;
+    file.as_file().sync_all()?;
+    replace(file, &target)?;
     if let Some(meta) = old {
-        let current = file.as_file().metadata()?;
-        if meta.uid() != current.uid() || meta.gid() != current.gid() {
-            std::os::unix::fs::chown(file.path(), Some(meta.uid()), Some(meta.gid()))?;
-        }
+        let _ = std::os::unix::fs::chown(&target, Some(meta.uid()), Some(meta.gid()));
         if !private {
-            file.as_file().set_permissions(meta.permissions())?;
+            let _ = fs::set_permissions(&target, meta.permissions());
         }
     }
-    file.as_file().sync_all()?;
-    file.persist(&target)?;
-    fs::File::open(parent)?.sync_all()
+    Ok(())
+}
+
+pub(crate) fn replace(file: tempfile::NamedTempFile, target: &Path) -> io::Result<()> {
+    match file.persist(target) {
+        Ok(_) => Ok(()),
+        Err(e)
+            if matches!(
+                e.error.kind(),
+                io::ErrorKind::ResourceBusy | io::ErrorKind::CrossesDevices
+            ) =>
+        {
+            copy_into(e.file, target)
+        }
+        Err(e) => Err(e.error),
+    }
+}
+
+fn copy_into(file: tempfile::NamedTempFile, target: &Path) -> io::Result<()> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let mut source = fs::File::open(file.path())?;
+    let mode = source.metadata()?.permissions();
+    let mut destination = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(mode.mode())
+        .open(target)?;
+    io::copy(&mut source, &mut destination)?;
+    let _ = destination.set_permissions(mode);
+    let _ = destination.sync_all();
+    file.close()
+}
+
+#[test]
+fn hermes_busy_mount_copy_preserves_inode() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("mounted");
+    fs::write(&path, b"older data").unwrap();
+    let inode = path.metadata().unwrap().ino();
+    let mut next = tempfile::NamedTempFile::new_in(home.path()).unwrap();
+    next.write_all(b"new").unwrap();
+    copy_into(next, &path).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"new");
+    assert_eq!(path.metadata().unwrap().ino(), inode);
+    assert_eq!(path.metadata().unwrap().mode() & 0o777, 0o600);
 }
 
 #[test]

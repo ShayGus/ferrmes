@@ -949,6 +949,18 @@ def notices():
     for key in ("header", "reason_label", "deadline", "default_reason",
                 "truncated_deny_only", "truncated_full_above"):
         names[key] = f"gateway.exec_approval.{key}"
+    for group, fields in (
+        ("picker", "expired_rerun invalid_selection expired apply_error prev next back cancel more_available title provider_label select_model current_model select_provider unknown_model provider_family invalid_model_index switch_error switch_failed switched invalid_page expired_model provider_not_found switch_anyway confirm_selection group_not_found cancelled"),
+        ("gmail_triage", "done_send done_archive done_draft done_spam done_mute done_mute_domain done_trust done_trust_domain done_vip done_vip_domain invalid_data unknown_verb script_missing exit_code failed timed_out error appended_by"),
+        ("prompt", "default_hint update_header affirm negate update_sent update_answered affirm_word negate_word"),
+    ):
+        for field in fields.split():
+            names[f"{group}.{field}"] = f"platform.telegram.{group}.{field}"
+    for key in "confirm_approve_once confirm_always_approve confirm_cancel prompt_other prompt_expired".split():
+        names[f"relay.{key}"] = f"platform.relay.{key}"
+    for key in "action_once action_session action_always action_deny".split():
+        names[key] = f"gateway.exec_approval.{key}"
+    names["picker.page_info"] = "gateway.picker.page_info"
     names["smart_deny_line"] = "gateway.exec_approval.smart_deny_line"
     for key in "hour_one hour_other minute_one minute_other second_one second_other".split():
         names[key] = f"approval.window.{key}"

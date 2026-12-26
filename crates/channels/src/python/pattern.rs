@@ -71,15 +71,24 @@ fn regex_error(pattern: &str, error: &fancy_regex::Error) -> String {
     let mut escaped = false;
     let mut previous = None;
     let mut range = None;
+    let mut repeatable = false;
     for (i, ch) in pattern.chars().enumerate() {
         if escaped {
             escaped = false;
+            repeatable = true;
             continue;
         }
         if ch == '\\' {
             escaped = true;
             continue;
         }
+        if brackets.is_none()
+            && !repeatable
+            && (matches!(ch, '*' | '+') || ch == '?' && groups.last().is_none_or(|g| *g + 1 != i))
+        {
+            return format!("nothing to repeat at position {i}");
+        }
+        repeatable = !matches!(ch, '(' | '^' | '$' | '|');
         if brackets.is_some() {
             if ch == ']' {
                 brackets = None;
@@ -125,6 +134,12 @@ fn regex_error(pattern: &str, error: &fancy_regex::Error) -> String {
 #[cfg(test)]
 #[test]
 fn hermes_python_multiline_anchors_follow_scope() {
+    for pattern in ["*", "+", "?"] {
+        assert_eq!(
+            compile(pattern, false).unwrap_err(),
+            "nothing to repeat at position 0"
+        );
+    }
     for pattern in ["(?im)^bot$", "(?im:^bot$)"] {
         assert!(
             compile(pattern, false)

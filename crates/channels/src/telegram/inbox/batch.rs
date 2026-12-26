@@ -73,6 +73,28 @@ fn caption(current: &str, other: &str) -> String {
     format!("{current}\n{other}")
 }
 
+fn note<'a>(event: &'a MessageEvent, body: &str) -> &'a str {
+    if event.attachments.is_empty() {
+        event
+            .text
+            .strip_prefix(body)
+            .unwrap_or_default()
+            .trim_start_matches('\n')
+    } else {
+        ""
+    }
+}
+
+fn with_note(mut text: String, note: &str) -> String {
+    if !note.is_empty() {
+        if !text.is_empty() {
+            text.push_str("\n\n");
+        }
+        text.push_str(note);
+    }
+    text
+}
+
 fn combine(target: &mut MessageEvent, mut next: MessageEvent) {
     if next.reply_expected == Some(true) || target.reply_expected.is_none() {
         target.reply_expected = next.reply_expected;
@@ -99,8 +121,12 @@ impl Pending {
                 event.text.push_str(&next.text);
             }
         } else {
-            self.caption = caption(&self.caption, body);
-            event.text = caption(&event.text, &next.text);
+            let note = note(&next, body);
+            self.caption = with_note(caption(&self.caption, body), note);
+            event.text = with_note(
+                caption(&event.text, if note.is_empty() { &next.text } else { body }),
+                note,
+            );
         }
         combine(event, next);
         if !text
@@ -187,7 +213,19 @@ impl Batches {
         .then_some(key)
     }
 
-    pub fn hold_comment(&mut self, event: &MessageEvent) {
+    pub fn hold_media(&mut self, event: &MessageEvent, album: Option<&str>, pair: bool) {
+        if let Some(group) = album
+            && let Some(entry) = self.entries.get_mut(&Key {
+                sender: event.user_id.clone(),
+                topic: event.source.thread_id.clone(),
+                family: Family::Album(group.into()),
+            })
+        {
+            entry.deadline += Duration::from_secs(8);
+        }
+        if !pair {
+            return;
+        }
         if let Some(key) = self.comment_key(event)
             && let Some(entry) = self.entries.get_mut(&key)
         {
@@ -246,8 +284,11 @@ impl Batches {
             }
             indexmap::map::Entry::Vacant(slot) => slot.insert(Pending {
                 _media: (key.family != Family::Text).then(|| MediaPending::track(&self.media)),
+                caption: {
+                    let suffix = note(event, &body);
+                    with_note(body, suffix)
+                },
                 delivery: incoming,
-                caption: body,
                 deadline: now,
                 last,
             }),

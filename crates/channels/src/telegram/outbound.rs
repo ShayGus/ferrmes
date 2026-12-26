@@ -324,7 +324,34 @@ impl Outbound {
         api: &Api,
         to: &Recipient,
         chunks: &[String],
+        landed: Landed,
+    ) -> SendResult {
+        self.formatted_chunks(api, to, chunks, landed, false).await
+    }
+
+    pub(super) async fn standalone_text(
+        &self,
+        api: &Arc<Api>,
+        to: &Recipient,
+        text: &str,
+        html: Option<&str>,
+    ) -> SendResult {
+        if let Some(html) = html {
+            let chunks = crate::text::split(html, LIMIT, crate::text::TextUnit::Utf16);
+            self.formatted_chunks(api, to, &chunks, Landed::default(), true)
+                .await
+        } else {
+            self.send(api, to, text).await
+        }
+    }
+
+    async fn formatted_chunks(
+        &self,
+        api: &Api,
+        to: &Recipient,
+        chunks: &[String],
         mut landed: Landed,
+        html: bool,
     ) -> SendResult {
         let count = landed.ids.len() + chunks.len();
         for (position, chunk) in chunks.iter().enumerate() {
@@ -335,7 +362,7 @@ impl Outbound {
                 route.clear_topic(&to.chat_id);
             }
             let id = self
-                .chunk(api, to, chunk, route, &mut landed.lost_thread)
+                .chunk(api, to, chunk, route, &mut landed.lost_thread, html)
                 .await
                 .map_err(|err| landed.partial(err, &chunks[position..], false))?;
             self.record(&to.chat_id, &id, &markdown::quotable(chunk, true))
@@ -351,15 +378,15 @@ impl Outbound {
         to: &Recipient,
         chunk: &str,
         route: Route,
-        styled: bool,
+        mode: Option<&str>,
     ) -> Result<String, Error> {
         let mut form = Form::chat(&to.chat_id);
         form.set("text", chunk);
         self.options.silence(&mut form, to);
         self.options.previews(&mut form);
         route.address(&mut form);
-        if styled {
-            form.set("parse_mode", MARKDOWN);
+        if let Some(mode) = mode {
+            form.set("parse_mode", mode);
         }
         route.reply(&mut form);
         message_id(&api.call("sendMessage", &form).await?, "sendMessage")
@@ -372,15 +399,33 @@ impl Outbound {
         chunk: &str,
         mut route: Route,
         lost_thread: &mut bool,
+        html: bool,
     ) -> Result<String, SendError> {
         let mut thread_tried = false;
         let mut attempt = 0;
         loop {
-            let mut result = self.post(api, to, chunk, route, true).await;
+            let mut result = self
+                .post(
+                    api,
+                    to,
+                    chunk,
+                    route,
+                    Some(if html { "HTML" } else { MARKDOWN }),
+                )
+                .await;
+            if html && result.as_ref().is_err_and(Error::bad_format) {
+                let md = markdown::format(chunk);
+                if md.encode_utf16().count() <= LIMIT {
+                    result = self.post(api, to, &md, route, Some(MARKDOWN)).await;
+                }
+            }
             if result.as_ref().is_err_and(Error::bad_format) {
-                result = self
-                    .post(api, to, &markdown::plain(chunk), route, false)
-                    .await;
+                let plain = if html {
+                    chunk.to_owned()
+                } else {
+                    markdown::plain(chunk)
+                };
+                result = self.post(api, to, &plain, route, None).await;
             }
             let error = match result {
                 Ok(id) => return Ok(id),

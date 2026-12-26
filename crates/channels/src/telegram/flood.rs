@@ -27,7 +27,7 @@ const MAX: Duration = Duration::from_secs(300);
 
 pub(super) struct Traffic {
     path: Option<PathBuf>,
-    windows: OnceCell<AsyncMutex<HashMap<String, Instant>>>,
+    windows: OnceCell<AsyncMutex<indexmap::IndexMap<String, Instant>>>,
     chats: Mutex<HashMap<String, Arc<AsyncMutex<Chat>>>>,
 }
 
@@ -121,14 +121,14 @@ fn now() -> f64 {
         .map_or(0., |d| d.as_secs_f64())
 }
 
-fn load(path: &Path) -> io::Result<HashMap<String, Instant>> {
+fn load(path: &Path) -> io::Result<indexmap::IndexMap<String, Instant>> {
     let bytes = match fs::read(path) {
-        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(HashMap::new()),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(indexmap::IndexMap::new()),
         other => other?,
     };
     let data: Value =
         serde_json::from_slice(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes))?;
-    let mut values = HashMap::new();
+    let mut values = indexmap::IndexMap::new();
     let wall = now();
     let at = Instant::now();
     if let Some(entries) = data["until"].as_object() {
@@ -144,12 +144,16 @@ fn load(path: &Path) -> io::Result<HashMap<String, Instant>> {
     Ok(values)
 }
 
-fn save(path: &Path, values: &HashMap<String, f64>) -> io::Result<()> {
+fn save(path: &Path, values: &indexmap::IndexMap<String, f64>) -> io::Result<()> {
     let Some(home) = path.parent() else {
         return Err(io::Error::from(io::ErrorKind::InvalidInput));
     };
     fs::create_dir_all(home)?;
-    crate::atomic::publish(path, &serde_json::to_vec(&json!({"until":values}))?, false)
+    crate::atomic::publish(
+        path,
+        crate::wire_json::utf8(&json!({"until":values}), false).as_bytes(),
+        false,
+    )
 }
 
 pub(super) fn refused(wait: Duration, edit: bool) -> SendError {
@@ -200,7 +204,7 @@ impl Traffic {
         chats.entry(normalized(chat)).or_default().clone()
     }
 
-    async fn deadlines(&self) -> &AsyncMutex<HashMap<String, Instant>> {
+    async fn deadlines(&self) -> &AsyncMutex<indexmap::IndexMap<String, Instant>> {
         self.windows
             .get_or_init(|| async {
                 if let Some(path) = self.path.clone() {
@@ -223,7 +227,7 @@ impl Traffic {
         let deadline = windows.get(&key)?;
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
-            windows.remove(&key);
+            windows.shift_remove(&key);
             return None;
         }
         Some(remaining)
@@ -251,4 +255,21 @@ impl Traffic {
         }
         refused(wait, false)
     }
+}
+
+#[test]
+fn hermes_flood_file_preserves_chat_order_and_spacing() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cooldown.json");
+    save(
+        &path,
+        &[("99".into(), 123.5), ("1".into(), 124.5)]
+            .into_iter()
+            .collect(),
+    )
+    .unwrap();
+    assert_eq!(
+        fs::read_to_string(path).unwrap(),
+        r#"{"until": {"99": 123.5, "1": 124.5}}"#
+    );
 }

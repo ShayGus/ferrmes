@@ -286,7 +286,7 @@ fn persist(home: &Path, chat: i64, name: &str, thread: i64, force: bool) -> io::
             "Telegram profile changed during topic creation",
         ));
     }
-    temp.persist(path).map_err(|e| e.error)?;
+    crate::atomic::replace(temp, &path)?;
     Ok(())
 }
 

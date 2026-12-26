@@ -62,6 +62,8 @@ enum Action {
         session: String,
         items: Vec<Value>,
         provider: Option<usize>,
+        provider_page: usize,
+        heading: String,
     },
     Update {
         session: String,
@@ -473,21 +475,129 @@ impl Controls {
     }
 }
 
+fn model_labels(provider: &Value) -> Vec<String> {
+    let ids: Vec<_> = provider["models"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|v| v.as_str().unwrap_or_default())
+        .collect();
+    let mut prefix = "";
+    if ids.len() > 1 && ids.iter().any(|m| m.chars().count() > 44) {
+        for (i, _) in ids[0].match_indices('.') {
+            let candidate = &ids[0][..=i];
+            if ids
+                .iter()
+                .all(|id| id.starts_with(candidate) && id.len() > candidate.len())
+            {
+                prefix = candidate;
+            } else {
+                break;
+            }
+        }
+    }
+    let shortened = |id: &str, room: usize| {
+        let name = id
+            .strip_prefix(prefix)
+            .unwrap_or(id)
+            .rsplit('/')
+            .next()
+            .unwrap_or_default();
+        let n = name.chars().count();
+        if n <= room {
+            return name.to_owned();
+        }
+        let head = (room / 3).max(4);
+        format!(
+            "{}…{}",
+            name.chars().take(head).collect::<String>(),
+            name.chars().skip(n - room + head + 1).collect::<String>()
+        )
+    };
+    let initial: Vec<_> = ids.iter().map(|id| shortened(id, 44)).collect();
+    let mut labels = Vec::new();
+    let mut suffixes = Vec::new();
+    for (i, &id) in ids.iter().enumerate() {
+        let suffix = provider["model_labels"][id]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .map_or_else(String::new, |v| format!(" · {v}"));
+        let room = 44usize.saturating_sub(suffix.chars().count()).max(6);
+        let mut name = shortened(id, room);
+        let others = ids
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| *j != i && initial[*j] == initial[i]);
+        if let Some(diff) = others
+            .map(|(_, other)| {
+                if *other == id {
+                    0
+                } else {
+                    id.chars()
+                        .zip(other.chars())
+                        .take_while(|(a, b)| a == b)
+                        .count()
+                }
+            })
+            .max()
+        {
+            let n = id.chars().count();
+            name = if n <= room {
+                id.to_owned()
+            } else if diff < room - 4 {
+                format!("{}…", id.chars().take(room - 1).collect::<String>())
+            } else {
+                let head = (room / 4).max(4);
+                let start = diff.saturating_sub(4).max(head + 1);
+                let mut body = id
+                    .chars()
+                    .skip(start)
+                    .take(room - head - 1)
+                    .collect::<String>();
+                if start + body.chars().count() < n {
+                    body.pop();
+                    body.push('…');
+                }
+                format!("{}…{body}", id.chars().take(head).collect::<String>())
+            };
+        }
+        labels.push(format!("{name}{suffix}"));
+        suffixes.push(suffix);
+    }
+    let mut counts = HashMap::new();
+    for label in &labels {
+        *counts.entry(label.clone()).or_insert(0) += 1;
+    }
+    for (i, label) in labels.iter_mut().enumerate() {
+        if counts[label.as_str()] > 1 {
+            let tag = format!(" #{}{}", i + 1, suffixes[i]);
+            let room = 44usize.saturating_sub(tag.chars().count());
+            let id = ids[i];
+            let name = if id.chars().count() > room {
+                format!(
+                    "{}…",
+                    id.chars().take(room.saturating_sub(1)).collect::<String>()
+                )
+            } else {
+                id.to_owned()
+            };
+            *label = format!("{name}{tag}");
+        }
+    }
+    labels
+}
+
 fn model_keyboard(
     items: &[Value],
     provider: Option<usize>,
     page: usize,
     group: Option<&str>,
-) -> Value {
+    lang: &str,
+) -> (Value, String) {
     let mut buttons = Vec::new();
     let (size, prefix) = if let Some(index) = provider {
-        for (i, m) in items[index]["models"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .enumerate()
-        {
-            buttons.push(button(m.as_str().unwrap_or_default(), &format!("mm:{i}")));
+        for (i, label) in model_labels(&items[index]).iter().enumerate() {
+            buttons.push(button(label, &format!("mm:{i}")));
         }
         (8, "mg")
     } else {
@@ -497,8 +607,22 @@ fn model_keyboard(
             if let Some(id) = item["group_id"].as_str() {
                 if group.is_none() {
                     if seen.insert(id) {
+                        let members = items.iter().filter(|m| m["group_id"] == id);
+                        let mark = if members.clone().any(|m| m["is_current"] == true) {
+                            "✓ "
+                        } else {
+                            ""
+                        };
+                        let count: u64 = members
+                            .map(|m| {
+                                m["total_models"].as_u64().unwrap_or_else(|| {
+                                    m["models"].as_array().map_or(0, |v| v.len() as u64)
+                                })
+                            })
+                            .sum();
+                        let name = item["group_name"].as_str().unwrap_or(id);
                         buttons.push(button(
-                            item["group_name"].as_str().unwrap_or(id),
+                            &format!("{mark}{name} ▸ ({count})"),
                             &format!("mpg:{id}"),
                         ));
                     }
@@ -526,6 +650,7 @@ fn model_keyboard(
         }
         (10, "mpv")
     };
+    let total = buttons.len();
     let pages = buttons.len().div_ceil(size).max(1);
     let page = page.min(pages - 1);
     let visible = buttons
@@ -540,24 +665,35 @@ fn model_keyboard(
     if pages > 1 {
         let mut nav = Vec::new();
         if page > 0 {
-            nav.push(button("◀ Prev", &format!("{prefix}:{}", page - 1)));
+            nav.push(button(
+                tr(lang, "picker.prev"),
+                &format!("{prefix}:{}", page - 1),
+            ));
         }
-        nav.push(button(
-            &format!("{}/{}", page + 1, pages),
-            &format!("{prefix}:{page}"),
-        ));
+        nav.push(button(&format!("{}/{}", page + 1, pages), "mx:noop"));
         if page + 1 < pages {
-            nav.push(button("Next ▶", &format!("{prefix}:{}", page + 1)));
+            nav.push(button(
+                tr(lang, "picker.next"),
+                &format!("{prefix}:{}", page + 1),
+            ));
         }
         rows.push(nav);
     }
     let mut end = Vec::new();
     if provider.is_some() || group.is_some() {
-        end.push(button("◀ Back", "mb"));
+        end.push(button(tr(lang, "picker.back"), "mb"));
     }
-    end.push(button("Cancel", "mx"));
+    end.push(button(tr(lang, "picker.cancel"), "mx"));
     rows.push(end);
-    json!({"inline_keyboard":rows})
+    let info = if pages > 1 {
+        tr(lang, "picker.page_info")
+            .replace("{start}", &(page * size + 1).to_string())
+            .replace("{end}", &total.min((page + 1) * size).to_string())
+            .replace("{total}", &total.to_string())
+    } else {
+        String::new()
+    };
+    (json!({"inline_keyboard":rows}), info)
 }
 
 impl super::TelegramChannel {
@@ -614,6 +750,8 @@ impl super::TelegramChannel {
             Action::Picker {
                 session: session.into(),
                 items: choices,
+                provider_page: 0,
+                heading: String::new(),
                 provider: None,
             },
         )
@@ -628,15 +766,35 @@ impl super::TelegramChannel {
         provider: &str,
         session: &str,
     ) -> SendResult {
-        let markup = model_keyboard(&providers, None, 0, None);
+        let lang = self.core.language();
+        let (markup, info) = model_keyboard(&providers, None, 0, None, lang);
+        let model = if model.is_empty() {
+            tr(lang, "picker.unknown_model")
+        } else {
+            model
+        };
+        let name = providers
+            .iter()
+            .find(|p| p["slug"] == provider)
+            .and_then(|p| p["name"].as_str())
+            .unwrap_or(provider);
+        let heading = format!(
+            "⚙ *{}*\n\n{}\n{}\n\n{}",
+            tr(lang, "picker.title"),
+            tr(lang, "picker.current_model").replace("{model}", &format!("\x60{model}\x60")),
+            tr(lang, "picker.provider_label").replace("{provider}", name),
+            tr(lang, "picker.select_provider")
+        );
         self.send_control(
             to,
             format!("model:{}", to.chat_id),
-            &format!("Current model: {model} ({provider})\n\nSelect a provider:"),
+            &format!("{heading}{info}"),
             markup,
             Action::Picker {
                 session: session.into(),
                 items: providers,
+                provider_page: 0,
+                heading,
                 provider: None,
             },
         )
@@ -650,11 +808,12 @@ impl super::TelegramChannel {
         default: &str,
         session: &str,
     ) -> SendResult {
+        let lang = self.core.language();
         let id = self.core.controls.next.fetch_add(1, Ordering::Relaxed);
         let hint = if default.is_empty() {
             String::new()
         } else {
-            format!(" (default: {default})")
+            tr(lang, "prompt.default_hint").replace("{default}", default)
         };
         self.core
             .controls
@@ -665,10 +824,10 @@ impl super::TelegramChannel {
         self.send_control(
             to,
             "update".into(),
-            &format!("☤ *Update needs your input:*\n\n{prompt}{hint}"),
+            &format!("☤ *{}*\n\n{prompt}{hint}", tr(lang, "prompt.update_header")),
             keyboard(&[
-                button("✓ Yes", &format!("update_prompt:y:{id}")),
-                button("✗ No", &format!("update_prompt:n:{id}")),
+                button(tr(lang, "prompt.affirm"), &format!("update_prompt:y:{id}")),
+                button(tr(lang, "prompt.negate"), &format!("update_prompt:n:{id}")),
             ]),
             Action::Update {
                 session: session.into(),
@@ -702,4 +861,20 @@ fn hermes_missing_message_binds_unique_private_topic() {
     controls.save("another".into(), card("7"));
     controls.restore(&mut query);
     assert!(query["message"].is_null());
+}
+
+#[test]
+fn hermes_picker_distinguishes_models_and_retains_plan_chips() {
+    let row = json!({"models":["org/a","else/a","b"],"model_labels":{"b":"3×"}});
+    assert_eq!(model_labels(&row), ["org/a", "else/a", "b · 3×"]);
+    let (markup, info) = model_keyboard(
+        &[json!({"models":["0","1","2","3","4","5","6","7","8"]})],
+        Some(0),
+        1,
+        None,
+        "en",
+    );
+    assert_eq!(info, " (9–9 of 9)");
+    assert_eq!(markup["inline_keyboard"][0][0]["callback_data"], "mm:8");
+    assert_eq!(tr("es", "relay.confirm_approve_once"), "Aprobar una vez");
 }

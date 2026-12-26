@@ -428,6 +428,7 @@ async fn hermes_slack_draft_seals_once_and_cards_share_identity() {
         assert_eq!(next(&mut peer).await["type"], "hello");
         let mut desc = cases("descriptor")[1].0.clone();
         desc["supports_draft_streaming"] = json!(true);
+        desc["max_message_length"] = json!(2000);
         desc["supported_ops"] = json!(["send", "draft", "task_card", "task_card_stop", "prompt"]);
         put(&mut peer, &json!({"type":"descriptor","descriptor":desc})).await;
         peer
@@ -511,6 +512,54 @@ async fn hermes_slack_draft_seals_once_and_cards_share_identity() {
             }
         }
     );
+    for size in [6000, 1700] {
+        let request = crate::CommandApproval {
+            request_id: Some("r1".into()),
+            session_key: "s".into(),
+            command: format!("echo {} TAIL", "X".repeat(size)),
+            reason: "check".into(),
+            answers: vec![crate::ApprovalAnswer::Once, crate::ApprovalAnswer::Deny],
+            timeout_seconds: 60,
+            smart_denied: false,
+        };
+        let (sent, ()) = tokio::join!(channel.send_command_approval(&to, &request), async {
+            if size == 1700 {
+                let frame = next(&mut peer).await;
+                assert_eq!(frame["action"]["op"], "send");
+                assert!(
+                    frame["action"]["content"]
+                        .as_str()
+                        .unwrap()
+                        .contains("TAIL")
+                );
+                result(
+                    &mut peer,
+                    &frame,
+                    &json!({"success":true,"message_id":"m1"}),
+                )
+                .await;
+            }
+            let frame = next(&mut peer).await;
+            assert_eq!(frame["action"]["op"], "prompt");
+            assert!(frame["action"]["reply_to"].is_null());
+            let choices = frame["action"]["options"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v["id"].as_str().unwrap())
+                .collect::<Vec<_>>();
+            assert_eq!(
+                choices,
+                if size == 1700 {
+                    vec!["once", "deny"]
+                } else {
+                    vec!["deny"]
+                }
+            );
+            result(&mut peer, &frame, &json!({"success":true,"message_id":"p"})).await;
+        });
+        sent.unwrap();
+    }
     assert_eq!(*gateway.awaited.lock().unwrap(), ["q"]);
     assert!(gateway.events.lock().unwrap().is_empty());
     close(&channel, peer).await;

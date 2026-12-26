@@ -76,6 +76,7 @@ impl TelegramChannel {
         gateway: Arc<dyn Gateway>,
         cache: FileCache,
     ) -> Self {
+        settings.output.resolve_notifications(cache.home());
         let output = Arc::new(Outbound::new(
             cache.home(),
             &settings.token,

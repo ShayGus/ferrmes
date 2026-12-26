@@ -478,9 +478,11 @@ impl Worker {
             }
             let caption = event.text.clone();
             if media::attachment(event.kind) {
-                if carries && sender == event.user_id && !incoming.immediate {
-                    batches.hold_comment(event);
-                }
+                batches.hold_media(
+                    event,
+                    album.as_deref(),
+                    carries && sender == event.user_id && !incoming.immediate,
+                );
                 let download = self.core.attach(&self.api, event, false);
                 tokio::pin!(download);
                 loop {
