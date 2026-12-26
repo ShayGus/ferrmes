@@ -342,31 +342,7 @@ impl Player<'_> {
                     drop(file);
                 });
             }
-            "sql" => {
-                let chat = self.chat.as_deref().unwrap_or_default();
-                let statements = as_str(value).replace("CHAT", chat);
-                let file = self.open_the_file();
-                let is_later = ["in_seconds", "after_log"]
-                    .iter()
-                    .any(|name| step.get(name).is_some());
-                if is_later {
-                    let pause = Duration::from_secs(step["in_seconds"].as_u64().unwrap_or(0));
-                    let after = step["after_log"].as_str().unwrap_or_default().to_owned();
-                    let log = self.log();
-                    // A thread of its own is on time, also while the other chats keep this one busy.
-                    spawn_blocking(move || {
-                        sleep(pause);
-                        let end = Instant::now() + PATIENCE;
-                        while !std::fs::read_to_string(&log).unwrap().contains(&after) {
-                            assert!(Instant::now() < end, "the log does not say: {after}");
-                            sleep(A_MOMENT);
-                        }
-                        file.execute_batch(&statements).unwrap();
-                    });
-                } else {
-                    file.execute_batch(&statements).unwrap();
-                }
-            }
+            "sql" => self.change_the_file(step, as_str(value)),
             // The first line with this text, without its time. The gateway writes it a moment after the answer.
             "log" => {
                 let line = soon(async {
@@ -382,6 +358,33 @@ impl Player<'_> {
                 self.found.push(line.into());
             }
             other => panic!("unknown step: {other}"),
+        }
+    }
+
+    /// Changes the file as another program: now, or after some seconds, or when the log has a text.
+    fn change_the_file(&self, step: &Value, statements: &str) {
+        let chat = self.chat.as_deref().unwrap_or_default();
+        let statements = statements.replace("CHAT", chat);
+        let file = self.open_the_file();
+        let is_later = ["in_seconds", "after_log"]
+            .iter()
+            .any(|name| step.get(name).is_some());
+        if is_later {
+            let pause = Duration::from_secs(step["in_seconds"].as_u64().unwrap_or(0));
+            let after = step["after_log"].as_str().unwrap_or_default().to_owned();
+            let log = self.log();
+            // A thread of its own is on time, also while the other chats keep this one busy.
+            spawn_blocking(move || {
+                sleep(pause);
+                let end = Instant::now() + PATIENCE;
+                while !std::fs::read_to_string(&log).unwrap().contains(&after) {
+                    assert!(Instant::now() < end, "the log does not say: {after}");
+                    sleep(A_MOMENT);
+                }
+                file.execute_batch(&statements).unwrap();
+            });
+        } else {
+            file.execute_batch(&statements).unwrap();
         }
     }
 
