@@ -38,9 +38,27 @@ pub(crate) fn compile(pattern: &str, insensitive: bool) -> Result<fancy_regex::R
     let mut chars = pattern.chars();
     let mut class = false;
     let mut ascii = false;
+    let mut verbose = false;
     let mut prefix = 0;
     let mut stack = Vec::new();
     while let Some(ch) = chars.next() {
+        let start = pattern.len() - chars.as_str().len() - ch.len_utf8();
+        if verbose && !class && matches!(ch, ' ' | '\t' | '\r' | '\n' | '\x0b' | '\x0c' | '#') {
+            if ch == '#' {
+                while let Some(c) = chars.next() {
+                    if c == '\n' {
+                        break;
+                    }
+                    if c == '\\' {
+                        chars.next();
+                    }
+                }
+            }
+            if start == prefix {
+                prefix = pattern.len() - chars.as_str().len();
+            }
+            continue;
+        }
         match ch {
             '\\' => {
                 if let Some(next) = chars.next() {
@@ -58,15 +76,17 @@ pub(crate) fn compile(pattern: &str, insensitive: bool) -> Result<fancy_regex::R
                 {
                     let scoped = flags.as_bytes()[end] == b':';
                     let flags = &flags[..end];
+                    if !scoped && flags.contains('-') {
+                        return Err("missing :".into());
+                    }
                     if flags.contains('a') && flags.contains('u') {
                         return Err(
                             "bad inline flags: flags 'a', 'u' and 'L' are incompatible".into()
                         );
                     }
                     if scoped {
-                        stack.push(ascii);
+                        stack.push((ascii, verbose));
                     } else {
-                        let start = pattern.len() - rest.len() - 1;
                         if start != prefix {
                             return Err(format!(
                                 "global flags not at the start of the expression at position {}",
@@ -78,7 +98,19 @@ pub(crate) fn compile(pattern: &str, insensitive: bool) -> Result<fancy_regex::R
                     if flags.contains(['a', 'u']) {
                         ascii = flags.contains('a');
                     }
-                    let others = flags.replace(['a', 'u'], "");
+                    let (on, off) = flags.split_once('-').unwrap_or((flags, ""));
+                    if on.contains('x') {
+                        verbose = true;
+                    }
+                    if off.contains('x') {
+                        verbose = false;
+                    }
+                    let mut others = on.replace(['a', 'u', 'x'], "");
+                    let off = off.replace('x', "");
+                    if !off.is_empty() {
+                        others.push('-');
+                        others.push_str(&off);
+                    }
                     if scoped || !others.is_empty() {
                         translated.push_str("(?");
                         translated.push_str(&others);
@@ -86,12 +118,12 @@ pub(crate) fn compile(pattern: &str, insensitive: bool) -> Result<fancy_regex::R
                     }
                     chars = rest[end + 2..].chars();
                 } else {
-                    stack.push(ascii);
+                    stack.push((ascii, verbose));
                     translated.push(ch);
                 }
             }
             ')' if !class => {
-                ascii = stack.pop().unwrap_or(false);
+                (ascii, verbose) = stack.pop().unwrap_or_default();
                 translated.push(ch);
             }
             '$' if !class => translated.push_str(r"(?:$|(?=\n\z))"),
@@ -203,7 +235,23 @@ fn hermes_python_multiline_anchors_follow_scope() {
 
 #[test]
 fn python_ascii_classes_restore_unicode_after_nested_scopes() {
-    for invalid in ["^(?a)bot$", "b(?u)ot", "((?i)bot)"] {
+    for pattern in [
+        "(?x) (?i)^bot$",
+        "(?x) # (?u) [ignored\n (?i)^bot$",
+        "(?x)(?i) ^b(?-x:o)t$",
+    ] {
+        let re = compile(pattern, false).unwrap();
+        assert!(re.is_match("BOT").unwrap());
+        assert!(!re.is_match("boat").unwrap());
+    }
+    for invalid in [
+        "^(?a)bot$",
+        "b(?u)ot",
+        "((?i)bot)",
+        "(?x)b # ignored\n (?i)ot",
+        " (?i)bot",
+        "(?-x)bot",
+    ] {
         assert!(compile(invalid, false).is_err());
     }
     assert!(

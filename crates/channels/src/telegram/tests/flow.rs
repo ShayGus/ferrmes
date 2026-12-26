@@ -585,3 +585,57 @@ async fn hermes_unowned_profile_ignores_disk_grants_and_transfers_only_root_turn
     assert_eq!(event.channel_prompt.as_deref(), Some("topic"));
     peer.close().await;
 }
+
+#[tokio::test]
+async fn hermes_commands_bypass_pending_private_and_group_vault_prompts() {
+    let input = json!({"env":{"TELEGRAM_ALLOWED_USERS":"42"}});
+    let gateway = Profile::new("en", true);
+    let peer = Peer::new(&input).await;
+    let channel = peer.channel(&input, gateway.clone());
+    channel.connect(false).await.unwrap();
+    for (id, chat) in [(100, 42), (200, -12)] {
+        let values = Arc::new(Mutex::new(Vec::new()));
+        let capture = values.clone();
+        let prompt = channel
+            .send_vault_code_prompt(
+                &crate::Recipient::chat(chat.to_string()),
+                "example.test",
+                "",
+                "42",
+                move |s| {
+                    capture.lock().unwrap().push(s.to_owned());
+                    true
+                },
+                Duration::from_secs(60),
+            )
+            .await
+            .unwrap()
+            .message_id
+            .unwrap()
+            .parse::<i64>()
+            .unwrap();
+        let mut command = update(id, "/help");
+        command["message"]["entities"] = json!([{"type":"bot_command","offset":0,"length":5}]);
+        let mut code = update(id + 1, "synthetic");
+        if chat < 0 {
+            let group = json!({"id":-12,"type":"supergroup","title":"Test"});
+            for msg in [&mut command, &mut code] {
+                msg["message"]["chat"] = group.clone();
+                msg["message"]["reply_to_message"] = json!({"message_id":prompt,"date":1700000000,"chat":group,"from":{"id":123456,"is_bot":true,"first_name":"Example"},"text":"Prompt"});
+            }
+        }
+        peer.state
+            .lock()
+            .unwrap()
+            .updates
+            .push_back(vec![command, code]);
+        until(|| !values.lock().unwrap().is_empty()).await;
+        assert_eq!(*values.lock().unwrap(), ["synthetic"]);
+        until(|| !gateway.arrivals.lock().unwrap().is_empty()).await;
+        let event = gateway.arrivals.lock().unwrap().remove(0);
+        assert_eq!(event.kind, MessageKind::Command);
+        assert_eq!(event.text, "/help");
+    }
+    channel.disconnect().await;
+    peer.close().await;
+}

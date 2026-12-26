@@ -105,17 +105,6 @@ impl Sender {
         port: u16,
         mentions: IndexSet<String>,
     ) -> Result<Self, SendError> {
-        if settings.secondary {
-            let dir = settings.session.clone();
-            if !spawn_blocking(move || session::owner(&dir, port).is_some())
-                .await
-                .map_err(failed)?
-            {
-                return Err(SendError::new(format!(
-                    "Bridge port {port} is bound by a process this profile does not own"
-                )));
-            }
-        }
         let path = settings.session.join(session::TOKEN_FILE);
         let missing = || {
             SendError::new(format!(

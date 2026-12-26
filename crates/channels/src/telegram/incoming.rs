@@ -29,7 +29,16 @@ pub(super) struct Prepared {
     message: Box<Message>,
     pub raw: Value,
     pub topic: Option<i32>,
-    pub authorized: bool,
+    authorized: bool,
+}
+
+impl Prepared {
+    pub fn accepts_code(&self) -> bool {
+        self.authorized
+            && !super::entities::command_entity(
+                self.message.entities.as_deref().unwrap_or_default(),
+            )
+    }
 }
 
 pub(super) struct Incoming {

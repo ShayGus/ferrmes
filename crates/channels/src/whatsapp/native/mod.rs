@@ -38,7 +38,7 @@ use super::{
     identity::device_free,
     session::{self, fatal, storage_error},
     transport::Transport,
-    version::{self, Selection, Selector},
+    version::{Selection, Selector},
 };
 use crate::{ConnectError, Gateway};
 
@@ -70,7 +70,22 @@ pub(super) struct Device {
 pub(super) enum Update {
     Version(Selection),
     Native(Arc<Event>),
-    Certificate { reason: i32, detail: String },
+    Closed { reason: i32, detail: String },
+}
+
+impl Update {
+    fn native(event: Arc<Event>) -> Self {
+        let (reason, detail) = match event.as_ref() {
+            Event::Disconnected(_) => (428, String::new()),
+            Event::ClientOutdated(_) => (405, String::new()),
+            Event::ConnectFailure(error) => (
+                error.reason.code(),
+                error.message.clone().unwrap_or_default(),
+            ),
+            _ => return Self::Native(event),
+        };
+        Self::Closed { reason, detail }
+    }
 }
 
 pub(super) fn check_transport() -> Result<(), ConnectError> {
@@ -167,7 +182,7 @@ impl Device {
             .on_event_for(EVENTS, move |event, _| {
                 let tx = tx.clone();
                 async move {
-                    drop(tx.send(Update::Native(event)).await);
+                    drop(tx.send(Update::native(event)).await);
                 }
             });
         if let Some([a, b, c]) = settings.version.as_ref().map(|(_, v)| *v) {
@@ -312,7 +327,7 @@ impl Device {
         update: &Update,
     ) -> Result<(), ConnectError> {
         let event = match update {
-            Update::Certificate { reason, .. } => {
+            Update::Closed { reason, .. } => {
                 self.closed(bridge, *reason).await;
                 return Ok(());
             }
@@ -336,9 +351,6 @@ impl Device {
                 state.status = Status::Connected;
                 state.refused = 0;
             }
-            Event::Disconnected(_) => bridge.state().status = Status::Disconnected,
-            Event::ClientOutdated(_) => self.closed(bridge, 405).await,
-            Event::ConnectFailure(error) => self.closed(bridge, error.reason.code()).await,
             Event::Messages(batch) => {
                 // The store updates LID mappings when a peer first sends a PN/LID pair.
                 // Export only that pair on live traffic, the whole table on reconnect.
@@ -413,19 +425,17 @@ impl Device {
         let (delay, hint, refused) = {
             let mut state = bridge.state();
             state.status = Status::Disconnected;
-            let (delay, hint) = version::closed(&mut state.refused, reason);
+            let Some((delay, hint)) = self.selector.schedule(&mut state.refused, reason) else {
+                return;
+            };
             (delay, hint, state.refused)
         };
-        // Honor the visible retry window without bypassing the library's
-        // own server-directed cooldown or reconnect supervision.
-        self.selector.retry_after = Some(tokio::time::Instant::now() + delay);
         let seconds = delay.as_secs();
         let line = match reason {
             405 => format!(
                 "⚠️  WhatsApp refused {} (405, {refused} in a row). Reconnecting in {seconds}s...",
                 self.describe_version()
             ),
-            515 => "↻ WhatsApp requested restart (code 515). Reconnecting...".into(),
             _ => reconnect_message(reason, delay),
         };
         bridge.console(&line).await;
@@ -534,6 +544,9 @@ pub(super) async fn save_synthetic_device(dir: &Path) {
 
 fn reconnect_message(reason: i32, delay: std::time::Duration) -> String {
     let seconds = delay.as_secs();
+    if reason == 515 {
+        return "↻ WhatsApp requested restart (code 515). Reconnecting...".into();
+    }
     format!("⚠️  Connection closed (reason: {reason}). Reconnecting in {seconds}s...")
 }
 

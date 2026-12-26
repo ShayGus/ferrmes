@@ -619,7 +619,7 @@ impl Worker {
             }
             Update::Message(prepared, gates) => (prepared, gates),
         };
-        if prepared.authorized
+        if prepared.accepts_code()
             && self
                 .core
                 .consume_vault_code_reply(&self.api, &prepared.raw)

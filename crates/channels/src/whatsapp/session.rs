@@ -332,7 +332,7 @@ fn log_file(dir: &Path, private: bool) -> io::Result<File> {
     append(&path, private)
 }
 
-pub(super) fn owner(dir: &Path, port: u16) -> Option<(i32, String)> {
+fn owner(dir: &Path, port: u16) -> Option<(i32, String)> {
     let identity = fs::read_to_string(dir.join("bridge.pid")).ok()?;
     let mut lines = identity.trim_start_matches('\u{feff}').lines();
     let pid = lines.next()?.trim().parse::<i32>().ok()?;

@@ -97,7 +97,8 @@ pub(super) fn close_failure(code: i32, detail: &str) -> Option<String> {
 
 impl Device {
     fn pairing_closed(
-        &self,
+        &mut self,
+        interactive: bool,
         code: i32,
         detail: &str,
         emit: &mut (dyn FnMut(Value) + Send),
@@ -106,7 +107,12 @@ impl Device {
             let message = format!("{error} Tried {}.", self.describe_version());
             return Err(Failure::Closed(code, message));
         }
-        emit(json!({"event":"disconnected","reason":code}));
+        if let Some((delay, _)) = self.selector.schedule(&mut 0, code) {
+            emit(json!({"event":"disconnected","reason":code}));
+            if interactive {
+                println!("{}", super::reconnect_message(code, delay));
+            }
+        }
         Ok(())
     }
 
@@ -138,15 +144,9 @@ impl Device {
             };
             let event = match event {
                 Update::Native(event) => event,
-                Update::Certificate { reason, detail } => {
+                Update::Closed { reason, detail } => {
                     verification = JoinSet::new();
-                    self.pairing_closed(reason, &detail, emit)?;
-                    // Only a retryable close reaches this point. The dashboard
-                    // already received the disconnected event above.
-                    if interactive {
-                        let (delay, _) = super::version::closed(&mut 0, reason);
-                        println!("{}", super::reconnect_message(reason, delay));
-                    }
+                    self.pairing_closed(interactive, reason, &detail, emit)?;
                     continue;
                 }
                 Update::Version(selection) => {
@@ -206,21 +206,7 @@ impl Device {
                 Event::PairPasskeyError(error) => {
                     return Err(Failure::Passkey(error.error.clone()));
                 }
-                Event::Disconnected(_) => {
-                    verification = JoinSet::new();
-                    emit(json!({"event":"disconnected","reason":428}));
-                }
                 Event::LoggedOut(_) => return Err(Failure::Closed(401, "logged_out".into())),
-                Event::ClientOutdated(_) | Event::ConnectFailure(_) => {
-                    let (code, detail) = match event.as_ref() {
-                        Event::ConnectFailure(error) => (
-                            error.reason.code(),
-                            error.message.as_deref().unwrap_or_default(),
-                        ),
-                        _ => (405, ""),
-                    };
-                    self.pairing_closed(code, detail, emit)?;
-                }
                 _ => (),
             }
         }
@@ -320,5 +306,44 @@ mod tests {
                     .contains(&format!("({code} refu sed)"))
             );
         }
+    }
+
+    #[tokio::test]
+    async fn hermes_pairing_waits_once_per_recoverable_close() {
+        use super::{Device, Failure, Update, json};
+        use crate::whatsapp::{session, tests::read};
+        let home = tempfile::tempdir().unwrap();
+        let settings = read(home.path(), &json!({"extra":{"web_version":"2.3000.1"}}));
+        session::prepare(&settings.session, true).unwrap();
+        let mut device = Device::start(&settings, true).await.unwrap();
+        tokio::time::pause();
+        for (reason, seconds) in [(428, 3), (515, 1)] {
+            let (tx, rx) = tokio::sync::mpsc::channel(4);
+            device.inbox = rx;
+            for code in [reason, 428, 403] {
+                assert!(
+                    tx.try_send(Update::Closed {
+                        reason: code,
+                        detail: String::new()
+                    })
+                    .is_ok()
+                );
+            }
+            let mut events = vec![];
+            let start = tokio::time::Instant::now();
+            let result = device
+                .pair_loop(&settings, None, false, &mut |v| events.push(v))
+                .await;
+            assert!(matches!(result, Err(Failure::Closed(403, _))));
+            assert_eq!(events, [json!({"event":"disconnected","reason":reason})]);
+            device.selector.next().await;
+            assert!(
+                (Duration::from_secs(seconds)
+                    ..=Duration::from_secs(seconds) + Duration::from_millis(1))
+                    .contains(&start.elapsed())
+            );
+        }
+        tokio::time::resume();
+        device.shutdown().await;
     }
 }

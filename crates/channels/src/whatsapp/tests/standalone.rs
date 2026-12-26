@@ -82,7 +82,7 @@ async fn serve(State(state): State<Arc<Server>>, req: Request) -> Response {
     }
 }
 
-async fn scenario(dir: &Path, case: &Value) -> Value {
+async fn scenario(dir: &Path, case: &Value, secondary: bool) -> Value {
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let persisted = on(&case["persisted"]);
@@ -92,6 +92,11 @@ async fn scenario(dir: &Path, case: &Value) -> Value {
         json!({"bridge_port":port})
     };
     let settings = read(dir, &json!({"extra":extra}));
+    let settings = if secondary {
+        settings.secondary()
+    } else {
+        settings
+    };
     let record = dir.join("platforms/whatsapp/bridge_port");
     fs::write(
         &record,
@@ -183,11 +188,13 @@ async fn standalone_authentication_profile_and_media_match_hermes() {
         assert_eq!(media_type(&filename, true, true), "document");
     }
     for (i, case) in data["standalone"].as_array().unwrap().iter().enumerate() {
-        let dir = home();
-        pretty_assertions::assert_eq!(
-            scenario(dir.path(), case).await,
-            expected["standalone"][i],
-            "standalone case {i}"
-        );
+        for secondary in [false, true] {
+            let dir = home();
+            pretty_assertions::assert_eq!(
+                scenario(dir.path(), case, secondary).await,
+                expected["standalone"][i],
+                "standalone case {i}, secondary={secondary}"
+            );
+        }
     }
 }

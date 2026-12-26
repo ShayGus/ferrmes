@@ -53,7 +53,7 @@ pub(super) struct Selector {
     pub pin: Option<[u32; 3]>,
     cached: Option<[u32; 3]>,
     pub selected: Option<Build>,
-    pub retry_after: Option<Instant>,
+    retry_after: Option<Instant>,
 }
 
 impl Selector {
@@ -113,6 +113,15 @@ impl Selector {
         };
         self.selected = Some(build);
         Selection { build, message }
+    }
+
+    pub fn schedule(&mut self, refused: &mut u32, reason: i32) -> Option<(Duration, bool)> {
+        if self.retry_after.is_some() {
+            return None;
+        }
+        let (delay, hint) = closed(refused, reason);
+        self.retry_after = Some(Instant::now() + delay);
+        Some((delay, hint))
     }
 
     pub async fn next(&mut self) -> Selection {

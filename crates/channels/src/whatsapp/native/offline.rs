@@ -136,3 +136,37 @@ async fn cancelled_publication_finishes_before_restart_and_preserves_the_new_pid
     assert!(!pid.exists());
     lease.release().await;
 }
+
+#[tokio::test]
+async fn hermes_bridge_reports_one_restart_per_close() {
+    use super::{Bridge, Device, Update, session};
+    use crate::{Proxies, testing::Recorder, whatsapp::tests::read};
+    use serde_json::json;
+    let home = tempfile::tempdir().unwrap();
+    let settings = Arc::new(read(
+        home.path(),
+        &json!({"extra":{"web_version":"2.3000.1"}}),
+    ));
+    let files = session::Files::start(&settings, 3011).unwrap();
+    let mut device = Device::start(&settings, true).await.unwrap();
+    let bridge = Bridge::new(settings.clone(), device.transport(), files);
+    let gateway = Recorder::new(&json!({}), Proxies::default());
+    for reason in [515, 428] {
+        device
+            .update(
+                &bridge,
+                &gateway,
+                &Update::Closed {
+                    reason,
+                    detail: String::new(),
+                },
+            )
+            .await
+            .unwrap();
+    }
+    let log = std::fs::read_to_string(settings.session.with_file_name("bridge.log")).unwrap();
+    assert_eq!(log.matches("Reconnecting").count(), 1);
+    assert!(log.contains("requested restart (code 515)"));
+    drop(bridge);
+    device.shutdown().await;
+}

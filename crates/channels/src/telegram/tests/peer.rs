@@ -299,6 +299,11 @@ impl Script {
                 let id = fields["message_id"]
                     .as_str()
                     .map_or(self.sent + 210, |s| s.parse().unwrap());
+                let chat = if fields["chat_id"] == "42" {
+                    json!({"id":42,"type":"private","first_name":"Ada"})
+                } else {
+                    chat
+                };
                 json!({"message_id":id,"chat":chat,"date":1_700_000_000,"text":fields["text"]})
             }
             _ => json!(true),

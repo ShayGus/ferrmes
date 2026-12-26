@@ -230,10 +230,14 @@ impl<'a> Body<'a> {
     }
 
     pub fn command(&self) -> bool {
-        self.entities
-            .first()
-            .is_some_and(|e| e.type_field == Type::BotCommand && e.offset == 0)
+        command_entity(self.entities)
     }
+}
+
+pub(super) fn command_entity(entities: &[MessageEntity]) -> bool {
+    entities
+        .first()
+        .is_some_and(|e| e.type_field == Type::BotCommand && e.offset == 0)
 }
 
 #[derive(Clone)]

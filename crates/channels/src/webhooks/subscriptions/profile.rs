@@ -383,17 +383,18 @@ pub(super) fn job_id(home: &Path, profile: &str, reference: &str) -> Result<Stri
     let mut matches = vec![];
     let query = reference.to_lowercase();
     for job in data.as_array().into_iter().flatten() {
-        if job["id"] == reference {
+        let id = job.get("id").ok_or("KeyError: 'id'")?;
+        if id == reference {
             return Ok(reference.to_owned());
         }
         if job["name"]
             .as_str()
             .is_some_and(|name| name.to_lowercase() == query)
         {
-            matches.push(if job["id"].is_null() {
-                String::new()
+            matches.push(if id.is_null() {
+                "unknown".to_owned()
             } else {
-                crate::python::json_str(&job["id"])
+                crate::python::json_str(id)
             });
         }
     }
@@ -420,6 +421,33 @@ fn hermes_name_lookup_counts_numeric_ids_and_prefers_exact_ids() {
     assert_eq!(lookup("WEEKLY").unwrap(), "42");
     assert_eq!(lookup("weekly").unwrap(), "weekly");
     assert!(lookup("7").is_err());
+    let path = home.path().join("cron/jobs.json");
+    fs::write(&path, r#"{"jobs":[{"id":null,"name":"daily"}]}"#).unwrap();
+    assert_eq!(lookup("daily").unwrap(), "unknown");
+    super::WebhookSubscription {
+        name: "test".into(),
+        cron_job: "daily".into(),
+        ..Default::default()
+    }
+    .save(home.path(), &|_| false)
+    .unwrap();
+    assert_eq!(
+        super::store::object(&home.path().join(super::FILE))["test"]["cron_job"],
+        "unknown"
+    );
+    fs::write(
+        &path,
+        r#"{"jobs":[{"id":null,"name":"daily"},{"id":3,"name":"Daily"}]}"#,
+    )
+    .unwrap();
+    assert!(lookup("daily").unwrap_err().contains("unknown, 3"));
+    fs::write(
+        &path,
+        r#"{"jobs":[{"id":"first"},{"name":"daily"},{"id":"daily"}]}"#,
+    )
+    .unwrap();
+    assert_eq!(lookup("first").unwrap(), "first");
+    assert_eq!(lookup("daily").unwrap_err(), "KeyError: 'id'");
 }
 
 #[test]

@@ -75,7 +75,7 @@ fn rejected(problem: &Problem) -> Update {
         // Node's ERR_TLS_CERT_ALTNAME_INVALID follows Baileys' retryable
         // error-code branch. Hermes displays only its status.
         Problem::NameMismatch(_) => {
-            return Update::Certificate {
+            return Update::Closed {
                 reason: 408,
                 detail: String::new(),
             };
@@ -95,7 +95,7 @@ fn rejected(problem: &Problem) -> Update {
         Problem::InvalidPurpose => "unsuitable certificate purpose",
         Problem::Other => "certificate verify failed",
     };
-    Update::Certificate {
+    Update::Closed {
         reason: 500,
         detail: format!("WebSocket Error ({message})"),
     }
@@ -114,7 +114,7 @@ mod tests {
     use whatsapp_rust::{ClientUploadError, http::HttpError};
 
     fn check_close(event: Update, expected: &Value) {
-        let Update::Certificate { reason, detail } = event else {
+        let Update::Closed { reason, detail } = event else {
             panic!("expected certificate rejection");
         };
         assert_eq!(reason, expected["reason"]);
