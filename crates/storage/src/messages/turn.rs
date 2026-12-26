@@ -119,3 +119,28 @@ fn change_question(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use ferrmes_types::{NewSession, Source, UserMessage};
+
+    use super::*;
+    use crate::StoreOptions;
+
+    /// The answers are those of `retain_refused_turn_for_display` of Hermes.
+    #[test]
+    fn a_question_is_refused_one_time() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let mut store = Store::open(&path, StoreOptions::default()).unwrap();
+        let chat = SessionId::new("s").unwrap();
+        let session = NewSession::new(chat.clone(), Source::new("cli").unwrap());
+        store.create_session(&session).unwrap();
+        let question = UserMessage::new("One?").into();
+        let question = store.append(&chat, &question).unwrap();
+        for is_there in [true, false] {
+            let refused = store.refuse_question(&chat, question, "No.").unwrap();
+            assert_eq!(refused, is_there);
+        }
+    }
+}
