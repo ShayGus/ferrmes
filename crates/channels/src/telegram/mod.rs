@@ -130,7 +130,13 @@ impl TelegramChannel {
         per_photo_fallback: bool,
     ) -> SendResult {
         self.core
-            .images(&self.api()?, to, images, pause, per_photo_fallback)
+            .images(
+                &self.api()?,
+                &mut to.clone(),
+                images,
+                pause,
+                per_photo_fallback,
+            )
             .await
     }
 

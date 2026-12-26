@@ -165,6 +165,7 @@ impl Outbound {
         method: &str,
         form: &mut Form,
         caption: Option<&str>,
+        standalone: bool,
     ) -> Result<Value, Error> {
         let chat = to.chat_id.as_str();
         let mut attempts = 0;
@@ -192,7 +193,21 @@ impl Outbound {
                 form.fields.retain(|(key, _)| key != "reply_parameters");
                 continue;
             }
-            if err.topic_gone(chat)
+            if standalone
+                && err.thread_not_found()
+                && has("message_thread_id")
+                && !to
+                    .telegram
+                    .as_ref()
+                    .is_some_and(|v| v.dm_topic_created_for_send)
+            {
+                form.fields.retain(|(key, _)| key != "message_thread_id");
+                attempts = 0;
+                continue;
+            }
+            if !standalone
+                && method != "sendMediaGroup"
+                && err.topic_gone(chat)
                 && is_private(chat)
                 && !to
                     .telegram
@@ -213,9 +228,9 @@ impl Outbound {
                 });
                 continue;
             }
-            let Some(wait) = super::send_delay(attempts)
-                .filter(|_| matches!(err.kind, Kind::Unsent | Kind::Server))
-            else {
+            let Some(wait) = super::send_delay(attempts).filter(|_| {
+                err.kind == Kind::Server || method != "sendMediaGroup" && err.kind == Kind::Unsent
+            }) else {
                 return Err(err);
             };
             sleep(wait).await;
@@ -251,7 +266,7 @@ impl Outbound {
             form.files
                 .push(upload("document", filename, part.as_bytes().to_vec()));
             let mut answer = self
-                .native(api, &target, "sendDocument", &mut form, caption)
+                .native(api, &target, "sendDocument", &mut form, caption, false)
                 .await;
             if let Err(Error {
                 kind: Kind::Flood(wait),
@@ -261,7 +276,7 @@ impl Outbound {
             {
                 sleep(*wait).await;
                 answer = self
-                    .native(api, &target, "sendDocument", &mut form, caption)
+                    .native(api, &target, "sendDocument", &mut form, caption, false)
                     .await;
             }
             let message = answer.ok()?;
@@ -290,8 +305,10 @@ impl Outbound {
             let wait = if let Some(wait) = pending {
                 wait
             } else {
-                match self.native(api, to, method, &mut form, caption).await {
-                    Ok(Value::Array(_)) if method == "sendMediaGroup" => return Ok(Sent::default()),
+                match self
+                    .native(api, to, method, &mut form, caption, false)
+                    .await
+                {
                     Ok(value) => {
                         return message_id(&value, method)
                             .map(Sent::new)
@@ -325,9 +342,6 @@ impl Outbound {
                 waits += 1;
                 sleep(wait).await;
                 continue;
-            }
-            if method == "sendMediaGroup" {
-                return Err(flood::refused(wait, false));
             }
             let upload = Deferred {
                 to: to.clone(),
@@ -429,6 +443,7 @@ impl Outbound {
                     upload.method,
                     &mut upload.form,
                     upload.caption.as_deref(),
+                    false,
                 )
                 .await;
             if let Err(Error {
@@ -516,7 +531,7 @@ impl Core {
         form.files.push(upload(field, filename(path), bytes));
         super::metadata::attach(&mut form, kind, path).await;
         self.output
-            .native(api, to, method, &mut form, plain.as_deref())
+            .native(api, to, method, &mut form, plain.as_deref(), true)
             .await
             .and_then(|v| message_id(&v, method))
             .map(Sent::new)
@@ -711,7 +726,7 @@ impl Core {
     async fn album<'a>(
         &self,
         api: &Arc<Api>,
-        to: &Recipient,
+        to: &mut Recipient,
         images: &[&'a Image],
         batch: &mut Batch,
     ) -> Vec<&'a Image> {
@@ -766,13 +781,35 @@ impl Core {
         };
         route.address(&mut form);
         route.reply(&mut form);
-        let result = self
+        let mut result = self
             .output
-            .transmit(api, to, "sendMediaGroup", form, None, None)
+            .native(api, to, "sendMediaGroup", &mut form, None, false)
             .await;
-        if result.is_ok() || uncertain(&result) {
+        if let Err(err) = &result
+            && err.kind == Kind::BadRequest
+            && err.thread_not_found()
+            && matches!(route.topic, Some(crate::telegram::route::Topic::Thread(_)))
+            && !to
+                .telegram
+                .as_ref()
+                .is_some_and(|v| v.dm_topic_reply_fallback || v.dm_topic_created_for_send)
+        {
+            self.output.prune(to, true);
+            form.fields.retain(|(key, _)| key != "message_thread_id");
+            result = self
+                .output
+                .native(api, to, "sendMediaGroup", &mut form, None, false)
+                .await;
+            if result.is_ok() {
+                to.thread_id = None;
+            }
+        }
+        let lost = result
+            .as_ref()
+            .is_err_and(|error| matches!(error.kind, Kind::Uncertain | Kind::Server));
+        if result.is_ok() || lost {
             batch.delivered = true;
-            batch.ambiguous |= uncertain(&result);
+            batch.ambiguous |= lost;
             prepared.clear();
         }
         prepared
@@ -781,7 +818,7 @@ impl Core {
     pub async fn images(
         &self,
         api: &Arc<Api>,
-        to: &Recipient,
+        to: &mut Recipient,
         images: &[Image],
         pause: Duration,
         per_photo_fallback: bool,

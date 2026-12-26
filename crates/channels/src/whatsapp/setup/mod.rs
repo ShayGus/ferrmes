@@ -52,6 +52,7 @@ impl WhatsAppSettings {
     /// Fails on session contention, failed storage, or an incomplete link.
     pub async fn pair_json(&self, mut emit: impl FnMut(Value) + Send) -> Result<(), ConnectError> {
         let lease = Reservation::pairing(self).await?;
+        native::check_pairing(self).await?;
         let settings = self.clone();
         let stop = tokio_util::sync::CancellationToken::new();
         let _cancel = stop.clone().drop_guard();
@@ -98,7 +99,6 @@ fn configure(home: PathBuf) -> Result<Option<Plan>, ConnectError> {
     let Some(mode) = terminal.configure(&mut config).map_err(storage_error)? else {
         return Ok(None);
     };
-    writeln!(terminal.output, "✓ Bridge dependencies already installed").map_err(storage_error)?;
     // The CLI uses the historical location. The gateway honors a populated
     // legacy location but otherwise uses platforms/whatsapp/session.
     let extra = json!({
@@ -222,6 +222,8 @@ async fn interactive(home: PathBuf, browser: Option<PathBuf>) -> Result<(), Conn
         mode,
     } = plan;
     let lease = Reservation::pairing(&settings).await?;
+    native::check_pairing(&settings).await?;
+    println!("✓ Bridge dependencies already installed");
     let copy = settings.clone();
     let (action, lease) = spawn_blocking(move || {
         let choice = choose(
@@ -317,7 +319,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn old_session_stays_intact_until_explicit_repair() {
+    async fn hermes_native_pairing_checks_storage_before_repair() {
+        let home = tempfile::tempdir().unwrap();
+        let settings = crate::whatsapp::tests::read(home.path(), &json!({}));
+        fs::create_dir_all(settings.session.parent().unwrap()).unwrap();
+        fs::write(&settings.session, b"existing").unwrap();
+        assert!(native::check_pairing(&settings).await.is_err());
+        assert_eq!(fs::read(&settings.session).unwrap(), b"existing");
+    }
+
+    #[tokio::test]
+    async fn hermes_old_session_stays_intact_until_explicit_repair() {
         let home = tempfile::tempdir().unwrap();
         let settings = crate::whatsapp::tests::read(home.path(), &json!({}));
         fs::create_dir_all(&settings.session).unwrap();
@@ -325,6 +337,7 @@ mod tests {
         let old = r#"{"me":{"id":"15550000001@s.whatsapp.net"},"account":{}}"#;
         use std::os::unix::fs::PermissionsExt as _;
         fs::write(&creds, old).unwrap();
+        native::check_pairing(&settings).await.unwrap();
         fs::set_permissions(&settings.session, fs::Permissions::from_mode(0o755)).unwrap();
         let mut output = Vec::new();
         let mut input = Cursor::new("n\n");

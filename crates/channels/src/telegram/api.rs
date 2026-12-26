@@ -195,9 +195,12 @@ impl Error {
             || self.has(&["method", "endpoint"]) && self.has(&["not found", "does not exist"])
     }
 
+    pub fn thread_not_found(&self) -> bool {
+        self.has(&["thread not found"])
+    }
     pub fn topic_gone(&self, chat: &str) -> bool {
         self.kind == Kind::BadRequest
-            && (self.has(&["thread not found"])
+            && (self.thread_not_found()
                 || is_private(chat)
                     && self.has(&["topic_deleted", "topic not found", "direct_messages_topic"]))
     }

@@ -49,16 +49,6 @@ fn optional(path: &Path) -> io::Result<String> {
 // Legacy gateway.json is the base. A root block takes precedence over
 // nested shorthand, but not over explicit platforms.whatsapp.extra. Case
 // variants remain distinct until the last matching platform is selected.
-fn overlay(target: &mut Value, source: &Value) {
-    if let (Some(dst), Some(src)) = (target.as_object_mut(), source.as_object()) {
-        for (name, value) in src {
-            overlay(dst.entry(name.clone()).or_insert(Value::Null), value);
-        }
-    } else {
-        *target = source.clone();
-    }
-}
-
 fn layer(home: &Path) -> io::Result<Value> {
     let yaml = optional(&home.join("config.yaml"))?;
     if yaml.is_empty() {
@@ -90,7 +80,7 @@ fn config(home: &Path, managed_dir: Option<&Path>) -> io::Result<Map<String, Val
     let mut yaml = layer(home)?;
     let managed = managed_dir.map(layer).transpose()?.unwrap_or(Value::Null);
     if managed.is_object() {
-        overlay(&mut yaml, &managed);
+        crate::python::overlay(&mut yaml, &managed);
     }
     if malformed_extra(&yaml["platforms"]) || malformed_extra(&yaml["gateway"]["platforms"]) {
         warn!(target:LOG,"Failed to process config.yaml — falling back to .env / gateway.json values.");

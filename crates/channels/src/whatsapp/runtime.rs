@@ -352,7 +352,7 @@ impl Dispatcher {
                         match s(&data["event"]) {
                             "session_health"=>(),
                             "delivery_status"=>Bridge::log_delivery(&data),
-                            _=>self.inbound(data),
+                            _=>self.inbound(data).await,
                         }
                     }
                 }
@@ -372,32 +372,39 @@ impl Dispatcher {
         }
     }
 
-    fn inbound(&mut self, data: Value) {
-        if bypasses_order(s(&data["body"])) {
-            self.submit(None, data);
-            return;
-        }
+    fn transcribes(&self, data: &Value) -> bool {
+        on(&data["isGroup"]) && data["mediaType"] == "ptt" && self.adapter.settings.mentions.voice
+    }
+
+    async fn inbound(&mut self, data: Value) {
         let chat = s(&data["chatId"]).to_owned();
-        if let Some(queue) = self.chats.get_mut(&chat) {
-            queue.push_back(data);
-        } else {
-            self.chats.insert(chat.clone(), VecDeque::new());
-            self.submit(Some(chat), data);
+        if self.transcribes(&data)
+            || (!chat.is_empty()
+                && self.chats.contains_key(&chat)
+                && !bypasses_order(s(&data["body"])))
+        {
+            if let Some(queue) = self.chats.get_mut(&chat) {
+                queue.push_back(data);
+            } else {
+                self.chats.insert(chat.clone(), VecDeque::new());
+                self.submit(chat, data);
+            }
+        } else if let Some(event) = self.adapter.receive(data).await {
+            self.ready(event).await;
         }
     }
 
     fn next_chat(&mut self, chat: &str) {
         if let Some(data) = self.chats.get_mut(chat).and_then(VecDeque::pop_front) {
-            self.submit(Some(chat.to_owned()), data);
+            self.submit(chat.to_owned(), data);
         } else {
             self.chats.remove(chat);
         }
     }
 
-    fn submit(&mut self, chat: Option<String>, data: Value) {
+    fn submit(&mut self, chat: String, data: Value) {
         let adapter = self.adapter.clone();
-        let admission =
-            on(&data["isGroup"]) && data["mediaType"] == "ptt" && adapter.settings.mentions.voice;
+        let admission = self.transcribes(&data);
         let slots = self.available.clone();
         self.tasks.spawn(async move {
             let _slot = if admission {
@@ -406,7 +413,7 @@ impl Dispatcher {
                 None
             };
             let event = adapter.receive(data).await;
-            (chat, event)
+            (Some(chat), event)
         });
     }
 

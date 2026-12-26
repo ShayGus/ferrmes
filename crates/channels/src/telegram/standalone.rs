@@ -88,6 +88,7 @@ impl TelegramChannel {
             );
         }
         let refused;
+        let to = &mut to.clone();
         let media = if media.len() >= 2
             && media.iter().all(|(p, v)| {
                 !*v && extension(p) != "gif"

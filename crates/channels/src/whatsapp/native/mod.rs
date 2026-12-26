@@ -73,6 +73,26 @@ pub(super) enum Update {
     Certificate { reason: i32, detail: String },
 }
 
+pub(super) async fn check_pairing(settings: &WhatsAppSettings) -> Result<(), ConnectError> {
+    let (tx, _rx) = mpsc::channel(1);
+    let _transport = client::tls::factory(
+        whatsapp_rust::transport::TokioWebSocketTransportFactory::new(),
+        tx,
+    )?;
+    let dir = settings.session.clone();
+    let private = session::private(settings);
+    let probe = spawn_blocking(move || {
+        session::protect(&dir, private)?;
+        tempfile::tempdir_in(dir)
+    })
+    .await
+    .map_err(storage_error)?
+    .map_err(storage_error)?;
+    let store = open(probe.path()).await?;
+    linked(&store).await?;
+    Ok(())
+}
+
 pub(super) async fn open(dir: &Path) -> Result<SqliteStore, ConnectError> {
     let path = dir.join(session::DATABASE);
     SqliteStore::open(

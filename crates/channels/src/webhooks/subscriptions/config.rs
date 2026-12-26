@@ -52,41 +52,69 @@ fn dotenv(home: &Path) -> HashMap<String, String> {
         .collect()
 }
 
-pub(super) fn base_url(home: &Path) -> Result<String, String> {
+fn effective(home: &Path, managed: Option<&Path>) -> Value {
     static REF: LazyLock<regex::Regex> = LazyLock::new(|| pattern(r"\$\{([^}]+)\}"));
-    // WEBHOOK_ENABLED alone does not enable this command. Unreadable config
-    // and a missing enabled flag both produce the setup hint.
-    let raw = fs::read_to_string(home.join("config.yaml")).map_err(|_| setup(home))?;
-    let config = serde_saphyr::from_str::<Value>(&raw).map_err(|_| setup(home))?;
-    let config = &config["platforms"]["webhook"];
     let file = std::cell::LazyCell::new(|| dotenv(home));
-    let expand = |s: &str| {
-        REF.replace_all(s, |captures: &regex::Captures<'_>| {
-            let raw = strip(&captures[1]);
-            let name = raw.strip_prefix("env:").map_or(raw, strip);
-            file.get(name)
-                .cloned()
-                .or_else(|| env::var(name).ok())
-                .unwrap_or_else(|| captures[0].to_owned())
-        })
-        .into_owned()
+    let layer = |dir: &Path, user: bool| {
+        let mut data = fs::read_to_string(dir.join("config.yaml"))
+            .ok()
+            .and_then(|raw| serde_saphyr::from_str::<Value>(&raw).ok())
+            .unwrap_or_default();
+        for path in [
+            "/platforms/webhook/enabled",
+            "/platforms/webhook/extra/host",
+            "/platforms/webhook/extra/port",
+        ] {
+            if let Some(Value::String(s)) = data.pointer_mut(path) {
+                *s = REF
+                    .replace_all(s, |captures: &regex::Captures<'_>| {
+                        let raw = strip(&captures[1]);
+                        let name = raw.strip_prefix("env:").map_or(raw, strip);
+                        (if user { file.get(name).cloned() } else { None })
+                            .or_else(|| env::var(name).ok())
+                            .unwrap_or_else(|| captures[0].to_owned())
+                    })
+                    .into_owned();
+            }
+        }
+        data
     };
+    let mut config = layer(home, true);
+    if let Some(dir) = managed {
+        let policy = layer(dir, false);
+        if policy.is_object() {
+            crate::python::overlay(&mut config, &policy);
+        }
+    }
+    config
+}
+
+pub(super) fn settings(home: &Path) -> Value {
+    let dir = env::var("HERMES_MANAGED_DIR").unwrap_or_default();
+    let dir = if !dir.trim().is_empty() {
+        Some(Path::new(dir.trim()))
+    } else if cfg!(unix) && env::var_os("PYTEST_CURRENT_TEST").is_none() {
+        Some(Path::new("/etc/hermes"))
+    } else {
+        None
+    };
+    effective(home, dir)
+}
+
+pub(super) fn base_url(home: &Path, settings: &Value) -> Result<String, String> {
+    let config = &settings["platforms"]["webhook"];
     let enabled = &config["enabled"];
-    if !enabled
-        .as_str()
-        .map_or_else(|| truth(enabled), |s| !expand(s).is_empty())
-    {
+    if !truth(enabled) {
         return Err(setup(home));
     }
     let extra = &config["extra"];
-    let host = expand(extra["host"].as_str().unwrap_or_default());
+    let host = extra["host"].as_str().unwrap_or_default().to_owned();
     let host = match host.as_str() {
         "" | "0.0.0.0" | "::" => "localhost".to_owned(),
         name if name.contains(':') && !name.starts_with('[') => format!("[{name}]"),
         _ => host,
     };
     let port = match extra.get("port") {
-        Some(Value::String(s)) => expand(s),
         Some(value) => text(value),
         None => "8644".to_owned(),
     };
@@ -131,7 +159,7 @@ pub(super) fn proxies(home: &Path) -> Proxies {
     }
 }
 
-pub(super) fn platform(home: &Path, target: &str) -> bool {
+pub(super) fn platform(config: &Value, target: &str) -> bool {
     const DEFERRED: &[&str] = &[
         "a2a",
         "buzz",
@@ -148,18 +176,11 @@ pub(super) fn platform(home: &Path, target: &str) -> bool {
     if !DEFERRED.contains(&target) {
         return false;
     }
-    let config = fs::read_to_string(home.join("config.yaml"))
-        .ok()
-        .and_then(|raw| serde_saphyr::from_str::<Value>(&raw).ok());
-    !config
-        .as_ref()
-        .and_then(|v| v["plugins"]["disabled"].as_array())
-        .is_some_and(|ids| {
-            ids.iter().any(|id| {
-                id == target
-                    || id.as_str().and_then(|s| s.strip_suffix("-platform")) == Some(target)
-            })
+    !config["plugins"]["disabled"].as_array().is_some_and(|ids| {
+        ids.iter().any(|id| {
+            id == target || id.as_str().and_then(|s| s.strip_suffix("-platform")) == Some(target)
         })
+    })
 }
 
 #[test]
@@ -177,6 +198,29 @@ fn hermes_deferred_platform_requires_registration() {
         "plugins:\n  enabled: [custom_chat]\n",
     )
     .unwrap();
-    assert!(platform(tmp.path(), "teams"));
-    assert!(!platform(tmp.path(), "custom_chat"));
+    assert!(platform(&settings(tmp.path()), "teams"));
+    assert!(!platform(&settings(tmp.path()), "custom_chat"));
+}
+
+#[test]
+fn hermes_managed_webhook_overrides_expanded_user_configuration() {
+    let home = tempfile::tempdir().unwrap();
+    let admin = tempfile::tempdir().unwrap();
+    let resolve = || base_url(home.path(), &effective(home.path(), Some(admin.path())));
+    let policy = admin.path().join("config.yaml");
+    fs::write(
+        &policy,
+        "platforms: {webhook: {enabled: true, extra: {host: admin, port: 1234}}}",
+    )
+    .unwrap();
+    assert_eq!(resolve().unwrap(), "http://admin:1234");
+    fs::write(
+        home.path().join("config.yaml"),
+        "platforms: {webhook: {enabled: true, extra: {host: user, port: 9876}}}",
+    )
+    .unwrap();
+    fs::write(&policy, "platforms: {webhook: {enabled: false}}").unwrap();
+    assert!(resolve().is_err());
+    fs::write(&policy, "platforms: {webhook: {extra: {host: admin}}}").unwrap();
+    assert_eq!(resolve().unwrap(), "http://admin:9876");
 }

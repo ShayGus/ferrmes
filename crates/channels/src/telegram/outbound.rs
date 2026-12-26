@@ -371,7 +371,29 @@ impl Outbound {
         allow_rich: bool,
     ) -> SendResult {
         let mut landed = Landed::default();
-        if allow_rich && let Some(parts) = self.rich_parts(text) {
+        let rich = allow_rich.then(|| self.rich_parts(text)).flatten();
+        if allow_rich
+            && text.len() > LIMIT
+            && rich.as_ref().map_or_else(
+                || {
+                    let formatted = if html {
+                        std::borrow::Cow::Owned(markdown::format(text))
+                    } else {
+                        std::borrow::Cow::Borrowed(formatted)
+                    };
+                    crate::text::split(&formatted, LIMIT, crate::text::TextUnit::Utf16).len()
+                },
+                Vec::len,
+            ) > 8
+            && let Some(result) = self.as_document(api, to, text).await
+        {
+            let mut sent = result?;
+            sent.raw_response = Some(Box::new(
+                json!({"warnings":["Message was longer than the Telegram split cap; sent it as a file"]}),
+            ));
+            return Ok(sent);
+        }
+        if let Some(parts) = rich {
             let sent = self
                 .rich_parts_into(api, to, &parts, &mut landed)
                 .await
@@ -443,7 +465,7 @@ impl Outbound {
             attempt = 0;
             if mode == Some(initial)
                 && matches!(route.topic, Some(Topic::Thread(_)))
-                && error.topic_gone(&to.chat_id)
+                && error.thread_not_found()
                 && !to
                     .telegram
                     .as_ref()
@@ -498,8 +520,10 @@ impl Outbound {
                     .await
             }
             .map_err(|err| landed.partial(err, &chunks[position..], false))?;
-            self.record(&to.chat_id, &id, &markdown::quotable(chunk, true))
-                .await;
+            if standalone.is_none() {
+                self.record(&to.chat_id, &id, &markdown::quotable(chunk, true))
+                    .await;
+            }
             landed.ids.push(id);
         }
         Ok(if standalone.is_some() {

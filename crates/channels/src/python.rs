@@ -308,6 +308,16 @@ fn is_printable(ch: char) -> bool {
         )
 }
 
+pub(crate) fn overlay(target: &mut Value, source: &Value) {
+    if let (Some(dst), Some(src)) = (target.as_object_mut(), source.as_object()) {
+        for (name, value) in src {
+            overlay(dst.entry(name.clone()).or_insert(Value::Null), value);
+        }
+    } else {
+        *target = source.clone();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::ops::Add as _;

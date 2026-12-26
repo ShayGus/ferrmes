@@ -257,9 +257,7 @@ pub enum WebhookSubscriptions {
 
 impl WebhookSubscriptions {
     pub async fn run(self, home: PathBuf) -> ExitCode {
-        let root = home.clone();
-        self.run_with_plugins(home, move |name| config::platform(&root, name))
-            .await
+        self.dispatch(home, config::platform).await
     }
 
     /// Discover additional platform targets when a name is unknown to core.
@@ -269,7 +267,20 @@ impl WebhookSubscriptions {
         home: PathBuf,
         registered: impl Fn(&str) -> bool + Send + 'static,
     ) -> ExitCode {
-        let request = spawn_blocking(move || self.prepare(&home, &registered)).await;
+        self.dispatch(home, move |_, name| registered(name)).await
+    }
+
+    async fn dispatch(
+        self,
+        home: PathBuf,
+        registered: impl Fn(&Value, &str) -> bool + Send + 'static,
+    ) -> ExitCode {
+        let request = spawn_blocking(move || {
+            let settings = config::settings(&home);
+            let base = config::base_url(&home, &settings)?;
+            self.prepare(&home, base, &|name| registered(&settings, name))
+        })
+        .await;
         match request {
             Ok(Ok(None)) => ExitCode::SUCCESS,
             Ok(Ok(Some(post))) => post.send().await,
@@ -287,9 +298,9 @@ impl WebhookSubscriptions {
     fn prepare(
         self,
         home: &Path,
+        base: String,
         registered: &dyn Fn(&str) -> bool,
     ) -> Result<Option<post::Post>, String> {
-        let base = config::base_url(home)?;
         match self {
             Self::Subscribe(options) => {
                 let (name, route, updated) = options

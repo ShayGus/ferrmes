@@ -6,12 +6,9 @@ use std::{borrow::Cow, io};
 use imap_proto::{Capability, ParseResult, Response};
 use nom::Needed;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-use tokio_util::bytes::{Buf as _, BufMut as _, BytesMut};
+use tokio_util::bytes::{Buf as _, BytesMut};
 
 use super::{Error, Stream};
-
-// Preserve the previous async-imap reader's maximum frame size.
-const MAX_RESPONSE: usize = 512 * 1024 * 1024;
 
 fn parse(bytes: &[u8]) -> ParseResult<'_> {
     let error = match Response::parse(bytes) {
@@ -83,9 +80,7 @@ impl Responses {
         let mut required = 1;
         loop {
             while self.pending.len() < required {
-                let limit = MAX_RESPONSE - self.pending.len();
-                let mut room = (&mut self.pending).limit(limit);
-                if self.stream.read_buf(&mut room).await? == 0 {
+                if self.stream.read_buf(&mut self.pending).await? == 0 {
                     return if self.pending.is_empty() {
                         Ok(None)
                     } else {
@@ -109,10 +104,7 @@ impl Responses {
                         Needed::Size(size) => size.get(),
                         Needed::Unknown => 1,
                     };
-                    if more > MAX_RESPONSE - self.pending.len() {
-                        return Err(invalid());
-                    }
-                    required = self.pending.len() + more;
+                    required = self.pending.len().checked_add(more).ok_or_else(invalid)?;
                     continue;
                 }
                 Err(_) => return Err(invalid()),
@@ -128,7 +120,7 @@ mod tests {
     use serde_json::Value;
     use tokio::io::{AsyncWriteExt as _, duplex};
 
-    use super::{Error, MAX_RESPONSE, Responses};
+    use super::{Error, Responses};
     use crate::{email::imap::Reply, testing::read_json};
 
     #[tokio::test]
@@ -191,12 +183,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn reject_oversized_literal_before_allocating_it() {
-        let input = format!("* 1 FETCH (RFC822 {{{MAX_RESPONSE}}}\r\n");
-        let mut reader = buffered(input.as_bytes()).await;
+    async fn hermes_large_literal_waits_for_bytes_without_preallocating() {
+        let mut reader = buffered(b"* 1 FETCH (RFC822 {536870912}\r\n").await;
         let error = reader.read(|_, _| Ok(())).await.unwrap_err();
-        assert!(matches!(error, Error::Protocol(_)));
-        assert_eq!(error.to_string(), "unexpected IMAP response");
-        assert!(reader.pending.capacity() < MAX_RESPONSE);
+        assert!(matches!(error, Error::Io(e) if e.kind()==std::io::ErrorKind::UnexpectedEof));
+        assert!(reader.pending.capacity() < 512 * 1024 * 1024);
     }
 }

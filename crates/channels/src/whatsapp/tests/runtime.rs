@@ -81,10 +81,8 @@ async fn last_chunk_controls_deadline_and_rejected_input_gets_no_receipt() {
     let mut dispatcher = Dispatcher::new(profile.adapter.clone(), bridge);
     let denied = json!({"isGroup":true,"chatId":"closed@g.us","senderId":"1@s.whatsapp.net",
         "readReceiptKey":{"id":"X","remoteJid":"closed@g.us"},"body":"ignored"});
-    dispatcher.inbound(denied);
-    let (chat, event) = dispatcher.tasks.join_next().await.unwrap().unwrap();
-    assert!(event.is_none());
-    dispatcher.next_chat(&chat.unwrap());
+    dispatcher.inbound(denied).await;
+    assert!(dispatcher.tasks.is_empty() && dispatcher.pending.is_empty());
     assert!(socket.calls.lock().unwrap().is_empty());
     let mut event=profile.adapter.receive(json!({"chatId":"1@s.whatsapp.net","senderId":"1@s.whatsapp.net","body":"🎶".repeat(6000)})).await.unwrap();
     let now = Instant::now();
@@ -188,5 +186,23 @@ async fn terminal_failures_and_stopped_sends_are_reported() {
                 .text,
             "Not connected"
         );
+    }
+}
+
+#[tokio::test]
+async fn hermes_control_commands_follow_ordinary_whatsapp_text() {
+    let home = home();
+    let profile = crate::whatsapp::tests::channel(home.path(), &json!({}));
+    for command in ["/stop", "/approve", "/deny"] {
+        let mut dispatcher = Dispatcher::new(
+            profile.adapter.clone(),
+            socket::bridge(&profile, Arc::default()),
+        );
+        for (id, body) in [("a", "first"), ("b", command)] {
+            dispatcher.inbound(json!({"chatId":"1@s.whatsapp.net","senderId":"1@s.whatsapp.net","messageId":id,"body":body})).await;
+        }
+        let (_, held) = dispatcher.pending.values().next().unwrap();
+        assert_eq!(held.text, format!("first\n{command}"));
+        assert_eq!(held.message_id, "a");
     }
 }

@@ -332,7 +332,7 @@ async fn deferred_media_keeps_the_original_bytes_and_reports_only_a_confirmed_fa
 }
 
 #[tokio::test]
-async fn hermes_standalone_text_keeps_all_receipts_beyond_live_document_limit() {
+async fn hermes_standalone_split_cap_sends_file_before_rich_or_legacy() {
     let input = json!({"extra":{"rich_messages":false}});
     let peer = Peer::new(&input).await;
     let channel = peer.channel(&input, recorder());
@@ -341,6 +341,29 @@ async fn hermes_standalone_text_keeps_all_receipts_beyond_live_document_limit() 
         .await
         .unwrap();
     let calls = peer.take();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0][0], "sendDocument");
+    assert_eq!(calls[0][2]["document"][2], "78".repeat(40000));
+    assert_eq!(
+        sent.raw_response.unwrap()["warnings"][0],
+        "Message was longer than the Telegram split cap; sent it as a file"
+    );
+    peer.close().await;
+}
+
+#[tokio::test]
+async fn hermes_standalone_rejected_document_keeps_all_text_receipts() {
+    let input = json!({"extra":{"rich_messages":false},"errors":[[400,"upload rejected"]]});
+    let peer = Peer::new(&input).await;
+    let channel = peer.channel(&input, recorder());
+    let sent = channel
+        .standalone_send(&recipient(&input), &"x".repeat(40000), &[], false)
+        .await
+        .unwrap();
+    let calls = peer.take();
+    assert_eq!(calls[0][0], "sendDocument");
+    let calls = &calls[1..];
+    assert!(!peer.home.path().join("state/rich_sent_index.json").exists());
     assert!(calls.len() > 8 && calls.iter().all(|c| c[0] == "sendMessage"));
     let ids: Vec<_> = (211..211 + calls.len()).map(|id| id.to_string()).collect();
     assert_eq!(sent.message_id, ids.last().cloned());
@@ -396,5 +419,83 @@ async fn hermes_standalone_lost_second_chunk_keeps_first_id() {
     let raw = error.raw_response.unwrap();
     assert_eq!(raw["delivery_uncertain"], true);
     assert_eq!(raw["delivered_message_ids"], json!(["211"]));
+    peer.close().await;
+}
+
+#[tokio::test]
+async fn hermes_standalone_album_500_never_replays_photos() {
+    let input = json!({"errors":[[500,"server"],[500,"server"],[500,"server"]]});
+    let peer = Peer::new(&input).await;
+    let channel = peer.channel(&input, recorder());
+    let file = peer.home.path().join("test.jpg");
+    std::fs::write(&file, b"photo").unwrap();
+    let files = vec![(file.display().to_string(), false); 2];
+    let sent = channel
+        .standalone_send(&recipient(&input), "", &files, false)
+        .await
+        .unwrap();
+    let calls = peer.take();
+    assert_eq!(calls.len(), 3);
+    assert!(calls.iter().all(|c| c[0] == "sendMediaGroup"));
+    assert_eq!(sent.raw_response.unwrap()["ambiguous"], true);
+    peer.close().await;
+}
+
+#[tokio::test]
+async fn hermes_standalone_forum_media_clears_missing_thread_once() {
+    for count in [1, 12] {
+        let input = json!({"chat":"-10042","metadata":{"thread_id":"7"},"errors":[[400,"Bad Request: message thread not found"]]});
+        let peer = Peer::new(&input).await;
+        let channel = peer.channel(&input, recorder());
+        let file = peer
+            .home
+            .path()
+            .join(if count == 1 { "test.pdf" } else { "test.jpg" });
+        std::fs::write(&file, b"upload").unwrap();
+        let files = vec![(file.display().to_string(), false); count];
+        channel
+            .standalone_send(&recipient(&input), "", &files, false)
+            .await
+            .unwrap();
+        let calls = peer.take();
+        assert_eq!(calls.len(), if count == 1 { 2 } else { 3 });
+        assert_eq!(calls[0][1]["message_thread_id"], "7");
+        assert!(
+            calls[1..]
+                .iter()
+                .all(|c| c[1].get("message_thread_id").is_none())
+        );
+        peer.close().await;
+    }
+}
+
+#[tokio::test]
+async fn hermes_standalone_deleted_private_topic_does_not_send_to_root() {
+    let input =
+        json!({"chat":"1234","metadata":{"thread_id":"7"},"errors":[[400,"TOPIC_DELETED"]]});
+    let peer = Peer::new(&input).await;
+    let channel = peer.channel(&input, recorder());
+    assert!(
+        channel
+            .standalone_send(&recipient(&input), "<b>hello</b>", &[], false)
+            .await
+            .is_err()
+    );
+    assert_eq!(peer.take().len(), 1);
+    peer.close().await;
+}
+
+#[tokio::test]
+async fn hermes_standalone_html_keeps_receipts_in_memory() {
+    let input = json!({});
+    let peer = Peer::new(&input).await;
+    let channel = peer.channel(&input, recorder());
+    let sent = channel
+        .standalone_send(&recipient(&input), "<b>hello</b>", &[], false)
+        .await
+        .unwrap();
+    assert_eq!(sent.message_id.as_deref(), Some("211"));
+    assert_eq!(peer.take()[0][1]["parse_mode"], "HTML");
+    assert!(!peer.home.path().join("state/rich_sent_index.json").exists());
     peer.close().await;
 }
