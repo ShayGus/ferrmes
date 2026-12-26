@@ -78,7 +78,8 @@ pub(crate) fn redact(mut text: String) -> Result<String> {
     Ok(text)
 }
 
-/// If the text is a private key. Python passes over a `=` inside, but the last ones must fill up the key.
+/// If the text is a private key. Python 3.14, which Hermes installs, passes over a `=` inside, but the last ones must
+/// fill up the key. Python 3.12 stopped at the first `=` that did so.
 fn is_pem_in_base64(text: &str) -> bool {
     let missing = text.len().next_multiple_of(4) - text.len();
     let at_end = text.len() - text.trim_end_matches('=').len() + missing;

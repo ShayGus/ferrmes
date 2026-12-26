@@ -342,7 +342,7 @@ fn case() -> impl Strategy<Value = Value> {
         any::<bool>(),
         prop::bool::weighted(0.05),
     );
-    (0..12, text(), options, 1..9_usize).prop_map(|(kind, text, options, step)| {
+    (0..12, text(), options, vec(1..9_usize, 1..4)).prop_map(|(kind, text, options, steps)| {
         let (always, in_addresses, keeps_phone_numbers, off) = options;
         let mut case = match kind {
             0 => json!({"outgoing": text}),
@@ -350,7 +350,7 @@ fn case() -> impl Strategy<Value = Value> {
             2 => json!({"command": text}),
             3 => json!({"question": text}),
             4 => json!({"log": text, "head": "INFO [chat] gateway.run: ", "logger": "gateway.run"}),
-            5 => json!({"growing": text, "step": step}),
+            5 => json!({"growing": text, "steps": steps}),
             _ => json!({"redact": text, "in_addresses": in_addresses}),
         };
         case["always"] = always.into();

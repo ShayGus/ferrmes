@@ -22,10 +22,11 @@ mod tokens;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError, RwLock};
 
 pub use growing::Growing;
+pub use prefix::AddError;
 pub use shown::Shown;
 
 use pattern::{Flags, Pattern, Result, anywhere};
-use prefix::Prefixes;
+use prefix::{Added, Prefixes};
 
 /// In place of a text that the search cannot read. Hermes writes the same.
 const UNAVAILABLE: &str = "[redaction-unavailable]";
@@ -38,8 +39,7 @@ pub struct Redactor {
     /// The setting `security.redact_secrets`.
     is_on: bool,
     prefixes: RwLock<Arc<Prefixes>>,
-    /// Two plugins can add patterns at the same time.
-    adding: Mutex<()>,
+    added: Mutex<Added>,
 }
 
 /// How to search. The default is for a text that stays on this computer.
@@ -66,22 +66,26 @@ impl Redactor {
         Self {
             is_on,
             prefixes: RwLock::new(Prefixes::known()),
-            adding: Mutex::default(),
+            added: Mutex::default(),
         }
     }
 
-    /// Adds the patterns of a plugin, and gives the number of the new ones. `source` names the plugin in the log.
-    pub fn add_patterns(&self, source: &str, patterns: &[&str]) -> usize {
-        let _one_plugin = self.adding.lock();
-        // This writes to the log, and the log uses the patterns. So they cannot be locked meanwhile.
-        let mut prefixes = self.prefixes();
-        let count = prefix::add(&mut prefixes, source, patterns);
-        let mut current = self
-            .prefixes
-            .write()
-            .unwrap_or_else(PoisonError::into_inner);
-        *current = prefixes;
-        count
+    /// Adds the patterns of a plugin, and gives the number of the new ones. `source` names the plugin in the log. A
+    /// pattern that is wrong or already there is only a line of the log.
+    ///
+    /// # Errors
+    ///
+    /// If a pattern does not fit to the others, for example because both have a group with the same name. Hermes keeps
+    /// such a pattern, so from then on nothing can be added. The search stays as it was. It is also an error if Python
+    /// has another exception than `re.error` for a pattern. Then none of `patterns` is added.
+    pub fn add_patterns(
+        &self,
+        source: &str,
+        patterns: &[&str],
+    ) -> std::result::Result<usize, AddError> {
+        // This writes to the log, and the log uses `prefixes`. So only `added` is locked meanwhile.
+        let mut added = self.added.lock().unwrap_or_else(PoisonError::into_inner);
+        added.add(&self.prefixes, source, patterns)
     }
 
     fn prefixes(&self) -> Arc<Prefixes> {

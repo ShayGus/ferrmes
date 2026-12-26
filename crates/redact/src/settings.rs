@@ -10,7 +10,7 @@ use crate::{
     },
     mask::mask,
     pattern::{Flags, Found, Pattern, Result, anywhere},
-    python::{fold_case, is_decimal, is_space, is_word},
+    python::{fold_case, is_digit, is_space, is_word},
 };
 
 /// The number of a line, as `grep -n` and `cat -n` write it.
@@ -212,7 +212,7 @@ fn is_program(key: &str, value: &str) -> bool {
         || ["none", "null", "true", "false", "nil", "undefined"].contains(&folded.as_str())
         || folded == fold_case(name)
         || !looks_random(value)
-        || is_path_of_names(value) && (value.contains('.') || !value.contains(is_decimal))
+        || is_path_of_names(value) && (value.contains('.') || !value.contains(is_digit))
 }
 
 /// `self.settings.token`

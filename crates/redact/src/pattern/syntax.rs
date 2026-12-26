@@ -32,6 +32,8 @@ const FORMS: [&[char]; 3] = [FORMS_OF_I, &['k', 'K', '\u{212a}'], &['s', 'S', 'Å
 /// `fancy-regex` writes out each repetition, and `\w` needs about 45 KB each time. With a `(?>)` in it, it counts the
 /// repetitions while it searches. This needs no memory, but is slower.
 const MOST_COPIES: u64 = 100;
+/// The start of a pattern for which the case does not count.
+const IGNORES_CASE: &str = "(?i)";
 /// The number in `re` for no limit.
 const NO_LIMIT: u64 = u32::MAX as u64;
 
@@ -81,6 +83,9 @@ impl Flags {
 pub(crate) enum PatternError {
     #[error("{0}")]
     Syntax(String),
+    /// Python has no `re.error` for these, but another exception.
+    #[error("{0}")]
+    Other(&'static str),
     #[error(transparent)]
     Engine(#[from] fancy_regex::Error),
 }
@@ -104,6 +109,7 @@ pub(super) fn translate(pattern: &str, flags: Flags, precision: Precision) -> Re
         at: 0,
         flags,
         is_rough: precision == Precision::Rough,
+        flags_of_all: String::new(),
         text: String::with_capacity(pattern.len() * 2),
         last: Last::Nothing,
         open: Vec::new(),
@@ -115,9 +121,8 @@ pub(super) fn translate(pattern: &str, flags: Flags, precision: Precision) -> Re
         copies_at: None,
         has_uneven_look: false,
     };
-    translator.take_flags_of_all();
-    if translator.flags.ignore_case {
-        translator.text.push_str("(?i)");
+    if flags.ignore_case {
+        translator.text.push_str(IGNORES_CASE);
     }
     while let Some(sign) = translator.next() {
         translator.add(sign)?;
@@ -125,6 +130,7 @@ pub(super) fn translate(pattern: &str, flags: Flags, precision: Precision) -> Re
     if let Some(open) = translator.open.last() {
         return Err(translator.error("missing ), unterminated subpattern", open.at));
     }
+    translator.check_flags_of_all()?;
     for (group, at) in &translator.later_groups {
         if *group > translator.groups.len() {
             return Err(translator.error(&format!("invalid group reference {group}"), *at));
@@ -142,6 +148,8 @@ struct Translator<'p> {
     /// The place of the next sign in `pattern`.
     at: usize,
     flags: Flags,
+    /// The letters of each `(?i)`.
+    flags_of_all: String,
     is_rough: bool,
     text: String,
     last: Last,
@@ -469,10 +477,7 @@ impl<'p> Translator<'p> {
             "" => Ok(none),
             _ => match text.parse() {
                 Ok(number) if number < NO_LIMIT => Ok(number),
-                _ => {
-                    let text = "the repetition number is too large";
-                    Err(PatternError::Syntax(text.to_owned()))
-                }
+                _ => Err(PatternError::Other("the repetition number is too large")),
             },
         };
         let (least, most) = (number(least, 0)?, number(most, NO_LIMIT)?);
@@ -801,7 +806,9 @@ impl<'p> Translator<'p> {
             }
             write!(self.text, "(?{look}").ok();
         } else {
-            self.take_flags()?;
+            if self.take_flags()? {
+                return Ok(());
+            }
             let case = if self.flags.ignore_case {
                 "(?i:"
             } else {
@@ -855,20 +862,9 @@ impl<'p> Translator<'p> {
             .ok_or_else(|| self.error(&format!("invalid group reference {digits}"), at))
     }
 
-    /// The flags of `(?i)` at the start, which count for the whole pattern.
-    fn take_flags_of_all(&mut self) {
-        while let Some(rest) = self.rest().strip_prefix("(?")
-            && let Some((flags, _)) = rest.split_once(')')
-            && !flags.is_empty()
-            && flags.chars().all(|flag| is_flag(flag) && flag != 'L')
-        {
-            flags.chars().for_each(|flag| self.set_flag(flag, true));
-            self.at += flags.len() + 3;
-        }
-    }
-
-    /// The flags of `(?i-s:`. They count for the group that starts here.
-    fn take_flags(&mut self) -> Result<()> {
+    /// The flags of `(?i-s:`, which count for the group that starts here, or the ones of `(?i)`, which count for the
+    /// whole pattern. Then the result is true.
+    fn take_flags(&mut self) -> Result<bool> {
         let start = self.at;
         let mut last = self.token()?;
         if !last.starts_with(|sign| sign == '-' || is_flag(sign)) {
@@ -885,8 +881,16 @@ impl<'p> Translator<'p> {
         self.at = start;
         let (on, end) = self.take_letters_of_flags(true)?;
         if end == ')' {
-            let text = "global flags not at the start of the expression";
-            return Err(self.error(text, start - 2));
+            if !matches!(&*self.text, "" | IGNORES_CASE) || !self.open.is_empty() {
+                let text = "global flags not at the start of the expression";
+                return Err(self.error(text, start - 2));
+            }
+            on.chars().for_each(|flag| self.set_flag(flag, true));
+            self.flags_of_all.push_str(on);
+            if self.flags.ignore_case {
+                IGNORES_CASE.clone_into(&mut self.text);
+            }
+            return Ok(true);
         }
         let mut off = "";
         if end == '-' {
@@ -907,6 +911,15 @@ impl<'p> Translator<'p> {
         }
         on.chars().for_each(|flag| self.set_flag(flag, true));
         off.chars().for_each(|flag| self.set_flag(flag, false));
+        Ok(false)
+    }
+
+    /// Python does this at the end of the pattern, or at a `)` without a group.
+    fn check_flags_of_all(&self) -> Result<()> {
+        if self.flags_of_all.contains('a') && self.flags_of_all.contains('u') {
+            let text = "ASCII and UNICODE flags are incompatible";
+            return Err(PatternError::Other(text));
+        }
         Ok(())
     }
 
@@ -963,6 +976,7 @@ impl<'p> Translator<'p> {
 
     fn close_group(&mut self, at: usize) -> Result<()> {
         let Some(open) = self.open.pop() else {
+            self.check_flags_of_all()?;
             return Err(self.error("unbalanced parenthesis", at));
         };
         let mut width = self.width.whole();

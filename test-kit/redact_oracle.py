@@ -6,11 +6,13 @@
 HERMES is the folder with the source of Hermes. Run it with the Python of the test environment (see README.md) and with
 HERMES_HOME set to an empty folder.
 
-A case has one text under the name of the function that gets it, and settings such as "always". The texts are the ones
-of the tests of Hermes (MIT, see HERMES-LICENSE) and some more, and all keys in them are made up. So that no scanner
-takes one for a real key, each long word of the files has a `¦` after eight letters. The program takes it out again.
+A case has one text under the name of the function that gets it, and settings such as "always". A "long" text is a list
+of parts, each with the number of times that it comes. The texts are the ones of the tests of Hermes (MIT, see
+HERMES-LICENSE) and some more, and all keys in them are made up. So that no scanner takes one for a real key, each long
+word of the files has a `¦` after eight letters. The program takes it out again.
 """
 
+import itertools
 import json
 import logging
 import os
@@ -36,6 +38,9 @@ def answer(case):
     match case:
         case {"redact": text}:
             return redact.redact_sensitive_text(text, force=force, redact_url_credentials=bool(case.get("in_addresses")), keep_phone_numbers=keeps_phone_numbers)
+        case {"long": parts}:
+            text = redact.redact_sensitive_text("".join(part * times for part, times in parts), force=force)
+            return {"length": len(text), "start": text[:100], "end": text[-100:]}
         case {"outgoing": text}:
             return redact_phone_policy.redact_for_chat_egress(text)
         case {"until_stable": text}:
@@ -47,37 +52,58 @@ def answer(case):
         case {"log": text, "head": head, "logger": logger}:
             formatter = redact.RedactingFormatter(head.replace("%", "%%") + "%(message)s")
             return formatter.format(logging.makeLogRecord({"name": logger, "msg": text}))
-        case {"growing": text, "step": step}:
-            return growing(text, step, case.get("before", 0))
-        case {"patterns": patterns, "source": source, "texts": texts}:
-            return with_patterns(patterns, source, texts)
+        case {"growing": text, "steps": steps}:
+            return growing(text, steps, case.get("before", 0))
+        case {"part": text, "shown": shown, "done": done}:
+            return part(text, shown, done)
+        case {"plugins": plugins, "texts": texts}:
+            return with_plugins(plugins, texts)
     raise ValueError(case)
 
 
-def growing(text, step, before):
-    """What the person sees while a reply comes in, `step` letters at a time. The text comes after `before` words. The
-    answer does not have these words."""
+def growing(text, steps, before):
+    """What the person sees while a reply comes in. Each number of `steps` is the length of one part, and after the last
+    one they start again. The text comes after `before` words. The answer does not have these words."""
     words = "x " * before
     text = words + text
     reply = shown = ""
     clear = []
-    for start in range(0, len(text), step):
+    start = 0
+    for step in itertools.cycle(steps):
+        if start >= len(text):
+            break
         reply, end = stream_consumer_redact.redact_settled(reply + text[start:start + step], shown, done=False)
+        # So the lengths and the last text are enough to compare each text that the person sees.
+        assert reply[:end].startswith(shown)
         shown = reply[:end]
         clear.append(end)
+        start += step
     reply, end = stream_consumer_redact.redact_settled(reply, shown, done=True)
     return {"clear": clear, "shown": shown.removeprefix(words), "text": reply.removeprefix(words)}
 
 
-def with_patterns(patterns, source, texts):
+def part(text, shown, done):
+    text, end = stream_consumer_redact.redact_settled(text, shown, done=done)
+    return {"clear": end, "text": text}
+
+
+def with_plugins(plugins, texts):
+    """Each plugin adds its patterns to the ones before it. The answer has the log and the texts after each plugin."""
     lines = []
     handler = logging.Handler()
     handler.emit = lambda record: lines.append(f"{record.levelname} {record.getMessage()}")
     redact.logger.addHandler(handler)
     redact.logger.setLevel(logging.DEBUG)
+    answers = []
     try:
-        count = redact.register_redaction_patterns(patterns, source)
-        return {"count": count, "log": lines, "texts": [redact.redact_sensitive_text(text) for text in texts]}
+        for source, patterns in plugins:
+            try:
+                count = redact.register_redaction_patterns(patterns, source)
+            except Exception as error:
+                count = str(error)
+            answers.append({"count": count, "log": lines[:], "texts": [redact.redact_sensitive_text(text) for text in texts]})
+            lines.clear()
+        return answers
     finally:
         redact._reset_plugin_redaction_patterns()
         redact.logger.removeHandler(handler)

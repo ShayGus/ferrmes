@@ -1,61 +1,107 @@
 //! Patterns that a plugin adds.
 
-use std::{borrow::Cow, sync::Arc};
+use std::sync::{Arc, PoisonError, RwLock};
 
-use super::{Prefixes, end_of_class, start_of};
+use super::{Prefixes, end_of_class, known::KNOWN, start_of};
 use crate::{
-    pattern::{Flags, Pattern},
+    pattern::{Flags, Pattern, PatternError},
     python::{is_space, repr},
 };
 
 /// The name of the logger in Hermes.
 const LOG: &str = "agent.redact";
 
-/// Adds the patterns of a plugin that can be used, and gives their number. The texts of the log are from Hermes.
-pub(crate) fn add(prefixes: &mut Arc<Prefixes>, source: &str, patterns: &[&str]) -> usize {
-    let mut accepted: Vec<Cow<'static, str>> = Vec::new();
-    for pattern in patterns {
-        let pattern = pattern.trim_matches(is_space);
-        if pattern.is_empty() {
-            tracing::warn!(target: LOG, "{source}: skipping empty/non-string redaction pattern");
-            continue;
-        }
-        if let Err(error) = Pattern::new(pattern, Flags::NONE).and_then(|pattern| pattern.check()) {
-            let pattern = repr(pattern);
-            tracing::warn!(
-                target: LOG,
-                "{source}: skipping invalid redaction pattern {pattern} ({error})"
-            );
-            continue;
-        }
-        if let Some(reason) = refusal(pattern) {
-            let pattern = repr(pattern);
-            tracing::warn!(target: LOG, "{source}: skipping redaction pattern {pattern} — {reason}");
-            continue;
-        }
-        let mut known = prefixes.patterns.iter().chain(&accepted);
-        if known.any(|known| known == pattern) {
-            let pattern = repr(pattern);
-            tracing::debug!(target: LOG, "{source}: redaction pattern {pattern} already registered");
-            continue;
-        }
-        accepted.push(Cow::from(pattern.to_owned()));
+/// Why a plugin cannot add its patterns. The text is the one of the exception in Hermes.
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+pub struct AddError(#[from] PatternError);
+
+/// The patterns of each plugin. The plugins are in the order of their first patterns, and a search tries the patterns
+/// in this order.
+#[derive(Debug, Default)]
+pub(crate) struct Added(Vec<(String, Vec<String>)>);
+
+impl Added {
+    fn all(&self) -> impl Iterator<Item = &str> {
+        let patterns = self.0.iter().flat_map(|(_, patterns)| patterns);
+        patterns.map(String::as_str)
     }
-    if accepted.is_empty() {
-        return 0;
-    }
-    let count = accepted.len();
-    let all = prefixes.patterns.iter().cloned().chain(accepted).collect();
-    // Two good patterns can be wrong together, for example with the same name for a group.
-    match Prefixes::new(all).and_then(|new| new.check().map(|()| new)) {
-        Ok(new) => *prefixes = Arc::new(new),
-        Err(error) => {
-            tracing::warn!(target: LOG, "{source}: skipping redaction patterns ({error})");
-            return 0;
+
+    /// Adds the patterns of a plugin that can be used, puts a new search with them into `prefixes`, and gives their
+    /// number. The texts of the log are from Hermes.
+    ///
+    /// After an error, the search is the old one. But the patterns stay here, so the next plugin gets an error too.
+    pub(crate) fn add(
+        &mut self,
+        prefixes: &RwLock<Arc<Prefixes>>,
+        source: &str,
+        patterns: &[&str],
+    ) -> Result<usize, AddError> {
+        let accepted = self.accepted(source, patterns)?;
+        if accepted.is_empty() {
+            return Ok(0);
         }
+        let count = accepted.len();
+        match self.0.iter_mut().find(|(known, _)| known == source) {
+            Some((_, patterns)) => patterns.extend(accepted),
+            None => self.0.push((source.to_owned(), accepted)),
+        }
+        // Two good patterns can be wrong together, for example with the same name for a group.
+        let all: Vec<&str> = KNOWN.into_iter().chain(self.all()).collect();
+        let new = Prefixes::new(&all)?;
+        new.check()?;
+        *prefixes.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(new);
+        tracing::info!(target: LOG, "{source}: registered {count} redaction pattern(s)");
+        Ok(count)
     }
-    tracing::info!(target: LOG, "{source}: registered {count} redaction pattern(s)");
-    count
+
+    /// The patterns that can be used and are new.
+    fn accepted(&self, source: &str, patterns: &[&str]) -> Result<Vec<String>, AddError> {
+        let mut accepted: Vec<String> = Vec::new();
+        for pattern in patterns {
+            let pattern = pattern.trim_matches(is_space);
+            if pattern.is_empty() {
+                tracing::warn!(target: LOG, "{source}: skipping empty/non-string redaction pattern");
+                continue;
+            }
+            match check(pattern) {
+                Ok(()) => {}
+                Err(error @ PatternError::Other(_)) => return Err(error.into()),
+                Err(error) => {
+                    let pattern = repr(pattern);
+                    tracing::warn!(
+                        target: LOG,
+                        "{source}: skipping invalid redaction pattern {pattern} ({error})"
+                    );
+                    continue;
+                }
+            }
+            if let Some(reason) = refusal(pattern) {
+                let pattern = repr(pattern);
+                tracing::warn!(target: LOG, "{source}: skipping redaction pattern {pattern} — {reason}");
+                continue;
+            }
+            let new = accepted.iter().map(String::as_str);
+            let known: Vec<&str> = KNOWN.into_iter().chain(self.all()).chain(new).collect();
+            if known.contains(&pattern) {
+                let pattern = repr(pattern);
+                tracing::debug!(target: LOG, "{source}: redaction pattern {pattern} already registered");
+                continue;
+            }
+            accepted.push(pattern.to_owned());
+        }
+        Ok(accepted)
+    }
+}
+
+/// If the pattern is right for Python, and `fancy-regex` can use it.
+fn check(pattern: &str) -> Result<(), PatternError> {
+    Pattern::new(pattern, Flags::NONE)?;
+    // The search has more groups around the pattern, and `fancy-regex` has a limit for groups inside each other.
+    match Prefixes::new(&[pattern]).and_then(|alone| alone.check()) {
+        Err(error @ PatternError::Engine(_)) => Err(error),
+        _ => Ok(()),
+    }
 }
 
 /// Why a pattern would make the search wrong or slow.
@@ -133,24 +179,17 @@ fn repeats_without_end(pattern: &[u8], at: usize) -> bool {
 mod tests {
     use super::*;
 
-    /// Hermes ends such a call with an exception, and the plugin adds nothing.
+    /// Hermes takes both. No key needs so many groups inside each other.
     #[test]
-    fn patterns_that_are_wrong_together_are_left_out() {
-        let mut prefixes = Prefixes::known();
-        let patterns = [r"one_(?P<rest>[a-z]{4})", r"two_(?P<rest>[a-z]{4})"];
-        assert_eq!(add(&mut prefixes, "plugin", &patterns), 0);
-        assert!(Arc::ptr_eq(&prefixes, &Prefixes::known()));
-        assert_eq!(add(&mut prefixes, "plugin", &patterns[..1]), 1);
-        let text = prefixes.redact("one_abcd two_abcd".to_owned());
-        assert!(text.is_ok_and(|text| text == "*** two_abcd"));
-    }
-
-    /// Hermes takes this one. No key needs so many groups inside each other.
-    #[test]
-    fn a_pattern_that_the_engine_refuses_is_left_out() {
-        let mut prefixes = Prefixes::known();
-        let pattern = ["one_", &"(?:".repeat(99), "a", &")".repeat(99)].concat();
-        assert_eq!(add(&mut prefixes, "plugin", &[&pattern]), 0);
-        assert!(Arc::ptr_eq(&prefixes, &Prefixes::known()));
+    fn a_pattern_with_too_many_groups_is_left_out() {
+        let prefixes = RwLock::new(Prefixes::known());
+        let mut added = Added::default();
+        for (groups, count) in [(60, 1), (61, 0)] {
+            let pattern = ["one_", &"(?:".repeat(groups), "a", &")".repeat(groups)].concat();
+            let new = added.add(&prefixes, "one", &[&pattern]);
+            assert!(new.is_ok_and(|new| new == count), "{groups}");
+        }
+        let new = added.add(&prefixes, "two", &["two_[a-z]{4}"]);
+        assert!(new.is_ok_and(|new| new == 1));
     }
 }

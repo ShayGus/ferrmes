@@ -5,12 +5,12 @@ mod known;
 mod split;
 
 use std::{
-    borrow::Cow,
     ops::Range,
     sync::{Arc, LazyLock},
 };
 
-pub(crate) use added::add;
+pub use added::AddError;
+pub(crate) use added::Added;
 pub(crate) use split::without_noise;
 
 use crate::{
@@ -18,10 +18,9 @@ use crate::{
     pattern::{Flags, Found, Pattern, PatternError, Result},
 };
 
-/// The signs, and the patterns that find a key by its sign.
+/// The patterns that find a key by its sign.
 #[derive(Debug)]
 pub(crate) struct Prefixes {
-    patterns: Vec<Cow<'static, str>>,
     /// The letters that never change at the start of each pattern.
     starts: Vec<String>,
     /// A key that does not follow a letter, a digit, `-` or `_`.
@@ -40,14 +39,13 @@ impl Prefixes {
                 clippy::expect_used,
                 reason = "the signs never change, and the tests read all of them"
             )]
-            let known =
-                Prefixes::new(known::KNOWN.map(Cow::from).to_vec()).expect("the signs of Hermes");
+            let known = Prefixes::new(&known::KNOWN).expect("the signs of Hermes");
             Arc::new(known)
         });
         Arc::clone(&KNOWN)
     }
 
-    fn new(patterns: Vec<Cow<'static, str>>) -> std::result::Result<Self, PatternError> {
+    fn new(patterns: &[&str]) -> std::result::Result<Self, PatternError> {
         let ends: Vec<String> = patterns.iter().map(|pattern| end_of_key(pattern)).collect();
         let each: Vec<String> = patterns
             .iter()
@@ -79,7 +77,6 @@ impl Prefixes {
             alone: Pattern::new(&alone, Flags::NONE)?,
             whole: Pattern::whole(&alone, Flags::NONE)?,
             anywhere: Pattern::new(&anywhere, Flags::NONE)?,
-            patterns,
         })
     }
 

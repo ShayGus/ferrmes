@@ -11,6 +11,7 @@ mod random;
 use std::{
     io,
     sync::{Arc, Mutex},
+    time::{Duration, Instant},
 };
 
 use ferrmes_redact::{Options, Redactor, Shown};
@@ -44,6 +45,10 @@ enum Call {
     Redact {
         redact: String,
     },
+    /// A long text: each part, and how many times it comes.
+    Long {
+        long: Vec<(String, usize)>,
+    },
     Outgoing {
         outgoing: String,
     },
@@ -63,14 +68,21 @@ enum Call {
     },
     Growing {
         growing: String,
-        step: usize,
+        /// The length of each part that comes in. After the last one, they start again.
+        steps: Vec<usize>,
         /// How many words come before the text.
         #[serde(default)]
         before: usize,
     },
-    Patterns {
-        patterns: Vec<String>,
-        source: String,
+    Part {
+        part: String,
+        /// What the person sees already.
+        shown: String,
+        done: bool,
+    },
+    /// Each plugin adds its patterns to the ones before it.
+    Plugins {
+        plugins: Vec<(String, Vec<String>)>,
         texts: Vec<String>,
     },
 }
@@ -86,6 +98,18 @@ fn answer(case: &Value) -> Value {
     let outgoing = redactor.outgoing(case.keeps_phone_numbers);
     match case.call {
         Call::Redact { redact } => redactor.redact(&redact, options).into(),
+        Call::Long { long } => {
+            let parts = long.iter().map(|(part, times)| part.repeat(*times));
+            let text = parts.collect::<String>();
+            let start = Instant::now();
+            let text = redactor.redact(&text, options);
+            // The tests of Hermes have a limit of 2 seconds. But this build is slower, and other tests run beside it.
+            assert!(start.elapsed() < Duration::from_secs(10), "{long:?}");
+            let letters: Vec<char> = text.chars().collect();
+            let start: String = letters[..100].iter().collect();
+            let end: String = letters[letters.len() - 100..].iter().collect();
+            json!({"length": letters.len(), "start": start, "end": end})
+        }
         Call::Outgoing { outgoing: text } => outgoing.redact(&text).into(),
         Call::UntilStable { until_stable } => outgoing.redact_until_stable(&until_stable).into(),
         Call::Command { command } => redactor
@@ -97,17 +121,20 @@ fn answer(case: &Value) -> Value {
         Call::Log { log, head, logger } => redactor.log_line(&logger, &head, &log).into(),
         Call::Growing {
             growing,
-            step,
+            steps,
             before,
         } => {
             let words = "x ".repeat(before);
-            let letters: Vec<char> = [&words, &*growing].concat().chars().collect();
+            let whole = [&words, &*growing].concat();
+            let mut letters = whole.chars().peekable();
+            let mut steps = steps.into_iter().cycle();
             let (mut text, mut shown) = (String::new(), String::new());
             let mut clear = Vec::new();
-            for letters in letters.chunks(step) {
-                text.extend(letters);
+            while letters.peek().is_some() {
+                text.extend(letters.by_ref().take(steps.next().unwrap()));
                 let growing = outgoing.redact_growing(&text, &shown, false);
                 text = growing.text;
+                assert!(text[..growing.clear].starts_with(&shown));
                 text[..growing.clear].clone_into(&mut shown);
                 clear.push(shown.chars().count());
             }
@@ -117,15 +144,20 @@ fn answer(case: &Value) -> Value {
             let text = whole.text.strip_prefix(&words).unwrap();
             json!({"clear": clear, "shown": shown, "text": text})
         }
-        Call::Patterns {
-            patterns,
-            source,
-            texts,
-        } => {
-            let patterns: Vec<&str> = patterns.iter().map(String::as_str).collect();
-            let (count, log) = with_log(&redactor, || redactor.add_patterns(&source, &patterns));
-            let texts = texts.iter().map(|text| redactor.redact(text, options));
-            json!({"count": count, "log": log, "texts": texts.collect::<Vec<_>>()})
+        Call::Part { part, shown, done } => {
+            let part = outgoing.redact_growing(&part, &shown, done);
+            let clear = part.text[..part.clear].chars().count();
+            json!({"clear": clear, "text": part.text})
+        }
+        Call::Plugins { plugins, texts } => {
+            let add = |(source, patterns): &(String, Vec<String>)| {
+                let patterns: Vec<&str> = patterns.iter().map(String::as_str).collect();
+                let (count, log) = with_log(&redactor, || redactor.add_patterns(source, &patterns));
+                let count = count.map_or_else(|error| error.to_string().into(), Value::from);
+                let texts = texts.iter().map(|text| redactor.redact(text, options));
+                json!({"count": count, "log": log, "texts": texts.collect::<Vec<_>>()})
+            };
+            plugins.iter().map(add).collect()
         }
     }
 }
@@ -181,4 +213,17 @@ fn each_text_is_the_same_as_in_hermes() {
     for (case, of_hermes) in cases.iter().zip(answers) {
         assert_eq!(answer(case), of_hermes, "{case}");
     }
+}
+
+/// Hermes has no such limit, but it writes the same when its search has an error.
+#[test]
+fn nothing_of_a_text_is_shown_after_a_failed_search() {
+    let redactor = Redactor::new(true);
+    let text = format!("sk-{} and more", "a".repeat(1_100_000));
+    let hidden = "[redaction-unavailable]";
+    assert_eq!(redactor.redact(&text, Options::default()), hidden);
+    assert_eq!(redactor.redact_shown(&text, Shown::Command, false), hidden);
+    assert_eq!(redactor.outgoing(false).redact(&text), hidden);
+    let line = redactor.log_line("gateway.run", "INFO gateway.run: ", &text);
+    assert_eq!(line, format!("INFO gateway.run: {hidden}"));
 }

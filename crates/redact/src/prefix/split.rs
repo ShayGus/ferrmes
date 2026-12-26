@@ -1,6 +1,6 @@
 //! Keys that signs without a picture cut in two, such as a line end or the color of a terminal.
 
-use std::{ops::Range, sync::LazyLock};
+use std::{collections::BTreeSet, ops::Range, sync::LazyLock};
 
 use super::{Prefixes, is_only_a_name, joined, matches};
 use crate::{
@@ -96,8 +96,9 @@ pub(super) fn redact(prefixes: &Prefixes, text: String) -> Result<String> {
     if split.is_empty() {
         return Ok(text);
     }
+    let starts: BTreeSet<usize> = split.iter().map(|place| place.start).collect();
     // A key without noise that shares a part with one of these places would lose its start here.
-    let mut all = split.clone();
+    let mut all = split;
     for found in matches(&prefixes.anywhere, &text)? {
         if !is_only_a_name(&found, found.group(1)) {
             all.push(found.place(1));
@@ -106,8 +107,7 @@ pub(super) fn redact(prefixes: &Prefixes, text: String) -> Result<String> {
     let mut changed = String::with_capacity(text.len());
     let mut end = 0;
     for place in joined(all) {
-        let has_noise = split.iter().any(|split| place.contains(&split.start));
-        if has_noise {
+        if starts.range(place.clone()).next().is_some() {
             changed.push_str(&text[end..place.start]);
             changed.push_str(&mask(&clean.part(&text, place.clone())));
             end = place.end;
