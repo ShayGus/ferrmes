@@ -306,6 +306,28 @@ async fn a_refused_key_ends_the_turn_and_the_key_is_not_shown() {
     }
 }
 
+/// The server names a key that is not the one of the gateway.
+#[tokio::test]
+async fn the_log_hides_each_key() {
+    let key = ["sk-", "abcdefgh", "ijklmnop", "qrstuvwx"].concat();
+    let body = json!({"error": {"message": format!("no access with {key}")}}).to_string();
+    let model = Model::start([Reply::Raw(StatusCode::UNAUTHORIZED, body, End::Closed)]).await;
+    let mut gateway = Gateway::start(&model).await;
+    let mut client = gateway.connect().await;
+    let chat = client.new_chat().await;
+    client.ask(&chat, "Hello?").await;
+    gateway.send_signal(Signal::TERM);
+    gateway.wait().await;
+    for name in ["agent.log", "errors.log"] {
+        let log = std::fs::read_to_string(gateway.home().join("logs").join(name)).unwrap();
+        assert!(
+            log.contains("no access with sk-abc...uvwx"),
+            "{name}: {log}"
+        );
+        assert!(!log.contains(&key), "{name}: {log}");
+    }
+}
+
 /// Hermes `test_zero_char_partial_stream_retries_instead_of_empty_stub`,
 /// `test_sse_connection_lost_retried_as_transient`, and `test_backoff_is_exponential`.
 #[tokio::test]

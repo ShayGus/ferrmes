@@ -15,19 +15,24 @@ repository = "https://github.com/ShayGus/ferrmes"
 publish = false
 
 [workspace.dependencies]
+ferrmes-redact = { path = "crates/redact" }
 ferrmes-storage = { path = "crates/storage" }
 ferrmes-types = { path = "crates/types" }
 # The versions of the libraries that more than one package uses.
 assert-json-diff = "2.0.2"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 base16ct = { version = "1.0.0", features = ["alloc"] }
+base64 = "0.23.1"
 chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
 dotenvy = "0.15.7"
+fancy-regex = "0.22.0"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 hmac = "0.13.0"
 hyper-util = { version = "0.1.22", default-features = false }
 indexmap = "2.15.0"
 openssl = "0.10.83"
+percent-encoding = "2.3.2"
+pretty_assertions = "1.4.1"
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
@@ -99,6 +104,7 @@ ferrmes-storage.workspace = true
 ferrmes-types.workspace = true
 fastrand = "2.5.0"
 ferrmes-channels = { path = "crates/channels" }
+ferrmes-redact.workspace = true
 futures-util.workspace = true
 hyper-util = { workspace = true, features = ["client-proxy"] }
 indexmap = { workspace = true, features = ["serde"] }

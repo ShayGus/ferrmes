@@ -16,6 +16,7 @@ The goal is a program that does what the Hermes command line program does, with 
 | `crates/types/` | The `ferrmes-types` library: chats and messages, with one type for each role |
 | `crates/storage/` | The `ferrmes-storage` library: the database of a Hermes home |
 | `crates/channels/` | The `ferrmes-channels` library and its recorded comparisons with Hermes |
+| `crates/redact/` | The `ferrmes-redact` library: hides keys and passwords in the log and in texts for people |
 | [`test-kit/`](test-kit/README.md) | Runs the original Hermes tests and recorded sessions against another gateway or store |
 | [`AGENTS.md`](AGENTS.md) | Rules for work on the code, for people and AI agents |
 
@@ -46,7 +47,8 @@ These things are not ported:
 - Shortening a chat to fit the model before trying again. See [how the gateway handles status 413](#when-the-server-returns-status-413).
 - Most of the text of a refusal. Hermes also reads there that no money is left, or that a firewall refused the request. ferrmes looks at the status. It reads the text only for the end of a limit, a model that does not exist, and the reason of status 413.
 - A separate view of the model’s thoughts as they arrive.
-- The search for keys in each line of the log. Until ferrmes has it, the log does not have the start of a question or a message that is not JSON, as the log of Hermes does.
+- The [log filter](#keys-in-the-log) does not yet apply to client messages or stored chats. The gateway separately hides its own API key in model server errors.
+- The start of a question, and of a message that is not JSON, in the log.
 - Options such as `--toolsets` and `--reasoning`. The gateway refuses them with a clear message.
 - Windows. ferrmes is tested only on Linux, not on macOS.
 
@@ -211,7 +213,7 @@ A stop takes no more work: the gateway refuses new connections, closes a connect
 
 SIGUSR1 asks for a restart, as `hermes gateway restart` and `systemctl reload` do. The gateway keeps accepting work while it waits for active turns to finish, subject to `agent.gateway_timeout`. It then shuts down with code 75. A supervisor must start it again.
 
-The gateway writes the log files of Hermes in the folder `logs` of the home:
+The gateway writes the log files of Hermes in the folder `logs` of the home, and [hides the keys](#keys-in-the-log) in each line:
 
 | File | Lines | Full at |
 | --- | --- | --- |
@@ -232,6 +234,14 @@ The control socket is `gateway.sock` in the home. If the path is too long for a 
 At startup the gateway tries to set the home and its folder `logs` to mode 0700. In a container or with `HERMES_SKIP_CHMOD` set, it leaves the mode alone unless you specify an octal `HERMES_HOME_MODE`. It skips permission changes for a package-managed home or a home that is itself a symbolic link. The gateway can start even if another user can still write to the home. It refuses client tickets until the home passes the following check.
 
 The home must belong to the gateway user and must not be writable by others. Read and search permissions for others are allowed. Group write is allowed only for the owner's private group: the owner's primary group, with the same name and no other explicit or primary members, and no POSIX access ACL. On Linux, this exception requires `getent` to query the system account databases; missing, failed or invalid queries reject group write. The ACL check uses the existing `rustix` filesystem feature, with no new crate dependency.
+
+### Keys in the log
+
+The gateway checks each log entry before writing it to a file or stderr. This filter is always on. The gateway does not yet read `HERMES_REDACT_SECRETS`, `security.redact_secrets` or `security.redact_phone_numbers`. Diagnostics written directly to stderr, such as a warning that a log file cannot be written, bypass the filter.
+
+The filter recognizes service prefixes such as `ghp_`, fields such as `password=`, credentials in headers and URLs, private keys and phone numbers. The usual mask is `***` for short keys. For keys with at least 18 visible characters, it keeps the first six and last four, as in `sk-abc...uvwx`. If a search fails, `[redaction-unavailable]` replaces the affected message or the whole log line.
+
+A saved [comparison with Hermes](test-kit/README.md#answers-for-the-search-for-keys-in-rust) checks the results.
 
 ### When the server returns status 413
 
@@ -266,10 +276,11 @@ hermes gateway stop
 | Run one program test | `cargo test --locked --test gateway half_a_surrogate_pair` |
 | Test the database and its types | `cargo test --locked -p ferrmes-storage -p ferrmes-types` |
 | Test the channels | `cargo test --locked -p ferrmes-channels` |
+| Test the search for keys | `cargo test --locked -p ferrmes-redact` |
 | Build with full debug symbols | `cargo build --profile debug --locked` |
 
 Follow the [verification requirements](AGENTS.md#verification) and [pull request workflow](AGENTS.md#pull-requests).
 
 ## License
 
-The recorded sessions in the test kit, some messages in `src/`, the notices and log texts in `crates/channels/`, the log lines and errors of `crates/storage`, the [internal message texts](crates/storage/src/messages/internal_texts.json), the scripts in `crates/storage/src/schema/` and `crates/storage/src/search_index/`, `create.sql`, `create_local.sql` and `usage.sql` in `crates/storage/src/sessions/`, and the answers in `crates/storage/tests/hermes/` are texts from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
+The recorded sessions in the test kit, some messages in `src/`, the notices and log texts in `crates/channels/`, the log lines and errors of `crates/storage`, the patterns and log texts in `crates/redact/src/`, the texts in `crates/redact/tests/hermes/`, the [internal message texts](crates/storage/src/messages/internal_texts.json), the scripts in `crates/storage/src/schema/` and `crates/storage/src/search_index/`, `create.sql`, `create_local.sql` and `usage.sql` in `crates/storage/src/sessions/`, and the answers in `crates/storage/tests/hermes/` are texts from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
