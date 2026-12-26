@@ -20,6 +20,7 @@ use axum::{
 };
 use futures_util::{SinkExt, StreamExt, stream};
 use serde_json::{Value, json};
+use socket2::SockRef;
 use tempfile::TempDir;
 use tokio::{
     io::AsyncReadExt,
@@ -35,7 +36,7 @@ use tokio_tungstenite::{
 };
 
 /// Much more than each step needs, also on a busy computer. A test that waits so long has failed.
-pub const PATIENCE: Duration = Duration::from_secs(180);
+pub const PATIENCE: Duration = Duration::from_secs(60);
 /// The time between two looks at something that gives no signal.
 pub const A_MOMENT: Duration = Duration::from_millis(5);
 
@@ -373,11 +374,26 @@ impl Gateway {
 
     /// Asks for a ticket and opens the WebSocket with it.
     pub async fn connect(&self) -> Client {
+        self.connect_on(TcpSocket::new_v4().unwrap()).await
+    }
+
+    /// Opens a WebSocket with small kernel buffers. If the client stops reading, about 72 KB fill the connection. With
+    /// the defaults of Linux, it takes more than 4 MB.
+    pub async fn connect_with_small_buffers(&self) -> Client {
+        let socket = TcpSocket::new_v4().unwrap();
+        socket.set_recv_buffer_size(4096).unwrap();
+        // The send buffer of the gateway grows with the size of a segment.
+        SockRef::from(&socket).set_tcp_mss(536).unwrap();
+        self.connect_on(socket).await
+    }
+
+    async fn connect_on(&self, socket: TcpSocket) -> Client {
         let identity = self.identity().await;
         let mut reply = self.control(&self.ticket_request().await).await;
         let ticket = reply["result"]["ticket"].take();
         let origin = identity["api_origin"].as_str().unwrap();
-        let mut client = Client::open(origin, ticket.as_str(), &[]).await.unwrap();
+        let client = Client::open_on(socket, origin, ticket.as_str(), &[]);
+        let mut client = client.await.unwrap();
         assert_eq!(client.next().await["params"]["type"], "gateway.ready");
         client
     }
@@ -478,6 +494,16 @@ impl Client {
         ticket: Option<&str>,
         headers: &[(&'static str, &str)],
     ) -> Result<Self, tungstenite::Error> {
+        let socket = TcpSocket::new_v4().unwrap();
+        Self::open_on(socket, origin, ticket, headers).await
+    }
+
+    async fn open_on(
+        socket: TcpSocket,
+        origin: &str,
+        ticket: Option<&str>,
+        headers: &[(&'static str, &str)],
+    ) -> Result<Self, tungstenite::Error> {
         let host = origin.strip_prefix("http://").unwrap();
         let mut request = format!("ws://{host}/api/ws").into_client_request().unwrap();
         if let Some(ticket) = ticket {
@@ -492,10 +518,6 @@ impl Client {
                 .headers_mut()
                 .insert(name, HeaderValue::from_str(value).unwrap());
         }
-        // Else the system can find room for more and more text of a client that does not read. On the side of
-        // the gateway it has room for 4 MB, so the cases of 30 seconds have more text than that.
-        let socket = TcpSocket::new_v4().unwrap();
-        socket.set_recv_buffer_size(256 * 1024).unwrap();
         let stream = socket.connect(host.parse().unwrap()).await.unwrap();
         let no_limits = WebSocketConfig::default()
             .max_message_size(None)
@@ -578,6 +600,11 @@ impl Client {
             Some(mut event) => event["params"].take(),
             None => self.next().await["params"].take(),
         }
+    }
+
+    /// The number of events that came while the client waited for an answer.
+    pub fn waiting_events(&self) -> usize {
+        self.events.len()
     }
 
     /// Waits for an event of this type and returns its `payload`.

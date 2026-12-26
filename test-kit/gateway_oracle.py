@@ -508,16 +508,18 @@ class Client:
         self.socket, self.events, self.last_id = socket, [], 0
 
     @classmethod
-    async def connect(cls, run):
+    async def connect(cls, run, has_small_buffers=False):
         import websockets
         identity = run.control("identify")["result"]
         ticket = run.control("session-ticket", profile_id=identity["served_profiles"][0]["profile_id"],
                              instance_id=identity["instance_id"], purpose="interactive")["result"]["ticket"]
         address = identity["api_origin"].replace("http", "ws") + "/api/ws"
         network = socket.socket()
-        # Else the system can find room for more and more text of a client that does not read. On the side of the
-        # gateway it has room for 4 MB, so the cases of 30 seconds have more text than that.
-        network.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 256 * 1024)
+        if has_small_buffers:
+            # If the client stops reading, about 72 KB fill the connection. With the defaults of Linux, it takes more
+            # than 4 MB. The send buffer of the gateway grows with the size of a segment.
+            network.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+            network.setsockopt(socket.IPPROTO_TCP, socket.TCP_MAXSEG, 536)
         network.connect(("127.0.0.1", int(identity["api_origin"].rsplit(":", 1)[1])))
         return cls(await websockets.connect(
             address, sock=network, max_queue=1, max_size=None, ping_interval=None,
@@ -538,7 +540,7 @@ class Client:
 
 
 async def ask_and_do_not_read(run, case, model):
-    slow, other = await Client.connect(run), await Client.connect(run)
+    slow, other = await Client.connect(run, has_small_buffers=True), await Client.connect(run)
     chat = (await slow.call("session.create", request_id="1", source="oneshot", cwd="/"))["session_id"]
     accepted = await slow.call("prompt.submit", session_id=chat, input_id="a", text="Hello?", finite=True)
 
@@ -550,11 +552,13 @@ async def ask_and_do_not_read(run, case, model):
         raise RuntimeError("the gateway did not take all parts")
     await asyncio.sleep(3)  # the gateway also needs time for the parts
     found = {"name": case["name"], "status_after_the_parts": (await receipt())["status"], "turns": [run.turns()]}
-    generation = (await other.call("session.resume", session_id=chat))["execution_generation"]
+    now = await other.call("session.resume", session_id=chat)
+    # The turn stops when its only client goes away, so this one must not watch the chat.
+    await other.call("session.detach", session_id=chat, subscription_id=now["subscription_id"])
     requests = {
         "question": ("runtime.describe", {}),
         "message": ("prompt.submit", {"session_id": chat, "input_id": "b", "text": "And now?", "finite": True}),
-        "stop": ("session.interrupt", {"session_id": chat, "execution_generation": generation}),
+        "stop": ("session.interrupt", {"session_id": chat, "execution_generation": now["execution_generation"]}),
         "wrong stop": ("session.interrupt", {"session_id": chat, "execution_generation": 7}),
     }
 
@@ -613,7 +617,11 @@ async def read_late(slow, chat, text):
     found = {"last_event": last, "saw_whole_answer": seen.strip() == text}
     if last == "session.replay_gap":
         with contextlib.suppress(TimeoutError):
-            found["event_after_the_gap"] = (await asyncio.wait_for(slow.next_event(), 1))["type"]
+            async with asyncio.timeout(1):
+                # Hermes also tells each client about its channels.
+                while (later := await slow.next_event()).get("session_id") != chat:
+                    pass
+            found["event_after_the_gap"] = later["type"]
         now = await slow.call("session.resume", session_id=chat)
         gap = event["payload"]
         found |= {"gap": sorted(gap), "same_epoch": gap["replay_epoch"] == now["replay_epoch"],

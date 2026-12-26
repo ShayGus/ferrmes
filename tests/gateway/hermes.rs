@@ -868,49 +868,47 @@ async fn a_client_that_does_not_read_for_30_seconds_is_treated_as_in_hermes() {
     compare_readers(true).await;
 }
 
-/// The cases of `test_session_events_overflow.py` and `test_multi_client_fanout.py` in Hermes: a client that
-/// does not read costs the other ones of the chat nothing, and it can come back.
+/// `test_overflowed_subscriber_is_detached_and_told_to_resume` in `tests/gateway/test_session_events_overflow.py` of
+/// Hermes, with a real WebSocket.
 #[tokio::test]
-async fn a_client_that_reads_gets_each_part_beside_one_that_does_not() {
-    // More than the network and the gateway keep for a client. Each letter has four bytes, because the gateway
-    // needs its time for each letter.
-    let long = |letter: char| char::from_u32(0x1F400 + u32::from(letter)).unwrap();
-    let parts: Vec<String> = without_a_pattern(1300, 2048)
-        .iter()
-        .map(|part| part.chars().map(long).collect())
-        .collect();
+async fn an_overflowed_subscriber_is_detached_and_told_to_resume() {
+    // The limit of the queue is 16,384 frames. The connection of the slow client takes some more.
+    let parts: Vec<String> = (0..17_500).map(|number| format!("{number} ")).collect();
     let text = parts.concat();
-    let deltas = parts.iter().map(|part| json!({"content": part}));
-    let model = Model::start([
-        Reply::Deltas(deltas.collect(), End::With(Some("stop"))),
-        Reply::Text(&["Yes."]),
-    ])
-    .await;
+    let answers = [&["Yes."], &["No."]].map(|text| Reply::Text(text));
+    let model = Model::start([Reply::Held(parts)].into_iter().chain(answers)).await;
     model.go_on();
     let gateway = Gateway::start(&model).await;
-    let (mut slow, mut healthy) = (gateway.connect().await, gateway.connect().await);
+    let mut slow = gateway.connect_with_small_buffers().await;
+    let mut healthy = gateway.connect().await;
     let chat = slow.new_chat().await;
     healthy.resume(&chat).await;
     let question = json!({"session_id": chat, "input_id": "a", "text": "Hello?"});
-    let mut accepted = healthy.call("prompt.submit", question).await;
+    healthy.call("prompt.submit", question).await;
     let mut seen = String::new();
     while seen.len() < text.len() {
         seen += as_str(&healthy.event_of_type("message.delta").await["text"]);
     }
     assert!(seen == text, "a part is missing or has another place");
-    // It reads again before the gateway gives it up after 30 seconds.
-    slow.event_of_type("session.replay_gap").await;
-    let admission = accepted["result"]["admission_id"].take();
-    healthy.receipt_at_the_end(&chat, &admission).await;
-
-    // The last event has the whole text two times, so it is too long for each client.
-    healthy.event_of_type("session.replay_gap").await;
-    for client in [&mut slow, &mut healthy] {
-        client.resume(&chat).await;
+    // Its connection stays open, and the last event of the chat says that it lost some.
+    assert!(slow.call("runtime.describe", json!({})).await["result"].is_object());
+    let mut last = Value::Null;
+    while last["type"] != "session.replay_gap" {
+        last = slow.event().await;
     }
+    healthy.event_of_type("message.complete").await;
+    let now = healthy.resume(&chat).await;
+    assert_eq!(last["session_id"], *chat);
+    assert_eq!(last["payload"]["replay_epoch"], now["replay_epoch"]);
+    assert!(last["payload"]["latest_seq"].as_u64() <= now["last_sequence"].as_u64());
+
+    // It gets nothing more of the chat until it resumes.
     healthy.ask(&chat, "And now?").await;
-    let end = slow.event_of_type("message.complete").await;
-    assert_eq!(end["text"], "Yes.");
+    slow.call("runtime.describe", json!({})).await;
+    assert_eq!(slow.waiting_events(), 0);
+    slow.resume(&chat).await;
+    healthy.ask(&chat, "Really?").await;
+    assert_eq!(slow.event_of_type("message.delta").await["text"], "No.");
 }
 
 async fn ask_and_do_not_read(case: &Value, expected: &Value) -> Value {
@@ -921,7 +919,8 @@ async fn ask_and_do_not_read(case: &Value, expected: &Value) -> Value {
     // No client gets the second answer, because its question comes too late.
     let model = Model::start([Reply::Held(parts), Reply::Text(&["Yes."])]).await;
     let gateway = Gateway::start(&model).await;
-    let (mut slow, mut other) = (gateway.connect().await, gateway.connect().await);
+    let mut slow = gateway.connect_with_small_buffers().await;
+    let mut other = gateway.connect().await;
     let chat = slow.new_chat_of("1", "oneshot").await;
     let question = json!({"session_id": chat, "input_id": "a", "text": "Hello?", "finite": true});
     let mut accepted = slow.call("prompt.submit", question).await;
