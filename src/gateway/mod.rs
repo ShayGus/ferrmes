@@ -47,7 +47,7 @@ use std::{
 };
 
 use ferrmes_storage::StoreOptions;
-use ferrmes_types::{Session as SavedSession, SessionId as SavedId, Source};
+use ferrmes_types::{Route as SavedRoute, Session as SavedSession, SessionId as SavedId, Source};
 use tokio::{net::TcpListener, sync::Notify};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::level_filters::LevelFilter;
@@ -88,14 +88,7 @@ const HEARTBEAT: Duration = Duration::from_secs(60);
 /// the gateway. Hermes takes over such an old chat, and saves its settings with the new route. Without these settings
 /// it could not open the chat any more, so ferrmes leaves the chat alone (ferrmes-9ac.4).
 fn first_part(session: &SavedSession) -> Option<SavedId> {
-    let route = &session.details.route;
-    let first = route.chat_id.clone()?;
-    let key = format!("agent:main:local:dm:{first}");
-    if route.session_key == Some(key) {
-        first.try_into().ok()
-    } else {
-        None
-    }
+    session.details.route.chat_id.clone()?.try_into().ok()
 }
 
 /// Where a chat works if nobody named a folder.
@@ -151,6 +144,7 @@ struct Identity {
     profile_name: String,
     /// The name of the person for the chats: `uid:` and the number of the user.
     user: String,
+    home: PathBuf,
     /// The path of the home for a person, with `~` for the folder of the person.
     shown_home: String,
 }
@@ -318,6 +312,7 @@ async fn serve(
             profile_id: home.id().clone(),
             profile_name: home.name().to_owned(),
             user: format!("uid:{}", rustix::process::getuid().as_raw()),
+            home: home.path().to_owned(),
             shown_home: shown_path(home.path()),
         }),
         ownership,
@@ -575,12 +570,12 @@ impl Gateway {
             let Some(first) = reader.session(&saved_id)?.as_ref().and_then(first_part) else {
                 return Ok(Err(Refusal::NotFound));
             };
-            let parts = reader.parts(&first)?;
-            // A row that only says that it is a part of the chat is none.
-            if parts.iter().all(|part| part.id != saved_id) {
-                return Ok(Err(Refusal::Unavailable));
-            }
-            Ok(Ok(parts))
+            Ok(match reader.parts(&first)? {
+                Some(parts) if parts.is_empty() => Err(Refusal::NotFound),
+                // A row that only says that it is a part of the chat is none.
+                Some(parts) if parts.iter().any(|part| part.id == saved_id) => Ok(parts),
+                _ => Err(Refusal::Unavailable),
+            })
         });
         self.add_saved_session(found.await??).await
     }
@@ -591,6 +586,14 @@ impl Gateway {
         mut parts: Vec<SavedSession>,
     ) -> Result<Arc<Session>, Refusal> {
         let newest = parts.last().ok_or(Refusal::Unavailable)?;
+        // The turns go into the newest part, so the person must own that one.
+        let route = &newest.details.route;
+        let own = SavedRoute::local(&parts[0].id, &self.identity.user);
+        if (&route.session_key, &route.chat_id, &route.user_id)
+            != (&own.session_key, &own.chat_id, &own.user_id)
+        {
+            return Err(Refusal::Unavailable);
+        }
         let part = Part {
             id: newest.id.clone(),
             started_at: newest.started_at.as_secs_f64(),
@@ -602,10 +605,6 @@ impl Gateway {
             return Err(Refusal::NotFound);
         }
         let session = parts.swap_remove(0);
-        let owner = session.details.route.user_id.as_deref().unwrap_or_default();
-        if !owner.is_empty() && owner != self.identity.user {
-            return Err(Refusal::Unavailable);
-        }
         let source = session.source.as_ref().map_or("", Source::as_str);
         let source = match (source, &session.created_source) {
             ("local", Some(created)) => created.as_str(),

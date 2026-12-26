@@ -1,6 +1,9 @@
 //! What the store needs to know beside the place of the file.
 
-use std::{fmt, path::PathBuf};
+use std::{
+    fmt, fs,
+    path::{Path, PathBuf},
+};
 
 use serde::{
     Deserialize, Deserializer,
@@ -20,6 +23,25 @@ pub struct StoreOptions {
     /// The Hermes home. Inside it, the store repairs the rights of files that nobody can write to.
     pub home: Option<PathBuf>,
     pub database: DatabaseSettings,
+}
+
+/// The option for the profile in a command of Hermes, with a space after it. It is empty if the command uses this
+/// profile also without it. `home` is the home of the profile.
+#[must_use]
+pub fn profile_option(profile: &str, home: Option<&Path>) -> String {
+    if profile != "default" {
+        return format!("-p {profile} ");
+    }
+    let chosen = home
+        .and_then(|home| fs::read_to_string(home.join("active_profile")).ok())
+        .unwrap_or_default();
+    let chosen = chosen.strip_prefix('\u{feff}').unwrap_or(&chosen);
+    let chosen = chosen.trim_matches(is_whitespace);
+    if chosen.is_empty() || chosen == "default" {
+        String::new()
+    } else {
+        "-p default ".to_owned()
+    }
 }
 
 /// The `database` section of `config.yaml`.
@@ -246,5 +268,31 @@ impl<'de> Visitor<'de> for SettingVisitor {
             map.push(value);
         }
         Ok(Setting::Map(map))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The rules are those of `profile_cli_selector` in Hermes.
+    #[test]
+    fn a_command_names_the_profile_if_it_would_use_another_one() {
+        let home = tempfile::tempdir().unwrap();
+        let active = home.path().join("active_profile");
+        for (chosen, of_default) in [
+            (None, ""),
+            (Some(""), ""),
+            (Some("default\n"), ""),
+            (Some("\u{feff}default"), ""),
+            (Some("coder\n"), "-p default "),
+        ] {
+            if let Some(chosen) = chosen {
+                fs::write(&active, chosen).unwrap();
+            }
+            let home = Some(home.path());
+            assert_eq!(profile_option("default", home), of_default, "{chosen:?}");
+            assert_eq!(profile_option("coder", home), "-p coder ");
+        }
     }
 }

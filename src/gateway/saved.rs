@@ -156,7 +156,7 @@ fn message_for_model(stored: &StoredMessage) -> Option<Message> {
         Body::System(_) | Body::Other(_) => return None,
     };
     let text = text_of(content);
-    let text = details.api_content.as_deref().unwrap_or(&text);
+    let text = details.api_content.as_deref().unwrap_or(&text).trim();
     // Some model servers refuse an empty message.
     if role == Role::User && text.is_empty() {
         return None;

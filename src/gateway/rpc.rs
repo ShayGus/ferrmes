@@ -3,7 +3,7 @@
 use std::{collections::HashMap, ops::ControlFlow, path::Path, sync::Arc};
 
 use axum::extract::ws::Utf8Bytes;
-use ferrmes_storage::Store;
+use ferrmes_storage::{Store, str_repr};
 use ferrmes_types::{
     NewSession as SavedChat, Route as SavedRoute, SessionDetails, SessionId as SavedId, Timestamp,
 };
@@ -466,11 +466,8 @@ impl Client {
             let chat = request.params::<Map<String, Value>>(&[]);
             let chat = chat
                 .ok()
-                .and_then(|params| Some(params.get("session_id")?.to_string()));
-            let chat = chat.map_or_else(
-                || "None".to_owned(),
-                |chat| shorten(&chat.replace('"', "'")),
-            );
+                .and_then(|params| Some(str_repr(params.get("session_id")?.as_str()?)));
+            let chat = chat.map_or_else(|| "None".to_owned(), |chat| shorten(&chat));
             tracing::warn!(
                 target: "gateway.session_controls",
                 "{method} storage failure for profile={profile} session_id={chat}: {problem}"
@@ -816,7 +813,12 @@ fn session_id(identity: &Identity, request_id: &str) -> serde_json::Result<Sessi
 
 #[cfg(test)]
 mod tests {
-    use std::{collections::HashMap, path::Path, sync::Mutex, time::Duration};
+    use std::{
+        collections::HashMap,
+        path::{Path, PathBuf},
+        sync::Mutex,
+        time::Duration,
+    };
 
     use axum::{
         Router,
@@ -854,6 +856,7 @@ mod tests {
                 profile_id: home.id().clone(),
                 profile_name: home.name().to_owned(),
                 user: "uid:1".to_owned(),
+                home: PathBuf::new(),
                 shown_home: String::new(),
             }),
             ownership: Ownership::claim(&home).unwrap(),

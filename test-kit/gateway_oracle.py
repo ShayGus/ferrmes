@@ -1357,7 +1357,8 @@ def saved_rows(path):
             # The other settings of the model are from another part.
             config = {name: value for name, value in json.loads(row.pop("model_config", "{}")).items() if name == "_reset_from"}
             row |= {"model_config": config} if config else {}
-        return found
+        resets = [dict(row) for row in db.execute("SELECT * FROM conversation_generations")]
+        return found | ({"conversation_generations": resets} if resets else {})
 
 
 async def play_a_chat(run, case, outage):
@@ -1391,7 +1392,7 @@ async def play_a_chat(run, case, outage):
         names = ("final_response", "completed", "failed", "interrupted", "error", "failure_reason", "history_offset",
                  "persisted_turn", "messages", "session_id", "_messages_are_turn_suffix")
         result = {name: receipt["result"].get(name) for name in names}
-        result |= {name: receipt["result"][name] for name in ("storage_warning",) if name in receipt["result"]}
+        result |= {name: receipt["result"][name] for name in ("storage_warning", "_turn_user_row") if name in receipt["result"]}
         return end | {name: receipt[name] for name in ("outcome", "execution_generation")} | {"result": result}
 
     async def submit(step, text):
@@ -1447,6 +1448,8 @@ async def play_a_chat(run, case, outage):
             await start_again()
         elif kind == "settings":
             run.write_settings("config.yaml", CONFIG.replace(*value))
+        elif kind == "profile":  # the profile that a command without `-p` uses
+            run.write_settings("active_profile", value)
         elif kind == "hold":
             db = sqlite3.connect(run.home / "state.db", isolation_level=None, check_same_thread=False)
             db.execute("BEGIN IMMEDIATE")
@@ -1466,8 +1469,12 @@ async def play_a_chat(run, case, outage):
             receipt = await client.call("prompt.receipt", session_id=chat, admission_id=old, include_result=True)
             found.append(receipt["result"].get("storage_warning"))
         elif kind == "log":  # the first line with this text, without its time
-            lines = (run.home / "logs/agent.log").read_text().splitlines()
-            found.append(next((line[24:] for line in lines if value in line), None))
+            for _ in range(20):  # the log can come a moment after the answer
+                lines = (run.home / "logs/agent.log").read_text().splitlines()
+                if line := next((line[24:] for line in lines if value in line), None):
+                    break
+                await asyncio.sleep(0.2)
+            found.append(line)
     return found
 
 

@@ -47,23 +47,57 @@ impl Reader {
         self.read(|conn| sessions::session(conn, id))
     }
 
-    /// Finds the chat whose name starts with `start`, if there is only one.
+    /// Finds the chat with this name, or the chat whose name starts with `start`, if there is only one. As in Hermes,
+    /// capital letters make no difference for the start.
     ///
     /// # Errors
     ///
     /// If the file does not work.
     pub fn session_id_from(&self, start: &str) -> Result<Option<SessionId>, StoreError> {
         let ids: Vec<String> = self.read(|conn| {
-            // The function compares capital letters too. The names of the gateway have none.
             let mut query = conn.prepare_cached(
-                "SELECT id FROM sessions WHERE substr(id, 1, length(?1)) = ?1 LIMIT 2",
+                "SELECT id FROM sessions WHERE lower(substr(id, 1, length(?1))) = lower(?1)
+                 ORDER BY id = ?1 DESC LIMIT 2",
             )?;
             let ids = query.query_map([start], |row| row.get(0))?;
             Ok(ids.collect::<rusqlite::Result<_>>()?)
         })?;
-        match <[String; 1]>::try_from(ids) {
-            Ok([id]) => Ok(SessionId::new(id).ok()),
-            Err(_) => Ok(None),
+        let is_clear = ids.len() == 1 || ids.first().is_some_and(|id| id == start);
+        let id = ids.into_iter().next().filter(|_| is_clear);
+        Ok(id.and_then(|id| SessionId::new(id).ok()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ferrmes_types::{NewSession, Source};
+
+    use super::*;
+    use crate::StoreOptions;
+
+    /// The answers are those of `resolve_session_id` of Hermes.
+    #[test]
+    fn a_chat_is_found_by_the_start_of_its_name() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let mut store = Store::open(&path, StoreOptions::default()).unwrap();
+        for id in ["ab", "abc", "ABD", "x_1", "xy1"] {
+            let id = SessionId::new(id).unwrap();
+            let session = NewSession::new(id, Source::new("cli").unwrap());
+            store.create_session(&session).unwrap();
+        }
+        let reader = store.reader().unwrap();
+        for (start, id) in [
+            ("ab", Some("ab")),
+            ("abc", Some("abc")),
+            ("abd", Some("ABD")),
+            ("a", None),
+            ("x_", Some("x_1")),
+            ("x%", None),
+            ("abcd", None),
+        ] {
+            let found = reader.session_id_from(start).unwrap();
+            assert_eq!(found.as_ref().map(SessionId::as_str), id, "{start}");
         }
     }
 }

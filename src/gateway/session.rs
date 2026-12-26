@@ -14,16 +14,18 @@ use std::{
 
 use axum::extract::ws::Utf8Bytes;
 use chrono::Local;
-use ferrmes_storage::{Appended, NextPart, Store, StoreError, TurnUsage};
+use ferrmes_storage::{
+    Appended, NextPart, Store, StoreError, TurnQuestion, TurnUsage, profile_option,
+};
 use ferrmes_types::{
-    BatchMessage, MessageId, Route as SavedRoute, SessionId as SavedId, Timestamp,
+    BatchMessage, MessageId, MessageUid, Route as SavedRoute, SessionId as SavedId, Timestamp,
 };
 use serde::Serialize;
 use serde_json::{
     Map, Value, json,
     value::{RawValue, to_raw_value},
 };
-use tokio::sync::Notify;
+use tokio::{sync::Notify, task::spawn_blocking};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
 
@@ -179,6 +181,8 @@ struct Ended {
     end: TurnEnd,
     /// The part of the chat that has the turn.
     part: SavedId,
+    /// The question, if the model got another text than the person wrote.
+    question: Option<Value>,
     /// The messages after the question.
     messages: Vec<Value>,
     /// The number of messages that the model had before the question.
@@ -244,6 +248,8 @@ struct Running {
     admission: usize,
     /// The row of the question, if the file took it.
     question: Option<MessageId>,
+    /// The name of the question in all its rows.
+    question_uid: MessageUid,
     /// The last row before the question, or zero.
     last_row: i64,
     /// The chat ended with a message of the person, so the model gets the question as a part of it.
@@ -693,6 +699,7 @@ impl Session {
         state.running = Some(Running {
             admission: place,
             question: None,
+            question_uid: MessageUid::random(),
             last_row,
             is_in_older_question,
             turn,
@@ -727,7 +734,14 @@ impl Session {
             }
             let pause = if problem.is_disk_full() {
                 let pause = longer(&mut last_of_full_disk, &PAUSES_OF_FULL_DISK);
-                if !mem::replace(&mut has_warned, true) {
+                if mem::replace(&mut has_warned, true) {
+                    tracing::debug!(
+                        target: "gateway.session_authority",
+                        parent: None,
+                        "Session {chat} still waiting on a full disk; retrying in {:.1}s",
+                        pause.as_secs_f64()
+                    );
+                } else {
                     tracing::warn!(
                         target: "gateway.session_authority",
                         parent: None,
@@ -792,17 +806,13 @@ impl Session {
     /// The question of the running turn for the file, with this text.
     fn question(&self, text: &str) -> Option<BatchMessage> {
         let state = self.state();
-        let place = state.running.as_ref()?.admission;
-        let Admission { id, message, .. } = &state.admissions[place];
+        let running = state.running.as_ref()?;
+        let Admission { id, message, .. } = &state.admissions[running.admission];
         let for_model = message.text_for_model.as_ref().map(WireText::readable);
         let submission = &message.submission_id;
-        Some(saved::question(
-            &self.about.id,
-            id,
-            submission,
-            text,
-            for_model,
-        ))
+        let mut question = saved::question(&self.about.id, id, submission, text, for_model);
+        question.message.uid = Some(running.question_uid.clone());
+        Some(question)
     }
 
     /// Asks the model until the answer is complete, and asks again after a problem that can pass.
@@ -1083,10 +1093,14 @@ impl Session {
         let settled = self.settle(&settlement).await;
         let is_full = settled.as_ref().is_err_and(StorageError::is_disk_full);
         let storage_warning = is_full.then(|| self.explain_full_disk(&settlement, &saved));
+        let unsaved_warning = match saved.problem {
+            Some(cause) if storage_warning.is_none() => Some(self.warn_unsaved(cause).await),
+            _ => None,
+        };
         let kept = end.kept;
         let warning = storage_warning
             .clone()
-            .or_else(|| saved.problem.map(|cause| self.warn_unsaved(cause)))
+            .or(unsaved_warning)
             .or_else(|| stop_notice.map(str::to_owned));
         self.announce_end(
             end,
@@ -1178,15 +1192,19 @@ impl Session {
             return Saved::default();
         }
         let id = self.part();
-        let mut batch: Vec<_> = end.added.iter().map(saved::answer).collect();
-        batch.extend(stop_notice.map(|notice| saved::answer(&Added::no_answer(notice))));
-        let text = self.text_of_question() + &end.after_question;
-        if question.is_none() {
-            batch.splice(..0, self.question(&text)).for_each(drop);
-        }
-        let changed = question.filter(|_| !end.after_question.is_empty());
+        let mut answers: Vec<_> = end.added.iter().map(saved::answer).collect();
+        answers.extend(stop_notice.map(|notice| saved::answer(&Added::no_answer(notice))));
+        let number = answers.len();
+        let text = self.text_of_question();
+        let is_complete = question.is_some() && end.after_question.is_empty();
+        let message = self.question(&(text.clone() + &end.after_question));
+        let message = message.filter(|_| !is_complete);
         let work = move |store: &mut Store| {
-            store.append_answers(&id, changed.map(|row| (row, &*text)), &batch)
+            let question = message.as_ref().map(|message| TurnQuestion {
+                message,
+                saved: question.map(|row| (row, &*text)),
+            });
+            store.append_answers(&id, question, &answers)
         };
         let (mut rows, problem) = match self.storage.write(work).await {
             Ok(rows) => (rows, None),
@@ -1196,7 +1214,9 @@ impl Session {
                 (Vec::new(), Some(problem.cause()))
             }
         };
-        let question = question.or_else(|| (!rows.is_empty()).then(|| rows.remove(0).id));
+        let has_new_question = rows.len() > number;
+        let new_question = has_new_question.then(|| rows.remove(0).id);
+        let question = new_question.or(question);
         rows.truncate(end.added.len());
         Saved {
             turn: question.map(|question| saved_turn(end, question, &rows)),
@@ -1416,8 +1436,10 @@ impl Session {
             Outcome::Failed => ("failed", "error"),
             Outcome::Interrupted => ("cancelled", "interrupted"),
         };
+        let message = &state.admissions[place].message;
         let ended = Ended {
             part: state.part.id.clone(),
+            question: question_in_result(message, &end),
             messages: saved::in_result(&end.added, &saved.answers, Timestamp::now()),
             history,
             usage: state.usage.tokens(),
@@ -1459,11 +1481,10 @@ impl Session {
     }
 
     /// Tells the person that the answer is not in the file. The text is from Hermes (MIT, see test-kit/HERMES-LICENSE).
-    fn warn_unsaved(&self, cause: &str) -> String {
-        let profile = match &*self.about.gateway.profile_name {
-            "default" => String::new(),
-            name => format!("-p {name} "),
-        };
+    async fn warn_unsaved(&self, cause: &str) -> String {
+        let gateway = Arc::clone(&self.about.gateway);
+        let option = move || profile_option(&gateway.profile_name, Some(&gateway.home));
+        let profile = spawn_blocking(option).await.unwrap_or_default();
         let home = &self.about.gateway.shown_home;
         let why = if cause == "disk" {
             format!(
@@ -1655,6 +1676,7 @@ impl Session {
             failure_retryable: end.can_retry,
             failure_resets_at: end.resets_at,
             turn_exit_reason: end.exit_reason,
+            question: ended.question.as_ref(),
             messages: &ended.messages,
             has_only_the_turn: true,
             history_offset: ended.history,
@@ -1696,6 +1718,17 @@ const REFUSED_NOTE: &str =
 
 fn log_unsaved(problem: &StorageError) {
     tracing::warn!(target: "run_agent", "Session DB append_message failed: {problem}");
+}
+
+/// The question with both texts, if the model got another text than the person wrote. As in Hermes, a turn that did not
+/// come to its normal end has the text for the model two times.
+fn question_in_result(message: &NewMessage, end: &TurnEnd) -> Option<Value> {
+    let is_whole = end.kept != Kept::AllButTheQuestion && end.after_question.is_empty();
+    let text = message.text.readable();
+    let for_model = message.text_for_model.as_ref().map(WireText::readable);
+    let for_model = for_model.filter(|for_model| *for_model != text && is_whole)?;
+    let shown = end.exit_reason.map_or(for_model, |_| text);
+    Some(json!({"role": "user", "content": shown, "api_content": for_model}))
 }
 
 fn saved_turn(end: &TurnEnd, question: MessageId, answers: &[Appended]) -> SavedTurn {

@@ -195,7 +195,13 @@ fn saved_rows(path: &Path) -> Value {
             }
         }
     }
-    json!({"sessions": chats, "messages": rows("SELECT * FROM messages ORDER BY rowid")})
+    let mut saved =
+        json!({"sessions": chats, "messages": rows("SELECT * FROM messages ORDER BY rowid")});
+    let resets = rows("SELECT * FROM conversation_generations");
+    if !resets.is_empty() {
+        saved["conversation_generations"] = resets.into();
+    }
+    saved
 }
 
 /// Replaces what is different in each run. The names of chats and messages keep their order of appearance.
@@ -340,6 +346,9 @@ impl Player<'_> {
                 let (old, new) = (as_str(&value[0]), as_str(&value[1]));
                 let config = config_for(self.model).replace(old, new);
                 std::fs::write(self.prepared.home.join("config.yaml"), config).unwrap();
+            }
+            "profile" => {
+                std::fs::write(self.prepared.home.join("active_profile"), as_str(value)).unwrap();
             }
             "hold" => {
                 let file = self.open_the_file();
@@ -537,8 +546,10 @@ impl Player<'_> {
             "_messages_are_turn_suffix",
         ];
         let mut result = part_of(&receipt["result"], &names);
-        if let Some(warning) = receipt["result"].get("storage_warning") {
-            result["storage_warning"] = warning.clone();
+        for name in ["storage_warning", "_turn_user_row"] {
+            if let Some(value) = receipt["result"].get(name) {
+                result[name] = value.clone();
+            }
         }
         json!({
             "event": event,

@@ -1,23 +1,38 @@
 //! What a turn of the gateway changes in the messages of its chat.
 
+use std::iter;
+
 use ferrmes_types::{
-    BatchMessage, Content, Json, JsonObject, MessageDetails, MessageId, Role, SessionId, Timestamp,
+    BatchMessage, Content, Json, JsonObject, MessageDetails, MessageId, SessionId, Timestamp,
 };
 use rusqlite::{OptionalExtension, Transaction};
 
-use super::{Appended, Fields, append_group, identity::display_identity, read, warn_all};
+use super::{
+    Appended, Fields, append_group, check_open, identity::display_identity, read, warn_all,
+};
 use crate::{
     Store, StoreError,
     hermes_format::{content_to_cell, json},
-    sessions::local::WAIT,
+    refusals::count_again,
+    sessions::{leases::is_busy, local::WAIT},
 };
 
 /// The kind of a message that the model did not want to answer, and the name of its note.
 const REFUSED: &str = "content_refused";
 
+/// The question of a turn at the end of the turn.
+#[derive(Clone, Copy, Debug)]
+pub struct TurnQuestion<'a> {
+    pub message: &'a BatchMessage,
+    /// The row of the question with its text there. `None` if the file does not have the question yet.
+    pub saved: Option<(MessageId, &'a str)>,
+}
+
 impl Store {
-    /// Saves the answers of a turn: all of them, or none. If the turn put a text after its question, `question` has the
-    /// row and the new text of it.
+    /// Saves the answers of a turn: all of them, or none. A `question` that is not in the file, or has another text there,
+    /// is saved too. If it gets a new row, that row is the first one in the list.
+    ///
+    /// If another program changed the text of the question in the meantime, that text stays.
     ///
     /// # Errors
     ///
@@ -25,12 +40,18 @@ impl Store {
     pub fn append_answers(
         &mut self,
         session: &SessionId,
-        question: Option<(MessageId, &str)>,
+        question: Option<TurnQuestion<'_>>,
         answers: &[BatchMessage],
     ) -> Result<Vec<Appended>, StoreError> {
         self.write(|tx| {
-            if let Some((id, text)) = question {
-                change_question(tx, session, id, text)?;
+            if let Some(question) = question
+                && !change_question(tx, session, question)?
+            {
+                let all: Vec<_> = iter::once(question.message)
+                    .chain(answers)
+                    .cloned()
+                    .collect();
+                return append_group(tx, session, &all);
             }
             append_group(tx, session, answers)
         })
@@ -42,7 +63,7 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// If the file does not work.
+    /// If another program works on the chat, if the chat goes on in another one, or if the file does not work.
     pub fn refuse_question(
         &mut self,
         session: &SessionId,
@@ -69,6 +90,10 @@ impl Store {
             let Some((question, metadata)) = found else {
                 return Ok(false);
             };
+            if is_busy(tx, session.as_str())? {
+                return Err(StoreError::InUse(session.clone()));
+            }
+            check_open(tx, session)?;
             let place = (question, session.as_str());
             let mut metadata = metadata?.unwrap_or_default();
             let note = JsonObject::from_iter([("notice".into(), Json::from(notice))]);
@@ -85,11 +110,7 @@ impl Store {
                 json::object_if_any(&metadata).as_ref().map(Json::as_str),
                 question,
             ))?;
-            tx.prepare_cached(
-                "UPDATE sessions SET rewind_count = COALESCE(rewind_count, 0) + 1, message_count =
-                     (SELECT COUNT(*) FROM messages WHERE session_id = sessions.id AND active = 1) WHERE id = ?",
-            )?
-            .execute([session.as_str()])?;
+            count_again(tx, session.as_str())?;
             Ok(true)
         })?;
         warn_all(warnings);
@@ -97,25 +118,36 @@ impl Store {
     }
 }
 
-/// Gives a question another text. A message with another text is another message for a person.
+/// Gives a question its new text, but not if its row has another text than the turn left there. A message with another
+/// text is another message for a person. Returns `false` if the question has no row.
 fn change_question(
     tx: &Transaction<'_>,
     session: &SessionId,
-    id: MessageId,
-    text: &str,
-) -> Result<(), StoreError> {
-    let content = Content::from(text);
-    let cell = content_to_cell(&content)?;
+    question: TurnQuestion<'_>,
+) -> Result<bool, StoreError> {
+    let Some((id, text)) = question.saved else {
+        return Ok(false);
+    };
+    let is_there = tx
+        .prepare_cached("SELECT 1 FROM messages WHERE id = ? AND session_id = ? AND role = 'user'")?
+        .exists((id.get(), session.as_str()))?;
+    if !is_there {
+        return Ok(false);
+    }
+    let fields = Fields::from(&question.message.message.body);
+    let cell = content_to_cell(fields.content)?;
     // Hermes writes all values of the row again, so both triggers that count the changes of a chat see it.
     let timestamp = tx
         .prepare_cached(
-            "UPDATE messages SET content = ?, display_metadata = display_metadata WHERE id = ? AND session_id = ?
+            "UPDATE messages SET content = ?, display_metadata = display_metadata WHERE id = ? AND content IS ?
              RETURNING timestamp",
         )?
-        .query_row((&cell, id.get(), session.as_str()), |row| row.get(0))
+        .query_row(
+            (&cell, id.get(), content_to_cell(&Content::from(text))?),
+            |row| row.get(0),
+        )
         .optional()?;
     if let Some(timestamp) = timestamp {
-        let fields = Fields::new(&Role::User, &content);
         let timestamp = Timestamp::from_secs_f64(timestamp);
         let details = MessageDetails::default();
         let identity = display_identity(fields, &details, &cell, None, timestamp);
@@ -124,30 +156,80 @@ fn change_question(
         )?
         .execute((identity, id.get()))?;
     }
-    Ok(())
+    Ok(true)
 }
 
 #[cfg(test)]
 mod tests {
-    use ferrmes_types::{NewSession, Source, UserMessage};
+    use ferrmes_types::{
+        AssistantMessage, MessageLinks, NewSession, OtherMessage, Role, Source, ToolCall,
+        UserMessage,
+    };
+    use serde_json::json;
+    use tempfile::TempDir;
 
     use super::*;
     use crate::StoreOptions;
 
-    /// The answers are those of `retain_refused_turn_for_display` of Hermes.
-    #[test]
-    fn a_question_is_refused_one_time() {
+    fn store_with_chat() -> (TempDir, Store, SessionId) {
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");
         let mut store = Store::open(&path, StoreOptions::default()).unwrap();
         let chat = SessionId::new("s").unwrap();
         let session = NewSession::new(chat.clone(), Source::new("cli").unwrap());
         store.create_session(&session).unwrap();
-        let question = UserMessage::new("One?").into();
-        let question = store.append(&chat, &question).unwrap();
-        for is_there in [true, false] {
+        (home, store, chat)
+    }
+
+    fn asked(text: &str) -> BatchMessage {
+        BatchMessage {
+            message: UserMessage::new(text).into(),
+            links: MessageLinks::default(),
+            data_use: Vec::new(),
+        }
+    }
+
+    /// The answers and the numbers are those of `retain_refused_turn_for_display` of Hermes.
+    #[test]
+    fn a_question_is_refused_one_time() {
+        let (_home, mut store, chat) = store_with_chat();
+        let mut turn = |text: &str, calls: &[&str]| {
+            let question = store.append(&chat, &UserMessage::new(text).into()).unwrap();
+            let calls = calls.iter().map(|id| ToolCall::from(json!({"id": id})));
+            let answer = AssistantMessage {
+                tool_calls: calls.collect(),
+                ..AssistantMessage::new("")
+            };
+            store.append(&chat, &answer.into()).unwrap();
+            question
+        };
+        turn("One?", &["a"]);
+        let question = turn("Two?", &["b", "c"]);
+        for (is_there, messages, calls) in [(true, 2, 1), (true, 0, 0), (false, 0, 0)] {
             let refused = store.refuse_question(&chat, Some(question), "No.").unwrap();
             assert_eq!(refused, is_there);
+            let session = store.session(&chat).unwrap().unwrap();
+            assert_eq!(session.message_count, Some(messages));
+            assert_eq!(session.tool_call_count, Some(calls));
         }
+    }
+
+    #[test]
+    fn an_answer_without_a_role_changes_nothing() {
+        let (_home, mut store, chat) = store_with_chat();
+        let row = store.append(&chat, &asked("One?").message).unwrap();
+        let answer = BatchMessage {
+            message: OtherMessage::new(Role::from(""), "Hi.").into(),
+            ..asked("")
+        };
+        let question = TurnQuestion {
+            message: &asked("One? Go on."),
+            saved: Some((row, "One?")),
+        };
+        let saved = store.append_answers(&chat, Some(question), &[answer]);
+        assert!(matches!(saved, Err(StoreError::NoRole)));
+        let messages = store.messages(&chat).unwrap();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].body, UserMessage::new("One?").into());
     }
 }

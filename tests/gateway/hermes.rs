@@ -1075,7 +1075,7 @@ pub async fn model_of(case: &Value) -> Model {
     // The server gives the last one again and again.
     let last = replies.last().unwrap().clone();
     let replies = replies.into_iter().chain(vec![last; 10]);
-    Model::start(
+    Model::start_for_streams(
         replies.map(|(status, body, end)| {
             Reply::Raw(StatusCode::from_u16(status).unwrap(), body, end)
         }),

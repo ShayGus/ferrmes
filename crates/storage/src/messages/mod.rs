@@ -7,7 +7,7 @@ mod identity;
 mod insert;
 mod links;
 pub(crate) mod read;
-mod turn;
+pub(crate) mod turn;
 pub(crate) mod view;
 
 use ferrmes_types::{
@@ -83,9 +83,6 @@ impl Store {
         if messages.is_empty() {
             return Ok(Vec::new());
         }
-        for item in messages {
-            checked_fields(&item.message)?;
-        }
         self.write(|tx| append_group(tx, session, messages))
     }
 
@@ -138,6 +135,9 @@ fn append_group(
     session: &SessionId,
     messages: &[BatchMessage],
 ) -> Result<Vec<Appended>, StoreError> {
+    for item in messages {
+        checked_fields(&item.message)?;
+    }
     check_open(tx, session)?;
     let appended = insert_batch(tx, session, messages)?;
     let fields = messages

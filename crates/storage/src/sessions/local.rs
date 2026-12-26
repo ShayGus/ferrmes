@@ -11,12 +11,18 @@ use crate::{Reader, Store, StoreError};
 const CREATE: &str = include_str!("create_local.sql");
 const ADD_USAGE: &str = include_str!("usage.sql");
 const RESET: &str = include_str!("reset.sql");
+/// Counts the new starts of a place, for example of the direct chat with a person.
+const COUNT_RESET: &str = "INSERT INTO conversation_generations (source, session_key, generation)
+     SELECT trim(source), trim(session_key), 1 FROM sessions
+     WHERE id = ? AND trim(source) != '' AND trim(session_key) != ''
+     ON CONFLICT (source, session_key) DO UPDATE SET generation = generation + 1";
 const SET_ROUTE: &str = include_str!("set_route.sql");
 /// The part after another one, see [`RESET_FROM`].
-const NEXT_PART: &str = "SELECT next.id FROM sessions part JOIN sessions next ON next.parent_session_id = part.id
-     WHERE part.id = ? AND next.session_key = part.session_key
-         AND CASE WHEN json_valid(next.model_config) THEN next.model_config ->> '$._reset_from' END = part.id
-     ORDER BY next.started_at DESC, next.rowid DESC LIMIT 1";
+const NEXT_PART: &str = "SELECT id FROM sessions WHERE parent_session_id = ?1
+         AND CASE WHEN json_valid(model_config) THEN model_config ->> '$._reset_from' END = ?1
+     ORDER BY started_at DESC, rowid DESC LIMIT 1";
+/// The reason for the end of a part when the chat starts new.
+const RESET_END: &str = "session_reset";
 /// How long the gateway waits for another program, as in Hermes. A client waits for the answer.
 pub(crate) const WAIT: Duration = Duration::from_secs(20);
 
@@ -184,10 +190,9 @@ impl Store {
             if added == 0 {
                 return Err(StoreError::NoSession(part.clone()));
             }
-            tx.prepare_cached(
-                "UPDATE sessions SET ended_at = ?, end_reason = 'session_reset' WHERE id = ?",
-            )?
-            .execute((Timestamp::now().as_secs_f64(), part.as_str()))?;
+            tx.prepare_cached("UPDATE sessions SET ended_at = ?, end_reason = ? WHERE id = ?")?
+                .execute((Timestamp::now().as_secs_f64(), RESET_END, part.as_str()))?;
+            tx.prepare_cached(COUNT_RESET)?.execute([part.as_str()])?;
             let generation = count(tx, chat, "runtime_generation")?;
             Ok((generation, count(tx, chat, "runtime_revision")?))
         })
@@ -198,23 +203,31 @@ impl Reader {
     /// The parts of a chat with a person at this computer, from the `first` one to the newest. The list is empty if the
     /// first part is missing. A row with the same route that does not come from a part of the chat is no part of it.
     ///
+    /// Returns `None` if a part is missing, or if a part before the newest one did not end with a new start.
+    ///
     /// # Errors
     ///
     /// If the file does not work.
-    pub fn parts(&self, first: &SessionId) -> Result<Vec<Session>, StoreError> {
+    pub fn parts(&self, first: &SessionId) -> Result<Option<Vec<Session>>, StoreError> {
         self.read(|conn| {
             let mut next = conn.prepare_cached(NEXT_PART)?;
             let mut parts: Vec<Session> = Vec::new();
-            let mut id = Some(first.clone());
-            while let Some(part) = id.take_if(|id| parts.iter().all(|part| part.id != *id)) {
-                let Some(part) = super::session(conn, &part)? else {
-                    break;
-                };
-                let found = next.query_row([part.id.as_str()], |row| row.get::<_, String>(0));
-                id = found.optional()?.and_then(|id| SessionId::new(id).ok());
+            let mut id = first.clone();
+            while let Some(part) = super::session(conn, &id)? {
+                let found = next.query_row([id.as_str()], |row| row.get::<_, String>(0));
+                let found = found.optional()?.and_then(|id| SessionId::new(id).ok());
+                let was_reset = part.end_reason.as_deref() == Some(RESET_END);
                 parts.push(part);
+                match found {
+                    None if !was_reset => return Ok(Some(parts)),
+                    // A damaged file can have a circle.
+                    Some(next) if was_reset && parts.iter().all(|part| part.id != next) => {
+                        id = next;
+                    }
+                    _ => return Ok(None),
+                }
             }
-            Ok(parts)
+            Ok(parts.is_empty().then_some(parts))
         })
     }
 }

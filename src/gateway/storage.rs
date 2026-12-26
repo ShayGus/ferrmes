@@ -93,18 +93,40 @@ impl StorageError {
             StoreError::NoSession(_) => "session_row_missing",
             StoreError::ClosedByCompression(_) => "compression_closed",
             error => match error.sqlite_problem() {
+                None => "unknown",
                 Some(SqliteProblem::DiskFull | SqliteProblem::DiskError) => "disk",
+                Some(SqliteProblem::Busy) => "locked",
                 Some(SqliteProblem::DamagedIndex) => "fts_index",
                 Some(SqliteProblem::Damaged | SqliteProblem::DamagedSchema) => "corrupt",
-                Some(SqliteProblem::Permanent) => match error.to_string().as_str() {
-                    "attempt to write a readonly database" => "disk",
-                    "FOREIGN KEY constraint failed" => "session_row_missing",
-                    _ => "unknown",
-                },
-                _ => "unknown",
+                Some(SqliteProblem::CannotOpen | SqliteProblem::Permanent) => {
+                    cause_in(&error.to_string())
+                }
             },
         }
     }
+}
+
+/// The reason that the text of an error names. The first phrase in this order counts. The phrases are from Hermes (MIT,
+/// see test-kit/HERMES-LICENSE).
+fn cause_in(text: &str) -> &'static str {
+    const PHRASES: [(&str, &str); 13] = [
+        ("turn lease", "turn_lease"),
+        ("closed by compression", "compression_closed"),
+        ("being compressed", "compression"),
+        ("compression lease", "compression"),
+        ("deleted state.db-wal", "deleted_wal"),
+        ("deleted state.db-shm", "deleted_wal"),
+        ("was replaced underneath", "replaced"),
+        ("locked", "locked"),
+        ("busy", "locked"),
+        ("foreign key constraint failed", "session_row_missing"),
+        ("disk", "disk"),
+        ("readonly", "disk"),
+        ("read-only", "disk"),
+    ];
+    let text = text.to_lowercase();
+    let found = PHRASES.iter().find(|(phrase, _)| text.contains(phrase));
+    found.map_or("unknown", |(_, cause)| cause)
 }
 
 /// Closed connections are `None`.
@@ -237,7 +259,7 @@ mod tests {
             ),
             (1811, "PermanentStoreError", "no room", "unknown"),
             (1, "CorruptStoreError", "malformed JSON", "corrupt"),
-            (101, "StoreContention", "no more rows available", "unknown"),
+            (101, "StoreContention", "no more rows available", "locked"),
         ] {
             let error = ffi::Error::new(code);
             let error = rusqlite::Error::SqliteFailure(error, Some(text.to_owned()));
@@ -247,6 +269,36 @@ mod tests {
             assert_eq!(error.is_disk_full(), code == 13, "{text}");
             let is_damage = ["corrupt", "fts_index"].contains(&cause);
             assert_eq!(error.can_pass(), !is_damage, "{text}");
+        }
+    }
+
+    /// The answers come from `classify_persistence_error` of Hermes. A trigger can give an error any text.
+    #[test]
+    fn the_text_of_an_error_names_its_cause() {
+        for (text, cause) in [
+            ("Read-only filesystem", "disk"),
+            ("readonly", "disk"),
+            ("a disk", "disk"),
+            ("database busy", "locked"),
+            ("database is locked", "locked"),
+            ("locked: foreign key constraint failed", "locked"),
+            (
+                "foreign key constraint failed on a disk",
+                "session_row_missing",
+            ),
+            ("turn lease lost", "turn_lease"),
+            ("closed by compression", "compression_closed"),
+            ("being compressed, database is locked", "compression"),
+            ("compression lease", "compression"),
+            ("deleted state.db-wal", "deleted_wal"),
+            ("deleted state.db-shm", "deleted_wal"),
+            ("was replaced underneath, locked", "replaced"),
+        ] {
+            let error = ffi::Error::new(ffi::SQLITE_CONSTRAINT_TRIGGER);
+            let error = rusqlite::Error::SqliteFailure(error, Some(text.to_owned()));
+            let error = StorageError::from(StoreError::from(error));
+            assert_eq!(error.exception(), Some("PermanentStoreError"), "{text}");
+            assert_eq!(error.cause(), cause, "{text}");
         }
     }
 

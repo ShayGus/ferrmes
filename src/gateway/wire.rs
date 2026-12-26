@@ -394,6 +394,8 @@ pub(super) struct TurnResult<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) failure_resets_at: Option<f64>,
     pub(super) turn_exit_reason: Option<&'static str>,
+    #[serde(rename = "_turn_user_row", skip_serializing_if = "Option::is_none")]
+    pub(super) question: Option<&'a Value>,
     /// The messages after the question.
     pub(super) messages: &'a [Value],
     #[serde(rename = "_messages_are_turn_suffix")]

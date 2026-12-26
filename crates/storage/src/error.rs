@@ -57,6 +57,8 @@ pub enum StoreError {
     Retired(SessionId),
     #[error("the chat `{0}` ended when Hermes made it shorter. It goes on in a new chat")]
     ClosedByCompression(SessionId),
+    #[error("another program works on the chat `{0}`")]
+    InUse(SessionId),
     #[error("a whole number as content must fit into 64 bits with a sign")]
     ContentIntegerOutOfRange,
     #[error("an id or a provider text has half of a surrogate pair, and the file cannot keep it")]

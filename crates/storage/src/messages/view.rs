@@ -1,13 +1,19 @@
 //! The messages of a chat as Hermes loads them: for a person, and for the model.
 
-use std::{borrow::Cow, sync::LazyLock};
+use std::{borrow::Cow, mem, sync::LazyLock};
 
 use ferrmes_types::{Content, Message, SessionId, StoredMessage, Wtf8};
 use regex::Regex;
 use rusqlite::Connection;
+use tracing::info;
 
 use super::read;
-use crate::{Reader, StoreError, columns::Cells, hermes_format::strip, messages::warn_all};
+use crate::{
+    Reader, StoreError,
+    columns::Cells,
+    hermes_format::{LOG, strip},
+    messages::warn_all,
+};
 
 /// A message that a person sees.
 #[derive(Clone, Debug, PartialEq)]
@@ -28,7 +34,7 @@ const ACTIVE: &str = "SELECT * FROM messages WHERE session_id = ? AND active = 1
 
 impl Reader {
     /// Reads the messages that a person sees, in order. The texts have no space around them, and no notes from the
-    /// memory of Hermes. `None` if there is no such chat.
+    /// memory of Hermes. What an older Hermes left there by mistake is not in the list. `None` if there is no such chat.
     ///
     /// # Errors
     ///
@@ -59,7 +65,7 @@ impl Reader {
         session: &SessionId,
         query: &str,
     ) -> Result<Option<Vec<ShownMessage>>, StoreError> {
-        let (messages, warnings) = self.read(|conn| {
+        let (mut messages, warnings) = self.read(|conn| {
             // Both reads see the same moment, so a chat that another program removes is never an empty chat.
             let moment = conn.unchecked_transaction()?;
             let mut warnings = Vec::new();
@@ -70,6 +76,10 @@ impl Reader {
             Ok((is_there.then_some(messages), warnings))
         })?;
         warn_all(warnings);
+        if let Some(messages) = &mut messages {
+            remove_reviews(messages);
+            clear_marks(messages);
+        }
         Ok(messages)
     }
 }
@@ -96,6 +106,55 @@ fn messages_of(
     Ok(messages)
 }
 
+/// Removes the questions with which an older Hermes looked back at a chat, and the answer to each. The rule and the texts
+/// are from Hermes (MIT, see test-kit/HERMES-LICENSE).
+fn remove_reviews(messages: &mut Vec<ShownMessage>) {
+    const REVIEWS: [&str; 2] = [
+        "Review the conversation above and update the skill library",
+        "Review the conversation above and consider saving to memory",
+    ];
+    let (mut is_after_review, mut takes_answer) = (false, false);
+    messages.retain(|shown| {
+        let content = match &shown.message.body {
+            Message::User(message) => Some(&message.content),
+            Message::System(message) => Some(&message.content),
+            _ => None,
+        };
+        let is_review = matches!(content, Some(Content::Text(text))
+            if REVIEWS.iter().any(|review| without_space(text).starts_with(review)));
+        if is_review {
+            // The second of two questions in a row is what the first one got as its answer.
+            takes_answer = !is_after_review;
+            is_after_review = true;
+            return false;
+        }
+        is_after_review = false;
+        !mem::take(&mut takes_answer) || !matches!(shown.message.body, Message::Assistant(_))
+    });
+}
+
+/// Clears the text of a message with tool calls if the text is only a mark such as `[memory]`. An older Hermes saved
+/// marks of a model as an answer. The rule and the log line are from Hermes (MIT, see test-kit/HERMES-LICENSE).
+fn clear_marks(messages: &mut [ShownMessage]) {
+    let mut cleared = 0;
+    for shown in messages {
+        if let Message::Assistant(message) = &mut shown.message.body
+            && !message.tool_calls.is_empty()
+            && let Content::Text(text) = &mut message.content
+            && MARK.is_match(text)
+        {
+            text.clear();
+            cleared += 1;
+        }
+    }
+    if cleared > 0 {
+        info!(
+            target: LOG,
+            "Cleared {cleared} stale tool-call marker message(s) while restoring session (#78148)"
+        );
+    }
+}
+
 fn clean(message: &mut Message) {
     let content = match message {
         Message::User(message) => &mut message.content,
@@ -106,6 +165,13 @@ fn clean(message: &mut Message) {
         *text = without_notes(text);
     }
 }
+
+#[expect(
+    clippy::unwrap_used,
+    reason = "the pattern never changes, and a test uses it"
+)]
+static MARK: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^\[[A-Za-z_][A-Za-z0-9_.-]*\]$").unwrap());
 
 /// The notes from the memory of Hermes in a text. The patterns are from Hermes (MIT, see test-kit/HERMES-LICENSE).
 #[expect(
@@ -136,9 +202,12 @@ fn without_notes(text: &str) -> String {
             text = shorter;
         }
     }
-    strip(Wtf8::new(text.as_str()))
-        .to_string_lossy()
-        .into_owned()
+    without_space(&text).into_owned()
+}
+
+/// `text.strip()` of Python.
+fn without_space(text: &str) -> Cow<'_, str> {
+    strip(Wtf8::new(text)).to_string_lossy()
 }
 
 #[cfg(test)]

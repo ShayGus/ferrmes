@@ -89,6 +89,8 @@ struct Script {
     replies: Arc<Mutex<VecDeque<Reply>>>,
     requests: Arc<Mutex<Vec<Value>>>,
     go_on: Arc<Notify>,
+    /// The server has an error for each request that wants no stream.
+    has_only_streams: bool,
 }
 
 /// A model server that gives the replies of a script and keeps all requests.
@@ -99,12 +101,23 @@ pub struct Model {
 
 impl Model {
     pub async fn start(replies: impl IntoIterator<Item = Reply>) -> Self {
+        Self::start_with(replies, false).await
+    }
+
+    /// Starts a server that gives its replies only to requests that want a stream, as the one in
+    /// `test-kit/gateway_oracle.py`.
+    pub async fn start_for_streams(replies: impl IntoIterator<Item = Reply>) -> Self {
+        Self::start_with(replies, true).await
+    }
+
+    async fn start_with(replies: impl IntoIterator<Item = Reply>, has_only_streams: bool) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
         let script = Script {
             replies: Arc::new(Mutex::new(replies.into_iter().collect())),
             requests: Arc::default(),
             go_on: Arc::default(),
+            has_only_streams,
         };
         let router = Router::new()
             .route("/v1/chat/completions", post(answer))
@@ -141,12 +154,16 @@ impl Model {
 }
 
 async fn answer(State(script): State<Script>, request: Bytes) -> Response {
-    let request = serde_json::from_slice(&request).unwrap();
+    let request: Value = serde_json::from_slice(&request).unwrap();
+    let wants_stream = request["stream"] == true;
     let is_first = {
         let mut requests = script.requests.lock().unwrap();
         requests.push(request);
         requests.len() == 1
     };
+    if script.has_only_streams && !wants_stream {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
     let reply = script.replies.lock().unwrap().pop_front();
     let delta = |delta: &Value| chunk(json!({"choices": [{"index": 0, "delta": delta}]}));
     let part = |text: &str| delta(&json!({"content": text}));
