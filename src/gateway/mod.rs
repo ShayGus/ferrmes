@@ -1605,7 +1605,7 @@ mod receipt_tests {
             rec["policy"] = bad_policy;
             assert_eq!(
                 refused_receipt(&parts, Some(&rec.to_string()), None).as_deref(),
-                expected["policy_missing_field"].as_str(),
+                expected["policy_missing_config_json"].as_str(),
             );
         }
     }
