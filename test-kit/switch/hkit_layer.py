@@ -95,7 +95,10 @@ def on_import(code, _offset, _value):
         module, _, path = name.partition(":")
         if module == module_of(code):
             first, *rest = path.split(".")
-            function = inspect.unwrap(functools.reduce(getattr, rest, content[first]))
+            target = functools.reduce(getattr, rest, content[first])
+            # A classmethod is bound here. Its underlying function owns the code
+            # and its signature still includes the class passed by Python.
+            function = inspect.unwrap(target.__func__ if inspect.ismethod(target) else target)
             ported.append((function, function.__code__, new_body(function, name)))
             if BRIDGE.log:
                 function.__code__ = ported[-1][2]

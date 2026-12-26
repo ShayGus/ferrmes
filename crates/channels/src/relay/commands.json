@@ -1,0 +1,392 @@
+{
+  "slack": [
+    "agents",
+    "approvals",
+    "approve",
+    "autoprune",
+    "battery",
+    "bg",
+    "billing",
+    "blueprint",
+    "bp",
+    "branch",
+    "btw",
+    "bundles",
+    "busy",
+    "codex-runtime",
+    "commands",
+    "compact",
+    "compress",
+    "context",
+    "ctx",
+    "curator",
+    "debug",
+    "deny",
+    "diff",
+    "discard",
+    "egress",
+    "export",
+    "fast",
+    "focus",
+    "footer",
+    "fork",
+    "gateway",
+    "generate-pet",
+    "goal",
+    "hatch",
+    "hb",
+    "heartbeat",
+    "help",
+    "import",
+    "indicator",
+    "init",
+    "insights",
+    "kanban",
+    "learn",
+    "login",
+    "loop",
+    "memory",
+    "moa",
+    "model",
+    "mute",
+    "new",
+    "pause",
+    "personality",
+    "plan",
+    "platform",
+    "platforms",
+    "proactive",
+    "profile",
+    "q",
+    "queue",
+    "reasoning",
+    "refine",
+    "reload",
+    "reload-mcp",
+    "reload-skills",
+    "reset",
+    "restart",
+    "resume",
+    "retry",
+    "review",
+    "rollback",
+    "s",
+    "save",
+    "session",
+    "sessions",
+    "set-home",
+    "sethome",
+    "snap",
+    "snapshot",
+    "start",
+    "status",
+    "steer",
+    "stop",
+    "subgoal",
+    "subscription",
+    "suggest",
+    "suggestions",
+    "switch",
+    "tasks",
+    "title",
+    "topic",
+    "topup",
+    "undo",
+    "update",
+    "upgrade",
+    "usage",
+    "v",
+    "version",
+    "voice",
+    "whoami",
+    "yolo"
+  ],
+  "discord": [
+    {
+      "name": "new",
+      "description": "Start a new conversation"
+    },
+    {
+      "name": "reset",
+      "description": "Reset your Hermes session"
+    },
+    {
+      "name": "model",
+      "description": "Show or change the model",
+      "options": [
+        {
+          "type": 3,
+          "name": "name",
+          "description": "Model name. Leave empty to see current.",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "reasoning",
+      "description": "Show/change reasoning effort, or toggle showing it",
+      "options": [
+        {
+          "type": 3,
+          "name": "effort",
+          "description": "Level, reset, or show/hide. Leave empty to see current.",
+          "required": false,
+          "choices": [
+            {
+              "name": "none",
+              "value": "none"
+            },
+            {
+              "name": "minimal",
+              "value": "minimal"
+            },
+            {
+              "name": "low",
+              "value": "low"
+            },
+            {
+              "name": "medium",
+              "value": "medium"
+            },
+            {
+              "name": "high",
+              "value": "high"
+            },
+            {
+              "name": "xhigh",
+              "value": "xhigh"
+            },
+            {
+              "name": "max",
+              "value": "max"
+            },
+            {
+              "name": "ultra",
+              "value": "ultra"
+            },
+            {
+              "name": "reset",
+              "value": "reset"
+            },
+            {
+              "name": "show",
+              "value": "show"
+            },
+            {
+              "name": "hide",
+              "value": "hide"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "personality",
+      "description": "Set a personality",
+      "options": [
+        {
+          "type": 3,
+          "name": "name",
+          "description": "Personality name. Leave empty to list.",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "retry",
+      "description": "Retry your last message"
+    },
+    {
+      "name": "undo",
+      "description": "Remove the last exchange"
+    },
+    {
+      "name": "status",
+      "description": "Show Hermes session status"
+    },
+    {
+      "name": "sethome",
+      "description": "Set this chat as the home channel"
+    },
+    {
+      "name": "stop",
+      "description": "Stop the running Hermes agent"
+    },
+    {
+      "name": "steer",
+      "description": "Inject a message after the next tool call (no interrupt)",
+      "options": [
+        {
+          "type": 3,
+          "name": "text",
+          "description": "What to tell the agent",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "compress",
+      "description": "Compress conversation context"
+    },
+    {
+      "name": "title",
+      "description": "Set or show the session title",
+      "options": [
+        {
+          "type": 3,
+          "name": "text",
+          "description": "New title. Leave empty to show.",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "resume",
+      "description": "Resume a previously-named session",
+      "options": [
+        {
+          "type": 3,
+          "name": "name",
+          "description": "Session title or id",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "usage",
+      "description": "Show token usage for this session"
+    },
+    {
+      "name": "help",
+      "description": "Show available commands"
+    },
+    {
+      "name": "insights",
+      "description": "Show usage insights and analytics"
+    },
+    {
+      "name": "reload",
+      "description": "Reload MCP servers (mcp) or the skills list (skills)",
+      "options": [
+        {
+          "type": 3,
+          "name": "target",
+          "description": "What to reload",
+          "required": false,
+          "choices": [
+            {
+              "name": "mcp",
+              "value": "mcp"
+            },
+            {
+              "name": "skills",
+              "value": "skills"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "voice",
+      "description": "Toggle voice reply mode"
+    },
+    {
+      "name": "update",
+      "description": "Update Hermes Agent to the latest version"
+    },
+    {
+      "name": "restart",
+      "description": "Gracefully restart the Hermes gateway"
+    },
+    {
+      "name": "approve",
+      "description": "Approve a pending dangerous command",
+      "options": [
+        {
+          "type": 3,
+          "name": "scope",
+          "description": "Approval scope",
+          "required": false,
+          "choices": [
+            {
+              "name": "once",
+              "value": "once"
+            },
+            {
+              "name": "session",
+              "value": "session"
+            },
+            {
+              "name": "always",
+              "value": "always"
+            },
+            {
+              "name": "all",
+              "value": "all"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "deny",
+      "description": "Deny a pending dangerous command",
+      "options": [
+        {
+          "type": 3,
+          "name": "reason",
+          "description": "Why (relayed to the agent)",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "thread",
+      "description": "Create a new thread and start a Hermes session in it",
+      "options": [
+        {
+          "type": 3,
+          "name": "name",
+          "description": "Thread name",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "queue",
+      "description": "Queue a prompt for the next turn (doesn't interrupt)",
+      "options": [
+        {
+          "type": 3,
+          "name": "text",
+          "description": "The prompt to queue",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "bg",
+      "description": "Run a prompt in a separate background session",
+      "options": [
+        {
+          "type": 3,
+          "name": "text",
+          "description": "The prompt to run",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "btw",
+      "description": "Ask a side question about the current conversation",
+      "options": [
+        {
+          "type": 3,
+          "name": "text",
+          "description": "The question to answer",
+          "required": false
+        }
+      ]
+    }
+  ]
+}

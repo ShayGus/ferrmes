@@ -7,6 +7,7 @@ mod health;
 pub(crate) mod open;
 mod patience;
 mod read;
+pub(crate) mod reader;
 mod renewal;
 mod test_run;
 mod write;
@@ -20,6 +21,7 @@ use crate::{
 };
 
 use guard::Guard;
+pub use health::StorageProbe;
 
 /// An open `state.db`.
 ///
@@ -38,6 +40,35 @@ pub struct Store {
 }
 
 impl Store {
+    /// Returns the saved chat labels, or `None` if the key has no entry.
+    ///
+    /// # Errors
+    /// Returns a store error if the database cannot be read or the value is invalid.
+    pub fn chat_labels(&self, key: &str) -> Result<Option<String>, StoreError> {
+        use rusqlite::OptionalExtension as _;
+        self.read(|db| {
+            Ok(db
+                .query_row("SELECT value FROM state_meta WHERE key=?", [key], |row| {
+                    row.get(0)
+                })
+                .optional()?)
+        })
+    }
+
+    /// Saves the latest chat labels for a Relay conversation.
+    ///
+    /// # Errors
+    /// Returns a store error if the database write fails.
+    pub fn record_chat_labels(&mut self, key: &str, value: &str) -> Result<(), StoreError> {
+        self.write(|db| {
+            db.execute(
+                "INSERT OR REPLACE INTO state_meta(key,value) VALUES (?,?)",
+                [key, value],
+            )?;
+            Ok(())
+        })
+    }
+
     /// Makes damaged search indexes again. Call it from time to time in a program that runs for days: the store takes a
     /// damaged index out of use, and an open repairs it only when no other program uses the file.
     ///

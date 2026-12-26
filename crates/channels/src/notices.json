@@ -11,7 +11,9 @@
   "gateway.clarify.question": "❓ {question}",
   "gateway.clarify.option_line": "  {index}. {choice}",
   "gateway.clarify.hint_single": "Reply with the number, the option text, or your own answer.",
-  "gateway.clarify.hint_multi": "Multiple selections allowed — reply with the numbers separated by commas or spaces (e.g. \"1, 3\"), the option text, or your own answer."
+  "gateway.clarify.hint_multi": "Multiple selections allowed — reply with the numbers separated by commas or spaces (e.g. \"1, 3\"), the option text, or your own answer.",
+  "platform.email.image_line": "Image: {url}",
+  "platform.email.standalone_subject": "Hermes Agent"
  },
  "zh": {
   "gateway.notify.media_kind.audio": "音频",
@@ -25,7 +27,9 @@
   "gateway.clarify.question": "❓ {question}",
   "gateway.clarify.option_line": "  {index}. {choice}",
   "gateway.clarify.hint_single": "回复编号、选项文字，或你自己的答案。",
-  "gateway.clarify.hint_multi": "可多选——回复以逗号或空格分隔的编号（例如 \"1, 3\"）、选项文字，或你自己的答案。"
+  "gateway.clarify.hint_multi": "可多选——回复以逗号或空格分隔的编号（例如 \"1, 3\"）、选项文字，或你自己的答案。",
+  "platform.email.image_line": "图片：{url}",
+  "platform.email.standalone_subject": "Hermes Agent"
  },
  "zh-hant": {
   "gateway.notify.media_kind.audio": "音訊",
@@ -39,7 +43,9 @@
   "gateway.clarify.question": "❓ {question}",
   "gateway.clarify.option_line": "  {index}. {choice}",
   "gateway.clarify.hint_single": "請回覆編號、選項文字，或你自己的答案。",
-  "gateway.clarify.hint_multi": "可複選 — 請回覆以逗號或空格分隔的編號（例如「1, 3」）、選項文字，或你自己的答案。"
+  "gateway.clarify.hint_multi": "可複選 — 請回覆以逗號或空格分隔的編號（例如「1, 3」）、選項文字，或你自己的答案。",
+  "platform.email.image_line": "圖片：{url}",
+  "platform.email.standalone_subject": "Hermes Agent"
  },
  "ja": {
   "gateway.notify.media_kind.audio": "音声",
@@ -53,7 +59,9 @@
   "gateway.clarify.question": "❓ {question}",
   "gateway.clarify.option_line": "  {index}. {choice}",
   "gateway.clarify.hint_single": "番号、選択肢のテキスト、または自由回答で返信してください。",
-  "gateway.clarify.hint_multi": "複数選択できます — カンマまたはスペース区切りの番号 (例: \"1, 3\")、選択肢のテキスト、または自由回答で返信してください。"
+  "gateway.clarify.hint_multi": "複数選択できます — カンマまたはスペース区切りの番号 (例: \"1, 3\")、選択肢のテキスト、または自由回答で返信してください。",
+  "platform.email.image_line": "画像: {url}",
+  "platform.email.standalone_subject": "Hermes Agent"
  },
  "de": {
   "gateway.notify.media_kind.audio": "Audio",
@@ -67,7 +75,9 @@
   "gateway.clarify.question": "❓ {question}",
   "gateway.clarify.option_line": "  {index}. {choice}",
   "gateway.clarify.hint_single": "Antworten Sie mit der Nummer, dem Optionstext oder Ihrer eigenen Antwort.",
-  "gateway.clarify.hint_multi": "Mehrfachauswahl möglich — antworten Sie mit den Nummern, getrennt durch Kommas oder Leerzeichen (z. B. \"1, 3\"), dem Optionstext oder Ihrer eigenen Antwort."
+  "gateway.clarify.hint_multi": "Mehrfachauswahl möglich — antworten Sie mit den Nummern, getrennt durch Kommas oder Leerzeichen (z. B. \"1, 3\"), dem Optionstext oder Ihrer eigenen Antwort.",
+  "platform.email.image_line": "Bild: {url}",
+  "platform.email.standalone_subject": "Hermes Agent"
  },
  "es": {
   "gateway.notify.media_kind.audio": "audio",
@@ -81,7 +91,9 @@
   "gateway.clarify.question": "❓ {question}",
   "gateway.clarify.option_line": "  {index}. {choice}",
   "gateway.clarify.hint_single": "Responde con el número, el texto de la opción o tu propia respuesta.",
-  "gateway.clarify.hint_multi": "Se permiten varias selecciones — responde con los números separados por comas o espacios (p. ej. \"1, 3\"), el texto de la opción o tu propia respuesta."
+  "gateway.clarify.hint_multi": "Se permiten varias selecciones — responde con los números separados por comas o espacios (p. ej. \"1, 3\"), el texto de la opción o tu propia respuesta.",
+  "platform.email.image_line": "Imagen: {url}",
+  "platform.email.standalone_subject": "Hermes Agent"
  },
  "fr": {
   "gateway.notify.media_kind.audio": "audio",
@@ -95,7 +107,9 @@
   "gateway.clarify.question": "❓ {question}",
   "gateway.clarify.option_line": "  {index}. {choice}",
   "gateway.clarify.hint_single": "Répondez avec le numéro, le texte de l'option ou votre propre réponse.",
-  "gateway.clarify.hint_multi": "Plusieurs choix possibles — répondez avec les numéros séparés par des virgules ou des espaces (ex. \"1, 3\"), le texte de l'option ou votre propre réponse."
+  "gateway.clarify.hint_multi": "Plusieurs choix possibles — répondez avec les numéros séparés par des virgules ou des espaces (ex. \"1, 3\"), le texte de l'option ou votre propre réponse.",
+  "platform.email.image_line": "Image : {url}",
+  "platform.email.standalone_subject": "Hermes Agent"
  },
  "tr": {
   "gateway.notify.media_kind.audio": "ses",
@@ -109,7 +123,9 @@
   "gateway.clarify.question": "❓ {question}",
   "gateway.clarify.option_line": "  {index}. {choice}",
   "gateway.clarify.hint_single": "Numarayı, seçenek metnini veya kendi yanıtınızı yazın.",
-  "gateway.clarify.hint_multi": "Birden fazla seçim yapılabilir — numaraları virgül veya boşlukla ayırarak (örn. \"1, 3\"), seçenek metnini veya kendi yanıtınızı yazın."
+  "gateway.clarify.hint_multi": "Birden fazla seçim yapılabilir — numaraları virgül veya boşlukla ayırarak (örn. \"1, 3\"), seçenek metnini veya kendi yanıtınızı yazın.",
+  "platform.email.image_line": "Görüntü: {url}",
+  "platform.email.standalone_subject": "Hermes Agent"
  },
  "uk": {
   "gateway.notify.media_kind.audio": "аудіо",
@@ -123,7 +139,9 @@
   "gateway.clarify.question": "❓ {question}",
   "gateway.clarify.option_line": "  {index}. {choice}",
   "gateway.clarify.hint_single": "Відповідайте номером, текстом варіанта або власною відповіддю.",
-  "gateway.clarify.hint_multi": "Можна вибрати кілька — відповідайте номерами через кому або пробіл (напр. \"1, 3\"), текстом варіантів або власною відповіддю."
+  "gateway.clarify.hint_multi": "Можна вибрати кілька — відповідайте номерами через кому або пробіл (напр. \"1, 3\"), текстом варіантів або власною відповіддю.",
+  "platform.email.image_line": "Зображення: {url}",
+  "platform.email.standalone_subject": "Hermes Agent"
  },
  "af": {
   "gateway.notify.media_kind.audio": "klank",
@@ -137,7 +155,9 @@
   "gateway.clarify.question": "❓ {question}",
   "gateway.clarify.option_line": "  {index}. {choice}",
   "gateway.clarify.hint_single": "Antwoord met die nommer, die opsieteks, of jou eie antwoord.",
-  "gateway.clarify.hint_multi": "Veelvuldige keuses toegelaat — antwoord met die nommers geskei deur kommas of spasies (bv. \"1, 3\"), die opsieteks, of jou eie antwoord."
+  "gateway.clarify.hint_multi": "Veelvuldige keuses toegelaat — antwoord met die nommers geskei deur kommas of spasies (bv. \"1, 3\"), die opsieteks, of jou eie antwoord.",
+  "platform.email.image_line": "Beeld: {url}",
+  "platform.email.standalone_subject": "Hermes Agent"
  },
  "ko": {
   "gateway.notify.media_kind.audio": "오디오",
@@ -151,7 +171,9 @@
   "gateway.clarify.question": "❓ {question}",
   "gateway.clarify.option_line": "  {index}. {choice}",
   "gateway.clarify.hint_single": "번호, 선택지 텍스트, 또는 직접 작성한 답으로 답해 주세요.",
-  "gateway.clarify.hint_multi": "여러 개를 선택할 수 있어요 — 쉼표나 공백으로 구분한 번호(예: \"1, 3\"), 선택지 텍스트, 또는 직접 작성한 답으로 답해 주세요."
+  "gateway.clarify.hint_multi": "여러 개를 선택할 수 있어요 — 쉼표나 공백으로 구분한 번호(예: \"1, 3\"), 선택지 텍스트, 또는 직접 작성한 답으로 답해 주세요.",
+  "platform.email.image_line": "이미지: {url}",
+  "platform.email.standalone_subject": "Hermes Agent"
  },
  "it": {
   "gateway.notify.media_kind.audio": "audio",
@@ -165,7 +187,9 @@
   "gateway.clarify.question": "❓ {question}",
   "gateway.clarify.option_line": "  {index}. {choice}",
   "gateway.clarify.hint_single": "Rispondi con il numero, il testo dell'opzione o una tua risposta.",
-  "gateway.clarify.hint_multi": "Selezione multipla consentita — rispondi con i numeri separati da virgole o spazi (es. \"1, 3\"), il testo dell'opzione o una tua risposta."
+  "gateway.clarify.hint_multi": "Selezione multipla consentita — rispondi con i numeri separati da virgole o spazi (es. \"1, 3\"), il testo dell'opzione o una tua risposta.",
+  "platform.email.image_line": "Immagine: {url}",
+  "platform.email.standalone_subject": "Hermes Agent"
  },
  "ga": {
   "gateway.notify.media_kind.audio": "fuaime",
@@ -179,7 +203,9 @@
   "gateway.clarify.question": "❓ {question}",
   "gateway.clarify.option_line": "  {index}. {choice}",
   "gateway.clarify.hint_single": "Freagair leis an uimhir, le téacs na rogha, nó le do fhreagra féin.",
-  "gateway.clarify.hint_multi": "Ceadaítear roghanna iolracha — freagair leis na huimhreacha scartha le camóga nó spásanna (m.sh. \"1, 3\"), le téacs na rogha, nó le do fhreagra féin."
+  "gateway.clarify.hint_multi": "Ceadaítear roghanna iolracha — freagair leis na huimhreacha scartha le camóga nó spásanna (m.sh. \"1, 3\"), le téacs na rogha, nó le do fhreagra féin.",
+  "platform.email.image_line": "Íomhá: {url}",
+  "platform.email.standalone_subject": "Hermes Agent"
  },
  "pt": {
   "gateway.notify.media_kind.audio": "áudio",
@@ -193,7 +219,9 @@
   "gateway.clarify.question": "❓ {question}",
   "gateway.clarify.option_line": "  {index}. {choice}",
   "gateway.clarify.hint_single": "Responda com o número, o texto da opção ou sua própria resposta.",
-  "gateway.clarify.hint_multi": "Várias seleções permitidas — responda com os números separados por vírgulas ou espaços (ex.: \"1, 3\"), com o texto da opção ou com sua própria resposta."
+  "gateway.clarify.hint_multi": "Várias seleções permitidas — responda com os números separados por vírgulas ou espaços (ex.: \"1, 3\"), com o texto da opção ou com sua própria resposta.",
+  "platform.email.image_line": "Imagem: {url}",
+  "platform.email.standalone_subject": "Hermes Agent"
  },
  "ru": {
   "gateway.notify.media_kind.audio": "аудио",
@@ -207,7 +235,9 @@
   "gateway.clarify.question": "❓ {question}",
   "gateway.clarify.option_line": "  {index}. {choice}",
   "gateway.clarify.hint_single": "Ответьте номером, текстом варианта или своим ответом.",
-  "gateway.clarify.hint_multi": "Можно выбрать несколько вариантов — ответьте номерами через запятую или пробел (например, \"1, 3\"), текстом варианта или своим ответом."
+  "gateway.clarify.hint_multi": "Можно выбрать несколько вариантов — ответьте номерами через запятую или пробел (например, \"1, 3\"), текстом варианта или своим ответом.",
+  "platform.email.image_line": "Изображение: {url}",
+  "platform.email.standalone_subject": "Hermes Agent"
  },
  "hu": {
   "gateway.notify.media_kind.audio": "hang",
@@ -221,7 +251,9 @@
   "gateway.clarify.question": "❓ {question}",
   "gateway.clarify.option_line": "  {index}. {choice}",
   "gateway.clarify.hint_single": "Válaszolj a sorszámmal, az opció szövegével vagy a saját válaszoddal.",
-  "gateway.clarify.hint_multi": "Több választás is lehetséges — válaszolj a sorszámokkal vesszővel vagy szóközzel elválasztva (pl. \"1, 3\"), az opció szövegével vagy a saját válaszoddal."
+  "gateway.clarify.hint_multi": "Több választás is lehetséges — válaszolj a sorszámokkal vesszővel vagy szóközzel elválasztva (pl. \"1, 3\"), az opció szövegével vagy a saját válaszoddal.",
+  "platform.email.image_line": "Kép: {url}",
+  "platform.email.standalone_subject": "Hermes Agent"
  },
  "ar": {
   "gateway.notify.media_kind.audio": "صوت",
@@ -235,6 +267,8 @@
   "gateway.clarify.question": "❓ {question}",
   "gateway.clarify.option_line": "  {index}. {choice}",
   "gateway.clarify.hint_single": "أجب بالرقم، أو بنص الخيار، أو بإجابتك الخاصة.",
-  "gateway.clarify.hint_multi": "يُسمح بتحديد أكثر من خيار — أجب بالأرقام مفصولة بفواصل أو مسافات (مثلًا \"1, 3\")، أو بنص الخيار، أو بإجابتك الخاصة."
+  "gateway.clarify.hint_multi": "يُسمح بتحديد أكثر من خيار — أجب بالأرقام مفصولة بفواصل أو مسافات (مثلًا \"1, 3\")، أو بنص الخيار، أو بإجابتك الخاصة.",
+  "platform.email.image_line": "صورة: {url}",
+  "platform.email.standalone_subject": "Hermes Agent"
  }
 }

@@ -11,7 +11,10 @@ use std::{
     os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt, fchown},
     path::{Path, PathBuf},
     process,
-    sync::atomic::{AtomicBool, Ordering::Relaxed},
+    sync::{
+        OnceLock,
+        atomic::{AtomicBool, Ordering::Relaxed},
+    },
 };
 
 use chrono::{DateTime, TimeDelta, Utc};
@@ -126,6 +129,7 @@ pub(super) struct RuntimeStatus {
     /// The turns that a gateway waits for before it stops. `hermes update` names them.
     pub(super) active_work: Option<Vec<Value>>,
     platforms: serde_json::Map<String, serde_json::Value>,
+    session_store: SessionStore,
     updated_at: DateTime<Utc>,
     code_sha: Option<String>,
     code_version: &'static str,
@@ -133,6 +137,16 @@ pub(super) struct RuntimeStatus {
     /// and it stays there.
     #[serde(skip_serializing_if = "Option::is_none")]
     desired_state: Option<Value>,
+}
+
+/// Whether the gateway can use `state.db`.
+#[derive(Clone, Copy, Debug, Default, Serialize)]
+#[serde(tag = "status", rename_all = "lowercase")]
+pub(super) enum SessionStore {
+    #[default]
+    Unknown,
+    Ok,
+    Unavailable,
 }
 
 /// The right to serve one home. It ends when this value is dropped.
@@ -151,6 +165,7 @@ pub(super) struct Ownership {
     is_draining: AtomicBool,
     /// Somebody asked for a restart. The program that watches the gateway starts it again.
     wants_restart: AtomicBool,
+    session_store: OnceLock<SessionStore>,
 }
 
 impl Ownership {
@@ -176,6 +191,7 @@ impl Ownership {
             has_failed: AtomicBool::new(false),
             is_draining: AtomicBool::new(false),
             wants_restart: AtomicBool::new(false),
+            session_store: OnceLock::new(),
         }
     }
 
@@ -220,11 +236,18 @@ impl Ownership {
             active_agents,
             active_work: None,
             platforms: serde_json::Map::new(),
+            session_store: self.session_store.get().copied().unwrap_or_default(),
             updated_at: Utc::now(),
             code_sha: None,
             code_version: HERMES_VERSION,
             desired_state: None,
         }
+    }
+
+    /// Writes whether `state.db` opened. The gateway is not ready yet.
+    pub(super) fn announce_the_session_store(&self, state: SessionStore) {
+        self.session_store.get_or_init(|| state);
+        self.announce_the_start();
     }
 
     /// Writes that the gateway is not ready yet.

@@ -72,6 +72,9 @@ pub(crate) fn content(
     })
 }
 
+pub(super) const NO_TOOL_CALLS: &str =
+    "Failed to deserialize tool_calls in get_messages, falling back to []";
+
 /// The calls, if the cell has a list with some. Hermes gives each other JSON as it is, and an empty list for text that
 /// is no JSON.
 fn tool_calls(
@@ -85,7 +88,7 @@ fn tool_calls(
         return Ok(Vec::new());
     }
     let json = json::or_warn(json::from_cell(cell), || {
-        warnings.push("Failed to deserialize tool_calls in get_messages, falling back to []");
+        warnings.push(NO_TOOL_CALLS);
     })?;
     let json = json.unwrap_or_else(|| Json::from_iter::<[Json; 0]>([]));
     let items = json.to_items().unwrap_or_default();

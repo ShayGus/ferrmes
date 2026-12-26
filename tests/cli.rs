@@ -21,3 +21,167 @@ fn a_hermes_command_that_is_not_ported_is_rejected() {
     assert_eq!(output.stdout, b"");
     assert!(String::from_utf8_lossy(&output.stderr).contains("unrecognized subcommand 'chat'"));
 }
+
+#[test]
+fn whatsapp_matches_the_offline_hermes_command() {
+    #[derive(serde::Deserialize)]
+    struct Case {
+        args: Vec<String>,
+        exit: i32,
+        stdout: String,
+        stderr: String,
+    }
+    let cases: Vec<Case> =
+        serde_json::from_str(include_str!("../crates/channels/hermes/whatsapp_cli.json")).unwrap();
+    assert_eq!(cases.len(), 8);
+    let abbreviated = cases
+        .iter()
+        .filter(|case| {
+            case.args
+                .get(1)
+                .is_some_and(|arg| arg == "--passkey-browser")
+        })
+        .map(|case| {
+            let mut args = case.args.clone();
+            args[1] = "--passkey-b".into();
+            Case {
+                args,
+                exit: case.exit,
+                stdout: case.stdout.clone(),
+                stderr: case.stderr.clone(),
+            }
+        });
+    for case in cases.iter().chain(abbreviated.collect::<Vec<_>>().iter()) {
+        let home = tempfile::tempdir().unwrap();
+        let profile = home.path().join("profile");
+        let output = Command::new(env!("CARGO_BIN_EXE_ferrmes"))
+            .env_clear()
+            .env("HOME", home.path())
+            .env("HERMES_HOME", &profile)
+            .args(&case.args)
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8(output.stderr).unwrap(),
+            case.stderr,
+            "{:?}",
+            case.args
+        );
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap(),
+            case.stdout,
+            "{:?}",
+            case.args
+        );
+        assert_eq!(output.status.code(), Some(case.exit), "{:?}", case.args);
+        assert!(!profile.exists(), "do not start pairing without a terminal");
+    }
+}
+
+#[test]
+fn hermes_standalone_commands_resolve_existing_profiles_only() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path();
+    let work = root.join("profiles/work");
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::write(
+        work.join("config.yaml"),
+        "platforms:\n  webhook:\n    enabled: true\n",
+    )
+    .unwrap();
+    std::fs::write(
+        work.join("webhook_subscriptions.json"),
+        r#"{"only-work":{"deliver":"log"}}"#,
+    )
+    .unwrap();
+    let run = |flags: &[&str], args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_ferrmes"))
+            .env_clear()
+            .env("HOME", root)
+            .env("HERMES_HOME", root)
+            .args(flags)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    for args in [&["webhook", "list"][..], &["whatsapp"]] {
+        let invalid = run(&["-p", "Work Bot"], args);
+        assert_eq!(invalid.status.code(), Some(2));
+        let error = String::from_utf8(invalid.stderr).unwrap();
+        assert!(error.contains("'Work Bot' is not a valid profile name"));
+        assert!(error.contains("hermes profile list"));
+    }
+    let folded = root.join("profiles/strasse");
+    std::fs::create_dir(&folded).unwrap();
+    std::fs::copy(work.join("config.yaml"), folded.join("config.yaml")).unwrap();
+    assert!(
+        run(&["-p", "Straße"], &["webhook", "list"])
+            .status
+            .success()
+    );
+    for flags in [&["-p", "Work"][..], &[]] {
+        std::fs::write(
+            root.join("active_profile"),
+            if flags.is_empty() { "work" } else { "missing" },
+        )
+        .unwrap();
+        let list = run(flags, &["webhook", "list"]);
+        assert!(list.status.success(), "{list:?}");
+        assert!(
+            String::from_utf8_lossy(&list.stdout).contains("only-work"),
+            "{list:?}"
+        );
+        let setup = run(flags, &["whatsapp"]);
+        assert!(
+            String::from_utf8_lossy(&setup.stderr).contains("requires an interactive terminal"),
+            "{setup:?}"
+        );
+    }
+    for args in [&["whatsapp"][..], &["webhook", "list"]] {
+        let result = run(&["--profile", "missing"], args);
+        assert_eq!(result.status.code(), Some(1));
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains("Profile 'missing' does not exist.")
+        );
+        assert!(!root.join("profiles/missing").exists());
+    }
+}
+
+#[test]
+fn hermes_standalone_commands_use_suffix_and_resolve_parent_components() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join(".hermes-stage");
+    let profile = root.join("profiles/work");
+    std::fs::create_dir_all(&profile).unwrap();
+    for (path, label) in [(&profile, "named"), (&root, "main")] {
+        std::fs::write(
+            path.join("config.yaml"),
+            "platforms:\n  webhook:\n    enabled: true\n",
+        )
+        .unwrap();
+        std::fs::write(
+            path.join("webhook_subscriptions.json"),
+            format!(r#"{{"{label}":{{"deliver":"log"}}}}"#),
+        )
+        .unwrap();
+    }
+    for (path, name, label) in [
+        (None, "work", "named"),
+        (Some(root.join("profiles/x/../work")), "default", "main"),
+        (Some(profile.join("sub/..")), "work", "named"),
+    ] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_ferrmes"));
+        cmd.env_clear()
+            .env("HOME", home.path())
+            .env("HERMES_DATA_DIR_SUFFIX", "-stage")
+            .args(["-p", name]);
+        if let Some(path) = path {
+            cmd.env("HERMES_HOME", path);
+        }
+        let result = cmd.args(["webhook", "list"]).output().unwrap();
+        assert!(
+            result.status.success() && String::from_utf8_lossy(&result.stdout).contains(label),
+            "{result:?}"
+        );
+    }
+}

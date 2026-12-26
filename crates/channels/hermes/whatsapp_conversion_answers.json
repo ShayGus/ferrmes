@@ -1,0 +1,92 @@
+{
+  "answers": [
+    {
+      "status": 200,
+      "body": {
+        "success": true,
+        "messageId": "OUT1"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "success": true,
+        "messageId": "OUT2"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "success": true,
+        "messageId": "OUT3"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "success": true,
+        "messageId": "OUT4"
+      }
+    }
+  ],
+  "operations": [
+    {
+      "chat": "15550000002@s.whatsapp.net",
+      "payload": {
+        "audio": "OggS/OpusHead",
+        "mimetype": "audio/ogg; codecs=opus",
+        "ptt": true
+      }
+    },
+    {
+      "chat": "15550000002@s.whatsapp.net",
+      "payload": {
+        "video": "ftyp/moov/mdat",
+        "caption": "example",
+        "mimetype": "video/mp4",
+        "gifPlayback": true
+      }
+    },
+    {
+      "chat": "15550000002@s.whatsapp.net",
+      "payload": {
+        "audio": {
+          "type": "Buffer",
+          "data": [
+            117,
+            110,
+            107,
+            110,
+            111,
+            119,
+            110
+          ]
+        },
+        "mimetype": "audio/mpeg",
+        "ptt": false
+      }
+    },
+    {
+      "chat": "15550000002@s.whatsapp.net",
+      "payload": {
+        "image": {
+          "type": "Buffer",
+          "data": [
+            117,
+            110,
+            114,
+            101,
+            97,
+            100,
+            97,
+            98,
+            108,
+            101
+          ]
+        },
+        "caption": "example",
+        "mimetype": "image/gif"
+      }
+    }
+  ]
+}

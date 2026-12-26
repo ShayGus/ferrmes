@@ -197,21 +197,18 @@ impl WebHook {
             hide_phone(&to),
             text.chars().count(),
         );
-        self.gateway.handle_message(MessageEvent {
-            text,
-            kind: MessageKind::Text,
-            source: SessionSource {
+        self.gateway.handle_message(MessageEvent::new(
+            SessionSource {
                 chat_name: Some(from.clone()),
                 user_id: Some(from.clone()),
                 user_name: Some(from.clone()),
                 is_bot: self.bots.contains(&from),
-                message_id: Some(message_id.clone()).filter(|id| !id.is_empty()),
+                message_id: Some(message_id).filter(|id| !id.is_empty()),
                 ..SessionSource::new(Platform::Sms, from)
             },
-            message_id,
-            attachments: Vec::new(),
-            reply_to: None,
-            raw: RawMessage::Form(form),
-        });
+            text,
+            MessageKind::Text,
+            RawMessage::Form(form),
+        ));
     }
 }

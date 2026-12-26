@@ -25,7 +25,7 @@ pub use ids::{
     EmptyIdError, MessageId, MessageUid, PlatformMessageId, SessionId, Source, ToolCallId,
     ToolCallUid,
 };
-pub use json::{Json, JsonError, JsonObject};
+pub use json::{Json, JsonError, JsonObject, decode_json_text, python_float};
 pub use message::{
     AssistantMessage, BatchMessage, CallUids, Content, Effect, Message, MessageDetails,
     MessageLinks, NewMessage, OtherMessage, ProviderJson, Reasoning, Role, StoredMessage,
@@ -33,6 +33,6 @@ pub use message::{
 };
 /// Text that can have half of a surrogate pair, as a text of Python can.
 pub use rustpython_wtf8::{Wtf8, Wtf8Buf};
-pub use session::{ModelConfig, NewSession, Route, Session, SessionDetails};
+pub use session::{ModelConfig, NewSession, Route, Session, SessionDetails, SessionUsage};
 pub use timestamp::Timestamp;
 pub use unusual::{StoredValue, UnusualValues};

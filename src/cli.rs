@@ -1,5 +1,8 @@
 //! The command line. It uses the names of the `hermes` commands and options.
 
+mod webhook;
+mod whatsapp;
+
 use std::process::ExitCode;
 
 use clap::{ArgAction, Args, Parser, Subcommand};
@@ -7,11 +10,22 @@ use tracing::level_filters::LevelFilter;
 
 use crate::gateway::{self, GatewayError, HomeSources, Manner};
 
+// The root parser diagnostic in Hermes v1.0.8. See test-kit/HERMES-LICENSE.
+const USAGE: &str = "usage: hermes [-h] [--version] [-z PROMPT] [--usage-file PATH]
+              [--cpu-profile PATH] [-m MODEL] [--provider PROVIDER]
+              [--reasoning LEVEL] [-t TOOLSETS] [--resume SESSION]
+              [--no-restore-cwd] [--in DIR] [--continue [SESSION_NAME]]
+              [--worktree] [--accept-hooks] [--skills SKILLS] [--yolo]
+              [--pass-session-id] [--checkpoints] [--ignore-user-config]
+              [--ignore-rules] [--safe-mode] [--tui] [--native] [--cli]
+              [--dev]
+              <command> ...";
+
 /// A Rust port of Hermes Agent. Only a part of the gateway works today.
 #[derive(Debug, Parser)]
 #[command(version)]
 pub struct Cli {
-    /// The Hermes profile. Only `default` works today.
+    /// The Hermes profile.
     #[arg(short, long, global = true)]
     profile: Option<String>,
     #[command(subcommand)]
@@ -23,6 +37,12 @@ enum Command {
     /// The background program that the `hermes` command talks to.
     #[command(subcommand)]
     Gateway(Gateway),
+    /// Set up `WhatsApp` integration
+    #[command(name = "whatsapp", infer_long_args = true, override_help = whatsapp::HELP)]
+    WhatsApp(whatsapp::Setup),
+    /// Manage dynamic webhook subscriptions
+    #[command(name = "webhook", disable_help_flag = true)]
+    Webhook(webhook::Options),
 }
 
 #[derive(Debug, Subcommand)]
@@ -64,23 +84,39 @@ impl Cli {
     ///
     /// Returns a [`GatewayError`] when the gateway cannot start.
     pub async fn run(self) -> Result<ExitCode, GatewayError> {
-        let Command::Gateway(Gateway::Run(options)) = self.command;
-        let level_of_stderr = match (options.quiet, options.verbose) {
-            (true, _) => LevelFilter::OFF,
-            (false, 0) => LevelFilter::WARN,
-            (false, 1) => LevelFilter::INFO,
-            (false, _) => LevelFilter::DEBUG,
-        };
-        gateway::run(
-            HomeSources::from_env(self.profile),
-            level_of_stderr,
-            options.idle_exit,
-            Manner {
-                is_only_for_chats: options.sessions_only,
-                replaces: options.replace,
-                is_forced: options.force,
+        let home = HomeSources::from_env(self.profile);
+        let result = match self.command {
+            Command::Gateway(Gateway::Run(options)) => return run_gateway(home, options).await,
+            Command::WhatsApp(options) => match home.setup_path().await {
+                Ok(path) => return Ok(options.run(path).await),
+                Err(error) => error,
             },
-        )
-        .await
+            Command::Webhook(options) => match home.setup_path().await {
+                Ok(path) => return Ok(options.run(path).await),
+                Err(error) => error,
+            },
+        };
+        eprintln!("Error: {result}");
+        Ok(ExitCode::FAILURE)
     }
+}
+
+async fn run_gateway(home: HomeSources, options: Run) -> Result<ExitCode, GatewayError> {
+    let level_of_stderr = match (options.quiet, options.verbose) {
+        (true, _) => LevelFilter::OFF,
+        (false, 0) => LevelFilter::WARN,
+        (false, 1) => LevelFilter::INFO,
+        (false, _) => LevelFilter::DEBUG,
+    };
+    gateway::run(
+        home,
+        level_of_stderr,
+        options.idle_exit,
+        Manner {
+            is_only_for_chats: options.sessions_only,
+            replaces: options.replace,
+            is_forced: options.force,
+        },
+    )
+    .await
 }

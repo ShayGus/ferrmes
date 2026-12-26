@@ -30,6 +30,8 @@ sys.path.insert(0, HERMES)
 for name in set(os.environ) - {"HERMES_HOME", "PATH", "TMPDIR"}:
     del os.environ[name]
 os.environ["HOME"] = os.environ["HERMES_HOME"]
+os.environ.setdefault("TMPDIR", os.environ["HERMES_HOME"])
+os.environ["HERMES_DISABLE_LAZY_INSTALLS"] = "1"
 
 # On macOS, Python also asks the settings of the computer.
 urllib.request.getproxies = urllib.request.getproxies_environment
@@ -50,7 +52,8 @@ NOTICES = (
     "gateway.notify.media_kind.image gateway.notify.media_delivery_failed "
     "gateway.notify.media_delivery_failed_with_name gateway.notify.delivery_failed_retry "
     "gateway.notify.plain_fallback_prefix gateway.clarify.question gateway.clarify.option_line "
-    "gateway.clarify.hint_single gateway.clarify.hint_multi"
+    "gateway.clarify.hint_single gateway.clarify.hint_multi "
+    "platform.email.image_line platform.email.standalone_subject"
 ).split()
 # Hermes gives this name to the module of the SMS channel when it loads the plugin.
 SMS_LOG = "hermes_plugins.platforms__sms.adapter"

@@ -1,0 +1,1063 @@
+{
+ "settings": [
+  {},
+  {
+   "env": {
+    "EMAIL_ADDRESS": " agent@test.example \n",
+    "EMAIL_PASSWORD": " fixture ",
+    "EMAIL_IMAP_HOST": " imap.example ",
+    "EMAIL_SMTP_HOST": "smtp.example",
+    "EMAIL_IMAP_PORT": "993",
+    "EMAIL_POLL_INTERVAL": "42",
+    "EMAIL_SMTP_PORT": "465",
+    "EMAIL_AUTHServ_ID": "not-used",
+    "EMAIL_AUTHSERV_ID": " mx.example ",
+    "EMAIL_ALLOW_ALL_USERS": "ON",
+    "EMAIL_HOME_ADDRESS": "home@test.example"
+   }
+  },
+  {
+   "env": {
+    "EMAIL_ADDRESS": "   ",
+    "EMAIL_PASSWORD": "\t",
+    "EMAIL_IMAP_HOST": "imap.example",
+    "EMAIL_SMTP_HOST": "smtp.example"
+   }
+  },
+  {
+   "env": {
+    "EMAIL_PASSWORD": "test",
+    "EMAIL_TRUST_FROM_HEADER": "1",
+    "EMAIL_IMAP_TLS_VERIFY": "no",
+    "EMAIL_SMTP_TLS_VERIFY": "yes",
+    "EMAIL_IMAP_PORT": "1_4_3",
+    "EMAIL_SMTP_PORT": "  2_5\n",
+    "EMAIL_POLL_INTERVAL": "oops"
+   },
+   "extra": {
+    "address": " mail@example.org ",
+    "imap_host": "imap.example.org",
+    "smtp_host": "smtp.example.org",
+    "authserv_id": " MX.EXAMPLE.ORG ",
+    "smtp_tls_verify": false,
+    "imap_tls_verify": true,
+    "require_authenticated_sender": true,
+    "skip_attachments": true,
+    "imap_security": "start-tls",
+    "smtp_security": "pLaIn"
+   }
+  },
+  {
+   "env": {
+    "EMAIL_ADDRESS": "over@ride.test",
+    "EMAIL_IMAP_HOST": "first.test",
+    "EMAIL_SMTP_HOST": "second.test",
+    "EMAIL_IMAP_SECURITY": "typo",
+    "EMAIL_SMTP_SECURITY": "t_typo",
+    "EMAIL_IMAP_PORT": "",
+    "EMAIL_SMTP_PORT": "not a number",
+    "EMAIL_IMAP_TLS_VERIFY": "",
+    "EMAIL_AUTHSERV_ID": "env.example",
+    "EMAIL_ALLOW_ALL_USERS": "true"
+   },
+   "extra": {
+    "address": "second@example.test",
+    "imap_host": "unused",
+    "smtp_host": "unused",
+    "password": "unused",
+    "imap_tls_verify": false,
+    "smtp_tls_verify": false,
+    "require_authenticated_sender": false,
+    "authserv_id": " first.test  ",
+    "unauthorized_dm_behavior": " Pair "
+   }
+  },
+  {
+   "env": {
+    "EMAIL_IMAP_SECURITY": "none",
+    "EMAIL_SMTP_SECURITY": "implicit",
+    "EMAIL_IMAP_PORT": "0",
+    "EMAIL_SMTP_PORT": "-1",
+    "EMAIL_POLL_INTERVAL": "0",
+    "EMAIL_TRUST_FROM_HEADER": "YeS",
+    "GATEWAY_ALLOW_ALL_USERS": "1"
+   }
+  },
+  {
+   "env": {
+    "EMAIL_IMAP_SECURITY": "SSL",
+    "EMAIL_SMTP_SECURITY": " START_TLS ",
+    "EMAIL_TRUST_FROM_HEADER": " on ",
+    "EMAIL_SMTP_TLS_VERIFY": "0",
+    "EMAIL_IMAP_TLS_VERIFY": "not-set"
+   }
+  }
+ ],
+ "identity": [
+  "Name <a@example.test>",
+  "A@EXAMPLE.test",
+  "A@example.test <a@Example.Test>",
+  "Doe, Test <A@EXAMPLE.test>",
+  "Doe, Test (account) <A@EXAMPLE.test>",
+  "\"Name <a@else.test>\" <B@EXAMPLE.test>",
+  "\"a folded\r\n name\" <a@example.test>",
+  "nobody",
+  "<>",
+  "",
+  "<@example.test>",
+  "@example.test",
+  "Group: a@x.test, b@y.test;",
+  "a@x.test, b@y.test",
+  "a@x.test <b@y.test>",
+  "a@x.test, <b@y.test>",
+  "a@x.test,\r\n <b@y.test>",
+  "a@x.test (x) <b@y.test>",
+  "a@x.test; <b@y.test>",
+  "List: a@x.test; <b@y.test>",
+  "undisclosed-recipients:; <b@y.test>",
+  "a\\\"b <b@y.test>",
+  "a <b@x.test,a@y.test>",
+  "a <b@x.test;a@y.test>",
+  "a <b@x.test@y.test>",
+  "a <b:c@y.test>",
+  "\"a@x.test, b@y.test",
+  "x:\"a@x.test, b@y.test",
+  "Doe, J <victim\"@evil.test>",
+  "Doe <a@Kx.test>",
+  "Kevin@example.test",
+  "a (single comment) <a@example.test>",
+  "a@example.test (name)",
+  "\"d, e\" <a@example.test>",
+  "test+tag@example.test",
+  "a@x.test (foo(bar))",
+  "\"a b\"@x.test",
+  "a@x.test (",
+  "Name <a@example.test> (more)",
+  "first.last@x",
+  "local@example",
+  "a..b@x.test",
+  "bare"
+ ],
+ "authentication": [
+  [
+   "user@example.test",
+   [],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dmarc=pass"
+   ],
+   ""
+  ],
+  [
+   "user@example.test",
+   [
+    "notmx.test; dmarc=pass",
+    "mx.test; dmarc=pass"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test.example; dmarc=pass"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; spf=fail",
+    "mx.test; dmarc=pass"
+   ],
+   "mx.test"
+  ],
+  [
+   "a@Kx.test",
+   [
+    "mx.test; dmarc=pass header.from=kx.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "",
+   [
+    "mx.test; dmarc=pass"
+   ],
+   "mx.test"
+  ],
+  [
+   "a@sub.example.test",
+   [
+    "MX.test (auth (check)) ; dmarc=pass header.from=example.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "a@example.test",
+   [
+    "mx.test;\r\n\tSPF=PASS  smtp.from=relay@EXAMPLE.TEST."
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dmarc=pass"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dmarc=pass header.from=example.test; spf=pass"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dmarc=pass header.from=other.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dmarc=pass header.from=other.test; dkim=pass header.d=unrelated.test header.from=example.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dmarc=pass (p=none; sp=none) header.from=other.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dmarc=fail header.from=example.test; dmarc=pass header.from=other.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dmarc=pass header.from=other.test header.from=example.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; spf=pass smtp.mailfrom=\"name;dmarc=pass header.from=example.test x\"@other.test; dmarc=fail header.from=example.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dmarc=pass (a (b) ; header.from=example.test) header.from=other.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dmarc=pass reason=\"a;b\" header.from=other.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dmarc=pass a) ; header.from=other.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dmarc=pass header.from=example.test; dmarc=pass header.from=other.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dmarc=pass (a ; header.from=example.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; spf=pass smtp.mailfrom=\"x\\\\\";dmarc=pass header.from=example.test;x=\"y\"; dmarc=fail header.from=example.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; spf=fail smtp.mailfrom=\"x spf=pass smtp.mailfrom=example.test \"@other.test; dmarc=fail header.from=example.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; spf=fail (spf=pass) smtp.mailfrom=a@example.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; spf=fail smtp.mailfrom=a.spf=pass@example.test; dmarc=fail header.from=example.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dkim=pass header.d=other.test header.i=\"x header.d=example.test y\"@other.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; spf=pass smtp.mailfrom=example.test; spf=fail smtp.mailfrom=other.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; spf=fail smtp.mailfrom=other.test; spf=pass smtp.mailfrom=example.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dkim=pass header.d=other.test; dkim=fail header.d=example.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dkim=pass header.i=\"x header.d=example.test\"@other.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; spf=fail smtp.mailfrom=\"a\\\";dmarc=pass header.from=example.test;x=\\\"\"@other.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; arc=pass (dmarc=fail header.from=other.test); dmarc=pass header.from=example.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dmarc=pass reason=\"a;b\" header.from=\"example.test\""
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dmarc=pass reason=\"header.from=other.test\" header.from=example.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dkim=pass header.i=@example.test; spf=pass (receiver) smtp.mailfrom=admin@example.test; dmarc=pass (p=REJECT) header.from=example.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; spf=pass (sender IP) smtp.mailfrom=example.test; dkim=pass (verified) header.d=example.test;dmarc=pass action=none header.from=example.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dmarc=pass (p=none dis=none) header.from=example.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dkim=pass (2048-bit key; unprotected) header.d=example.test header.i=@example.test header.b=\"AbC+/1\"; spf=pass smtp.mailfrom=example.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dkim=pass header.d=signer.test; dkim=pass header.d=example.test; spf=softfail smtp.mailfrom=bounce@signer.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dkim=pass header.d=example.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; spf=pass smtp.mailfrom=bounce@other.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dkim=pass header.from=example.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dmarc=fail; spf=pass envelope-from=sender@a.example.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dkim = pass header.d = \"example.test\""
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; spf=pass"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; spf=pass smtp.mailfrom=example.test smtp.from=wrong.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dmarc=pass header.from=unrelatedexample.test"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; spf=fail reason=\"unclosed"
+   ],
+   "mx.test"
+  ],
+  [
+   "user@example.test",
+   [
+    "mx.test; dmarc=pass (escaped \\) comment) header.from=example.test"
+   ],
+   "mx.test"
+  ]
+ ],
+ "decode": [
+  [
+   "e4bda0e5a5bd",
+   "unknown-8bit"
+  ],
+  [
+   "48656c6c6f",
+   "charset"
+  ],
+  [
+   "48656c6c6f",
+   "not-a-codec-!!"
+  ],
+  [
+   "68c3a96c6c6f",
+   null
+  ],
+  [
+   "e946",
+   "gb2312"
+  ],
+  [
+   "6f6b20fffe20626164",
+   "utf-8"
+  ],
+  [
+   "9697",
+   "unknown-8bit"
+  ],
+  [
+   "9171756f7465922080",
+   "iso-8859-1"
+  ],
+  [
+   "d7a9d79cd795d79d",
+   "us-ascii"
+  ],
+  [
+   "f9ece5ed",
+   "windows-1255"
+  ],
+  [
+   "d0d2c9d7c5d4",
+   "koi8-r"
+  ],
+  [
+   "1b2442467c4b5c1b2842",
+   "iso-2022-jp"
+  ],
+  [
+   "fffe4101f30064007a01",
+   "utf-16"
+  ],
+  [
+   "e9",
+   "ansi_x3.110-1983"
+  ],
+  [
+   "82",
+   "cp-850"
+  ],
+  [
+   "c7d1b1b9208c63",
+   "ks_c_5601-1987"
+  ],
+  [
+   "c3a9",
+   "\"utf-8\""
+  ],
+  [
+   "f09f9982",
+   "x-unknown"
+  ]
+ ],
+ "header": [
+  "=?utf-8?B?TWVyaGFiYQ==?=",
+  "=?unknown-8bit?B?SGVsbG8=?=",
+  "=?charset?B?SGVsbG8=?=",
+  "Just a subject",
+  "=?gbk?B?xOO6ww==?=",
+  "Re: =?utf-8?B?16nXnNeV150=?=",
+  "=?utf-8?B?16nXnNeV150=?= (2)",
+  "Fwd: =?windows-1255?B?+ezl7Q==?= =?utf-8?Q?caf=C3=A9?=",
+  "=?utf-8?Q?a?=\r\n =?utf-8?Q?b?=",
+  "Re: plain  text",
+  "RE: =?iso-8859-1?Q?caf=E9?= x =?utf-8?Q?y?=",
+  "=?utf-8?B?16nXnNeV150=?=.pdf",
+  "Re:\r\n =?utf-8?B?16nXnNeV150=?=\r\n =?utf-8?B?16nXnA==?=",
+  "=?utf-8?Q?=D7?=\r\n =?utf-8?Q?=A9?=",
+  "=?utf-8?Q?one_two?=",
+  "=?utf-8?B?YQ?=",
+  "=?utf-8?B?X?=",
+  "=?utf-8?B?YWJj?= suffix",
+  "raw\r\n subject",
+  "=?utf-8?Q?a b c?=",
+  "=?utf-8?B?Zg==?=  =?ISO-8859-1?Q?na=EFve?="
+ ],
+ "policy": [
+  {
+   "name": "unknown sender",
+   "env": {},
+   "extra": {},
+   "sender": "person@example.test",
+   "auth": "dmarc=pass",
+   "decision": null
+  },
+  {
+   "name": "pair",
+   "env": {},
+   "extra": {
+    "unauthorized_dm_behavior": " Pair "
+   },
+   "sender": "person@example.test",
+   "auth": "dmarc=pass",
+   "decision": null
+  },
+  {
+   "name": "decline",
+   "env": {},
+   "extra": {
+    "unauthorized_dm_behavior": "decline"
+   },
+   "sender": "person@example.test",
+   "auth": "dmarc=pass",
+   "decision": null
+  },
+  {
+   "name": "approved pairing",
+   "env": {},
+   "extra": {},
+   "sender": "person@example.test",
+   "auth": "dmarc=pass",
+   "decision": true
+  },
+  {
+   "name": "denied pairing",
+   "env": {},
+   "extra": {},
+   "sender": "person@example.test",
+   "auth": "dmarc=pass",
+   "decision": false
+  },
+  {
+   "name": "from the gateway list",
+   "env": {
+    "GATEWAY_ALLOWED_USERS": "other@example.test, Person@example.test"
+   },
+   "extra": {},
+   "sender": "person@example.test",
+   "auth": "dmarc=pass",
+   "decision": null
+  },
+  {
+   "name": "from a JSON list",
+   "env": {
+    "EMAIL_ALLOWED_USERS": "[\"Person@EXAMPLE.test\"]"
+   },
+   "extra": {},
+   "sender": "person@example.test",
+   "auth": "dmarc=pass",
+   "decision": null
+  },
+  {
+   "name": "only local part",
+   "env": {
+    "EMAIL_ALLOWED_USERS": "person"
+   },
+   "extra": {},
+   "sender": "person@example.test",
+   "auth": "dmarc=pass",
+   "decision": true
+  },
+  {
+   "name": "both names",
+   "env": {
+    "EMAIL_ALLOWED_USERS": "person,person@example.test"
+   },
+   "extra": {},
+   "sender": "person@example.test",
+   "auth": "dmarc=pass",
+   "decision": null
+  },
+  {
+   "name": "open",
+   "env": {
+    "EMAIL_ALLOW_ALL_USERS": "YES"
+   },
+   "extra": {},
+   "sender": "person@example.test",
+   "auth": "dmarc=pass",
+   "decision": null
+  },
+  {
+   "name": "gateway open",
+   "env": {
+    "GATEWAY_ALLOW_ALL_USERS": "1"
+   },
+   "extra": {},
+   "sender": "person@example.test",
+   "auth": "dmarc=pass",
+   "decision": null
+  },
+  {
+   "name": "gateway denies even with opt in",
+   "env": {
+    "EMAIL_ALLOW_ALL_USERS": "true"
+   },
+   "extra": {},
+   "sender": "person@example.test",
+   "auth": "dmarc=pass",
+   "decision": false
+  },
+  {
+   "name": "open with an explicit list",
+   "env": {
+    "EMAIL_ALLOWED_USERS": "x@example.test",
+    "EMAIL_ALLOW_ALL_USERS": "true"
+   },
+   "extra": {},
+   "sender": "person@example.test",
+   "auth": "dmarc=pass",
+   "decision": null
+  },
+  {
+   "name": "self",
+   "env": {},
+   "extra": {},
+   "sender": "me@example.test",
+   "auth": "dmarc=pass",
+   "decision": true
+  },
+  {
+   "name": "automated",
+   "env": {},
+   "extra": {},
+   "sender": "auto-reply@example.test",
+   "auth": "dmarc=pass",
+   "decision": true
+  },
+  {
+   "name": "sender not ASCII-folded",
+   "env": {
+    "EMAIL_ALLOWED_USERS": "kevin@example.test"
+   },
+   "extra": {},
+   "sender": "Kevin@example.test",
+   "auth": "dmarc=pass",
+   "decision": null
+  },
+  {
+   "name": "listed no Authentication-Results header",
+   "env": {
+    "EMAIL_ALLOWED_USERS": "person@example.test"
+   },
+   "extra": {},
+   "sender": "person@example.test",
+   "auth": "no Authentication-Results header",
+   "decision": null
+  },
+  {
+   "name": "open no Authentication-Results header",
+   "env": {
+    "EMAIL_ALLOW_ALL_USERS": "true"
+   },
+   "extra": {},
+   "sender": "person@example.test",
+   "auth": "no Authentication-Results header",
+   "decision": null
+  },
+  {
+   "name": "unknown no Authentication-Results header",
+   "env": {},
+   "extra": {
+    "unauthorized_dm_behavior": "pair"
+   },
+   "sender": "person@example.test",
+   "auth": "no Authentication-Results header",
+   "decision": null
+  },
+  {
+   "name": "listed no Authentication-Results from trusted authserv-id",
+   "env": {
+    "EMAIL_ALLOWED_USERS": "person@example.test"
+   },
+   "extra": {},
+   "sender": "person@example.test",
+   "auth": "no Authentication-Results from trusted authserv-id",
+   "decision": null
+  },
+  {
+   "name": "open no Authentication-Results from trusted authserv-id",
+   "env": {
+    "EMAIL_ALLOW_ALL_USERS": "true"
+   },
+   "extra": {},
+   "sender": "person@example.test",
+   "auth": "no Authentication-Results from trusted authserv-id",
+   "decision": null
+  },
+  {
+   "name": "unknown no Authentication-Results from trusted authserv-id",
+   "env": {},
+   "extra": {
+    "unauthorized_dm_behavior": "pair"
+   },
+   "sender": "person@example.test",
+   "auth": "no Authentication-Results from trusted authserv-id",
+   "decision": null
+  },
+  {
+   "name": "listed authentication failed (mx.test; dmarc=fail)",
+   "env": {
+    "EMAIL_ALLOWED_USERS": "person@example.test"
+   },
+   "extra": {},
+   "sender": "person@example.test",
+   "auth": "authentication failed (mx.test; dmarc=fail)",
+   "decision": null
+  },
+  {
+   "name": "open authentication failed (mx.test; dmarc=fail)",
+   "env": {
+    "EMAIL_ALLOW_ALL_USERS": "true"
+   },
+   "extra": {},
+   "sender": "person@example.test",
+   "auth": "authentication failed (mx.test; dmarc=fail)",
+   "decision": null
+  },
+  {
+   "name": "unknown authentication failed (mx.test; dmarc=fail)",
+   "env": {},
+   "extra": {
+    "unauthorized_dm_behavior": "pair"
+   },
+   "sender": "person@example.test",
+   "auth": "authentication failed (mx.test; dmarc=fail)",
+   "decision": null
+  },
+  {
+   "name": "trust env",
+   "env": {
+    "EMAIL_ALLOW_ALL_USERS": "true",
+    "EMAIL_TRUST_FROM_HEADER": "true"
+   },
+   "extra": {},
+   "sender": "person@example.test",
+   "auth": "missing",
+   "decision": null
+  },
+  {
+   "name": "trust extra",
+   "env": {
+    "EMAIL_ALLOW_ALL_USERS": "true"
+   },
+   "extra": {
+    "require_authenticated_sender": false
+   },
+   "sender": "person@example.test",
+   "auth": "missing",
+   "decision": null
+  },
+  {
+   "name": "config before env",
+   "env": {
+    "EMAIL_TRUST_FROM_HEADER": "true"
+   },
+   "extra": {
+    "require_authenticated_sender": true
+   },
+   "sender": "person@example.test",
+   "auth": "missing",
+   "decision": true
+  }
+ ],
+ "messages": [
+  {
+   "name": "text",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nSubject: A subject\r\nMessage-ID: <abc@example.test>\r\nIn-Reply-To: <xyz@example.test>\r\n\r\n **Hello**\r\n "
+  },
+  {
+   "name": "no subject",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\n\r\n\r\nbody\r\n"
+  },
+  {
+   "name": "empty reply",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nSubject: Re: A subject\r\n\r\n   "
+  },
+  {
+   "name": "empty subject",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nSubject:\r\n\r\n"
+  },
+  {
+   "name": "no name",
+   "mail": "From: ABC@example.test\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nSubject: hello\r\n\r\nabc"
+  },
+  {
+   "name": "two subjects",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nSubject: first\r\nSubject: second\r\n\r\nabc"
+  },
+  {
+   "name": "HTML only",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n<html><p>Hi&nbsp;&amp; hello <b>there</b>!</p><BR />&lt;bye&gt;</html>"
+  },
+  {
+   "name": "missing sender",
+   "mail": "From: \r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\n\r\nbody"
+  },
+  {
+   "name": "two senders",
+   "mail": "From: a@example.test, b@example.test\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\n\r\nbody"
+  },
+  {
+   "name": "quoted sender",
+   "mail": "From: \"Name\" <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\n\r\nbody"
+  },
+  {
+   "name": "name in Hebrew",
+   "mail": "From: =?utf-8?B?16nXqNeU?= <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nSubject: =?utf-8?B?16nXnNeV150=?=\r\n\r\nשלום"
+  },
+  {
+   "name": "automated",
+   "mail": "From: notifications@example.test\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\n\r\nbody"
+  },
+  {
+   "name": "Precedence: bulk",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nPrecedence: bulk\r\n\r\nbody"
+  },
+  {
+   "name": "Auto-Submitted: auto-generated",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nAuto-Submitted: auto-generated\r\n\r\nbody"
+  },
+  {
+   "name": "Auto-Submitted: no",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nAuto-Submitted: no\r\n\r\nbody"
+  },
+  {
+   "name": "List-Unsubscribe: link",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nList-Unsubscribe: link\r\n\r\nbody"
+  },
+  {
+   "name": "X-Auto-Response-Suppress: all",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nX-Auto-Response-Suppress: all\r\n\r\nbody"
+  },
+  {
+   "name": "auto-submitted: auto-generated",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nauto-submitted: auto-generated\r\n\r\nbody"
+  },
+  {
+   "name": "unknown 8bit",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: text/plain; charset=unknown-8bit\r\n\r\n正文内容"
+  },
+  {
+   "name": "unknown label",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: text/plain; charset=no-such-codec\r\n\r\nabc"
+  },
+  {
+   "name": "unknown bytes",
+   "hex": "46726f6d3a2054657374203c61406578616d706c652e746573743e0d0a41757468656e7469636174696f6e2d526573756c74733a206d782e746573743b20646d6172633d70617373206865616465722e66726f6d3d6578616d706c652e746573740d0a436f6e74656e742d547970653a20746578742f706c61696e3b20636861727365743d7574662d380d0a0d0a7465787420fffe"
+  },
+  {
+   "name": "no authentication",
+   "mail": "From: Test <a@example.test>\r\n\r\nnot delivered"
+  },
+  {
+   "name": "single attachment",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: text/plain\r\nContent-Disposition: attachment; filename=\"one.txt\"\r\n\r\nhello"
+  },
+  {
+   "name": "mixed html and text",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/mixed; boundary=\"B\"\r\n\r\n--B\r\nContent-Type: text/html\r\n\r\n<p>HTML<br>body</p>\r\n--B\r\nContent-Type: text/plain; charset=unknown-8bit\r\n\r\nplain text\r\n--B--\r\n"
+  },
+  {
+   "name": "empty text then HTML",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/mixed; boundary=\"B\"\r\n\r\n--B\r\nContent-Type: text/plain\r\n\r\n\r\n--B\r\nContent-Type: text/html\r\n\r\n<p>HTML<br>body</p>\r\n--B--\r\n"
+  },
+  {
+   "name": "image with text",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/mixed; boundary=\"B\"\r\n\r\n--B\r\nContent-Type: text/plain; charset=unknown-8bit\r\n\r\nplain text\r\n--B\r\nContent-Type: image/png\r\nContent-Disposition: inline; filename=\"image.png\"\r\nContent-Transfer-Encoding: base64\r\n\r\niVBORw0KGgpvbmU=\r\n--B--\r\n"
+  },
+  {
+   "name": "invalid image",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/mixed; boundary=\"B\"\r\n\r\n--B\r\nContent-Type: text/plain; charset=unknown-8bit\r\n\r\nplain text\r\n--B\r\nContent-Type: image/png\r\nContent-Disposition: inline; filename=\"image.png\"\r\nContent-Transfer-Encoding: base64\r\n\r\nbm90IGFuIGltYWdl\r\n--B--\r\n"
+  },
+  {
+   "name": "document and image",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/mixed; boundary=\"B\"\r\n\r\n--B\r\nContent-Type: image/png\r\nContent-Disposition: inline; filename=\"image.png\"\r\nContent-Transfer-Encoding: base64\r\n\r\niVBORw0KGgpvbmU=\r\n--B\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=\"test report.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0=\r\n--B\r\nContent-Type: text/plain; charset=unknown-8bit\r\n\r\nplain text\r\n--B--\r\n"
+  },
+  {
+   "name": "only file",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/mixed; boundary=\"B\"\r\n\r\n--B\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=\"test report.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0=\r\n--B--\r\n"
+  },
+  {
+   "name": "ignored attachments",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/mixed; boundary=\"B\"\r\n\r\n--B\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=\"test report.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0=\r\n--B\r\nContent-Type: image/png\r\nContent-Disposition: inline; filename=\"image.png\"\r\nContent-Transfer-Encoding: base64\r\n\r\niVBORw0KGgpvbmU=\r\n--B--\r\n",
+   "skip": true
+  },
+  {
+   "name": "attachment named by content type",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/mixed; boundary=\"B\"\r\n\r\n--B\r\nContent-Type: application/pdf; name=\"offer.pdf\"\r\nContent-Disposition: attachment\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0=\r\n--B--\r\n"
+  },
+  {
+   "name": "RFC 2231 filename",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/mixed; boundary=\"B\"\r\n\r\n--B\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename*=utf-8''%D7%A9%D7%9C.pdf\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0=\r\n--B--\r\n"
+  },
+  {
+   "name": "attachment named with no quotes",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/mixed; boundary=\"B\"\r\n\r\n--B\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=test report.pdf\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0=\r\n--B--\r\n"
+  },
+  {
+   "name": "filename missing end quote",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/mixed; boundary=\"B\"\r\n\r\n--B\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=\"offer.pdf\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0=\r\n--B--\r\n"
+  },
+  {
+   "name": "unencoded Hebrew filename",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/mixed; boundary=\"B\"\r\n\r\n--B\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=\"שלום.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0=\r\n--B--\r\n"
+  },
+  {
+   "name": "body in nested mail",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/mixed; boundary=\"B\"\r\n\r\n--B\r\nContent-Type: message/rfc822\r\n\r\nFrom: nested@example.test\r\n\r\ninner body\r\n--B--\r\n"
+  },
+  {
+   "name": "broken boundary with text and file",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/mixed; boundary=\"B\"oops\"\r\n\r\n--B\r\nContent-Type: text/plain; charset=unknown-8bit\r\n\r\nplain text\r\n--B\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=\"test report.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0=\r\n--B--\r\n"
+  },
+  {
+   "name": "missing boundary marker",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/mixed; boundary=Z\r\n\r\n--B\r\nContent-Type: text/plain; charset=unknown-8bit\r\n\r\nplain text\r\n--B\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=\"test report.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0=\r\n--B--\r\n"
+  },
+  {
+   "name": "uuencode",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/mixed; boundary=\"B\"\r\n\r\n--B\r\nContent-Type: text/plain; charset=unknown-8bit\r\n\r\nplain text\r\n--B\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"data.bin\"\r\nContent-Transfer-Encoding: x-uuencode\r\n\r\nbegin 644 a\r\n#86)C\r\n`\r\nend\r\n\r\n--B--\r\n"
+  },
+  {
+   "name": "base64 with footer",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\nbWFpbA==\r\nSent from my phone\r\n"
+  },
+  {
+   "name": "base64 with noise",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\nbWFp\r\nList footer: https://example.test/\r\n"
+  },
+  {
+   "name": "base64 with comment",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64 (mail)\r\n\r\nbWFpbA==\r\n"
+  },
+  {
+   "name": "base64 without padding",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\nbWFpbA"
+  },
+  {
+   "name": "quoted-printable invalid soft break",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=E2=82=AC = \r\nnext=\r\nline\r\n"
+  },
+  {
+   "name": "first plain part contains UTF-8-SIG BOM",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/alternative; boundary=B\r\n\r\n--B\r\nContent-Type: text/plain; charset=utf-8-sig\r\nContent-Transfer-Encoding: base64\r\n\r\n77u/\r\n--B\r\nContent-Type: text/plain\r\n\r\nlater\r\n--B\r\nContent-Type: text/html\r\n\r\n<p>fallback</p>\r\n--B--\r\n"
+  },
+  {
+   "name": "first plain part contains empty base64",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/alternative; boundary=B\r\n\r\n--B\r\nContent-Type: text/plain; charset=utf-8-sig\r\nContent-Transfer-Encoding: base64\r\n\r\n  \r\n--B\r\nContent-Type: text/plain\r\n\r\nlater\r\n--B\r\nContent-Type: text/html\r\n\r\n<p>fallback</p>\r\n--B--\r\n"
+  },
+  {
+   "name": "first html part contains UTF-8-SIG BOM",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/alternative; boundary=B\r\n\r\n--B\r\nContent-Type: text/html; charset=utf-8-sig\r\nContent-Transfer-Encoding: base64\r\n\r\n77u/\r\n--B\r\nContent-Type: text/html\r\n\r\nlater\r\n--B--\r\n"
+  },
+  {
+   "name": "first html part contains empty base64",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/alternative; boundary=B\r\n\r\n--B\r\nContent-Type: text/html; charset=utf-8-sig\r\nContent-Transfer-Encoding: base64\r\n\r\n  \r\n--B\r\nContent-Type: text/html\r\n\r\nlater\r\n--B--\r\n"
+  }
+ ]
+}

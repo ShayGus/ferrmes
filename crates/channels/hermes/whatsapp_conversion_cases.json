@@ -1,0 +1,44 @@
+{
+  "conversions": [
+    {
+      "name": "silent.wav",
+      "mode": "opus",
+      "bytes": "UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "body": {
+        "chatId": "15550000002@s.whatsapp.net",
+        "filePath": "$HOME/silent.wav",
+        "caption": "example"
+      }
+    },
+    {
+      "name": "still.gif",
+      "mode": "mp4",
+      "bytes": "R0lGODlhAgACAIAAAP///wAAACwAAAAAAgACAAACAoRRADs=",
+      "body": {
+        "chatId": "15550000002@s.whatsapp.net",
+        "filePath": "$HOME/still.gif",
+        "caption": "example"
+      }
+    },
+    {
+      "name": "bad.wav",
+      "mode": "fallback",
+      "bytes": "dW5rbm93bg==",
+      "body": {
+        "chatId": "15550000002@s.whatsapp.net",
+        "filePath": "$HOME/bad.wav",
+        "caption": "example"
+      }
+    },
+    {
+      "name": "bad.gif",
+      "mode": "fallback",
+      "bytes": "dW5yZWFkYWJsZQ==",
+      "body": {
+        "chatId": "15550000002@s.whatsapp.net",
+        "filePath": "$HOME/bad.gif",
+        "caption": "example"
+      }
+    }
+  ]
+}

@@ -1,0 +1,1764 @@
+{
+ "settings": [
+  {},
+  {
+   "env": {
+    "WEBHOOK_ENABLED": "yes",
+    "WEBHOOK_PORT": "9080",
+    "WEBHOOK_SECRET": "fixture-secret"
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "port": "9876",
+    "host": ""
+   },
+   "enabled": false,
+   "env": {
+    "WEBHOOK_ENABLED": "true",
+    "WEBHOOK_PORT": "bad",
+    "WEBHOOK_SECRET": ""
+   }
+  },
+  {
+   "enabled": true,
+   "extra": {
+    "max_body_bytes": 12,
+    "rate_limit": 2,
+    "script_timeout_seconds": 0,
+    "host": "::1",
+    "port": -1
+   }
+  },
+  {
+   "extra": {
+    "port": "invalid"
+   }
+  },
+  {
+   "extra": {
+    "host": "localhost",
+    "secret": "trial",
+    "routes": {
+     "zz": {
+      "prompt": "event"
+     },
+     "éé": {
+      "secret": "fixture-secret"
+     },
+     "a": {
+      "secret": "one"
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "routes": {
+     "r": {
+      "secret": null
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "routes": {
+     "r": {
+      "secret": false
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "routes": {
+     "r": {
+      "secret": 42
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "routes": {
+     "r": {
+      "secret": ""
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "routes": {
+     "r": {
+      "secret": " "
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "routes": {
+     "r": {
+      "secret": "\n"
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "routes": {
+     "r": {
+      "secret": "\t  "
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "routes": {
+     "r": {
+      "secret": "INSECURE_NO_AUTH"
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "routes": {
+     "r": {
+      "secret": "xyz"
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "host": "ip6-localhost",
+    "secret": "INSECURE_NO_AUTH",
+    "routes": {
+     "r": {
+      "enabled": true
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "host": "ip6-loopback",
+    "secret": "INSECURE_NO_AUTH",
+    "routes": {
+     "r": {
+      "enabled": true
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "host": "  LOCALHOST ",
+    "secret": "INSECURE_NO_AUTH",
+    "routes": {
+     "r": {
+      "enabled": true
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "host": "::1",
+    "secret": "INSECURE_NO_AUTH",
+    "routes": {
+     "r": {
+      "enabled": true
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "host": "127.0.0.1",
+    "secret": "INSECURE_NO_AUTH",
+    "routes": {
+     "r": {
+      "enabled": true
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "host": "0.0.0.0",
+    "secret": "INSECURE_NO_AUTH",
+    "routes": {
+     "r": {
+      "enabled": true
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "signature": "generic"
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "signature": "linear"
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "signature": "github"
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "signature": "gitlab"
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "signature": "GitHub"
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "signature": null
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "signature": true
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "signature": []
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "deliver_only": true
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "deliver_only": true,
+      "deliver": "telegram",
+      "cron_job": "id"
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "coalesce": 1
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "coalesce": {}
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "coalesce": {
+       "key": " "
+      }
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "coalesce": {
+       "key": "a",
+       "window_seconds": false
+      }
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "coalesce": {
+       "key": "a",
+       "max_wait_seconds": 0
+      }
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "coalesce": {
+       "key": "id",
+       "window_seconds": 0.5
+      }
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "coalesce": {
+       "key": "a"
+      },
+      "cron_job": "x"
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "coalesce": {
+       "key": "a"
+      },
+      "deliver_only": true,
+      "deliver": "sms"
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "batch": {}
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "batch": true
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "cron_job": "id",
+      "batch": {
+       "window_seconds": false
+      }
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "cron_job": "id",
+      "batch": {
+       "max_wait_seconds": -1
+      }
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "cron_job": "id",
+      "batch": {
+       "max_events": true
+      }
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "cron_job": "id",
+      "batch": {
+       "max_events": 0
+      }
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "cron_job": "id",
+      "batch": {
+       "max_events": 201
+      }
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "cron_job": "id",
+      "batch": {
+       "max_events": 1.5
+      }
+     }
+    }
+   }
+  },
+  {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "alerts": {
+      "cron_job": "id",
+      "batch": {
+       "window_seconds": null,
+       "max_events": 200
+      }
+     }
+    }
+   }
+  }
+ ],
+ "files": {
+  "people.txt": "June\n \nSam\n",
+  "people.json": "﻿[1, \"Sam\"]",
+  "keys.json": "{\"June\":1,\"Sam\":2}",
+  "scalar.json": "\"Sam\""
+ },
+ "transform": [
+  {
+   "payload": {
+    "name": "r",
+    "event_type": "not push",
+    "obj": {
+     "inside": null
+    },
+    "smile": "🌲",
+    "items": [
+     false,
+     4e-07
+    ]
+   },
+   "template": "{name} {obj.inside} {items.1} | {items} | {not-there} {event_type} {__raw__}",
+   "extra": {
+    "a": "{event_type}",
+    "b": "",
+    "c": [
+     "{name}"
+    ]
+   }
+  },
+  {
+   "payload": {
+    "a": "⁂",
+    "n": 1.0,
+    "f": 1e+22,
+    "l": [
+     42
+    ]
+   }
+  },
+  {
+   "payload": {
+    "data": {
+     "one": "{event_type}",
+     "two": "山"
+    }
+   },
+   "mcp": true,
+   "template": "{data} {event_type} {data}"
+  },
+  {
+   "payload": {
+    "message": "🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀🏀"
+   },
+   "template": "{__raw__}"
+  },
+  {
+   "payload": {
+    "x": [
+     "水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水水"
+    ]
+   },
+   "template": "{x}"
+  },
+  {
+   "payload": {
+    "issue": {
+     "id": "115"
+    },
+    "action": "open"
+   },
+   "coalesce": "issue.id",
+   "template": "{action}"
+  },
+  {
+   "payload": {
+    "issue": {
+     "id": "115"
+    },
+    "action": "open"
+   },
+   "coalesce": " {issue.id}/{action} ",
+   "template": "{action}"
+  },
+  {
+   "payload": {
+    "issue": {
+     "id": "115"
+    },
+    "action": "open"
+   },
+   "coalesce": "absent",
+   "template": "{action}"
+  },
+  {
+   "payload": {
+    "issue": {
+     "id": "115"
+    },
+    "action": "open"
+   },
+   "coalesce": "{issue.id}.{unknown}",
+   "template": "{action}"
+  },
+  {
+   "payload": {
+    "issue": {
+     "id": "115"
+    },
+    "action": "open"
+   },
+   "coalesce": "{event_type}",
+   "template": "{action}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": 1,
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": "yes",
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": [
+    "bad"
+   ],
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {},
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "x": true
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "all": []
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "any": []
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "not": {
+     "field": "none",
+     "exists": true
+    }
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "field": "payload.id",
+    "equals": true
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "field": "payload.id",
+    "equals": 1.0
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "field": "payload.id",
+    "equals": 0
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "field": "payload.id",
+    "not_equals": 2
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "field": "payload.id",
+    "contains": 1
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "field": "payload.id",
+    "in": [
+     true
+    ]
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "field": "none",
+    "not_equals": null
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "field": "none",
+    "missing": true
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "field": "none",
+    "missing": true,
+    "exists": true
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "field": "none",
+    "equals": null
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "field": "list.0",
+    "exists": true
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "field": "list.1",
+    "equals": [
+     1.0,
+     false
+    ],
+    "contains": "missing"
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "field": "list",
+    "contains": null
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "field": "obj",
+    "contains": "name"
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "field": "obj",
+    "regex": "\"age\": 17"
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "field": "user",
+    "regex": "(?i)^s.m$"
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "field": "user",
+    "regex": "(?=Sam)S.m\\Z"
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "field": "user",
+    "regex": "["
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "field": "user",
+    "regex": "("
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "field": "user",
+    "regex": "[z-a]"
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "field": " user.. ",
+    "in_file": "people.txt"
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "field": "user",
+    "in_file": "~/.hermes/people.json"
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "field": "user",
+    "in_file": "keys.json"
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "field": "user",
+    "in_file": "scalar.json"
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "field": "headers.X-Name",
+    "equals": "x"
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "field": "headers.x-name",
+    "equals": "x"
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "payload": {
+     "id": 1
+    },
+    "user": "Sam",
+    "obj": {
+     "name": "Sam",
+     "age": 17
+    },
+    "list": [
+     null,
+     [
+      1,
+      0
+     ]
+    ]
+   },
+   "headers": {
+    "X-Name": "x"
+   },
+   "filters": {
+    "all": [
+     {
+      "any": [
+       {
+        "field": "event",
+        "equals": "tag"
+       },
+       {
+        "field": "event_type",
+        "equals": "push"
+       }
+      ]
+     },
+     {
+      "not": {
+       "field": "payload.id",
+       "equals": 2
+      }
+     }
+    ]
+   },
+   "template": "{user}"
+  },
+  {
+   "payload": {
+    "obj": {}
+   },
+   "filters": {
+    "field": "obj",
+    "contains": []
+   }
+  },
+  {
+   "payload": {
+    "obj": {}
+   },
+   "filters": {
+    "field": "obj",
+    "contains": {}
+   }
+  }
+ ],
+ "identity": [
+  [
+   null,
+   "abc",
+   "xyz"
+  ],
+  [
+   "p",
+   "a:b",
+   "c"
+  ],
+  [
+   "p",
+   "a",
+   "b:c"
+  ],
+  [
+   "ρ",
+   "emoji|❤️",
+   "y/z\n\t\\\""
+  ]
+ ],
+ "silence": [
+  "",
+  " ",
+  "NO_REPLY",
+  "no_reply!",
+  "NO_REPLY before",
+  "answer\nNO_REPLY",
+  "okay SILENT",
+  "[silent] No changes",
+  "[SILENT] [silent]",
+  "anything\n[SILENT]\nhi",
+  "[SILENT",
+  "SILENT]",
+  "Silent",
+  "silent result",
+  "【静默】",
+  "静默。",
+  "【审核】",
+  "审核",
+  "[审核] yes",
+  "NO RESPONSE",
+  "<silent>",
+  "[SILENT]!",
+  "[SILENT]\nrun",
+  "[NO_REPLY]",
+  "NO-REPLY",
+  "SILENT.",
+  "NOREPLY",
+  "[SHH]",
+  "s​ilent",
+  "`[SILENT]` explanation",
+  "```\n[SILENT]\n```",
+  "`SILENT`",
+  "[silent]\n[no_reply]"
+ ],
+ "destination": [
+  {},
+  null,
+  {
+   "deliver": "log"
+  },
+  {
+   "deliver": "log",
+   "deliver_extra": {},
+   "extra": false
+  },
+  {
+   "deliver": "log",
+   "deliver_extra": {
+    "chat_id": "ignored"
+   },
+   "profile": "p",
+   "mirror": true,
+   "route": "alerts"
+  },
+  {
+   "deliver": "sms",
+   "deliver_extra": {
+    "chat_id": "1",
+    "thread_id": "topic",
+    "body": "extra"
+   },
+   "profile": "p",
+   "mirror": true,
+   "route": "alerts"
+  },
+  {
+   "deliver": "qqbot",
+   "deliver_extra": {},
+   "profile": "p",
+   "mirror": true,
+   "route": "alerts"
+  },
+  {
+   "deliver": "unregistered",
+   "deliver_extra": {},
+   "profile": "p",
+   "mirror": true,
+   "route": "alerts"
+  },
+  {
+   "deliver": "github_comment",
+   "deliver_extra": {
+    "repo": "p/g",
+    "pr_number": "0001",
+    "unused": "ignored"
+   },
+   "profile": "p",
+   "mirror": true,
+   "route": "alerts"
+  },
+  {
+   "deliver": "github_comment",
+   "deliver_extra": {
+    "repo": "p/g",
+    "pr_number": 0
+   },
+   "profile": "p",
+   "mirror": true,
+   "route": "alerts"
+  },
+  {
+   "deliver": "github_comment",
+   "deliver_extra": {
+    "repo": "p/g/r",
+    "pr_number": 15
+   },
+   "profile": "p",
+   "mirror": true,
+   "route": "alerts"
+  },
+  {
+   "deliver": "telegram",
+   "profile": null,
+   "mirror": false,
+   "route": "alerts",
+   "deliver_extra": {
+    "message_thread_id": 13,
+    "ignored": "x"
+   }
+  }
+ ],
+ "unusual": {
+  "leading_half": "{\"x\":\"\\ud81a\"}",
+  "trailing_half": "{\"x\":\"\\udc99\"}",
+  "pair": "{\"x\":\"\\ud83c\\udf32\"}",
+  "nan": "{\"x\":NaN}",
+  "inf": "{\"x\":Infinity}",
+  "negative_inf": "{\"x\":-Infinity}",
+  "overflow": "{\"x\":1e555}",
+  "negative_overflow": "{\"x\":-1e999}",
+  "large": "{\"x\":18446744073709551616}",
+  "negative": "{\"x\":-9223372036854775809}",
+  "limit": "{\"x\":18446744073709551615}"
+ }
+}
