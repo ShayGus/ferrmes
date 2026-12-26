@@ -133,7 +133,16 @@ fn leave_out_effects_of_log_size(mut steps: Vec<Value>) -> Vec<Value> {
         steps.extend(later.into_iter().filter(|step| !is_file_change(step)));
     }
     let is_log_damage = |step: &Value| step["can_fail"]["write_at"][0] == "state.db-wal";
-    if steps.iter().any(is_log_damage) {
+    // ferrmes-7th.32 is open: many messages put the new number from the log into the file one message earlier in Hermes,
+    // and only a number in the file stops the writes.
+    let is_new_number = |step: &Value| {
+        let change = step["can_fail"]["sql"][1].as_str();
+        change.is_some_and(|change| change.contains("application_id"))
+    };
+    if steps
+        .iter()
+        .any(|step| is_log_damage(step) || is_new_number(step))
+    {
         for step in &mut steps {
             if let Some(count) = step.pointer_mut("/append/3") {
                 *count = json!(1);
