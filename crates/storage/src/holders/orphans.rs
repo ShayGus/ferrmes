@@ -20,7 +20,7 @@ pub(crate) use linux::end_orphans;
 #[cfg(target_os = "linux")]
 mod linux {
     use std::{
-        path::{Component, Path, PathBuf},
+        path::{Path, PathBuf},
         thread,
         time::{Duration, Instant},
     };
@@ -33,7 +33,10 @@ mod linux {
     };
     use rustix::process::{Pid, Signal, kill_process};
 
-    use crate::files::{LOG, SHARED_MEMORY, beside};
+    use crate::{
+        files::{LOG, SHARED_MEMORY, beside},
+        hermes_format::abspath,
+    };
 
     use super::super::{Holder, commands::command_line, foreign::deleted_path};
 
@@ -61,15 +64,7 @@ mod linux {
 
     /// The programs that have a file of the database open for sure.
     fn certain_holders(database: &Path, holders: &[Holder]) -> Vec<u32> {
-        let absolute = std::path::absolute(database).unwrap_or_else(|_| database.to_owned());
-        let mut database = PathBuf::new();
-        for part in absolute.components() {
-            if part == Component::ParentDir {
-                database.pop();
-            } else {
-                database.push(part);
-            }
-        }
+        let database = abspath(database);
         let files: [PathBuf; 3] = [
             database.clone(),
             beside(&database, LOG),

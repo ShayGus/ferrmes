@@ -51,7 +51,7 @@ These things are not ported:
 - The [log filter](#keys-in-the-log) does not yet apply to client messages or stored chats. The gateway separately hides its own API key in model server errors.
 - The start of a question, and of a message that is not JSON, in the log.
 - Options such as `--toolsets` and `--reasoning`. The gateway refuses them with a clear message.
-- Windows. ferrmes is tested only on Linux, not on macOS.
+- Windows. ferrmes is tested on Linux. On macOS only the storage is tested.
 
 The short check of the test kit passes 0 of 101 gateway tests and 0 of 4 recorded sessions. Almost all of them need tools or the system prompt.
 
@@ -100,7 +100,7 @@ The other functions of the Hermes storage are not ported: titles and lists of ch
 - Hermes can create a chat with a parent for a branch, compression or a task.
 - Hermes can lease a turn, repair or adopt the row of a repeated message, and save a large group in chunks.
 - Two kinds of user messages are stored without `display_identity`, the check sum that finds copies of a message: a user message that starts like a summary of Hermes and has its full end mark, or has such a start after the delimiter; and a message into a running turn that has its own text for the model. Hermes adds a missing check sum itself.
-- Hermes also searches for other programs with the open file on macOS. ferrmes does it only on Linux, including systems without IPv6. On another system it does not repair a damaged table list or a damaged search index, because it cannot know if somebody uses the file.
+- ferrmes searches for other programs with the open file on Linux, including systems without IPv6, and on macOS. On another system it does not repair a damaged table list or a damaged search index, because it cannot know if somebody uses the file.
 - `Store::renew_search_index` shows no progress while it works. In Hermes the command `hermes sessions optimize-storage` does.
 
 ### How the file stays safe
@@ -109,7 +109,7 @@ The caller passes the profile, Hermes home and database settings to `Store::open
 
 - On local disks the store normally uses a write-ahead log (WAL) for recent changes. On network disks it keeps the current mode by default, but `journal_mode: wal` can enable WAL. On disks shared between a virtual machine and its host, such as a Windows disk in WSL, it refuses to enable WAL. Both kinds of shared storage can lack the shared memory WAL needs to prevent corruption. The store keeps an existing WAL even with `journal_mode: delete` because switching modes could lose another writer's changes.
 - An open makes the folder, but never the home of a deleted profile. The store can restore the owner's write access inside the supplied Hermes home. It refuses read-only files elsewhere. An empty file or a file that is no database moves aside to a name ending in `.bak`.
-- When the store detects a test run, it rejects database paths directly inside `~/.hermes` or `~/.hermes/profiles/<profile>` with `StoreError::TestRun`. It checks for a nonempty `PYTEST_CURRENT_TEST`, `PYTEST_VERSION` or `HERMES_TEST_ISOLATION`. On Linux it also checks ancestor processes for pytest or the Hermes test runner. Any nonempty value of `HERMES_STATE_DB_GUARD_BYPASS` disables this check, including `0`.
+- When the store detects a test run, it rejects database paths directly inside `~/.hermes` or `~/.hermes/profiles/<profile>` with `StoreError::TestRun`. It checks for a nonempty `PYTEST_CURRENT_TEST`, `PYTEST_VERSION` or `HERMES_TEST_ISOLATION`. On Linux and macOS it also checks ancestor processes for pytest or the Hermes test runner. Any nonempty value of `HERMES_STATE_DB_GUARD_BYPASS` disables this check, including `0`.
 - Opening an older database upgrades its schema in place to version 35 and resolves duplicate chat titles. There is no supported downgrade. The store keeps the chat and message rows. When safety refusals still block a chat, the store can exclude the refused turns at the end of the chat from the model's context and mark the user's messages with a notice. Repair can take several opens, especially for busy chats.
 - Opening the file removes the retired CJK index but leaves some older search indexes in use. Check `Store::can_renew_search_index` and call `Store::renew_search_index` to convert them to the more compact layout. Call it again to resume after an interruption. Pass `true` to also try to shrink the file once the indexes are ready.
 - An open adds missing tables, columns, indexes and triggers. For a malformed schema the store backs up the file before attempting repair. If SQLite still cannot read the schema after the last repair step edits it, the store stops before running `VACUUM` on the copy. It tries once per path per process and stops after three recorded failures for the same file fingerprint.

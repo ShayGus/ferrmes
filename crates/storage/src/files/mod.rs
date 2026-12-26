@@ -22,6 +22,9 @@ use std::{
     path::{Path, PathBuf, absolute},
 };
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+use rustix::io::Errno;
+
 /// The write-ahead log.
 pub(crate) const LOG: &str = "-wal";
 /// The memory that all programs share for the write-ahead log.
@@ -43,10 +46,13 @@ pub(crate) fn folder_of(path: &Path) -> &Path {
 
 /// The path without links, also if parts of it are missing, as `Path.resolve` of Python gives it.
 pub(crate) fn resolved(path: &Path) -> PathBuf {
-    /// The system stops at so many links too.
+    /// Linux stops at so many links too.
     const MOST_LINKS: usize = 40;
 
-    if let Ok(path) = path.canonicalize() {
+    // This function of macOS also gives the name on the disk for one with other large and small letters. Python does not.
+    if !cfg!(target_os = "macos")
+        && let Ok(path) = path.canonicalize()
+    {
         return path;
     }
     let mut resolved = PathBuf::new();
@@ -110,6 +116,28 @@ impl From<&fs::Metadata> for FileId {
     }
 }
 
+/// A file or a program can go away while somebody looks at it.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub(crate) fn is_gone(error: &io::Error) -> bool {
+    [Errno::NOENT, Errno::SRCH]
+        .iter()
+        .any(|gone| error.raw_os_error() == Some(gone.raw_os_error()))
+}
+
+impl From<&nix::sys::stat::FileStat> for FileId {
+    fn from(stat: &nix::sys::stat::FileStat) -> Self {
+        // On macOS this number has a sign, and `MetadataExt::dev` gives it in the same way.
+        #[cfg(target_os = "macos")]
+        let device = i64::from(stat.st_dev).cast_unsigned();
+        #[cfg(not(target_os = "macos"))]
+        let device = stat.st_dev;
+        Self {
+            device,
+            inode: stat.st_ino,
+        }
+    }
+}
+
 /// The numbers of the two files beside a database.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct SideFiles {
@@ -139,7 +167,22 @@ impl SideFiles {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::symlink;
+
     use super::*;
+
+    /// `Path.resolve` of Python 3.14 gives the same paths.
+    #[test]
+    fn a_circle_of_links_stays_in_the_path() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path().canonicalize().unwrap();
+        for (link, target) in [("own", "own"), ("one", "two"), ("two", "one")] {
+            symlink(target, home.join(link)).unwrap();
+        }
+        for name in ["own", "own/state.db", "one/state.db", "two/state.db"] {
+            assert_eq!(resolved(&home.join(name)), home.join(name));
+        }
+    }
 
     #[test]
     fn a_disk_without_numbers_for_its_files_gives_none() {

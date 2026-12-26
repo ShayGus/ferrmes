@@ -18,7 +18,7 @@ use crate::{
         range_locks::RangeLocks,
         rescue::{self, Moment},
     },
-    hermes_format::LOG,
+    hermes_format::{LOG, show_path},
     holders::holds_deleted_log,
 };
 
@@ -105,7 +105,7 @@ impl Guard {
                     target: LOG,
                     "Could not capture the retired WAL generation of {} at halt: {reason}. close() retries the capture \
                      and refuses to settle without it.",
-                    self.path.display(),
+                    show_path(&self.path),
                 );
             }
             error!(target: LOG, "{LOG_LOST}");
@@ -142,7 +142,7 @@ impl Guard {
     pub(super) fn stop_for_damage(&mut self, conn: &Connection, cause: String) -> StoreError {
         mark_damaged(&self.path, &cause);
         self.stop_last_checkpoint(conn);
-        let path = self.path.display();
+        let path = show_path(&self.path);
         error!(
             target: LOG,
             "state.db {path} reported structural corruption outside the FTS indexes ({cause}); quarantining this \
@@ -160,7 +160,7 @@ impl Guard {
                 target: LOG,
                 "Could not disable SQLite's close-time checkpoint on the quarantined handle for {}; closing it may \
                  checkpoint retired frames over the newer generation.\n{}",
-                self.path.display(),
+                show_path(&self.path),
                 sqlite_message(&error),
             );
         }
@@ -176,9 +176,9 @@ impl Guard {
             target: LOG,
             "Captured the retired WAL generation of {} at {} to {}; read its manifest.json before deciding whether those \
              frames belong on top of the file now at the path.",
-            self.path.display(),
+            show_path(&self.path),
             moment.name(),
-            folder.display(),
+            show_path(&folder),
         );
         self.rescued = Some(folder.clone());
         Ok(folder)
@@ -208,7 +208,7 @@ impl Guard {
     /// connection.
     pub(super) fn settle(&mut self, conn: &Connection) -> Result<bool, StoreError> {
         let path = self.path.clone();
-        let path = path.display();
+        let path = show_path(&path);
         let is_lost = self.is_log_lost || (!self.side_files.is_empty() && self.has_lost_log());
         if is_lost {
             self.is_log_lost = true;
@@ -226,7 +226,7 @@ impl Guard {
                 "Skipping the close-time WAL checkpoint for {path}: this handle's WAL/SHM generation was deleted or \
                  replaced; the retired generation is captured at {}. Stop the other writers before reopening and inspect \
                  the capture before deciding its disposition.",
-                folder.display(),
+                show_path(&folder),
             );
             return Ok(false);
         }
@@ -278,7 +278,7 @@ mod tests {
         }
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn a_store_reopens_after_saving_a_deleted_log() {
         if !is_alone("store::guard::tests::a_store_reopens_after_saving_a_deleted_log") {
@@ -293,15 +293,11 @@ mod tests {
         open().close().unwrap();
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn shared_memory_that_came_after_the_open_gets_a_lock_too() {
-        use nix::{
-            errno::Errno,
-            fcntl::{FcntlArg, fcntl},
-            libc,
-        };
-        use std::os::fd::AsRawFd;
+        use nix::libc;
+        use std::{io, os::fd::AsRawFd};
 
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");
@@ -316,19 +312,28 @@ mod tests {
             .unwrap();
         guard.renew_locks();
         let memory = beside(&path, SHARED_MEMORY);
-        let try_write_lock = || {
+        let try_write_lock = || -> io::Result<()> {
             drop(fs::File::open(&memory).unwrap());
             let file = fs::OpenOptions::new().write(true).open(&memory).unwrap();
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "the system has these small numbers in short fields"
+            )]
             let byte = libc::flock {
-                l_type: libc::F_WRLCK.try_into().unwrap(),
-                l_whence: libc::SEEK_SET.try_into().unwrap(),
+                l_type: libc::F_WRLCK as libc::c_short,
+                l_whence: libc::SEEK_SET as libc::c_short,
                 l_start: 128,
                 l_len: 1,
                 l_pid: 0,
             };
-            fcntl(file.as_raw_fd(), FcntlArg::F_OFD_SETLK(&byte))
+            #[cfg(target_os = "macos")]
+            ferrmes_open_file_lock::set_lock(file.as_raw_fd(), &byte)?;
+            #[cfg(target_os = "linux")]
+            nix::fcntl::fcntl(file.as_raw_fd(), nix::fcntl::FcntlArg::F_OFD_SETLK(&byte))?;
+            Ok(())
         };
-        assert_eq!(try_write_lock(), Err(Errno::EAGAIN));
+        let refused = try_write_lock().map_err(|error| error.kind());
+        assert_eq!(refused, Err(io::ErrorKind::WouldBlock));
         guard.release_locks();
         try_write_lock().unwrap();
     }
@@ -344,6 +349,7 @@ mod tests {
         guard.release_locks();
     }
 
+    /// Hermes looks at its own open files only on Linux.
     #[cfg(target_os = "linux")]
     #[test]
     fn a_log_that_somebody_deleted_before_the_first_look_is_lost() {

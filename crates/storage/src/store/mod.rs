@@ -221,7 +221,8 @@ mod tests {
         let start = Instant::now();
         let read = store.session(&SessionId::new("s1").unwrap());
         assert!(matches!(read, Err(StoreError::Locked)));
-        assert_eq!(start.elapsed().as_secs(), 5);
+        // SQLite counts only the time that it asked to sleep, and a busy computer sleeps longer.
+        assert!((5..10).contains(&start.elapsed().as_secs()));
         other.execute_batch("COMMIT").unwrap();
         // A write keeps its short wait, also after a read that failed.
         assert_eq!(pragma(&store, "busy_timeout"), 1_000);

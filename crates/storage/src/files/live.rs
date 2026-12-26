@@ -23,31 +23,41 @@ fn live() -> MutexGuard<'static, HashMap<PathBuf, usize>> {
     LIVE.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+const READ_WRITE: OpenFlags = OpenFlags::SQLITE_OPEN_READ_WRITE
+    .union(OpenFlags::SQLITE_OPEN_CREATE)
+    .union(OpenFlags::SQLITE_OPEN_NO_MUTEX);
+
 /// A connection that the whole program knows, so that no other code of it opens and closes the file.
 #[derive(Debug)]
 pub(crate) struct LiveConnection {
     // The order counts: the entry goes away after the file is closed.
     conn: Connection,
-    _entry: Entry,
+    _entry: Option<Entry>,
 }
 
 impl LiveConnection {
     pub(crate) fn open(path: &Path) -> rusqlite::Result<Self> {
-        let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
-            | OpenFlags::SQLITE_OPEN_CREATE
-            | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-        Self::with_flags(path, flags)
+        Self::with_flags(path, READ_WRITE, Some(Entry::new(resolved(path))))
+    }
+
+    /// The connection of the store. Hermes asks `SQLite` for the path of this one, and cannot read one with an unknown
+    /// byte. So it does not know such a connection. For all others it takes the path that it already has.
+    pub(crate) fn open_store(path: &Path) -> rusqlite::Result<Self> {
+        if resolved(path).to_str().is_some() {
+            return Self::open(path);
+        }
+        Self::with_flags(path, READ_WRITE, None)
     }
 
     pub(crate) fn read_only(path: &Path) -> rusqlite::Result<Self> {
         Self::with_flags(
             path,
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+            Some(Entry::new(resolved(path))),
         )
     }
 
-    fn with_flags(path: &Path, flags: OpenFlags) -> rusqlite::Result<Self> {
-        let entry = Entry::new(path);
+    fn with_flags(path: &Path, flags: OpenFlags, entry: Option<Entry>) -> rusqlite::Result<Self> {
         Ok(Self {
             conn: Connection::open_with_flags(path, flags)?,
             _entry: entry,
@@ -73,8 +83,7 @@ impl DerefMut for LiveConnection {
 struct Entry(PathBuf);
 
 impl Entry {
-    fn new(path: &Path) -> Self {
-        let path = resolved(path);
+    fn new(path: PathBuf) -> Self {
         *live().entry(path.clone()).or_default() += 1;
         Self(path)
     }
@@ -169,6 +178,26 @@ mod tests {
         assert_eq!(read_start(&path, 16), Some(Vec::new()));
         assert_eq!(read_start(home.path(), 16), None);
         Ok(())
+    }
+
+    /// `connect_tracked` of Hermes: with a `tracking_path` it takes that one, and without it asks `SQLite`.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn only_the_store_is_unknown_when_its_path_has_an_unknown_byte() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join(OsStr::from_bytes(b"caf\xff.db"));
+        let store = LiveConnection::open_store(&path).unwrap();
+        assert!(!has_connection(&path));
+        for other in [LiveConnection::open, LiveConnection::read_only] {
+            let other = other(&path).unwrap();
+            assert!(has_connection(&path));
+            drop(other);
+            assert!(!has_connection(&path));
+        }
+        drop(store);
+        let path = home.path().join("state.db");
+        let _store = LiveConnection::open_store(&path).unwrap();
+        assert!(has_connection(&path));
     }
 
     #[test]

@@ -17,7 +17,7 @@ use crate::{
         set_aside::{lock_first_open, set_aside},
         writable,
     },
-    hermes_format::LOG,
+    hermes_format::{LOG, show_path},
     holders::{log_write_lock_holders, uses_deleted_log},
     journal::{self, JournalMode, apply_settings},
     refusals, repair, schema,
@@ -118,13 +118,13 @@ fn move_invalid(path: &Path, held: Option<&FileLock>) -> Result<(), StoreError> 
     let new_path = set_aside(path, held)?;
     let place = new_path.as_ref().map_or_else(
         || "left in place (it could not be moved aside)".to_owned(),
-        |new_path| format!("moved aside to {}", new_path.display()),
+        |new_path| format!("moved aside to {}", show_path(new_path)),
     );
     let message = format!(
         "state.db was empty or damaged ({size} bytes) and has been {place}; Hermes started with a fresh, empty session \
          database. To bring old sessions back, run `hermes sessions recover --source {} --inspect-only`, or restore a \
          snapshot with `/snapshot list` then `/snapshot restore <id>` (terminal `hermes` chat only).",
-        new_path.as_deref().unwrap_or(path).display(),
+        show_path(new_path.as_deref().unwrap_or(path)),
     );
     error!(target: LOG, "{message}");
     if new_path.is_none() && NoDatabase::at(path).is_some() {
@@ -164,7 +164,7 @@ impl Opened {
             return Err(StoreError::LogLost);
         }
         make_private(path)?;
-        let conn = LiveConnection::open(path)?;
+        let conn = LiveConnection::open_store(path)?;
         conn.busy_timeout(BUSY_TIMEOUT)?;
         let chosen = journal::choose(&conn, LABEL, &options.database)?;
         // Another program can hold the file. The choice is only the usual mode then, and not the one of the file.

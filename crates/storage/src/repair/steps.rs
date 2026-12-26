@@ -7,7 +7,7 @@ use tracing::warn;
 
 use crate::{
     error::{is_operational, sqlite_message},
-    hermes_format::LOG,
+    hermes_format::{LOG, show_path},
 };
 
 use super::{
@@ -63,7 +63,7 @@ pub(super) fn run(copy: &Path) -> Result<&'static str, Stopped> {
         }
         match health::check(copy) {
             Health::Works => {
-                warn!(target: LOG, "{}: {}", step.success, copy.display());
+                warn!(target: LOG, "{}: {}", step.success, show_path(&copy));
                 return Ok(step.name);
             }
             Health::Damaged { .. } => {}

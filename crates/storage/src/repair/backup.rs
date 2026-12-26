@@ -17,7 +17,7 @@ use crate::{
         beside, folder_of,
         live::{has_connection, with_closed_file},
     },
-    hermes_format::{LOG, os_error, os_error_with},
+    hermes_format::{LOG, os_error, os_error_with, show_path},
 };
 
 use super::{SIDE_FILES, all_files, remove};
@@ -29,7 +29,7 @@ const FREE_PART_OF_DISK: u64 = 50;
 
 /// Returns the path of the backup, or why there is none.
 pub(crate) fn save(database: &Path) -> Result<PathBuf, String> {
-    let shown = database.display();
+    let shown = show_path(database);
     if has_connection(database) {
         let reason = format!(
             "a connection to {shown} is still open in this process; raw-copying it would cancel that connection's POSIX \
@@ -55,7 +55,7 @@ pub(crate) fn save(database: &Path) -> Result<PathBuf, String> {
         info!(
             target: LOG,
             "Reusing existing forensic backup {} (identical to the damaged DB).",
-            newest.display(),
+            show_path(&newest),
         );
         return Ok(newest);
     }
@@ -119,7 +119,7 @@ fn remove_old(database: &Path) {
                 warn!(
                     target: LOG,
                     "Could not prune stale DB backup {}: {}",
-                    path.display(),
+                    show_path(&path),
                     os_error(&error, &[&path]),
                 );
             }
@@ -223,7 +223,7 @@ impl Space {
         read().map_err(|error: String| {
             format!(
                 "could not determine free space on {} ({error}); refusing the {purpose} rather than risk filling the volume",
-                folder.display(),
+                show_path(folder),
             )
         })
     }
@@ -242,7 +242,7 @@ impl Space {
             format!(
                 "only {}GB free on {}; copying the damaged DB needs {}GB and must leave {}GB headroom. {}",
                 gigabytes(self.free),
-                folder_of(database).display(),
+                show_path(folder_of(database)),
                 gigabytes(self.needed),
                 gigabytes(self.reserve),
                 hint(database),
@@ -257,7 +257,7 @@ impl Space {
                 "only {}GB free on {}; the repair snapshot needs up to {}GB, VACUUM may need another {}GB, and {}GB must \
                  remain as headroom. Free disk space, then retry.",
                 gigabytes(self.free),
-                folder_of(database).display(),
+                show_path(folder_of(database)),
                 gigabytes(self.needed),
                 gigabytes(2 * self.needed),
                 gigabytes(self.reserve),
@@ -281,7 +281,7 @@ fn hint(database: &Path) -> String {
     format!(
         "Free disk space, then retry (or recover manually with `hermes sessions recover --source {} --inspect-only` \
          first).",
-        database.display()
+        show_path(database)
     )
 }
 
@@ -343,19 +343,19 @@ mod tests {
         assert_eq!(names, ["backup", "state.db", "state.db-wal"]);
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
     fn a_part_of_the_complete_disk_stays_free() {
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");
         fs::write(&path, "123").unwrap();
         let output = std::process::Command::new("df")
-            .args(["--block-size=1", "--output=size"])
+            .arg("-Pk")
             .arg(home.path())
             .output()
             .unwrap();
         let output = String::from_utf8(output.stdout).unwrap();
-        let total: u64 = output.lines().last().unwrap().trim().parse().unwrap();
+        let blocks = output.lines().last().unwrap().split_whitespace().nth(1);
+        let total = blocks.unwrap().parse::<u64>().unwrap() * 1024;
         let space = Space::of(&path, "copy").unwrap();
         assert_eq!(space.needed, 3);
         assert!(space.free <= total);

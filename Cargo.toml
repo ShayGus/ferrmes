@@ -15,6 +15,7 @@ repository = "https://github.com/ShayGus/ferrmes"
 publish = false
 
 [workspace.dependencies]
+ferrmes-open-file-lock = { path = "crates/open-file-lock" }
 ferrmes-redact = { path = "crates/redact" }
 ferrmes-storage = { path = "crates/storage" }
 ferrmes-types = { path = "crates/types" }

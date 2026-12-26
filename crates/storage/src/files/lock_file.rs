@@ -17,7 +17,7 @@ use serde::Serialize;
 use serde_json::Value;
 use tracing::warn;
 
-use crate::hermes_format::{LOG, os_error, python_json};
+use crate::hermes_format::{LOG, os_error, python_json, show_path};
 
 use super::FileId;
 
@@ -100,7 +100,7 @@ pub(crate) fn try_as_owner(
 ) -> Result<FileLock, NoLock> {
     const PAUSE: Duration = Duration::from_millis(100);
     const WAIT_AFTER_BREAK: Duration = Duration::from_secs(5);
-    let shown = path.display();
+    let shown = show_path(path);
     let mut file = open(path).map_err(NoLock::CannotOpen)?;
     let mut deadline = Instant::now() + wait;
     let mut is_broken = false;

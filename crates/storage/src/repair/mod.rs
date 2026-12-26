@@ -29,7 +29,7 @@ use crate::{
         live::LiveConnection,
         lock_file::{FileLock, NoLock, try_as_owner},
     },
-    hermes_format::{LOG, os_error, repr::str_repr},
+    hermes_format::{LOG, os_error, repr::str_repr, show_path},
     holders::foreign_holders,
     journal::{self, JournalMode},
 };
@@ -124,7 +124,7 @@ impl Stopped {
 /// Without the lock, two programs could change the list of tables at the same time.
 fn lock(path: &Path, wait: Duration) -> Option<FileLock> {
     let lock_path = beside(path, ".repair.lock");
-    let shown = lock_path.display();
+    let shown = show_path(&lock_path);
     match try_as_owner(&lock_path, "state.db repair lock", wait) {
         Ok(lock) => return Some(lock),
         Err(NoLock::Failed) => {}
@@ -238,7 +238,7 @@ fn repair_copy(
     guard: &mut LiveConnection,
     backup: &Path,
 ) -> Result<(), Stopped> {
-    let shown = path.display();
+    let shown = show_path(path);
     let staged = connect(scratch, BUSY_TIMEOUT)
         .map_err(copy::Error::from)
         .and_then(|mut to| copy::copy(path, guard, &mut to));
@@ -267,7 +267,7 @@ fn repair_copy(
             target: LOG,
             "state.db schema repair could not recover {shown} automatically (no committed canonical data was modified or \
              lost; backup: {}); manual restore from backup may be required.",
-            backup.display(),
+            show_path(&backup),
         );
     }
     repaired
@@ -297,7 +297,7 @@ pub(crate) fn restore_journal(
             target: LOG,
             "state.db repair at {}: post-surgery journal-mode restore failed ({error}); verify with PRAGMA journal_mode \
              on the next open",
-            path.display(),
+            show_path(path),
         ),
     }
 }
@@ -322,7 +322,7 @@ fn remove_database(path: &Path) -> Result<(), String> {
             let error = remove(&file).err()?;
             Some(format!(
                 "{}: {}",
-                file.display(),
+                show_path(&file),
                 os_error(&error, &[&file])
             ))
         })
@@ -342,7 +342,7 @@ mod tests {
 
     use super::*;
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn failed_repair_preserves_the_original_and_backup() -> Result<(), Box<dyn std::error::Error>> {
         if !is_alone("repair::tests::failed_repair_preserves_the_original_and_backup") {
@@ -372,7 +372,7 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn failed_repair_preserves_a_wal_only_row() -> Result<(), Box<dyn std::error::Error>> {
         use rusqlite::config::DbConfig;

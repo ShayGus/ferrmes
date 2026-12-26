@@ -1,0 +1,31 @@
+[package]
+name = "ferrmes-open-file-lock"
+version.workspace = true
+edition.workspace = true
+description = "A lock on a part of a file that belongs to the open file, for macOS."
+repository.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2.192"
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+tempfile.workspace = true
+
+# The lints of the workspace, with one difference: `unsafe_code` is `deny` and not `forbid`, so that one call can have it.
+[lints.rust]
+unsafe_code = "deny"
+unused_must_use = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+unused = { level = "deny", priority = -1 }
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+let_underscore_must_use = "deny"

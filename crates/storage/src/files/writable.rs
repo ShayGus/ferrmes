@@ -9,7 +9,10 @@ use std::{
 use rustix::fs::{Access, access};
 use tracing::info;
 
-use crate::{StoreError, hermes_format::LOG};
+use crate::{
+    StoreError,
+    hermes_format::{LOG, show_path},
+};
 
 use super::{LOG as WRITE_AHEAD_LOG, SHARED_MEMORY, beside, folder_of, resolved};
 
@@ -65,7 +68,7 @@ fn check_one(path: &Path, kind: Kind, label: &str, home: Option<&Path>) -> Resul
         info!(
             target: LOG,
             "{label} preflight: repaired read-only {} (chmod u+rw{search})",
-            path.display(),
+            show_path(path),
         );
         return Ok(());
     }
@@ -79,7 +82,7 @@ fn check_one(path: &Path, kind: Kind, label: &str, home: Option<&Path>) -> Resul
     } else {
         ""
     };
-    let path = path.display();
+    let path = show_path(path);
     Err(StoreError::NotWritable(format!(
         "{label} is not writable: {name} {path} is read-only for this user. Hermes needs read-write access to open the \
          database. Fix with: chmod u+rw{search} '{path}' (files owned by another user may need sudo/chown).{note}"

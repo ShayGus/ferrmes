@@ -9,7 +9,10 @@ use std::time::Instant;
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use tracing::warn;
 
-use crate::{hermes_format::LOG, schema::meta};
+use crate::{
+    hermes_format::{LOG, show_path},
+    schema::meta,
+};
 
 use super::{
     HIGH_WATER, OLD_HIGH_WATER, Place, SUBSTRINGS, SearchIndex, WORD_TRIGGERS, WORDS,
@@ -95,7 +98,7 @@ fn make_again(conn: &Connection, place: Place<'_>, may_fill: bool) -> rusqlite::
             target: LOG,
             "{} carried the tool-row high-water marker that only Hermes releases older than FTS storage v{VERSION} write; \
              rebuilt messages_fts from the aligned projection in {:.1}s. Downgrading is unsupported.",
-            place.database.display(),
+            show_path(&place.database),
             start.elapsed().as_secs_f64(),
         );
     }

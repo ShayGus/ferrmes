@@ -11,7 +11,7 @@ use crate::{
         is_disk_error, is_file_damage, is_index_damage, is_lock, is_out_of_rows, sqlite_message,
     },
     files::log_header,
-    hermes_format::LOG,
+    hermes_format::{LOG, show_path},
     holders::log_write_lock_holders,
     search_index::SearchIndex,
 };
@@ -160,7 +160,7 @@ impl Store {
         }
         self.guard.renew_locks();
         if let Some(damage) = log_header::damage(self.path()) {
-            let path = self.path().display();
+            let path = show_path(self.path());
             warn!(target: LOG, "WAL checkpoint (PASSIVE) skipped for {path}: {damage}");
             return;
         }

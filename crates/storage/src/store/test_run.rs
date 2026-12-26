@@ -10,7 +10,7 @@ use std::{
     sync::LazyLock,
 };
 
-use crate::{StoreError, files::resolved, holders::command_line};
+use crate::{StoreError, files::resolved};
 
 /// Lets a test open the real database.
 const BYPASS: &str = "HERMES_STATE_DB_GUARD_BYPASS";
@@ -66,10 +66,11 @@ static IN_PYTEST: LazyLock<bool> = LazyLock::new(|| parents().any(is_pytest));
 
 /// A program whose command line nobody can read is no test run.
 fn is_pytest(pid: u32) -> bool {
-    command_line(pid).is_some_and(|arguments| is_test_run(&arguments))
+    arguments(pid).is_some_and(|arguments| is_test_run(&arguments))
 }
 
-/// The numbers of the program that started this one, of the one that started that, and so on. Only Linux gives them here.
+/// The numbers of the program that started this one, of the one that started that, and so on. Only Linux and macOS give
+/// them here.
 fn parents() -> impl Iterator<Item = u32> {
     std::iter::successors(Some(std::process::id()), |pid| parent(*pid)).skip(1)
 }
@@ -81,10 +82,64 @@ fn parent(pid: u32) -> Option<u32> {
         let parent = process.ok()?.stat().ok()?.ppid;
         u32::try_from(parent).ok().filter(|pid| *pid != 0)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "macos")]
+    {
+        macos::parent(pid)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
         let _ = pid;
         None
+    }
+}
+
+fn arguments(pid: u32) -> Option<Vec<String>> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::arguments(pid)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        crate::holders::command_line(pid)
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod macos {
+    use libproc::{
+        bsd_info::BSDInfo,
+        proc_pid::pidinfo,
+        processes::{ProcFilter, pids_by_type},
+    };
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+
+    /// The system says nothing about a program of another user, such as `login` or `sudo`. But it lists the children of
+    /// each program.
+    pub(super) fn parent(pid: u32) -> Option<u32> {
+        let parent = match pidinfo::<BSDInfo>(i32::try_from(pid).ok()?, 0) {
+            Ok(info) => Some(info.pbi_ppid),
+            Err(_) => pids_by_type(ProcFilter::All)
+                .ok()?
+                .into_iter()
+                .find(|ppid| {
+                    pids_by_type(ProcFilter::ByParentProcess { ppid: *ppid })
+                        .is_ok_and(|children| children.contains(&pid))
+                }),
+        };
+        parent.filter(|parent| *parent != 0)
+    }
+
+    pub(super) fn arguments(pid: u32) -> Option<Vec<String>> {
+        let pid = Pid::from_u32(pid);
+        let mut system = System::new().ok()?;
+        system.refresh_processes_specifics(
+            ProcessesToUpdate::Some(&[pid]),
+            false,
+            ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always),
+        );
+        let arguments = system.process(pid)?.cmd().iter();
+        let arguments = arguments.map(|argument| argument.to_string_lossy().into_owned());
+        Some(arguments.collect())
     }
 }
 
@@ -94,9 +149,9 @@ fn is_test_run(arguments: &[String]) -> bool {
         let name = argument.rsplit(['/', '\\']).next();
         name.unwrap_or_default().to_lowercase()
     };
-    // A program can write a title in place of its arguments.
+    // A program can write a title in place of its arguments. `psutil` splits it only on Linux.
     let names: Vec<_> = match arguments {
-        [title] => title.split(' ').map(name).collect(),
+        [title] if cfg!(not(target_os = "macos")) => title.split(' ').map(name).collect(),
         arguments => arguments.iter().map(|argument| name(argument)).collect(),
     };
     if names.iter().any(|name| PYTEST.contains(&name.as_str())) {
@@ -129,7 +184,7 @@ mod tests {
             (&["/venv/bin/pytest", "-q"], true),
             (&[r"C:\venv\Scripts\pytest.exe", "-q"], true),
             (&["/usr/bin/py.test", "tests/"], true),
-            (&["pytest tests/a.py"], true),
+            (&["pytest tests/a.py"], cfg!(target_os = "linux")),
             (
                 &[
                     "/venv/bin/python",
@@ -269,9 +324,32 @@ mod tests {
         assert!(!disk.exists());
     }
 
+    /// `psutil` also knows the parent of a program of another user. `ps` can look at all of them.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_program_of_the_system_has_a_parent_too() {
+        let output = Command::new("ps")
+            .args(["-axo", "uid=,pid=,ppid="])
+            .output();
+        let output = String::from_utf8(output.unwrap().stdout).unwrap();
+        // The first ones start with the system and stay.
+        let [_, pid, expected] = output
+            .lines()
+            .map(|line| {
+                let numbers = line
+                    .split_whitespace()
+                    .map(|number| number.parse().unwrap());
+                <[u32; 3]>::try_from(numbers.collect::<Vec<_>>()).unwrap()
+            })
+            .find(|[user, pid, _]| *user == 0 && *pid > 1)
+            .unwrap();
+        assert_eq!(parent(pid), Some(expected));
+        assert_eq!(parent(1), None);
+    }
+
     #[test]
     fn a_program_that_nobody_can_read_is_no_test_run() {
-        assert_eq!(command_line(u32::MAX), None);
+        assert_eq!(arguments(u32::MAX), None);
         assert!(!is_pytest(u32::MAX));
     }
 
@@ -305,7 +383,7 @@ mod tests {
     }
 
     /// Somebody cleared the environment. The parent of the parent is the test run.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn a_program_of_a_test_run_is_known_by_its_parents() {
         let home = user();

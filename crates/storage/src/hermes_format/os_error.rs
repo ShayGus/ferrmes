@@ -1,6 +1,6 @@
 use std::{fmt::Write as _, io, path::Path};
 
-use super::repr::str_repr;
+use super::{path::path_text, repr::str_repr};
 
 /// The text that Python has for an error of the system. `names` are the files that the call got.
 pub(crate) fn os_error(error: &io::Error, names: &[&Path]) -> String {
@@ -14,7 +14,7 @@ pub(crate) fn os_error(error: &io::Error, names: &[&Path]) -> String {
     let mut text = format!("[Errno {number}] {reason}");
     for (place, name) in names.iter().enumerate() {
         let before = if place == 0 { ":" } else { " ->" };
-        let name = str_repr(&*name.to_string_lossy());
+        let name = str_repr(&path_text(name));
         let written = write!(text, "{before} {name}");
         debug_assert!(written.is_ok(), "a String takes each text");
     }

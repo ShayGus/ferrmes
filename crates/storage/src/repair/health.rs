@@ -5,7 +5,7 @@ use std::{
     io::Write,
     iter,
     os::unix::fs::DirBuilderExt,
-    path::{Path, PathBuf, absolute},
+    path::{Path, PathBuf},
     sync::LazyLock,
 };
 
@@ -15,7 +15,7 @@ use rusqlite::{Connection, ErrorCode, ffi};
 
 use crate::{
     error::{is_operational, sqlite_message},
-    hermes_format::{os_error_with, repr::str_repr},
+    hermes_format::{abspath, os_error_with, path_text, repr::str_repr},
     search_index::{has_retired, remove_retired},
 };
 
@@ -243,7 +243,7 @@ static PARENT: LazyLock<Result<PathBuf, String>> = LazyLock::new(|| {
     let of_system = ["/tmp", "/var/tmp", "/usr/tmp"].map(PathBuf::from);
     let folders = of_user.map(PathBuf::from).chain(of_system);
     let folders = folders.chain(std::env::current_dir());
-    let folders: Vec<_> = folders.filter_map(|path| absolute(path).ok()).collect();
+    let folders: Vec<_> = folders.map(|path| abspath(&path)).collect();
     first_usable(&folders)
 });
 
@@ -255,9 +255,7 @@ fn first_usable(folders: &[PathBuf]) -> Result<PathBuf, String> {
     if let Some(folder) = folders.iter().find(works) {
         return Ok(folder.clone());
     }
-    let shown = folders
-        .iter()
-        .map(|folder| str_repr(&*folder.to_string_lossy()));
+    let shown = folders.iter().map(|folder| str_repr(&path_text(folder)));
     Err(format!(
         "[Errno 2] No usable temporary directory found in [{}]",
         shown.collect::<Vec<_>>().join(", ")
@@ -370,8 +368,13 @@ mod tests {
         fs::create_dir(path.join("inner")).unwrap();
         let error = folder.remove().unwrap_err();
         let shown = path.join("inner");
+        let reason = if cfg!(target_os = "macos") {
+            "[Errno 1] Operation not permitted"
+        } else {
+            "directory"
+        };
         assert!(
-            error.ends_with(&format!("directory: '{}'", shown.display())),
+            error.ends_with(&format!("{reason}: '{}'", shown.display())),
             "{error}"
         );
         assert!(!path.exists());

@@ -9,17 +9,21 @@
 //! a close of the file in another place does not touch them. They are on the open files of `SQLite` itself, so they end
 //! with them.
 
-use std::path::Path;
+use std::{fs, os::fd::RawFd, path::Path};
+
+use nix::sys::stat::fstat;
+
+use super::FileId;
 
 /// The locks that one open database has.
 #[derive(Debug, Default)]
 pub(crate) struct RangeLocks {
-    #[cfg(target_os = "linux")]
-    held: Vec<(super::FileId, linux::Part)>,
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    held: Vec<(FileId, system::Part)>,
 }
 
 impl RangeLocks {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     pub(crate) fn is_empty(&self) -> bool {
         self.held.is_empty()
     }
@@ -27,48 +31,65 @@ impl RangeLocks {
     /// Locks the files that this program has open now. It can be called again, for example after `SQLite` made the shared
     /// memory.
     pub(crate) fn hold(&mut self, path: &Path) {
-        #[cfg(target_os = "linux")]
-        linux::hold(path, &mut self.held);
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        system::hold(path, &mut self.held);
     }
 
     /// Gives the locks back to `SQLite`. This must come before the close of the connection, so that the last close can
     /// delete the log.
     pub(crate) fn release(&mut self) {
-        #[cfg(target_os = "linux")]
-        linux::release(&mut self.held);
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        system::release(&mut self.held);
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 impl RangeLocks {
     pub(crate) fn is_empty(&self) -> bool {
         true
     }
 }
 
-#[cfg(target_os = "linux")]
-pub(crate) use linux::own_files;
+/// Where the system shows the open files of this program.
+const OWN_FILES: &str = if cfg!(target_os = "linux") {
+    "/proc/self/fd"
+} else {
+    "/dev/fd"
+};
 
-#[cfg(target_os = "linux")]
-mod linux {
+/// The files that this program has open.
+pub(crate) fn own_files() -> Vec<(RawFd, FileId)> {
+    let Ok(entries) = fs::read_dir(OWN_FILES) else {
+        return Vec::new();
+    };
+    // On macOS the path of an open file has the numbers of `/dev`, so this asks for those of the file itself.
+    let files = entries.filter_map(|entry| {
+        let number = entry.ok()?.file_name().to_str()?.parse().ok()?;
+        Some((number, (&fstat(number).ok()?).into()))
+    });
+    files.collect()
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod system {
     use std::{
         collections::HashMap,
-        fs, io,
+        io,
         os::fd::RawFd,
         path::Path,
         sync::{LazyLock, Mutex, PoisonError},
     };
 
     use nix::{
-        errno::Errno,
         fcntl::{FcntlArg, fcntl},
         libc,
     };
     use tracing::debug;
 
-    use crate::hermes_format::{LOG, os_error};
+    use crate::hermes_format::{LOG, os_error, show_path};
 
-    use super::super::{FileId, SHARED_MEMORY, beside};
+    use super::super::{SHARED_MEMORY, beside};
+    use super::{FileId, own_files};
 
     /// A part of a file: its first byte, and its length.
     pub(super) type Part = (i64, i64);
@@ -93,8 +114,8 @@ mod linux {
         let locked = for_each_own(&parts, |file, id, part| {
             let is_locked = match lock(file, Lock::OfFile, part) {
                 Ok(()) => true,
-                Err(Errno::EAGAIN) => false,
-                Err(error) => return Err(error.into()),
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => false,
+                Err(error) => return Err(error),
             };
             if is_locked && !held.iter().any(|(known, _)| *known == id) {
                 held.push((id, part));
@@ -104,7 +125,7 @@ mod linux {
         });
         if let Err(error) = locked {
             let error = os_error(&error, &[]);
-            debug!(target: LOG, "WAL lock guard unavailable for {}: {error}", path.display());
+            debug!(target: LOG, "WAL lock guard unavailable for {}: {error}", show_path(path));
         }
     }
 
@@ -123,8 +144,7 @@ mod linux {
         // lock while the connection is open. A fault here leaves a lock that ends with the connection.
         for_each_own(held, |file, _, part| {
             lock(file, Lock::OfProgram, part)?;
-            lock(file, Lock::None, part)?;
-            Ok(())
+            lock(file, Lock::None, part)
         })
         .ok();
         held.clear();
@@ -145,19 +165,6 @@ mod linux {
         Ok(())
     }
 
-    /// The files that this program has open.
-    pub(crate) fn own_files() -> Vec<(RawFd, FileId)> {
-        let Ok(entries) = fs::read_dir("/proc/self/fd") else {
-            return Vec::new();
-        };
-        let files = entries.filter_map(|entry| {
-            let entry = entry.ok()?;
-            let number = entry.file_name().to_str()?.parse().ok()?;
-            Some((number, FileId::read(&entry.path()).ok()?))
-        });
-        files.collect()
-    }
-
     #[derive(Clone, Copy)]
     enum Lock {
         /// For readers. It belongs to the open file.
@@ -170,7 +177,7 @@ mod linux {
 
     /// Does not wait. `rustix` can only lock a complete file. Since version 0.30, `nix` needs a type for the number of
     /// the file that only `unsafe` code can make.
-    fn lock(file: RawFd, lock: Lock, (start, length): Part) -> nix::Result<()> {
+    fn lock(file: RawFd, lock: Lock, (start, length): Part) -> io::Result<()> {
         let kind = match lock {
             Lock::OfFile | Lock::OfProgram => libc::F_RDLCK,
             Lock::None => libc::F_UNLCK,
@@ -186,15 +193,20 @@ mod linux {
             l_len: length,
             l_pid: 0,
         };
-        let command = match lock {
-            Lock::OfFile | Lock::None => FcntlArg::F_OFD_SETLK(&range),
-            Lock::OfProgram => FcntlArg::F_SETLK(&range),
+        match lock {
+            Lock::OfProgram => fcntl(file, FcntlArg::F_SETLK(&range))?,
+            #[cfg(target_os = "linux")]
+            Lock::OfFile | Lock::None => fcntl(file, FcntlArg::F_OFD_SETLK(&range))?,
+            #[cfg(target_os = "macos")]
+            Lock::OfFile | Lock::None => {
+                return ferrmes_open_file_lock::set_lock(file, &range);
+            }
         };
-        fcntl(file, command).map(|_| ())
+        Ok(())
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[cfg(test)]
 mod tests {
     use std::fs::{self, File};
