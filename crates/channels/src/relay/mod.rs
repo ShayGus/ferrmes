@@ -216,10 +216,18 @@ impl RelayChannel {
             *self.running.lock().unwrap_or_else(PoisonError::into_inner) = Some(running);
             *launch = None;
         }
-        timeout(Duration::from_secs(30), handshake)
-            .await
-            .map_err(|_| ConnectError::Connection("relay handshake timed out".into()))?
-            .map_err(|_| cancelled())??;
+        let handshake = timeout(Duration::from_secs(30), handshake).await;
+        let timed_out = handshake.is_err();
+        let result = match handshake {
+            Err(_) => Err(ConnectError::Connection("relay handshake timed out".into())),
+            Ok(Err(_)) => Err(cancelled()),
+            Ok(Ok(result)) => result,
+        };
+        result.inspect_err(|error|{
+            if !matches!(error, ConnectError::Fatal{code:"relay_credentials_missing",..}){
+                tracing::warn!(target:"gateway.relay.adapter","relay handshake failed: {}",if timed_out {String::new()}else{error.to_string()});
+            }
+        })?;
         guard.disarm();
         Ok(Connected::default())
     }

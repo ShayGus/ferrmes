@@ -100,9 +100,7 @@ fn with_note(mut text: String, note: &str) -> String {
 }
 
 fn combine(target: &mut MessageEvent, mut next: MessageEvent) {
-    if next.reply_expected == Some(true) || target.reply_expected.is_none() {
-        target.reply_expected = next.reply_expected;
-    }
+    target.absorb_reply_expected(next.reply_expected);
     target
         .media_text_inlined
         .resize(target.attachments.len(), None);
@@ -277,9 +275,7 @@ impl Batches {
             if event.reply_to.is_none() {
                 event.reply_to = comment.reply_to;
             }
-            if comment.reply_expected == Some(true) {
-                event.reply_expected = Some(true);
-            }
+            event.absorb_reply_expected(comment.reply_expected);
         }
         body
     }

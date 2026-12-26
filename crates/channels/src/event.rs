@@ -32,12 +32,26 @@ pub struct MessageEvent {
     pub channel_prompt: Option<String>,
     pub channel_context: Option<String>,
     pub auto_skill: Option<AutoSkill>,
+    pub telegram_observed_media: Option<ObservedMedia>,
     pub telegram_typed_text: Option<String>,
     pub telegram_replied_voice: bool,
     pub whatsapp: Option<WhatsAppMessage>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ObservedMedia {
+    pub kind: crate::FileKind,
+    pub name: String,
+    pub length: usize,
+}
+
 impl MessageEvent {
+    pub(crate) fn absorb_reply_expected(&mut self, other: Option<bool>) {
+        if self.reply_expected != Some(true) && other != Some(false) {
+            self.reply_expected = other;
+        }
+    }
+
     #[must_use]
     pub fn new(
         source: SessionSource,
@@ -67,6 +81,7 @@ impl MessageEvent {
             channel_prompt: None,
             channel_context: None,
             auto_skill: None,
+            telegram_observed_media: None,
             telegram_typed_text: None,
             telegram_replied_voice: false,
             whatsapp: None,

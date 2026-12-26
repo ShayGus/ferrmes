@@ -105,6 +105,11 @@ async fn unauthenticated_4401_is_remembered_across_adapters_until_registration()
         assert_eq!(next(&mut peer).await["type"], "hello");
         disconnect_with(&mut peer, 4401, "").await;
     });
+    assert!(
+        !Log::lines()
+            .iter()
+            .any(|line| line.contains("relay handshake failed:"))
+    );
     check_socket_log("missing");
     channel.disconnect().await;
     let other = RelayChannel::new(profile.clone(), recorder());
@@ -478,4 +483,29 @@ async fn cancelled_disconnect_drains_written_requests_like_hermes() {
         assert_eq!(raw(&mut peer).await.opcode(), OpCode::Close);
         server.finish().await;
     }
+}
+
+#[tokio::test]
+async fn hermes_missing_descriptor_warns_on_handshake_timeout() {
+    let home = tempfile::tempdir().unwrap();
+    let mut server = Server::start(None).await;
+    let channel = RelayChannel::new(configured(home.path(), &server), recorder());
+    Log::start();
+    let (result, peer) = tokio::join!(channel.connect(false), async {
+        let (_, mut peer) = server.accept().await;
+        assert_eq!(next(&mut peer).await["type"], "hello");
+        pause();
+        advance(Duration::from_secs(31)).await;
+        resume();
+        peer
+    });
+    assert!(matches!(result, Err(ConnectError::Connection(_))));
+    assert!(
+        Log::lines()
+            .iter()
+            .any(|line| line.contains("gateway.relay.adapter: relay handshake failed:"))
+    );
+    drop(peer);
+    channel.disconnect().await;
+    server.finish().await;
 }

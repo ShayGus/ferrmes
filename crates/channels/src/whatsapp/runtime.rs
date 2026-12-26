@@ -429,9 +429,7 @@ fn append(event: &mut MessageEvent, mut next: MessageEvent) {
         event.media_text_inlined.extend(next.media_text_inlined);
         event.attachments.extend(next.attachments);
     }
-    if event.reply_expected != Some(true) && next.reply_expected != Some(false) {
-        event.reply_expected = next.reply_expected;
-    }
+    event.absorb_reply_expected(next.reply_expected);
 }
 
 /// One owner of pending batches means a superseded timer can never take

@@ -29,6 +29,8 @@ pub(super) struct Script {
     pub fail_inline: bool,
     pub updates: VecDeque<Vec<Value>>,
     pub files: VecDeque<Vec<u8>>,
+    pub file_gate: Option<Arc<tokio::sync::Notify>>,
+    pub file_errors: VecDeque<Value>,
     pub polls: usize,
     sent: i64,
     topics: i64,
@@ -215,7 +217,13 @@ fn decode(headers: &HeaderMap, body: &str) -> (Value, Value) {
 }
 
 async fn file(State(state): State<Arc<Mutex<Script>>>) -> Response {
-    let bytes = state.lock().unwrap().files.pop_front();
+    let (bytes, gate) = {
+        let mut state = state.lock().unwrap();
+        (state.files.pop_front(), state.file_gate.take())
+    };
+    if let Some(gate) = gate {
+        gate.notified().await;
+    }
     bytes.map_or_else(
         || StatusCode::NOT_FOUND.into_response(),
         IntoResponse::into_response,
@@ -257,7 +265,12 @@ impl Script {
         if method == "answerInlineQuery" && self.fail_inline {
             return StatusCode::BAD_GATEWAY.into_response();
         }
-        if let Some(error) = self.failures.pop_front().filter(|value| !value.is_null()) {
+        let error = if method == "getFile" && !self.file_errors.is_empty() {
+            self.file_errors.pop_front()
+        } else {
+            self.failures.pop_front()
+        };
+        if let Some(error) = error.filter(|value| !value.is_null()) {
             let code = error[0].as_u64().unwrap();
             let mut response = json!({"ok":false,"description":error[1],"error_code":code});
             if !error[2].is_null() {

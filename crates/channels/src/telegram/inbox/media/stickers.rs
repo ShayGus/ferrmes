@@ -71,7 +71,7 @@ impl Core {
     ) -> Result<Option<String>, String> {
         let file = File::read(raw, MessageKind::Sticker).ok_or("File path unavailable")?;
         let (_, bytes) = self
-            .fetch_file(api, &file, limit)
+            .fetch_file("sticker", api, &file, limit)
             .await
             .map_err(|error| error.text)?;
         let cache = self.cache.clone();

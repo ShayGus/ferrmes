@@ -544,14 +544,14 @@ impl Worker {
             tokio::select! {
                 item=queue.recv()=>{
                     let Some(item)=item else{break;};
-                    Box::pin(self.handle(item,&batches)).await;
+                    self.handle(item,&batches).await;
                 }
                 ()=sleep_until(wake)=>{
                     if due.is_none(){
                         // Close before the last read to avoid losing a racing send
                         // between an idle check and this task's exit.
                         queue.close();
-                        while let Some(item)=queue.recv().await{Box::pin(self.handle(item,&batches)).await;}
+                        while let Some(item)=queue.recv().await{self.handle(item,&batches).await;}
                         break;
                     }
                     let ready=batches.lock().unwrap_or_else(PoisonError::into_inner).ready(Instant::now());for envelope in ready{self.dispatch(envelope).await;}
@@ -591,7 +591,25 @@ impl Worker {
         }
     }
 
-    async fn handle(&self, mut item: Item, batches: &Mutex<Batches>) {
+    async fn handle(&self, item: Item, batches: &Mutex<Batches>) {
+        let mut work = Box::pin(self.prepare_and_dispatch(item, batches));
+        loop {
+            let deadline = batches.lock().unwrap_or_else(PoisonError::into_inner).due();
+            let Some(due) = deadline else {
+                return work.await;
+            };
+            tokio::select! {
+                biased;
+                ()=sleep_until(due)=>{
+                    let ready=batches.lock().unwrap_or_else(PoisonError::into_inner).ready(Instant::now());
+                    for envelope in ready {self.dispatch(envelope).await;}
+                }
+                ()=&mut work=>return,
+            }
+        }
+    }
+
+    async fn prepare_and_dispatch(&self, mut item: Item, batches: &Mutex<Batches>) {
         // Never consume a concurrency permit waiting for another lane.
         if let Some(previous) = item.root.as_mut().and_then(|root| root.previous.as_mut()) {
             previous.closed().await;
@@ -707,23 +725,8 @@ impl Worker {
                         album.as_deref(),
                         carries && sender == event.user_id && !incoming.immediate,
                     );
-                let download = async {
-                    if event.attachments.is_empty() {
-                        self.core.attach(&self.api, event).await;
-                    }
-                };
-                tokio::pin!(download);
-                loop {
-                    let deadline = batches.lock().unwrap_or_else(PoisonError::into_inner).due();
-                    let Some(due) = deadline else {
-                        download.await;
-                        break;
-                    };
-                    tokio::select! {
-                        biased;
-                        ()=sleep_until(due)=>{let ready=batches.lock().unwrap_or_else(PoisonError::into_inner).ready(Instant::now());for envelope in ready{self.dispatch(envelope).await;}},
-                        ()=&mut download=>break,
-                    }
+                if event.attachments.is_empty() {
+                    self.core.attach(&self.api, event).await;
                 }
             }
             let kind = original_kind;

@@ -320,3 +320,33 @@ async fn hermes_failed_receipt_write_survives_a_receiver_restart_per_bot() {
             .is_some()
     );
 }
+
+#[test]
+fn hermes_reply_precedence_across_batches_and_comments() {
+    let timers = TelegramSettings::read(|_| None, |_| None).batching;
+    let ranks = [Some(false), None, Some(true)];
+    for (i, left) in ranks.into_iter().enumerate() {
+        for (j, right) in ranks.into_iter().enumerate() {
+            for family in ["text", "photo", "album", "comment"] {
+                let mut batches = Batches::new(Arc::default());
+                let mut a = event(0, if family == "comment" { "text" } else { family }, "a");
+                let mut b = event(1, family, "b");
+                a.event.user_id = Some("7".into());
+                b.event.user_id = Some("7".into());
+                a.event.reply_expected = left;
+                b.event.reply_expected = right;
+                let album = (family == "album").then(|| "id".to_owned());
+                assert!(batches.add(a, album.clone(), "a".into(), timers).is_none());
+                let merged = if family == "comment" {
+                    batches.absorb(&mut b, "b".into());
+                    b
+                } else {
+                    assert!(batches.add(b, album, "b".into(), timers).is_none());
+                    let due = batches.due().unwrap();
+                    batches.ready(due).pop().unwrap()
+                };
+                assert_eq!(merged.event.reply_expected, ranks[i.max(j)], "{family}");
+            }
+        }
+    }
+}

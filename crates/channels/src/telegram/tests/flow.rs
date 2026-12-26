@@ -766,6 +766,18 @@ async fn hermes_observed_and_replied_files_are_bounded_and_never_inlined() {
     channel.core.context_media(&api, &mut event, false).await;
     assert!(event.text.contains("not attached inline") && !event.text.contains("secret"));
     assert_eq!(event.media_text_inlined, [Some(false)]);
+    let meta = event.telegram_observed_media.unwrap();
+    assert_eq!(meta.kind, crate::FileKind::Document);
+    assert_eq!(meta.name, "sample.txt");
+    assert_eq!(
+        meta.length,
+        event
+            .text
+            .strip_prefix("Requested content\n\n")
+            .unwrap()
+            .chars()
+            .count()
+    );
     for (key, kind) in [
         ("voice", MessageKind::Command),
         ("video_note", MessageKind::Video),
@@ -781,5 +793,69 @@ async fn hermes_observed_and_replied_files_are_bounded_and_never_inlined() {
         assert!(event.text.contains("[Replied-to "));
     }
     api.close().await;
+    peer.close().await;
+}
+
+#[tokio::test]
+async fn hermes_reply_download_does_not_delay_an_earlier_text() {
+    let input = json!({"env":{"HERMES_TELEGRAM_TEXT_BATCH_DELAY_SECONDS":"0.2"}});
+    let peer = Peer::new(&input).await;
+    let gateway = Profile::new("en", true);
+    let channel = peer.channel(&input, gateway.clone());
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let mut reply = update(3, "later");
+    let mut parent = update(1, "")["message"].take();
+    parent["photo"] =
+        json!([{"file_id":"a","file_unique_id":"b","width":1,"height":1,"file_size":6}]);
+    reply["message"]["reply_to_message"] = parent;
+    {
+        let mut script = peer.state.lock().unwrap();
+        script.file_gate = Some(gate.clone());
+        script.files.push_back(b"GIF89a".to_vec());
+        script.updates.push_back(vec![update(2, "first"), reply]);
+    }
+    channel.connect(false).await.unwrap();
+    until(|| peer.state.lock().unwrap().file_gate.is_none()).await;
+    until(|| !gateway.arrivals.lock().unwrap().is_empty()).await;
+    assert_eq!(gateway.arrivals.lock().unwrap()[0].text, "first");
+    gate.notify_one();
+    until(|| gateway.arrivals.lock().unwrap().len() == 2).await;
+    channel.disconnect().await;
+    assert_eq!(gateway.arrivals.lock().unwrap()[1].attachments.len(), 1);
+    peer.close().await;
+}
+
+#[tokio::test]
+async fn hermes_spoken_wake_retries_transient_failure_and_redacts_token() {
+    let input = json!({"extra":{"require_mention":true,"voice_mention_patterns":true,"mention_patterns":["hermes"],"allowed_topics":[5]}});
+    let peer = Peer::new(&input).await;
+    let gateway = Profile::new("en", true);
+    let channel = peer.channel(&input, gateway.clone());
+    {
+        let mut script = peer.state.lock().unwrap();
+        script
+            .file_errors
+            .push_back(json!([504, "Timed out 123456:made-up"]));
+        script.files.push_back(b"hello hermes".to_vec());
+        script.updates.push_back(vec![json!({"update_id":1,"message":{"message_id":1,"date":1700000000,"chat":{"id":-200,"type":"supergroup","is_forum":true,"title":"group"},"from":{"id":42,"first_name":"Ada","is_bot":false},"message_thread_id":5,"is_topic_message":true,"voice":{"file_id":"clip","file_unique_id":"abc","duration":2}}})]);
+    }
+    crate::testing::Log::start();
+    channel.connect(false).await.unwrap();
+    until(|| !gateway.arrivals.lock().unwrap().is_empty()).await;
+    channel.disconnect().await;
+    assert_eq!(
+        peer.take()
+            .iter()
+            .filter(|call| call[0] == "getFile")
+            .count(),
+        2
+    );
+    let lines = crate::testing::Log::lines();
+    let retry = lines
+        .iter()
+        .find(|line| line.contains("user voice: fetch failed on attempt 1/3"))
+        .unwrap();
+    assert!(retry.ends_with("retrying in 2s") && !retry.contains("made-up"));
+    assert_eq!(gateway.arrivals.lock().unwrap()[0].attachments.len(), 1);
     peer.close().await;
 }

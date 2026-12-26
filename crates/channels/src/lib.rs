@@ -52,8 +52,8 @@ pub use channel::{
 pub use connect::{ConnectError, Connected};
 pub use email::{EmailAccounts, EmailChannel, EmailConfig, EmailSettings};
 pub use event::{
-    Attachment, AutoSkill, ChatKind, MessageEvent, MessageKind, Platform, RawMessage, RelaySource,
-    RepliedMessage, SessionSource, WhatsAppMessage,
+    Attachment, AutoSkill, ChatKind, MessageEvent, MessageKind, ObservedMedia, Platform,
+    RawMessage, RelaySource, RepliedMessage, SessionSource, WhatsAppMessage,
 };
 pub use file_cache::{CacheError, CachedFile, CloseFolder, FileCache, FileHint, FileKind};
 pub use listener::ListenError;

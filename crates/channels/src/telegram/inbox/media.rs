@@ -20,8 +20,9 @@ use tokio::{fs, task::spawn_blocking, time::sleep};
 
 use crate::telegram::{
     Core,
-    api::{Api, Error, Form, Kind},
+    api::{Api, Error, Form, Kind, sanitized},
     control::tr,
+    runtime::LOG,
 };
 use crate::{
     Attachment, FileCache, FileHint, FileKind, MessageEvent, MessageKind, RawMessage,
@@ -40,7 +41,7 @@ pub(super) fn attachment(kind: MessageKind) -> bool {
 
 struct File {
     id: String,
-    size: u64,
+    size: Option<u64>,
     mime: String,
     name: String,
     kind: MessageKind,
@@ -85,7 +86,7 @@ impl File {
         };
         Some(Self {
             id: value["file_id"].as_str()?.to_owned(),
-            size: value["file_size"].as_u64().unwrap_or(0),
+            size: value["file_size"].as_u64(),
             mime: value["mime_type"]
                 .as_str()
                 .unwrap_or_default()
@@ -97,8 +98,14 @@ impl File {
         })
     }
 
+    fn size_text(&self) -> String {
+        self.size
+            .map_or_else(|| "None".into(), |size| size.to_string())
+    }
+
     fn oversized(&self, limit: u64) -> Option<String> {
-        if self.kind == MessageKind::Document && (self.size == 0 || self.size > limit) {
+        let size = self.size.unwrap_or(0);
+        if self.kind == MessageKind::Document && (size == 0 || size > limit) {
             let display = if !self.name.is_empty() {
                 self.name.as_str()
             } else if !self.mime.is_empty() {
@@ -111,17 +118,14 @@ impl File {
                 limit / MIB
             ));
         }
-        if self.size <= limit || self.kind == MessageKind::Photo {
+        if size <= limit || self.kind == MessageKind::Photo {
             return None;
         }
         let mut label = self.label.to_owned();
         if !self.name.is_empty() {
             let _written = write!(label, " '{}'", self.name);
         }
-        let size = serde_json::Number::from(self.size)
-            .as_f64()
-            .unwrap_or_default()
-            / 1_048_576.;
+        let size = serde_json::Number::from(size).as_f64().unwrap_or_default() / 1_048_576.;
         Some(format!(
             "[Telegram {label} skipped: file size {size:.1} MB exceeds the {} MB limit. Ask the user to send a smaller file.]",
             limit / MIB
@@ -134,7 +138,7 @@ impl File {
         path: &str,
         bytes: &[u8],
         command: bool,
-    ) -> Result<Saved, &'static str> {
+    ) -> Result<Saved, (&'static str, String)> {
         let ext = suffix(path);
         let (path, mime) = match self.kind {
             MessageKind::Photo => {
@@ -163,19 +167,14 @@ impl File {
             _ => return self.document(cache, bytes, command),
         };
         Ok(Saved {
-            file: Attachment::new(path.map_err(|_| "ValueError")?, mime),
+            file: Attachment::new(path.map_err(|e| ("ValueError", e.to_string()))?, mime),
             kind: self.kind,
             inline: None,
             injection: None,
         })
     }
 
-    fn document(
-        &self,
-        cache: &FileCache,
-        bytes: &[u8],
-        command: bool,
-    ) -> Result<Saved, &'static str> {
+    fn document_format(&self) -> (String, Option<&'static str>) {
         let original = suffix(&self.name);
         let extra = [
             (".heic", "image/heic"),
@@ -208,14 +207,56 @@ impl File {
             } else {
                 ".jpg"
             };
+            return (
+                ext.to_owned(),
+                Some(image_type(ext).unwrap_or("image/jpeg")),
+            );
+        }
+        (ext.to_owned(), None)
+    }
+
+    fn fetch_label(&self) -> &'static str {
+        match self.kind {
+            MessageKind::Document => {
+                let (ext, image) = self.document_format();
+                if image.is_some() {
+                    "image document"
+                } else if media_type(FileKind::Video, &ext).is_some() {
+                    "video document"
+                } else {
+                    "document"
+                }
+            }
+            MessageKind::Audio => "user audio",
+            MessageKind::Video => "user video",
+            MessageKind::Voice => "user voice",
+            _ => self.label,
+        }
+    }
+
+    fn document(
+        &self,
+        cache: &FileCache,
+        bytes: &[u8],
+        command: bool,
+    ) -> Result<Saved, (&'static str, String)> {
+        let (extension, image) = self.document_format();
+        let ext = extension.as_str();
+        if let Some(image_type) = image {
             let mime = if self.mime.starts_with("image/") {
                 &self.mime
             } else {
-                image_type(ext).unwrap_or("image/jpeg")
+                image_type
             };
-            let path = cache.save_image(bytes, ext).map_err(|e| match e {
-                crate::CacheError::Io(_) => "OSError",
-                _ => "ImageUnreadable",
+            let path = cache.save_image(bytes, ext).map_err(|e| {
+                (
+                    if matches!(e, crate::CacheError::Io(_)) {
+                        "OSError"
+                    } else {
+                        "ImageUnreadable"
+                    },
+                    e.to_string(),
+                )
             })?;
             return Ok(Saved {
                 file: Attachment::new(path, mime),
@@ -238,8 +279,8 @@ impl File {
         };
         let cached = cache
             .save(bytes, &hint)
-            .map_err(|_| "ValueError")?
-            .ok_or("Unreadable")?;
+            .map_err(|e| ("ValueError", e.to_string()))?
+            .ok_or_else(|| ("Unreadable", String::new()))?;
         let kind = match cached.kind {
             FileKind::Image => MessageKind::Photo,
             FileKind::Audio => MessageKind::Audio,
@@ -377,31 +418,33 @@ impl Core {
         file: Arc<File>,
         limit: u64,
         command: bool,
-    ) -> Result<Saved, &'static str> {
+    ) -> Result<Saved, (&'static str, String)> {
         let (path, bytes) = self
-            .fetch_file(api, &file, limit)
+            .fetch_file(file.fetch_label(), api, &file, limit)
             .await
-            .map_err(|error| class(&error))?;
+            .map_err(|error| (class(&error), error.text))?;
         let cache = self.cache.clone();
         spawn_blocking(move || file.save(&cache, &path, &bytes, command))
             .await
-            .map_err(|_| "RuntimeError")?
+            .map_err(|error| ("RuntimeError", error.to_string()))?
     }
 
     async fn fetch_file(
         &self,
+        what: &str,
         api: &Api,
         file: &File,
         limit: u64,
     ) -> Result<(String, Vec<u8>), Error> {
-        let mut waits = [2, 5].into_iter();
+        let mut waits = [2, 5].into_iter().enumerate();
         loop {
             match self.download(api, file, limit).await {
                 Err(error)
                     if matches!(error.kind, Kind::Uncertain | Kind::Server | Kind::Unsent)
                         && !error.has(&["pool timeout"])
-                        && let Some(wait) = waits.next() =>
+                        && let Some((attempt, wait)) = waits.next() =>
                 {
+                    tracing::warn!(target:LOG,"[Telegram] {}: fetch failed on attempt {}/3 ({}), retrying in {wait}s", what,attempt+1,sanitized(&error.text,&self.settings.token));
                     sleep(Duration::from_secs(wait)).await;
                 }
                 result => return result,
@@ -437,18 +480,9 @@ impl Core {
         {
             return false;
         }
-        let saved = match self.download(api, &file, limit).await {
-            Ok((path, bytes)) => {
-                let cache = self.cache.clone();
-                spawn_blocking(move || file.save(&cache, &path, &bytes, false))
-                    .await
-                    .unwrap_or(Err("RuntimeError"))
-            }
-            Err(error) => Err(class(&error)),
-        };
-        let saved = match saved {
+        let saved = match self.store_file(api, Arc::new(file), limit, false).await {
             Ok(saved) => saved,
-            Err(error) => {
+            Err((error, _)) => {
                 tracing::warn!(target:crate::telegram::runtime::LOG,"[Telegram] Could not fetch group voice note for spoken mention check ({error})");
                 return false;
             }
@@ -484,7 +518,7 @@ impl Core {
         } else {
             raw
         };
-        let Some(mut file) = [
+        let Some(file) = [
             MessageKind::Photo,
             MessageKind::Video,
             MessageKind::Voice,
@@ -502,7 +536,7 @@ impl Core {
         } else {
             "observed group media"
         };
-        if file.size == 0 || file.size > limit {
+        if file.size.is_none_or(|size| size == 0 || size > limit) {
             let skip = if replied { ", not cached" } else { "" };
             append(
                 &mut event.text,
@@ -511,14 +545,13 @@ impl Core {
                     limit / MIB
                 ),
             );
-            tracing::info!(target:crate::telegram::runtime::LOG,"[Telegram] {} attachment skipped (size={})",if replied{prefix}else{"Observed group"},file.size);
+            tracing::info!(target:crate::telegram::runtime::LOG,"[Telegram] {} attachment skipped (size={})",if replied{prefix}else{"Observed group"},file.size_text());
             return;
         }
         let spoken = replied && file.kind == MessageKind::Voice && raw["from"]["is_bot"] != true;
-        file.label = what;
         let result = async {
             let (path, bytes) = self
-                .fetch_file(api, &file, limit)
+                .fetch_file(what, api, &file, limit)
                 .await
                 .map_err(|e| e.text)?;
             let cache = self.cache.clone();
@@ -552,6 +585,9 @@ impl Core {
         let cached = match result {
             Ok(Some(cached)) => cached,
             Ok(None) => {
+                if replied {
+                    tracing::info!(target:LOG,"[Telegram] Replied-to attachment unreadable, not cached");
+                }
                 append(
                     &mut event.text,
                     &format!("[{prefix} Telegram attachment could not be read, not cached.]"),
@@ -559,7 +595,7 @@ impl Core {
                 return;
             }
             Err(error) => {
-                tracing::warn!(target:crate::telegram::runtime::LOG,"[Telegram] Failed to cache {what}: {error}");
+                tracing::warn!(target:crate::telegram::runtime::LOG,"[Telegram] Failed to cache {what}: {}",sanitized(&error,&self.settings.token));
                 if replied {
                     append(
                         &mut event.text,
@@ -600,6 +636,13 @@ impl Core {
             };
         }
         tracing::info!(target:crate::telegram::runtime::LOG,"[Telegram] Cached {} {kind} at {path}",if replied{"replied-to"}else{"observed group"});
+        if !replied {
+            event.telegram_observed_media = Some(crate::ObservedMedia {
+                kind: cached.kind,
+                name: cached.display_name,
+                length: note.chars().count(),
+            });
+        }
         append(&mut event.text, &note);
         event.attachments = vec![Attachment::new(cached.path, cached.media_type)];
         event.media_text_inlined = vec![Some(false)];
@@ -623,6 +666,11 @@ impl Core {
             return;
         };
         if let Some(note) = file.oversized(limit) {
+            if file.kind == MessageKind::Document {
+                tracing::info!(target:LOG,"[Telegram] Document too large: {} bytes",file.size_text());
+            } else {
+                tracing::info!(target:LOG,"[Telegram] Skipped oversized user {} (size={})",file.kind.as_str(),file.size_text());
+            }
             append(&mut event.text, &note);
             return;
         }
@@ -637,6 +685,21 @@ impl Core {
             .await
         {
             Ok(saved) => {
+                let path = saved.file.path.display();
+                match (file.kind, saved.kind) {
+                    (MessageKind::Document, MessageKind::Photo) => {
+                        tracing::info!(target:LOG,"[Telegram] Cached user image-document at {path}")
+                    }
+                    (MessageKind::Document, MessageKind::Video) => {
+                        tracing::info!(target:LOG,"[Telegram] Cached user video document at {path}")
+                    }
+                    (MessageKind::Document, kind) => {
+                        tracing::info!(target:LOG,"[Telegram] Cached user {} at {path} ({})",kind.as_str(),saved.file.media_type)
+                    }
+                    (_, kind) => {
+                        tracing::info!(target:LOG,"[Telegram] Cached user {} at {path}",kind.as_str())
+                    }
+                }
                 if let Some(mut body) = saved.injection {
                     append(&mut body, &event.text);
                     event.text = body;
@@ -647,7 +710,8 @@ impl Core {
                 event.kind = saved.kind;
                 event.attachments.push(saved.file);
             }
-            Err("ImageUnreadable") => {
+            Err(("ImageUnreadable", detail)) => {
+                tracing::warn!(target:LOG,"[Telegram] Failed to cache image document: {}",sanitized(&detail,&self.settings.token));
                 let display = if file.name.is_empty() {
                     &file.mime
                 } else {
@@ -658,11 +722,14 @@ impl Core {
                     &format!("Image document '{display}' could not be read as an image."),
                 );
             }
-            Err("Unreadable") => append(
+            Err(("Unreadable", _)) => append(
                 &mut event.text,
                 &format!("Document '{}' could not be cached.", file.name),
             ),
-            Err(error) => self.media_failure(api, event, &file, error).await,
+            Err((error, detail)) => {
+                tracing::warn!(target:LOG,"[Telegram] Failed to cache {}: {}",file.kind.as_str(),sanitized(&detail,&self.settings.token));
+                self.media_failure(api, event, &file, error).await;
+            }
         }
     }
 
@@ -727,7 +794,7 @@ fn hermes_document_formats_use_the_filename_then_mime() {
         assert_eq!(saved.file.path.extension().unwrap(), ext);
         assert!(matches!(
             file.document(&cache, b"invalid", false),
-            Err("ImageUnreadable")
+            Err(("ImageUnreadable", _))
         ));
     }
     for (name, mime, label) in [
