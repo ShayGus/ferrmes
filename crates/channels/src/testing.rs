@@ -68,8 +68,10 @@ impl Log {
 
     /// The lines of this package so far, in the form of Hermes: `WARNING gateway.platforms.base: text`.
     pub(crate) fn lines() -> Vec<String> {
-        const OWN: [&str; 9] = [
+        const OWN: [&str; 11] = [
             "cron.jobs",
+            "hermes_cli.config",
+            "hermes_cli.managed_scope",
             "hermes_plugins",
             "plugins.platforms.telegram.adapter",
             "plugins.platforms.telegram.update_admission",

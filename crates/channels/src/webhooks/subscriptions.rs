@@ -247,7 +247,7 @@ impl WebhookSubscriptions {
         let request = spawn_blocking(move || {
             let settings = config::settings(&home);
             let base = config::base_url(&home, &settings)?;
-            self.prepare(&home, base, &registered)
+            self.prepare(&home, &base, &registered)
         })
         .await;
         match request {
@@ -267,7 +267,7 @@ impl WebhookSubscriptions {
     fn prepare(
         self,
         home: &Path,
-        base: String,
+        base: &str,
         registered: &dyn Fn(&str) -> bool,
     ) -> Result<Option<post::Post>, String> {
         match self {
@@ -275,9 +275,9 @@ impl WebhookSubscriptions {
                 let (name, route, updated) = options
                     .save(home, registered)
                     .map_err(|e| format!("Error: {e}"))?;
-                display::saved(home, &base, &name, &route, updated);
+                display::saved(home, base, &name, &route, updated);
             }
-            Self::List => display::list(&base, &store::object(&home.join(FILE)), registered),
+            Self::List => display::list(base, &store::object(&home.join(FILE)), registered),
             Self::Remove(name) => {
                 let name = strip(&name).to_lowercase();
                 if store::remove(home, &name).map_err(|e| format!("Error: {e}"))? {
@@ -288,13 +288,13 @@ impl WebhookSubscriptions {
                 }
             }
             Self::Test { name, payload } => {
-                return post::Post::prepare(home, &base, &name, post::Action::Test(payload));
+                return post::Post::prepare(home, base, &name, post::Action::Test(payload));
             }
             Self::Pending(name) => {
-                return post::Post::prepare(home, &base, &name, post::Action::Pending);
+                return post::Post::prepare(home, base, &name, post::Action::Pending);
             }
             Self::Flush(name) => {
-                return post::Post::prepare(home, &base, &name, post::Action::Flush);
+                return post::Post::prepare(home, base, &name, post::Action::Flush);
             }
         }
         Ok(None)

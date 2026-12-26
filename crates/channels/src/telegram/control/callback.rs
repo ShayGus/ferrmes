@@ -26,6 +26,26 @@ struct Tap<'a> {
 }
 
 impl<'a> Tap<'a> {
+    fn recognizes(data: &str) -> bool {
+        [
+            "ea:",
+            "sc:",
+            "cl:",
+            "cp:",
+            "mp:",
+            "mpg:",
+            "mpv:",
+            "mm:",
+            "mc:",
+            "mg:",
+            "update_prompt:",
+            "gt:",
+        ]
+        .iter()
+        .any(|prefix| data.starts_with(prefix))
+            || matches!(data, "mb" | "mx")
+    }
+
     fn read(query: &'a Value, lang: &str) -> Option<Self> {
         let message = &query["message"];
         let actor = query["from"]["id"].as_i64()?.to_string();
@@ -256,24 +276,7 @@ impl Core {
     pub async fn callback(&self, api: &Api, query: &Value) {
         let lang = self.language();
         let data = query["data"].as_str().unwrap_or_default();
-        if ![
-            "ea:",
-            "sc:",
-            "cl:",
-            "cp:",
-            "mp:",
-            "mpg:",
-            "mpv:",
-            "mm:",
-            "mc:",
-            "mg:",
-            "update_prompt:",
-            "gt:",
-        ]
-        .iter()
-        .any(|prefix| data.starts_with(prefix))
-            && !matches!(data, "mb" | "mx")
-        {
+        if !Tap::recognizes(data) {
             if let Some(id) = query["id"].as_str() {
                 let mut form = Form::new();
                 form.set("callback_query_id", id);
@@ -426,6 +429,49 @@ impl Core {
 }
 
 impl Tap<'_> {
+    async fn edit_picker(
+        &self,
+        api: &Api,
+        title: &str,
+        markup: &Value,
+    ) -> Result<(), super::super::api::Error> {
+        let mut form = Form::chat(&self.chat);
+        form.set("message_id", &self.message);
+        form.set("text", title);
+        form.set("parse_mode", "MarkdownV2");
+        form.set_json("reply_markup", markup);
+        api.call("editMessageText", &form).await.map(|_| ())
+    }
+
+    async fn show_selection(&self, api: &Api, lang: &str, result: Result<String, String>) {
+        let model = matches!(self.operation, "mm" | "mc");
+        let toast = if model {
+            tr(
+                lang,
+                if result.is_ok() {
+                    "picker.switched"
+                } else {
+                    "picker.switch_failed"
+                },
+            )
+        } else {
+            ""
+        };
+        let text = result.unwrap_or_else(|e| {
+            tr(
+                lang,
+                if model {
+                    "picker.switch_error"
+                } else {
+                    "picker.apply_error"
+                },
+            )
+            .replace("{error}", &e)
+        });
+        let _edited = self.edit(api, &markdown::format(&text), "MarkdownV2").await;
+        self.toast(api, toast, false).await;
+    }
+
     async fn show_answer(&self, api: &Api, lang: &str, shown: &str, ok: bool) {
         let (label, body) = if ok {
             (
@@ -445,18 +491,62 @@ impl Tap<'_> {
     }
 }
 
+fn picker_page(
+    items: &[Value],
+    provider: Option<usize>,
+    page: usize,
+    group: Option<&str>,
+    lang: &str,
+    heading: &str,
+) -> (String, Value) {
+    let (markup, info) = super::model_keyboard(items, provider, page, group, lang);
+    let header = tr(lang, "picker.title");
+    let body = if let Some(i) = provider {
+        let p = &items[i];
+        let name = p["name"]
+            .as_str()
+            .or_else(|| p["slug"].as_str())
+            .unwrap_or_default();
+        let label = tr(lang, "picker.provider_label").replace("{provider}", &format!("*{name}*"));
+        let plan = p["plan_line"]
+            .as_str()
+            .filter(|v| !v.is_empty())
+            .map_or_else(String::new, |v| format!("\n⚠️ {v}"));
+        let shown = p["models"].as_array().map_or(0, Vec::len) as u64;
+        let extra = p["total_models"]
+            .as_u64()
+            .filter(|n| *n > shown)
+            .map_or_else(String::new, |n| {
+                format!(
+                    "\n*{}*",
+                    tr(lang, "picker.more_available").replace("{count}", &(n - shown).to_string())
+                )
+            });
+        format!(
+            "⚙ *{header}*\n\n{label}{info}{plan}\n{}{extra}",
+            tr(lang, "picker.select_model")
+        )
+    } else if let Some(id) = group {
+        let name = items
+            .iter()
+            .find(|p| p["group_id"] == id)
+            .and_then(|p| p["group_name"].as_str())
+            .unwrap_or(id);
+        format!(
+            "⚙ *{header}*\n\n{}\n\n{}",
+            tr(lang, "picker.provider_family").replace("{family}", &format!("*{name}*")),
+            tr(lang, "picker.select_provider")
+        )
+    } else {
+        format!("{heading}{info}")
+    };
+    (markdown::format(&body), markup)
+}
+
 impl Core {
-    async fn extra_action(
-        &self,
-        api: &Api,
-        tap: &Tap<'_>,
-        key: String,
-        mut card: Card,
-        data: &str,
-    ) {
-        let session = match &card.action {
-            Action::Picker { session, .. } | Action::Update { session } => session,
-            _ => return,
+    async fn extra_action(&self, api: &Api, tap: &Tap<'_>, key: String, card: Card, data: &str) {
+        let (Action::Picker { session, .. } | Action::Update { session }) = &card.action else {
+            return;
         };
         if !super::has_button(&card.markup, data)
             || !self.gateway.telegram_control_allowed(&tap.actor, session)
@@ -467,45 +557,53 @@ impl Core {
                 .await;
         }
         if matches!(card.action, Action::Update { .. }) {
-            let path = self.cache.home().join(".update_response");
-            let answer = tap.code.to_owned();
-            let result = tokio::task::spawn_blocking(move || {
-                crate::atomic::publish(&path, answer.as_bytes(), false)
-            })
-            .await
-            .map_err(std::io::Error::other)
-            .and_then(|r| r);
-            if let Err(error) = result {
-                tracing::error!("Failed to write update response from callback: {error}");
-                self.controls.save(key, card);
-                return;
-            }
-            let actor = crate::log::hash_for_log(self.cache.home(), &tap.actor).await;
-            tracing::info!(
-                "Telegram update prompt answered '{}' by user {actor}",
-                tap.code
-            );
-            let lang = self.language();
-            tap.toast(
-                api,
-                &tr(lang, "prompt.update_sent").replace("{answer}", tap.code),
-                false,
-            )
-            .await;
-            let word = tr(
-                lang,
-                if tap.code == "y" {
-                    "prompt.affirm_word"
-                } else {
-                    "prompt.negate_word"
-                },
-            );
-            let text = tr(lang, "prompt.update_answered").replace("{answer}", &format!("*{word}*"));
-            let _edited = tap
-                .edit(api, &markdown::format(&format!("☤ {text}")), "MarkdownV2")
-                .await;
+            self.apply_update(api, tap, key, card).await;
+        } else {
+            self.apply_picker(api, tap, key, card).await;
+        }
+    }
+
+    async fn apply_update(&self, api: &Api, tap: &Tap<'_>, key: String, card: Card) {
+        let path = self.cache.home().join(".update_response");
+        let answer = tap.code.to_owned();
+        let result = tokio::task::spawn_blocking(move || {
+            crate::atomic::publish(&path, answer.as_bytes(), false)
+        })
+        .await
+        .map_err(std::io::Error::other)
+        .and_then(|r| r);
+        if let Err(error) = result {
+            tracing::error!("Failed to write update response from callback: {error}");
+            self.controls.save(key, card);
             return;
         }
+        let actor = crate::log::hash_for_log(self.cache.home(), &tap.actor).await;
+        tracing::info!(
+            "Telegram update prompt answered '{}' by user {actor}",
+            tap.code
+        );
+        let lang = self.language();
+        tap.toast(
+            api,
+            &tr(lang, "prompt.update_sent").replace("{answer}", tap.code),
+            false,
+        )
+        .await;
+        let word = tr(
+            lang,
+            if tap.code == "y" {
+                "prompt.affirm_word"
+            } else {
+                "prompt.negate_word"
+            },
+        );
+        let text = tr(lang, "prompt.update_answered").replace("{answer}", &format!("*{word}*"));
+        let _edited = tap
+            .edit(api, &markdown::format(&format!("☤ {text}")), "MarkdownV2")
+            .await;
+    }
+
+    async fn apply_picker(&self, api: &Api, tap: &Tap<'_>, key: String, mut card: Card) {
         let Action::Picker {
             session,
             items,
@@ -521,7 +619,6 @@ impl Core {
         let index = tap.code.parse::<usize>().ok();
         let mut page = 0;
         let mut group = None;
-        let mut title = card.body.clone();
         let mut result = None;
         let mut confirm = None;
         match tap.operation {
@@ -554,10 +651,10 @@ impl Core {
                     if tap.operation == "mm"
                         && let Some(warning) = self.gateway.telegram_model_warning(slug, model)
                     {
-                        title = markdown::format(&warning);
-                        confirm = Some(
+                        confirm = Some((
+                            markdown::format(&warning),
                             json!({"inline_keyboard":[[super::button(tr(lang,"picker.switch_anyway"),&format!("mc:{i}"))],[super::button(tr(lang,"picker.back"),"mb"),super::button(tr(lang,"picker.cancel"),"mx")]]}),
-                        );
+                        ));
                     } else {
                         result = Some(self.gateway.telegram_selection(
                             &tap.chat,
@@ -571,32 +668,7 @@ impl Core {
             _ => (),
         }
         if let Some(result) = result {
-            let model = matches!(tap.operation, "mm" | "mc");
-            let toast = if model {
-                tr(
-                    lang,
-                    if result.is_ok() {
-                        "picker.switched"
-                    } else {
-                        "picker.switch_failed"
-                    },
-                )
-            } else {
-                ""
-            };
-            let text = result.unwrap_or_else(|e| {
-                tr(
-                    lang,
-                    if model {
-                        "picker.switch_error"
-                    } else {
-                        "picker.apply_error"
-                    },
-                )
-                .replace("{error}", &e)
-            });
-            let _edited = tap.edit(api, &markdown::format(&text), "MarkdownV2").await;
-            tap.toast(api, toast, false).await;
+            tap.show_selection(api, lang, result).await;
         } else {
             tap.toast(
                 api,
@@ -608,63 +680,10 @@ impl Core {
                 false,
             )
             .await;
-            let markup = if let Some(markup) = confirm {
-                markup
-            } else {
-                let (markup, info) = super::model_keyboard(items, *provider, page, group, lang);
-                let header = tr(lang, "picker.title");
-                let body = if let Some(i) = *provider {
-                    let p = &items[i];
-                    let name = p["name"]
-                        .as_str()
-                        .or_else(|| p["slug"].as_str())
-                        .unwrap_or_default();
-                    let label = tr(lang, "picker.provider_label")
-                        .replace("{provider}", &format!("*{name}*"));
-                    let plan = p["plan_line"]
-                        .as_str()
-                        .filter(|v| !v.is_empty())
-                        .map_or_else(String::new, |v| format!("\n⚠️ {v}"));
-                    let shown = p["models"].as_array().map_or(0, Vec::len) as u64;
-                    let extra = p["total_models"]
-                        .as_u64()
-                        .filter(|n| *n > shown)
-                        .map_or_else(String::new, |n| {
-                            format!(
-                                "\n*{}*",
-                                tr(lang, "picker.more_available")
-                                    .replace("{count}", &(n - shown).to_string())
-                            )
-                        });
-                    format!(
-                        "⚙ *{header}*\n\n{label}{info}{plan}\n{}{extra}",
-                        tr(lang, "picker.select_model")
-                    )
-                } else if let Some(id) = group {
-                    let name = items
-                        .iter()
-                        .find(|p| p["group_id"] == id)
-                        .and_then(|p| p["group_name"].as_str())
-                        .unwrap_or(id);
-                    format!(
-                        "⚙ *{header}*\n\n{}\n\n{}",
-                        tr(lang, "picker.provider_family")
-                            .replace("{family}", &format!("*{name}*")),
-                        tr(lang, "picker.select_provider")
-                    )
-                } else {
-                    format!("{heading}{info}")
-                };
-                title = markdown::format(&body);
-                markup
-            };
-            let mut form = Form::chat(&tap.chat);
-            form.set("message_id", &tap.message);
-            form.set("text", title);
-            form.set("parse_mode", "MarkdownV2");
-            form.set_json("reply_markup", &markup);
-            match api.call("editMessageText", &form).await {
-                Ok(_) => card.markup = markup,
+            let (title, markup) = confirm
+                .unwrap_or_else(|| picker_page(items, *provider, page, group, lang, heading));
+            match tap.edit_picker(api, &title, &markup).await {
+                Ok(()) => card.markup = markup,
                 Err(error) => {
                     (*provider, *provider_page) = previous;
                     tracing::warn!(
@@ -683,15 +702,8 @@ impl Core {
         let arg = tap.id;
         let label =
             |k: &str| tr(self.language(), &format!("gmail_triage.{k}")).replace("{verb}", verb);
-        let script = match verb {
-            "send" => "send-draft.sh",
-            "archive" => "archive.sh",
-            "draft" => "draft-blank.sh",
-            "spam" => "spam.sh",
-            "mute" | "mute-domain" => "mute-add.sh",
-            "trust" | "trust-domain" => "trusted-ops-add.sh",
-            "vip" | "vip-domain" => "vip-add.sh",
-            _ => return tap.toast(api, &label("unknown_verb"), false).await,
+        let Some(script) = triage_script(verb) else {
+            return tap.toast(api, &label("unknown_verb"), false).await;
         };
         let home = self.cache.home();
         let path = home.join("scripts/gmail-triage").join(script);
@@ -783,4 +795,17 @@ impl Core {
         };
         tap.toast(api, &message, false).await;
     }
+}
+
+fn triage_script(verb: &str) -> Option<&'static str> {
+    Some(match verb {
+        "send" => "send-draft.sh",
+        "archive" => "archive.sh",
+        "draft" => "draft-blank.sh",
+        "spam" => "spam.sh",
+        "mute" | "mute-domain" => "mute-add.sh",
+        "trust" | "trust-domain" => "trusted-ops-add.sh",
+        "vip" | "vip-domain" => "vip-add.sh",
+        _ => return None,
+    })
 }

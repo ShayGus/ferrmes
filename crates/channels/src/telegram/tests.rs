@@ -222,12 +222,13 @@ mod lifecycle;
 mod peer;
 mod random;
 mod topics;
+pub(super) mod uploads;
 mod wire;
 
 #[test]
 fn hermes_group_bot_miss_defers_to_thread_authorization() {
     let cfg = settings(&serde_json::json!({"extra":{"allow_from":[111],"allow_bots":"all"}}));
-    let mut input = serde_json::json!({"update_id":123,"message":{"message_id":17,"date":1700000000,"from":{"id":222,"is_bot":true,"first_name":"Other"},"chat":{"id":-200,"type":"supergroup","is_forum":true},"is_topic_message":true,"message_thread_id":5,"text":"hello"}});
+    let mut input = serde_json::json!({"update_id":123,"message":{"message_id":17,"date":1_700_000_000,"from":{"id":222,"is_bot":true,"first_name":"Other"},"chat":{"id":-200,"type":"supergroup","is_forum":true},"is_topic_message":true,"message_thread_id":5,"text":"hello"}});
     let mut routing = super::incoming::Routing::default();
     let mut ordinary = input.clone();
     ordinary["message"]["chat"]["is_forum"] = serde_json::json!(false);

@@ -246,5 +246,33 @@
       "c:new"
     ],
     "unwritable": false
+  },
+  "linked": {
+    "index": {
+      "saved": true,
+      "ordinary": true,
+      "linked": true,
+      "mode": 416,
+      "text": "quoted",
+      "files": [
+        [
+          "picture",
+          "image/png"
+        ]
+      ]
+    },
+    "env": {
+      "first": [
+        "WHATSAPP_MODE=self-chat\n",
+        384
+      ],
+      "updated": [
+        "WHATSAPP_MODE=bot\n",
+        416
+      ],
+      "linked": true,
+      "lock": true,
+      "local_lock": false
+    }
   }
 }

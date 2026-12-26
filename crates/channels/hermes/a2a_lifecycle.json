@@ -907,5 +907,19 @@
         "seen": false
       }
     ]
+  },
+  "negative_lengths": {
+    "body": "{\"jsonrpc\": \"2.0\", \"id\": \"1\", \"method\": \"message/send\", \"params\": {\"message\": {\"role\": \"ROLE_USER\", \"parts\": [{\"text\": \"hello\", \"mediaType\": \"text/plain\"}], \"messageId\": \"00000000000000000000000000000001\"}}}",
+    "cases": [
+      {
+        "padding": 0,
+        "rejected": true
+      },
+      {
+        "padding": 1048577,
+        "rejected": true
+      }
+    ],
+    "dispatches": 0
   }
 }

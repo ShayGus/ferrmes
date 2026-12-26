@@ -1421,6 +1421,113 @@
      "settle": true
     }
    ]
+  },
+  "event_membership": {
+   "extra": {
+    "secret": "fixture-secret",
+    "routes": {
+     "keys": {
+      "prompt": "handle {event_type}",
+      "events": {
+       "push": false
+      }
+     },
+     "scalar": {
+      "prompt": "handle {event_type}",
+      "events": true
+     },
+     "empty": {
+      "prompt": "handle {event_type}",
+      "events": false
+     }
+    }
+   },
+   "subscriptions": {
+    "dynamic": {
+     "prompt": "handle {event_type}",
+     "events": {
+      "push": true
+     }
+    },
+    "number": {
+     "prompt": "handle {event_type}",
+     "events": 42
+    }
+   },
+   "steps": [
+    {
+     "path": "/webhooks/keys",
+     "body": "{\"event_type\":\"push\"}",
+     "headers": {
+      "X-Hub-Signature-256": "sha256=fbf585494fc9fa0e07e709ab5851c36bd5b3aca40d4676cf92f65703276f852e",
+      "X-GitHub-Delivery": "event-0"
+     }
+    },
+    {
+     "path": "/webhooks/keys",
+     "body": "{\"event_type\":\"pull\"}",
+     "headers": {
+      "X-Hub-Signature-256": "sha256=5f32abffb7cb0201cac646422fec5998458454e8a7072d691064e05d5ed3c243",
+      "X-GitHub-Delivery": "event-1"
+     }
+    },
+    {
+     "path": "/webhooks/keys",
+     "body": "{\"event_type\":true}",
+     "headers": {
+      "X-Hub-Signature-256": "sha256=25069954c4f964f2cbbfc77aab93e93da402958e5056e5ee897c13c8c6decbf8",
+      "X-GitHub-Delivery": "event-2"
+     }
+    },
+    {
+     "path": "/webhooks/keys",
+     "body": "{\"event_type\":[\"push\"]}",
+     "headers": {
+      "X-Hub-Signature-256": "sha256=a8802b27c1c2811cc651706506b4b8bed4bb815a80fa4c4f9ccd05fa1c2790a6",
+      "X-GitHub-Delivery": "event-3"
+     }
+    },
+    {
+     "path": "/webhooks/dynamic",
+     "body": "{\"event_type\":\"push\"}",
+     "headers": {
+      "X-Hub-Signature-256": "sha256=fbf585494fc9fa0e07e709ab5851c36bd5b3aca40d4676cf92f65703276f852e",
+      "X-GitHub-Delivery": "event-4"
+     }
+    },
+    {
+     "path": "/webhooks/dynamic",
+     "body": "{\"event_type\":\"not-push\"}",
+     "headers": {
+      "X-Hub-Signature-256": "sha256=604d75f9af36bb1124410b6a7b7d1a14019fb7af677ad2d308166ee2e8916bfc",
+      "X-GitHub-Delivery": "event-5"
+     }
+    },
+    {
+     "path": "/webhooks/scalar",
+     "body": "{\"event_type\":\"push\"}",
+     "headers": {
+      "X-Hub-Signature-256": "sha256=fbf585494fc9fa0e07e709ab5851c36bd5b3aca40d4676cf92f65703276f852e",
+      "X-GitHub-Delivery": "event-6"
+     }
+    },
+    {
+     "path": "/webhooks/number",
+     "body": "{\"event_type\":\"push\"}",
+     "headers": {
+      "X-Hub-Signature-256": "sha256=fbf585494fc9fa0e07e709ab5851c36bd5b3aca40d4676cf92f65703276f852e",
+      "X-GitHub-Delivery": "event-7"
+     }
+    },
+    {
+     "path": "/webhooks/empty",
+     "body": "{\"event_type\":\"push\"}",
+     "headers": {
+      "X-Hub-Signature-256": "sha256=fbf585494fc9fa0e07e709ab5851c36bd5b3aca40d4676cf92f65703276f852e",
+      "X-GitHub-Delivery": "event-8"
+     }
+    }
+   ]
   }
  }
 }

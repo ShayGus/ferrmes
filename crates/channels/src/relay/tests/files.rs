@@ -325,11 +325,11 @@ async fn failures_send_one_notice_but_a_decline_and_an_ambiguous_result_never_re
 #[tokio::test]
 async fn unreadable_empty_oversized_and_truncated_files_are_not_delivered() {
     use crate::testing::Log;
-    Log::start();
     use tokio::{
         io::{AsyncReadExt as _, AsyncWriteExt as _},
         net::TcpListener,
     };
+    Log::start();
     let home = tempfile::tempdir().unwrap();
     let server = Server::start(None).await;
     let config = profile(home.path(), &server, None);

@@ -366,6 +366,7 @@ def cases():
     yield case("short_secret", "subscribe", "r", "--secret=short", "--deliver", "github_comment", "--prompt", "{user}",
                config={"enabled": True, "extra": {"host": "::1"}})
     yield case("new_profile", "subscribe", "r", "--route-profile", "TEAM", "--secret", KEY, profiles=["team"])
+    yield case("route_lowercase", "subscribe", "r", "--route-profile", "straße", "--secret", KEY, profiles=["strasse"])
     route = {"secret": KEY, "enabled": False, "profile": "team", "signature": "linear", "skills": ["earlier"]}
     yield case("keep_profile", "subscribe", "r", "--prompt", "New", initial={"r": route}, profiles=["team"])
     yield case("rebind_same", "subscribe", "r", "--secret", KEY, "--route-profile", "team",

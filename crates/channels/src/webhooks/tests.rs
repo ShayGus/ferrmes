@@ -200,10 +200,13 @@ fn hermes_json_encodings_and_python_numeric_equality() {
         super::http::parse_body(&[0xff]),
         Err(super::http::BodyError::Decode)
     );
-    let float = json!(9223372036854775808.0);
-    assert!(super::value::equal(&json!(9223372036854775808_u64), &float));
+    let float = json!(9_223_372_036_854_775_808.0);
+    assert!(super::value::equal(
+        &json!(9_223_372_036_854_775_808_u64),
+        &float
+    ));
     assert!(!super::value::equal(
         &float,
-        &json!(9223372036854775809_u64)
+        &json!(9_223_372_036_854_775_809_u64)
     ));
 }

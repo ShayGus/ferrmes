@@ -107,6 +107,8 @@ pub(super) struct Gates {
     pub(super) bots: Vec<String>,
     pub groups: Groups,
     pub senders: Senders,
+    // The callback default stays fixed across sender allowlist reloads.
+    callback_allow_all: bool,
     pub allowed_chats: BTreeSet<String>,
     pub ignored_threads: BTreeSet<i64>,
     pub allowed_topics: BTreeSet<String>,
@@ -148,9 +150,7 @@ pub(super) struct Senders {
     pub profile_groups: BTreeSet<String>,
     pub configured: bool,
     pub allow_bots: bool,
-
     pub pass_private: bool,
-    pub callback_allow_all: bool,
 }
 
 struct Profile<'a> {
@@ -183,7 +183,6 @@ impl super::Core {
                     let gates = std::sync::Arc::make_mut(&mut live.gates);
                     let mut senders = settings.gates.senders;
                     senders.pass_private = gates.senders.pass_private;
-                    senders.callback_allow_all = gates.senders.callback_allow_all;
                     gates.senders = senders;
                     gates.allowed_chats = settings.gates.allowed_chats;
                     gates.allowed_topics = settings.gates.allowed_topics;
@@ -214,7 +213,7 @@ impl super::Core {
             .telegram_authorized(user, kind, chat, bot, thread, senders.allow_bots)
             .unwrap_or_else(|| {
                 if senders.profile_users.is_empty() {
-                    senders.callback_allow_all
+                    gates.callback_allow_all
                 } else {
                     senders.profile_users.contains("*") || senders.profile_users.contains(user)
                 }
@@ -629,6 +628,9 @@ impl Profile<'_> {
                 .unwrap_or_default(),
             bots: crate::event::bot_users(&(self.extra)("bot_users").unwrap_or_default()),
             senders: self.senders(),
+            callback_allow_all: self
+                .env("GATEWAY_ALLOW_ALL_USERS")
+                .is_some_and(|s| matches!(s.to_ascii_lowercase().as_str(), "1" | "true" | "yes")),
             allowed_chats: self.list("allowed_chats"),
             ignored_threads: self
                 .list("ignored_threads")
@@ -678,9 +680,6 @@ impl Profile<'_> {
                 .option("allow_bots")
                 .or_else(|| self.env("TELEGRAM_ALLOW_BOTS"))
                 .is_some_and(|m| matches!(m.to_lowercase().as_str(), "all" | "mentions")),
-            callback_allow_all: self
-                .env("GATEWAY_ALLOW_ALL_USERS")
-                .is_some_and(|s| matches!(s.to_ascii_lowercase().as_str(), "1" | "true" | "yes")),
             pass_private: matches!(
                 self.option("unauthorized_dm_behavior").as_deref(),
                 Some("pair" | "decline")

@@ -495,6 +495,25 @@ impl Controls {
     }
 }
 
+fn short_model_label(id: &str, prefix: &str, room: usize) -> String {
+    let name = id
+        .strip_prefix(prefix)
+        .unwrap_or(id)
+        .rsplit('/')
+        .next()
+        .unwrap_or_default();
+    let n = name.chars().count();
+    if n <= room {
+        return name.to_owned();
+    }
+    let head = (room / 3).max(4);
+    format!(
+        "{}…{}",
+        name.chars().take(head).collect::<String>(),
+        name.chars().skip(n - room + head + 1).collect::<String>()
+    )
+}
+
 fn model_labels(provider: &Value) -> Vec<String> {
     let ids: Vec<_> = provider["models"]
         .as_array()
@@ -516,25 +535,10 @@ fn model_labels(provider: &Value) -> Vec<String> {
             }
         }
     }
-    let shortened = |id: &str, room: usize| {
-        let name = id
-            .strip_prefix(prefix)
-            .unwrap_or(id)
-            .rsplit('/')
-            .next()
-            .unwrap_or_default();
-        let n = name.chars().count();
-        if n <= room {
-            return name.to_owned();
-        }
-        let head = (room / 3).max(4);
-        format!(
-            "{}…{}",
-            name.chars().take(head).collect::<String>(),
-            name.chars().skip(n - room + head + 1).collect::<String>()
-        )
-    };
-    let initial: Vec<_> = ids.iter().map(|id| shortened(id, 44)).collect();
+    let initial: Vec<_> = ids
+        .iter()
+        .map(|id| short_model_label(id, prefix, 44))
+        .collect();
     let mut labels = Vec::new();
     let mut suffixes = Vec::new();
     for (i, &id) in ids.iter().enumerate() {
@@ -543,7 +547,7 @@ fn model_labels(provider: &Value) -> Vec<String> {
             .filter(|s| !s.is_empty())
             .map_or_else(String::new, |v| format!(" · {v}"));
         let room = 44usize.saturating_sub(suffix.chars().count()).max(6);
-        let mut name = shortened(id, room);
+        let mut name = short_model_label(id, prefix, room);
         let others = ids
             .iter()
             .enumerate()
@@ -680,7 +684,7 @@ fn model_keyboard(
         .collect::<Vec<_>>();
     let mut rows = visible
         .chunks(if provider.is_some() { 1 } else { 2 })
-        .map(|v| v.to_vec())
+        .map(<[serde_json::Value]>::to_vec)
         .collect::<Vec<_>>();
     if pages > 1 {
         let mut nav = Vec::new();
@@ -735,6 +739,10 @@ impl super::TelegramChannel {
         Ok(self.core.remember(key, to, message, body, action, markup))
     }
 
+    /// Sends a choice keyboard for this session.
+    ///
+    /// # Errors
+    /// Returns an error if the list is empty, the bot is offline or Telegram cannot deliver the keyboard.
     pub async fn send_choice_picker(
         &self,
         to: &Recipient,
@@ -778,6 +786,10 @@ impl super::TelegramChannel {
         .await
     }
 
+    /// Sends the provider and model selector for this session.
+    ///
+    /// # Errors
+    /// Returns an error if the bot is offline or Telegram cannot deliver the keyboard.
     pub async fn send_model_picker(
         &self,
         to: &Recipient,
@@ -821,6 +833,10 @@ impl super::TelegramChannel {
         .await
     }
 
+    /// Replaces the pending update prompt with a new yes-or-no question.
+    ///
+    /// # Errors
+    /// Returns an error if the bot is offline or Telegram cannot deliver the prompt.
     pub async fn send_update_prompt(
         &self,
         to: &Recipient,

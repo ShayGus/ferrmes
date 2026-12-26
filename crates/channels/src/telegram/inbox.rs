@@ -29,7 +29,7 @@ use super::{
     Core,
     api::Api,
     entities::Bot,
-    incoming::{Prepared, Routing},
+    incoming::{Incoming, Prepared, Routing},
     settings::Batching,
 };
 use batch::{Batches, Envelope};
@@ -691,6 +691,27 @@ impl Worker {
                 return;
             }
         }
+        Box::pin(self.deliver(
+            incoming,
+            batches,
+            sequence,
+            original_message,
+            carries,
+            sender.as_deref(),
+        ))
+        .await;
+        claim.complete();
+    }
+
+    async fn deliver(
+        &self,
+        mut incoming: Incoming,
+        batches: &Mutex<Batches>,
+        sequence: u64,
+        original_message: bool,
+        carries: bool,
+        sender: Option<&str>,
+    ) {
         let album = incoming.message.media_group_id.clone();
         let event = &mut incoming.event;
         self.core
@@ -727,7 +748,7 @@ impl Worker {
                     .hold_media(
                         event,
                         album.as_deref(),
-                        carries && sender == event.user_id && !incoming.immediate,
+                        carries && sender == event.user_id.as_deref() && !incoming.immediate,
                     );
                 if event.attachments.is_empty() {
                     self.core.attach(&self.api, event).await;
@@ -744,7 +765,7 @@ impl Worker {
             {
                 self.dispatch(envelope).await;
             } else {
-                let caption = if carries && sender == envelope.event.user_id {
+                let caption = if carries && sender == envelope.event.user_id.as_deref() {
                     batches
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner)
@@ -764,7 +785,6 @@ impl Worker {
                 }
             }
         }
-        claim.complete();
     }
 
     async fn restore_reply(&self, event: &mut MessageEvent, addressed: bool) {

@@ -41,8 +41,13 @@ fn same_number(integer: i128, other: &Value) -> bool {
     if let Some(x) = other.as_f64()
         && x.fract() == 0.0
     {
-        // Comparing via f64 would also round a 64-bit integer > 2**53.
-        return x as i128 == integer;
+        // Converting the JSON integer to f64 would round values above 2**53.
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "The float is integral. Saturation at either i128 bound cannot match an i64 or u64."
+        )]
+        let whole = x as i128;
+        return whole == integer;
     }
     false
 }

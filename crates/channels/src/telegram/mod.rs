@@ -124,6 +124,11 @@ impl TelegramChannel {
         self.core.inbox.pending()
     }
 
+    /// Send photos in groups and optionally retry refused photos individually.
+    ///
+    /// # Errors
+    /// Returns an error if the channel is offline, the album is empty, or no images
+    /// could be delivered. An unconfirmed group may already have been posted.
     pub async fn send_photo_album(
         &self,
         to: &Recipient,

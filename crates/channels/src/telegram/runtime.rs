@@ -131,19 +131,16 @@ async fn initialize(core: &Core) -> Result<(Arc<Api>, Bot), Error> {
             let n = attempt + 1;
             let api = Api::new(settings, proxies.as_ref()).await?;
             warn!(target:LOG,"[Telegram] Connecting to Telegram (attempt {n}/8)…");
-            let answer = match timeout(budget, api.identify()).await {
-                Ok(answer) => answer,
-                Err(_) => {
-                    api.close().await;
-                    let Some(wait) = startup_delay(attempt) else {
-                        return Err(Error::local(format!(
-                            "{timed_out}. Check network connectivity to api.telegram.org or set HERMES_TELEGRAM_HTTP_CONNECT_TIMEOUT to a lower value."
-                        )));
-                    };
-                    warn!(target:LOG,"[Telegram] Connect attempt {n}/8 timed out after {seconds:.0}s — retrying in {}s",wait.as_secs());
-                    sleep(wait).await;
-                    continue;
-                }
+            let Ok(answer) = timeout(budget, api.identify()).await else {
+                api.close().await;
+                let Some(wait) = startup_delay(attempt) else {
+                    return Err(Error::local(format!(
+                        "{timed_out}. Check network connectivity to api.telegram.org or set HERMES_TELEGRAM_HTTP_CONNECT_TIMEOUT to a lower value."
+                    )));
+                };
+                warn!(target:LOG,"[Telegram] Connect attempt {n}/8 timed out after {seconds:.0}s — retrying in {}s",wait.as_secs());
+                sleep(wait).await;
+                continue;
             };
             match answer {
                 Ok(bot) => return Ok((Arc::new(api), bot)),

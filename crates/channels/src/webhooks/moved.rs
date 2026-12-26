@@ -101,8 +101,7 @@ async fn installing(home: &Path, name: &str, present: bool) -> bool {
     use rustix::process::{Pid, test_kill_process};
     let launch = std::env::var_os("HERMES_HOME")
         .filter(|v| !v.is_empty())
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| home.to_owned());
+        .map_or_else(|| home.to_owned(), std::path::PathBuf::from);
     let profiles = super::subscriptions::profile::profiles(&launch);
     let root = profiles.parent().unwrap_or(&launch);
     let Ok(raw) = fs::read_to_string(root.join("cache/default-plugins.lock")).await else {

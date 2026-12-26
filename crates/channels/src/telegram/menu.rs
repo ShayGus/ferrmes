@@ -39,10 +39,10 @@ async fn publish(api: &Api, rows: &Value, scope: &Value) -> bool {
     if let Some(chat) = scope.get("chat_id") {
         match &result {
             Ok(_) => {
-                tracing::info!(target:super::runtime::LOG,"[Telegram] Lazy-registered {count} commands for forum chat {chat}")
+                tracing::info!(target:super::runtime::LOG,"[Telegram] Lazy-registered {count} commands for forum chat {chat}");
             }
             Err(error) => {
-                warn!(target:super::runtime::LOG,"[Telegram] Forum command lazy-registration failed: {}",error.text)
+                warn!(target:super::runtime::LOG,"[Telegram] Forum command lazy-registration failed: {}",error.text);
             }
         }
     } else {
@@ -53,10 +53,10 @@ async fn publish(api: &Api, rows: &Value, scope: &Value) -> bool {
         };
         match &result {
             Ok(_) => {
-                tracing::info!(target:super::runtime::LOG,"[Telegram] set_my_commands OK for scope {name} ({count} cmds)")
+                tracing::info!(target:super::runtime::LOG,"[Telegram] set_my_commands OK for scope {name} ({count} cmds)");
             }
             Err(error) => {
-                warn!(target:super::runtime::LOG,"[Telegram] set_my_commands FAILED for scope {name}: {}",error.text)
+                warn!(target:super::runtime::LOG,"[Telegram] set_my_commands FAILED for scope {name}: {}",error.text);
             }
         }
     }
@@ -208,5 +208,5 @@ fn hermes_inline_pages_normalize_hyphens_and_stop_at_fifty() {
     let (last, next) = inline_page(rows, "do_work", &next);
     assert_eq!(last.len(), 1);
     assert_eq!(last[0]["id"], "50:do_work_50");
-    assert!(next.is_empty());
+    assert_eq!(next, "");
 }

@@ -36,6 +36,9 @@ pub struct RelayPromptAuthority {
     pub invocation_keys: Vec<String>,
 }
 
+type TopicTransfer<'a> =
+    std::pin::Pin<Box<dyn std::future::Future<Output = Option<(String, bool)>> + Send + 'a>>;
+
 /// The gateway, as a channel sees it.
 pub trait Gateway: Send + Sync {
     /// Takes a message that came in. It returns at once and works later, because the chat app waits for its answer.
@@ -118,6 +121,10 @@ pub trait Gateway: Send + Sync {
         RelayPromptAuthority::default()
     }
 
+    /// Applies the selection made on a Telegram control card.
+    ///
+    /// # Errors
+    /// Returns the user-facing explanation when the selection cannot be applied.
     fn telegram_selection(
         &self,
         _chat: &str,
@@ -167,8 +174,7 @@ pub trait Gateway: Send + Sync {
     fn telegram_topic_transfer<'a>(
         &'a self,
         _source: &'a crate::SessionSource,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<(String, bool)>> + Send + 'a>>
-    {
+    ) -> TopicTransfer<'a> {
         Box::pin(async { None })
     }
 
@@ -184,6 +190,11 @@ pub trait Gateway: Send + Sync {
 
     /// Interrupt an active turn for an authenticated relay stop request.
     fn interrupt_relay(&self, _session_key: &str, _chat_id: &str) {}
+
+    /// Whether the current plugin registry exposes this Slack subcommand.
+    fn has_slack_plugin_command(&self, _name: &str) -> bool {
+        false
+    }
 
     /// A newly connected relay has acknowledged this platform on its socket.
     fn relay_platform_ready(&self, _platform: &str) {}

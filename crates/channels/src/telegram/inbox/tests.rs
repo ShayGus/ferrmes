@@ -83,13 +83,14 @@ fn a_threadless_opener_holds_the_chat_and_topic_until_the_handler_finishes() {
     use super::{Roots, Routing, Update};
     use serde_json::{Value, json};
 
+    type Lanes = Vec<(i64, Option<String>)>;
+
     assert!(Update::Inline(json!({"id":"inline"})).lane().is_none());
     assert!(
         Update::Callback(json!({"inline_message_id":"inline"}))
             .lane()
             .is_none()
     );
-    type Lanes = Vec<(i64, Option<String>)>;
     let settings = TelegramSettings::read(
         |name| (name == "TELEGRAM_ALLOWED_USERS").then(|| "7".to_string()),
         |_| None,

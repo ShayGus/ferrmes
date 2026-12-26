@@ -1,8 +1,9 @@
 //! Patterns supplied by profiles use the character classes, anchors and errors of Python `re`.
 
 use super::{SPACE, WORD};
+use std::fmt::Write as _;
 
-fn escape(out: &mut String, escaped: char, class: bool, ascii: bool) {
+fn escape(out: &mut String, escaped: char, class: bool, ascii: bool) -> Result<(), String> {
     let word = if ascii { r"[A-Za-z0-9_]" } else { WORD };
     let space = if ascii { r"[ \t\n\r\x0b\x0c]" } else { SPACE };
     match escaped {
@@ -20,8 +21,10 @@ fn escape(out: &mut String, escaped: char, class: bool, ascii: bool) {
                 out.push_str(positive);
             }
         }
-        'b' if !class => out.push_str(&format!(r"(?:(?<={word})(?!{word})|(?<!{word})(?={word}))")),
-        'B' if !class => out.push_str(&format!(r"(?:(?<={word})(?={word})|(?<!{word})(?!{word}))")),
+        'b' if !class => write!(out, r"(?:(?<={word})(?!{word})|(?<!{word})(?={word}))")
+            .map_err(|e| e.to_string())?,
+        'B' if !class => write!(out, r"(?:(?<={word})(?={word})|(?<!{word})(?!{word}))")
+            .map_err(|e| e.to_string())?,
         'b' => out.push_str(r"\x08"),
         'Z' if !class => out.push_str(r"\z"),
         other => {
@@ -29,6 +32,7 @@ fn escape(out: &mut String, escaped: char, class: bool, ascii: bool) {
             out.push(other);
         }
     }
+    Ok(())
 }
 
 #[derive(Clone, Copy, Default)]
@@ -117,14 +121,7 @@ fn fold_class(out: &mut String, start: usize, ascii: bool) {
         return;
     };
     let mut extra = String::new();
-    if !ascii {
-        if I_VARIANTS
-            .chars()
-            .any(|c| set.is_match(c.encode_utf8(&mut [0; 4])) != negated)
-        {
-            extra.push_str(I_VARIANTS);
-        }
-    } else {
+    if ascii {
         for lower in 'a'..='z' {
             let upper = lower.to_ascii_uppercase();
             let has_lower = set.is_match(lower.encode_utf8(&mut [0; 4])) != negated;
@@ -133,6 +130,11 @@ fn fold_class(out: &mut String, start: usize, ascii: bool) {
                 extra.push(if has_lower { upper } else { lower });
             }
         }
+    } else if I_VARIANTS
+        .chars()
+        .any(|c| set.is_match(c.encode_utf8(&mut [0; 4])) != negated)
+    {
+        extra.push_str(I_VARIANTS);
     }
     let first = start + 1 + usize::from(negated);
     let offset = usize::from(out[first..].starts_with('-'));
@@ -154,11 +156,10 @@ fn translate_escape(
             } else if !class && mode.ascii && code.is_ascii_alphabetic() {
                 letter(translated, code);
             } else {
-                use std::fmt::Write as _;
                 write!(translated, r"\x{{{:x}}}", u32::from(code)).map_err(|e| e.to_string())?;
             }
         } else {
-            escape(translated, next, class, mode.ascii);
+            escape(translated, next, class, mode.ascii)?;
         }
     } else {
         translated.push('\\');
@@ -166,9 +167,30 @@ fn translate_escape(
     Ok(())
 }
 
+fn skip_verbose(chars: &mut std::str::Chars<'_>, ch: char) {
+    if ch == '#' {
+        while let Some(c) = chars.next() {
+            if c == '\n' {
+                break;
+            }
+            if c == '\\' {
+                chars.next();
+            }
+        }
+    }
+}
+
 // Python's \Z is strict; '$' also matches just before a final newline.
 // Keep escapes and character classes intact when translating the anchors.
 pub(crate) fn compile(pattern: &str, insensitive: bool) -> Result<fancy_regex::Regex, String> {
+    let translated = translate(pattern, insensitive)?;
+    fancy_regex::RegexBuilder::new(&translated)
+        .case_insensitive(insensitive)
+        .build()
+        .map_err(|error| regex_error(pattern, &error))
+}
+
+fn translate(pattern: &str, insensitive: bool) -> Result<String, String> {
     let mut translated = String::with_capacity(pattern.len());
     let mut chars = pattern.chars();
     let mut class = false;
@@ -185,16 +207,7 @@ pub(crate) fn compile(pattern: &str, insensitive: bool) -> Result<fancy_regex::R
         let start = pattern.len() - chars.as_str().len() - ch.len_utf8();
         if mode.verbose && !class && matches!(ch, ' ' | '\t' | '\r' | '\n' | '\x0b' | '\x0c' | '#')
         {
-            if ch == '#' {
-                while let Some(c) = chars.next() {
-                    if c == '\n' {
-                        break;
-                    }
-                    if c == '\\' {
-                        chars.next();
-                    }
-                }
-            }
+            skip_verbose(&mut chars, ch);
             if start == prefix {
                 prefix = pattern.len() - chars.as_str().len();
             }
@@ -257,7 +270,7 @@ pub(crate) fn compile(pattern: &str, insensitive: bool) -> Result<fancy_regex::R
                 translated.push(ch);
             }
             ']' if class && matches!(&translated[class_start..], "[" | "[^") => {
-                translated.push_str(r"\]")
+                translated.push_str(r"\]");
             }
             ']' if class => {
                 class = false;
@@ -267,19 +280,16 @@ pub(crate) fn compile(pattern: &str, insensitive: bool) -> Result<fancy_regex::R
                 }
             }
             c if !class && mode.insensitive && !mode.ascii && I_VARIANTS.contains(c) => {
-                translated.push_str("[iIİı]")
+                translated.push_str("[iIİı]");
             }
             c if !class && mode.fold_ascii() && c.is_ascii_alphabetic() => {
-                letter(&mut translated, c)
+                letter(&mut translated, c);
             }
             _ => translated.push(ch),
         }
     }
 
-    fancy_regex::RegexBuilder::new(&translated)
-        .case_insensitive(insensitive)
-        .build()
-        .map_err(|error| regex_error(pattern, &error))
+    Ok(translated)
 }
 
 fn regex_error(pattern: &str, error: &fancy_regex::Error) -> String {
@@ -428,8 +438,8 @@ fn python_ascii_ignorecase_keeps_unicode_literals_exact() {
         assert!(!re.is_match("HÉLLO").unwrap(), "{pattern}");
     }
     let re = compile(r"^(?ai:[^k](?u:é)(?-i:s)\w)é$", true).unwrap();
-    assert!(re.is_match("KÉsKÉ").unwrap());
-    for text in ["KÉsKÉ", "KÉSKÉ", "KÉsKÉ"] {
+    assert!(re.is_match("\u{212a}ÉsKÉ").unwrap());
+    for text in ["KÉsKÉ", "\u{212a}ÉSKÉ", "\u{212a}És\u{212a}É"] {
         assert!(!re.is_match(text).unwrap());
     }
 }

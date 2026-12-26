@@ -139,7 +139,7 @@ impl Sender {
             if std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).is_ok() {
                 return Ok(None);
             }
-            if timeout && !settings.secondary {
+            if timeout && !settings.is_secondary() {
                 return Err(session::fatal(
                     "whatsapp_bridge_unresponsive",
                     format!(

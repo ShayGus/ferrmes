@@ -2,7 +2,7 @@ use std::{
     fs,
     io::{self, Write as _},
     os::unix::fs::{MetadataExt as _, PermissionsExt as _},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 pub(crate) fn container() -> bool {
@@ -52,19 +52,29 @@ pub(crate) fn publish(path: &Path, data: &[u8], private: bool) -> io::Result<()>
     publish_if(path, data, private, || Ok(true)).map(|_| ())
 }
 
+/// Follow a linked file before choosing the lock and staging directory.
+/// The final file may still need to be created on the first publication.
+pub(crate) fn publication_target(path: &Path) -> io::Result<PathBuf> {
+    let mut target = path.to_owned();
+    for _ in 0..40 {
+        if !target.is_symlink() {
+            return Ok(target);
+        }
+        target = target.with_file_name(fs::read_link(&target)?);
+    }
+    if target.is_symlink() {
+        return Err(io::Error::other("too many symbolic links"));
+    }
+    Ok(target)
+}
+
 pub(crate) fn publish_if(
     path: &Path,
     data: &[u8],
     private: bool,
     check: impl FnOnce() -> io::Result<bool>,
 ) -> io::Result<bool> {
-    let mut target = path.to_owned();
-    for _ in 0..40 {
-        if !target.is_symlink() {
-            break;
-        }
-        target = target.with_file_name(fs::read_link(&target)?);
-    }
+    let target = publication_target(path)?;
     let parent = target.parent().ok_or(io::ErrorKind::InvalidInput)?;
     let old = match fs::metadata(&target) {
         Ok(meta) => Some(meta),
@@ -85,9 +95,13 @@ pub(crate) fn publish_if(
     }
     replace(file, &target)?;
     if let Some(meta) = old {
-        let _ = std::os::unix::fs::chown(&target, Some(meta.uid()), Some(meta.gid()));
+        drop(std::os::unix::fs::chown(
+            &target,
+            Some(meta.uid()),
+            Some(meta.gid()),
+        ));
         if !private {
-            let _ = fs::set_permissions(&target, meta.permissions());
+            drop(fs::set_permissions(&target, meta.permissions()));
         }
     }
     Ok(true)
@@ -119,8 +133,8 @@ fn copy_into(file: tempfile::NamedTempFile, target: &Path) -> io::Result<()> {
         .mode(mode.mode())
         .open(target)?;
     io::copy(&mut source, &mut destination)?;
-    let _ = destination.set_permissions(mode);
-    let _ = destination.sync_all();
+    drop(destination.set_permissions(mode));
+    drop(destination.sync_all());
     file.close()
 }
 

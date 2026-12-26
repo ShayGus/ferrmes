@@ -549,13 +549,13 @@ fn launcher(source: &str, args: &[&str]) -> Option<String> {
         )
         .ok()?;
     }
-    let mut argv = args;
+    let mut launch_args = args;
     let entry = if source.starts_with("import os, re, sys")
         && source.trim_end().ends_with("sys.exit(main())")
         && source.contains("from hermes_cli.main import main")
     {
         if let ["--run-module", module, tail @ ..] = args {
-            argv = tail;
+            launch_args = tail;
             *module
         } else {
             "hermes_cli.main"
@@ -579,7 +579,7 @@ fn launcher(source: &str, args: &[&str]) -> Option<String> {
     } else {
         entry
     };
-    Some(format!("{entry}\0{}", argv.join("\0")))
+    Some(format!("{entry}\0{}", launch_args.join("\0")))
 }
 
 fn bootstrap(words: &[&str]) -> Option<String> {

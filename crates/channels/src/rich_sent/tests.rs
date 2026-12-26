@@ -31,6 +31,45 @@ fn store(home: &Path) -> SentIndex {
 }
 
 #[tokio::test]
+async fn linked_index_creates_the_target_and_keeps_quoted_text_and_media() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let index = store(home);
+    fs::create_dir(home.join("state")).unwrap();
+    fs::create_dir(home.join("shared")).unwrap();
+    let target = home.join("shared/index.json");
+    std::os::unix::fs::symlink("../shared/index.json", &index.path).unwrap();
+    let media = home.join("picture");
+    fs::write(&media, b"").unwrap();
+    let saved = index.record("42", "1", "quoted").await;
+    let mode = |path: &Path| path.metadata().unwrap().mode() & 0o777;
+    let ordinary = mode(&target) == mode(&media);
+    fs::set_permissions(&target, Permissions::from_mode(0o640)).unwrap();
+    index
+        .record_media("42", "1", &[Attachment::new(media, "image/png")])
+        .await;
+    let reopened = store(home);
+    let files: Vec<_> = reopened
+        .lookup_media("42", "1")
+        .await
+        .into_iter()
+        .map(|file| {
+            json!([
+                file.path.file_name().unwrap().to_str().unwrap(),
+                file.media_type
+            ])
+        })
+        .collect();
+    assert_eq!(
+        json!({
+            "saved":saved, "ordinary":ordinary, "linked":index.path.is_symlink(),
+            "mode":mode(&target), "text":reopened.lookup("42", "1").await, "files":files
+        }),
+        read_json::<Value>("support_answers.json")["linked"]["index"]
+    );
+}
+
+#[tokio::test]
 async fn quoted_text_and_media_survive_edits_and_restarts() {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path();

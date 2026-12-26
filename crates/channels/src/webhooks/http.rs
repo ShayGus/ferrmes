@@ -171,6 +171,21 @@ pub(super) fn parse_body(bytes: &[u8]) -> Result<Value, BodyError> {
     Ok(Value::Object(fields))
 }
 
+// Python raises TypeError for an invalid container, a non-string
+// substring or an unhashable key in a mapping.
+fn event_member(allowed: &Value, event: &Value) -> Option<bool> {
+    match allowed {
+        Value::Array(items) => Some(items.iter().any(|item| equal(item, event))),
+        Value::String(names) => event.as_str().map(|name| names.contains(name)),
+        Value::Object(keys) => match event {
+            Value::Array(_) | Value::Object(_) => None,
+            Value::String(name) => Some(keys.contains_key(name)),
+            _ => Some(false),
+        },
+        _ => None,
+    }
+}
+
 impl Adapter {
     pub(super) fn router(self: &Arc<Self>) -> Router {
         Router::new().fallback(serve).with_state(Arc::clone(self))
@@ -363,15 +378,7 @@ impl Adapter {
         };
         let event_type = text(&event);
         let allowed = &config["events"];
-        if truth(allowed) && allowed.is_string() && !event.is_string() {
-            return Err(server_error());
-        }
-        if truth(allowed)
-            && !allowed.as_array().map_or_else(
-                || allowed.as_str().is_some_and(|s| s.contains(&event_type)),
-                |a| a.iter().any(|v| equal(v, &event)),
-            )
-        {
+        if truth(allowed) && !event_member(allowed, &event).ok_or_else(server_error)? {
             debug!(target:LOG,"[webhook] Ignoring event {event_type} for route {name} (allowed: {})",text(allowed));
             return Ok(reply(
                 StatusCode::OK,

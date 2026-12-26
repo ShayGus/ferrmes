@@ -2,7 +2,7 @@
 //! in Hermes v1.0.8. See test-kit/HERMES-LICENSE.
 
 mod config;
-use std::{fs, io, path::Path};
+use std::{fmt::Write as _, fs, io, path::Path};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use ferrmes_storage::{StorageProbe, Store};
@@ -199,10 +199,10 @@ fn parsed_time(input: &str) -> Option<String> {
         seconds / 60 % 60
     );
     if !seconds.is_multiple_of(60) || micros != 0 {
-        result.push_str(&format!(":{:02}", seconds % 60));
+        write!(result, ":{:02}", seconds % 60).ok()?;
     }
     if micros != 0 {
-        result.push_str(&format!(".{micros:06}"));
+        write!(result, ".{micros:06}").ok()?;
     }
     Some(result)
 }

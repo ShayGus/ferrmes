@@ -258,6 +258,12 @@ impl<'a> Part<'a> {
     }
 
     pub fn text(&self) -> String {
+        self.body_text().unwrap_or_default()
+    }
+
+    /// Hermes selects the first nonempty transfer-decoded payload. A charset
+    /// decoder may then consume every byte, for example a lone UTF-8 BOM.
+    pub fn body_text(&self) -> Option<String> {
         let charset = self.content_parameter("charset").filter(|s| s.is_ascii());
         if self.mime.starts_with("text/") {
             return readable(
@@ -266,7 +272,8 @@ impl<'a> Part<'a> {
                 charset.as_deref(),
             );
         }
-        decode::text(&self.payload(), charset.as_deref())
+        let payload = self.payload();
+        (!payload.is_empty()).then(|| decode::text(&payload, charset.as_deref()))
     }
 
     pub fn children(&self) -> Option<Vec<Self>> {
@@ -397,7 +404,7 @@ fn readable_bytes(payload: &[u8], charset: Option<&str>) -> String {
 
 /// The four text repairs in ferrmes-zb1 apply only to text, never to
 /// binary attachments or a fallback body from malformed multipart mail.
-fn readable(raw: &[u8], encoding: Option<&[u8]>, charset: Option<&str>) -> String {
+fn readable(raw: &[u8], encoding: Option<&[u8]>, charset: Option<&str>) -> Option<String> {
     let mut coding = encoding.unwrap_or_default();
     if let Some(open) = coding.iter().position(|c| *c == b'(')
         && coding.trim_ascii_end().ends_with(b")")
@@ -407,7 +414,7 @@ fn readable(raw: &[u8], encoding: Option<&[u8]>, charset: Option<&str>) -> Strin
     if coding.eq_ignore_ascii_case(b"base64")
         && let Some(text) = with_footer(raw, charset)
     {
-        return text;
+        return Some(text);
     }
     let mut joined = Vec::new();
     let mut body = raw;
@@ -426,7 +433,8 @@ fn readable(raw: &[u8], encoding: Option<&[u8]>, charset: Option<&str>) -> Strin
             body = &joined;
         }
     }
-    readable_bytes(&decode::payload(body, Some(coding)), charset)
+    let payload = decode::payload(body, Some(coding));
+    (!payload.is_empty()).then(|| readable_bytes(&payload, charset))
 }
 
 #[test]

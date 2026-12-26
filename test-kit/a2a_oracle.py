@@ -389,6 +389,42 @@ def waiting(channel):
     return outcomes
 
 
+async def negative_lengths():
+    """Run the pinned request-length test's two raw POSTs on an isolated listener."""
+    from tests.plugins.test_a2a_request_length import _raw_post, _send_body
+
+    seen = []
+
+    async def dispatch(event):
+        seen.append(event)
+        await channel.send(event.source.chat_id, "ok", metadata={"notify": True})
+
+    with patch.object(protocol, "uuid", SimpleNamespace(uuid4=lambda: uuid.UUID(int=1))):
+        body = json.dumps(_send_body("hello"))
+    cases = []
+    # Match the synthetic Authorization header in the upstream _raw_post helper.
+    with patch.dict(os.environ, A2A_BEARER_TOKEN="topsecret", A2A_HOST="127.0.0.1"):
+        channel = adapter.A2AAdapter(PlatformConfig(enabled=True, extra={}))
+        channel._message_handler = object()
+        channel.handle_message = dispatch
+        assert channel.port == 0 and await channel.connect()
+        port = channel._httpd.server_port
+        ports.add(port)
+        try:
+            for padding in (0, adapter._MAX_BODY + 1):
+                payload = body.encode() + b" " * padding
+                status = await asyncio.to_thread(_raw_post, port, payload, "-1")
+                # Closing without draining the body may reset the socket before
+                # the HTTP 400 arrives. Hermes permits either, never a timeout.
+                assert status in (400, None)
+                cases.append(dict(padding=padding, rejected=status in (400, None)))
+        finally:
+            await channel.disconnect()
+            ports.remove(port)
+    assert not seen
+    return dict(body=body, cases=cases, dispatches=len(seen))
+
+
 async def lifecycle():
     with patch.dict(os.environ, {"HERMES_HOME": str(home / "state"), "A2A_PORT": "0"}):
         channel = adapter.A2AAdapter(PlatformConfig(enabled=True, extra={}))
@@ -400,7 +436,8 @@ async def lifecycle():
             failure = [channel.fatal_error_code, channel.fatal_error_message, channel.fatal_error_retryable]
         print(json.dumps(dict(owners=owner_logs(channel), store=store_rules(channel), waits=waiting(channel),
                               bind=failure, authorities=authorities(),
-                              pending=await pending_replies(channel), history=history()),
+                              pending=await pending_replies(channel), history=history(),
+                              negative_lengths=await negative_lengths()),
                          ensure_ascii=True, indent=2))
 
 

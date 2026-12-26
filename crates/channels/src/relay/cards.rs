@@ -156,6 +156,10 @@ impl RelayChannel {
             Value::is_string,
         )
     }
+    /// Update the draft for this turn unless it has already been sealed.
+    ///
+    /// # Errors
+    /// Returns an error if drafts are unavailable or the relay fails to confirm the update.
     pub async fn send_draft(
         &self,
         chat: &str,
@@ -210,6 +214,10 @@ impl RelayChannel {
         )
     }
 
+    /// Seal the matching draft with the supplied content. No open draft is a success.
+    ///
+    /// # Errors
+    /// Returns an error if the relay refuses the seal or fails to confirm it after a retry.
     pub async fn abandon_open_draft(
         &self,
         chat: &str,
@@ -304,6 +312,10 @@ impl RelayChannel {
             ..SendError::new("draft seal ambiguous after retry (transport ack lost)")
         }))
     }
+    /// Publish the current task list on the turn's native card.
+    ///
+    /// # Errors
+    /// Returns an error if the connector lacks task cards or fails to confirm the update.
     pub async fn send_native_task_card_progress(
         &self,
         to: &Recipient,
@@ -312,6 +324,10 @@ impl RelayChannel {
     ) -> SendResult {
         self.card(to, Some(tasks), metadata).await
     }
+    /// Stop progress updates on the turn's native task card.
+    ///
+    /// # Errors
+    /// Returns an error if the connector lacks task cards or fails to confirm the stop.
     pub async fn stop_native_task_card_progress(
         &self,
         to: &Recipient,

@@ -238,10 +238,10 @@ impl Description {
             let label = if online { on } else { off };
             match write_description(api, label).await {
                 Ok(()) => {
-                    info!(target:LOG,"[Telegram] Set bot status indicator to {}",crate::python::str_repr(label))
+                    info!(target:LOG,"[Telegram] Set bot status indicator to {}",crate::python::str_repr(label));
                 }
                 Err(error) => {
-                    debug!(target:LOG,"[Telegram] Failed to set bot status indicator to {}: {}",crate::python::str_repr(label),error.text)
+                    debug!(target:LOG,"[Telegram] Failed to set bot status indicator to {}: {}",crate::python::str_repr(label),error.text);
                 }
             }
         }

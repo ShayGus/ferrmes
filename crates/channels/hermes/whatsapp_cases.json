@@ -2028,5 +2028,109 @@
         "WHATSAPP_FREE_RESPONSE_CHATS": "10001@g.us"
       }
     }
+  ],
+  "profile_pins": [
+    {
+      "files": {
+        "gateway.json": "{\"platforms\": {\"whatsapp\": {\"extra\": {\"web_version\": \"${env:WA_BUILD}\"}}}}"
+      },
+      "variables": {
+        "WA_BUILD": "2.3000.123"
+      }
+    },
+    {
+      "files": {
+        "config.yaml": "whatsapp:\n  web_version: '${env:WA_BUILD}'\n"
+      },
+      "variables": {
+        "WA_BUILD": "2.3000.123"
+      }
+    },
+    {
+      "files": {
+        "config.yaml": "whatsapp:\n  web_version: '${env:UNKNOWN}'\n",
+        "managed/config.yaml": "whatsapp:\n  web_version: '${env:WA_BUILD}'\n"
+      },
+      "variables": {
+        "WA_BUILD": "2.3000.123"
+      }
+    },
+    {
+      "files": {
+        "config.yaml": "whatsapp:\n  web_version: '${env:WRAPPER}'\n"
+      },
+      "variables": {
+        "WRAPPER": "${env:WA_BUILD}",
+        "WA_BUILD": "2.3000.123"
+      }
+    },
+    {
+      "files": {
+        "managed/config.yaml": "whatsapp:\n  web_version: '${env:WRAPPER}'\n"
+      },
+      "variables": {
+        "WRAPPER": "${env:WA_BUILD}",
+        "WA_BUILD": "2.3000.123"
+      }
+    },
+    {
+      "files": {
+        "config.yaml": "whatsapp:\n  web_version: '${env: MISSING }'\ntags: ['${MISSING}', '${env:}', '${file:missing}', '${vault2-a:value}']\n"
+      }
+    },
+    {
+      "files": {
+        "gateway.json": "{bad",
+        "config.yaml": "whatsapp:\n  web_version: '2.3000.123'\n"
+      }
+    },
+    {
+      "files": {
+        "gateway.json": null,
+        "config.yaml": "whatsapp:\n  web_version: '2.3000.123'\n"
+      }
+    },
+    {
+      "files": {
+        "gateway.json": "{\"platforms\": {\"whatsapp\": {\"extra\": {\"web_version\": \"2.3000.123\"}}}}",
+        "config.yaml": null,
+        "managed/config.yaml": "whatsapp:\n  web_version: '2.3000.456'\n"
+      }
+    },
+    {
+      "files": {
+        "gateway.json": "{\"platforms\": {\"whatsapp\": {\"extra\": {\"web_version\": \"2.3000.123\"}}}}",
+        "config.yaml": "whatsapp:\n  web_version: '2.3000.456'\nplatforms:\n  telegram:\n    extra: null\n"
+      }
+    },
+    {
+      "files": {
+        "config.yaml": "whatsapp:\n  web_version: '2.3000.123'\n",
+        "managed/config.yaml": null
+      }
+    },
+    {
+      "files": {
+        "managed/config.yaml": "whatsapp:\n  web_version: '${env:UNKNOWN}'\n"
+      }
+    },
+    {
+      "files": {
+        "gateway.json": "",
+        "config.yaml": "whatsapp:\n  web_version: '2.3000.123'\n"
+      }
+    },
+    {
+      "files": {
+        "gateway.json": "{\"platforms\": {\"whatsapp\": {\"extra\": {\"web_version\": \"2.3000.123\"}}}}",
+        "config.yaml": "whatsapp: [\n"
+      }
+    },
+    {
+      "files": {
+        "gateway.json": "{\"platforms\": {\"whatsapp\": {\"extra\": {\"web_version\": \"2.3000.123\"}}}}",
+        "config.yaml": "whatsapp:\n  web_version: '${env:UNKNOWN}'\ngateway:\n  whatsapp:\n    extra: true\n"
+      }
+    }
   ]
 }

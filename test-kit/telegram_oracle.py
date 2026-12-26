@@ -11,6 +11,7 @@ The generated tables and texts are covered by test-kit/HERMES-LICENSE.
 """
 
 import asyncio
+import base64
 import json
 import os
 import sys
@@ -39,6 +40,7 @@ sys.addaudithook(offline)
 sys.dont_write_bytecode = True
 sys.path.insert(0, sys.argv[1])
 temporary = tempfile.gettempdir()
+media_path = os.environ.get("PATH", os.defpath)
 home = tempfile.TemporaryDirectory(dir=temporary)
 os.environ.clear()
 tempfile.tempdir = home.name
@@ -543,6 +545,62 @@ async def lifecycle(step):
         return {"calls": api.calls, "snapshots": snapshots}
 
 
+async def media_upload(step):
+    """Record the calls after routing and budgeting, without a live Bot API."""
+    import wave
+    from plugins.platforms.telegram import adapter as telegram, standalone
+    from plugins.platforms.telegram.telegram_network import ptb_request_kwargs
+
+    calls = []
+    deadlines = []
+    real = telegram._await_with_thread_deadline
+
+    async def observe_deadline(coro, *, timeout, **kwargs):
+        deadlines.append(timeout)
+        return await real(coro, timeout=timeout, **kwargs)
+
+    def sender(name):
+        async def send(**kwargs):
+            if step["test"] == "caption":
+                calls.append([name, kwargs.get("text"), kwargs.get("caption")])
+            elif step["test"] == "budget":
+                write = kwargs.get("write_timeout", ptb_request_kwargs()["media_write_timeout"])
+                calls.append([name, kwargs["read_timeout"], write, deadlines[-1] if deadlines else None])
+            else:
+                calls.append([name, kwargs.get("duration")])
+            return SimpleNamespace(message_id=7)
+        return send
+
+    bot = SimpleNamespace(**{f"send_{name}": sender(f"send{name.title()}")
+                             for name in ("audio", "voice", "document", "photo", "message")})
+    with tempfile.TemporaryDirectory(dir=home.name) as root, patch.dict(os.environ, PATH=media_path), \
+            patch.object(telegram, "_await_with_thread_deadline", observe_deadline), \
+            patch.object(standalone, "_telegram_bot", return_value=bot):
+        path = Path(root) / step["name"]
+        if step["test"] == "wave":
+            with wave.open(str(path), "wb") as audio:
+                audio.setparams((1, 1, step["rate"], 0, "NONE", "not compressed"))
+                audio.writeframes(bytes(step["frames"]))
+            return telegram._probe_voice_duration_seconds(str(path))
+        if "bytes" in step:
+            path.write_bytes(base64.b64decode(step["bytes"]))
+        elif not step.get("missing"):
+            with path.open("wb") as output:
+                output.truncate(step.get("size", 0))
+        if step["standalone"]:
+            text = step.get("template", "").replace("{}", step.get("char", "a") * step.get("repeat", 0))
+            result = await standalone._send_telegram(
+                "123456:synthetic", "123", text, [(str(path), step.get("voice", False))])
+            assert result.get("success"), result
+        else:
+            adapter = adapter_for({})
+            adapter._bot = bot
+            method = adapter.send_document if step["test"] == "budget" else adapter.send_voice
+            result = await method("123", str(path))
+            assert result.success, result
+    return calls
+
+
 def metadata(step):
     from plugins.platforms.telegram import telegram_audio_meta as probe
 
@@ -912,6 +970,8 @@ async def compare(cases):
                     answer = await certificate(step)
             elif work == "metadata":
                 answer = metadata(step)
+            elif work == "media_upload":
+                answer = await media_upload(step)
             elif work == "lifecycle":
                 answer = await lifecycle(step)
             elif work == "held":
@@ -955,6 +1015,14 @@ def notices():
     for key in ("header", "reason_label", "deadline", "default_reason",
                 "truncated_deny_only", "truncated_full_above"):
         names[key] = f"gateway.exec_approval.{key}"
+    names["unauthorized"] = "gateway.unauthorized.action_notice"
+    names["response_as_file"] = "platform.shared.response_as_file"
+    for key in "hour_one hour_other minute_one minute_other second_one second_other".split():
+        names[key] = f"approval.window.{key}"
+    names["smart_deny_line"] = "gateway.exec_approval.smart_deny_line"
+    names["admin_only"] = "gateway.unauthorized.admin_only"
+    names["not_requester"] = "gateway.exec_approval.not_requester"
+    names["not_requester_admins_only"] = "gateway.exec_approval.not_requester_admins_only"
     for group, fields in (
         ("picker", "expired_rerun invalid_selection expired apply_error prev next back cancel more_available title provider_label select_model current_model select_provider unknown_model provider_family invalid_model_index switch_error switch_failed switched invalid_page expired_model provider_not_found switch_anyway confirm_selection group_not_found cancelled"),
         ("gmail_triage", "done_send done_archive done_draft done_spam done_mute done_mute_domain done_trust done_trust_domain done_vip done_vip_domain invalid_data unknown_verb script_missing exit_code failed timed_out error appended_by"),
@@ -967,14 +1035,6 @@ def notices():
     for key in "action_once action_session action_always action_deny".split():
         names[key] = f"gateway.exec_approval.{key}"
     names["picker.page_info"] = "gateway.picker.page_info"
-    names["smart_deny_line"] = "gateway.exec_approval.smart_deny_line"
-    names["not_requester"] = "gateway.exec_approval.not_requester"
-    names["admin_only"] = "gateway.unauthorized.admin_only"
-    names["not_requester_admins_only"] = "gateway.exec_approval.not_requester_admins_only"
-    for key in "hour_one hour_other minute_one minute_other second_one second_other".split():
-        names[key] = f"approval.window.{key}"
-    names["unauthorized"] = "gateway.unauthorized.action_notice"
-    names["response_as_file"] = "platform.shared.response_as_file"
     for scope, fields in (("shared", "title ended submitted_footer input_label"),
                           ("telegram", "body delete_failed")):
         for field in fields.split():

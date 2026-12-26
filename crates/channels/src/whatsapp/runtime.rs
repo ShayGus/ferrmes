@@ -78,7 +78,7 @@ impl Running {
     pub(super) async fn start(adapter: Arc<Adapter>) -> Result<Self, ConnectError> {
         let settings = adapter.settings.clone();
         let (early, paired) = spawn_blocking(move || {
-            let binding = settings.secondary.then(|| session::bind(&settings));
+            let binding = settings.is_secondary().then(|| session::bind(&settings));
             if let Some(Err((None, error))) = binding {
                 return Err(error);
             }
@@ -115,43 +115,58 @@ impl Running {
                 if let Some((sender, health)) =
                     super::standalone::Sender::adopt(&adapter.settings, port, error).await?
                 {
-                    let sender = Arc::new(sender);
-                    let stop = CancellationToken::new();
-                    let cancel = stop.clone();
-                    let seconds = health["uptime"]
-                        .as_f64()
-                        .and_then(|n| Duration::try_from_secs_f64(n).ok())
-                        .map(|d| d.as_secs());
-                    let uptime = match seconds {
-                        Some(n) if n >= 86400 => format!("{}d {}h", n / 86400, n / 3600 % 24),
-                        Some(n) if n >= 3600 => format!("{}h {}m", n / 3600, n / 60 % 60),
-                        Some(n) if n >= 60 => format!("{}m", n / 60),
-                        Some(n) => format!("{n}s"),
-                        None => "unknown".into(),
-                    };
-                    println!(
-                        "[Whatsapp] Using existing bridge (status: connected, uptime: {uptime})"
-                    );
-                    let mut dispatcher =
-                        Dispatcher::new(adapter, Endpoint::Adopted(sender.clone()));
-                    dispatcher.health(&health["decrypt"]);
-                    let task = tokio::spawn(async move {
-                        let _ = cancel.run_until_cancelled(dispatcher.run()).await;
-                        lease.release().await;
-                    });
-                    return Ok(Self {
-                        bridge: Endpoint::Adopted(sender),
-                        port,
-                        stop,
-                        failure: Arc::default(),
-                        task: Some(task),
-                    });
+                    return Ok(Self::adopted(adapter, lease, port, sender, &health));
                 }
                 TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port))
                     .await
                     .map_err(storage_error)?
             }
         };
+        Self::start_local(adapter, lease, listener).await
+    }
+
+    fn adopted(
+        adapter: Arc<Adapter>,
+        lease: Reservation,
+        port: u16,
+        sender: super::standalone::Sender,
+        health: &Value,
+    ) -> Self {
+        let sender = Arc::new(sender);
+        let stop = CancellationToken::new();
+        let cancel = stop.clone();
+        let seconds = health["uptime"]
+            .as_f64()
+            .and_then(|n| Duration::try_from_secs_f64(n).ok())
+            .map(|d| d.as_secs());
+        let uptime = match seconds {
+            Some(n) if n >= 86400 => format!("{}d {}h", n / 86400, n / 3600 % 24),
+            Some(n) if n >= 3600 => format!("{}h {}m", n / 3600, n / 60 % 60),
+            Some(n) if n >= 60 => format!("{}m", n / 60),
+            Some(n) => format!("{n}s"),
+            None => "unknown".into(),
+        };
+        println!("[Whatsapp] Using existing bridge (status: connected, uptime: {uptime})");
+        let mut dispatcher = Dispatcher::new(adapter, Endpoint::Adopted(sender.clone()));
+        dispatcher.health(&health["decrypt"]);
+        let task = tokio::spawn(async move {
+            let _ = cancel.run_until_cancelled(Box::pin(dispatcher.run())).await;
+            lease.release().await;
+        });
+        Self {
+            bridge: Endpoint::Adopted(sender),
+            port,
+            stop,
+            failure: Arc::default(),
+            task: Some(task),
+        }
+    }
+
+    async fn start_local(
+        adapter: Arc<Adapter>,
+        lease: Reservation,
+        listener: TcpListener,
+    ) -> Result<Self, ConnectError> {
         let port = listener.local_addr().map_err(storage_error)?.port();
         let settings = adapter.settings.clone();
         let (files, lease) =
@@ -165,49 +180,7 @@ impl Running {
             device.transport(),
             files,
         ));
-        let settings = &adapter.settings;
-        let bot = settings.mode == super::settings::Mode::Bot;
-        let mode = if bot { "bot" } else { "self-chat" };
-        bridge
-            .console(&format!(
-                "🌉 WhatsApp bridge listening on port {port} (mode: {mode})"
-            ))
-            .await;
-        bridge
-            .console(&format!(
-                "📁 Session stored in: {}",
-                settings.session.display()
-            ))
-            .await;
-        let allowed = super::identity::bridge_ids(&settings.direct.ids);
-        if !allowed.is_empty() {
-            bridge
-                .console(&format!(
-                    "🔒 Allowed users: {}",
-                    allowed.into_iter().collect::<Vec<_>>().join(", ")
-                ))
-                .await;
-        } else if !bot {
-            bridge
-                .console("🔒 Self-chat mode — only your own messages to yourself are processed.")
-                .await;
-        } else if settings.direct.policy == super::settings::Policy::Pairing {
-            bridge.console("🤝 WHATSAPP_DM_POLICY=pairing — unknown DMs are forwarded for gateway pairing.").await;
-        } else {
-            bridge
-                .console("🔒 No WHATSAPP_ALLOWED_USERS set — incoming messages are rejected.")
-                .await;
-            bridge
-                .console("   Set WHATSAPP_ALLOWED_USERS=<phone> to authorize specific users,")
-                .await;
-            bridge
-                .console("   or WHATSAPP_ALLOWED_USERS=* for an explicit open bot.")
-                .await;
-        }
-        if bot && settings.forward_owner {
-            bridge.console("👤 WHATSAPP_FORWARD_OWNER_MESSAGES=true — owner-typed messages will be forwarded with fromOwner:true").await;
-        }
-        bridge.console("").await;
+        Self::announce(&bridge, port).await;
         let stop = bridge.stopping.clone();
         let (ready, mut receive) = oneshot::channel();
         let weak = Arc::downgrade(&bridge);
@@ -254,6 +227,52 @@ impl Running {
         }
         println!("[Whatsapp] Bridge started on port {port}");
         Ok(channel)
+    }
+
+    async fn announce(bridge: &Bridge, port: u16) {
+        let settings = &bridge.settings;
+        let bot = settings.mode == super::settings::Mode::Bot;
+        let mode = if bot { "bot" } else { "self-chat" };
+        bridge
+            .console(&format!(
+                "🌉 WhatsApp bridge listening on port {port} (mode: {mode})"
+            ))
+            .await;
+        bridge
+            .console(&format!(
+                "📁 Session stored in: {}",
+                settings.session.display()
+            ))
+            .await;
+        let allowed = super::identity::bridge_ids(&settings.direct.ids);
+        if !allowed.is_empty() {
+            bridge
+                .console(&format!(
+                    "🔒 Allowed users: {}",
+                    allowed.into_iter().collect::<Vec<_>>().join(", ")
+                ))
+                .await;
+        } else if !bot {
+            bridge
+                .console("🔒 Self-chat mode — only your own messages to yourself are processed.")
+                .await;
+        } else if settings.direct.policy == super::settings::Policy::Pairing {
+            bridge.console("🤝 WHATSAPP_DM_POLICY=pairing — unknown DMs are forwarded for gateway pairing.").await;
+        } else {
+            bridge
+                .console("🔒 No WHATSAPP_ALLOWED_USERS set — incoming messages are rejected.")
+                .await;
+            bridge
+                .console("   Set WHATSAPP_ALLOWED_USERS=<phone> to authorize specific users,")
+                .await;
+            bridge
+                .console("   or WHATSAPP_ALLOWED_USERS=* for an explicit open bot.")
+                .await;
+        }
+        if bot && settings.forward_owner {
+            bridge.console("👤 WHATSAPP_FORWARD_OWNER_MESSAGES=true — owner-typed messages will be forwarded with fromOwner:true").await;
+        }
+        bridge.console("").await;
     }
 
     #[cfg(test)]
@@ -471,7 +490,7 @@ impl Dispatcher {
         Self {
             adapter,
             bridge,
-            health: Default::default(),
+            health: super::health::Health::default(),
             available: Arc::new(Semaphore::new(4)),
             tasks: JoinSet::new(),
             chats: HashMap::new(),
@@ -557,7 +576,7 @@ impl Dispatcher {
             }
         } else {
             let adapter = self.adapter.clone();
-            if let Some(event) = self.wait(adapter.receive(data)).await {
+            if let Some(event) = self.wait(Box::pin(adapter.receive(data))).await {
                 self.ready(event).await;
             }
         }

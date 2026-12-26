@@ -13,12 +13,15 @@ use std::{
     sync::LazyLock,
 };
 
-pub fn default_channel_home(user: PathBuf) -> PathBuf {
+#[must_use]
+pub fn default_channel_home(mut user: PathBuf) -> PathBuf {
     let mut name = std::ffi::OsString::from(".hermes");
     name.push(env::var_os("HERMES_DATA_DIR_SUFFIX").unwrap_or_default());
-    user.join(name)
+    user.push(name);
+    user
 }
 
+#[must_use]
 pub fn profile_layout(home: PathBuf) -> PathBuf {
     use std::path::Component;
     if !home.components().any(|c| c == Component::ParentDir) {
@@ -69,6 +72,12 @@ pub(super) fn valid_name(name: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'))
 }
 
+/// Fold the explicit `--profile` flag as Hermes’ command-line scanner does.
+///
+/// # Errors
+///
+/// Returns Hermes' suggested spelling when the name has invalid characters,
+/// starts with punctuation, is empty or exceeds 64 characters.
 pub fn normalize_profile(input: &str) -> Result<String, String> {
     let mut name = String::new();
     let lower = strip(input).to_lowercase();
@@ -79,8 +88,14 @@ pub fn normalize_profile(input: &str) -> Result<String, String> {
             name.extend(ch.to_uppercase().flat_map(char::to_lowercase));
         }
     }
-    if !valid_name(&name) || name.len() > 64 {
+    validate_name(&name, input)?;
+    Ok(name)
+}
+
+fn validate_name(name: &str, input: &str) -> Result<(), String> {
+    if !valid_name(name) || name.len() > 64 {
         static INVALID: LazyLock<regex::Regex> = LazyLock::new(|| pattern("[^a-z0-9_-]+"));
+        let lower = strip(input).to_lowercase();
         let suggestion = INVALID.replace_all(&lower, "-");
         let suggestion = suggestion.trim_matches(['-', '_']);
         let suggestion = if suggestion.is_empty() {
@@ -93,24 +108,34 @@ pub fn normalize_profile(input: &str) -> Result<String, String> {
             str_repr(input)
         ));
     }
-    Ok(name)
+    Ok(())
 }
 
 pub(super) fn select(home: &Path, input: &str) -> Result<String, String> {
-    let name = checked_name(input)?;
+    let name = checked_name(normalize(input)?)?;
     if name != "default" && !live(&profiles(home), &name) {
         return Err(format!("Profile '{name}' does not exist."));
     }
     Ok(name)
 }
 
+/// Locate a profile in the launch home or the original user's home.
+///
+/// # Errors
+///
+/// Returns a diagnostic for an invalid, reserved or missing profile.
+/// Missing saved profiles include the command for switching back to default.
 pub fn select_profile(
     root: &Path,
     input: &str,
     saved: bool,
     sudo: impl FnOnce() -> Option<PathBuf>,
 ) -> Result<PathBuf, String> {
-    let name = checked_name(input)?;
+    let name = checked_name(if saved {
+        normalize(input)?
+    } else {
+        normalize_profile(input)?
+    })?;
     if name == "default" {
         return Ok(root.to_owned());
     }
@@ -136,11 +161,12 @@ fn normalize(input: &str) -> Result<String, String> {
     if strip(input).is_empty() {
         return Err("profile name cannot be empty".into());
     }
-    normalize_profile(&strip(input).to_lowercase())
+    let name = strip(input).to_lowercase();
+    validate_name(&name, &name)?;
+    Ok(name)
 }
 
-fn checked_name(input: &str) -> Result<String, String> {
-    let name = normalize(input)?;
+fn checked_name(name: String) -> Result<String, String> {
     if matches!(name.as_str(), "hermes" | "test" | "tmp" | "root" | "sudo") {
         return Err(format!(
             "Profile name '{name}' is reserved — it collides with either the Hermes installation itself or a common system binary.  Pick a different name."
@@ -243,7 +269,7 @@ fn publish_repair(home: &Path, path: &Path, jobs: &[Value], original: &str) -> i
     Err(io::Error::other("concurrent modification"))
 }
 
-fn jobs(home: &Path, launch: &Path) -> Result<Value, String> {
+fn cron_directory(home: &Path) -> Result<PathBuf, String> {
     let directory = home.join("cron");
     let output = directory.join("output");
     for dir in [&directory, &output] {
@@ -268,20 +294,171 @@ fn jobs(home: &Path, launch: &Path) -> Result<Value, String> {
                 .and_then(|s| s.trim().parse::<u32>().ok())
         };
         let (uid, gid) = (id("HERMES_UID"), id("HERMES_GID"));
+        // As in Hermes, directory creation is required and later mode or owner changes are best effort.
         for dir in [&directory, &output] {
             if chmod {
-                let _ = fs::set_permissions(
+                drop(fs::set_permissions(
                     dir,
                     fs::Permissions::from_mode(u32::from_str_radix(mode, 8).unwrap_or(0o700)),
-                );
+                ));
             }
             if uid.is_some() || gid.is_some() {
-                let _ = chown(dir, uid, gid);
+                drop(chown(dir, uid, gid));
             }
         }
     }
-    let path = directory.join("jobs.json");
+    Ok(directory)
+}
+
+struct CronJobs {
+    jobs: Vec<Value>,
+    repair: Option<&'static str>,
+    notes: Vec<String>,
+}
+
+fn escape_controls(input: &str) -> Result<String, String> {
+    use std::fmt::Write as _;
+    let mut quoted = false;
+    let mut escaped = false;
+    let mut clean = String::new();
+    for ch in input.chars() {
+        if quoted && ch < ' ' {
+            write!(clean, "\\u{:04x}", u32::from(ch)).map_err(|e| e.to_string())?;
+        } else {
+            clean.push(ch);
+        }
+        if !escaped && ch == '"' {
+            quoted = !quoted;
+        }
+        escaped = !escaped && ch == '\\';
+    }
+    Ok(clean)
+}
+
+fn parse_jobs(raw: &str) -> Result<CronJobs, String> {
+    let input = raw.strip_prefix('\u{feff}').unwrap_or(raw);
+    let mut repair = None;
+    let mut notes = Vec::new();
+    let data = parse(input)
+        .or_else(|err| {
+            if !input.chars().any(char::is_control) {
+                return Err(err);
+            }
+            repair = Some("had invalid control characters");
+            parse(&escape_controls(input)?)
+        })
+        .map_err(|err| format!("Cron database corrupted and unrepairable: {err}"))?;
+    let mut jobs = match data {
+        Value::Object(mut obj) => match obj.shift_remove("jobs") {
+            None => vec![],
+            Some(Value::Array(items)) => items,
+            Some(Value::Object(entries)) => {
+                repair = Some("id-keyed jobs map flattened to list");
+                let skipped: Vec<_> = entries
+                    .iter()
+                    .filter(|(_, v)| !v.is_object())
+                    .map(|(k, _)| str_repr(k))
+                    .collect();
+                let n = skipped.len();
+                if n > 0 {
+                    notes.push(format!(
+                        "Skipping {n} non-dict entr{} in id-keyed jobs map: {}",
+                        if n == 1 { "y" } else { "ies" },
+                        skipped.join(", ")
+                    ));
+                }
+                entries
+                    .into_iter()
+                    .filter_map(|(id, mut job)| {
+                        if !job.is_object() {
+                            return None;
+                        }
+                        if !crate::python::truth(&job["id"]) {
+                            job["id"] = Value::String(id);
+                        }
+                        Some(job)
+                    })
+                    .collect()
+            }
+            Some(other) => {
+                notes.push(format!(
+                    "Replacing invalid jobs.json 'jobs' field ({}) with an empty list",
+                    crate::python::json_type(&other)
+                ));
+                repair = Some("invalid jobs field replaced with list");
+                vec![]
+            }
+        },
+        Value::Array(items) => {
+            repair = Some("bare list wrapped as dict");
+            items
+        }
+        other => {
+            return Err(format!(
+                "Cron database corrupted: expected {{'jobs': [...]}}, got {}",
+                crate::python::json_type(&other)
+            ));
+        }
+    };
+    let mut junk: Vec<_> = jobs
+        .iter()
+        .filter(|j| !j.is_object())
+        .map(crate::python::json_type)
+        .collect();
+    let n = junk.len();
+    if n > 0 {
+        junk.sort_unstable();
+        junk.dedup();
+        notes.push(format!(
+            "Skipping {n} non-object entr{} in jobs.json (types: {})",
+            if n == 1 { "y" } else { "ies" },
+            junk.join(", ")
+        ));
+        jobs.retain(Value::is_object);
+        repair.get_or_insert("non-object entries dropped");
+    }
+    for job in &mut jobs {
+        if let Some(done) = job.get_mut("repeat").and_then(|r| r.get_mut("completed"))
+            && !done.is_u64()
+        {
+            *done = Value::from(super::super::value::integer(done).unwrap_or(0).max(0));
+            repair.get_or_insert("invalid repeat.completed normalized");
+        }
+    }
+    Ok(CronJobs {
+        jobs,
+        repair,
+        notes,
+    })
+}
+
+fn repair_lock(directory: &Path) -> Option<fs::File> {
+    fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(directory.join(".jobs.lock"))
+        .and_then(|file| {
+            let start = std::time::Instant::now();
+            loop {
+                match file.try_lock() {
+                    Ok(()) => return Ok(file),
+                    Err(fs::TryLockError::WouldBlock) if start.elapsed().as_secs() < 30 => {
+                        std::thread::sleep(std::time::Duration::from_millis(100));
+                    }
+                    Err(e) => return Err(e.into()),
+                }
+            }
+        })
+        .inspect_err(|err| {
+            tracing::warn!("Could not lock jobs.json, proceeding with in-process lock only: {err}");
+        })
+        .ok()
+}
+
+fn jobs(home: &Path, launch: &Path) -> Result<Value, String> {
     static REPAIR: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let directory = cron_directory(home)?;
+    let path = directory.join("jobs.json");
     let mut guard = None;
     let mut _lock = None;
     loop {
@@ -290,109 +467,11 @@ fn jobs(home: &Path, launch: &Path) -> Result<Value, String> {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Value::Array(Vec::new())),
             Err(e) => return Err(format!("Failed to read cron database: {e}")),
         };
-        let input = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
-        let mut repair = None;
-        let mut notes = Vec::new();
-        let data = parse(input)
-            .or_else(|err| {
-                if !input.chars().any(char::is_control) {
-                    return Err(err);
-                }
-                let mut quoted = false;
-                let mut escaped = false;
-                let mut clean = String::new();
-                for ch in input.chars() {
-                    if quoted && ch < ' ' {
-                        clean.push_str(&format!("\\u{:04x}", u32::from(ch)));
-                    } else {
-                        clean.push(ch);
-                    }
-                    if !escaped && ch == '"' {
-                        quoted = !quoted;
-                    }
-                    escaped = !escaped && ch == '\\';
-                }
-                repair = Some("had invalid control characters");
-                parse(&clean)
-            })
-            .map_err(|err| format!("Cron database corrupted and unrepairable: {err}"))?;
-        let mut jobs = match data {
-            Value::Object(mut obj) => match obj.shift_remove("jobs") {
-                None => vec![],
-                Some(Value::Array(items)) => items,
-                Some(Value::Object(entries)) => {
-                    repair = Some("id-keyed jobs map flattened to list");
-                    let skipped: Vec<_> = entries
-                        .iter()
-                        .filter(|(_, v)| !v.is_object())
-                        .map(|(k, _)| str_repr(k))
-                        .collect();
-                    let n = skipped.len();
-                    if n > 0 {
-                        notes.push(format!(
-                            "Skipping {n} non-dict entr{} in id-keyed jobs map: {}",
-                            if n == 1 { "y" } else { "ies" },
-                            skipped.join(", ")
-                        ));
-                    }
-                    entries
-                        .into_iter()
-                        .filter_map(|(id, mut job)| {
-                            if !job.is_object() {
-                                return None;
-                            }
-                            if !crate::python::truth(&job["id"]) {
-                                job["id"] = Value::String(id);
-                            }
-                            Some(job)
-                        })
-                        .collect()
-                }
-                Some(other) => {
-                    notes.push(format!(
-                        "Replacing invalid jobs.json 'jobs' field ({}) with an empty list",
-                        crate::python::json_type(&other)
-                    ));
-                    repair = Some("invalid jobs field replaced with list");
-                    vec![]
-                }
-            },
-            Value::Array(items) => {
-                repair = Some("bare list wrapped as dict");
-                items
-            }
-            other => {
-                return Err(format!(
-                    "Cron database corrupted: expected {{'jobs': [...]}}, got {}",
-                    crate::python::json_type(&other)
-                ));
-            }
-        };
-        let mut junk: Vec<_> = jobs
-            .iter()
-            .filter(|j| !j.is_object())
-            .map(crate::python::json_type)
-            .collect();
-        let n = junk.len();
-        if n > 0 {
-            junk.sort_unstable();
-            junk.dedup();
-            notes.push(format!(
-                "Skipping {n} non-object entr{} in jobs.json (types: {})",
-                if n == 1 { "y" } else { "ies" },
-                junk.join(", ")
-            ));
-            jobs.retain(Value::is_object);
-            repair.get_or_insert("non-object entries dropped");
-        }
-        for job in &mut jobs {
-            if let Some(done) = job.get_mut("repeat").and_then(|r| r.get_mut("completed"))
-                && !done.is_u64()
-            {
-                *done = Value::from(super::super::value::integer(done).unwrap_or(0).max(0));
-                repair.get_or_insert("invalid repeat.completed normalized");
-            }
-        }
+        let CronJobs {
+            jobs,
+            repair,
+            notes,
+        } = parse_jobs(&raw)?;
         if let Some(reason) = repair {
             if guard.is_none() {
                 guard = Some(
@@ -400,47 +479,24 @@ fn jobs(home: &Path, launch: &Path) -> Result<Value, String> {
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner),
                 );
-                _lock = fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(directory.join(".jobs.lock"))
-                    .and_then(|file| {
-                        let start = std::time::Instant::now();
-                        loop {
-                            match file.try_lock() {
-                                Ok(()) => return Ok(file),
-                                Err(fs::TryLockError::WouldBlock)
-                                    if start.elapsed().as_secs() < 30 =>
-                                {
-                                    std::thread::sleep(std::time::Duration::from_millis(100))
-                                }
-                                Err(e) => return Err(e.into()),
-                            }
-                        }
-                    })
-                    .inspect_err(|err| {
-                        tracing::warn!(
-                            "Could not lock jobs.json, proceeding with in-process lock only: {err}"
-                        )
-                    })
-                    .ok();
+                _lock = repair_lock(&directory);
+                // Re-read under the process lock, even if the file lock was unavailable.
                 continue;
-            } else {
-                for note in notes {
-                    tracing::warn!(target:"cron.jobs","{note}");
+            }
+            for note in notes {
+                tracing::warn!(target:"cron.jobs","{note}");
+            }
+            match publish_repair(launch, &path, &jobs, &raw) {
+                Ok(()) => {
+                    if let Ok(target) = path.canonicalize()
+                        && let Some(parent) = target.parent()
+                    {
+                        drop(fs::File::open(parent).and_then(|dir| dir.sync_all()));
+                    }
+                    tracing::warn!(target:"cron.jobs","Auto-repaired jobs.json ({reason})");
                 }
-                match publish_repair(launch, &path, &jobs, &raw) {
-                    Ok(()) => {
-                        if let Ok(target) = path.canonicalize()
-                            && let Some(parent) = target.parent()
-                        {
-                            let _ = fs::File::open(parent).and_then(|dir| dir.sync_all());
-                        }
-                        tracing::warn!(target:"cron.jobs","Auto-repaired jobs.json ({reason})");
-                    }
-                    Err(err) => {
-                        tracing::warn!(target:"cron.jobs","jobs.json repair ({reason}) not persisted: {err}")
-                    }
+                Err(err) => {
+                    tracing::warn!(target:"cron.jobs","jobs.json repair ({reason}) not persisted: {err}");
                 }
             }
         }
@@ -609,4 +665,23 @@ fn hermes_sudo_profile_requires_a_live_marker() {
     assert!(select().is_err());
     fs::write(dir.join(".env"), "").unwrap();
     assert_eq!(select().unwrap(), dir);
+}
+
+#[test]
+fn hermes_only_folds_the_explicit_profile_flag() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("profiles/strasse");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join(".env"), "").unwrap();
+    let select_home = |saved| select_profile(root.path(), "straße", saved, || None);
+    assert_eq!(select_home(false).unwrap(), dir);
+    let recorded: Value = crate::testing::read_json("webhook_cli.json");
+    let expected = &recorded["route_lowercase"]["answer"]["stdout"];
+    for error in [
+        select_home(true).unwrap_err(),
+        select(root.path(), "straße").unwrap_err(),
+        job_id(root.path(), "straße", "daily").unwrap_err(),
+    ] {
+        assert_eq!(format!("Error: {error}\n"), expected.as_str().unwrap());
+    }
 }

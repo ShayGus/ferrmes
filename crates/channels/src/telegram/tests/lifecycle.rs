@@ -318,19 +318,19 @@ async fn hermes_forum_menu_skips_contact_dice_and_edited_text() {
         (
             102,
             "edited_message",
-            json!({"text":"edit","edit_date":1700000001}),
+            json!({"text":"edit","edit_date":1_700_000_001}),
             false,
         ),
         (103, "message", json!({"text":"hello"}), true),
         (
             104,
             "edited_message",
-            json!({"text":"/help","entities":[{"type":"bot_command","offset":0,"length":5}],"edit_date":1700000001}),
+            json!({"text":"/help","entities":[{"type":"bot_command","offset":0,"length":5}],"edit_date":1_700_000_001}),
             true,
         ),
     ] {
         message["message_id"] = json!(id);
-        message["date"] = json!(1700000000);
+        message["date"] = json!(1_700_000_000);
         message["chat"] = json!({"id":-id,"type":"supergroup","title":"test","is_forum":true});
         message["from"] = json!({"id":42,"is_bot":false,"first_name":"Ada"});
         peer.state

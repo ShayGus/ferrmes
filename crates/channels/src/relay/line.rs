@@ -282,7 +282,11 @@ impl Line {
                 Self::announce(driver, descriptor);
             }
             Some("inbound") => {
-                let event = Incoming::configured(&frame["event"], &driver.context.settings.config);
+                let event = Incoming::from_wire(
+                    &frame["event"],
+                    &driver.context.settings.config,
+                    Some(driver.context.gateway.as_ref()),
+                );
                 let Some(admitted) = self.inbound(driver, socket, event).await else {
                     return Some(End::default());
                 };
@@ -337,8 +341,8 @@ impl Line {
             let channel = super::RelayChannel {
                 context: driver.context.clone(),
                 running,
-                lifecycle: Default::default(),
-                startup: Default::default(),
+                lifecycle: std::sync::Mutex::default(),
+                startup: tokio::sync::Mutex::default(),
             };
             self.acknowledgements.spawn(async move {
                 let mut to = crate::Recipient::chat(chat);

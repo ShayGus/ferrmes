@@ -257,7 +257,7 @@ impl Traffic {
             match spawn_blocking(move || save(&path, &map)).await {
                 Ok(Ok(())) => (),
                 Ok(Err(err)) => {
-                    warn!(%err,"[Telegram] Failed to persist flood windows to {window_path}")
+                    warn!(%err,"[Telegram] Failed to persist flood windows to {window_path}");
                 }
                 Err(err) => warn!("Telegram flood-window worker failed: {err}"),
             }
@@ -287,6 +287,6 @@ fn hermes_flood_file_preserves_chat_order_and_spacing() {
 fn hermes_delayed_flood_save_respects_deleted_profile() {
     let root = tempfile::tempdir().unwrap();
     let home = root.path().join("profiles/gone");
-    assert!(save(&home.join("windows.json"), &Default::default()).is_err());
+    assert!(save(&home.join("windows.json"), &indexmap::IndexMap::new()).is_err());
     assert!(!home.exists());
 }

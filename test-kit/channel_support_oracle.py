@@ -122,6 +122,40 @@ def profile_characters():
         yield dict(prefix=prefix, suffix=suffix, allowed=allowed)
 
 
+async def linked_publication(store, home):
+    """First write through a symlink when only the leaf is absent."""
+    from hermes_cli.config import save_env_value
+
+    shared = home / "shared"
+    shared.mkdir(parents=True)
+    path = home / "state/rich_sent_index.json"
+    path.parent.mkdir()
+    path.symlink_to("../shared/index.json")
+    target = shared / "index.json"
+    store._store_path = lambda: str(path)
+    media = home / "picture"
+    media.touch()
+    saved = await store.record_async("42", "1", "quoted")
+    ordinary = target.stat().st_mode & 0o777 == media.stat().st_mode & 0o777
+    target.chmod(0o640)
+    await store.record_media_async("42", "1", [(str(media), "image/png")])
+    index = dict(saved=saved, ordinary=ordinary, linked=path.is_symlink(),
+                 mode=target.stat().st_mode & 0o777, text=store.lookup("42", "1"),
+                 files=[[Path(p).name, kind] for p, kind in store.lookup_media("42", "1")])
+
+    env = home / ".env"
+    target = shared / "profile.env"
+    env.symlink_to(target)
+    save_env_value("WHATSAPP_MODE", "self-chat", env)
+    first = [target.read_text(), target.stat().st_mode & 0o777]
+    target.chmod(0o640)
+    save_env_value("WHATSAPP_MODE", "bot", env)
+    updated = [target.read_text(), target.stat().st_mode & 0o777]
+    return dict(index=index, env=dict(first=first, updated=updated, linked=env.is_symlink(),
+                                     lock=(shared / "profile.env.lock").is_file(),
+                                     local_lock=(home / ".env.lock").exists()))
+
+
 def lock_profiles(home, cases):
     from gateway import status
     from gateway.status_scoped_locks import scoped_lock_conflict
@@ -153,6 +187,7 @@ async def main(home, cases):
         cache_errors=cache_errors(base, home),
         batches=[await batch(base, items) for items in cases["batches"]],
         index=await index_answers(rich_sent_store, home, cases["index"]),
+        linked=await linked_publication(rich_sent_store, home / "linked"),
     )
 
 

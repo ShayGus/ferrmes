@@ -294,7 +294,7 @@ async fn interactive(home: PathBuf, browser: Option<PathBuf>) -> Result<(), Conn
 
 #[cfg(test)]
 mod tests {
-    use std::io::Cursor;
+    use std::{io::Cursor, os::unix::fs::PermissionsExt as _};
 
     use super::*;
     use crate::{testing::read_json, whatsapp::strings};
@@ -352,7 +352,6 @@ mod tests {
 
     #[tokio::test]
     async fn hermes_invalid_version_leaves_missing_and_existing_sessions_untouched() {
-        use std::os::unix::fs::PermissionsExt as _;
         let home = tempfile::tempdir().unwrap();
         let mut settings = crate::whatsapp::tests::read(home.path(), &json!({}));
         let extra = json!({"web_version":"bad"});
@@ -400,7 +399,6 @@ mod tests {
         fs::create_dir_all(&settings.session).unwrap();
         let creds = settings.session.join("creds.json");
         let old = r#"{"me":{"id":"15550000001@s.whatsapp.net"},"account":{}}"#;
-        use std::os::unix::fs::PermissionsExt as _;
         fs::write(&creds, old).unwrap();
         native::check_store(&settings).await.unwrap();
         fs::set_permissions(&settings.session, fs::Permissions::from_mode(0o755)).unwrap();

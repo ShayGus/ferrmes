@@ -1042,6 +1042,22 @@
   {
    "name": "quoted-printable invalid soft break",
    "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=E2=82=AC = \r\nnext=\r\nline\r\n"
+  },
+  {
+   "name": "first plain part contains UTF-8-SIG BOM",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/alternative; boundary=B\r\n\r\n--B\r\nContent-Type: text/plain; charset=utf-8-sig\r\nContent-Transfer-Encoding: base64\r\n\r\n77u/\r\n--B\r\nContent-Type: text/plain\r\n\r\nlater\r\n--B\r\nContent-Type: text/html\r\n\r\n<p>fallback</p>\r\n--B--\r\n"
+  },
+  {
+   "name": "first plain part contains empty base64",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/alternative; boundary=B\r\n\r\n--B\r\nContent-Type: text/plain; charset=utf-8-sig\r\nContent-Transfer-Encoding: base64\r\n\r\n  \r\n--B\r\nContent-Type: text/plain\r\n\r\nlater\r\n--B\r\nContent-Type: text/html\r\n\r\n<p>fallback</p>\r\n--B--\r\n"
+  },
+  {
+   "name": "first html part contains UTF-8-SIG BOM",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/alternative; boundary=B\r\n\r\n--B\r\nContent-Type: text/html; charset=utf-8-sig\r\nContent-Transfer-Encoding: base64\r\n\r\n77u/\r\n--B\r\nContent-Type: text/html\r\n\r\nlater\r\n--B--\r\n"
+  },
+  {
+   "name": "first html part contains empty base64",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/alternative; boundary=B\r\n\r\n--B\r\nContent-Type: text/html; charset=utf-8-sig\r\nContent-Transfer-Encoding: base64\r\n\r\n  \r\n--B\r\nContent-Type: text/html\r\n\r\nlater\r\n--B--\r\n"
   }
  ]
 }

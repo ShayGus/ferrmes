@@ -161,12 +161,12 @@ impl RelayChannel {
         metadata: Value,
     ) -> SendResult {
         let mut metadata = recipient_metadata(to, metadata);
-        if let Some(fields) = metadata.as_object_mut() {
-            if let Some(platform) = fields.remove("_relay_logical_platform").filter(truth) {
-                return self
-                    .send_for_platform(&text(&platform), to, content, metadata, false)
-                    .await;
-            }
+        if let Some(fields) = metadata.as_object_mut()
+            && let Some(platform) = fields.remove("_relay_logical_platform").filter(truth)
+        {
+            return self
+                .send_for_platform(&text(&platform), to, content, metadata, false)
+                .await;
         }
         let chat = &to.chat_id;
         if let Some(result) = self.absorb(chat, content, &mut metadata, None).await {

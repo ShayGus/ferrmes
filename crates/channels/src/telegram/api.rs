@@ -226,11 +226,11 @@ impl Error {
     }
 
     pub fn rich_retry_after(&self) -> Option<Duration> {
+        static RETRY: std::sync::LazyLock<Option<regex::Regex>> =
+            std::sync::LazyLock::new(|| regex::Regex::new(r"(?i)retry\s+(?:in\s+)?(\d+)").ok());
         if let Kind::Flood(wait) = self.kind {
             return Some(wait);
         }
-        static RETRY: std::sync::LazyLock<Option<regex::Regex>> =
-            std::sync::LazyLock::new(|| regex::Regex::new(r"(?i)retry\s+(?:in\s+)?(\d+)").ok());
         RETRY.as_ref()?.captures(&self.text)?[1]
             .parse()
             .ok()
@@ -421,6 +421,15 @@ impl Api {
     }
 
     pub async fn call(&self, operation: &str, form: &Form) -> Result<Value, Error> {
+        self.post(operation, form, false).await
+    }
+
+    pub async fn post(
+        &self,
+        operation: &str,
+        form: &Form,
+        standalone_media: bool,
+    ) -> Result<Value, Error> {
         let url = format!("{}/{operation}", self.base);
         let mut limits = self.timeouts;
         let paths = if operation == "getUpdates" {
@@ -443,25 +452,29 @@ impl Api {
                 | "sendVideo"
                 | "sendDocument"
                 | "sendMediaGroup"
-                | "sendSticker"
-                | "sendVideoNote"
         ) {
             let (budget, deadline) = form.media_budget();
             limits.read = budget;
             limits.write = budget;
-            deadline
+            // The one-shot file sender uses only PTB's per-phase budgets.
+            (!standalone_media).then_some(deadline)
         } else if operation == "getUpdates" {
             // Leave the 150 second stall diagnosis to the heartbeat.
-            Duration::from_secs(300)
+            Some(Duration::from_secs(300))
         } else {
-            Duration::from_secs(30)
+            Some(Duration::from_secs(30))
         };
         let body = || form.body();
         let request = paths.request(&url, Method::POST, &body, limits, None);
-        let result = timeout(deadline, request)
-            .await
-            .map_err(|_| Error::new(Kind::Uncertain, "Timed out"))?
-            .map_err(|err| transport_error(&err, &self.token))?;
+        #[cfg(test)]
+        super::tests::uploads::observe_budget(operation, limits, deadline);
+        let result = match deadline {
+            Some(deadline) => timeout(deadline, request)
+                .await
+                .map_err(|_| Error::new(Kind::Uncertain, "Timed out"))?,
+            None => request.await,
+        }
+        .map_err(|err| transport_error(&err, &self.token))?;
         decode(&result, &self.token)
     }
 
@@ -594,6 +607,6 @@ fn hermes_media_budget_counts_disk_album_and_thumbnail_only() {
     }
     assert_eq!(
         form.media_budget(),
-        (Duration::from_secs(61), Duration::from_millis(301500))
+        (Duration::from_secs(61), Duration::from_millis(301_500))
     );
 }

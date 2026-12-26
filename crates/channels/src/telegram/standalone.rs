@@ -21,6 +21,11 @@ fn kind(path: &str, voice: bool, document: bool) -> Media {
 }
 
 impl TelegramChannel {
+    /// Send text and local attachments using a temporary bot connection.
+    ///
+    /// # Errors
+    /// Returns an error for a nonnumeric topic, a missing token, a connection or
+    /// text send failure, or when no deliverable content remains.
     pub async fn standalone_send(
         &self,
         to: &Recipient,
@@ -54,7 +59,7 @@ impl TelegramChannel {
                 .await
                 .map_err(|err| SendError::new(err.text))?,
         );
-        let result = self.deliver(&api, to, text, media, force_document).await;
+        let result = Box::pin(self.deliver(&api, to, text, media, force_document)).await;
         api.finish_background().await;
         api.close().await;
         result
@@ -74,12 +79,15 @@ impl TelegramChannel {
             || std::borrow::Cow::Owned(markdown::format(text)),
             std::borrow::Cow::Borrowed,
         );
+        // The standalone sender checks stripped source characters first.
+        // Markdown escapes can grow the formatted UTF-16 count or shorten it.
+        let raw = crate::python::strip(text);
         let caption = matches!(media,[(path,false)] if matches!(extension(path).as_str(),"jpg"|"jpeg"|"png"|"webp"|"gif"|"mp4"|"mov"|"avi"|"mkv"|"webm"|"3gp"|"pdf"|"doc"|"docx"|"txt"|"md"|"csv"|"xlsx"|"zip"))
-            && formatted.encode_utf16().count() <= 1024
-            && !text.trim().is_empty();
+            && (1..=1024).contains(&raw.chars().count())
+            && formatted.encode_utf16().count() <= 1024;
         let mut delivery = Delivery::default();
         let token = &self.core.settings.token;
-        if !caption && !text.trim().is_empty() {
+        if !caption && !raw.is_empty() {
             let mut sent = self
                 .core
                 .output
@@ -116,7 +124,7 @@ impl TelegramChannel {
                 .core
                 .images(api, to, &images, Duration::ZERO, false)
                 .await;
-            refused = delivery.album(album, token);
+            refused = delivery.album(&album, token);
             &refused[..]
         } else {
             media
@@ -166,8 +174,8 @@ struct Delivery {
 }
 
 impl Delivery {
-    fn album(&mut self, result: SendResult, token: &str) -> Vec<(String, bool)> {
-        let raw = match &result {
+    fn album(&mut self, result: &SendResult, token: &str) -> Vec<(String, bool)> {
+        let raw = match result {
             Ok(s) => s.raw_response.as_deref(),
             Err(e) => e.raw_response.as_deref(),
         }
@@ -197,11 +205,11 @@ impl Delivery {
                 token,
             ));
         }
-        if super::outbound::files::uncertain(&result) {
+        if super::outbound::files::uncertain(result) {
             self.ambiguous = true;
             self.warnings.push("Telegram never confirmed a photo album; it may already be in the chat, so it was not resent".into());
         }
-        if let Err(err) = &result
+        if let Err(err) = result
             && refused.is_empty()
             && failures.is_none_or(Vec::is_empty)
         {
@@ -279,7 +287,7 @@ fn hermes_standalone_delivery_retains_text_and_uncertain_uploads() {
         sent: Some(Sent::new("42")),
         ..Delivery::default()
     };
-    delivery.album(Err(SendError::new("failed secret")), "secret");
+    delivery.album(&Err(SendError::new("failed secret")), "secret");
     delivery.file(
         "a",
         Err(SendError {
@@ -301,9 +309,15 @@ fn hermes_standalone_delivery_retains_text_and_uncertain_uploads() {
 #[test]
 fn hermes_album_refusal_retries_only_unconfirmed_files() {
     let mut delivery = Delivery::default();
-    let paths=delivery.album(Ok(Sent{raw_response:Some(Box::new(serde_json::json!({
-        "failed":[["bad.jpg","missing"]],"refused":[["file:///tmp/good.jpg",""]],"ambiguous":true
-    }))),..Sent::default()}),"");
+    let album = Ok(Sent {
+        raw_response: Some(Box::new(serde_json::json!({
+            "failed":[["bad.jpg","missing"]],
+            "refused":[["file:///tmp/good.jpg",""]],
+            "ambiguous":true
+        }))),
+        ..Sent::default()
+    });
+    let paths = delivery.album(&album, "");
     assert_eq!(paths, vec![("/tmp/good.jpg".to_owned(), false)]);
     let raw = delivery.finish().unwrap().raw_response.unwrap();
     assert_eq!(

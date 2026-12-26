@@ -415,6 +415,29 @@ async fn sticker_analysis_caches_only_successful_descriptions_and_quotes_them_as
     }
 }
 
+fn check_private_inline_answers(peer: &Peer) {
+    let replies: Vec<_> = peer
+        .take()
+        .into_iter()
+        .filter(|c| c[0] == "answerInlineQuery")
+        .map(|c| c[1].clone())
+        .collect();
+    for reply in &replies {
+        assert_eq!(reply["cache_time"], "10");
+        assert_eq!(reply["is_personal"], "true");
+    }
+    assert_eq!(replies[0]["results"], "[]");
+    assert_eq!(replies[3]["results"], "[]");
+    assert_eq!(replies[1]["results"], replies[2]["results"]);
+    let page: Vec<Value> = serde_json::from_str(replies[1]["results"].as_str().unwrap()).unwrap();
+    assert_eq!(page.len(), 3);
+    assert_eq!(
+        page[0],
+        json!({"id":"0:plan","type":"article","title":"/plan","description":"first","input_message_content":{"message_text":"/plan migrate auth"}})
+    );
+    assert_eq!(page[1]["title"], "/my_plan");
+}
+
 #[tokio::test]
 async fn hermes_live_allowlist_refusals_are_receipted_and_inline_answers_are_private() {
     let input = json!({"owned":true,"extra":{"allow_from":["111"]}});
@@ -477,26 +500,7 @@ async fn hermes_live_allowlist_refusals_are_receipted_and_inline_answers_are_pri
         .push_back(vec![inline(37)]);
     until(|| answered() == 4 && !gateway.arrivals.lock().unwrap().is_empty()).await;
     channel.disconnect().await;
-    let replies: Vec<_> = peer
-        .take()
-        .into_iter()
-        .filter(|c| c[0] == "answerInlineQuery")
-        .map(|c| c[1].clone())
-        .collect();
-    for reply in &replies {
-        assert_eq!(reply["cache_time"], "10");
-        assert_eq!(reply["is_personal"], "true");
-    }
-    assert_eq!(replies[0]["results"], "[]");
-    assert_eq!(replies[3]["results"], "[]");
-    assert_eq!(replies[1]["results"], replies[2]["results"]);
-    let page: Vec<Value> = serde_json::from_str(replies[1]["results"].as_str().unwrap()).unwrap();
-    assert_eq!(page.len(), 3);
-    assert_eq!(
-        page[0],
-        json!({"id":"0:plan","type":"article","title":"/plan","description":"first","input_message_content":{"message_text":"/plan migrate auth"}})
-    );
-    assert_eq!(page[1]["title"], "/my_plan");
+    check_private_inline_answers(&peer);
     let receipts: Value = serde_json::from_slice(
         &std::fs::read(
             peer.home
@@ -526,7 +530,7 @@ async fn hermes_spoken_wake_reuses_only_the_matching_voice_note() {
     let peer = Peer::new(&input).await;
     let gateway = Profile::new("en", true);
     let channel = peer.channel(&input, gateway.clone());
-    let voice = |id, topic| json!({"update_id":id,"message":{"message_id":id,"date":1700000000,"chat":{"id":-200,"type":"supergroup","is_forum":true,"title":"group"},"from":{"id":42,"first_name":"Ada","is_bot":false},"message_thread_id":topic,"is_topic_message":true,"voice":{"file_id":"clip","file_unique_id":"abc","duration":2}}});
+    let voice = |id, topic| json!({"update_id":id,"message":{"message_id":id,"date":1_700_000_000,"chat":{"id":-200,"type":"supergroup","is_forum":true,"title":"group"},"from":{"id":42,"first_name":"Ada","is_bot":false},"message_thread_id":topic,"is_topic_message":true,"voice":{"file_id":"clip","file_unique_id":"abc","duration":2}}});
     {
         let mut script = peer.state.lock().unwrap();
         script
@@ -627,7 +631,7 @@ async fn hermes_commands_bypass_pending_private_and_group_vault_prompts() {
             let group = json!({"id":-12,"type":"supergroup","title":"Test"});
             for msg in [&mut command, &mut code] {
                 msg["message"]["chat"] = group.clone();
-                msg["message"]["reply_to_message"] = json!({"message_id":prompt,"date":1700000000,"chat":group,"from":{"id":123456,"is_bot":true,"first_name":"Example"},"text":"Prompt"});
+                msg["message"]["reply_to_message"] = json!({"message_id":prompt,"date":1_700_000_000,"chat":group,"from":{"id":123_456,"is_bot":true,"first_name":"Example"},"text":"Prompt"});
             }
         }
         peer.state
@@ -709,7 +713,7 @@ async fn hermes_platform_observer_preserves_edits_and_requires_reaction_actor() 
     invalid["update_id"] = json!(2);
     invalid["message_reaction"]["actor_chat"] = Value::Null;
     let mut edit = update(3, "edited")["message"].take();
-    edit["edit_date"] = json!(1700000000);
+    edit["edit_date"] = json!(1_700_000_000);
     peer.state.lock().unwrap().updates.push_back(vec![
         reaction.clone(),
         reaction,
@@ -756,7 +760,7 @@ async fn hermes_observed_and_replied_files_are_bounded_and_never_inlined() {
         channel.core.context_media(&api, &mut event, false).await;
         assert_eq!(event.text.contains("unverifiable"), key != "sticker");
     }
-    assert!(peer.take().is_empty());
+    assert_eq!(peer.take(), Vec::<Value>::new());
     peer.state.lock().unwrap().files.extend([
         b"secret".to_vec(),
         b"OggS".to_vec(),
@@ -843,7 +847,7 @@ async fn hermes_spoken_wake_retries_transient_failure_and_redacts_token() {
             .file_errors
             .push_back(json!([504, "Timed out 123456:made-up"]));
         script.files.push_back(b"hello hermes".to_vec());
-        script.updates.push_back(vec![json!({"update_id":1,"message":{"message_id":1,"date":1700000000,"chat":{"id":-200,"type":"supergroup","is_forum":true,"title":"group"},"from":{"id":42,"first_name":"Ada","is_bot":false},"message_thread_id":5,"is_topic_message":true,"voice":{"file_id":"clip","file_unique_id":"abc","duration":2}}})]);
+        script.updates.push_back(vec![json!({"update_id":1,"message":{"message_id":1,"date":1_700_000_000,"chat":{"id":-200,"type":"supergroup","is_forum":true,"title":"group"},"from":{"id":42,"first_name":"Ada","is_bot":false},"message_thread_id":5,"is_topic_message":true,"voice":{"file_id":"clip","file_unique_id":"abc","duration":2}}})]);
     }
     crate::testing::Log::start();
     channel.connect(false).await.unwrap();

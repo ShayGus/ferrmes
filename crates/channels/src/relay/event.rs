@@ -44,9 +44,19 @@ impl RelayIdentity {
     }
 }
 
+#[cfg(feature = "test-kit")]
 /// Convert the Slack parent command into the command or text seen by the gateway.
 #[must_use]
 pub fn slack_parent(input: &str, kind: MessageKind, config: &Value) -> (String, MessageKind) {
+    normalize_slack(input, kind, config, None)
+}
+
+fn normalize_slack(
+    input: &str,
+    kind: MessageKind,
+    config: &Value,
+    gateway: Option<&dyn crate::Gateway>,
+) -> (String, MessageKind) {
     let mut parts = strip(input).splitn(2, is_whitespace);
     if parts.next() != Some("/hermes") {
         return (input.to_owned(), kind);
@@ -62,6 +72,7 @@ pub fn slack_parent(input: &str, kind: MessageKind, config: &Value) -> (String, 
         || command == "verbose"
             && super::settings::flag(&config["display"]["tool_progress_command"], false)
         || command == "skills" && super::settings::flag(&config["skills"]["write_approval"], false)
+        || gateway.is_some_and(|g| g.has_slack_plugin_command(command))
     {
         let rest = strip(&payload[command.len()..]);
         let name = if command == "compact" {
@@ -271,12 +282,21 @@ impl Incoming {
     pub fn decode(raw: &Value) -> Self {
         Self::configured(raw, &Value::Null)
     }
+    #[cfg(any(test, feature = "test-kit"))]
     pub fn configured(raw: &Value, config: &Value) -> Self {
+        Self::from_wire(raw, config, None)
+    }
+
+    pub(super) fn from_wire(
+        raw: &Value,
+        config: &Value,
+        gateway: Option<&dyn crate::Gateway>,
+    ) -> Self {
         let source = source(&raw["source"]);
         let kind = message_kind(&raw["message_type"]);
         let input = text(&raw["text"]);
         let (input, kind) = if source.platform == Platform::Slack {
-            slack_parent(&input, kind, config)
+            normalize_slack(&input, kind, config, gateway)
         } else {
             (input, kind)
         };

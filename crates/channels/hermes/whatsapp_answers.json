@@ -3443,5 +3443,129 @@
         null
       ]
     }
+  ],
+  "profile_pins": [
+    {
+      "raw": "${env:WA_BUILD}",
+      "version": {
+        "error": "whatsapp.web_version must be three dot-separated numbers such as 2.3000.1023456789; got '${env:WA_BUILD}'. Fix it in config.yaml, or remove it to use automatic version resolution."
+      },
+      "log": [
+        "INFO gateway.config: Loaded legacy $HOME/gateway.json \u2014 consider moving settings to config.yaml"
+      ]
+    },
+    {
+      "raw": "2.3000.123",
+      "version": "2.3000.123",
+      "log": []
+    },
+    {
+      "raw": "2.3000.123",
+      "version": "2.3000.123",
+      "log": [
+        "WARNING hermes_cli.config: Config ref '${env:UNKNOWN}': UNKNOWN is not set (check ~/.hermes/.env); keeping the literal placeholder"
+      ]
+    },
+    {
+      "raw": "${env:WA_BUILD}",
+      "version": {
+        "error": "whatsapp.web_version must be three dot-separated numbers such as 2.3000.1023456789; got '${env:WA_BUILD}'. Fix it in config.yaml, or remove it to use automatic version resolution."
+      },
+      "log": []
+    },
+    {
+      "raw": "${env:WA_BUILD}",
+      "version": {
+        "error": "whatsapp.web_version must be three dot-separated numbers such as 2.3000.1023456789; got '${env:WA_BUILD}'. Fix it in config.yaml, or remove it to use automatic version resolution."
+      },
+      "log": []
+    },
+    {
+      "raw": "${env: MISSING }",
+      "version": {
+        "error": "whatsapp.web_version must be three dot-separated numbers such as 2.3000.1023456789; got '${env: MISSING }'. Fix it in config.yaml, or remove it to use automatic version resolution."
+      },
+      "log": [
+        "WARNING hermes_cli.config: Config ref '${env: MISSING }': MISSING is not set (check ~/.hermes/.env); keeping the literal placeholder",
+        "WARNING hermes_cli.config: Config ref '${file:missing}' uses source 'file' which is not resolvable in config.yaml \u2014 external secret sources inject env vars at startup, so reference the variable as ${env:NAME} instead",
+        "WARNING hermes_cli.config: Config ref '${vault2-a:value}' uses source 'vault2-a' which is not resolvable in config.yaml \u2014 external secret sources inject env vars at startup, so reference the variable as ${env:NAME} instead"
+      ]
+    },
+    {
+      "raw": "2.3000.123",
+      "version": "2.3000.123",
+      "log": [
+        "WARNING gateway.config: Failed to load $HOME/gateway.json: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
+      ]
+    },
+    {
+      "raw": "2.3000.123",
+      "version": "2.3000.123",
+      "log": [
+        "WARNING gateway.config: Failed to load $HOME/gateway.json: [Errno 21] Is a directory: '$HOME/gateway.json'"
+      ]
+    },
+    {
+      "raw": "2.3000.123",
+      "version": "2.3000.123",
+      "log": [
+        "INFO gateway.config: Loaded legacy $HOME/gateway.json \u2014 consider moving settings to config.yaml",
+        "WARNING gateway.config: Failed to process config.yaml \u2014 falling back to .env / gateway.json values. Check $HOME/config.yaml for syntax errors. Error: [Errno 21] Is a directory: '$HOME/config.yaml'",
+        "INFO gateway.config: Loaded legacy $HOME/gateway.json \u2014 consider moving settings to config.yaml"
+      ]
+    },
+    {
+      "raw": "2.3000.123",
+      "version": "2.3000.123",
+      "log": [
+        "INFO gateway.config: Loaded legacy $HOME/gateway.json \u2014 consider moving settings to config.yaml",
+        "WARNING gateway.config: Failed to process config.yaml \u2014 falling back to .env / gateway.json values. Check $HOME/config.yaml for syntax errors. Error: 'NoneType' object is not a mapping",
+        "INFO gateway.config: Loaded legacy $HOME/gateway.json \u2014 consider moving settings to config.yaml"
+      ]
+    },
+    {
+      "raw": "2.3000.123",
+      "version": "2.3000.123",
+      "log": [
+        "WARNING hermes_cli.managed_scope: managed scope: failed to parse $HOME/managed/config.yaml: [Errno 21] Is a directory: '$HOME/managed/config.yaml' \u2014 IGNORING this managed file. Admin policy from this file is NOT being applied. Fix and restart.",
+        "WARNING hermes_cli.managed_scope: managed scope: failed to parse $HOME/managed/config.yaml: [Errno 21] Is a directory: '$HOME/managed/config.yaml' \u2014 IGNORING this managed file. Admin policy from this file is NOT being applied. Fix and restart."
+      ]
+    },
+    {
+      "raw": "${env:UNKNOWN}",
+      "version": {
+        "error": "whatsapp.web_version must be three dot-separated numbers such as 2.3000.1023456789; got '${env:UNKNOWN}'. Fix it in config.yaml, or remove it to use automatic version resolution."
+      },
+      "log": [
+        "WARNING hermes_cli.config: Config ref '${env:UNKNOWN}': UNKNOWN is not set (check ~/.hermes/.env); keeping the literal placeholder",
+        "WARNING hermes_cli.config: Config ref '${env:UNKNOWN}': UNKNOWN is not set (check ~/.hermes/.env); keeping the literal placeholder"
+      ]
+    },
+    {
+      "raw": "2.3000.123",
+      "version": "2.3000.123",
+      "log": [
+        "WARNING gateway.config: Failed to load $HOME/gateway.json: Expecting value: line 1 column 1 (char 0)"
+      ]
+    },
+    {
+      "raw": "2.3000.123",
+      "version": "2.3000.123",
+      "log": [
+        "INFO gateway.config: Loaded legacy $HOME/gateway.json \u2014 consider moving settings to config.yaml",
+        "WARNING gateway.config: Failed to process config.yaml \u2014 falling back to .env / gateway.json values. Check $HOME/config.yaml for syntax errors. Error: while parsing a flow node\nexpected the node content, but found '<stream end>'\n  in \"<unicode string>\", line 2, column 1:\n    \n    ^ (line: 2)",
+        "INFO gateway.config: Loaded legacy $HOME/gateway.json \u2014 consider moving settings to config.yaml"
+      ]
+    },
+    {
+      "raw": "2.3000.123",
+      "version": "2.3000.123",
+      "log": [
+        "INFO gateway.config: Loaded legacy $HOME/gateway.json \u2014 consider moving settings to config.yaml",
+        "WARNING hermes_cli.config: Config ref '${env:UNKNOWN}': UNKNOWN is not set (check ~/.hermes/.env); keeping the literal placeholder",
+        "WARNING gateway.config: Failed to process config.yaml \u2014 falling back to .env / gateway.json values. Check $HOME/config.yaml for syntax errors. Error: 'bool' object is not a mapping",
+        "INFO gateway.config: Loaded legacy $HOME/gateway.json \u2014 consider moving settings to config.yaml"
+      ]
+    }
   ]
 }

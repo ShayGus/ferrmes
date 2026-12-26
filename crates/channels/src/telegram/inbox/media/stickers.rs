@@ -126,7 +126,7 @@ impl Core {
                 Ok(Some(description)) => return describe(&description, emoji, pack),
                 Ok(None) => (),
                 Err(error) => {
-                    warn!(target:LOG,"[Telegram] Sticker analysis error: {}",sanitized(&error,&self.settings.token))
+                    warn!(target:LOG,"[Telegram] Sticker analysis error: {}",sanitized(&error,&self.settings.token));
                 }
             }
         }

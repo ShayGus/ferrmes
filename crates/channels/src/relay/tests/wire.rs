@@ -270,6 +270,10 @@ impl GatewayProbe {
 }
 
 impl Gateway for GatewayProbe {
+    fn has_slack_plugin_command(&self, name: &str) -> bool {
+        name == "custom"
+    }
+
     fn settings(&self) -> ChannelSettings {
         self.recorder.settings()
     }
@@ -414,6 +418,92 @@ async fn hermes_secondary_media_fallback_never_targets_primary() {
     close(&channel, peer).await;
 }
 
+async fn send_slack_turn(channel: &RelayChannel, to: &Recipient) {
+    channel.send_draft("C1", 7, "hel", json!({})).await.unwrap();
+    assert!(
+        channel
+            .send_with_metadata(to, "progress", json!({"_interim_send":true}))
+            .await
+            .unwrap()
+            .raw_response
+            .is_none()
+    );
+    channel
+        .send_for_platform("slack", to, "hello", json!({}), false)
+        .await
+        .unwrap();
+    crate::testing::Log::start();
+    for _ in 0..2 {
+        channel
+            .send_draft("C1", 7, "late", json!({}))
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        crate::testing::Log::lines()
+            .iter()
+            .filter(|line| line.contains("swallowed by post-seal tombstone (draft_id=7)"))
+            .count(),
+        1
+    );
+    channel
+        .send_native_task_card_progress(to, &[json!({"id":"one"})], json!({}))
+        .await
+        .unwrap();
+    channel
+        .stop_native_task_card_progress(to, json!({}))
+        .await
+        .unwrap();
+    let q = crate::Question {
+        id: "q".into(),
+        text: "Which?".into(),
+        choices: vec!["One".into()],
+        session_key: "s".into(),
+        takes_many: false,
+    };
+    channel.send_question(to, &q).await.unwrap();
+}
+
+async fn check_slack_turn(peer: &mut Peer) {
+    for (i, op) in [
+        "draft",
+        "send",
+        "draft",
+        "task_card",
+        "task_card_stop",
+        "prompt",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let frame = next(peer).await;
+        let action = &frame["action"];
+        assert_eq!(action["op"], *op);
+        if *op == "draft" {
+            assert_eq!(action["draft_id"], 7);
+            assert_eq!(action["final"], i == 2);
+        }
+        if op.starts_with("task_card") {
+            assert_eq!(action["card_id"], "turn:1700.100");
+        }
+        result(peer, &frame, &json!({"success":true})).await;
+        if *op == "prompt" {
+            assert_eq!(action.get("reply_to"), Some(&Value::Null));
+            let event = json!({"source":{"platform":"slack","chat_id":"C1"},"prompt_response":{"prompt_id":action["prompt_id"],"option_id":"other"}});
+            for id in ["tap", "repeat"] {
+                put(peer, &json!({"type":"inbound","event":event,"bufferId":id})).await;
+                assert_eq!(next(peer).await["bufferId"], id);
+                if id == "tap" {
+                    let ack = next(peer).await;
+                    assert_eq!(ack["action"]["content"], "✏️ Type your answer:");
+                    assert!(ack["action"]["metadata"].get("_interim_send").is_none());
+                    result(peer, &ack, &json!({"success":true})).await;
+                }
+            }
+        }
+    }
+}
+
 #[tokio::test]
 async fn hermes_slack_draft_seals_once_and_cards_share_identity() {
     let home = tempfile::tempdir().unwrap();
@@ -438,96 +528,7 @@ async fn hermes_slack_draft_seals_once_and_cards_share_identity() {
     connected.unwrap();
     let mut to = Recipient::chat("C1");
     to.reply_to = Some("1700.100".into());
-    tokio::join!(
-        async {
-            channel.send_draft("C1", 7, "hel", json!({})).await.unwrap();
-            assert!(
-                channel
-                    .send_with_metadata(&to, "progress", json!({"_interim_send":true}))
-                    .await
-                    .unwrap()
-                    .raw_response
-                    .is_none()
-            );
-            channel
-                .send_for_platform("slack", &to, "hello", json!({}), false)
-                .await
-                .unwrap();
-            crate::testing::Log::start();
-            for _ in 0..2 {
-                channel
-                    .send_draft("C1", 7, "late", json!({}))
-                    .await
-                    .unwrap();
-            }
-            assert_eq!(
-                crate::testing::Log::lines()
-                    .iter()
-                    .filter(|line| line.contains("swallowed by post-seal tombstone (draft_id=7)"))
-                    .count(),
-                1
-            );
-            channel
-                .send_native_task_card_progress(&to, &[json!({"id":"one"})], json!({}))
-                .await
-                .unwrap();
-            channel
-                .stop_native_task_card_progress(&to, json!({}))
-                .await
-                .unwrap();
-            let q = crate::Question {
-                id: "q".into(),
-                text: "Which?".into(),
-                choices: vec!["One".into()],
-                session_key: "s".into(),
-                takes_many: false,
-            };
-            channel.send_question(&to, &q).await.unwrap();
-        },
-        async {
-            for (i, op) in [
-                "draft",
-                "send",
-                "draft",
-                "task_card",
-                "task_card_stop",
-                "prompt",
-            ]
-            .iter()
-            .enumerate()
-            {
-                let frame = next(&mut peer).await;
-                let action = &frame["action"];
-                assert_eq!(action["op"], *op);
-                if *op == "draft" {
-                    assert_eq!(action["draft_id"], 7);
-                    assert_eq!(action["final"], i == 2);
-                }
-                if op.starts_with("task_card") {
-                    assert_eq!(action["card_id"], "turn:1700.100");
-                }
-                result(&mut peer, &frame, &json!({"success":true})).await;
-                if *op == "prompt" {
-                    assert_eq!(action.get("reply_to"), Some(&Value::Null));
-                    let event = json!({"source":{"platform":"slack","chat_id":"C1"},"prompt_response":{"prompt_id":action["prompt_id"],"option_id":"other"}});
-                    for id in ["tap", "repeat"] {
-                        put(
-                            &mut peer,
-                            &json!({"type":"inbound","event":event,"bufferId":id}),
-                        )
-                        .await;
-                        assert_eq!(next(&mut peer).await["bufferId"], id);
-                        if id == "tap" {
-                            let ack = next(&mut peer).await;
-                            assert_eq!(ack["action"]["content"], "✏️ Type your answer:");
-                            assert!(ack["action"]["metadata"].get("_interim_send").is_none());
-                            result(&mut peer, &ack, &json!({"success":true})).await;
-                        }
-                    }
-                }
-            }
-        }
-    );
+    tokio::join!(send_slack_turn(&channel, &to), check_slack_turn(&mut peer),);
     for size in [6000, 1700] {
         let request = crate::CommandApproval {
             request_id: Some("r1".into()),
@@ -656,4 +657,36 @@ async fn check_abandonment(channel: &RelayChannel, to: &Recipient, peer: &mut Pe
         .await
         .unwrap();
     assert_eq!(channel.write_attempts(), attempts);
+}
+
+#[tokio::test]
+async fn slack_parent_resolves_plugin_commands_on_inbound_frames() {
+    let home = tempfile::tempdir().unwrap();
+    let mut server = Server::start(None).await;
+    let profile = settings(
+        home.path(),
+        &Value::Null,
+        &json!({"GATEWAY_RELAY_URL":server.base,"GATEWAY_RELAY_PLATFORMS":"slack"}),
+    );
+    let probe = GatewayProbe::new();
+    let channel = RelayChannel::new(profile, probe.clone());
+    let mut peer = open(&channel, &mut server, &["slack"]).await;
+    for word in ["custom", "unregistered"] {
+        let event = json!({"message_id":word,"source":{"platform":"slack","chat_id":"44","user_id":"55"},"text":format!("/hermes {word} all")});
+        put(
+            &mut peer,
+            &json!({"type":"inbound","event":event,"bufferId":word}),
+        )
+        .await;
+        assert_eq!(next(&mut peer).await["bufferId"], word);
+    }
+    // Recorded with v1.0.8 _normalize_slack_parent_command and an active custom command.
+    let events = probe.recorder.events.lock().unwrap().clone();
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0].text, "/custom all");
+    assert_eq!(events[0].kind, crate::MessageKind::Command);
+    assert_eq!(events[1].text, "unregistered all");
+    assert_eq!(events[1].kind, crate::MessageKind::Text);
+    close(&channel, peer).await;
+    server.finish().await;
 }

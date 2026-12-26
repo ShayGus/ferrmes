@@ -765,6 +765,26 @@
    }
   }
  },
+ "route_lowercase": {
+  "case": {
+   "args": [
+    "subscribe",
+    "r",
+    "--route-profile",
+    "stra\u00dfe",
+    "--secret",
+    "example-fixture-only"
+   ],
+   "profiles": [
+    "strasse"
+   ]
+  },
+  "answer": {
+   "exit": 1,
+   "stdout": "Error: 'stra\u00dfe' is not a valid profile name. Use lowercase letters, numbers, '-' or '_', starting with a letter or number, up to 64 characters (for example: stra-e). Then run `hermes profile create stra-e`.\n",
+   "stderr": ""
+  }
+ },
  "keep_profile": {
   "case": {
    "args": [

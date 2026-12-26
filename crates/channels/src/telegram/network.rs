@@ -54,6 +54,13 @@ impl Pool {
         })
     }
 
+    fn path(&self) -> String {
+        self.options
+            .resolve
+            .as_ref()
+            .map_or_else(|| HOST.to_owned(), |(_, ip)| ip.to_string())
+    }
+
     async fn retire(&self, generation: usize) {
         let mut current = self.client.write().await;
         if generation == current.0
@@ -69,6 +76,20 @@ pub(super) fn unsent(kind: ErrorKind) -> bool {
         kind,
         ErrorKind::ConnectTimeout | ErrorKind::ConnectError | ErrorKind::PoolTimeout
     )
+}
+
+fn describe_failure(error: &HttpError) -> String {
+    if error.text.is_empty() {
+        format!("{}()", error.kind.as_str())
+    } else if error.text.contains("://") || error.text.contains("/bot") {
+        error.kind.as_str().to_owned()
+    } else {
+        format!(
+            "{}({})",
+            error.kind.as_str(),
+            crate::python::str_repr(&error.text)
+        )
+    }
 }
 
 fn post_send(kind: ErrorKind) -> bool {
@@ -202,10 +223,12 @@ async fn discover(
     answers.extend(SEEDS);
     let mut seen = std::collections::HashSet::new();
     answers.retain(|ip| seen.insert(*ip));
-    if !discovered {
+    if discovered {
+        tracing::debug!(target:LOG,"Discovered Telegram fallback IPs via DoH; effective fallback pool: {}",display_ips(&answers));
+    } else {
         let system = match system {
             Ok(Ok(addrs)) => addrs
-                .filter(|a| a.is_ipv4())
+                .filter(std::net::SocketAddr::is_ipv4)
                 .map(|a| a.ip().to_string())
                 .collect::<std::collections::BTreeSet<_>>()
                 .into_iter()
@@ -214,8 +237,6 @@ async fn discover(
             _ => String::new(),
         };
         info!(target:LOG,"DoH discovery yielded no usable IPs (system DNS: {}); using seed fallback IPs {}",if system.is_empty(){"unknown"}else{&system},display_ips(&SEEDS));
-    } else {
-        tracing::debug!(target:LOG,"Discovered Telegram fallback IPs via DoH; effective fallback pool: {}",display_ips(&answers));
     }
     info!(target:super::runtime::LOG,"[Telegram] Auto-discovered Telegram fallback IPs: {}",display_ips(&answers));
     answers
@@ -270,15 +291,17 @@ impl Paths {
             let safe = Url::parse(value)
                 .ok()
                 .filter(|url| url.has_host() && url.scheme() != "file")
-                .map(|url| {
-                    format!(
-                        "{}://{}{}",
-                        url.scheme(),
-                        url.host_str().unwrap_or_default(),
-                        url.port().map(|p| format!(":{p}")).unwrap_or_default()
-                    )
-                })
-                .unwrap_or_else(|| "<unparseable URL redacted>".into());
+                .map_or_else(
+                    || "<unparseable URL redacted>".into(),
+                    |url| {
+                        format!(
+                            "{}://{}{}",
+                            url.scheme(),
+                            url.host_str().unwrap_or_default(),
+                            url.port().map_or_default(|p| format!(":{p}"))
+                        )
+                    },
+                );
             info!(target:super::runtime::LOG,"[Telegram] Proxy detected; passing explicitly to HTTPXRequest: {}",crate::text::first_characters(&safe,80));
             ips.clear();
         } else if ips.is_empty() {
@@ -312,7 +335,7 @@ impl Paths {
             Ok(Self {
                 pools,
                 sticky: AtomicUsize::new(UNSET),
-                last_failure: Default::default(),
+                last_failure: std::sync::Mutex::default(),
             })
         };
         Ok((
@@ -331,6 +354,37 @@ impl Paths {
             indices[..=sticky].rotate_right(1);
         }
         indices
+    }
+
+    fn record_failure(&self, path: &str, failure: &str, unpinned: bool, literal: bool) {
+        *self
+            .last_failure
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+            Some((path.to_owned(), failure.to_owned()));
+        if unpinned {
+            info!(target:LOG,"[Telegram] Sticky Telegram path {path} failed; re-walking IPv4 literals before the hostname");
+        }
+        if literal {
+            info!(target:LOG,"[Telegram] IPv4 Telegram API IP {path} failed: {failure}");
+        } else {
+            info!(target:LOG,"[Telegram] Dual-stack api.telegram.org path failed ({failure})");
+        }
+    }
+
+    fn recovered(&self, slot: usize) {
+        let pool = &self.pools[slot];
+        if let Some((failed, reason)) = self
+            .last_failure
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+        {
+            info!(target:LOG,"[Telegram] Telegram API transport recovered via {} after {failed} failed: {reason}",pool.path());
+        }
+        if self.sticky.swap(slot, Ordering::AcqRel) != slot && pool.options.resolve.is_some() {
+            info!(target:LOG,"[Telegram] Using sticky IPv4 Telegram API path {} (dual-stack hostname tried last — #87015)",pool.path());
+        }
     }
 
     pub async fn request(
@@ -375,29 +429,11 @@ impl Paths {
                     limit,
                 )
                 .await;
-            let path = || {
-                pool.options
-                    .resolve
-                    .as_ref()
-                    .map_or_else(|| HOST.to_owned(), |(_, ip)| ip.to_string())
-            };
             let current = pool.client.read().await;
             let error = match response {
                 Ok(response) => {
                     if generation == current.0 && count > 1 {
-                        if let Some((failed, reason)) = self
-                            .last_failure
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner)
-                            .take()
-                        {
-                            info!(target:LOG,"[Telegram] Telegram API transport recovered via {} after {failed} failed: {reason}",path());
-                        }
-                        if self.sticky.swap(slot, Ordering::AcqRel) != slot
-                            && pool.options.resolve.is_some()
-                        {
-                            info!(target:LOG,"[Telegram] Using sticky IPv4 Telegram API path {} (dual-stack hostname tried last — #87015)",path());
-                        }
+                        self.recovered(slot);
                     }
                     return Ok(response);
                 }
@@ -412,33 +448,11 @@ impl Paths {
                     .compare_exchange(slot, UNSET, Ordering::AcqRel, Ordering::Relaxed)
                     .is_ok();
             drop(current);
-            let path = path();
-            let failure = if error.text.is_empty() {
-                format!("{}()", error.kind.as_str())
-            } else if error.text.contains("://") || error.text.contains("/bot") {
-                error.kind.as_str().to_owned()
-            } else {
-                format!(
-                    "{}({})",
-                    error.kind.as_str(),
-                    crate::python::str_repr(&error.text)
-                )
-            };
+            let path = pool.path();
+            let failure = describe_failure(&error);
             if retry {
-                *self
-                    .last_failure
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner) =
-                    Some((path.clone(), failure.clone()));
+                self.record_failure(&path, &failure, unpinned, pool.options.resolve.is_some());
                 failures.push(format!("{path} ({failure})"));
-                if unpinned {
-                    info!(target:LOG,"[Telegram] Sticky Telegram path {path} failed; re-walking IPv4 literals before the hostname");
-                }
-                if pool.options.resolve.is_some() {
-                    info!(target:LOG,"[Telegram] IPv4 Telegram API IP {path} failed: {failure}");
-                } else {
-                    info!(target:LOG,"[Telegram] Dual-stack api.telegram.org path failed ({failure})");
-                }
             }
             if retire {
                 pool.retire(generation).await;
@@ -533,7 +547,7 @@ async fn hermes_connect_failures_retire_each_pool_and_unpin_the_failed_path() {
     let paths = Paths {
         pools,
         sticky: AtomicUsize::new(1),
-        last_failure: Default::default(),
+        last_failure: std::sync::Mutex::default(),
     };
     crate::testing::Log::start();
     let result = paths
@@ -584,7 +598,7 @@ async fn hermes_retires_a_generation_before_its_response_drains() {
             .unwrap(),
         ],
         sticky: AtomicUsize::new(UNSET),
-        last_failure: Default::default(),
+        last_failure: std::sync::Mutex::default(),
     };
     let request = paths.request(
         &url,
@@ -648,7 +662,7 @@ async fn hermes_doh_uses_raw_bytes_and_skips_error_bodies() {
         if valid {
             assert_eq!(answers, [Ipv4Addr::new(8, 8, 8, 8)]);
         } else {
-            assert!(answers.is_empty());
+            assert_eq!(answers, Vec::<Ipv4Addr>::new());
         }
     }
     client.close().await;

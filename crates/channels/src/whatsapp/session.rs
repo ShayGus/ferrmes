@@ -167,7 +167,7 @@ pub(super) fn bind(
     settings: &WhatsAppSettings,
 ) -> Result<TcpListener, (Option<u16>, ConnectError)> {
     let mut port = settings.port;
-    if settings.secondary {
+    if settings.is_secondary() {
         if let Some(error) = &settings.port_error {
             return Err((None, conflict(error)));
         }
@@ -184,7 +184,7 @@ pub(super) fn bind(
         if error.kind() != io::ErrorKind::AddrInUse {
             return (None,conflict(error));
         }
-        if settings.secondary {
+        if settings.is_secondary() {
             return (owner(&settings.session,port).map(|_|port),conflict(format!("Bridge port {port} is bound by a process this profile does not own")));
         }
         (Some(port),fatal("whatsapp_bridge_foreign_session", format!(
@@ -336,7 +336,7 @@ fn owner(dir: &Path, port: u16) -> Option<(i32, String)> {
     let identity = fs::read_to_string(dir.join("bridge.pid")).ok()?;
     let mut lines = identity.trim_start_matches('\u{feff}').lines();
     let pid = lines.next()?.trim().parse::<i32>().ok()?;
-    let start = lines.next()?.trim().parse::<u64>().ok()?;
+    let recorded_ticks = lines.next()?.trim().parse::<u64>().ok()?;
     if pid <= 0 || lines.next()?.trim().parse::<u16>().ok()? != port {
         return None;
     }
@@ -348,7 +348,7 @@ fn owner(dir: &Path, port: u16) -> Option<(i32, String)> {
         .nth(19)?
         .parse::<u64>()
         .ok()?
-        == start)
+        == recorded_ticks)
         .then_some((pid, identity))
 }
 
@@ -365,6 +365,7 @@ fn pid(port: u16) -> String {
 
 #[cfg(target_os = "linux")]
 pub(super) fn retire_legacy(dir: &Path, port: u16) -> Option<()> {
+    use rustix::event::{PollFd, PollFlags, poll};
     use rustix::process::{Pid, PidfdFlags, Signal, pidfd_open, pidfd_send_signal};
     use std::os::unix::fs::MetadataExt as _;
     let path = dir.join("bridge.pid");
@@ -408,7 +409,6 @@ pub(super) fn retire_legacy(dir: &Path, port: u16) -> Option<()> {
     {
         return None;
     }
-    use rustix::event::{PollFd, PollFlags, poll};
     let mut fds = [PollFd::new(&handle, PollFlags::IN)];
     pidfd_send_signal(&handle, Signal::TERM).ok()?;
     let timeout = std::time::Duration::from_secs(5).try_into().ok()?;

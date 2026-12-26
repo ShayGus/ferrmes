@@ -27,8 +27,12 @@ fn read(path: &Path) -> io::Result<Salt> {
 
 /// Some filesystems lack hard links. A lock protects the check and rename
 /// in the same way as `utils.files.publish_new_file`.
-fn publish(temporary: &Path, path: &Path) -> io::Result<()> {
-    match fs::hard_link(temporary, path) {
+fn publish(
+    temporary: &Path,
+    path: &Path,
+    link: fn(&Path, &Path) -> io::Result<()>,
+) -> io::Result<()> {
+    match link(temporary, path) {
         Ok(()) => return Ok(()),
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => return Ok(()),
         Err(_) => {}
@@ -51,6 +55,10 @@ fn publish(temporary: &Path, path: &Path) -> io::Result<()> {
 }
 
 fn read_or_create(home: &Path) -> io::Result<Salt> {
+    create_with_link(home, |from, to| fs::hard_link(from, to))
+}
+
+fn create_with_link(home: &Path, link: fn(&Path, &Path) -> io::Result<()>) -> io::Result<Salt> {
     let path = home.join("log_hash_salt");
     match read(&path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
@@ -69,7 +77,7 @@ fn read_or_create(home: &Path) -> io::Result<Salt> {
     let result = file
         .write_all(&rand::random::<Salt>())
         .and_then(|()| file.sync_all())
-        .and_then(|()| publish(&temporary, &path));
+        .and_then(|()| publish(&temporary, &path, link));
     if let Err(error) = fs::remove_file(&temporary)
         && error.kind() != io::ErrorKind::NotFound
     {
@@ -132,5 +140,54 @@ mod tests {
         fs::write(&invalid, b"short").unwrap();
         assert_eq!(salt(other.path()).await, *PROCESS);
         assert_eq!(fs::read(invalid).unwrap(), b"short");
+    }
+
+    // Hermes tests/gateway/test_log_user_content.py exercises these publication
+    // paths with hard links disabled and with a concurrent first writer.
+    #[tokio::test]
+    async fn private_fallback_survives_restart_and_respects_a_competing_writer() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path();
+        let key =
+            create_with_link(dir, |_, _| Err(io::ErrorKind::PermissionDenied.into())).unwrap();
+        assert_eq!(read_or_create(dir).unwrap(), key);
+        let file = dir.join("log_hash_salt");
+        assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+        assert!(fs::read_dir(dir).unwrap().all(|e| {
+            !e.unwrap()
+                .file_name()
+                .as_encoded_bytes()
+                .starts_with(b".log_hash_salt.")
+        }));
+
+        let other = tempfile::tempdir().unwrap();
+        let first = create_with_link(other.path(), |_, target| {
+            fs::write(target, [42; 32])?;
+            Err(io::ErrorKind::PermissionDenied.into())
+        })
+        .unwrap();
+        assert_eq!(first, [42; 32]);
+        assert_eq!(read_or_create(other.path()).unwrap(), first);
+        let digest = hash_for_log(dir, "room:secret").await;
+        assert!(digest.starts_with("h:") && digest.len() == 12 && !digest.contains("secret"));
+        assert_eq!(digest, hash_for_log(dir, "room:secret").await);
+        assert_ne!(digest, hash_for_log(dir, "room:other").await);
+        assert_ne!(digest, hash_for_log(other.path(), "room:secret").await);
+        assert_eq!(hash_for_log(dir, "").await, "<none>");
+    }
+
+    #[tokio::test]
+    async fn unavailable_home_uses_one_cached_fallback_even_after_recovery() {
+        let root = tempfile::tempdir().unwrap();
+        // A non-directory blocks salt creation even when run as root.
+        let home = root.path().join("blocked");
+        fs::write(&home, []).unwrap();
+        let digest = hash_for_log(&home, "room:secret").await;
+        assert!(!digest.contains("secret"));
+        fs::remove_file(&home).unwrap();
+        fs::create_dir(&home).unwrap();
+        assert_eq!(hash_for_log(&home, "room:secret").await, digest);
+        assert_ne!(hash_for_log(&home, "other").await, digest);
+        assert!(!home.join("log_hash_salt").exists());
     }
 }

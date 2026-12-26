@@ -77,7 +77,7 @@ pub(super) enum Update {
 impl Update {
     fn native(event: Arc<Event>) -> Self {
         let (reason, detail) = match event.as_ref() {
-            Event::PairingQrCode(qr) => return Self::PairingQr(Some(qr.code.to_string())),
+            Event::PairingQrCode(qr) => return Self::PairingQr(Some(qr.code.clone())),
             Event::PairingQrCodesExhausted(_) => return Self::PairingQr(None),
             Event::Disconnected(_) => (428, String::new()),
             Event::ClientOutdated(_) => (405, String::new()),

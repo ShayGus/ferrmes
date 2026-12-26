@@ -812,7 +812,7 @@ async fn hermes_rich_retry_recounts_a_refused_markdown_tail() {
         .unwrap();
         let calls = peer.take();
         assert_eq!(calls[errors.len()][0], "sendDocument");
-        assert!(sent.continuation_message_ids.is_empty());
+        assert_eq!(sent.continuation_message_ids, Vec::<String>::new());
         assert_eq!(sent.raw_response.unwrap()["sent_as_file"], true);
         if partial {
             assert_eq!(calls.last().unwrap()[0], "deleteMessage");
@@ -905,7 +905,7 @@ async fn hermes_retired_adapter_waits_only_for_its_own_profile() {
     let to = Recipient::chat("42");
     let (sent, ()) = tokio::join!(retired.send(&to, "hello"), async {
         tokio::task::yield_now().await;
-        assert!(peer.take().is_empty());
+        assert_eq!(peer.take(), Vec::<Value>::new());
         *owner.0.lock().unwrap() = Arc::new(replacement);
     });
     assert_eq!(sent.unwrap().message_id.as_deref(), Some("211"));
@@ -1073,7 +1073,7 @@ async fn hermes_reconnect_deadline_and_permanent_failure() {
         assert_eq!(error.text, "Not connected");
         assert_eq!(error.is_retryable, retryable);
     }
-    assert!(peer.take().is_empty());
+    assert_eq!(peer.take(), Vec::<Value>::new());
     peer.close().await;
 }
 

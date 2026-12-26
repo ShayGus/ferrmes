@@ -34,6 +34,34 @@ pub(super) struct Prepared {
 }
 
 impl Prepared {
+    fn log_blocked(&self) {
+        let message = &self.message;
+        let raw = &self.raw;
+        if raw["forum_topic_created"].is_object() {
+            return;
+        }
+        let user = message
+            .from
+            .as_ref()
+            .map_or_else(|| "None".to_owned(), |actor| actor.id.to_string());
+        let chat = message.chat.id;
+        if [
+            "text",
+            "rich_message",
+            "location",
+            "venue",
+            "dice",
+            "contact",
+        ]
+        .iter()
+        .any(|key| !raw[*key].is_null())
+        {
+            tracing::warn!(target:super::runtime::LOG,"[Telegram] Blocked unauthorized user {user} in chat {chat}");
+        } else {
+            tracing::info!(target:super::runtime::LOG,"[Telegram] Blocked media from unauthorized user {user} in chat {chat}");
+        }
+    }
+
     pub fn accepts_code(&self) -> bool {
         self.authorized
             && !super::entities::command_entity(
@@ -484,40 +512,17 @@ impl Routing {
         item: Prepared,
         continues: bool,
     ) -> Option<Incoming> {
+        if !item.authorized {
+            item.log_blocked();
+            return None;
+        }
         let Prepared {
-            original_message: _,
             id,
             message,
             raw,
             topic,
-            authorized,
+            ..
         } = item;
-        if !authorized {
-            if raw["forum_topic_created"].is_object() {
-                return None;
-            }
-            let user = message
-                .from
-                .as_ref()
-                .map_or_else(|| "None".to_owned(), |actor| actor.id.to_string());
-            let chat = message.chat.id;
-            if [
-                "text",
-                "rich_message",
-                "location",
-                "venue",
-                "dice",
-                "contact",
-            ]
-            .iter()
-            .any(|key| !raw[*key].is_null())
-            {
-                tracing::warn!(target:super::runtime::LOG,"[Telegram] Blocked unauthorized user {user} in chat {chat}");
-            } else {
-                tracing::info!(target:super::runtime::LOG,"[Telegram] Blocked media from unauthorized user {user} in chat {chat}");
-            }
-            return None;
-        }
         bot.observe(&message);
         if message
             .from
@@ -573,14 +578,7 @@ impl Routing {
         {
             text = bot.clean(&text);
         }
-        let reply = message
-            .reply_to_message
-            .as_ref()
-            .map(|parent| RepliedMessage {
-                message_id: Some(parent.message_id.to_string()),
-                text: reply_text(&message, &raw),
-                ..RepliedMessage::default()
-            });
+        let reply = replied_message(&message, &raw);
         let binding = src
             .thread_id
             .as_ref()
@@ -608,6 +606,17 @@ impl Routing {
             immediate,
         })
     }
+}
+
+fn replied_message(message: &Message, raw: &Value) -> Option<RepliedMessage> {
+    message
+        .reply_to_message
+        .as_ref()
+        .map(|parent| RepliedMessage {
+            message_id: Some(parent.message_id.to_string()),
+            text: reply_text(message, raw),
+            ..RepliedMessage::default()
+        })
 }
 
 fn message_content(
@@ -753,17 +762,18 @@ fn attribution(event: &mut MessageEvent, bot: &Bot, gates: &Gates) {
     event.channel_prompt = (!prompt.is_empty()).then(|| prompt.join("\n\n"));
 }
 
+fn platform_id(value: &Value) -> Option<String> {
+    if let Some(s) = value.as_str() {
+        Some(s.to_owned())
+    } else if value.is_i64() || value.is_u64() {
+        Some(value.to_string())
+    } else {
+        None
+    }
+}
+
 pub(super) fn platform_event(update: &Value) -> Option<(Value, SessionSource)> {
     use serde_json::json;
-    fn id(value: &Value) -> Option<String> {
-        if let Some(s) = value.as_str() {
-            Some(s.to_owned())
-        } else if value.is_i64() || value.is_u64() {
-            Some(value.to_string())
-        } else {
-            None
-        }
-    }
     let reaction = update["message_reaction"].is_object();
     let msg = if reaction {
         &update["message_reaction"]
@@ -771,8 +781,8 @@ pub(super) fn platform_event(update: &Value) -> Option<(Value, SessionSource)> {
         &update["edited_message"]
     };
     let chat = &msg["chat"];
-    let chat_id = id(&chat["id"])?;
-    let message_id = id(&msg["message_id"])?;
+    let chat_id = platform_id(&chat["id"])?;
+    let message_id = platform_id(&msg["message_id"])?;
     let mut actor = if reaction { &msg["user"] } else { &msg["from"] };
     if !actor.is_object() || (!reaction && actor["id"].is_null()) {
         actor = if reaction {
@@ -781,12 +791,14 @@ pub(super) fn platform_event(update: &Value) -> Option<(Value, SessionSource)> {
             &msg["sender_chat"]
         };
     }
-    let actor_id = id(&actor["id"])?;
+    let actor_id = platform_id(&actor["id"])?;
     if actor_id.trim().is_empty() || chat_id.trim().is_empty() || message_id.trim().is_empty() {
         return None;
     }
     let topic = !reaction && msg["is_topic_message"] == true;
-    let thread = (!reaction).then(|| id(&msg["message_thread_id"])).flatten();
+    let thread = (!reaction)
+        .then(|| platform_id(&msg["message_thread_id"]))
+        .flatten();
     let forum = (reaction || thread.is_some()) && (topic || chat["is_forum"] == true);
     let mut source = SessionSource::new(Platform::Telegram, chat_id.trim().to_owned());
     source.chat_kind = match chat["type"].as_str() {
@@ -815,7 +827,7 @@ pub(super) fn platform_event(update: &Value) -> Option<(Value, SessionSource)> {
     } else {
         source.is_bot = actor["is_bot"] == true;
         if source.chat_kind == ChatKind::Forum || (source.chat_kind == ChatKind::Direct && topic) {
-            source.thread_id = thread.clone();
+            source.thread_id.clone_from(&thread);
         }
     }
     let mut payload = json!({"chat_id":first_characters(&chat_id,128),"message_id":first_characters(&message_id,128),"thread_id":null});
@@ -828,7 +840,7 @@ pub(super) fn platform_event(update: &Value) -> Option<(Value, SessionSource)> {
                 if let Some(s) = item["emoji"].as_str().filter(|s| !s.is_empty()) {
                     emojis.push(first_characters(s, 64));
                 }
-                if let Some(value) = id(&item["custom_emoji_id"]) {
+                if let Some(value) = platform_id(&item["custom_emoji_id"]) {
                     custom.push(first_characters(&value, 128).to_owned());
                 }
             }

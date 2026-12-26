@@ -170,6 +170,12 @@ impl WhatsAppSettings {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ProfileRole {
+    Launch,
+    Secondary,
+}
+
 /// Shared settings of the `WhatsApp` adapter and its local HTTP interface.
 #[derive(Clone)]
 pub struct WhatsAppSettings {
@@ -180,7 +186,7 @@ pub struct WhatsAppSettings {
     pub(super) port_error: Option<String>,
     pub(super) lock: PlatformLock,
     pub(super) port_source: PortSource,
-    pub(super) secondary: bool,
+    role: ProfileRole,
     pub(super) version: Option<(String, [u32; 3])>,
     raw_mode: Option<String>,
     raw_prefix: Option<String>,
@@ -275,7 +281,7 @@ impl WhatsAppSettings {
             } else {
                 PortSource::Profile
             },
-            secondary: false,
+            role: ProfileRole::Launch,
             version,
             mode,
             direct,
@@ -310,8 +316,12 @@ impl WhatsAppSettings {
     /// Use the persisted port of a multiplexed profile, allocating a free one on its first start.
     #[must_use]
     pub fn secondary(mut self) -> Self {
-        self.secondary = true;
+        self.role = ProfileRole::Secondary;
         self
+    }
+
+    pub(super) fn is_secondary(&self) -> bool {
+        self.role == ProfileRole::Secondary
     }
 
     /// The session folder, also used by the dashboard.

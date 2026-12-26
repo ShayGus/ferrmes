@@ -214,25 +214,11 @@ async fn hermes_control_commands_follow_ordinary_whatsapp_text() {
     }
 }
 
-#[tokio::test]
-async fn hermes_reuses_matching_bridge_and_rejects_unverified_restart() {
-    use crate::Channel as _;
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let port = listener.local_addr().unwrap().port();
-    let home = tempfile::tempdir().unwrap();
-    let profile =
-        crate::whatsapp::tests::channel(home.path(), &json!({"extra":{"bridge_port":port}}));
-    let cfg = profile.adapter.settings.clone();
-    let files = Files::start(&cfg, port).unwrap();
-    let socket = Arc::new(socket::Fake::default());
-    let bridge = Arc::new(Bridge::new(cfg.clone(), socket.clone(), files));
-    bridge.state().status = Status::Connected;
-    fs::write(cfg.session.join(session::DATABASE), b"x").unwrap();
-    fs::write(cfg.session.join("creds.json"), r#"{"me":{"id":"test"}}"#).unwrap();
-    let stop = bridge.stopping.clone();
-    let mode = Arc::new(std::sync::atomic::AtomicU8::new(0));
-    let selected = mode.clone();
-    let app = bridge::router(bridge.clone()).layer(axum::middleware::from_fn(
+fn adoption_router(
+    bridge: Arc<Bridge>,
+    selected: Arc<std::sync::atomic::AtomicU8>,
+) -> axum::Router {
+    bridge::router(bridge).layer(axum::middleware::from_fn(
         move |request: axum::extract::Request, next: axum::middleware::Next| {
             use axum::response::IntoResponse as _;
             let mode = selected.load(std::sync::atomic::Ordering::Relaxed);
@@ -250,7 +236,27 @@ async fn hermes_reuses_matching_bridge_and_rejects_unverified_restart() {
                 next.run(request).await
             }
         },
-    ));
+    ))
+}
+
+#[tokio::test]
+async fn hermes_reuses_matching_bridge_and_rejects_unverified_restart() {
+    use crate::Channel as _;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let home = tempfile::tempdir().unwrap();
+    let profile =
+        crate::whatsapp::tests::channel(home.path(), &json!({"extra":{"bridge_port":port}}));
+    let cfg = profile.adapter.settings.clone();
+    let files = Files::start(&cfg, port).unwrap();
+    let socket = Arc::new(socket::Fake::default());
+    let bridge = Arc::new(Bridge::new(cfg.clone(), socket.clone(), files));
+    bridge.state().status = Status::Connected;
+    fs::write(cfg.session.join(session::DATABASE), b"x").unwrap();
+    fs::write(cfg.session.join("creds.json"), r#"{"me":{"id":"test"}}"#).unwrap();
+    let stop = bridge.stopping.clone();
+    let mode = Arc::new(std::sync::atomic::AtomicU8::new(0));
+    let app = adoption_router(bridge.clone(), mode.clone());
     let service = tokio::spawn(
         axum::serve(listener, app)
             .with_graceful_shutdown(stop.cancelled_owned())
@@ -403,7 +409,7 @@ http.createServer((req,res) => {
     assert_eq!(lines.next_line().await.unwrap().as_deref(), Some("ready"));
     let id = child.id().unwrap();
     let stat = fs::read_to_string(format!("/proc/{id}/stat")).unwrap();
-    let start = stat
+    let started_ticks = stat
         .rsplit_once(") ")
         .unwrap()
         .1
@@ -421,7 +427,7 @@ http.createServer((req,res) => {
     fs::write(&pidfile, format!("{id}\n0\n{port}")).unwrap();
     assert!(probe().await.is_err());
     assert!(child.try_wait().unwrap().is_none());
-    fs::write(&pidfile, format!("{id}\n{start}\n{port}")).unwrap();
+    fs::write(&pidfile, format!("{id}\n{started_ticks}\n{port}")).unwrap();
     assert!(probe().await.unwrap().is_none());
     child.wait().await.unwrap();
     assert!(!pidfile.exists());

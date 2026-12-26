@@ -124,12 +124,11 @@ impl Cache {
             Arc::clone(entries)
         } else {
             let input = path.clone();
-            let data = match spawn_blocking(move || read(&input)).await {
-                Ok(Ok(entries)) => entries,
-                Ok(Err(_)) | Err(_) => {
-                    warn!(target:LOG,"[Telegram] Ignoring unreadable update receipts at {}",path.display());
-                    Entries::default()
-                }
+            let data = if let Ok(Ok(entries)) = spawn_blocking(move || read(&input)).await {
+                entries
+            } else {
+                warn!(target:LOG,"[Telegram] Ignoring unreadable update receipts at {}",path.display());
+                Entries::default()
             };
             let entries = Arc::new(Mutex::new(data));
             cache.insert(bot, Arc::clone(&entries));

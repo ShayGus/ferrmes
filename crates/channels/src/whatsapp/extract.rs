@@ -1,6 +1,10 @@
 //! Project a `WhatsApp` Web message into the public bridge JSON record. The
 //! original protobuf, including media keys, never goes to the HTTP queue.
-use std::{io, path::Path};
+use std::{
+    io::{self, Write as _},
+    os::unix::fs::OpenOptionsExt as _,
+    path::Path,
+};
 
 use indexmap::IndexSet;
 use serde_json::{Value, json};
@@ -274,7 +278,6 @@ impl Upload {
         let path = cache
             .folder_for_store(self.kind, private)?
             .join(format!("{}_{nonce}{ending}", self.prefix));
-        use std::{io::Write as _, os::unix::fs::OpenOptionsExt as _};
         std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)

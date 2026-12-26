@@ -219,7 +219,7 @@ async fn hermes_vault_replies_are_author_bound_deleted_and_retired() {
     );
     let mut msg = json!({"message_id":900,"chat":{"id":-12,"type":"supergroup"},"from":{"id":43},"text":"  synthetic  ","reply_to_message":{"message_id":213}});
     assert!(!channel.core.consume_vault_code_reply(&api, &msg).await);
-    assert!(peer.take().is_empty());
+    assert_eq!(peer.take(), Vec::<Value>::new());
     msg["from"]["id"] = json!(42);
     msg["reply_to_message"]["message_id"] = json!(211);
     assert!(channel.core.consume_vault_code_reply(&api, &msg).await);

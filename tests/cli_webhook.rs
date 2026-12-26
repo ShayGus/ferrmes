@@ -588,7 +588,7 @@ impl Capture {
 async fn compare(group: Group, count: usize) {
     let captures: BTreeMap<String, Capture> =
         serde_json::from_str(include_str!("../crates/channels/hermes/webhook_cli.json")).unwrap();
-    assert_eq!(captures.len(), 150);
+    assert_eq!(captures.len(), 151);
     let mut checked = 0;
     for (name, mut record) in captures {
         if record.group(&name) == group {
@@ -630,7 +630,7 @@ async fn webhook_subscription_lifecycle() {
 
 #[tokio::test]
 async fn webhook_profiles_and_cron() {
-    compare(Group::Profiles, 17).await;
+    compare(Group::Profiles, 18).await;
 }
 
 #[tokio::test]

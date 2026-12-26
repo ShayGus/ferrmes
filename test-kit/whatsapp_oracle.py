@@ -254,6 +254,27 @@ def pins():
     return {"versions": versions, "overlays": overlays, "legacy": legacy}
 
 
+def profile_pin(case):
+    """Read a synthetic profile, including diagnostics before the repair prompt."""
+    from gateway.platforms.whatsapp_common import web_version_from_config
+
+    with tempfile.TemporaryDirectory(dir=home) as tmp:
+        root = Path(tmp)
+        managed = root / "managed"
+        managed.mkdir()
+        for name, contents in case["files"].items():
+            path = root / name
+            if contents is None:  # A directory at a file path gives a reproducible I/O error.
+                path.mkdir()
+            else:
+                path.write_text(contents)
+        env = {"HERMES_MANAGED_DIR": str(managed), **case.get("variables", {})}
+        with patch.dict(os.environ, env), recorded_log("") as lines:
+            raw = web_version_from_config(root)
+            version = answer(whatsapp_web_version, raw)
+        return {"raw": raw, "version": version, "log": [line.replace(tmp, "$HOME") for line in lines]}
+
+
 async def batches(case):
     from gateway.platforms.helpers import hash_for_log
     adapter = profile(case)
@@ -465,6 +486,7 @@ async def run():
     answers["extensions"] = [wa._bridge_media_type("file." + ext, False, False) for ext in data["extensions"]]
     answers["pins"] = pins()
     answers["group_mentions"] = [await group_mentions(case) for case in data["group_mentions"]]
+    answers["profile_pins"] = [profile_pin(case) for case in data["profile_pins"]]
     return recorded(answers)
 
 

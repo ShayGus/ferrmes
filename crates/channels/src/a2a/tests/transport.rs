@@ -57,6 +57,72 @@ fn outcome(task: &Value) -> Value {
     ])
 }
 
+async fn negative_length_rejected(address: &str, body: &str, padding: usize) -> bool {
+    use std::io::ErrorKind;
+
+    let mut socket = TcpStream::connect(address).await.unwrap();
+    let mut request = format!(
+        "POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer test\r\n\
+         Content-Type: application/json\r\nContent-Length: -1\r\nConnection: close\r\n\r\n{body}"
+    )
+    .into_bytes();
+    request.resize(request.len() + padding, b' ');
+    let mut response = Vec::new();
+    // The listener can close with unread bytes while we are still sending.
+    // Keep any response already received even if a later read gets a reset.
+    let result = async {
+        socket.write_all(&request).await?;
+        socket.shutdown().await?;
+        socket.read_to_end(&mut response).await
+    }
+    .await;
+    if let Err(error) = &result {
+        assert!(
+            matches!(
+                error.kind(),
+                ErrorKind::ConnectionReset
+                    | ErrorKind::ConnectionAborted
+                    | ErrorKind::BrokenPipe
+                    | ErrorKind::NotConnected
+            ),
+            "{error}"
+        );
+    }
+    if response.is_empty() {
+        return result.is_err();
+    }
+    let mut status = str::from_utf8(&response).unwrap().split_ascii_whitespace();
+    status.next().is_some_and(|s| s.starts_with("HTTP/")) && status.next() == Some("400")
+}
+
+#[tokio::test]
+async fn negative_length_rejects_buffered_and_oversized_rpc_without_dispatch() {
+    let home = tempfile::tempdir().unwrap();
+    let runtime = Runtime::new(&json!({"env":{"A2A_BEARER_TOKEN":"test"}}));
+    let channel = runtime.open(home.path());
+    let address = connect(&channel).await;
+    let expected = &reference()["negative_lengths"];
+    let body = expected["body"].as_str().unwrap();
+    let cases = expected["cases"].as_array().unwrap();
+    assert_eq!(cases.len(), 2);
+    for case in cases {
+        let padding = usize::try_from(case["padding"].as_u64().unwrap()).unwrap();
+        let rejected = timeout(
+            Duration::from_secs(15),
+            negative_length_rejected(&address, body, padding),
+        )
+        .await
+        .unwrap();
+        assert_eq!(json!(rejected), case["rejected"], "{padding} padding bytes");
+    }
+    channel.disconnect().await;
+    assert_eq!(
+        json!(runtime.base.events.lock().unwrap().len()),
+        expected["dispatches"]
+    );
+    assert!(runtime.calls.lock().unwrap().is_empty());
+}
+
 #[tokio::test]
 async fn shutdown_finishes_pending_http_then_reopens() {
     let home = tempfile::tempdir().unwrap();

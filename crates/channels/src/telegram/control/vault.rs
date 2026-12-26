@@ -65,6 +65,11 @@ impl Cards {
 }
 
 impl TelegramChannel {
+    /// Requests a reply from the specified user and expires the request after `timeout`.
+    ///
+    /// # Errors
+    /// Returns an error if a group prompt lacks a numeric user ID, the bot is
+    /// offline or Telegram cannot deliver the prompt.
     pub async fn send_vault_code_prompt(
         &self,
         to: &Recipient,

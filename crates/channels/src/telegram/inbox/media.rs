@@ -56,9 +56,9 @@ struct Saved {
     injection: Option<String>,
 }
 
-fn cache_error(error: crate::CacheError) -> (&'static str, String) {
+fn cache_error(error: &crate::CacheError) -> (&'static str, String) {
     use std::io::ErrorKind;
-    let class = match &error {
+    let class = match error {
         crate::CacheError::Io(e) => match e.kind() {
             ErrorKind::PermissionDenied => "PermissionError",
             ErrorKind::NotFound => "FileNotFoundError",
@@ -186,7 +186,7 @@ impl File {
             _ => return self.document(cache, bytes, command),
         };
         Ok(Saved {
-            file: Attachment::new(path.map_err(cache_error)?, mime),
+            file: Attachment::new(path.map_err(|error| cache_error(&error))?, mime),
             kind: self.kind,
             generic: None,
             injection: None,
@@ -268,7 +268,7 @@ impl File {
                 image_type
             };
             let path = cache.save_image(bytes, ext).map_err(|error| {
-                let (class, detail) = cache_error(error);
+                let (class, detail) = cache_error(&error);
                 (
                     if class == "ValueError" {
                         "ImageUnreadable"
@@ -287,7 +287,12 @@ impl File {
         }
         if let Some(mime) = media_type(FileKind::Video, ext) {
             return Ok(Saved {
-                file: Attachment::new(cache.save_video(bytes, ext).map_err(cache_error)?, mime),
+                file: Attachment::new(
+                    cache
+                        .save_video(bytes, ext)
+                        .map_err(|error| cache_error(&error))?,
+                    mime,
+                ),
                 kind: MessageKind::Video,
                 generic: None,
                 injection: None,
@@ -307,7 +312,7 @@ impl File {
         };
         let cached = cache
             .save(bytes, &hint)
-            .map_err(cache_error)?
+            .map_err(|error| cache_error(&error))?
             .ok_or_else(|| ("Unreadable", String::new()))?;
         let kind = if cached.kind == FileKind::Audio {
             MessageKind::Audio
@@ -396,6 +401,53 @@ fn class(error: &Error) -> &'static str {
         Kind::Local => "RuntimeError",
         _ => "NetworkError",
     }
+}
+
+fn attach_context(
+    event: &mut MessageEvent,
+    cached: crate::CachedFile,
+    replied: bool,
+    spoken: bool,
+) {
+    let kind = cached.kind.as_str();
+    let path = cached.path.display();
+    let name = &cached.display_name;
+    let mut note = if replied {
+        format!("[Replied-to {kind} '{name}' saved at: {path}]")
+    } else {
+        let how = match cached.kind {
+            FileKind::Image => "vision_analyze with this path as image_url",
+            FileKind::Video => {
+                "video_analyze with this path as video_url when that tool is available, otherwise your file tools"
+            }
+            _ => "your file tools on this path",
+        };
+        format!("[{kind} '{name}' saved at: {path}] (not attached inline; to look at it use {how})")
+    };
+    if spoken {
+        event.telegram_replied_voice = true;
+        note.push_str(
+            " [Any transcript quoted above is that replied-to voice note, not this message.]",
+        );
+    } else {
+        event.kind = match cached.kind {
+            FileKind::Image => MessageKind::Photo,
+            FileKind::Video => MessageKind::Video,
+            FileKind::Audio => MessageKind::Audio,
+            FileKind::Document => event.kind,
+        };
+    }
+    tracing::info!(target:crate::telegram::runtime::LOG,"[Telegram] Cached {} {kind} at {path}",if replied{"replied-to"}else{"observed group"});
+    if !replied {
+        event.telegram_observed_media = Some(crate::ObservedMedia {
+            kind: cached.kind,
+            name: cached.display_name,
+            length: note.chars().count(),
+        });
+    }
+    append(&mut event.text, &note);
+    event.attachments = vec![Attachment::new(cached.path, cached.media_type)];
+    event.media_text_inlined = vec![Some(false)];
 }
 
 impl Core {
@@ -630,47 +682,7 @@ impl Core {
                 return;
             }
         };
-        let kind = cached.kind.as_str();
-        let path = cached.path.display();
-        let name = &cached.display_name;
-        let mut note = if replied {
-            format!("[Replied-to {kind} '{name}' saved at: {path}]")
-        } else {
-            let how = match cached.kind {
-                FileKind::Image => "vision_analyze with this path as image_url",
-                FileKind::Video => {
-                    "video_analyze with this path as video_url when that tool is available, otherwise your file tools"
-                }
-                _ => "your file tools on this path",
-            };
-            format!(
-                "[{kind} '{name}' saved at: {path}] (not attached inline; to look at it use {how})"
-            )
-        };
-        if spoken {
-            event.telegram_replied_voice = true;
-            note.push_str(
-                " [Any transcript quoted above is that replied-to voice note, not this message.]",
-            );
-        } else {
-            event.kind = match cached.kind {
-                FileKind::Image => MessageKind::Photo,
-                FileKind::Video => MessageKind::Video,
-                FileKind::Audio => MessageKind::Audio,
-                FileKind::Document => event.kind,
-            };
-        }
-        tracing::info!(target:crate::telegram::runtime::LOG,"[Telegram] Cached {} {kind} at {path}",if replied{"replied-to"}else{"observed group"});
-        if !replied {
-            event.telegram_observed_media = Some(crate::ObservedMedia {
-                kind: cached.kind,
-                name: cached.display_name,
-                length: note.chars().count(),
-            });
-        }
-        append(&mut event.text, &note);
-        event.attachments = vec![Attachment::new(cached.path, cached.media_type)];
-        event.media_text_inlined = vec![Some(false)];
+        attach_context(event, cached, replied, spoken);
     }
 
     pub async fn attach(&self, api: &Api, event: &mut MessageEvent) {
@@ -713,10 +725,10 @@ impl Core {
                 let path = saved.file.path.display();
                 match (file.kind, saved.kind) {
                     (MessageKind::Document, MessageKind::Photo) => {
-                        tracing::info!(target:LOG,"[Telegram] Cached user image-document at {path}")
+                        tracing::info!(target:LOG,"[Telegram] Cached user image-document at {path}");
                     }
                     (MessageKind::Document, MessageKind::Video) => {
-                        tracing::info!(target:LOG,"[Telegram] Cached user video document at {path}")
+                        tracing::info!(target:LOG,"[Telegram] Cached user video document at {path}");
                     }
                     (_, kind) => {
                         if let Some(cached) = saved.generic {
@@ -725,7 +737,7 @@ impl Core {
                                 .media_text_inlined
                                 .push(Some(saved.injection.is_some()));
                         } else {
-                            tracing::info!(target:LOG,"[Telegram] Cached user {} at {path}",kind.as_str())
+                            tracing::info!(target:LOG,"[Telegram] Cached user {} at {path}",kind.as_str());
                         }
                     }
                 }
@@ -853,6 +865,6 @@ fn telegram_cache_preserves_python_filesystem_exception_classes() {
         (ErrorKind::NotADirectory, "NotADirectoryError"),
         (ErrorKind::StorageFull, "OSError"),
     ] {
-        assert_eq!(cache_error(crate::CacheError::Io(kind.into())).0, expected);
+        assert_eq!(cache_error(&crate::CacheError::Io(kind.into())).0, expected);
     }
 }

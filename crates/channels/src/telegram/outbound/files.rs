@@ -99,7 +99,20 @@ fn upload(name: &str, filename: String, bytes: Vec<u8>) -> Upload {
     }
 }
 
-async fn voice(path: &str) -> Option<Vec<u8>> {
+async fn voice(path: &str) -> Option<(tempfile::TempPath, Vec<u8>)> {
+    // Retain the actual Opus file for the duration probe, including ffprobe's
+    // seekable input fallback. The source may have longer non-audio streams.
+    let encoded = tokio::task::spawn_blocking(|| {
+        tempfile::Builder::new()
+            .prefix("voice_transcode_")
+            .suffix(".ogg")
+            .tempfile()
+    })
+    .await
+    .ok()?
+    .ok()?
+    .into_temp_path();
+    let output_path = encoded.to_str()?;
     let output = Command::new("ffmpeg")
         .kill_on_drop(true)
         .stdin(Stdio::null())
@@ -129,20 +142,77 @@ async fn voice(path: &str) -> Option<Vec<u8>> {
             "1",
             "-f",
             "ogg",
-            "pipe:1",
+            output_path,
         ])
         .output();
     match timeout(Duration::from_secs(60), output).await {
-        Ok(Ok(result)) if result.status.success() && !result.stdout.is_empty() => {
-            return Some(result.stdout);
+        Ok(Ok(result)) if result.status.success() => {
+            let bytes = fs::read(&encoded).await.ok()?;
+            return (!bytes.is_empty()).then_some((encoded, bytes));
         }
         Ok(Ok(result)) => {
-            warn!(target:"gateway.platforms.base","ffmpeg Ogg/Opus transcode of {path} failed (returncode={}): {}",result.status.code().unwrap_or(-1), first_characters(&String::from_utf8_lossy(&result.stderr),500))
+            warn!(target:"gateway.platforms.base","ffmpeg Ogg/Opus transcode of {path} failed (returncode={}): {}",result.status.code().unwrap_or(-1), first_characters(&String::from_utf8_lossy(&result.stderr),500));
         }
         Ok(Err(err)) if err.kind() == std::io::ErrorKind::NotFound => {}
         _ => warn!(target:"gateway.platforms.base","voice transcode to Ogg/Opus failed for {path}"),
     }
     None
+}
+
+async fn audio_upload(
+    path: &str,
+    requested: Media,
+    bytes: &mut Vec<u8>,
+    filename: &mut String,
+) -> (Media, Option<tempfile::TempPath>) {
+    let ext = path
+        .rsplit_once('.')
+        .map(|(_, ext)| ext.to_ascii_lowercase());
+    if matches!(ext.as_deref(), Some("ogg" | "opus")) {
+        return (Media::Voice, None);
+    }
+    if requested == Media::Voice {
+        if let Some((encoded, data)) = voice(path).await {
+            *bytes = data;
+            *filename = format!("voice_transcode_{:08x}.ogg", rand::random::<u32>());
+            return (Media::Voice, Some(encoded));
+        }
+        warn!(target:crate::telegram::runtime::LOG,"[Telegram] voice transcode unavailable for {} — sending original format (install ffmpeg for voice bubbles)",Path::new(path).file_name().unwrap_or_default().to_string_lossy());
+    }
+    let method = if matches!(ext.as_deref(), Some("mp3" | "m4a")) {
+        Media::Audio
+    } else {
+        Media::Document
+    };
+    (method, None)
+}
+
+fn media_retry_delay(
+    method: &str,
+    label: Option<&str>,
+    attempts: usize,
+    err: &Error,
+) -> Option<Duration> {
+    let wait = super::send_delay(attempts).filter(|_| {
+        err.kind == Kind::Server || method != "sendMediaGroup" && err.kind == Kind::Unsent
+    })?;
+    if method == "sendMediaGroup" {
+        warn!(
+            "[Telegram] Telegram 5xx on media group (attempt {}/3), resending it in {:.1}s: {}",
+            attempts + 1,
+            wait.as_secs_f64(),
+            err.text
+        );
+    } else {
+        let what = label.unwrap_or("media upload");
+        warn!(
+            "[Telegram] {what} not sent (attempt {}/3), retrying in {}s: {}",
+            attempts + 1,
+            wait.as_secs(),
+            err.text
+        );
+    }
+    Some(wait)
 }
 
 /// Own the encoded form and its bytes. The caller may delete the source
@@ -199,7 +269,7 @@ impl Outbound {
         let mut attempts = 0;
         let mut retried = false;
         loop {
-            let err = match api.call(method, form).await {
+            let err = match api.post(method, form, standalone).await {
                 Ok(value) => return Ok(value),
                 Err(err) => err,
             };
@@ -280,27 +350,9 @@ impl Outbound {
                 });
                 continue;
             }
-            let Some(wait) = super::send_delay(attempts).filter(|_| {
-                err.kind == Kind::Server || method != "sendMediaGroup" && err.kind == Kind::Unsent
-            }) else {
+            let Some(wait) = media_retry_delay(method, label, attempts, &err) else {
                 return Err(err);
             };
-            if method == "sendMediaGroup" {
-                warn!(
-                    "[Telegram] Telegram 5xx on media group (attempt {}/3), resending it in {:.1}s: {}",
-                    attempts + 1,
-                    wait.as_secs_f64(),
-                    err.text
-                );
-            } else {
-                let what = label.unwrap_or("media upload");
-                warn!(
-                    "[Telegram] {what} not sent (attempt {}/3), retrying in {}s: {}",
-                    attempts + 1,
-                    wait.as_secs(),
-                    err.text
-                );
-            }
             sleep(wait).await;
             attempts += 1;
         }
@@ -733,27 +785,12 @@ impl Core {
                 .unwrap_or(&filename);
             filename = format!("{stem}.jpg");
         }
-        let mut method_kind = kind;
-        if matches!(kind, Media::Voice | Media::Audio) {
-            let ext = path
-                .rsplit_once('.')
-                .map(|(_, ext)| ext.to_ascii_lowercase());
-            method_kind = match ext.as_deref() {
-                Some("ogg" | "opus") => Media::Voice,
-                _ if kind == Media::Voice
-                    && let Some(data) = voice(path).await =>
-                {
-                    bytes = data;
-                    filename = format!("voice_transcode_{:08x}.ogg", rand::random::<u32>());
-                    Media::Voice
-                }
-                Some("mp3" | "m4a") => Media::Audio,
-                _ => Media::Document,
-            };
-            if kind == Media::Voice && method_kind != Media::Voice {
-                warn!(target:crate::telegram::runtime::LOG,"[Telegram] voice transcode unavailable for {} — sending original format (install ffmpeg for voice bubbles)",Path::new(path).file_name().unwrap_or_default().to_string_lossy());
-            }
-        }
+        let (mut method_kind, encoded) = if matches!(kind, Media::Voice | Media::Audio) {
+            audio_upload(path, kind, &mut bytes, &mut filename).await
+        } else {
+            (kind, None)
+        };
+        let upload_path = encoded.as_deref().and_then(Path::to_str).unwrap_or(path);
         loop {
             let (method, field) = method_kind.fields();
             let mut form = self.output.media_form(to, method_kind, caption, None)?;
@@ -768,7 +805,7 @@ impl Core {
                 std::mem::take(&mut bytes)
             };
             form.files.push(upload(field, uploaded, contents));
-            super::metadata::attach(&mut form, method_kind, path, true).await;
+            super::metadata::attach(&mut form, method_kind, upload_path, true).await;
             let display = if kind == Media::Photo {
                 Some(filename.as_str())
             } else {
@@ -992,34 +1029,8 @@ impl Core {
             if !image.caption.is_empty() {
                 item["caption"] = json!(first_characters(&image.caption, 1024));
             }
-            let source = if let Some(path) = image.url.strip_prefix("file://") {
-                let path = percent_decode_str(path).decode_utf8_lossy();
-                let (bytes, compressed) = match super::raster::read(&path).await {
-                    Ok(data) => data,
-                    Err(err) => {
-                        let reason = if err.kind() == std::io::ErrorKind::NotFound {
-                            warn!("[Telegram] Skipping missing image in media group: {path}");
-                            "file not found".into()
-                        } else {
-                            err.to_string()
-                        };
-                        batch.failed.push((path.into_owned(), reason));
-                        continue;
-                    }
-                };
-                let name = uuid::Uuid::new_v4().simple().to_string();
-                form.files.push(upload(
-                    &name,
-                    if compressed {
-                        format!("tg_compress_{:08x}.jpg", rand::random::<u32>())
-                    } else {
-                        filename(&path)
-                    },
-                    bytes,
-                ));
-                format!("attach://{name}")
-            } else {
-                image.url.clone()
+            let Some(source) = batch.album_source(&mut form, &image.url).await else {
+                continue;
             };
             item["media"] = json!(source);
             item["type"] = json!("photo");
@@ -1195,6 +1206,37 @@ struct Batch {
     refused: Vec<(String, String)>,
 }
 impl Batch {
+    async fn album_source(&mut self, form: &mut Form, url: &str) -> Option<String> {
+        let Some(path) = url.strip_prefix("file://") else {
+            return Some(url.to_owned());
+        };
+        let path = percent_decode_str(path).decode_utf8_lossy();
+        let (bytes, compressed) = match super::raster::read(&path).await {
+            Ok(data) => data,
+            Err(err) => {
+                let reason = if err.kind() == std::io::ErrorKind::NotFound {
+                    warn!("[Telegram] Skipping missing image in media group: {path}");
+                    "file not found".into()
+                } else {
+                    err.to_string()
+                };
+                self.failed.push((path.into_owned(), reason));
+                return None;
+            }
+        };
+        let name = uuid::Uuid::new_v4().simple().to_string();
+        form.files.push(upload(
+            &name,
+            if compressed {
+                format!("tg_compress_{:08x}.jpg", rand::random::<u32>())
+            } else {
+                filename(&path)
+            },
+            bytes,
+        ));
+        Some(format!("attach://{name}"))
+    }
+
     fn track(&mut self, image: &Image, result: SendResult, animation: bool) {
         let lost = uncertain(&result);
         self.ambiguous |= lost;

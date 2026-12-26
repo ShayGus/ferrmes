@@ -194,11 +194,7 @@ fn trim(data: &mut Object) -> bool {
 fn save(path: &Path, data: &Object) -> io::Result<()> {
     let parent = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
     ferrmes_storage::make_profile_dir(parent, parent.parent()).map_err(io::Error::other)?;
-    let target = if path.is_symlink() {
-        path.canonicalize()?
-    } else {
-        path.to_owned()
-    };
+    let target = crate::atomic::publication_target(path)?;
     let parent = target.parent().ok_or(io::ErrorKind::InvalidInput)?;
     let previous = match fs::metadata(&target) {
         Ok(info) => Some(info),
@@ -213,7 +209,7 @@ fn save(path: &Path, data: &Object) -> io::Result<()> {
     let mut temp = builder.tempfile_in(parent)?;
     if let Some(meta) = previous {
         use std::os::unix::fs::{MetadataExt as _, fchown};
-        let _ = fchown(temp.as_file(), Some(meta.uid()), Some(meta.gid()));
+        drop(fchown(temp.as_file(), Some(meta.uid()), Some(meta.gid())));
         temp.as_file().set_permissions(meta.permissions())?;
     }
     // atomic_json_write retries the entire object with ensure_ascii=True

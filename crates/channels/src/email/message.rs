@@ -133,7 +133,8 @@ impl Mail {
             return Ok(());
         };
         stack.reverse();
-        let mut html = String::new();
+        let mut plain = None;
+        let mut html = None;
         while let Some(part) = stack.pop() {
             if let Some(children) = part.children() {
                 stack.extend(children.into_iter().rev());
@@ -144,8 +145,8 @@ impl Mail {
             let attached = how.contains("attachment");
             if !attached {
                 match part.mime.as_str() {
-                    "text/plain" if self.body.is_empty() => self.body = part.text(),
-                    "text/html" if html.is_empty() => html = part.text(),
+                    "text/plain" if plain.is_none() => plain = part.body_text(),
+                    "text/html" if html.is_none() => html = part.body_text(),
                     _ => {}
                 }
             }
@@ -161,7 +162,10 @@ impl Mail {
                 }
             }
         }
-        if self.body.is_empty() {
+        self.body = plain.unwrap_or_default();
+        if self.body.is_empty()
+            && let Some(html) = html
+        {
             self.body = decode::html(&html);
         }
         Ok(())

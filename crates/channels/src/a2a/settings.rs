@@ -421,7 +421,7 @@ fn hermes_skips_duplicate_tenant_before_timeout_conversion() {
 
 #[test]
 fn hermes_python_timeout_separators() {
-    assert_eq!(duration("1_200"), Duration::from_secs(1200));
+    assert_eq!(duration("1_200"), Duration::from_mins(20));
     assert_eq!(duration("١_٢.٥"), Duration::from_millis(12500));
-    assert_eq!(duration("1__2"), Duration::from_secs(300));
+    assert_eq!(duration("1__2"), Duration::from_mins(5));
 }

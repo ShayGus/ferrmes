@@ -513,6 +513,7 @@ compare!(
     standard_key,
     rate,
     filter,
+    event_membership,
     filter_error,
     dynamic,
     profiles,

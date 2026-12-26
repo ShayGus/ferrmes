@@ -70,7 +70,7 @@ impl Outbound {
                     tracing::debug!(target: crate::telegram::runtime::LOG, "[Telegram] sendRichMessageDraft unsupported ({err}) — using legacy drafts");
                 }
                 Err(err) => {
-                    tracing::debug!(target: crate::telegram::runtime::LOG, "[Telegram] sendRichMessageDraft transient failure ({err}) — legacy draft this frame")
+                    tracing::debug!(target: crate::telegram::runtime::LOG, "[Telegram] sendRichMessageDraft transient failure ({err}) — legacy draft this frame");
                 }
                 Ok(_) => (),
             }

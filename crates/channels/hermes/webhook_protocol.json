@@ -2971,5 +2971,160 @@
    "INFO gateway.platforms.webhook: [webhook] cron-trigger event=unknown route=r job=id delivery=sample",
    "INFO gateway.platforms.webhook: [webhook] Disconnected"
   ]
+ },
+ "event_membership": {
+  "http": [
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"keys\", \"event\": \"push\", \"delivery_id\": \"sha256:df09df5a1316a689eb8fe412556f5a63f000041d7488afa54c4fe9c7b60a8e02\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"ignored\", \"event\": \"pull\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"ignored\", \"event\": true}"
+   ],
+   [
+    500,
+    "text/plain; charset=utf-8",
+    null,
+    "500 Internal Server Error\n\nServer got itself in trouble"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"dynamic\", \"event\": \"push\", \"delivery_id\": \"sha256:df09df5a1316a689eb8fe412556f5a63f000041d7488afa54c4fe9c7b60a8e02\"}"
+   ],
+   [
+    200,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"ignored\", \"event\": \"not-push\"}"
+   ],
+   [
+    500,
+    "text/plain; charset=utf-8",
+    null,
+    "500 Internal Server Error\n\nServer got itself in trouble"
+   ],
+   [
+    500,
+    "text/plain; charset=utf-8",
+    null,
+    "500 Internal Server Error\n\nServer got itself in trouble"
+   ],
+   [
+    202,
+    "application/json; charset=utf-8",
+    null,
+    "{\"status\": \"accepted\", \"route\": \"empty\", \"event\": \"push\", \"delivery_id\": \"sha256:df09df5a1316a689eb8fe412556f5a63f000041d7488afa54c4fe9c7b60a8e02\"}"
+   ]
+  ],
+  "sent": [],
+  "events": [
+   {
+    "text": "handle push",
+    "raw": {
+     "event_type": "push"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0Iiwia2V5cyIsInNoYTI1NjpkZjA5ZGY1YTEzMTZhNjg5ZWI4ZmU0MTI1NTZmNWE2M2YwMDAwNDFkNzQ4OGFmYTU0YzRmZTljN2I2MGE4ZTAyIl0",
+    "chat_name": "webhook/keys",
+    "chat_type": "webhook",
+    "user_id": "webhook:keys",
+    "user_name": "keys",
+    "profile": null,
+    "id": "sha256:df09df5a1316a689eb8fe412556f5a63f000041d7488afa54c4fe9c7b60a8e02",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "b9d26103c5f8a590e804ddb0792fb5cf0f32cbebd22517450ba5f4ad991f1128",
+    "previous": [
+     "webhook:v2:WyJkZWZhdWx0Iiwia2V5cyIsImV2ZW50LTAiXQ",
+     "event-0"
+    ]
+   },
+   {
+    "text": "handle push",
+    "raw": {
+     "event_type": "push"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiZHluYW1pYyIsInNoYTI1NjpkZjA5ZGY1YTEzMTZhNjg5ZWI4ZmU0MTI1NTZmNWE2M2YwMDAwNDFkNzQ4OGFmYTU0YzRmZTljN2I2MGE4ZTAyIl0",
+    "chat_name": "webhook/dynamic",
+    "chat_type": "webhook",
+    "user_id": "webhook:dynamic",
+    "user_name": "dynamic",
+    "profile": null,
+    "id": "sha256:df09df5a1316a689eb8fe412556f5a63f000041d7488afa54c4fe9c7b60a8e02",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "ae81816e77fab1632ee5eb2afd502d59c279d26923318c8e3add78aed116da29",
+    "previous": [
+     "webhook:v2:WyJkZWZhdWx0IiwiZHluYW1pYyIsImV2ZW50LTQiXQ",
+     "event-4"
+    ]
+   },
+   {
+    "text": "handle push",
+    "raw": {
+     "event_type": "push"
+    },
+    "type": "text",
+    "chat_id": "webhook:v2:WyJkZWZhdWx0IiwiZW1wdHkiLCJzaGEyNTY6ZGYwOWRmNWExMzE2YTY4OWViOGZlNDEyNTU2ZjVhNjNmMDAwMDQxZDc0ODhhZmE1NGM0ZmU5YzdiNjBhOGUwMiJd",
+    "chat_name": "webhook/empty",
+    "chat_type": "webhook",
+    "user_id": "webhook:empty",
+    "user_name": "empty",
+    "profile": null,
+    "id": "sha256:df09df5a1316a689eb8fe412556f5a63f000041d7488afa54c4fe9c7b60a8e02",
+    "allow_control": false,
+    "time": 0.0,
+    "targets": [],
+    "toolsets": null,
+    "delivery": {
+     "deliver": "log",
+     "deliver_extra": {}
+    },
+    "route_digest": "20fc96d66b083cc99251706b5d78b545762bc59df5ccdd3cf5fb96178580518d",
+    "previous": [
+     "webhook:v2:WyJkZWZhdWx0IiwiZW1wdHkiLCJldmVudC04Il0",
+     "event-8"
+    ]
+   }
+  ],
+  "effects": [],
+  "ledger": {},
+  "log": [
+   "INFO gateway.platforms.webhook: [webhook] Reloaded 2 dynamic route(s): dynamic, number",
+   "INFO gateway.platforms.webhook: [webhook] Listening on 127.0.0.1:0 \u2014 routes: dynamic, number, keys, scalar, empty",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=keys prompt_len=11 delivery=sha256:df09df5a1316a689eb8fe412556f5a63f000041d7488afa54c4fe9c7b60a8e02",
+   "DEBUG gateway.platforms.webhook: [webhook] Ignoring event pull for route keys (allowed: {'push': False})",
+   "DEBUG gateway.platforms.webhook: [webhook] Ignoring event True for route keys (allowed: {'push': False})",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=dynamic prompt_len=11 delivery=sha256:df09df5a1316a689eb8fe412556f5a63f000041d7488afa54c4fe9c7b60a8e02",
+   "DEBUG gateway.platforms.webhook: [webhook] Ignoring event not-push for route dynamic (allowed: {'push': True})",
+   "INFO gateway.platforms.webhook: [webhook] POST event=push route=empty prompt_len=11 delivery=sha256:df09df5a1316a689eb8fe412556f5a63f000041d7488afa54c4fe9c7b60a8e02",
+   "INFO gateway.platforms.webhook: [webhook] Disconnected"
+  ]
  }
 }

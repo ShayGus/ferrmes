@@ -219,6 +219,78 @@ impl crate::RelayPromptAuthority {
 }
 
 impl Context {
+    fn resolve_prompt(
+        &self,
+        prompt: &Prompt,
+        actor: &str,
+        option: &str,
+    ) -> Result<Vec<String>, String> {
+        let answer = match option {
+            "once" => ApprovalAnswer::Once,
+            "session" => ApprovalAnswer::Session,
+            "always" => ApprovalAnswer::Always,
+            _ => ApprovalAnswer::Deny,
+        };
+        let answer = match prompt {
+            Prompt::Command(r) if !r.answers.contains(&answer) => ApprovalAnswer::Deny,
+            _ => answer,
+        };
+        match prompt {
+            Prompt::Command(r) => self
+                .gateway
+                .resolve_approval(&r.session_key, r.request_id.as_deref(), actor, answer)
+                .map(|ok| {
+                    vec![
+                        if ok {
+                            match answer {
+                                ApprovalAnswer::Once => "✅ Approved once",
+                                ApprovalAnswer::Always => "✅ Approved permanently",
+                                ApprovalAnswer::Session => "✅ Approved for session",
+                                ApprovalAnswer::Deny => "❌ Denied",
+                            }
+                        } else {
+                            "⌛ Approval expired — no command was waiting."
+                        }
+                        .into(),
+                    ]
+                }),
+            Prompt::Slash(r) => {
+                let (choice, label) = match answer {
+                    ApprovalAnswer::Once => (answer, "✅ Approved once"),
+                    ApprovalAnswer::Always => (answer, "🔒 Always approve"),
+                    _ => (ApprovalAnswer::Deny, "❌ Cancelled"),
+                };
+                self.gateway
+                    .resolve_slash_confirm(&r.session_key, &r.id, actor, choice)
+                    .map(|extra| {
+                        std::iter::once(label.to_owned())
+                            .chain(extra.filter(|s| !s.is_empty()))
+                            .collect()
+                    })
+            }
+            Prompt::Question(q) => {
+                if let Some(reason) = self.gateway.question_refusal(&q.id, actor) {
+                    Err(reason)
+                } else if let Some(c) = option
+                    .strip_prefix('c')
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .and_then(|i| q.choices.get(i))
+                {
+                    self.gateway
+                        .resolve_question(&q.session_key, &q.id, actor, c);
+                    Ok(vec![format!("✅ {c}")])
+                } else {
+                    self.gateway.await_typed_answer(&q.id);
+                    Ok(if option == "other" {
+                        vec!["✏️ Type your answer:".into()]
+                    } else {
+                        vec![]
+                    })
+                }
+            }
+        }
+    }
+
     pub(super) fn answer(
         &self,
         event: &MessageEvent,
@@ -300,70 +372,7 @@ impl Context {
         let Some((expires, chat, prompt)) = self.routing().prompts.pending.remove(&id) else {
             return;
         };
-        let answer = match option.as_str() {
-            "once" => ApprovalAnswer::Once,
-            "session" => ApprovalAnswer::Session,
-            "always" => ApprovalAnswer::Always,
-            _ => ApprovalAnswer::Deny,
-        };
-        let answer = match &prompt {
-            Prompt::Command(r) if !r.answers.contains(&answer) => ApprovalAnswer::Deny,
-            _ => answer,
-        };
-        let result: Result<Vec<String>, String> = match &prompt {
-            Prompt::Command(r) => self
-                .gateway
-                .resolve_approval(&r.session_key, r.request_id.as_deref(), actor, answer)
-                .map(|ok| {
-                    vec![
-                        if ok {
-                            match answer {
-                                ApprovalAnswer::Once => "✅ Approved once",
-                                ApprovalAnswer::Always => "✅ Approved permanently",
-                                ApprovalAnswer::Session => "✅ Approved for session",
-                                ApprovalAnswer::Deny => "❌ Denied",
-                            }
-                        } else {
-                            "⌛ Approval expired — no command was waiting."
-                        }
-                        .into(),
-                    ]
-                }),
-            Prompt::Slash(r) => {
-                let (choice, label) = match answer {
-                    ApprovalAnswer::Once => (answer, "✅ Approved once"),
-                    ApprovalAnswer::Always => (answer, "🔒 Always approve"),
-                    _ => (ApprovalAnswer::Deny, "❌ Cancelled"),
-                };
-                self.gateway
-                    .resolve_slash_confirm(&r.session_key, &r.id, actor, choice)
-                    .map(|extra| {
-                        std::iter::once(label.to_owned())
-                            .chain(extra.filter(|s| !s.is_empty()))
-                            .collect()
-                    })
-            }
-            Prompt::Question(q) => {
-                if let Some(reason) = self.gateway.question_refusal(&q.id, actor) {
-                    Err(reason)
-                } else if let Some(c) = option
-                    .strip_prefix('c')
-                    .and_then(|s| s.parse::<usize>().ok())
-                    .and_then(|i| q.choices.get(i))
-                {
-                    self.gateway
-                        .resolve_question(&q.session_key, &q.id, actor, c);
-                    Ok(vec![format!("✅ {c}")])
-                } else {
-                    self.gateway.await_typed_answer(&q.id);
-                    Ok(if option == "other" {
-                        vec!["✏️ Type your answer:".into()]
-                    } else {
-                        vec![]
-                    })
-                }
-            }
-        };
+        let result = self.resolve_prompt(&prompt, actor, &option);
         let mut routing = self.routing();
         let state = &mut routing.prompts;
         match result {
@@ -658,6 +667,35 @@ fn hermes_unadmitted_discord_other_keeps_question_pending() {
     assert_eq!(*gateway.awaited.lock().unwrap(), ["q"]);
 }
 
+#[cfg(test)]
+fn authority_prompt(kind: &str, session: &str, id: &str) -> Prompt {
+    let session_key = session.to_owned();
+    match kind {
+        "q" => Prompt::Question(Question {
+            session_key,
+            id: id.to_owned(),
+            text: "question".into(),
+            choices: vec![],
+            takes_many: false,
+        }),
+        "slash" => Prompt::Slash(SlashConfirm {
+            session_key,
+            id: id.to_owned(),
+            title: String::new(),
+            text: String::new(),
+        }),
+        _ => Prompt::Command(CommandApproval {
+            session_key,
+            request_id: Some(id.to_owned()),
+            command: "echo".into(),
+            reason: String::new(),
+            timeout_seconds: 60,
+            smart_denied: false,
+            answers: vec![ApprovalAnswer::Once, ApprovalAnswer::Deny],
+        }),
+    }
+}
+
 #[tokio::test]
 async fn hermes_press_authority_uses_owner_requester_admission_and_choice() {
     use crate::{Gateway, RelayAnswerPolicy, RelayPromptAuthority, SessionSource};
@@ -721,31 +759,7 @@ async fn hermes_press_authority_uses_owner_requester_admission_and_choice() {
         ("slash", "s", "owner-admin", "once", false, true),
     ] {
         let id = format!("{kind}-{session}-{actor}-{option}");
-        let session_key = session.to_owned();
-        let prompt = match kind {
-            "q" => Prompt::Question(Question {
-                session_key,
-                id: id.clone(),
-                text: "question".into(),
-                choices: vec![],
-                takes_many: false,
-            }),
-            "slash" => Prompt::Slash(SlashConfirm {
-                session_key,
-                id: id.clone(),
-                title: String::new(),
-                text: String::new(),
-            }),
-            _ => Prompt::Command(CommandApproval {
-                session_key,
-                request_id: Some(id.clone()),
-                command: "echo".into(),
-                reason: String::new(),
-                timeout_seconds: 60,
-                smart_denied: false,
-                answers: vec![ApprovalAnswer::Once, ApprovalAnswer::Deny],
-            }),
-        };
+        let prompt = authority_prompt(kind, session, &id);
         context.routing().prompts.pending.insert(
             id.clone(),
             (Instant::now() + Duration::from_secs(60), "c".into(), prompt),

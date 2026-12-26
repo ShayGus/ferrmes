@@ -536,7 +536,7 @@ async fn hermes_null_coalescing_times_fail_before_enqueue() {
         .await;
         assert_eq!(answer[0], 500);
         channel.disconnect().await;
-        assert!(fixture.facts.lock().unwrap().events.is_empty());
+        assert_eq!(fixture.facts.lock().unwrap().events, Vec::<Value>::new());
     }
 }
 
