@@ -133,6 +133,10 @@ fn leave_out_effects_of_log_size(mut steps: Vec<Value>) -> Vec<Value> {
         steps.extend(later.into_iter().filter(|step| !is_file_change(step)));
     }
     let is_log_damage = |step: &Value| step["can_fail"]["write_at"][0] == "state.db-wal";
+    // A renewal that also makes the file smaller copies the complete log and then writes such a value.
+    if steps.iter().any(|step| step["optimize"][1] == true) {
+        steps.retain(|step| !is_log_damage(step));
+    }
     if steps.iter().any(is_log_damage) {
         for step in &mut steps {
             if let Some(count) = step.pointer_mut("/append/3") {
