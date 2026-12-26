@@ -33,12 +33,29 @@ pub(crate) fn has(conn: &Connection, key: &str) -> rusqlite::Result<bool> {
 }
 
 pub(crate) fn set(conn: &Connection, key: &str, value: &str) -> rusqlite::Result<()> {
+    if write_again(conn, key, value)? {
+        return Ok(());
+    }
     conn.prepare_cached(
         "INSERT INTO state_meta (key, value) VALUES (?, ?)
          ON CONFLICT(key) DO UPDATE SET value = excluded.value",
     )?
     .execute((key, value))?;
     Ok(())
+}
+
+/// Writes a note again that already has this value. Returns whether it has.
+///
+/// The `SQLite` 3.53.1 of Hermes writes such a change into the log. The newer one here leaves it out, so a log that is
+/// completely copied would not start again, and a damaged header would stay in it.
+fn write_again(conn: &Connection, key: &str, value: &str) -> rusqlite::Result<bool> {
+    let written = conn
+        .prepare_cached(
+            "INSERT OR REPLACE INTO state_meta (rowid, key, value)
+             SELECT rowid, key, value FROM state_meta WHERE key = ? AND value = ?",
+        )?
+        .execute((key, value))?;
+    Ok(written == 1)
 }
 
 /// Returns whether the note had the expected value, and has the new one now.
@@ -48,6 +65,9 @@ pub(crate) fn replace(
     expected: &str,
     value: &str,
 ) -> rusqlite::Result<bool> {
+    if expected == value {
+        return write_again(conn, key, value);
+    }
     let changed = conn
         .prepare_cached("UPDATE state_meta SET value = ? WHERE key = ? AND value = ?")?
         .execute((value, key, expected))?;

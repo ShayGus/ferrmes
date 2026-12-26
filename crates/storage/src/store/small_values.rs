@@ -276,6 +276,33 @@ mod tests {
         assert_eq!(get().as_deref(), Some("b"));
     }
 
+    /// In Hermes each of these changes is in the log, so another program can see that somebody wrote.
+    #[test]
+    fn a_value_that_stays_the_same_is_written_too() {
+        let home = tempfile::tempdir().unwrap();
+        let store = open(home.path());
+        store.set_small_value("claim:one", "a").unwrap();
+        let other = Connection::open(home.path().join("state.db")).unwrap();
+        let version = || -> i64 {
+            other
+                .query_one("PRAGMA data_version", [], |row| row.get(0))
+                .unwrap()
+        };
+        let start = version();
+        store.set_small_value("claim:one", "a").unwrap();
+        let after_set = version();
+        assert_ne!(after_set, start);
+        assert!(store.replace_small_value("claim:one", "a", "a").unwrap());
+        let after_replace = version();
+        assert_ne!(after_replace, after_set);
+        assert!(!store.replace_small_value("claim:one", "b", "b").unwrap());
+        assert_eq!(version(), after_replace);
+        assert_eq!(
+            store.small_value("claim:one").unwrap().as_deref(),
+            Some("a")
+        );
+    }
+
     /// `test_meta_can_capture_the_admission_boundary_on_a_conditional_write` of the same file (RESULT-001).
     #[test]
     fn a_value_can_hold_the_place_between_two_admissions() {
