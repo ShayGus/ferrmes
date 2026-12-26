@@ -705,12 +705,19 @@ async fn hermes_public_retry_attempts_oversized_rich_document_once() {
         let channel = peer.channel(&input, recorder());
         let api = Arc::new(Api::new(&channel.core.settings, None).await.unwrap());
         channel.live.send_replace(Link::Live(Arc::clone(&api)));
+        crate::testing::Log::start();
         crate::send_with_retry(&channel, &recipient(&input), &details(9))
             .await
             .unwrap();
         let calls = peer.take();
         assert_eq!(calls[0][0], "sendDocument");
         if rejected {
+            let logs = crate::testing::Log::lines();
+            assert!(logs.iter().any(|s| s.contains("Long reply file reply-")
+                && s.ends_with("was not confirmed delivered: refused")));
+            assert!(logs.iter().any(|s| {
+                s.ends_with("Long reply could not be sent as a file; sending it as messages")
+            }));
             assert_eq!(calls[1][0], "sendRichMessage");
             assert_eq!(calls[2][0], "sendRichMessage");
             assert!(calls.len() > 10 && calls[3..].iter().all(|call| call[0] == "sendMessage"));

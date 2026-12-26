@@ -36,6 +36,7 @@ pub(super) struct Incoming {
     pub event: MessageEvent,
     pub message: Box<Message>,
     pub observed: bool,
+    pub check_voice: bool,
     pub immediate: bool,
 }
 
@@ -156,6 +157,9 @@ impl Senders {
     }
 
     fn authorized(&self, msg: &Message, authorize: Authorize<'_>) -> bool {
+        if self.allow_bots && msg.from.as_ref().is_some_and(|actor| actor.is_bot) {
+            return true;
+        }
         let sender = msg
             .from
             .as_ref()
@@ -244,15 +248,34 @@ impl Gates {
             && (self.allowed_chats.is_empty() || self.allowed_chats.contains(chat))
     }
 
-    fn accepts_topic(&self, topic: Option<i32>) -> bool {
-        (self.allowed_topics.is_empty()
-            || self
-                .allowed_topics
-                .contains(&topic.unwrap_or(1).to_string()))
-            && !topic.is_some_and(|id| self.ignored_threads.contains(&i64::from(id)))
+    fn accepts_topic(&self, chat: i64, topic: Option<i32>, routing: &mut Routing) -> bool {
+        let id = topic.unwrap_or(1);
+        if !self.allowed_topics.is_empty() && !self.allowed_topics.contains(&id.to_string()) {
+            if !routing.drops.contains(&(chat, id)) {
+                if routing.drops.len() >= 256 {
+                    routing.drops.clear();
+                }
+                routing.drops.insert((chat, id));
+                let allowed = self
+                    .allowed_topics
+                    .iter()
+                    .map(|v| crate::python::str_repr(v))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                tracing::info!(target:super::runtime::LOG,"[Telegram] Ignoring messages in chat {chat} topic {id}: not in allowed_topics [{allowed}] (a message without message_thread_id counts as the General topic 1)");
+            }
+            return false;
+        }
+        !topic.is_some_and(|id| self.ignored_threads.contains(&i64::from(id)))
     }
 
-    fn group(&self, msg: &Message, trigger: &Trigger, is_command: bool) -> Delivery {
+    fn group(
+        &self,
+        msg: &Message,
+        trigger: &Trigger,
+        is_command: bool,
+        routing: &mut Routing,
+    ) -> Delivery {
         if self.groups.exclusive && trigger.address.excludes_bot {
             return Delivery::Ignore;
         }
@@ -273,12 +296,14 @@ impl Gates {
             || trigger.address.mentions_bot
             || trigger.wake_word;
         let allowed = self.allowed_chats.is_empty() || self.allowed_chats.contains(&chat);
-        if self.accepts_topic(topic) && (guest || allowed && !suppress && (freely || addressed)) {
+        if self.accepts_topic(msg.chat.id, topic, routing)
+            && (guest || allowed && !suppress && (freely || addressed))
+        {
             return Delivery::Turn;
         }
         if !is_command
             && self.shared_group(&chat)
-            && self.accepts_topic(msg.message_thread_id)
+            && self.accepts_topic(msg.chat.id, msg.message_thread_id, routing)
             && (suppress || !freely && !addressed)
         {
             return Delivery::Observe;
@@ -291,6 +316,7 @@ impl Gates {
 /// thread-less opener comes from send timestamps, never message-id adjacency.
 #[derive(Default)]
 pub(super) struct Routing {
+    drops: std::collections::HashSet<(i64, i32)>,
     follows: IndexMap<(i64, u64), (i32, u64, Instant)>,
     topics: IndexMap<(i64, i32), Option<i32>>,
     live: IndexMap<(i64, i32), Pin>,
@@ -348,6 +374,7 @@ impl Routing {
             self.follows.shift_remove(&actor);
             if msg.message_thread_id.is_none() && msg.date - stamp <= 5 {
                 self.follows.insert(actor, (id, msg.date, now));
+                tracing::info!(target:super::runtime::LOG,"[Telegram] Thread-less message {} adopted by new Telegram topic {id} (chat={})",msg.message_id,msg.chat.id);
                 adopted = Some(id);
             }
         }
@@ -396,6 +423,27 @@ impl Routing {
         let Some((message, raw)) = decode(update)? else {
             return Ok(None);
         };
+        if ![
+            "text",
+            "rich_message",
+            "location",
+            "venue",
+            "dice",
+            "contact",
+            "photo",
+            "video",
+            "video_note",
+            "audio",
+            "voice",
+            "document",
+            "sticker",
+            "forum_topic_created",
+        ]
+        .iter()
+        .any(|key| !raw[*key].is_null())
+        {
+            return Ok(None);
+        }
         let authorized = gates.senders.authorized(&message, authorize);
         let topic = self.topic(&message, authorized);
         Ok(Some(Prepared {
@@ -442,11 +490,11 @@ impl Routing {
         }
         let body = Body::new(&message, &raw);
         let command = body.command();
-        let trigger = Trigger::new(&message, &body, bot, gates);
+        let mut trigger = Trigger::new(&message, &body, bot, gates);
         let mut src = source(&message, topic);
         let group = src.chat_kind != ChatKind::Direct;
         let delivery = if group {
-            gates.group(&message, &trigger, command)
+            gates.group(&message, &trigger, command, self)
         } else if !command
             && !continues
             && topic.is_none()
@@ -456,7 +504,17 @@ impl Routing {
         } else {
             Delivery::Turn
         };
-        if delivery == Delivery::Ignore {
+        let check_voice = group
+            && delivery != Delivery::Turn
+            && gates.voice_mentions
+            && !gates.patterns.is_empty()
+            && message.voice.is_some()
+            && message.caption.as_deref().is_none_or(str::is_empty)
+            && {
+                trigger.wake_word = true;
+                gates.group(&message, &trigger, command, self) == Delivery::Turn
+            };
+        if delivery == Delivery::Ignore && !check_voice {
             return None;
         }
         let observed = delivery == Delivery::Observe;
@@ -492,6 +550,7 @@ impl Routing {
             event,
             message,
             observed,
+            check_voice,
             immediate,
         })
     }

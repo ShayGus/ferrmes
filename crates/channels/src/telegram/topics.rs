@@ -1,7 +1,7 @@
 //! Private topic configuration, the per-connection name cache, and the
 //! directory of targets independent of the gateway's active sessions.
 
-mod profile;
+pub(super) mod profile;
 
 use std::{
     collections::{HashMap, HashSet},

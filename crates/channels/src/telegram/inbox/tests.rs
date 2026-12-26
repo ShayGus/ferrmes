@@ -108,7 +108,8 @@ fn a_threadless_opener_holds_the_chat_and_topic_until_the_handler_finishes() {
                 .prepare(&settings.gates, &mut input, &|_, _, _| None)
                 .unwrap()
                 .unwrap();
-            let lane = Update::Message(prepared).lane();
+            let lane =
+                Update::Message(prepared, std::sync::Arc::new(settings.gates.clone())).lane();
             let mut keys = Vec::new();
             if lane.private_root {
                 held.push(roots.register(lane.chat));

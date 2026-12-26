@@ -37,6 +37,28 @@ impl Profile {
 }
 
 impl Gateway for Profile {
+    fn telegram_menu_commands(&self, limit: usize) -> Option<Vec<(String, String)>> {
+        (limit == usize::MAX).then(|| {
+            vec![
+                ("other".into(), "plan".into()),
+                ("my_plan".into(), "second".into()),
+                ("plan".into(), "first".into()),
+                ("plan".into(), "duplicate".into()),
+            ]
+        })
+    }
+
+    fn transcribe_telegram_voice<'a>(
+        &'a self,
+        source: &'a SessionSource,
+        path: &'a std::path::Path,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<String>> + Send + 'a>> {
+        Box::pin(async move {
+            assert_eq!(source.chat_id, "-200");
+            tokio::fs::read_to_string(path).await.ok()
+        })
+    }
+
     fn handle_message(&self, event: MessageEvent) {
         self.arrivals.lock().unwrap().push(event);
     }
@@ -377,4 +399,121 @@ async fn sticker_analysis_caches_only_successful_descriptions_and_quotes_them_as
         api.close().await;
         peer.close().await;
     }
+}
+
+#[tokio::test]
+async fn hermes_live_allowlist_refusals_are_receipted_and_inline_answers_are_private() {
+    let input = json!({"extra":{"allow_from":["111"]}});
+    let peer = Peer::new(&input).await;
+    let gateway = Profile::new("en", true);
+    let channel = peer.channel(&input, gateway.clone());
+    let inline = |id: i64| json!({"update_id":id,"inline_query":{"id":id.to_string(),"from":{"id":42},"query":"plan migrate auth","offset":"-1"}});
+    let path = peer.home.path().join("config.yaml");
+    peer.state.lock().unwrap().updates.push_back(vec![update(31,"blocked"),inline(32),json!({"update_id":33,"message":{"message_id":33,"date":1,"chat":{"id":42,"type":"private"},"new_chat_title":"unmatched"}})]);
+    channel.connect(false).await.unwrap();
+    let answered = || {
+        peer.state
+            .lock()
+            .unwrap()
+            .calls
+            .iter()
+            .filter(|c| c[0] == "answerInlineQuery")
+            .count()
+    };
+    until(|| answered() == 1 && channel.core.inbox.dispatched.load(Ordering::Acquire) >= 3).await;
+    std::fs::write(&path, "telegram: {allow_from: [42]}").unwrap();
+    peer.state.lock().unwrap().updates.push_back(vec![
+        update(31, "blocked"),
+        inline(34),
+        update(35, "fresh"),
+    ]);
+    until(|| answered() == 2).await;
+    std::fs::write(&path, "telegram: [").unwrap();
+    peer.state
+        .lock()
+        .unwrap()
+        .updates
+        .push_back(vec![inline(36)]);
+    until(|| answered() == 3).await;
+    std::fs::write(&path, "telegram: {allow_from: [111, 222]}").unwrap();
+    peer.state
+        .lock()
+        .unwrap()
+        .updates
+        .push_back(vec![inline(37)]);
+    until(|| answered() == 4 && !gateway.arrivals.lock().unwrap().is_empty()).await;
+    channel.disconnect().await;
+    let replies: Vec<_> = peer
+        .take()
+        .into_iter()
+        .filter(|c| c[0] == "answerInlineQuery")
+        .map(|c| c[1].clone())
+        .collect();
+    for reply in &replies {
+        assert_eq!(reply["cache_time"], "10");
+        assert_eq!(reply["is_personal"], "true");
+    }
+    assert_eq!(replies[0]["results"], "[]");
+    assert_eq!(replies[3]["results"], "[]");
+    assert_eq!(replies[1]["results"], replies[2]["results"]);
+    let page: Vec<Value> = serde_json::from_str(replies[1]["results"].as_str().unwrap()).unwrap();
+    assert_eq!(page.len(), 3);
+    assert_eq!(
+        page[0],
+        json!({"id":"0:plan","type":"article","title":"/plan","description":"first","input_message_content":{"message_text":"/plan migrate auth"}})
+    );
+    assert_eq!(page[1]["title"], "/my_plan");
+    let receipts: Value = serde_json::from_slice(
+        &std::fs::read(
+            peer.home
+                .path()
+                .join("telegram_update_receipts_123456.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert!(receipts["update_ids"]["31"].is_number());
+    assert!(receipts["update_ids"]["33"].is_null());
+    assert_eq!(gateway.arrivals.lock().unwrap()[0].text, "fresh");
+    peer.close().await;
+}
+
+#[tokio::test]
+async fn hermes_spoken_wake_reuses_only_the_matching_voice_note() {
+    let input = json!({"extra":{"require_mention":true,"voice_mention_patterns":true,"mention_patterns":["hermes"],"allowed_topics":[5]}});
+    let peer = Peer::new(&input).await;
+    let gateway = Profile::new("en", true);
+    let channel = peer.channel(&input, gateway.clone());
+    let voice = |id, topic| json!({"update_id":id,"message":{"message_id":id,"date":1700000000,"chat":{"id":-200,"type":"supergroup","is_forum":true,"title":"group"},"from":{"id":42,"first_name":"Ada","is_bot":false},"message_thread_id":topic,"is_topic_message":true,"voice":{"file_id":"clip","file_unique_id":"abc","duration":2}}});
+    {
+        let mut script = peer.state.lock().unwrap();
+        script
+            .files
+            .extend([b"quiet".to_vec(), b"hello hermes".to_vec()]);
+        script
+            .updates
+            .push_back(vec![voice(1, 1), voice(2, 1), voice(3, 5), voice(4, 5)]);
+    }
+    crate::testing::Log::start();
+    channel.connect(false).await.unwrap();
+    until(|| !gateway.arrivals.lock().unwrap().is_empty()).await;
+    channel.disconnect().await;
+    assert_eq!(peer.take().iter().filter(|c| c[0] == "getFile").count(), 2);
+    let events = gateway.arrivals.lock().unwrap().clone();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].reply_expected, Some(true));
+    assert_eq!(events[0].message_id, "4");
+    assert_eq!(
+        std::fs::read(&events[0].attachments[0].path).unwrap(),
+        b"hello hermes"
+    );
+    assert_eq!(
+        crate::testing::Log::lines()
+            .iter()
+            .filter(|s| s
+                .contains("Ignoring messages in chat -200 topic 1: not in allowed_topics ['5']"))
+            .count(),
+        1
+    );
+    peer.close().await;
 }

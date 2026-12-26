@@ -71,10 +71,14 @@ impl Heartbeat {
     ) -> Result<(), Failure> {
         let full = !self.confirm;
         self.confirm = false;
+        if let Some(count) = queued.filter(|&n| n > 0) {
+            tracing::warn!(target:super::LOG,"[Telegram] Telegram polling heartbeat: {count} update(s) queued but not consumed (stuck probe {}/2)",if self.pending{2}else{1});
+        }
         match queued {
             None => (), // A failed probe is inconclusive. Keep the previous signal.
             Some(0) => self.pending = false,
             Some(_) if self.pending => {
+                tracing::warn!(target:super::LOG,"[Telegram] getUpdates consumer appears wedged (queue not draining); triggering polling restart");
                 return Err(Error::new(
                     Kind::Uncertain,
                     "getUpdates consumer wedged: pending updates not draining",
@@ -243,6 +247,21 @@ mod tests {
             }
             assert_eq!(actual, expected);
         }
+    }
+
+    #[test]
+    fn hermes_wedged_queue_logs_both_probes_before_restart() {
+        use crate::testing::Log;
+        Log::start();
+        let mut beat = Heartbeat::default();
+        beat.check(1, Some(3), 0, 0, Duration::ZERO).unwrap();
+        assert!(beat.check(1, Some(4), 0, 0, Duration::ZERO).is_err());
+        let lines = Log::lines();
+        assert!(lines[0].ends_with("3 update(s) queued but not consumed (stuck probe 1/2)"));
+        assert!(lines[1].ends_with("4 update(s) queued but not consumed (stuck probe 2/2)"));
+        assert!(lines[2].ends_with(
+            "getUpdates consumer appears wedged (queue not draining); triggering polling restart"
+        ));
     }
 
     #[test]

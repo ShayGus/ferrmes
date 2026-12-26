@@ -229,9 +229,10 @@ impl Outbound {
         let peer = self.traffic.chat(&to.chat_id);
         let mut budget = peer.lock().await;
         if let Some(wait) = self.traffic.remaining(&to.chat_id).await {
+            warn!(target:super::runtime::LOG,"[Telegram] Telegram flood control still active for chat {} ({:.0}s left); refusing locally without an API call",to.chat_id,wait.as_secs_f64());
             return Err(flood::refused(wait, false));
         }
-        budget.wait().await;
+        budget.wait(&to.chat_id).await;
         budget.reserve();
         let result = self.send_locked(api, to, text, file_attempted).await;
         if result.is_ok()
@@ -326,7 +327,7 @@ impl Outbound {
         }
         *file_attempted = true;
         let Some(sent) = self.as_document(api, to, text).await else {
-            warn!("Long reply could not be sent as a file; sending it as messages");
+            warn!(target:"gateway.platforms.helpers","Long reply could not be sent as a file; sending it as messages");
             return None;
         };
         for id in &landed.ids {
@@ -713,7 +714,10 @@ impl Outbound {
         let mut attempt = 0;
         loop {
             let mut result = self.post(api, to, chunk, route, Some(MARKDOWN)).await;
-            if result.as_ref().is_err_and(Error::bad_format) {
+            if let Err(error) = &result
+                && error.bad_format()
+            {
+                warn!(target:super::runtime::LOG,"[Telegram] MarkdownV2 parse failed, falling back to plain text: {}",error.text);
                 let plain = markdown::plain(chunk);
                 result = self.post(api, to, &plain, route, None).await;
             }
@@ -732,9 +736,15 @@ impl Outbound {
                 {
                     return Err(SendError::new(error.text));
                 }
-                if !thread_tried && matches!(route.topic, Some(Topic::Thread(_))) {
+                if !thread_tried && let Some(Topic::Thread(id)) = route.topic {
+                    warn!(target:super::runtime::LOG,"[Telegram] Thread {id} not found, retrying once with same thread_id");
                     thread_tried = true;
                 } else {
+                    if !super::api::is_private(&to.chat_id)
+                        && let Some(Topic::Thread(id)) = route.topic
+                    {
+                        warn!(target:super::runtime::LOG,"[Telegram] Thread {id} not found, retrying without message_thread_id");
+                    }
                     self.prune(to, true);
                     route.clear_topic(&to.chat_id);
                     *lost_thread = true;
@@ -742,18 +752,28 @@ impl Outbound {
                 continue;
             }
             if route.anchor.is_some() && error.missing_anchor() {
+                warn!(target:super::runtime::LOG,"[Telegram] Reply target deleted, retrying without reply_to: {}",error.text);
                 route.anchor = None;
                 continue;
             }
             let wait = match error.kind {
                 Kind::Flood(wait) if wait > flood::INLINE || attempt >= 2 => {
+                    if wait > flood::INLINE {
+                        warn!(target:super::runtime::LOG,"[Telegram] Telegram flood control on send (retry_after={:.1}s > {:.0}s); failing closed instead of sleeping: {}",wait.as_secs_f64(),flood::INLINE.as_secs_f64(),error.text);
+                    } else {
+                        warn!(target:super::runtime::LOG,"[Telegram] Telegram flood control on send persisted across {} attempts; failing closed so the delivery ledger owns the wait: {}",attempt+1,error.text);
+                    }
                     return Err(self.traffic.flood(&to.chat_id, wait).await);
                 }
-                Kind::Flood(wait) => wait,
+                Kind::Flood(wait) => {
+                    warn!(target:super::runtime::LOG,"[Telegram] Telegram flood control on send (attempt {}/3), retrying in {:.1}s: {}",attempt+1,wait.as_secs_f64(),error.text);
+                    wait
+                }
                 Kind::Unsent | Kind::Server => {
                     let Some(delay) = send_delay(attempt) else {
                         return Err(error.delivery(&to.chat_id));
                     };
+                    warn!(target:super::runtime::LOG,"[Telegram] Network error on send (attempt {}/3), retrying in {}s: {}",attempt+1,delay.as_secs(),error.text);
                     delay
                 }
                 _ => return Err(error.delivery(&to.chat_id)),

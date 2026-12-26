@@ -324,6 +324,8 @@ async fn failures_send_one_notice_but_a_decline_and_an_ambiguous_result_never_re
 
 #[tokio::test]
 async fn unreadable_empty_oversized_and_truncated_files_are_not_delivered() {
+    use crate::testing::Log;
+    Log::start();
     use tokio::{
         io::{AsyncReadExt as _, AsyncWriteExt as _},
         net::TcpListener,
@@ -354,6 +356,17 @@ async fn unreadable_empty_oversized_and_truncated_files_are_not_delivered() {
             .unwrap_err()
             .contains("size 26214401")
     );
+    let logs = Log::lines();
+    for reason in [
+        format!("cannot read {name}"),
+        format!("{name} size 0 outside (0, 26214400]"),
+        format!("{name} size 26214401 outside (0, 26214400]"),
+    ] {
+        assert!(
+            logs.iter()
+                .any(|s| s.ends_with(&format!("relay media upload: {reason}")))
+        );
+    }
     assert!(server.calls().is_empty());
     server.finish().await;
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
@@ -380,5 +393,8 @@ async fn unreadable_empty_oversized_and_truncated_files_are_not_delivered() {
     })
     .await
     .unwrap();
+    assert!(Log::lines().iter().any(|s| s.ends_with(&format!(
+        "relay media download incomplete: {base}/relay/media/truncated"
+    ))));
     assert_eq!(event.attachments, []);
 }

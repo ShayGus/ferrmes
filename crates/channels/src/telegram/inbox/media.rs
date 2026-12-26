@@ -352,15 +352,73 @@ impl Core {
             .map_err(|_| "RuntimeError")?
     }
 
+    pub(super) async fn spoken(
+        &self,
+        api: &Api,
+        event: &mut MessageEvent,
+        gates: &crate::telegram::settings::Gates,
+    ) -> bool {
+        let RawMessage::Json(raw) = &event.raw else {
+            return false;
+        };
+        let Some(file) = File::read(raw, MessageKind::Voice) else {
+            return false;
+        };
+        let limit = self.media_limit();
+        if file.oversized(limit).is_some()
+            || event.user_id.as_deref().is_some_and(|user| {
+                self.gateway.is_sender_authorized(
+                    user,
+                    event.source.chat_kind,
+                    &event.source.chat_id,
+                ) == Some(false)
+            })
+        {
+            return false;
+        }
+        let saved = match self.download(api, &file, limit).await {
+            Ok((path, bytes)) => {
+                let cache = self.cache.clone();
+                spawn_blocking(move || file.save(&cache, &path, &bytes, false))
+                    .await
+                    .unwrap_or(Err("RuntimeError"))
+            }
+            Err(error) => Err(class(&error)),
+        };
+        let saved = match saved {
+            Ok(saved) => saved,
+            Err(error) => {
+                tracing::warn!(target:crate::telegram::runtime::LOG,"[Telegram] Could not fetch group voice note for spoken mention check ({error})");
+                return false;
+            }
+        };
+        let matched = self
+            .gateway
+            .transcribe_telegram_voice(&event.source, &saved.file.path)
+            .await
+            .is_some_and(|text| gates.matches_mention(&text));
+        tracing::info!(target:crate::telegram::runtime::LOG,"[Telegram] Group voice note {}: spoken wake word {}",raw["message_id"],if matched{"matched"}else{"not found"});
+        if matched {
+            event.attachments.push(saved.file);
+        } else {
+            let _removed = fs::remove_file(saved.file.path).await;
+        }
+        matched
+    }
+
+    fn media_limit(&self) -> u64 {
+        if self.settings.network.base.is_some() {
+            2048 * MIB
+        } else {
+            20 * MIB
+        }
+    }
+
     pub async fn attach(&self, api: &Api, event: &mut MessageEvent, observe: bool) {
         let RawMessage::Json(raw) = &event.raw else {
             return;
         };
-        let limit = if self.settings.network.base.is_some() {
-            2048 * MIB
-        } else {
-            20 * MIB
-        };
+        let limit = self.media_limit();
         if event.kind == MessageKind::Sticker {
             let text = self.sticker(api, raw, limit).await;
             if event.source.shared_session {

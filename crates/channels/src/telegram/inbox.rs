@@ -126,7 +126,8 @@ pub(super) enum Fetched {
 }
 
 enum Update {
-    Message(Prepared),
+    Message(Prepared, Arc<super::settings::Gates>),
+    Inline(Value),
     Callback(Value),
 }
 
@@ -189,8 +190,8 @@ struct Lane {
 impl Update {
     fn lane(&self) -> Lane {
         let (message, topic) = match self {
-            Self::Message(item) => (&item.raw, item.topic),
-            Self::Callback(query) => (&query["message"], None),
+            Self::Message(item, _) => (&item.raw, item.topic),
+            Self::Inline(query) | Self::Callback(query) => (&query["message"], None),
         };
         let chat = message["chat"]["id"].as_i64().unwrap_or(0);
         let raw = message["message_thread_id"].as_i64();
@@ -216,26 +217,28 @@ impl Update {
 }
 
 impl Core {
-    fn prepare_update(&self, mut update: Value) -> Option<Update> {
+    async fn prepare_update(&self, mut update: Value) -> Option<Update> {
         if update["callback_query"].is_object() {
             let mut query = update["callback_query"].take();
             self.controls.restore(&mut query);
             return Some(Update::Callback(query));
         }
+        if update["inline_query"].is_object() {
+            return Some(Update::Inline(update["inline_query"].take()));
+        }
+        let gates = self.gates().await;
         let mut routing = self
             .inbox
             .routing
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        let Ok(prepared) =
-            routing.prepare(&self.settings.gates, &mut update, &|user, kind, chat| {
-                self.gateway.is_sender_authorized(user, kind, chat)
-            })
-        else {
+        let Ok(prepared) = routing.prepare(&gates, &mut update, &|user, kind, chat| {
+            self.gateway.is_sender_authorized(user, kind, chat)
+        }) else {
             warn!("Ignoring malformed Telegram update");
             return None;
         };
-        prepared.map(Update::Message)
+        prepared.map(|item| Update::Message(item, gates))
     }
 
     pub async fn receive(
@@ -285,7 +288,7 @@ impl Core {
             else {
                 continue;
             };
-            let Some(update) = self.prepare_update(update) else {
+            let Some(update) = self.prepare_update(update).await else {
                 continue;
             };
             let lane = update.lane();
@@ -425,13 +428,19 @@ impl Worker {
             root: _root,
             completion: _completion,
         } = item;
-        let prepared = match update {
+        let (prepared, gates) = match update {
+            Update::Inline(query) => {
+                if self.core.inline(&self.api, &query).await {
+                    claim.complete();
+                }
+                return;
+            }
             Update::Callback(query) => {
                 self.core.callback(&self.api, &query).await;
                 claim.complete();
                 return;
             }
-            Update::Message(prepared) => prepared,
+            Update::Message(prepared, gates) => (prepared, gates),
         };
         let sender = prepared.raw["from"]["id"].as_i64().map(|id| id.to_string());
         let carries = ["photo", "document", "video", "video_note", "voice", "audio"]
@@ -446,11 +455,25 @@ impl Worker {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             let mut bot = self.bot.lock().unwrap_or_else(PoisonError::into_inner);
-            routing.admit(&mut bot, &self.core.settings.gates, prepared, continues)
+            routing.admit(&mut bot, &gates, prepared, continues)
         };
         let Some(mut incoming) = result else {
+            claim.complete();
             return;
         };
+        if incoming.check_voice {
+            if self
+                .core
+                .spoken(&self.api, &mut incoming.event, &gates)
+                .await
+            {
+                incoming.observed = false;
+                incoming.event.reply_expected = Some(true);
+            } else if !incoming.observed {
+                claim.complete();
+                return;
+            }
+        }
         let album = incoming.message.media_group_id.clone();
         let event = &mut incoming.event;
         self.core
@@ -483,7 +506,11 @@ impl Worker {
                     album.as_deref(),
                     carries && sender == event.user_id && !incoming.immediate,
                 );
-                let download = self.core.attach(&self.api, event, false);
+                let download = async {
+                    if event.attachments.is_empty() {
+                        self.core.attach(&self.api, event, false).await;
+                    }
+                };
                 tokio::pin!(download);
                 loop {
                     let Some(due) = batches.due() else {

@@ -145,19 +145,6 @@ fn selected(entry: &crate::Question, selected: &std::collections::BTreeSet<usize
 }
 
 impl Core {
-    fn permitted(&self, tap: &Tap<'_>) -> bool {
-        let gates = &self.settings.gates.senders;
-        self.gateway
-            .is_sender_authorized(&tap.actor, tap.kind, &tap.chat)
-            .unwrap_or_else(|| {
-                if gates.profile_users.is_empty() {
-                    gates.callback_allow_all
-                } else {
-                    gates.profile_users.contains("*") || gates.profile_users.contains(&tap.actor)
-                }
-            })
-    }
-
     fn resolve(&self, tap: &Tap<'_>, card: &mut Card, lang: &str) -> Resolution {
         let invalid = || Resolution::Retry(tr(lang, "prompt.invalid_choice").to_owned(), false);
         match &mut card.action {
@@ -315,7 +302,10 @@ impl Core {
                 .toast(api, tr(lang, "approval.toast_invalid_data"), false)
                 .await;
         }
-        if !self.permitted(&tap) {
+        if !self
+            .control_authorized(&tap.actor, tap.kind, &tap.chat)
+            .await
+        {
             return tap
                 .toast(
                     api,

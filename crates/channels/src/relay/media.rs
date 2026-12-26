@@ -68,17 +68,27 @@ pub(super) fn is_rehost(base: &str, url: &str) -> bool {
 
 async fn read_attachment(path: &Path) -> Result<Bytes, String> {
     use tokio::io::AsyncReadExt as _;
-    let unreadable = |_: std::io::Error| "attachment file is unreadable".to_owned();
+    let unreadable = |_: std::io::Error| {
+        warn!(target:LOG,"relay media upload: cannot read {}",path.display());
+        "attachment file is unreadable".to_owned()
+    };
+    let invalid = |len: u64| {
+        warn!(target:LOG,"relay media upload: {} size {len} outside (0, {MEDIA_LIMIT}]",path.display());
+        format!("attachment size {len} outside (0, {MEDIA_LIMIT}]")
+    };
     let file = tokio::fs::File::open(path).await.map_err(unreadable)?;
     let len = file.metadata().await.map_err(unreadable)?.len();
     if len > MEDIA_LIMIT as u64 {
-        return Err(format!("attachment size {len} outside (0, {MEDIA_LIMIT}]"));
+        return Err(invalid(len));
     }
     let mut bytes = Vec::new();
     file.take(MEDIA_LIMIT as u64 + 1)
         .read_to_end(&mut bytes)
         .await
         .map_err(unreadable)?;
+    if bytes.is_empty() || bytes.len() > MEDIA_LIMIT {
+        return Err(invalid(bytes.len() as u64));
+    }
     Ok(Bytes::from(bytes))
 }
 
@@ -134,6 +144,15 @@ impl Media {
         let reply = match response {
             Ok(reply) if reply.success() && !reply.data.is_empty() => reply,
             Ok(_) => return None,
+            Err(error)
+                if matches!(
+                    error.as_str(),
+                    "relay media download too large" | "relay media download incomplete"
+                ) =>
+            {
+                warn!(target:LOG,"{error}: {url}");
+                return None;
+            }
             Err(error) => {
                 warn!(target:LOG,"relay media download failed for {}: {error}",url_for_log(url, 200));
                 return None;
@@ -184,12 +203,6 @@ impl Media {
     ) -> Result<String, String> {
         let path = Path::new(path);
         let data = read_attachment(path).await?;
-        if data.is_empty() || data.len() > MEDIA_LIMIT {
-            return Err(format!(
-                "attachment size {} outside (0, {MEDIA_LIMIT}]",
-                data.len()
-            ));
-        }
         let name = filename
             .filter(|s| !s.is_empty())
             .or_else(|| path.file_name()?.to_str())

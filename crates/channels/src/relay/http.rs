@@ -542,6 +542,7 @@ impl Reply {
                     data.extend_from_slice(&chunk[..chunk.len().min(limit - data.len())]);
                 }
                 None => break,
+                Some(Err(_)) if download && success && declared.is_some() => break,
                 Some(Err(error)) if success => return Err(error.to_string()),
                 Some(Err(_)) => {
                     data.clear();
@@ -549,11 +550,11 @@ impl Reply {
                 }
             }
         }
-        if download
-            && success
-            && (data.len() > MEDIA_LIMIT || declared.is_some_and(|n| n != data.len() as u64))
-        {
+        if download && success && declared.is_some_and(|n| n != data.len() as u64) {
             return Err("relay media download incomplete".into());
+        }
+        if download && success && data.len() > MEDIA_LIMIT {
+            data.clear();
         }
         Ok(Self {
             status,

@@ -46,8 +46,9 @@ impl Chat {
         self.next.is_some_and(|time| time > Instant::now())
     }
 
-    pub async fn wait(&self) {
+    pub async fn wait(&self, chat: &str) {
         if let Some(next) = self.next.filter(|_| self.busy()) {
+            tracing::debug!(target:super::runtime::LOG,"[Telegram] pacing send for chat {chat} (shared send+edit budget: slot in {:.1}s)",next.saturating_duration_since(Instant::now()).as_secs_f64());
             sleep_until(next).await;
         }
     }

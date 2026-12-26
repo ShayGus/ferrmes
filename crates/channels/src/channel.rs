@@ -156,6 +156,14 @@ pub trait Gateway: Send + Sync {
     /// A newly connected relay has acknowledged this platform on its socket.
     fn relay_platform_ready(&self, _platform: &str) {}
 
+    fn transcribe_telegram_voice<'a>(
+        &'a self,
+        _source: &'a crate::SessionSource,
+        _path: &'a std::path::Path,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<String>> + Send + 'a>> {
+        Box::pin(async { None })
+    }
+
     /// Describe a Telegram sticker using the gateway's vision provider.
     fn describe_sticker<'a>(
         &'a self,

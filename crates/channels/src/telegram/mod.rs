@@ -50,6 +50,7 @@ pub use settings::TelegramSettings;
 pub use topics::TelegramTarget;
 
 struct Core {
+    live_gates: tokio::sync::Mutex<settings::LiveGates>,
     settings: TelegramSettings,
     gateway: Arc<dyn Gateway>,
     cache: FileCache,
@@ -84,6 +85,10 @@ impl TelegramChannel {
             Arc::clone(&gateway),
         ));
         let core = Arc::new(Core {
+            live_gates: tokio::sync::Mutex::new(settings::LiveGates::new(
+                cache.home(),
+                &settings.gates,
+            )),
             topics: Mutex::new(topics::Catalog::new(std::mem::take(&mut settings.direct))),
             settings,
             gateway,

@@ -317,8 +317,11 @@ impl Outbound {
             let mut form = self
                 .media_form(&target, Media::Document, caption, None)
                 .ok()?;
-            form.files
-                .push(upload("document", filename, part.as_bytes().to_vec()));
+            form.files.push(upload(
+                "document",
+                filename.clone(),
+                part.as_bytes().to_vec(),
+            ));
             let mut answer = self
                 .native(
                     api,
@@ -347,8 +350,10 @@ impl Outbound {
                     )
                     .await;
             }
-            let message = answer.ok()?;
-            landed.ids.push(message_id(&message, "sendDocument").ok()?);
+            let id=answer.and_then(|message|message_id(&message,"sendDocument")).inspect_err(|error|{
+                warn!(target:"gateway.platforms.helpers","Long reply file {filename} was not confirmed delivered: {}",error.text);
+            }).ok()?;
+            landed.ids.push(id);
             target.reply_to = None;
         }
         Some(Sent {

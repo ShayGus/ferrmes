@@ -22,6 +22,7 @@ pub struct TelegramSettings {
     pub(super) webhook: Option<Webhook>,
     pub(super) network: Network,
     pub(super) gates: Gates,
+    gate_env: HashMap<String, String>,
     pub(super) batching: Batching,
     pub(super) max_concurrent_updates: usize,
     pub(super) output: Output,
@@ -107,6 +108,7 @@ pub(super) struct Gates {
     pub free_chats: BTreeSet<String>,
     pub free_topics: BTreeSet<String>,
     pub patterns: Vec<Regex>,
+    pub voice_mentions: bool,
     pub command_lobbies: BTreeSet<String>,
     pub topics: HashMap<(String, String), Topic>,
     pub prompts: HashMap<String, String>,
@@ -140,6 +142,7 @@ pub(super) struct Senders {
     pub profile_users: BTreeSet<String>,
     pub profile_groups: BTreeSet<String>,
     pub configured: bool,
+    pub allow_bots: bool,
 
     pub pass_private: bool,
     pub callback_allow_all: bool,
@@ -148,6 +151,100 @@ pub(super) struct Senders {
 struct Profile<'a> {
     variable: &'a dyn Fn(&str) -> Option<String>,
     extra: &'a dyn Fn(&str) -> Option<Value>,
+}
+
+type Version = Option<(std::time::SystemTime, u64)>;
+
+pub(super) struct LiveGates {
+    version: Version,
+    failed: Option<Version>,
+    gates: std::sync::Arc<Gates>,
+}
+
+impl LiveGates {
+    fn version(meta: std::fs::Metadata) -> Version {
+        Some((meta.modified().ok()?, meta.len()))
+    }
+
+    pub fn new(home: &std::path::Path, gates: &Gates) -> Self {
+        Self {
+            version: std::fs::metadata(home.join("config.yaml"))
+                .ok()
+                .and_then(Self::version),
+            failed: None,
+            gates: std::sync::Arc::new(gates.clone()),
+        }
+    }
+}
+
+impl super::Core {
+    pub(super) async fn gates(&self) -> std::sync::Arc<Gates> {
+        let mut live = self.live_gates.lock().await;
+        let path = self.cache.home().join("config.yaml");
+        let version = match tokio::fs::metadata(&path).await {
+            Ok(meta) => LiveGates::version(meta),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+            Err(_) => return live.gates.clone(),
+        };
+        if live.version != version {
+            let result = tokio::task::spawn_blocking(move || {
+                if version.is_none() {
+                    return Ok(Value::Null);
+                }
+                super::topics::profile::parse(&std::fs::read_to_string(path)?)
+            })
+            .await;
+            if let Ok(Ok(doc)) = result {
+                let extra = |key: &str| {
+                    doc["telegram"]
+                        .get(key)
+                        .or_else(|| doc["platforms"]["telegram"]["extra"].get(key))
+                        .cloned()
+                };
+                let profile = Profile {
+                    variable: &|name| self.settings.gate_env.get(name).cloned(),
+                    extra: &extra,
+                };
+                let base = &self.settings.gates;
+                let gates = std::sync::Arc::make_mut(&mut live.gates);
+                let mut senders = profile.senders();
+                senders.pass_private = base.senders.pass_private;
+                senders.callback_allow_all = base.senders.callback_allow_all;
+                senders.configured = base.senders.configured;
+                if let Some(users) = &senders.users {
+                    senders.profile_users.clone_from(users);
+                }
+                gates.senders = senders;
+                gates.allowed_chats = profile.list("allowed_chats");
+                gates.allowed_topics = profile.list("allowed_topics");
+                live.version = version;
+                live.failed = None;
+            } else if live.failed != Some(version) {
+                live.failed = Some(version);
+                tracing::warn!(target:super::runtime::LOG,"[Telegram] config.yaml changed but cannot be loaded; keeping the current allowlists");
+            }
+        }
+        live.gates.clone()
+    }
+
+    pub(super) async fn control_authorized(
+        &self,
+        user: &str,
+        kind: crate::ChatKind,
+        chat: &str,
+    ) -> bool {
+        let gates = self.gates().await;
+        let senders = &gates.senders;
+        self.gateway
+            .is_sender_authorized(user, kind, chat)
+            .unwrap_or_else(|| {
+                if senders.profile_users.is_empty() {
+                    senders.callback_allow_all
+                } else {
+                    senders.profile_users.contains("*") || senders.profile_users.contains(user)
+                }
+            })
+    }
 }
 
 impl TelegramSettings {
@@ -185,6 +282,18 @@ impl TelegramSettings {
             webhook,
             network: profile.network(),
             gates: profile.gates(bindings(&groups, &direct)),
+            gate_env: [
+                ("allow_from", "TELEGRAM_ALLOWED_USERS"),
+                ("group_allow_from", "TELEGRAM_GROUP_ALLOWED_USERS"),
+                ("group_allowed_chats", "TELEGRAM_GROUP_ALLOWED_CHATS"),
+                ("allowed_chats", "TELEGRAM_ALLOWED_CHATS"),
+                ("allowed_topics", "TELEGRAM_ALLOWED_TOPICS"),
+                ("allow_bots", "TELEGRAM_ALLOW_BOTS"),
+            ]
+            .into_iter()
+            .filter(|(key, _)| profile.raw(key).is_none())
+            .filter_map(|(_, var)| Some((var.to_owned(), profile.env(var)?)))
+            .collect(),
             groups,
             direct,
             batching: profile.batching(),
@@ -304,7 +413,20 @@ fn normalize(url: &str, suffix: &str) -> String {
 }
 
 pub(super) fn fallback_ip(value: &str) -> Option<Ipv4Addr> {
-    let address = strip(value).parse::<Ipv4Addr>().ok()?;
+    let raw = strip(value);
+    let address = match raw.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(ip)) => ip,
+        Ok(_) => {
+            tracing::warn!(target:super::network::LOG,"Ignoring non-IPv4 Telegram fallback IP: {raw}");
+            return None;
+        }
+        Err(_) => {
+            if !raw.is_empty() {
+                tracing::warn!(target:super::network::LOG,"Ignoring invalid Telegram fallback IP: {}",crate::python::str_repr(raw));
+            }
+            return None;
+        }
+    };
     // Python 3.14's IPv4Address.is_private also covers the IANA special
     // purpose ranges, except for the PCP/TURN anycast addresses.
     if address.is_private()
@@ -314,6 +436,7 @@ pub(super) fn fallback_ip(value: &str) -> Option<Ipv4Addr> {
         || matches!(address.octets(),
             [0 | 240.., ..] | [198,18|19,..] | [192,0,0,0..=8|11..])
     {
+        tracing::warn!(target:super::network::LOG,"Ignoring private/internal Telegram fallback IP: {raw}");
         None
     } else {
         Some(address)
@@ -535,6 +658,7 @@ impl Profile<'_> {
             free_chats: self.list("free_response_chats"),
             free_topics: self.list("free_response_topics"),
             patterns: self.mention_patterns(),
+            voice_mentions: self.flag("voice_mention_patterns", false),
         }
     }
 
@@ -569,6 +693,10 @@ impl Profile<'_> {
             profile_users,
             profile_groups: self.list("group_allowed_chats"),
             configured,
+            allow_bots: self
+                .option("allow_bots")
+                .or_else(|| self.env("TELEGRAM_ALLOW_BOTS"))
+                .is_some_and(|m| matches!(m.to_lowercase().as_str(), "all" | "mentions")),
             callback_allow_all: self
                 .env("GATEWAY_ALLOW_ALL_USERS")
                 .is_some_and(|s| matches!(s.to_ascii_lowercase().as_str(), "1" | "true" | "yes")),

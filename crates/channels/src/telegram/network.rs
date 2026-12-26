@@ -23,6 +23,8 @@ use crate::{
 
 use super::settings::{Network, fallback_ip};
 
+use tracing::{info, warn};
+pub(super) const LOG: &str = "plugins.platforms.telegram.telegram_network";
 pub(super) const HOST: &str = "api.telegram.org";
 const UNSET: usize = usize::MAX;
 pub(super) const SEEDS: [Ipv4Addr; 2] = [
@@ -35,6 +37,7 @@ const AGENT: &str = "python-telegram-bot v22.8 (https://python-telegram-bot.org)
 pub(super) struct Paths {
     pools: Vec<Pool>,
     sticky: AtomicUsize,
+    last_failure: std::sync::Mutex<Option<(String, String)>>,
 }
 
 struct Pool {
@@ -174,6 +177,7 @@ async fn discover(
     };
     let queries = async {
         tokio::join!(
+            timeout(Duration::from_secs(4), tokio::net::lookup_host((HOST, 443))),
             resolve(
                 &client,
                 "https://dns.google/resolve?name=api.telegram.org&type=A",
@@ -186,32 +190,65 @@ async fn discover(
             ),
         )
     };
-    let mut answers = Vec::new();
-    if let Ok((first, second)) = Box::pin(timeout(budget, queries)).await {
-        answers.extend(first);
-        answers.extend(second);
-    }
+    let result = Box::pin(timeout(budget, queries)).await;
     client.close().await;
+    let Ok((system, mut answers, second)) = result else {
+        warn!(target:super::runtime::LOG,"[Telegram] Telegram fallback-IP discovery failed after {:.0}s; using seed IPv4 Telegram API IPs so a blackholed IPv6 hostname path cannot hang initialize() (#87015): TimeoutError",budget.as_secs_f64());
+        return SEEDS.to_vec();
+    };
+    answers.extend(second);
+    let discovered = !answers.is_empty();
     answers.extend(SEEDS);
+    let mut seen = std::collections::HashSet::new();
+    answers.retain(|ip| seen.insert(*ip));
+    if !discovered {
+        let system = match system {
+            Ok(Ok(addrs)) => addrs
+                .filter(|a| a.is_ipv4())
+                .map(|a| a.ip().to_string())
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .collect::<Vec<_>>()
+                .join(", "),
+            _ => String::new(),
+        };
+        info!(target:LOG,"DoH discovery yielded no usable IPs (system DNS: {}); using seed fallback IPs {}",if system.is_empty(){"unknown"}else{&system},display_ips(&SEEDS));
+    } else {
+        tracing::debug!(target:LOG,"Discovered Telegram fallback IPs via DoH; effective fallback pool: {}",display_ips(&answers));
+    }
+    info!(target:super::runtime::LOG,"[Telegram] Auto-discovered Telegram fallback IPs: {}",display_ips(&answers));
     answers
 }
 
-fn cap(ips: Vec<Ipv4Addr>) -> Vec<Ipv4Addr> {
-    let mut result = Vec::new();
+fn display_ips(ips: &[Ipv4Addr]) -> String {
+    ips.iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn cap(mut ips: Vec<Ipv4Addr>) -> Vec<Ipv4Addr> {
+    let mut seen = std::collections::HashSet::new();
+    let mut dropped = Vec::new();
     let mut regular = 0;
-    for ip in ips {
-        if result.contains(&ip) {
-            continue;
+    ips.retain(|ip| {
+        if !seen.insert(*ip) {
+            return false;
         }
-        if !SEEDS.contains(&ip) {
-            if regular == 4 {
-                continue;
-            }
-            regular += 1;
+        if SEEDS.contains(ip) {
+            return true;
         }
-        result.push(ip);
+        regular += 1;
+        if regular > 4 {
+            dropped.push(*ip);
+            return false;
+        }
+        true
+    });
+    if !dropped.is_empty() {
+        info!(target:LOG,"[Telegram] Using the first 4 fallback IPs plus the seed IPs; ignoring {}",display_ips(&dropped));
     }
-    result
+    ips
 }
 
 impl Paths {
@@ -222,13 +259,31 @@ impl Paths {
         let mut ips = match settings.discovery_timeout {
             None => Vec::new(),
             Some(budget) if settings.fallback_ips.is_empty() => {
+                warn!(target:super::runtime::LOG,"[Telegram] Discovering Telegram API fallback IPs via DNS-over-HTTPS…");
                 discover(settings, proxies, budget).await
             }
             Some(_) => settings.fallback_ips.clone(),
         };
         let proxy = choose_proxy(settings, proxies, &ips);
-        if proxy.is_some() {
+        if let Some(value) = &proxy {
+            let safe = Url::parse(value)
+                .ok()
+                .filter(|url| url.has_host() && url.scheme() != "file")
+                .map(|url| {
+                    format!(
+                        "{}://{}{}",
+                        url.scheme(),
+                        url.host_str().unwrap_or_default(),
+                        url.port().map(|p| format!(":{p}")).unwrap_or_default()
+                    )
+                })
+                .unwrap_or_else(|| "<unparseable URL redacted>".into());
+            info!(target:super::runtime::LOG,"[Telegram] Proxy detected; passing explicitly to HTTPXRequest: {}",crate::text::first_characters(&safe,80));
             ips.clear();
+        } else if ips.is_empty() {
+            info!(target:super::runtime::LOG,"[Telegram] Telegram fallback-IP transport disabled via env");
+        } else {
+            info!(target:super::runtime::LOG,"[Telegram] Telegram fallback IPs active: {}",display_ips(&ips));
         }
         let ips = cap(ips);
         let max_connections = bounded_pool(settings.pool_size, ips.len() + 1);
@@ -256,6 +311,7 @@ impl Paths {
             Ok(Self {
                 pools,
                 sticky: AtomicUsize::new(UNSET),
+                last_failure: Default::default(),
             })
         };
         Ok((
@@ -289,11 +345,13 @@ impl Paths {
         let count = order.len();
         let mut headers = HeaderMap::new();
         headers.insert(USER_AGENT, HeaderValue::from_static(AGENT));
+        let mut failures = Vec::new();
+        let mut last = None;
         for (index, slot) in order.into_iter().enumerate() {
             let mut limits = timeouts;
             if count > 1 {
                 let available = BUDGET.saturating_sub(start.elapsed());
-                if available.is_zero() {
+                if available.is_zero() && last.is_some() {
                     break;
                 }
                 let shares = u32::try_from(count - index).unwrap_or(1);
@@ -318,30 +376,95 @@ impl Paths {
                     limit,
                 )
                 .await;
-            drop(current);
-            match response {
+            let path = || {
+                pool.options
+                    .resolve
+                    .as_ref()
+                    .map_or_else(|| HOST.to_owned(), |(_, ip)| ip.to_string())
+            };
+            let error = match response {
                 Ok(response) => {
                     if count > 1 {
-                        self.sticky.store(slot, Ordering::Release);
+                        if let Some((failed, reason)) = self
+                            .last_failure
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .take()
+                        {
+                            info!(target:LOG,"[Telegram] Telegram API transport recovered via {} after {failed} failed: {reason}",path());
+                        }
+                        if self.sticky.swap(slot, Ordering::AcqRel) != slot
+                            && pool.options.resolve.is_some()
+                        {
+                            info!(target:LOG,"[Telegram] Using sticky IPv4 Telegram API path {} (dual-stack hostname tried last — #87015)",path());
+                        }
                     }
                     return Ok(response);
                 }
-                Err(error) => {
-                    if post_send(error.kind) || unsent(error.kind) {
-                        self.sticky
-                            .compare_exchange(slot, UNSET, Ordering::AcqRel, Ordering::Relaxed)
-                            .ok();
-                    }
-                    if post_send(error.kind) {
-                        pool.retire(generation).await;
-                    }
-                    if !unsent(error.kind) || index + 1 == count {
-                        return Err(error);
-                    }
+                Err(error) => error,
+            };
+            let retry = count > 1 && unsent(error.kind);
+            let retire = retry || post_send(error.kind);
+            let unpinned = retire
+                && self
+                    .sticky
+                    .compare_exchange(slot, UNSET, Ordering::AcqRel, Ordering::Relaxed)
+                    .is_ok();
+            drop(current);
+            let path = path();
+            let failure = if error.text.is_empty() {
+                format!("{}()", error.kind.as_str())
+            } else if error.text.contains("://") || error.text.contains("/bot") {
+                error.kind.as_str().to_owned()
+            } else {
+                format!(
+                    "{}({})",
+                    error.kind.as_str(),
+                    crate::python::str_repr(&error.text)
+                )
+            };
+            if retry {
+                *self
+                    .last_failure
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) =
+                    Some((path.clone(), failure.clone()));
+                failures.push(format!("{path} ({failure})"));
+                if unpinned {
+                    info!(target:LOG,"[Telegram] Sticky Telegram path {path} failed; re-walking IPv4 literals before the hostname");
+                }
+                if pool.options.resolve.is_some() {
+                    info!(target:LOG,"[Telegram] IPv4 Telegram API IP {path} failed: {failure}");
+                } else {
+                    info!(target:LOG,"[Telegram] Dual-stack api.telegram.org path failed ({failure})");
                 }
             }
+            if retire {
+                pool.retire(generation).await;
+                if !retry && count > 1 {
+                    info!(target:LOG,"[Telegram] Retired the {path} pool after a failure past the request write");
+                }
+            }
+            if !retry {
+                if !failures.is_empty() {
+                    warn!(target:LOG,"[Telegram] Telegram API failed on {path} ({failure}) after earlier paths failed: {}",failures.join("; "));
+                }
+                return Err(error);
+            }
+            last = Some(error);
         }
-        Err(HttpError::new(ErrorKind::ConnectTimeout, ""))
+        let reason = if failures.len() == count {
+            "unreachable via all paths"
+        } else {
+            "connect budget exhausted before all paths were tried"
+        };
+        warn!(target:LOG,"[Telegram] Telegram API {reason}: {}",failures.join("; "));
+        Err(last.unwrap_or_else(|| {
+            HttpError::new(
+                ErrorKind::RuntimeError,
+                "All Telegram fallback IPs exhausted but no error was recorded",
+            )
+        }))
     }
 
     /// Retire just the pools involved in a reconnect. Readers finish
@@ -362,4 +485,86 @@ impl Paths {
         }))
         .await;
     }
+}
+
+#[test]
+fn hermes_fallback_diagnostics_distinguish_rejections_and_preserve_seeds() {
+    use crate::testing::Log;
+    Log::start();
+    let ips = [
+        "bad",
+        "::1",
+        "127.0.0.1",
+        "1.1.1.1",
+        "1.1.1.1",
+        "2.2.2.2",
+        "3.3.3.3",
+        "4.4.4.4",
+        "5.5.5.5",
+    ]
+    .into_iter()
+    .filter_map(fallback_ip)
+    .chain(SEEDS)
+    .collect();
+    assert_eq!(
+        display_ips(&cap(ips)),
+        "1.1.1.1, 2.2.2.2, 3.3.3.3, 4.4.4.4, 149.154.166.110, 149.154.167.220"
+    );
+    let logs = Log::lines();
+    assert!(logs[0].ends_with("Ignoring invalid Telegram fallback IP: 'bad'"));
+    assert!(logs[1].ends_with("Ignoring non-IPv4 Telegram fallback IP: ::1"));
+    assert!(logs[2].ends_with("Ignoring private/internal Telegram fallback IP: 127.0.0.1"));
+    assert!(logs[3].ends_with("ignoring 5.5.5.5"));
+}
+
+#[tokio::test]
+async fn hermes_connect_failures_retire_each_pool_and_unpin_the_failed_path() {
+    let socket = tokio::net::TcpSocket::new_v4().unwrap();
+    socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let url = format!("http://{HOST}:{}", socket.local_addr().unwrap().port());
+    let pools = (0..2)
+        .map(|_| {
+            Pool::new(ClientOptions {
+                resolve: Some((HOST.into(), Ipv4Addr::LOCALHOST.into())),
+                ..ClientOptions::default()
+            })
+            .unwrap()
+        })
+        .collect();
+    let paths = Paths {
+        pools,
+        sticky: AtomicUsize::new(1),
+        last_failure: Default::default(),
+    };
+    crate::testing::Log::start();
+    let result = paths
+        .request(
+            &url,
+            Method::POST,
+            &|| Body::Empty,
+            Timeouts::all(Duration::from_secs(1)),
+            None,
+        )
+        .await;
+    assert!(matches!(
+        result,
+        Err(HttpError {
+            kind: ErrorKind::ConnectError,
+            ..
+        })
+    ));
+    assert_eq!(paths.sticky.load(Ordering::Acquire), UNSET);
+    for pool in &paths.pools {
+        assert_eq!(pool.client.read().await.0, 1);
+    }
+    let logs = crate::testing::Log::lines();
+    assert!(
+        logs.iter()
+            .any(|line| line.contains("Sticky Telegram path 127.0.0.1 failed"))
+    );
+    assert!(
+        logs.iter()
+            .any(|line| line.contains("unreachable via all paths"))
+    );
+    paths.close().await;
 }
