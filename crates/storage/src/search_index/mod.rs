@@ -14,7 +14,7 @@ mod retired;
 mod retries;
 mod triggers;
 
-use std::{path::Path, time::Duration};
+use std::{collections::HashMap, ops::RangeInclusive, path::Path, time::Duration};
 
 use rusqlite::{
     Connection, OptionalExtension, params_from_iter,
@@ -23,12 +23,12 @@ use rusqlite::{
 use tracing::{info, warn};
 
 use crate::{
-    error::{if_it_works, sqlite_message},
+    error::{if_it_works, is_operational, sqlite_message},
     files::{
         beside,
         lock_file::{FileLock, NoLock, try_as_owner},
     },
-    hermes_format::{LOG, show_path},
+    hermes_format::{LOG, show_path, utf8_error},
     schema::{marks, meta},
 };
 
@@ -273,33 +273,34 @@ pub(crate) fn check(conn: &Connection) -> rusqlite::Result<()> {
         }
         let message = sqlite_message(&error);
         // Python has an error of its own for a text with other bytes, and then Hermes opens the file without the search.
-        if !has_broken_bytes(conn, &message)? {
+        let Some(problem) = problem_of_bytes(conn, &message)? else {
             return Err(error);
-        }
+        };
         warn!(
             target: LOG,
             "{table} probe encountered invalid UTF-8 in FTS content; search may return incomplete results until FTS is \
-             rebuilt: {message}",
+             rebuilt: {problem}",
         );
         return Ok(());
     }
     Ok(())
 }
 
-/// Whether the text of this error had bytes that are no UTF-8. `rusqlite` puts U+FFFD in their place, but a name can also
-/// have this sign itself. So this looks at the bytes in the list of tables, where a text about damage comes from.
-fn has_broken_bytes(conn: &Connection, message: &str) -> rusqlite::Result<bool> {
+/// What Python says about the text of this error if its bytes are no UTF-8. `rusqlite` puts U+FFFD in their place, but a
+/// name can also have this sign itself. So this takes the bytes from the list of tables, where a text about damage comes
+/// from.
+fn problem_of_bytes(conn: &Connection, message: &str) -> rusqlite::Result<Option<String>> {
     if !message.contains(char::REPLACEMENT_CHARACTER) {
-        return Ok(false);
+        return Ok(None);
     }
     // With this setting, `SQLite` reads the rows of a damaged list too. It changes nothing in the file.
     conn.pragma_update(None, "writable_schema", true)?;
-    let found = find_broken_bytes(conn, message);
+    let found = find_problem(conn, message);
     conn.pragma_update(None, "writable_schema", false)?;
     found
 }
 
-fn find_broken_bytes(conn: &Connection, message: &str) -> rusqlite::Result<bool> {
+fn find_problem(conn: &Connection, message: &str) -> rusqlite::Result<Option<String>> {
     let mut statement = conn.prepare("SELECT name, sql FROM sqlite_master")?;
     let mut rows = statement.query([])?;
     while let Some(row) = rows.next()? {
@@ -307,16 +308,50 @@ fn find_broken_bytes(conn: &Connection, message: &str) -> rusqlite::Result<bool>
             ValueRef::Text(bytes) | ValueRef::Blob(bytes) => bytes,
             _ => b"?",
         });
-        let shown = format!("({})", String::from_utf8_lossy(name));
-        let Some((_, detail)) = message.split_once(&shown) else {
+        let shown = format!("({}) - ", String::from_utf8_lossy(name));
+        let Some((start, reason)) = message.split_once(&shown) else {
             continue;
         };
-        let is_broken = |bytes| str::from_utf8(bytes).is_err();
-        if is_broken(name) || (detail.contains(char::REPLACEMENT_CHARACTER) && is_broken(sql)) {
-            return Ok(true);
+        let reason = bytes_of_reason(sql, reason)?;
+        let bytes = [start.as_bytes(), b"(", name, b") - ", &reason].concat();
+        if let Err(error) = str::from_utf8(&bytes) {
+            return Ok(Some(utf8_error(&bytes, error)));
         }
     }
-    Ok(false)
+    Ok(None)
+}
+
+/// The bytes that `SQLite` had in this reason for a wrong statement. It shows only a part of the statement, so other
+/// broken bytes do not count. The same statement with a mark in place of each broken part shows which ones it names.
+fn bytes_of_reason(sql: &[u8], reason: &str) -> rusqlite::Result<Vec<u8>> {
+    // These signs have no meaning of their own. As all signs outside of ASCII, they are a part of a name for `SQLite`.
+    const MARKS: RangeInclusive<char> = '\u{100000}'..='\u{10fffd}';
+    if !reason.contains(char::REPLACEMENT_CHARACTER) {
+        return Ok(reason.into());
+    }
+    let mut marked = String::new();
+    let mut broken = HashMap::new();
+    let mut marks = MARKS;
+    for chunk in sql.utf8_chunks() {
+        marked.push_str(chunk.valid());
+        if !chunk.invalid().is_empty()
+            && let Some(mark) = marks.next()
+        {
+            marked.push(mark);
+            broken.insert(mark, chunk.invalid());
+        }
+    }
+    let mut bytes = Vec::new();
+    if let Err(error) = Connection::open_in_memory()?.prepare(&marked) {
+        for sign in sqlite_message(&error).chars() {
+            match broken.get(&sign) {
+                Some(part) => bytes.extend_from_slice(part),
+                None => bytes.extend_from_slice(sign.encode_utf8(&mut [0; 4]).as_bytes()),
+            }
+        }
+    }
+    let is_same = String::from_utf8_lossy(&bytes) == reason;
+    Ok(if is_same { bytes } else { reason.into() })
 }
 
 /// Whether somebody can read the table now.
@@ -324,10 +359,12 @@ fn probe(conn: &Connection, table: &str) -> rusqlite::Result<()> {
     conn.execute_batch(&format!("SELECT * FROM {table} LIMIT 0"))
 }
 
+/// The text about a damaged list of tables has a name from the file, which can be anything.
 fn is_missing(error: &rusqlite::Error) -> bool {
-    sqlite_message(error)
-        .to_lowercase()
-        .contains("no such table")
+    is_operational(error)
+        && sqlite_message(error)
+            .to_lowercase()
+            .contains("no such table")
 }
 
 fn has_triggers(conn: &Connection, names: [&str; 3]) -> rusqlite::Result<bool> {
@@ -424,8 +461,9 @@ fn stored_sql(conn: &Connection, name: &str) -> rusqlite::Result<Option<String>>
 mod tests {
     use super::*;
     use crate::{
-        ReadOptions, Reader, Store, StoreError, StoreOptions, error::is_operational,
-        testing::is_alone,
+        ReadOptions, Reader, Store, StoreError, StoreOptions,
+        error::is_operational,
+        testing::{Log, is_alone},
     };
 
     #[test]
@@ -458,27 +496,63 @@ mod tests {
         Ok(())
     }
 
-    /// `_fts_table_probe` in `persistence/sqlite/_schema.py` of Hermes: Python cannot decode a text about damage with other bytes
-    /// than UTF-8, and then the file opens. A name can also have the sign U+FFFD itself. Hermes gave these answers.
+    /// DAM-006: `_fts_table_probe` in `persistence/sqlite/_schema.py` of Hermes. Python cannot decode a text about damage
+    /// with other bytes than UTF-8, and then the file opens with a warning. A name can also have the sign U+FFFD itself.
+    /// Hermes gave these answers. The first one is for the file of `TestSchemaBytesDecodeError`.
     #[test]
     fn only_a_text_with_broken_bytes_opens_a_damaged_list_of_tables() {
-        const SIGN: &[u8] = "tbl_\u{fffd}".as_bytes();
-        for (name, sql, error) in [
-            (&b"tbl_\x81\x82"[..], &b"CREATE GARBAGE \x81\x82"[..], None),
+        if !is_alone(
+            "search_index::tests::only_a_text_with_broken_bytes_opens_a_damaged_list_of_tables",
+        ) {
+            return;
+        }
+        let log = Log::start();
+        let mut expected = Vec::new();
+        for (name, sql, answer) in [
             (
-                SIGN,
-                b"CREATE GARBAGE x",
-                Some("malformed database schema (tbl_\u{fffd}) - near \"GARBAGE\": syntax error"),
+                &b"tbl_\x81\x82"[..],
+                &b"CREATE GARBAGE \x81\x82"[..],
+                Ok("byte 0x81 in position 31: invalid start byte"),
             ),
             (
-                SIGN,
+                b"no such table \x81",
+                b"CREATE GARBAGE x",
+                Ok("byte 0x81 in position 41: invalid start byte"),
+            ),
+            (
+                b"tbl",
+                b"CREATE \x81\x82 x",
+                Ok("byte 0x81 in position 40: invalid start byte"),
+            ),
+            (
+                b"tbl",
+                b"CREATE \xef\xbf\xbd\xe2\x82 x",
+                Ok("bytes in position 43-44: invalid continuation byte"),
+            ),
+            (
+                b"tbl_\xef\xbf\xbd",
+                b"CREATE GARBAGE x",
+                Err("(tbl_\u{fffd}) - near \"GARBAGE\": syntax error"),
+            ),
+            (
+                b"tbl_\xef\xbf\xbd",
                 b"CREATE GARBAGE \x81",
-                Some("malformed database schema (tbl_\u{fffd}) - near \"GARBAGE\": syntax error"),
+                Err("(tbl_\u{fffd}) - near \"GARBAGE\": syntax error"),
             ),
             (
                 b"tbl",
                 b"CREATE GARBAGE \x81",
-                Some("malformed database schema (tbl) - near \"GARBAGE\": syntax error"),
+                Err("(tbl) - near \"GARBAGE\": syntax error"),
+            ),
+            (
+                b"tbl",
+                b"CREATE \xef\xbf\xbd x \x81",
+                Err("(tbl) - near \"\u{fffd}\": syntax error"),
+            ),
+            (
+                b"no such table",
+                b"CREATE GARBAGE x",
+                Err("(no such table) - near \"GARBAGE\": syntax error"),
             ),
         ] {
             let home = tempfile::tempdir().unwrap();
@@ -501,8 +575,19 @@ mod tests {
             drop(conn);
             let opened = Reader::open(&path, &StoreOptions::default(), ReadOptions::default());
             let found = opened.err().map(|error| error.to_string());
-            assert_eq!(found.as_deref(), error, "{}", name.escape_ascii());
+            let refused = answer.err();
+            let refused = refused.map(|text| format!("malformed database schema {text}"));
+            assert_eq!(found, refused, "{}", sql.escape_ascii());
+            expected.extend(answer.ok().map(|problem| {
+                format!(
+                    "WARNING hermes_state: messages_fts probe encountered invalid UTF-8 in FTS content; search may return \
+                     incomplete results until FTS is rebuilt: 'utf-8' codec can't decode {problem}",
+                )
+            }));
         }
+        let mut lines = log.lines();
+        lines.retain(|line| line.starts_with("WARNING"));
+        assert_eq!(lines, expected);
     }
 
     #[test]
