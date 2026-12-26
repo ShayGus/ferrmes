@@ -263,18 +263,42 @@ pub(crate) fn index_shown_chats(conn: &Connection, chats: &[Value]) -> rusqlite:
 
 /// Looks at the indexes of a file that somebody only reads. A file without them is fine, but not one with a damaged list
 /// of tables.
-pub(crate) fn check(conn: &Connection) -> rusqlite::Result<()> {
+///
+/// The first index that does not work ends the look. The order of the questions is that of `_fts_table_probe` in Hermes,
+/// because one text can fit more than one of them.
+pub(crate) fn check(conn: &Connection, database: &Path) -> rusqlite::Result<()> {
     for table in [WORDS, SUBSTRINGS] {
         let Err(error) = probe(conn, table) else {
             continue;
         };
-        if is_missing(&error) {
-            return Ok(());
-        }
         let message = sqlite_message(&error);
+        let text = message.to_lowercase();
         // Python has an error of its own for a text with other bytes, and then Hermes opens the file without the search.
-        let Some(problem) = problem_of_bytes(conn, table, &message)? else {
-            return Err(error);
+        let problem = match problem_of_bytes(conn, table, &message)? {
+            Some(problem) => problem,
+            None if !is_operational(&error) => return Err(error),
+            None if text.contains("no such tokenizer: trigram") => {
+                info!(
+                    target: LOG,
+                    "SQLite trigram tokenizer unavailable for {} (requires SQLite >= 3.34, this build is {}); \
+                     CJK/substring search will fall back to LIKE: {message}",
+                    database.display(),
+                    rusqlite::version(),
+                );
+                return Ok(());
+            }
+            None if text.contains("no such module") && text.contains("fts5") => {
+                warn!(
+                    target: LOG,
+                    "SQLite FTS5 unavailable for {}; full-text session search disabled. Run `hermes update` to rebuild the \
+                     venv with a current Python (managed uv guarantees FTS5). (underlying error: {message})",
+                    database.display(),
+                );
+                return Ok(());
+            }
+            None if is_missing(&error) => return Ok(()),
+            None if text.contains("decode to utf-8") => message,
+            None => return Err(error),
         };
         warn!(
             target: LOG,
@@ -621,6 +645,26 @@ mod tests {
         ),
     ];
 
+    /// Puts another name and text into the list of tables.
+    fn change_entry(path: &Path, old: &str, name: &[u8], sql: &[u8]) {
+        let conn = Connection::open(path).unwrap();
+        conn.pragma_update(None, "writable_schema", true).unwrap();
+        let changed = conn.execute(
+            "UPDATE sqlite_master SET name = CAST(?1 AS TEXT), sql = CAST(?2 AS TEXT),
+                 type = CASE WHEN CAST(?2 AS TEXT) LIKE 'CREATE VIEW%' THEN 'view' ELSE type END,
+                 tbl_name = CASE tbl_name WHEN name THEN CAST(?1 AS TEXT) ELSE tbl_name END
+             WHERE name = ?3",
+            (name, sql, old),
+        );
+        assert_eq!(changed.unwrap(), 1);
+        // The next connection must read the list again.
+        let version: i64 = conn
+            .pragma_query_value(None, "schema_version", |row| row.get(0))
+            .unwrap();
+        conn.pragma_update(None, "schema_version", version + 1)
+            .unwrap();
+    }
+
     /// DAM-006: `_fts_table_probe` in `persistence/sqlite/_schema.py` of Hermes. Python cannot decode a text about damage
     /// with other bytes than UTF-8, and then the file opens with a warning. A name can also have the sign U+FFFD itself.
     /// Hermes gave these answers. The first one is for the file of `TestSchemaBytesDecodeError`.
@@ -643,22 +687,7 @@ mod tests {
             let home = tempfile::tempdir().unwrap();
             let path = home.path().join("state.db");
             drop(Store::open_alone(&path, StoreOptions::default()).unwrap());
-            let conn = Connection::open(&path).unwrap();
-            conn.pragma_update(None, "writable_schema", true).unwrap();
-            let changed = conn.execute(
-                "UPDATE sqlite_master SET name = CAST(?1 AS TEXT), sql = CAST(?2 AS TEXT),
-                     tbl_name = CASE tbl_name WHEN name THEN CAST(?1 AS TEXT) ELSE tbl_name END
-                 WHERE name = ?3",
-                (name, sql, old),
-            );
-            assert_eq!(changed.unwrap(), 1);
-            // The next connection must read the list again.
-            let version: i64 = conn
-                .pragma_query_value(None, "schema_version", |row| row.get(0))
-                .unwrap();
-            conn.pragma_update(None, "schema_version", version + 1)
-                .unwrap();
-            drop(conn);
+            change_entry(&path, old, name, sql);
             let opened = Reader::open(&path, &StoreOptions::default(), ReadOptions::default());
             let found = opened.err().map(|error| error.to_string());
             assert_eq!(found.as_deref(), answer.err(), "{}", sql.escape_ascii());
@@ -671,6 +700,132 @@ mod tests {
         }
         let mut lines = log.lines();
         lines.retain(|line| line.starts_with("WARNING"));
+        assert_eq!(lines, expected);
+    }
+
+    /// The indexes with another text, that text, and what Hermes says: the lines of the log, or the error.
+    type OtherIndex = (
+        &'static [&'static str],
+        &'static [u8],
+        Result<&'static [&'static str], &'static str>,
+    );
+
+    /// Hermes gave these answers for a file that somebody only reads. The names of some modules fit more than one question.
+    const OTHER_INDEXES: &[OtherIndex] = &[
+        (
+            &[WORDS],
+            b"CREATE VIRTUAL TABLE NAME USING fts5_alt(content)",
+            Ok(&[
+                "WARNING hermes_state: SQLite FTS5 unavailable for PATH; full-text session search disabled. Run `hermes \
+                 update` to rebuild the venv with a current Python (managed uv guarantees FTS5). (underlying error: no such \
+                 module: fts5_alt)",
+            ]),
+        ),
+        (
+            &[WORDS, SUBSTRINGS],
+            b"CREATE VIRTUAL TABLE NAME USING FTS5_ALT(content)",
+            Ok(&[
+                "WARNING hermes_state: SQLite FTS5 unavailable for PATH; full-text session search disabled. Run `hermes \
+                 update` to rebuild the venv with a current Python (managed uv guarantees FTS5). (underlying error: no such \
+                 module: FTS5_ALT)",
+            ]),
+        ),
+        (
+            &[SUBSTRINGS],
+            b"CREATE VIRTUAL TABLE NAME USING \"no such table fts5\"(content)",
+            Ok(&[
+                "WARNING hermes_state: SQLite FTS5 unavailable for PATH; full-text session search disabled. Run `hermes \
+                 update` to rebuild the venv with a current Python (managed uv guarantees FTS5). (underlying error: no such \
+                 module: no such table fts5)",
+            ]),
+        ),
+        (
+            &[WORDS],
+            b"CREATE VIRTUAL TABLE NAME USING \"NO SUCH TOKENIZER: TRIGRAM2 fts5\"(content)",
+            Ok(&[
+                "INFO hermes_state: SQLite trigram tokenizer unavailable for PATH (requires SQLite >= 3.34, this build is \
+                 VERSION); CJK/substring search will fall back to LIKE: no such module: NO SUCH TOKENIZER: TRIGRAM2 fts5",
+            ]),
+        ),
+        // `SQLite` looks for a tokenizer only when it needs one.
+        (
+            &[SUBSTRINGS],
+            b"CREATE VIRTUAL TABLE NAME USING fts5(content, tokenize='trigram2')",
+            Ok(&[]),
+        ),
+        (
+            &[WORDS],
+            b"CREATE VIRTUAL TABLE NAME USING \"decode to utf-8 no such table\"(content)",
+            Ok(&[]),
+        ),
+        (
+            &[WORDS],
+            b"CREATE VIRTUAL TABLE NAME USING \"could not decode to utf-8 \"(content)",
+            Ok(&[
+                "WARNING hermes_state: messages_fts probe encountered invalid UTF-8 in FTS content; search may return \
+                 incomplete results until FTS is rebuilt: no such module: could not decode to utf-8 ",
+            ]),
+        ),
+        (
+            &[WORDS],
+            b"CREATE VIRTUAL TABLE NAME USING fts5_alt\x81(content)",
+            Ok(&[
+                "WARNING hermes_state: messages_fts probe encountered invalid UTF-8 in FTS content; search may return \
+                 incomplete results until FTS is rebuilt: 'utf-8' codec can't decode byte 0x81 in position 24: invalid start \
+                 byte",
+            ]),
+        ),
+        (
+            &[WORDS],
+            b"CREATE VIEW NAME AS SELECT * FROM gone\x81",
+            Ok(&[
+                "WARNING hermes_state: messages_fts probe encountered invalid UTF-8 in FTS content; search may return \
+                 incomplete results until FTS is rebuilt: 'utf-8' codec can't decode byte 0x81 in position 24: invalid start \
+                 byte",
+            ]),
+        ),
+        (
+            &[WORDS],
+            b"CREATE VIRTUAL TABLE NAME USING other(content)",
+            Err("no such module: other"),
+        ),
+        (
+            &[SUBSTRINGS],
+            b"CREATE VIRTUAL TABLE NAME USING other(content)",
+            Err("no such module: other"),
+        ),
+    ];
+
+    /// `_fts_table_probe` in `persistence/sqlite/_schema.py` of Hermes (ferrmes-2yf, ferrmes-3fk).
+    #[test]
+    fn an_index_that_this_sqlite_does_not_have_stops_no_reader() {
+        if !is_alone("search_index::tests::an_index_that_this_sqlite_does_not_have_stops_no_reader")
+        {
+            return;
+        }
+        let log = Log::start();
+        let mut expected = Vec::new();
+        for (tables, sql, answer) in OTHER_INDEXES {
+            let home = tempfile::tempdir().unwrap();
+            let path = home.path().join("state.db");
+            drop(Store::open_alone(&path, StoreOptions::default()).unwrap());
+            let name = b"NAME";
+            let place = sql.windows(name.len()).position(|part| part == name);
+            let (start, end) = sql.split_at(place.unwrap());
+            for table in *tables {
+                let sql = [start, table.as_bytes(), &end[name.len()..]].concat();
+                change_entry(&path, table, table.as_bytes(), &sql);
+            }
+            let opened = Reader::open(&path, &StoreOptions::default(), ReadOptions::default());
+            let found = opened.err().map(|error| error.to_string());
+            assert_eq!(found.as_deref(), answer.err(), "{}", sql.escape_ascii());
+            expected.extend(answer.unwrap_or_default().iter().map(|line| {
+                line.replace("PATH", &path.display().to_string())
+                    .replace("VERSION", rusqlite::version())
+            }));
+        }
+        let mut lines = log.lines();
+        lines.retain(|line| line.contains("SQLite") || line.contains("probe"));
         assert_eq!(lines, expected);
     }
 

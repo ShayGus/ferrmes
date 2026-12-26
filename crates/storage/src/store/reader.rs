@@ -191,7 +191,7 @@ impl Alone {
         if options.needs_all_parts {
             schema::columns::check(&conn, folder_of(path))?;
         }
-        search_index::check(&conn)?;
+        search_index::check(&conn, path)?;
         Ok(Self {
             conn,
             path: path.to_owned(),
