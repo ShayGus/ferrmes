@@ -10,7 +10,7 @@ use crate::{
     },
     mask::mask,
     pattern::{Flags, Found, Pattern, Result, anywhere},
-    python::{fold_case, is_digit, is_space, is_word},
+    python::{back, fold_case, forward, is_digit, is_space, is_word},
 };
 
 /// The number of a line, as `grep -n` and `cat -n` write it.
@@ -23,29 +23,27 @@ pub(crate) fn redact_equals(mut text: String) -> Result<String> {
     static CAPITALS: LazyLock<Pattern> = LazyLock::new(|| {
         const NAMES: &str = "(?:API_?KEY|KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASS|PW|CREDENTIAL|AUTH)";
         anywhere(
-            &format!(r#"([A-Z0-9_]{{0,50}}{NAMES}[A-Z0-9_]{{0,50}})\s*=\s*(['"]?)(\S+)\2"#),
+            &format!(r#"([A-Z0-9_]{{0,50}}{NAMES}[A-Z0-9_]{{0,50}})\s*=\s*("\S+"|'\S+'|\S+)"#),
             Flags::NONE,
         )
     });
     static SMALL_LETTERS: LazyLock<Pattern> = LazyLock::new(|| {
         anywhere(
             concat!(
-                r"(?<![a-z0-9_])([a-z0-9_]+(?:_|^)(?:key|pass|pw|token|secret|password|passwd|credential|auth)",
-                r#"(?=[^a-z0-9_]|$))\s*=\s*(['"]?)(\S+)\2"#
+                r"(?<![a-z0-9_])([a-z0-9_]+(?:_|^)(?:key|pass|pw|token|secret|password|passwd|credential|auth))",
+                r#"\s*=\s*("\S+"|'\S+'|\S+)"#
             ),
             Flags::IGNORE_CASE,
         )
     });
-    const VALUE: &str = r#"(['"]?)([^\s&]+?)\2(?=[\s&]|$)"#;
     static WITH_DOTS: LazyLock<Pattern> = LazyLock::new(|| {
         anywhere(
             &[
-                r"(?<![A-Za-z0-9_.\-])([A-Za-z0-9_\-]++\.[A-Za-z0-9_.\-]*",
+                r"(?<![A-Za-z0-9_.\-])([A-Za-z0-9_\-]+\.[A-Za-z0-9_.\-]*",
                 SETTING_NAMES,
-                r"[A-Za-z0-9_.\-]*+|[A-Za-z0-9_.\-]*",
+                r"[A-Za-z0-9_.\-]*|[A-Za-z0-9_.\-]*",
                 SETTING_NAMES,
-                r"[A-Za-z0-9_.\-]*\.[A-Za-z0-9_.\-]++)=",
-                VALUE,
+                r"[A-Za-z0-9_.\-]*\.[A-Za-z0-9_.\-]+)=([^\s&]+)",
             ]
             .concat(),
             Flags::IGNORE_CASE,
@@ -58,8 +56,7 @@ pub(crate) fn redact_equals(mut text: String) -> Result<String> {
                 LINE_NUMBER,
                 r"(?:export[ \t]+)?[A-Za-z0-9_\-]*",
                 SETTING_NAMES,
-                r"[A-Za-z0-9_\-]*)=",
-                VALUE,
+                r"[A-Za-z0-9_\-]*)=([^\s&]+)",
             ]
             .concat(),
             Flags::IGNORE_CASE_MULTI_LINE,
@@ -108,7 +105,11 @@ fn can_have_name(text: &str) -> bool {
 }
 
 fn hide_setting(found: &Found<'_>) -> Result<Option<String>> {
-    let (name, quote, value) = (found.group(1), found.group(2), found.group(3));
+    let (name, value) = (found.group(1), found.group(2));
+    let (quote, value) = match without_quotes(value) {
+        (_, "") => ("", value),
+        parts => parts,
+    };
     if !is_secret(name, value)? {
         return Ok(None);
     }
@@ -120,7 +121,7 @@ fn redact_spaced(text: String) -> Result<String> {
     static SPACED: LazyLock<Pattern> = LazyLock::new(|| anywhere(r"[ \t]=|=[ \t]", Flags::NONE));
     const VALUE: &str = concat!(
         r"(?:[ \t]++=(?![=>~])[ \t]*+|=(?![=>~])[ \t]++)",
-        r#"(?:(?P<q>['"])(?P<qv>(?:\\.|(?!(?P=q))[^\\\n])++)(?P=q)(?=[ \t]*+(?:[;,#]|//|\r?$))"#,
+        r#"(?:(?P<quoted>"(?:\\.|[^"\\\n])++"|'(?:\\.|[^'\\\n])++')(?=[ \t]*+(?:[;,#]|//|\r?$))"#,
         r#"|(?P<uv>[^\s'"]++)(?=(?:[ \t]++[#;][^\n]*+)?[ \t]*+\r?$))"#
     );
     /// The only space in a name is the one in `api key`.
@@ -128,7 +129,7 @@ fn redact_spaced(text: String) -> Result<String> {
     static WITH_DOTS: LazyLock<Pattern> = LazyLock::new(|| {
         anywhere(
             &format!(
-                r"(?<![A-Za-z0-9_.\-])(?!(?<=[Aa][Pp][Ii] )[Kk][Ee][Yy])(?P<key>(?P<name>(?:[A-Za-z0-9_\-]|{SPACE})*+\.(?:[A-Za-z0-9_.\-]|{SPACE})*+)){VALUE}"
+                r"(?<![A-Za-z0-9_.\-])(?!(?<=[Aa][Pp][Ii] )[Kk][Ee][Yy])(?P<key>(?P<name>(?:[A-Za-z0-9_\-]++|{SPACE})*+\.(?:[A-Za-z0-9_.\-]++|{SPACE})*+)){VALUE}"
             ),
             Flags::MULTI_LINE,
         )
@@ -136,7 +137,7 @@ fn redact_spaced(text: String) -> Result<String> {
     static AT_LINE_START: LazyLock<Pattern> = LazyLock::new(|| {
         anywhere(
             &format!(
-                r"(?P<key>^[ \t]*{LINE_NUMBER}(?:export[ \t]+)?(?P<name>(?:[A-Za-z0-9_.\-]|{SPACE})++)){VALUE}"
+                r"(?P<key>^[ \t]*{LINE_NUMBER}(?:export[ \t]+)?(?P<name>(?:[A-Za-z0-9_.\-]++|{SPACE})++)){VALUE}"
             ),
             Flags::IGNORE_CASE_MULTI_LINE,
         )
@@ -150,35 +151,33 @@ fn redact_spaced(text: String) -> Result<String> {
 
 fn hide_spaced(found: &Found<'_>, names_key: fn(&str) -> Result<bool>) -> Result<Option<String>> {
     let (key, name) = (found.group(1), found.group(2));
-    let quoted = found.named("qv");
-    let Some(value) = quoted.or_else(|| found.named("uv")) else {
-        return Ok(None);
+    let quoted = found.named("quoted").map(|quoted| quoted.range());
+    let place = match (&quoted, found.named("uv")) {
+        (Some(quoted), _) => quoted.start + 1..quoted.end - 1,
+        (None, Some(value)) => value.range(),
+        (None, None) => return Ok(None),
     };
-    let looks_like_key = |value: &str| {
-        if quoted.is_some() {
-            is_quoted_key(key, value)
-        } else {
-            !is_program(key, value)
-        }
+    let value = &found.text[place.clone()];
+    let looks_like_key = if quoted.is_some() {
+        is_quoted_key(key, value)
+    } else {
+        !is_program(key, value)
     };
-    if !names_key(name)? || !looks_like_key(value.as_str()) || !is_secret(key, value.as_str())? {
+    if !names_key(name)? || !looks_like_key || !is_secret(key, value)? {
         return Ok(None);
     }
-    Ok(Some(found.with(value.range(), &mask(value.as_str()))))
+    Ok(Some(found.with(place, &mask(value))))
 }
 
 /// If a name without a dot names a key. Only `api.key` and `api key` can have a sign inside.
 fn names_key(name: &str) -> Result<bool> {
     if let Some((before, after)) = name.split_once(['.', ' ']) {
-        let ends = |text: &str, end: &str| {
-            text.get(text.len().saturating_sub(end.len())..)
-                .is_some_and(|text| text.eq_ignore_ascii_case(end))
-        };
-        let starts = |text: &str, start: &str| {
-            text.get(..start.len())
-                .is_some_and(|text| text.eq_ignore_ascii_case(start))
-        };
-        if after.contains(['.', ' ']) || !ends(before, "api") || !starts(after, "key") {
+        let last = &before[back(before, 3)..];
+        let first = &after[..forward(after, 0, 3)];
+        if after.contains(['.', ' '])
+            || last.to_lowercase() != "api"
+            || first.to_lowercase() != "key"
+        {
             return Ok(false);
         }
     }
@@ -240,12 +239,12 @@ pub(crate) fn redact_yaml(text: String) -> Result<String> {
     static SETTING: LazyLock<Pattern> = LazyLock::new(|| {
         anywhere(
             &[
-                r"(^[ \t]*+",
+                r"(^[ \t]*",
                 LINE_NUMBER,
                 r"[A-Za-z0-9_.\-]*",
                 FIELD_NAMES,
-                r"[A-Za-z0-9_.\-]*+)(:[ \t]*+)",
-                r#"("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:''|[^'\r\n])*'|['"][^\r\n]*|[^\s&]++)"#,
+                r"[A-Za-z0-9_.\-]*)(:[ \t]*)",
+                r#"("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:''|[^'\r\n])*'|['"][^\r\n]*|[^\s&]+)"#,
             ]
             .concat(),
             Flags::IGNORE_CASE_MULTI_LINE,

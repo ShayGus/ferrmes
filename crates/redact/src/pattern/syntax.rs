@@ -4,7 +4,7 @@
 
 use std::fmt::Write as _;
 
-use crate::python::{is_decimal, is_letter, repr};
+use crate::python::{is_letter, repr};
 
 /// The classes of `re`, without their brackets.
 struct Classes {
@@ -118,7 +118,7 @@ pub(super) fn translate(pattern: &str, flags: Flags, precision: Precision) -> Re
         later_groups: Vec::new(),
         groups_before_look: None,
         width: Widths::default(),
-        copies_at: None,
+        copies: None,
         has_uneven_look: false,
     };
     if flags.ignore_case {
@@ -162,8 +162,8 @@ struct Translator<'p> {
     /// In a look back, the number of groups before it.
     groups_before_look: Option<usize>,
     width: Widths,
-    /// Where the last part starts that is written out more than one time.
-    copies_at: Option<usize>,
+    /// Where the last part starts that is written out more than one time, and the most copies of a letter until now.
+    copies: Option<(usize, u64)>,
     /// If a look back has no fixed width.
     has_uneven_look: bool,
 }
@@ -413,15 +413,19 @@ impl<'p> Translator<'p> {
             Last::Nothing => return Err(self.error("nothing to repeat", at)),
             Last::Repetition => return Err(self.error("multiple repeat", at)),
         };
-        let copies = if most == NO_LIMIT { least } else { most };
-        let has_copies = self.copies_at.is_some_and(|at| at >= start);
-        let is_large = copies > MOST_COPIES || copies > 1 && has_copies;
-        if copies > 1 {
-            self.copies_at = Some(start);
+        let times = if most == NO_LIMIT { least } else { most };
+        let (place, known) = self.copies.unwrap_or((0, 1));
+        let inner = if place >= start { known } else { 1 };
+        let copies = inner.saturating_mul(times);
+        let is_large = times > 1 && copies > MOST_COPIES;
+        if times > 1 {
+            self.copies = Some((start, if is_large { known } else { known.max(copies) }));
         }
         // `fancy-regex` refuses to repeat a part that takes nothing, such as `(?:\b)*`.
         let takes_nothing = self.width.last.1 == 0;
-        let takes_one = self.width.last == Width::ONE;
+        // For Python, `(?:a+){2}+` is not in `aa`: the first `a+` gives nothing back for the second one. Without a
+        // second one that has to be there, or with one letter for each, there is nothing to give back.
+        let keeps_each = least > 1 && self.width.last != Width::ONE || self.width.last.0 == 0;
         self.width.last = self.width.last.times(least, most);
         self.last = Last::Repetition;
         let is_lazy = self.take("?");
@@ -436,8 +440,7 @@ impl<'p> Translator<'p> {
             }
             return Ok(());
         }
-        if is_possessive && !takes_one {
-            // For Python, `(?:a+){2}+` is not in `aa`: the first `a+` gives nothing back for the second one.
+        if is_possessive && keeps_each {
             self.text.insert_str(start, "(?>");
             self.text.push(')');
         } else if is_large || takes_nothing {
@@ -752,10 +755,13 @@ impl<'p> Translator<'p> {
                 return Err(self.error(&text, place));
             }
             self.names.push((name, number));
+            // Only the patterns of Hermes read a group by its name. `fancy-regex` does not take each name of Python.
             if self.is_rough {
                 self.text.push_str("(?:");
-            } else {
+            } else if name.is_ascii() {
                 write!(self.text, "(?P<{name}>").ok();
+            } else {
+                self.text.push('(');
             }
         } else if self.take("P=") {
             let place = self.at;
@@ -838,9 +844,8 @@ impl<'p> Translator<'p> {
     }
 
     fn check_name(&self, name: &str, at: usize) -> Result<()> {
-        let is_start = |sign: char| sign == '_' || is_letter(sign);
-        if name.starts_with(is_start) && name.chars().all(|sign| is_start(sign) || is_decimal(sign))
-        {
+        let is_start = |sign: char| sign == '_' || unicode_ident::is_xid_start(sign);
+        if name.starts_with(is_start) && name.chars().all(unicode_ident::is_xid_continue) {
             return Ok(());
         }
         Err(self.error(&format!("bad character in group name {}", repr(name)), at))

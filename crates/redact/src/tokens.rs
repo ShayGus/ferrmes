@@ -15,7 +15,7 @@ use crate::{
 pub(crate) fn redact_dotted(text: String) -> Result<String> {
     static ZHIPU: LazyLock<Pattern> = LazyLock::new(|| {
         anywhere(
-            r"(?<![A-Za-z0-9_.-])([0-9a-f]{32}\.[A-Za-z0-9]{16,})(?![A-Za-z0-9_.-])",
+            r"(?<![A-Za-z0-9_.-])([0-9a-f]{32}\.[A-Za-z0-9]{16,}+)(?![A-Za-z0-9_.-])",
             Flags::NONE,
         )
     });
@@ -31,7 +31,7 @@ fn redact_discord(text: String) -> Result<String> {
         const END: &str = r"(?![A-Za-z0-9_-]|\.[A-Za-z0-9_-])";
         anywhere(
             &format!(
-                r"(?=(mfa\.[A-Za-z0-9_-]{{84}}){END})|(?=([MNO][A-Za-z0-9_-]{{22,27}}\.[A-Za-z0-9_-]{{6,7}}\.[A-Za-z0-9_-]{{27,}}){END})"
+                r"(?=(mfa\.[A-Za-z0-9_-]{{84}}){END})|(?=([MNO][A-Za-z0-9_-]{{22,27}}\.[A-Za-z0-9_-]{{6,7}}\.[A-Za-z0-9_-]{{27,}}+){END})"
             ),
             Flags::NONE,
         )

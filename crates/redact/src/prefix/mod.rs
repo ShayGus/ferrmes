@@ -46,19 +46,18 @@ impl Prefixes {
     }
 
     fn new(patterns: &[&str]) -> std::result::Result<Self, PatternError> {
-        let ends: Vec<String> = patterns.iter().map(|pattern| end_of_key(pattern)).collect();
-        let each: Vec<String> = patterns
-            .iter()
-            .zip(&ends)
-            .map(|(pattern, end)| format!("(?:{pattern}){end}"))
-            .collect();
-        let alone = format!("(?<![A-Za-z0-9_-])({})", each.join("|"));
+        let keys: Vec<Key<'_>> = patterns.iter().map(|pattern| Key::new(pattern)).collect();
+        let alone = |each: Vec<String>| format!("(?<![A-Za-z0-9_-])({})", each.join("|"));
+        // An error names its place in the pattern of Hermes.
+        let of_hermes = alone(keys.iter().map(Key::of_hermes).collect());
+        Pattern::new(&of_hermes, Flags::NONE)?;
+        let alone = alone(keys.iter().map(|key| key.search(key.pattern)).collect());
         // One branch for each first letter is much faster than one for each sign.
         let mut by_letter: Vec<(char, Vec<String>)> = Vec::new();
-        for (pattern, end) in patterns.iter().zip(&ends) {
-            let mut rest = pattern.chars();
+        for key in &keys {
+            let mut rest = key.pattern.chars();
             let Some(first) = rest.next() else { continue };
-            let branch = format!("(?:{}){end}", rest.as_str());
+            let branch = key.search(rest.as_str());
             match by_letter.iter_mut().find(|(letter, _)| *letter == first) {
                 Some((_, branches)) => branches.push(branch),
                 None => by_letter.push((first, vec![branch])),
@@ -176,14 +175,78 @@ fn is_only_a_name(found: &Found<'_>, key: &str) -> bool {
             .any(is_random)
 }
 
-/// What cannot follow a key: a letter or a digit, and `_` or `-` if the key can have them.
-fn end_of_key(pattern: &str) -> String {
-    let signs = last_class(pattern).and_then(|class| {
-        let class = Pattern::whole(class, Flags::NONE).ok()?;
-        let takes = |sign: &&str| class.is_match(sign).unwrap_or_default();
-        Some(["_", "-"].iter().copied().filter(takes).collect::<String>())
-    });
-    format!("(?![A-Za-z0-9{}])", signs.as_deref().unwrap_or("_-"))
+/// The pattern of a key, and what cannot follow the key.
+struct Key<'p> {
+    pattern: &'p str,
+    /// `_` and `-`, if the key can have them. A letter or a digit can never follow.
+    signs: String,
+    longest: Longest,
+}
+
+/// If the longest text for a repetition is always the right one. Then a search needs no way back. For a way back,
+/// `fancy-regex` keeps a step for each letter, and it has a limit for them.
+#[derive(PartialEq, Eq)]
+enum Longest {
+    /// For all of the pattern: the repetition at its end takes each sign that cannot follow a key.
+    Whole,
+    /// For each repetition, in the other patterns of Hermes.
+    Each,
+    Unknown,
+}
+
+impl<'p> Key<'p> {
+    fn new(pattern: &'p str) -> Self {
+        let class = last_class(pattern).and_then(|class| Pattern::whole(class, Flags::NONE).ok());
+        let takes = |sign: char| {
+            let class = class.as_ref()?;
+            class.is_match(sign.encode_utf8(&mut [0; 4])).ok()
+        };
+        let mut letters = ('0'..='9').chain('A'..='Z').chain('a'..='z');
+        let longest =
+            if repeats_last_class(pattern) && letters.all(|sign| takes(sign) == Some(true)) {
+                Longest::Whole
+            } else if known::KNOWN.contains(&pattern) {
+                Longest::Each
+            } else {
+                Longest::Unknown
+            };
+        Self {
+            pattern,
+            signs: ['_', '-']
+                .into_iter()
+                .filter(|sign| takes(*sign).unwrap_or(true))
+                .collect(),
+            longest,
+        }
+    }
+
+    fn of_hermes(&self) -> String {
+        format!("(?:{})(?![A-Za-z0-9{}])", self.pattern, self.signs)
+    }
+
+    /// The search for `pattern`, which is the one of the key or its rest.
+    fn search(&self, pattern: &str) -> String {
+        let pattern = match self.longest {
+            Longest::Whole => format!("(?>{pattern})"),
+            Longest::Each => format!("(?:{})", pattern.replace(",}", ",}+")),
+            Longest::Unknown => format!("(?:{pattern})"),
+        };
+        format!("{pattern}(?![A-Za-z0-9{}])", self.signs)
+    }
+}
+
+/// If a pattern ends with its last class, which can come as often as the text has it. In `sk-…`, each letter can have a
+/// dot before it.
+fn repeats_last_class(pattern: &str) -> bool {
+    let Some((repeated, least)) = pattern
+        .strip_suffix(",}")
+        .and_then(|rest| rest.rsplit_once('{'))
+    else {
+        return false;
+    };
+    let class = last_class(repeated).unwrap_or_default();
+    least.bytes().all(|byte| byte.is_ascii_digit())
+        && (repeated.ends_with(class) || repeated.ends_with(&format!(r"(?:\.?{class})")))
 }
 
 /// The last class such as `[a-z]` of a pattern.

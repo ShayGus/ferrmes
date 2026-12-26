@@ -19,7 +19,7 @@ mod settings;
 mod shown;
 mod tokens;
 
-use std::sync::{Arc, LazyLock, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError, RwLock};
 
 pub use growing::Growing;
 pub use prefix::AddError;
@@ -39,6 +39,8 @@ pub struct Redactor {
     /// The setting `security.redact_secrets`.
     is_on: bool,
     prefixes: RwLock<Arc<Prefixes>>,
+    /// The ones at the time of the first reply that grows. Hermes looks for the start of a key only with these.
+    prefixes_of_growing: OnceLock<Arc<Prefixes>>,
     added: Mutex<Added>,
 }
 
@@ -66,6 +68,7 @@ impl Redactor {
         Self {
             is_on,
             prefixes: RwLock::new(Prefixes::known()),
+            prefixes_of_growing: OnceLock::new(),
             added: Mutex::default(),
         }
     }
@@ -91,6 +94,10 @@ impl Redactor {
     fn prefixes(&self) -> Arc<Prefixes> {
         let prefixes = self.prefixes.read();
         Arc::clone(&prefixes.unwrap_or_else(PoisonError::into_inner))
+    }
+
+    fn prefixes_of_growing(&self) -> &Prefixes {
+        self.prefixes_of_growing.get_or_init(|| self.prefixes())
     }
 
     #[must_use]

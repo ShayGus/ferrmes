@@ -9,7 +9,8 @@ use fancy_regex::{Captures, Error, Match, Regex, RegexBuilder, RegexInput};
 pub(crate) use syntax::{Flags, PatternError};
 use syntax::{Precision, translate};
 
-/// A search fails if one value has more than about a million characters.
+/// A search fails if it has more than a million ways back. The patterns of Hermes have one for each part of a value at
+/// most, but the ones of a plugin can have one for each letter.
 pub(crate) type Result<T> = std::result::Result<T, Error>;
 
 /// A pattern of Python's `re` that is ready to search.

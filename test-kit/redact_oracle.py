@@ -12,6 +12,7 @@ HERMES-LICENSE) and some more, and all keys in them are made up. So that no scan
 word of the files has a `¦` after eight letters. The program takes it out again.
 """
 
+import importlib
 import itertools
 import json
 import logging
@@ -53,7 +54,7 @@ def answer(case):
             formatter = redact.RedactingFormatter(head.replace("%", "%%") + "%(message)s")
             return formatter.format(logging.makeLogRecord({"name": logger, "msg": text}))
         case {"growing": text, "steps": steps}:
-            return growing(text, steps, case.get("before", 0))
+            return growing(text, steps, case.get("before", 0), *case.get("plugins", ([], [])))
         case {"part": text, "shown": shown, "done": done}:
             return part(text, shown, done)
         case {"plugins": plugins, "texts": texts}:
@@ -61,9 +62,21 @@ def answer(case):
     raise ValueError(case)
 
 
-def growing(text, steps, before):
+def growing(text, steps, before, first, later):
     """What the person sees while a reply comes in. Each number of `steps` is the length of one part, and after the last
-    one they start again. The text comes after `before` words. The answer does not have these words."""
+    one they start again. The text comes after `before` words. The answer does not have these words. Hermes loads the
+    module for a growing reply with the first one, so after the plugins `first` and before the plugins `later`."""
+    if first or later:
+        try:
+            for source, patterns in first:
+                redact.register_redaction_patterns(patterns, source)
+            importlib.reload(stream_consumer_redact)
+            for source, patterns in later:
+                redact.register_redaction_patterns(patterns, source)
+            return growing(text, steps, before, [], [])
+        finally:
+            redact._reset_plugin_redaction_patterns()
+            importlib.reload(stream_consumer_redact)
     words = "x " * before
     text = words + text
     reply = shown = ""

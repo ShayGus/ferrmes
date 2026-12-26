@@ -746,6 +746,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "unicode-general-category",
+ "unicode-ident",
  "unicode_names2",
 ]
 

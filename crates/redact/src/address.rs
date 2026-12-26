@@ -103,19 +103,19 @@ fn redact_webhook(text: String) -> Result<String> {
             &[
                 r"(https?://hooks\.slack(?:-gov)?\.com",
                 END,
-                r"workflows/[A-Z0-9]+/[A-Z0-9]+/\d+/)([A-Za-z0-9]{8,})",
+                r"workflows/[A-Z0-9]++/[A-Z0-9]++/\d++/)([A-Za-z0-9]{8,})",
                 r"|(https?://hooks\.slack(?:-gov)?\.com",
                 END,
-                r"(?:services|workflows|triggers)/[A-Z0-9]+/[A-Z0-9]+/)(?!\d+/)([A-Za-z0-9]{8,})",
+                r"(?:services|workflows|triggers)/[A-Z0-9]++/[A-Z0-9]++/)(?!\d++/)([A-Za-z0-9]{8,})",
                 r"|(https?://(?:canary\.|ptb\.|www\.)?discord(?:app)?\.com",
                 END,
-                r"api/(?:v\d+/)?webhooks/\d+/)([\w-]{8,})",
+                r"api/(?:v\d++/)?webhooks/\d++/)([\w-]{8,})",
                 r"|(https?://[A-Za-z0-9.-]*\.?(?:webhook\.office\.com",
                 END,
                 r"webhookb2|outlook\.office\.com",
                 END,
                 r"webhook)/)([\w@/%+=-]{8,})",
-                r"|(https?://[A-Za-z0-9.-]+\.(?:logic\.azure\.com|api\.powerplatform\.com)",
+                r"|(https?://(?>[A-Za-z0-9.-]+\.(?:logic\.azure\.com|api\.powerplatform\.com))",
                 END,
                 r#"(?:[^\s?#"'<>/]{1,128}/){0,8}workflows/[^\s?#"'<>]{1,512}?\?"#,
                 r#"(?:[^\s#"'<>]{0,1024}?&)?sig=)([A-Za-z0-9_%-]{8,})"#,
@@ -134,7 +134,7 @@ fn redact_webhook(text: String) -> Result<String> {
 fn redact_database_query(text: String) -> Result<String> {
     static ADDRESS: LazyLock<Pattern> = LazyLock::new(|| {
         anywhere(
-            r#"(?:postgres(?:ql)?|mysql|mariadb|mongodb|rediss?|amqps?)(?:\+[a-z0-9]++)?://(?:[^\s?#:]|:(?!//))*+\?[^\s#"<>]+"#,
+            r#"(?:postgres(?:ql)?|mysql|mariadb|mongodb|rediss?|amqps?)(?:\+[a-z0-9]++)?://(?:[^\s?#:]++|:(?!//))*+\?[^\s#"<>]+"#,
             Flags::IGNORE_CASE,
         )
     });
@@ -240,11 +240,17 @@ pub(crate) fn redact_form(text: String) -> Result<String> {
 /// Hides the password in `NAME=user:password`, if the name says that it is for signing in.
 pub(crate) fn redact_user_setting(text: String) -> Result<String> {
     static SETTING: LazyLock<Pattern> = LazyLock::new(|| {
+        const END: &str = r#"\2(?![^\s;,&|)\]}"'`])"#;
         anywhere(
-            concat!(
+            &[
                 r#"(?<![A-Za-z0-9_.\-])([A-Za-z][A-Za-z0-9_.\-]{0,63})=(["']?)"#,
-                r#"([A-Za-z0-9._~\-]{2,})(?::(?!//)([^\s'"/:@]+))\2(?![^\s;,&|)\]}"'`])"#
-            ),
+                // The longest password is almost always the right one.
+                r#"([A-Za-z0-9._~\-]{2,}+)(?::(?!//)([^\s'"/:@]++(?="#,
+                END,
+                r#")|[^\s'"/:@]+))"#,
+                END,
+            ]
+            .concat(),
             Flags::NONE,
         )
     });

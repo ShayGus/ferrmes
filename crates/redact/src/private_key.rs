@@ -103,7 +103,7 @@ fn redact_parts(text: String) -> Result<String> {
     /// A line with only hexadecimal digits is a checksum.
     static LINE: LazyLock<Pattern> = LazyLock::new(|| {
         whole(
-            r"[ \t]*(?![0-9A-Fa-f]+[ \t]*$)[A-Za-z0-9+/=]{16,}[ \t]*",
+            r"[ \t]*(?![0-9A-Fa-f]++[ \t]*$)[A-Za-z0-9+/=]{16,}+[ \t]*",
             Flags::NONE,
         )
     });

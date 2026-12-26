@@ -17,7 +17,7 @@ const OPTIONS: &str = concat!(
 /// A value in quotes, or one word. A value whose quote has no end goes to the end of its line.
 const VALUE: &str = concat!(
     r#""(?:\\[\s\S]|[^"\\]){1,512}+"|'(?:'\\''|[^']){1,512}+'"#,
-    r#"|["'][^\n]*+|\S+"#
+    r#"|["'][^\n]*+|\S++"#
 );
 
 pub(crate) fn redact(mut text: String) -> Result<String> {
@@ -27,7 +27,7 @@ pub(crate) fn redact(mut text: String) -> Result<String> {
             &[
                 r"(?P<flag>(?:(?<![\w-])--|(?<![\w\-)}\]])-)",
                 OPTIONS,
-                r")(?P<sep>\s*=|\s+)(?P<value>",
+                r")(?P<sep>\s*+=|\s++)(?P<value>",
                 VALUE,
                 ")",
             ]
@@ -65,8 +65,8 @@ pub(crate) fn redact(mut text: String) -> Result<String> {
         anywhere(
             concat!(
                 r#"(?P<flag>(?<![^;,?&'"\s])(?:AccountKey|SharedAccessKey|(?P<sas>SharedAccessSignature))"#,
-                r"(?:=|[ \t]*+=[ \t]*+(?=[A-Za-z+/]*[0-9])(?=[A-Za-z0-9+/]{16,}={0,2}(?![\w.(]))))",
-                r#"(?P<value>(?(sas)(?:(?!sig=)[^;\s'"&),`|]++&)*+(?:sig=)?[^;\s'"&),`|]*+|[^;\s'"&]+))"#
+                r"(?:=|[ \t]*+=[ \t]*+(?=[A-Za-z+/]*+[0-9])(?=(?:[A-Za-z0-9+/]{16,}+={0,2}+|[A-Za-z0-9+/]{16,}={0,2})(?![\w.(]))))",
+                r#"(?P<value>(?(sas)(?:(?!sig=)[^;\s'"&),`|]++&)*+(?:sig=)?[^;\s'"&),`|]*+|[^;\s'"&]++))"#
             ),
             Flags::IGNORE_CASE,
         )

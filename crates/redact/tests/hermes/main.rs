@@ -73,6 +73,9 @@ enum Call {
         /// How many words come before the text.
         #[serde(default)]
         before: usize,
+        /// The patterns of plugins before the first reply, and after it.
+        #[serde(default)]
+        plugins: [Vec<(String, Vec<String>)>; 2],
     },
     Part {
         part: String,
@@ -106,8 +109,10 @@ fn answer(case: &Value) -> Value {
             // The tests of Hermes have a limit of 2 seconds. But this build is slower, and other tests run beside it.
             assert!(start.elapsed() < Duration::from_secs(10), "{long:?}");
             let letters: Vec<char> = text.chars().collect();
-            let start: String = letters[..100].iter().collect();
-            let end: String = letters[letters.len() - 100..].iter().collect();
+            let start: String = letters.iter().take(100).collect();
+            let end: String = letters[letters.len().saturating_sub(100)..]
+                .iter()
+                .collect();
             json!({"length": letters.len(), "start": start, "end": end})
         }
         Call::Outgoing { outgoing: text } => outgoing.redact(&text).into(),
@@ -123,7 +128,15 @@ fn answer(case: &Value) -> Value {
             growing,
             steps,
             before,
+            plugins: [first, later],
         } => {
+            let add = |(source, patterns): &(String, Vec<String>)| {
+                let patterns: Vec<&str> = patterns.iter().map(String::as_str).collect();
+                redactor.add_patterns(source, &patterns).unwrap();
+            };
+            first.iter().for_each(add);
+            assert_eq!(outgoing.redact_growing("", "", false).clear, 0);
+            later.iter().for_each(add);
             let words = "x ".repeat(before);
             let whole = [&words, &*growing].concat();
             let mut letters = whole.chars().peekable();
@@ -215,11 +228,14 @@ fn each_text_is_the_same_as_in_hermes() {
     }
 }
 
-/// Hermes has no such limit, but it writes the same when its search has an error.
+/// Hermes has no such limit, but it writes the same when its search has an error. The patterns of Hermes stay below the
+/// limit, so this needs one of a plugin.
 #[test]
 fn nothing_of_a_text_is_shown_after_a_failed_search() {
     let redactor = Redactor::new(true);
-    let text = format!("sk-{} and more", "a".repeat(1_100_000));
+    let count = redactor.add_patterns("one", &["one_[a-z]{4,}"]);
+    assert!(count.is_ok_and(|count| count == 1));
+    let text = format!("one_{} and more", "a".repeat(1_100_000));
     let hidden = "[redaction-unavailable]";
     assert_eq!(redactor.redact(&text, Options::default()), hidden);
     assert_eq!(redactor.redact_shown(&text, Shown::Command, false), hidden);

@@ -52,6 +52,7 @@ impl Outgoing<'_> {
     /// part never changes any more. With `is_whole`, no more text comes.
     #[must_use]
     pub fn redact_growing(&self, text: &str, shown: &str, is_whole: bool) -> Growing {
+        self.redactor.prefixes_of_growing();
         let shown = if text.starts_with(shown) {
             shown.len()
         } else {
@@ -182,7 +183,7 @@ impl Outgoing<'_> {
 
     /// If a word has the start of a key, or ends with the first letters of one.
     fn has_start(&self, word: &str) -> bool {
-        let prefixes = self.redactor.prefixes();
+        let prefixes = self.redactor.prefixes_of_growing();
         let starts = || prefixes.starts().iter().map(String::as_str);
         let is_alone = |at: usize| !word[..at].ends_with(|sign: char| sign.is_ascii_alphanumeric());
         let has_whole = starts().any(|start| word.match_indices(start).any(|(at, _)| is_alone(at)));

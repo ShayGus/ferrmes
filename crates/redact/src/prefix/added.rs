@@ -5,7 +5,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 use super::{Prefixes, end_of_class, known::KNOWN, start_of};
 use crate::{
     pattern::{Flags, Pattern, PatternError},
-    python::{is_space, repr},
+    python::{is_digit, is_space, repr},
 };
 
 /// The name of the logger in Hermes.
@@ -106,7 +106,7 @@ fn check(pattern: &str) -> Result<(), PatternError> {
 
 /// Why a pattern would make the search wrong or slow.
 fn refusal(pattern: &str) -> Option<&'static str> {
-    let shape = Shape::of(pattern.as_bytes());
+    let shape = Shape::of(pattern);
     if shape.has_open_choice {
         Some(
             "top-level alternation escapes the literal-prefix guarantee (in 'ab|.*' the prefix binds only the first \
@@ -135,16 +135,17 @@ struct Shape {
 }
 
 impl Shape {
-    fn of(pattern: &[u8]) -> Self {
+    fn of(pattern: &str) -> Self {
+        let signs = pattern.as_bytes();
         let mut shape = Self::default();
         // For each open group, if it has a repetition without an end.
         let mut groups = vec![false];
         let mut at = 0;
-        while at < pattern.len() {
+        while at < signs.len() {
             let mut repeats = false;
-            match pattern[at] {
+            match signs[at] {
                 b'\\' => at += 1,
-                b'[' => at = end_of_class(pattern, at, false),
+                b'[' => at = end_of_class(signs, at, false),
                 b'(' => groups.push(false),
                 b')' => {
                     let inner = groups.len() > 1 && groups.pop().unwrap_or_default();
@@ -164,15 +165,17 @@ impl Shape {
 }
 
 /// If `*`, `+` or `{2,}` is at this place.
-fn repeats_without_end(pattern: &[u8], at: usize) -> bool {
-    match pattern.get(at..) {
-        Some([b'*' | b'+', ..]) => true,
-        Some([b'{', rest @ ..]) => {
-            let count = rest.split(|byte| *byte == b'}').next().unwrap_or_default();
-            matches!(count, [least @ .., b','] if !least.is_empty() && least.iter().all(u8::is_ascii_digit))
-        }
-        _ => false,
-    }
+fn repeats_without_end(pattern: &str, at: usize) -> bool {
+    // A part of a letter is no such sign.
+    let Some(rest) = pattern.get(at..) else {
+        return false;
+    };
+    let least = rest
+        .strip_prefix('{')
+        .and_then(|rest| rest.split_once('}'))
+        .and_then(|(count, _)| count.strip_suffix(','));
+    rest.starts_with(['*', '+'])
+        || least.is_some_and(|least| !least.is_empty() && least.chars().all(is_digit))
 }
 
 #[cfg(test)]

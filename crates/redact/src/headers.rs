@@ -58,19 +58,19 @@ fn reference() -> String {
         "secret-tool lookup",
     ];
     /// `=` in a word gives a value to the command, unless the word is an option.
-    const LETTER: &str = r"(?:[^()<>|&;$`=\s]|\$(?:\{[A-Za-z_]\w*\}|[A-Za-z_]\w*+))";
-    const NAME: &str = r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*";
+    const LETTER: &str = r"(?:[^()<>|&;$`=\s]++|\$(?:\{[A-Za-z_]\w*\}|[A-Za-z_]\w*+))";
+    const NAME: &str = r"[A-Za-z_$][\w$]*+(?:\.[A-Za-z_$][\w$]*+)*+";
     let commands = COMMANDS.join("|").replace(' ', r"[ \t]+");
     let words = format!(r"(?:[ \t]+(?:-{LETTER}*+(?:={LETTER}*+)?|(?!-){LETTER}++)){{0,24}}[ \t]*");
     let path = format!(r#"\.?{NAME}(?:\[\s*(?:'[\w.-]+'|"[\w.-]+"|\d+)\s*\])*"#);
     let template = format!(r"\s*{path}(?:\s*\|\s*{NAME})*\s*");
     [
         &format!(r"(?:(?P<name>\\?\$\{{(?:env:)?{NAME}\}}"),
-        r"|\$[A-Z_][A-Z0-9_]*|\$env:[A-Za-z_]\w*",
-        r"|\{[A-Za-z_][\w.]*\}|%(?:\([A-Za-z_]\w*\))?s|%[A-Z_][A-Z0-9_]*%",
-        r"|(?:\$env|process\.env|import\.meta\.env)\.[A-Za-z_]\w*)",
+        r"|\$[A-Z_][A-Z0-9_]*+|\$env:[A-Za-z_]\w*+",
+        r"|\{[A-Za-z_][\w.]*+\}|%(?:\([A-Za-z_]\w*+\))?s|%[A-Z_][A-Z0-9_]*+%",
+        r"|(?:\$env|process\.env|import\.meta\.env)\.[A-Za-z_]\w*+)",
         &format!(r"|\$\((?:{commands})(?![\w.-]){words}\)"),
-        &format!(r"|\{{\{{(?:{template}\}}\}}|\.?(?:{NAME})?)|<[A-Za-z][\w.-]*>"),
+        &format!(r"|\{{\{{(?:{template}\}}\}}|\.?(?:{NAME})?)|<[A-Za-z][\w.-]*+>"),
         r")[`)\]},;]*",
     ]
     .concat()
@@ -145,7 +145,7 @@ pub(crate) fn redact(mut text: String) -> Result<String> {
                 "(",
                 NAMES,
                 r"[ \t]*:[ \t]*)((?:[<(&;|]+(?![\s;&|<>()]|$))?",
-                r#"(?:[^\s"';&|<>()`\\]|[;&|](?![\s;&|<>()]|$))+)"#,
+                r#"(?:[^\s"';&|<>()`\\]++|[;&|](?![\s;&|<>()]|$))++)"#,
             ]
             .concat(),
             Flags::IGNORE_CASE,
@@ -238,7 +238,7 @@ fn redact_cookies(mut text: String) -> Result<String> {
     /// In a line with other text. `Set-Cookie:` can also have a long key without a name.
     static IN_LINE: LazyLock<Pattern> = LazyLock::new(|| {
         let pair =
-            format!(r#"{COOKIE_NAME}(?:"[^"\r\n]*"|(?:[^\s;\\"'`]|'(?![\s'"`;&|<>()]|$))*)"#);
+            format!(r#"{COOKIE_NAME}(?:"[^"\r\n]*+"|(?:[^\s;\\"'`]++|'(?![\s'"`;&|<>()]|$))*+)"#);
         anywhere(
             &format!(
                 r#"(\b(?P<set>Set-)?Cookie:[ \t]*)((?:{pair}(?:;[ \t]*{pair})*|(?(set)[^\s\\"';&|<>()$`*=]{{16,}}+(?![^\s;])|(?!))))"#
@@ -282,15 +282,18 @@ pub(crate) fn redact_json(mut text: String) -> Result<String> {
         )
     });
     static VARIABLE: LazyLock<Pattern> = LazyLock::new(|| whole(SHELL_VARIABLE, Flags::NONE));
-    text = KEY.replace(text, |found| {
-        let value = json_value(found.group(2));
-        let stays = is_masked(&value) || reads_a_variable(&value) || VARIABLE.is_match(&value)?;
-        Ok((!stays).then(|| hide_json_value(found, &value)))
-    })?;
-    text = COOKIE.replace(text, |found| {
-        let value = json_value(found.group(2));
-        Ok(is_cookie(&value, false)?.then(|| hide_json_value(found, &value)))
-    })?;
+    for pattern in [&KEY, &COOKIE] {
+        text = pattern.replace(text, |found| {
+            let value = json_value(found.group(2));
+            // The pattern also finds `COOKİE`, but its small letters are not `cookie`.
+            let is_key = if found.group(1).to_lowercase().contains("cookie") {
+                is_cookie(&value, false)?
+            } else {
+                !is_masked(&value) && !reads_a_variable(&value) && !VARIABLE.is_match(&value)?
+            };
+            Ok(is_key.then(|| hide_json_value(found, &value)))
+        })?;
+    }
     for pattern in [&KEY_WITHOUT_END, &COOKIE_WITHOUT_END] {
         text = pattern.replace(text, |found| {
             Ok(Some(hide_json_value(found, &json_value(found.group(2)))))
@@ -317,20 +320,20 @@ pub(crate) fn redact_cookie_setting(text: String) -> Result<String> {
         anywhere(
             concat!(
                 r"(?<![\w?&])((?:[A-Za-z0-9]+_)*+cookie\s*=(?!=)\s*)",
-                r#"(?:(?P<q>["'])(?P<quoted>(?:(?!(?P=q))[^\\\r\n]|\\.)*)(?P=q)"#,
+                r#"(?:(?P<quoted>"(?:[^"\\\r\n]|\\.)*+"|'(?:[^'\\\r\n]|\\.)*+')"#,
                 r#"(?P<tail>(?:\\.|'[^'\r\n]*+'|"[^"\s\\,:{}\[\]]*+"|[^\s"'\\;&|<>(),]++)*+)"#,
-                r#"|(?P<bare>(?:[^\s"'`\\;,&|<>()]|&(?![&\s]|$)|;(?=[!#$%'*+\-.^_|~0-9A-Za-z]+=))+))"#
+                r#"|(?P<bare>(?:[^\s"'`\\;,&|<>()]++|&(?![&\s]|$)|;(?=[!#$%'*+\-.^_|~0-9A-Za-z]++=))++))"#
             ),
             Flags::IGNORE_CASE,
         )
     });
     SETTING.replace(text, |found| {
         let name = found.group(1);
-        let quoted = found.place(3);
+        let quoted = found.place(2);
         // A shell joins a part in quotes and the part after it to one word.
-        let is_one_part = found.get(3).is_some() && found.group(4).is_empty();
+        let is_one_part = found.get(2).is_some() && found.group(3).is_empty();
         let value = if is_one_part {
-            quoted
+            quoted.start + 1..quoted.end - 1
         } else {
             found.place(1).end..found.place(0).end
         };

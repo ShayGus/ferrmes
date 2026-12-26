@@ -38,10 +38,16 @@ fn redact_json(mut text: String) -> Result<String> {
             Flags::IGNORE_CASE,
         )
     });
-    /// The same in a JSON text that is itself a value of JSON.
+    /// The same in a JSON text that is itself a value of JSON. The third group is `\\2` without its first sign, which
+    /// ends the name.
     static KNOWN_IN_TEXT: LazyLock<Pattern> = LazyLock::new(|| {
         anywhere(
-            &[r#"((\\+)""#, JSON_NAMES, r#"\2")\s*:\s*\2"([^"\\]+)\2""#].concat(),
+            &[
+                r#"((\\(\\*))"(?>"#,
+                JSON_NAMES,
+                r#"\\)\3")\s*:\s*\2"([^"\\]++)\2""#,
+            ]
+            .concat(),
             Flags::IGNORE_CASE,
         )
     });
@@ -61,7 +67,7 @@ fn redact_json(mut text: String) -> Result<String> {
     let is_in_text = text.contains("\\\"");
     text = KNOWN.replace(text, |found| {
         let (name, value) = (found.group(1), found.group(2));
-        let is_header = name.eq_ignore_ascii_case("\"apikey\"");
+        let is_header = name.to_lowercase() == "\"apikey\"";
         if is_header || !is_secret_value(name, value)? {
             return Ok(None);
         }
@@ -69,7 +75,7 @@ fn redact_json(mut text: String) -> Result<String> {
     })?;
     if is_in_text {
         text = KNOWN_IN_TEXT.replace(text, |found| {
-            let (name, signs, value) = (found.group(1), found.group(2), found.group(3));
+            let (name, signs, value) = (found.group(1), found.group(2), found.group(4));
             if !is_secret_value(name, value)? {
                 return Ok(None);
             }
