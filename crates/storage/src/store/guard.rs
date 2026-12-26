@@ -145,7 +145,11 @@ impl Guard {
     }
 
     /// Ends all writes after an error that says that the file is damaged.
-    pub(super) fn stop_for_damage(&mut self, conn: Option<&Connection>, cause: String) -> StoreError {
+    pub(super) fn stop_for_damage(
+        &mut self,
+        conn: Option<&Connection>,
+        cause: String,
+    ) -> StoreError {
         mark_damaged(&self.path, &cause);
         self.stop_last_checkpoint(conn);
         let path = show_path(&self.path);

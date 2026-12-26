@@ -131,6 +131,7 @@ Four more lists are about the file itself. Their tests are in the source of the 
 - `upgrade_cases.json` has files of older versions of Hermes, and `upgrade_answers.json` has what Hermes v1.0.8 makes of them. The scripts in `old_files/` give a file its older form. The step `dump` shows all rows, each object that is different from a new file, and if the search indexes fit the messages. The Rust side is the same as for `file_cases.json`.
 - `journal_cases.json` has a connection that gives prepared answers and errors, as a network disk or a bad disk does. `journal_answers.json` has the mode that Hermes chooses, its statements and its log. The Rust side is in `crates/storage/src/journal/mod.rs`.
 - `holder_cases.json` has programs that have the file open, command lines of programs with another home, the locks of a program on its own file, and parents of a test run. `holder_answers.json` has what Hermes finds. The Rust side is `crates/storage/src/holders/cases.rs`.
+- `notice_cases.json` has errors of an open, and `notice_answers.json` has what Hermes tells a person about each of them. The Rust side is in `crates/storage/src/notices.rs`.
 
 Hermes gives some other answers on macOS. `macos_answers.json` has only those, by list and case. They come from the same commands on macOS 26. On macOS the Rust tests take them in place of the answers from Linux.
 
@@ -147,6 +148,7 @@ oracle files "$FOLDER"/file_cases.json > "$FOLDER"/file_answers.json
 oracle files "$FOLDER"/upgrade_cases.json > "$FOLDER"/upgrade_answers.json
 oracle journal "$FOLDER"/journal_cases.json > "$FOLDER"/journal_answers.json
 oracle holders "$FOLDER"/holder_cases.json > "$FOLDER"/holder_answers.json
+oracle notices "$FOLDER"/notice_cases.json > "$FOLDER"/notice_answers.json
 oracle schema > "$FOLDER"/tables.sql
 SCRIPTS=$(mktemp -d)
 oracle scripts "$SCRIPTS"  # compare with the files of the same names in crates/storage/src

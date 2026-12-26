@@ -9,7 +9,7 @@ use std::{
     sync::{Arc, PoisonError},
 };
 
-use ferrmes_storage::{Reader, SqliteProblem, Store, StoreError, StoreOptions, str_repr};
+use ferrmes_storage::{Reader, SqliteProblem, Store, StoreError, StoreOptions, cause_in, str_repr};
 use tokio::{
     sync::{Mutex, Semaphore},
     task::spawn_blocking,
@@ -109,29 +109,6 @@ impl StorageError {
             },
         }
     }
-}
-
-/// The reason that the text of an error names. The first phrase in this order counts. The phrases are from Hermes (MIT,
-/// see test-kit/HERMES-LICENSE).
-fn cause_in(text: &str) -> &'static str {
-    const PHRASES: [(&str, &str); 13] = [
-        ("turn lease", "turn_lease"),
-        ("closed by compression", "compression_closed"),
-        ("being compressed", "compression"),
-        ("compression lease", "compression"),
-        ("deleted state.db-wal", "deleted_wal"),
-        ("deleted state.db-shm", "deleted_wal"),
-        ("was replaced underneath", "replaced"),
-        ("locked", "locked"),
-        ("busy", "locked"),
-        ("foreign key constraint failed", "session_row_missing"),
-        ("disk", "disk"),
-        ("readonly", "disk"),
-        ("read-only", "disk"),
-    ];
-    let text = text.to_lowercase();
-    let found = PHRASES.iter().find(|(phrase, _)| text.contains(phrase));
-    found.map_or("unknown", |(_, cause)| cause)
 }
 
 pub(super) struct Storage {

@@ -109,7 +109,8 @@ impl Store {
         let pattern = like_start(start);
         let ranges = key_ranges(start);
         self.read(|conn| {
-            const ALL: &str = "SELECT rowid, key, value FROM state_meta WHERE key LIKE ? ESCAPE '\\'";
+            const ALL: &str =
+                "SELECT rowid, key, value FROM state_meta WHERE key LIKE ? ESCAPE '\\'";
             if ranges.is_empty() {
                 let mut statement = conn.prepare(ALL)?;
                 let rows = statement.query_map([&pattern], SmallValue::from_row)?;

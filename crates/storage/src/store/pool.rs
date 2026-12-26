@@ -306,9 +306,7 @@ impl Pool {
     pub(super) fn join(self: &Arc<Self>, site: Site) {
         let mut members = lock(&self.budget.members);
         members.list.push((Arc::downgrade(self), site));
-        members
-            .list
-            .retain(|(member, _)| member.strong_count() > 0);
+        members.list.retain(|(member, _)| member.strong_count() > 0);
         let count = members.list.len();
         if count <= USUAL_STORES || mem::replace(&mut members.has_warned, true) {
             return;

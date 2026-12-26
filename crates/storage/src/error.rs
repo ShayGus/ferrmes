@@ -232,10 +232,14 @@ pub fn says_disk_full(text: &str) -> bool {
     DISK_FULL.iter().any(|part| text.contains(part))
 }
 
+/// Whether an error with this text, in small letters, is about damage of the file.
+pub(crate) fn says_damage(text: &str) -> bool {
+    const DAMAGE: [&str; 3] = ["malformed", "not a database", "database corruption"];
+    DAMAGE.iter().any(|part| text.contains(part))
+}
+
 /// Hermes looks into the text for most kinds, so JSON that is "malformed" is damage too, and a trigger can give each text.
 pub(crate) fn sqlite_problem(error: &rusqlite::Error) -> SqliteProblem {
-    const DAMAGED: [&str; 3] = ["malformed", "not a database", "database corruption"];
-
     let text = sqlite_message(error).to_lowercase();
     let has = |part: &&str| text.contains(*part);
     if says_disk_full(&text) {
@@ -248,7 +252,7 @@ pub(crate) fn sqlite_problem(error: &rusqlite::Error) -> SqliteProblem {
         SqliteProblem::DamagedIndex
     } else if is_schema_damage(error) {
         SqliteProblem::DamagedSchema
-    } else if DAMAGED.iter().any(has) {
+    } else if says_damage(&text) {
         SqliteProblem::Damaged
     } else if has(&"unable to open database file") {
         SqliteProblem::CannotOpen

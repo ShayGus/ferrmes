@@ -10,10 +10,7 @@ use std::{
     collections::{HashMap, HashSet},
     env,
     path::{Path, PathBuf},
-    sync::{
-        Arc, Condvar, LazyLock, Mutex, MutexGuard, PoisonError,
-        atomic::Ordering,
-    },
+    sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard, PoisonError, atomic::Ordering},
     time::Duration,
 };
 
@@ -585,7 +582,10 @@ mod tests {
         }
         let lines = log.lines();
         let warnings = lines.iter().filter(|line| line.starts_with("WARNING"));
-        assert_eq!(warnings.collect::<Vec<_>>(), expected.iter().collect::<Vec<_>>());
+        assert_eq!(
+            warnings.collect::<Vec<_>>(),
+            expected.iter().collect::<Vec<_>>()
+        );
     }
 
     /// `test_inode_replacement_retires_the_old_generation` in
@@ -663,7 +663,14 @@ mod tests {
                         let mut store = open(path);
                         let name = format!("{part}-{round}");
                         create(&mut store, &name).unwrap();
-                        assert!(store.reader().unwrap().session(&id(&name)).unwrap().is_some());
+                        assert!(
+                            store
+                                .reader()
+                                .unwrap()
+                                .session(&id(&name))
+                                .unwrap()
+                                .is_some()
+                        );
                         store.close().unwrap();
                     }
                 });
@@ -671,7 +678,9 @@ mod tests {
         });
         assert_eq!(users(&path), [0; 0]);
         let count = open(&path).with_conn(|conn| {
-            conn.query_one("SELECT COUNT(*) FROM sessions", [], |row| row.get::<_, i64>(0))
+            conn.query_one("SELECT COUNT(*) FROM sessions", [], |row| {
+                row.get::<_, i64>(0)
+            })
         });
         assert_eq!(count.unwrap(), 96);
     }

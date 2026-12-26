@@ -29,7 +29,10 @@ impl StoreOptions {
         match &self.database.provider {
             Some(provider) if provider != "sqlite" => Err(StoreError::UnknownProvider {
                 provider: provider.clone(),
-                home: self.home.clone().unwrap_or_else(|| folder_of(path).to_owned()),
+                home: self
+                    .home
+                    .clone()
+                    .unwrap_or_else(|| folder_of(path).to_owned()),
             }),
             _ => Ok(()),
         }

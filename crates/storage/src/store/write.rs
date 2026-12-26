@@ -356,7 +356,10 @@ mod tests {
         reason: &rusqlite::Error,
         patience: Patience,
     ) -> Result<bool, StoreError> {
-        store.lease()?.holder.take_index_out_of_use(reason, patience)
+        store
+            .lease()?
+            .holder
+            .take_index_out_of_use(reason, patience)
     }
 
     #[test]

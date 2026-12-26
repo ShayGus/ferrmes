@@ -16,11 +16,8 @@ use rusqlite::Connection;
 use tracing::{debug, warn};
 
 use crate::{
-    StoreError, StoreOptions,
-    error::sqlite_message,
-    files::live::LiveConnection,
-    hermes_format::LOG,
-    search_index::SearchIndex,
+    StoreError, StoreOptions, error::sqlite_message, files::live::LiveConnection,
+    hermes_format::LOG, search_index::SearchIndex,
 };
 
 use super::{
@@ -210,11 +207,7 @@ impl Holder {
 
     /// A close happened while somebody still had work. No table is made here: others can close at the same time. The texts
     /// are from Hermes (MIT, see test-kit/HERMES-LICENSE).
-    fn reopen(
-        &self,
-        state: &mut State,
-        work: &'static str,
-    ) -> Result<LiveConnection, StoreError> {
+    fn reopen(&self, state: &mut State, work: &'static str) -> Result<LiveConnection, StoreError> {
         let path = self.path.display();
         if let Some(cause) = state.guard.damage_of_this_file() {
             let refused = format!(
@@ -226,11 +219,9 @@ impl Holder {
         state.guard.check_file(None)?;
         log_reopen(&self.path, work);
         let (conn, uses_log) =
-            connect(&self.path, &self.options).map_err(|reason| {
-                StoreError::ReopenFailed {
-                    work,
-                    reason: Box::new(reason),
-                }
+            connect(&self.path, &self.options).map_err(|reason| StoreError::ReopenFailed {
+                work,
+                reason: Box::new(reason),
             })?;
         self.pool.set_in_use(uses_log);
         state.guard.go_on(uses_log);

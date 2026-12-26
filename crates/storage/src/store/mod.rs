@@ -217,7 +217,10 @@ impl Store {
     /// Closes all files of this program, for its end. Returns how many.
     ///
     /// A store that somebody still uses opens its file again, and the log says so.
-    #[expect(clippy::must_use_candidate, reason = "the close is the point, not the number")]
+    #[expect(
+        clippy::must_use_candidate,
+        reason = "the close is the point, not the number"
+    )]
     pub fn close_all() -> usize {
         registry::close_all()
     }
@@ -225,7 +228,10 @@ impl Store {
     /// Closes all files in this folder, so that somebody can delete or replace it. Returns how many were open.
     ///
     /// A store that somebody still uses opens its file again at its next use.
-    #[expect(clippy::must_use_candidate, reason = "the close is the point, not the number")]
+    #[expect(
+        clippy::must_use_candidate,
+        reason = "the close is the point, not the number"
+    )]
     pub fn close_all_in(folder: &Path) -> usize {
         registry::close_all_in(folder)
     }
