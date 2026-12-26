@@ -724,6 +724,7 @@ impl Client {
                 saved_id,
                 request: session::Request::Known(Map::new()),
                 gateway: Arc::clone(identity),
+                owner: identity.user.clone(),
                 source: params.source.name().to_owned(),
                 cwd,
                 route,
@@ -1948,6 +1949,7 @@ mod tests {
                 home: PathBuf::from(profile_id),
                 shown_home: profile_id.to_owned(),
             }),
+            owner: "uid:1".to_owned(),
             source: "cli".to_owned(),
             cwd: Some("/".to_owned()),
             route: Err("unused".to_owned()),
@@ -2119,6 +2121,82 @@ mod tests {
             .map(|frame| frame.text.as_str())
             .collect::<String>();
         assert!(text.contains("permission_denied"), "{text}");
+        assert!(!text.contains("storage_unavailable"), "{text}");
+    }
+
+    /// A saved chat from an older Hermes whose owner is a login stamp (`basic:admin`) opens,
+    /// answers a turn without overwriting the row's `user_id`, and reopens cleanly afterward.
+    #[tokio::test]
+    async fn a_chat_owned_by_a_legacy_login_reopens_after_an_answer() {
+        let (endpoint, _requests, server) = model().await;
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(
+            folder.path().join("config.yaml"),
+            format!(
+                "model: {{provider: custom, default: small, base_url: '{endpoint}/a/v1', api_key: a}}\n"
+            ),
+        )
+        .unwrap();
+        let gateway = gateway(folder.path()).await;
+        let client = client(&gateway);
+        let profile = gateway.identity.profile_id.to_string();
+        let sid = local_session_id(&profile, "basic:admin", "legacy-1");
+        let key = format!("agent:main:local:dm:{sid}");
+        let when = iso_local(1000.0);
+        let entry = new_entry(&key, &sid, &when, "basic:admin");
+        let receipt = json!({
+            "profile_id": profile,
+            "principal_id": "basic:admin",
+            "request_id": "legacy-1",
+            "session_id": sid,
+            "route": key,
+            "entry": entry,
+            "policy": { super::super::UNFROZEN_POLICY_KEY: true },
+        });
+        let file = Connection::open(folder.path().join("state.db")).unwrap();
+        file.execute(
+            "INSERT INTO sessions (id, source, started_at, model, session_key, user_id, chat_id, chat_type)
+             VALUES (?1, 'cli', 1000, 'small', ?2, 'basic:admin', ?1, 'dm')",
+            (sid.as_str(), key.as_str()),
+        )
+        .unwrap();
+        file.execute(
+            "INSERT INTO state_meta (key, value) VALUES (?1, ?2)",
+            (
+                format!("gateway.local_policy.v1:{sid}"),
+                receipt.to_string(),
+            ),
+        )
+        .unwrap();
+        file.execute(
+            "INSERT INTO gateway_routing (scope, session_key, entry_json, updated_at) VALUES ('', ?1, ?2, 1000)",
+            (key.as_str(), entry.to_string()),
+        )
+        .unwrap();
+        drop(file);
+
+        let session = gateway
+            .open_saved_session(&SessionId::from(sid.clone()))
+            .await
+            .unwrap();
+        ask(&client, &session, "small").await;
+
+        // Drop in-memory session and reopen from state.db: row user_id must still be basic:admin.
+        gateway.sessions.lock().unwrap().clear();
+        let resume = read_request(&json!({
+            "method": "session.resume",
+            "params": {"session_id": sid}
+        }));
+        client.handle(&resume).await;
+        let text: String = client
+            .outbox
+            .take()
+            .await
+            .iter()
+            .map(|f| f.text.as_str())
+            .collect();
+        server.abort();
+        assert!(text.contains("\"message_count\":2"), "{text}");
         assert!(!text.contains("storage_unavailable"), "{text}");
     }
 

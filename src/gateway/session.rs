@@ -81,6 +81,8 @@ pub(super) struct About {
     /// What the client asked for. A client that asks again with the same name must ask for the same.
     pub(super) request: Request,
     pub(super) gateway: Arc<Identity>,
+    /// The owner stored in the chat's open record (`principal_id`), kept across turns and resets.
+    pub(super) owner: String,
     /// The kind of program that made the chat.
     pub(super) source: String,
     pub(super) cwd: Option<String>,
@@ -1418,7 +1420,7 @@ impl Session {
     /// Writes the route of the chat into the file. The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
     async fn save_route(&self) {
         let (id, part) = (self.about.saved_id.clone(), self.part());
-        let route = SavedRoute::local(&id, &self.about.gateway.user);
+        let route = SavedRoute::local(&id, &self.about.owner);
         let key = route.session_key.clone().unwrap_or_default();
         let work = move |store: &mut Store| store.set_route(&id, &part, &route);
         if let Err(problem) = self.storage.write(work).await {
@@ -1945,6 +1947,7 @@ mod tests {
                     home: PathBuf::from(home.path()),
                     shown_home: "~".to_owned(),
                 }),
+                owner: "uid:1".to_owned(),
                 source: "cli".to_owned(),
                 cwd: None,
                 route: Err("no model".to_owned()),

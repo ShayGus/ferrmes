@@ -615,12 +615,12 @@ impl Gateway {
             );
             return Err(Refusal::Unavailable);
         }
-        if !receipt
+        let Some(owner) = receipt
             .as_deref()
-            .is_some_and(|text| same_owner(text, user))
-        {
+            .and_then(|text| authorized_owner(text, user, user))
+        else {
             return Err(Refusal::NotTheOwner);
-        }
+        };
         let part = Part {
             id: newest.id.clone(),
             started_at: newest.started_at.as_secs_f64(),
@@ -656,6 +656,7 @@ impl Gateway {
                 cwd: session.details.cwd,
             },
             gateway: Arc::clone(&self.identity),
+            owner,
             source,
             cwd: cwd.or_else(home_of_the_person),
             route,
@@ -1348,50 +1349,45 @@ fn model_name(model: Option<&Value>) -> bool {
     }
 }
 
-/// Whether the saved owner is the person who runs the gateway, by Hermes `same_owner`.
-fn same_owner(receipt: &str, subject: &str) -> bool {
-    let Ok(value) = serde_json::from_str::<Value>(receipt) else {
-        return false;
-    };
-    let Some(stored) = value.get("principal_id").and_then(Value::as_str) else {
-        return false;
-    };
-    owners_match(stored, subject)
+/// Returns the saved owner (`principal_id`) when it belongs to `subject` under Hermes
+/// `same_owner` (`session_rules/legacy_local.py`).
+fn authorized_owner(receipt: &str, subject: &str, host: &str) -> Option<String> {
+    let value: Value = serde_json::from_str(receipt).ok()?;
+    let stored = value.get("principal_id").and_then(Value::as_str)?;
+    owners_match(stored, subject, host).then(|| stored.to_owned())
 }
 
-fn owners_match(stored: &str, subject: &str) -> bool {
+fn owners_match(stored: &str, subject: &str, host: &str) -> bool {
     if stored == subject {
         return true;
     }
-    if stored.is_empty() || subject.is_empty() {
+    if stored.is_empty() || subject.is_empty() || subject != host {
         return false;
     }
-    subject.starts_with("uid:") && (login_subject(stored) || login_stamp(stored, subject))
+    login_subject(stored, host) || login_stamp(stored, host)
 }
 
-fn login_subject(stored: &str) -> bool {
-    auth_subject(stored)
-        .is_some_and(|(provider, _, user)| !user.trim().is_empty() && is_login(&provider))
+fn owner_login(provider: &str, user: &str, host: &str) -> bool {
+    if provider == "local" {
+        return user.trim() == host;
+    }
+    matches!(
+        provider,
+        "basic" | "nous" | "self-hosted" | "session-token" | "server-internal"
+    )
+}
+
+fn login_subject(stored: &str, host: &str) -> bool {
+    auth_subject(stored).is_some_and(|(provider, _, user)| {
+        !user.trim().is_empty() && owner_login(&provider, &user, host)
+    })
 }
 
 fn login_stamp(stored: &str, host: &str) -> bool {
     let Some((provider, user)) = stored.split_once(':') else {
         return false;
     };
-    if user.trim().is_empty() || provider == "nous" {
-        return false;
-    }
-    if provider == "local" {
-        return user.trim() == host;
-    }
-    is_login(provider)
-}
-
-fn is_login(provider: &str) -> bool {
-    matches!(
-        provider,
-        "basic" | "nous" | "self-hosted" | "session-token" | "server-internal"
-    )
+    !user.trim().is_empty() && provider != "nous" && owner_login(provider, user, host)
 }
 
 fn auth_subject(subject: &str) -> Option<(String, String, String)> {
@@ -1606,6 +1602,89 @@ mod receipt_tests {
             assert_eq!(
                 refused_receipt(&parts, Some(&rec.to_string()), None).as_deref(),
                 expected["policy_missing_config_json"].as_str(),
+            );
+        }
+    }
+
+    /// Valid receipts from other Hermes surfaces (tui, gui/desktop, acp, cron, `bot_room`),
+    /// keyless/null-model chats, non-mounted Docker sandboxes, and legacy adopted receipts open;
+    /// a legacy receipt under another session id is refused.
+    #[test]
+    fn accepted_hermes_surfaces_null_model_docker_and_legacy_receipts_open() {
+        let (_fixture, _expected, base, parts) = receipt_fixtures();
+
+        for (source, platform) in [
+            ("tui", "tui"),
+            ("gui", "desktop"),
+            ("acp", "acp"),
+            ("cron", "cron"),
+            ("bot_room", "bot_room"),
+        ] {
+            let mut rec = base.clone();
+            rec["policy"]["source"] = json!(source);
+            rec["policy"]["platform"] = json!(platform);
+            assert_eq!(
+                refused_receipt(&parts, Some(&rec.to_string()), None),
+                None,
+                "{source}/{platform}"
+            );
+        }
+
+        let mut null_model = base.clone();
+        null_model["policy"]["model"] = Value::Null;
+        assert_eq!(
+            refused_receipt(&parts, Some(&null_model.to_string()), None),
+            None
+        );
+
+        let mut docker = base.clone();
+        docker["policy"]["terminal_json"] = json!(
+            r#"{"TERMINAL_ENV": "docker", "TERMINAL_DOCKER_MOUNT_CWD_TO_WORKSPACE": "False", "TERMINAL_CWD": "/workspace"}"#
+        );
+        assert_eq!(
+            refused_receipt(&parts, Some(&docker.to_string()), None),
+            None
+        );
+
+        let mut legacy = base.clone();
+        legacy["legacy_session_id"] = json!(parts[0].id.as_str());
+        assert_eq!(
+            refused_receipt(&parts, Some(&legacy.to_string()), None),
+            None
+        );
+
+        let mut wrong_legacy = base;
+        wrong_legacy["legacy_session_id"] = json!("other-chat");
+        assert_eq!(
+            refused_receipt(&parts, Some(&wrong_legacy.to_string()), None).as_deref(),
+            Some("ValueError: identity mismatch at owned_receipt:175")
+        );
+    }
+
+    /// The ten contract cases of Hermes `test_owner_rule_contract.py` (lines 32 to 41), tested
+    /// for both the host owner and another caller.
+    #[test]
+    fn owner_rule_matches_hermes_contract_cases() {
+        const OWNER: &str = "uid:501";
+        const STRANGER: &str = "uid:999999";
+        let cases = [
+            ("basic:admin", true),
+            ("local:uid:501", true),
+            (r#"auth:v1:["self-hosted","https://idp","sub"]"#, true),
+            (r#"auth:v1:["local","","uid:501"]"#, true),
+            ("local:uid:999999", false),
+            (r#"auth:v1:["local","","uid:999999"]"#, false),
+            ("telegram:42", false),
+            ("uid:999999", false),
+            ("nous:account", false),
+            (r#"auth:v1:["","","x"]"#, false),
+        ];
+        for (stamp, owned) in cases {
+            assert_eq!(owners_match(stamp, OWNER, OWNER), owned, "owner: {stamp}");
+            assert_eq!(
+                owners_match(stamp, STRANGER, OWNER),
+                stamp == STRANGER,
+                "stranger: {stamp}"
             );
         }
     }
