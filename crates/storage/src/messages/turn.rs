@@ -155,9 +155,9 @@ fn active_rows(conn: &Connection, session: &SessionId) -> rusqlite::Result<Vec<V
 }
 
 /// The last question of a person that the model gets. Questions in a row are one for the model, and the first of them
-/// stands for all.
+/// stands for all. The summary of a chat stands for itself.
 fn last_question(tx: &Transaction<'_>, session: &SessionId) -> Result<Option<i64>, StoreError> {
-    let is_from_user = |shown: &ShownMessage| matches!(shown.message.body, Message::User(_));
+    let is_from_user = |shown: &ShownMessage| matches!(&shown.message.body, Message::User(user) if !author::is_summary(&user.content));
     let mut messages = messages_of(tx, session, ACTIVE, &mut Vec::new())?;
     remove_reviews(&mut messages);
     let mut last = None;
@@ -165,7 +165,7 @@ fn last_question(tx: &Transaction<'_>, session: &SessionId) -> Result<Option<i64
         for shown in turn.iter().filter(|shown| is_from_user(shown)) {
             let content = Fields::from(&shown.message.body).content;
             let kind = shown.message.details.display_kind.as_deref();
-            if !author::is_summary(content) && author::is_from_person(content, kind)? {
+            if author::is_from_person(content, kind)? {
                 last = Some(turn[0].message.id.get());
             }
         }
@@ -294,26 +294,62 @@ mod tests {
         assert_eq!(messages[0].body, UserMessage::new("One?").into());
     }
 
-    /// Hermes says "active transcript changed before the rewind could be persisted" then.
+    /// The answers are those of `retain_refused_turn_for_display` of Hermes.
+    #[test]
+    fn a_summary_is_no_question() {
+        const SUMMARY: &str = "[CONTEXT SUMMARY]: The person asked.";
+        for (messages, refused) in [
+            (&["One?", "", SUMMARY, ""][..], Some("One?")),
+            (&["One?", "", SUMMARY], Some("One?")),
+            (&[SUMMARY, "Two?"], Some("Two?")),
+            (&["One?", "", "Two?", SUMMARY], Some("Two?")),
+            (&[SUMMARY], None),
+        ] {
+            let (_home, mut store, chat) = store_with_chat();
+            for text in messages {
+                let message = if text.is_empty() {
+                    AssistantMessage::new("Hi.").into()
+                } else {
+                    asked(text).message
+                };
+                store.append(&chat, &message).unwrap();
+            }
+            let is_there = store.refuse_question(&chat, "No.").unwrap();
+            let shown = store.reader().unwrap().shown_messages(&chat);
+            let shown = shown.unwrap().unwrap();
+            let is_refused = |shown: &&ShownMessage| {
+                shown.message.details.display_kind.as_deref() == Some(REFUSED)
+            };
+            let hidden = shown.iter().find(is_refused);
+            let hidden = hidden.map(|shown| Fields::from(&shown.message.body).content);
+            assert_eq!(is_there, refused.is_some());
+            assert_eq!(hidden, refused.map(Content::from).as_ref());
+        }
+    }
+
+    /// Hermes says "active transcript changed before the rewind could be persisted" for a message that the model gets.
     #[test]
     fn a_message_that_came_in_the_meantime_is_not_refused() {
-        let (home, mut store, chat) = store_with_chat();
-        store.append(&chat, &asked("One?").message).unwrap();
-        let (holds, held) = mpsc::channel();
-        let path = home.path().join("state.db");
-        let other = thread::spawn(move || {
-            let file = Connection::open(path).unwrap();
-            let add = "BEGIN IMMEDIATE; INSERT INTO messages (session_id, role, content, timestamp)
-                 VALUES ('s', 'user', 'Another?', 1)";
-            file.execute_batch(add).unwrap();
-            holds.send(()).unwrap();
-            thread::sleep(Duration::from_millis(500));
-            file.execute_batch("COMMIT").unwrap();
-        });
-        held.recv().unwrap();
-        let refused = store.refuse_question(&chat, "No.");
-        other.join().unwrap();
-        assert!(matches!(refused, Err(StoreError::InUse(_))));
-        assert_eq!(store.messages(&chat).unwrap().len(), 2);
+        for is_active in [true, false] {
+            let (home, mut store, chat) = store_with_chat();
+            store.append(&chat, &asked("One?").message).unwrap();
+            let (holds, held) = mpsc::channel();
+            let path = home.path().join("state.db");
+            let other = thread::spawn(move || {
+                let file = Connection::open(path).unwrap();
+                file.execute_batch("BEGIN IMMEDIATE").unwrap();
+                let add = "INSERT INTO messages (session_id, role, content, timestamp, active)
+                     VALUES ('s', 'user', 'Another?', 1, ?)";
+                file.execute(add, [is_active]).unwrap();
+                holds.send(()).unwrap();
+                thread::sleep(Duration::from_millis(500));
+                file.execute_batch("COMMIT").unwrap();
+            });
+            held.recv().unwrap();
+            let refused = store.refuse_question(&chat, "No.");
+            other.join().unwrap();
+            assert_eq!(matches!(refused, Err(StoreError::InUse(_))), is_active);
+            assert_eq!(matches!(refused, Ok(true)), !is_active);
+        }
     }
 }
