@@ -14,7 +14,7 @@ mod retired;
 mod retries;
 mod triggers;
 
-use std::{collections::HashMap, ops::RangeInclusive, path::Path, time::Duration};
+use std::{collections::HashMap, path::Path, time::Duration};
 
 use rusqlite::{
     Connection, OptionalExtension, params_from_iter,
@@ -305,27 +305,27 @@ fn problem_of_bytes(
 }
 
 /// The bytes of the text that `SQLite` has for a look at this table. A copy of the list of tables gives the same text, and
-/// there each broken part has a mark. The same part always has the same mark, so equal names stay equal. A name can have
-/// such a sign itself, and then the sign gets a mark too.
+/// there each broken byte has a sign of its own. The same bytes always have the same signs, so equal names stay equal. A
+/// name can have such a sign itself, and then its bytes count as broken too.
 fn bytes_of_message(conn: &Connection, table: &str) -> rusqlite::Result<Option<Vec<u8>>> {
-    // These signs have no meaning of their own. As all signs outside of ASCII, they are a part of a name for `SQLite`.
-    const MARKS: RangeInclusive<char> = '\u{100000}'..='\u{10fffd}';
-    let mut free = MARKS;
-    let mut marks: HashMap<Vec<u8>, char> = HashMap::new();
-    let mut mark = |bytes: &[u8]| {
-        let mark = marks.entry(bytes.into());
-        *mark.or_insert_with(|| free.next().unwrap_or_default())
+    // The sign for the byte 0. These signs have no meaning of their own. As all signs outside of ASCII, they are a part of
+    // a name for `SQLite`.
+    const FIRST: u32 = 0x10_0000;
+    let byte_of = |sign: char| u8::try_from(u32::from(sign).checked_sub(FIRST)?).ok();
+    let signs_of = |bytes: &[u8]| -> String {
+        let signs = bytes.iter().map(|byte| FIRST + u32::from(*byte));
+        signs.filter_map(char::from_u32).collect()
     };
-    let mut marked = |bytes: &[u8]| {
+    let marked = |bytes: &[u8]| {
         let mut text = String::new();
         for chunk in bytes.utf8_chunks() {
-            text.extend(chunk.valid().chars().map(|sign| match sign {
-                sign if MARKS.contains(&sign) => mark(sign.encode_utf8(&mut [0; 4]).as_bytes()),
-                sign => sign,
-            }));
-            if !chunk.invalid().is_empty() {
-                text.push(mark(chunk.invalid()));
+            for sign in chunk.valid().chars() {
+                match byte_of(sign) {
+                    Some(_) => text += &signs_of(sign.encode_utf8(&mut [0; 4]).as_bytes()),
+                    None => text.push(sign),
+                }
             }
+            text += &signs_of(chunk.invalid());
         }
         Value::Text(text)
     };
@@ -365,12 +365,10 @@ fn bytes_of_message(conn: &Connection, table: &str) -> rusqlite::Result<Option<V
     let Err(error) = probe(&copy, table) else {
         return Ok(None);
     };
-    let broken: HashMap<char, Vec<u8>> =
-        marks.into_iter().map(|(part, mark)| (mark, part)).collect();
     let mut bytes = Vec::new();
     for sign in sqlite_message(&error).chars() {
-        match broken.get(&sign) {
-            Some(part) => bytes.extend_from_slice(part),
+        match byte_of(sign) {
+            Some(byte) => bytes.push(byte),
             None => bytes.extend_from_slice(sign.encode_utf8(&mut [0; 4]).as_bytes()),
         }
     }
@@ -520,14 +518,9 @@ mod tests {
     }
 
     /// The old name of an entry, its new name and text, and what Hermes says: the broken byte, or the error.
-    type DamagedList = (
-        &'static str,
-        &'static [u8],
-        &'static [u8],
-        Result<&'static str, &'static str>,
-    );
+    type DamagedList<'a> = (&'a str, &'a [u8], &'a [u8], Result<&'a str, &'a str>);
 
-    const DAMAGED_LISTS: &[DamagedList] = &[
+    const DAMAGED_LISTS: &[DamagedList<'_>] = &[
         (
             SUBSTRINGS,
             b"tbl_\x81\x82",
@@ -640,7 +633,13 @@ mod tests {
         }
         let log = Log::start();
         let mut expected = Vec::new();
-        for (old, name, sql, answer) in DAMAGED_LISTS {
+        // A private sign for each broken part would need more signs than there are.
+        let signs: String = ('\u{100000}'..='\u{10fffd}').collect();
+        let start = b"CREATE VIRTUAL TABLE messages_fts /*";
+        let sql = [start, signs.as_bytes(), b"*/ USING a\x81(content)"].concat();
+        let answer = Ok("byte 0x81 in position 17: invalid start byte");
+        let all_signs: DamagedList<'_> = (WORDS, b"messages_fts", &sql, answer);
+        for (old, name, sql, answer) in DAMAGED_LISTS.iter().chain([&all_signs]) {
             let home = tempfile::tempdir().unwrap();
             let path = home.path().join("state.db");
             drop(Store::open_alone(&path, StoreOptions::default()).unwrap());
