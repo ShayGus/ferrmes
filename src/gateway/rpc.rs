@@ -83,8 +83,6 @@ pub(super) enum Refusal {
     Draining,
     #[error("internal_error")]
     NotWritten(#[from] serde_json::Error),
-    #[error("internal_error")]
-    PolicyYaml(#[from] serde_saphyr::Error),
     /// The settings have a mistake.
     #[error("internal error")]
     Settings(#[from] ConfigError),
@@ -110,7 +108,7 @@ impl Refusal {
                 return json!({"code": -32603, "message": message});
             }
             Self::UnknownMethod(_) => (-32601, "unknown_method"),
-            Self::NotWritten(_) | Self::PolicyYaml(_) => (-32603, message.as_str()),
+            Self::NotWritten(_) => (-32603, message.as_str()),
             Self::Storage(_) => (5001, message.as_str()),
             _ => (4001, message.as_str()),
         };
@@ -717,7 +715,6 @@ impl Client {
             request,
             request_id,
             row_cwd,
-            config: Box::new(config),
             about: About {
                 id,
                 part: Part {
@@ -740,7 +737,6 @@ impl Client {
             request,
             request_id,
             row_cwd,
-            config,
             mut about,
         } = chat;
         let _one_at_a_time = self.gateway.creates.lock().await;
@@ -767,12 +763,7 @@ impl Client {
         let drain = self.gateway.drain.clone();
         let refused = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let flag = std::sync::Arc::clone(&refused);
-        let policy_env = super::policy::PolicyEnv::for_home(
-            self.gateway.policy_host,
-            self.gateway.home.path(),
-            config.env_file(),
-        );
-        let receipt = creation_receipt(&about, &request_id, &request, &config, &policy_env)?;
+        let receipt = creation_receipt(&about, &request_id)?;
         let create = move |store: &mut Store| {
             let new_receipt = NewReceipt {
                 receipt: &receipt.receipt,
@@ -844,45 +835,25 @@ struct NewChat {
     request_id: String,
     /// The folder for the list of the chats.
     row_cwd: Option<String>,
-    config: Box<Config>,
     about: About,
 }
 
-/// The open record, route key, and route entry Hermes writes for a new local chat.
+/// The open record, route key, and route entry written for a new local chat.
 struct PreparedReceipt {
     receipt: String,
     route: String,
     entry: String,
 }
 
-/// The open record Hermes keeps for a new local chat, so a later open can refuse a mismatch.
-fn creation_receipt(
-    about: &About,
-    request_id: &str,
-    request: &Map<String, Value>,
-    config: &Config,
-    policy_env: &super::policy::PolicyEnv<'_>,
-) -> Result<PreparedReceipt, Refusal> {
+/// The open record ferrmes keeps for a new local chat so a later open can enforce owner, origin,
+/// route, and lineage checks. Migration is one-way (`ferrmes-mma.30`), so `policy` carries the
+/// unfrozen marker rather than frozen Hermes settings.
+fn creation_receipt(about: &About, request_id: &str) -> Result<PreparedReceipt, serde_json::Error> {
     let id = about.saved_id.to_string();
     let key = format!("agent:main:local:dm:{id}");
-    let cwd = about
-        .cwd
-        .as_deref()
-        .filter(|cwd| cwd.starts_with('/') || cwd.as_bytes().get(1) == Some(&b':'))
-        .unwrap_or("/");
     let when = iso_local(about.part.started_at);
     let entry = new_entry(&key, &id, &when, &about.gateway.user);
     let profile_id = about.gateway.profile_id.to_string();
-    let policy = super::policy::build_local_policy(
-        &profile_id,
-        &id,
-        about.source.as_str(),
-        cwd,
-        about.route.as_ref().ok(),
-        request,
-        config.raw_yaml(),
-        policy_env,
-    )?;
     let sorted_entry = sort_value(&entry);
     let receipt = json!({
         "profile_id": profile_id,
@@ -891,7 +862,7 @@ fn creation_receipt(
         "session_id": id,
         "route": key,
         "entry": sorted_entry,
-        "policy": policy,
+        "policy": { super::UNFROZEN_POLICY_KEY: true },
     });
     Ok(PreparedReceipt {
         receipt: serde_json::to_string(&sort_value(&receipt))?,
@@ -945,7 +916,7 @@ fn new_entry(key: &str, id: &str, when: &str, user: &str) -> Value {
     })
 }
 
-pub(super) fn sort_value(value: &Value) -> Value {
+fn sort_value(value: &Value) -> Value {
     match value {
         Value::Object(map) => {
             let mut keys: Vec<_> = map.keys().cloned().collect();
@@ -1059,7 +1030,6 @@ mod tests {
             refused: Mutex::default(),
             used: Notify::new(),
             ending: std::sync::OnceLock::new(),
-            policy_host: super::super::policy::PolicyHost::clean(),
             patience: Patience {
                 drain: Duration::ZERO,
                 restart_warning: Duration::ZERO,
@@ -1952,25 +1922,16 @@ mod tests {
         assert_eq!(active, 1);
     }
 
-    async fn assert_receipt_case(
-        fixture: &Value,
-        source: &str,
-        cwd: &str,
-        req: Map<String, Value>,
-        cfg_yaml: &str,
-        env_text: Option<&str>,
-        expected_key: &str,
-    ) {
+    /// A new local chat saves its route entry (matching the Hermes `SessionEntry` shape) and
+    /// unfrozen policy marker in `state_meta` and `gateway_routing`, and reopens cleanly on
+    /// `session.resume`.
+    #[tokio::test]
+    async fn a_new_chat_saves_its_open_record_and_reopens() {
+        let fixture: Value =
+            serde_json::from_str(include_str!("../../tests/gateway/hermes/receipt.json")).unwrap();
         let profile_id = fixture["profile_id"].as_str().unwrap();
         let session_id = fixture["session_id"].as_str().unwrap();
         let create_ts = fixture["create_timestamp"].as_str().unwrap();
-        let folder = tempfile::tempdir().unwrap();
-        std::fs::write(folder.path().join("config.yaml"), cfg_yaml).unwrap();
-        if let Some(env) = env_text {
-            std::fs::write(folder.path().join(".env"), env).unwrap();
-        }
-        let config = Config::read(folder.path()).await.unwrap();
-        let route = config.route(None).map_err(|e| e.to_string());
         let about = About {
             id: SessionId::from(session_id.to_owned()),
             saved_id: SavedId::new(session_id).unwrap(),
@@ -1987,133 +1948,22 @@ mod tests {
                 home: PathBuf::from(profile_id),
                 shown_home: profile_id.to_owned(),
             }),
-            source: source.to_owned(),
-            cwd: Some(cwd.to_owned()),
-            route,
+            source: "cli".to_owned(),
+            cwd: Some("/".to_owned()),
+            route: Err("unused".to_owned()),
         };
-        let policy_env = super::super::policy::PolicyEnv::for_home(
-            super::super::policy::PolicyHost::clean(),
-            folder.path(),
-            config.env_file(),
-        );
-        let prepared = creation_receipt(&about, "1", &req, &config, &policy_env).unwrap();
+        let prepared = creation_receipt(&about, "1").unwrap();
         let actual_ts = iso_local(1000.0);
-        let normalized = prepared.receipt.replace(&actual_ts, create_ts);
         assert_eq!(
-            normalized,
-            fixture[expected_key].as_str().unwrap(),
-            "{expected_key}"
+            prepared.entry.replace(&actual_ts, create_ts),
+            fixture["create_gateway_routing"].as_str().unwrap()
         );
-        if expected_key == "create_state_meta" {
-            let normalized_route = prepared.entry.replace(&actual_ts, create_ts);
-            assert_eq!(
-                normalized_route,
-                fixture["create_gateway_routing"].as_str().unwrap()
-            );
-        }
-    }
+        let saved: Value = serde_json::from_str(&prepared.receipt).unwrap();
+        assert_eq!(
+            saved["policy"],
+            json!({ super::super::UNFROZEN_POLICY_KEY: true })
+        );
 
-    fn req_map(pairs: &[(&str, Value)]) -> Map<String, Value> {
-        pairs
-            .iter()
-            .map(|(k, v)| ((*k).to_owned(), v.clone()))
-            .collect()
-    }
-
-    const TERMINAL_ALL_YAML: &str = "\
-model: {provider: custom, default: small, base_url: 'http://127.0.0.1:9/v1', api_key: a}
-terminal:
-  backend: docker
-  modal_mode: manual
-  degraded_mode: fail
-  cwd: /workspace
-  temp_dir: /tmp/hermes
-  timeout: 90
-  lifetime_seconds: 600
-  docker_image: alpine:3.20
-  docker_forward_env:
-    - LANG
-  modal_image: modal:latest
-  daytona_image: daytona:latest
-  vercel_runtime: node22
-  vercel_image: vercel:latest
-  ssh_host: override.example
-  ssh_user: bob
-  ssh_port: 2222
-  ssh_sync_files: false
-  ssh_passthrough_env: false
-  container_cpu: 2.0
-  container_memory: 4096
-  container_disk: 20480
-  container_persistent: false
-  docker_volumes:
-    - /a:/b
-  docker_mount_cwd_to_workspace: true
-  docker_network: false
-  docker_shm_size: 512m
-  docker_run_as_host_user: true
-  docker_snap_compat: true
-  docker_persist_across_processes: false
-  docker_orphan_reaper: false
-  sandbox_dir: /var/sandbox
-  persistent_shell: false
-  home_mode: isolated
-";
-
-    const UNSUPPORTED_POLICY_CASES: &[(&str, &str)] = &[
-        (
-            "env_interpolation",
-            "model: {provider: custom, default: small, base_url: 'http://127.0.0.1:9/v1', api_key: '${MY_KEY}'}\n",
-        ),
-        (
-            "base_url_without_provider",
-            "model: {default: small, base_url: 'http://127.0.0.1:9/v1', api_key: a}\n",
-        ),
-        (
-            "non_custom_provider",
-            "model: {provider: ollama, default: small, base_url: 'http://127.0.0.1:9/v1', api_key: a}\n",
-        ),
-        ("missing_model_section", "approvals: {mode: manual}\n"),
-        (
-            "extra_model_key",
-            "model: {provider: custom, default: small, base_url: 'http://127.0.0.1:9/v1', api_key: a, temperature: 0.5}\n",
-        ),
-        (
-            "providers_section",
-            "model: {provider: custom, default: small, base_url: 'http://127.0.0.1:9/v1', api_key: a}\nproviders:\n  other:\n    api_key: b\n",
-        ),
-        (
-            "mcp_servers_section",
-            "model: {provider: custom, default: small, base_url: 'http://127.0.0.1:9/v1', api_key: a}\nmcp_servers:\n  docs:\n    command: echo\n",
-        ),
-        ("legacy_string_model", "model: small\n"),
-        (
-            "toolset_group_name",
-            "model: {provider: custom, default: small, base_url: 'http://127.0.0.1:9/v1', api_key: a}\nplatform_toolsets:\n  cli:\n    - debugging\n",
-        ),
-        (
-            "toolset_hermes_group",
-            "model: {provider: custom, default: small, base_url: 'http://127.0.0.1:9/v1', api_key: a}\nplatform_toolsets:\n  cli:\n    - hermes\n",
-        ),
-        (
-            "disabled_toolset_group",
-            "model: {provider: custom, default: small, base_url: 'http://127.0.0.1:9/v1', api_key: a}\nagent:\n  disabled_toolsets:\n    - safe\n",
-        ),
-        (
-            "approvals_extra_key",
-            "model: {provider: custom, default: small, base_url: 'http://127.0.0.1:9/v1', api_key: a}\napprovals:\n  mode: manual\n  extra: true\n",
-        ),
-        (
-            "terminal_ssh_key",
-            "model: {provider: custom, default: small, base_url: 'http://127.0.0.1:9/v1', api_key: a}\nterminal:\n  ssh_key: /tmp/id_ed25519\n",
-        ),
-        (
-            "terminal_docker_env",
-            "model: {provider: custom, default: small, base_url: 'http://127.0.0.1:9/v1', api_key: a}\nterminal:\n  docker_env:\n    SECRET: value\n",
-        ),
-    ];
-
-    async fn assert_created_row_cwd_policy(fixture: &Value) {
         let folder = tempfile::tempdir().unwrap();
         settings(folder.path());
         let gateway = gateway(folder.path()).await;
@@ -2131,46 +1981,11 @@ terminal:
                 |row| row.get(0),
             )
             .unwrap();
-        let receipt: Value = serde_json::from_str(&raw).unwrap();
-        let mut expected: Value =
-            serde_json::from_str(fixture["cli_row_cwd_state_meta"].as_str().unwrap()).unwrap();
-        let profile = gateway.identity.profile_id.to_string();
-        expected["policy"]["config_secret_ref"] = json!(
-            expected["policy"]["config_secret_ref"]
-                .as_str()
-                .unwrap()
-                .replace(fixture["profile_id"].as_str().unwrap(), &profile)
-                .replace(fixture["session_id"].as_str().unwrap(), &id)
-        );
-        assert_eq!(receipt["policy"], expected["policy"]);
-    }
-
-    async fn assert_unfrozen_chat_reopens(unfrozen: &Value) {
-        let folder = tempfile::tempdir().unwrap();
-        std::fs::write(
-            folder.path().join("config.yaml"),
-            "model:\n  provider: custom\n  default: small\n  base_url: http://127.0.0.1:9/v1\n  api_key: a\nmcp_servers:\n  docs:\n    command: echo\n",
-        )
-        .unwrap();
-        let gateway = gateway(folder.path()).await;
-        let client = client(&gateway);
-        let create = read_request(&json!({
-            "method": "session.create",
-            "params": {"request_id": "1", "cwd": "/", "row_cwd": "/"}
-        }));
-        let id = client.create(&create).await.unwrap().id().to_string();
-        let raw: String = Connection::open(folder.path().join("state.db"))
-            .unwrap()
-            .query_row(
-                "SELECT value FROM state_meta WHERE key = ?1",
-                [format!("gateway.local_policy.v1:{id}")],
-                |row| row.get(0),
-            )
-            .unwrap();
         assert_eq!(
             serde_json::from_str::<Value>(&raw).unwrap()["policy"],
-            *unfrozen
+            json!({ super::super::UNFROZEN_POLICY_KEY: true })
         );
+
         gateway.sessions.lock().unwrap().clear();
         let resume = read_request(&json!({
             "method": "session.resume",
@@ -2186,296 +2001,6 @@ terminal:
             .collect();
         assert!(text.contains("\"message_count\":0"), "{text}");
         assert!(!text.contains("storage_unavailable"), "{text}");
-    }
-
-    async fn assert_command_receipts(fixture: &Value, std_cfg: &str) {
-        let cli_model = req_map(&[
-            ("cwd", json!("/")),
-            ("model", json!("small")),
-            ("source", json!("cli")),
-        ]);
-        let cli_row = req_map(&[
-            ("cwd", json!("/")),
-            ("row_cwd", json!("/")),
-            ("source", json!("cli")),
-        ]);
-        let empty_row = req_map(&[
-            ("cwd", json!("/")),
-            ("row_cwd", json!("")),
-            ("source", json!("cli")),
-        ]);
-        let q_req = req_map(&[
-            ("cwd", json!("/")),
-            ("row_cwd", json!("/")),
-            ("source", json!("oneshot")),
-        ]);
-        let z_req = req_map(&[("cwd", json!("/")), ("source", json!("oneshot"))]);
-        let readme_cfg = "model:\n  provider: custom\n  base_url: http://127.0.0.1:8080/v1\n  default: my-model\n";
-        assert_receipt_case(
-            fixture,
-            "cli",
-            "/",
-            cli_model,
-            std_cfg,
-            None,
-            "create_state_meta",
-        )
-        .await;
-        assert_receipt_case(
-            fixture,
-            "cli",
-            "/",
-            cli_row,
-            std_cfg,
-            None,
-            "cli_row_cwd_state_meta",
-        )
-        .await;
-        assert_receipt_case(
-            fixture,
-            "cli",
-            "/",
-            empty_row,
-            std_cfg,
-            None,
-            "cli_empty_row_cwd_state_meta",
-        )
-        .await;
-        assert_receipt_case(
-            fixture,
-            "oneshot",
-            "/",
-            q_req,
-            std_cfg,
-            None,
-            "oneshot_q_state_meta",
-        )
-        .await;
-        assert_receipt_case(
-            fixture,
-            "oneshot",
-            "/",
-            z_req.clone(),
-            std_cfg,
-            None,
-            "oneshot_z_state_meta",
-        )
-        .await;
-        assert_receipt_case(
-            fixture,
-            "oneshot",
-            "/",
-            z_req,
-            readme_cfg,
-            None,
-            "readme_example_state_meta",
-        )
-        .await;
-    }
-
-    /// The open record and route entry match every recorded Hermes v1.0.8 fixture byte-for-byte
-    /// across real `hermes chat`, `/new`, `hermes chat -q`, `hermes -z`, toolset lists, all 33
-    /// safe terminal keys with `.env` order, `approvals.mode`, and a non-ASCII cwd.
-    #[tokio::test]
-    async fn a_new_chat_saves_the_hermes_open_record() {
-        let fixture: Value =
-            serde_json::from_str(include_str!("../../tests/gateway/hermes/receipt.json")).unwrap();
-        let std_cfg = "model: {provider: custom, default: small, base_url: 'http://127.0.0.1:9/v1', api_key: a}\n";
-        let custom_cfg = "model:\n  provider: custom\n  default: small\n  base_url: http://127.0.0.1:9/v1\n  api_key: a\nterminal:\n  backend: docker\n  docker_image: alpine:latest\n  timeout: 60\nplatform_toolsets:\n  cli:\n    - terminal\n    - file\nagent:\n  disabled_toolsets:\n    - file\napprovals:\n  mode: manual\n";
-        let hermes_cli_cfg = format!("{std_cfg}platform_toolsets:\n  cli:\n    - hermes-cli\n");
-        let plain_cfg = format!(
-            "{std_cfg}platform_toolsets:\n  cli:\n    - browser\n    - file\n    - terminal\n    - web\nagent:\n  disabled_toolsets:\n    - web\n"
-        );
-        let cli_model = req_map(&[
-            ("cwd", json!("/")),
-            ("model", json!("small")),
-            ("source", json!("cli")),
-        ]);
-        let cli_row = req_map(&[
-            ("cwd", json!("/")),
-            ("row_cwd", json!("/")),
-            ("source", json!("cli")),
-        ]);
-        let non_ascii = fixture["non_ascii_cwd"].as_str().unwrap();
-        let na_req = req_map(&[
-            ("cwd", json!(non_ascii)),
-            ("model", json!("small")),
-            ("source", json!("cli")),
-        ]);
-
-        assert_command_receipts(&fixture, std_cfg).await;
-        assert_receipt_case(
-            &fixture,
-            "cli",
-            "/",
-            cli_model,
-            custom_cfg,
-            Some("TERMINAL_SSH_HOST=box.example\n"),
-            "custom_state_meta",
-        )
-        .await;
-        assert_receipt_case(
-            &fixture,
-            "cli",
-            "/",
-            cli_row.clone(),
-            &hermes_cli_cfg,
-            None,
-            "hermes_cli_toolset_state_meta",
-        )
-        .await;
-        assert_receipt_case(
-            &fixture,
-            "cli",
-            "/",
-            cli_row.clone(),
-            &plain_cfg,
-            None,
-            "plain_toolsets_state_meta",
-        )
-        .await;
-        assert_receipt_case(
-            &fixture,
-            "cli",
-            "/",
-            cli_row,
-            TERMINAL_ALL_YAML,
-            Some("TERMINAL_SSH_USER=alice\nTERMINAL_SSH_HOST=box.example\n"),
-            "terminal_all_state_meta",
-        )
-        .await;
-        assert_receipt_case(
-            &fixture,
-            "cli",
-            non_ascii,
-            na_req,
-            std_cfg,
-            None,
-            "non_ascii_state_meta",
-        )
-        .await;
-        assert_created_row_cwd_policy(&fixture).await;
-    }
-
-    /// Settings outside the Hermes-verified allowlist write `{"ferrmes_unfrozen": true}` (which
-    /// Hermes refuses on open) while ferrmes reopens the chat and still enforces ownership; invalid
-    /// YAML returns an error instead of silently falling back.
-    #[tokio::test]
-    async fn unsupported_settings_save_an_unfrozen_record_that_ferrmes_reopens() {
-        let unfrozen = json!({ super::super::policy::UNFROZEN_POLICY_KEY: true });
-        let std_cfg = "model: {provider: custom, default: small, base_url: 'http://127.0.0.1:9/v1', api_key: a}\n";
-        let req = req_map(&[("cwd", json!("/")), ("row_cwd", json!("/"))]);
-        let empty_env = IndexMap::new();
-        let clean_env = super::super::policy::PolicyEnv {
-            env_file: &empty_env,
-            managed_dir_exists: false,
-            xai_credentials_present: false,
-        };
-        let route_dir = tempfile::tempdir().unwrap();
-        settings(route_dir.path());
-        let route = Config::read(route_dir.path())
-            .await
-            .unwrap()
-            .route(Some("small"))
-            .unwrap();
-
-        for (label, yaml) in UNSUPPORTED_POLICY_CASES {
-            let policy = super::super::policy::build_local_policy(
-                "/home/user/.hermes",
-                "local-test",
-                "cli",
-                "/",
-                Some(&route),
-                &req,
-                yaml,
-                &clean_env,
-            )
-            .unwrap();
-            assert_eq!(policy, unfrozen, "{label}");
-        }
-
-        let unknown_env = IndexMap::from([("TERMINAL_UNKNOWN".to_owned(), "1".to_owned())]);
-        for (label, env_file, managed, xai) in [
-            ("unknown_terminal_env", &unknown_env, false, false),
-            ("managed_dir_exists", &empty_env, true, false),
-            ("xai_credentials_present", &empty_env, false, true),
-        ] {
-            let env = super::super::policy::PolicyEnv {
-                env_file,
-                managed_dir_exists: managed,
-                xai_credentials_present: xai,
-            };
-            let policy = super::super::policy::build_local_policy(
-                "/home/user/.hermes",
-                "local-test",
-                "cli",
-                "/",
-                Some(&route),
-                &req,
-                std_cfg,
-                &env,
-            )
-            .unwrap();
-            assert_eq!(policy, unfrozen, "{label}");
-        }
-
-        let err = super::super::policy::build_local_policy(
-            "/home/user/.hermes",
-            "local-test",
-            "cli",
-            "/",
-            Some(&route),
-            &req,
-            "model: [unterminated\n",
-            &clean_env,
-        );
-        assert!(
-            err.is_err(),
-            "invalid YAML must fail instead of returning an empty policy"
-        );
-        assert_unfrozen_chat_reopens(&unfrozen).await;
-    }
-
-    /// An `auth.json` carrying `xai-oauth` under `providers` or `credential_pool` (or damaged
-    /// JSON) forces the unfrozen record so Hermes does not see a policy missing `x_search`.
-    #[tokio::test]
-    async fn xai_oauth_in_auth_json_saves_an_unfrozen_record() {
-        let unfrozen = json!({ super::super::policy::UNFROZEN_POLICY_KEY: true });
-        let mut wrong = Vec::new();
-        for (label, auth_json) in [
-            (
-                "providers_xai_oauth",
-                r#"{"providers":{"xai-oauth":{"tokens":{"access_token":"a","refresh_token":"r"}}}}"#,
-            ),
-            (
-                "credential_pool_xai_oauth",
-                r#"{"credential_pool":{"xai-oauth":[{"access_token":"a","refresh_token":"r"}]}}"#,
-            ),
-            ("corrupt_auth_json", "{not valid json"),
-        ] {
-            let folder = tempfile::tempdir().unwrap();
-            settings(folder.path());
-            std::fs::write(folder.path().join("auth.json"), auth_json).unwrap();
-            let gateway = gateway(folder.path()).await;
-            let client = client(&gateway);
-            let create = read_request(&json!({
-                "method": "session.create",
-                "params": {"request_id": "1", "cwd": "/", "row_cwd": "/"}
-            }));
-            let id = client.create(&create).await.unwrap().id().to_string();
-            let raw: String = Connection::open(folder.path().join("state.db"))
-                .unwrap()
-                .query_row(
-                    "SELECT value FROM state_meta WHERE key = ?1",
-                    [format!("gateway.local_policy.v1:{id}")],
-                    |row| row.get(0),
-                )
-                .unwrap();
-            if serde_json::from_str::<Value>(&raw).unwrap()["policy"] != unfrozen {
-                wrong.push(label);
-            }
-        }
-        assert!(wrong.is_empty(), "expected unfrozen policy for: {wrong:?}");
     }
 
     /// A compressed chat (`end_reason = 'compression'`) answers `not_found` without logging a

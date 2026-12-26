@@ -17,7 +17,6 @@ mod network;
 mod outages;
 mod outbox;
 mod ownership;
-mod policy;
 mod privacy;
 mod recovery;
 mod repetition;
@@ -212,7 +211,6 @@ struct Gateway {
     /// The methods that a client used without a subscription. The log has one warning for each.
     refused: Mutex<HashSet<String>>,
     ending: OnceLock<Ending>,
-    policy_host: policy::PolicyHost,
     patience: Patience,
     /// The gateway takes no more work, and waits for its turns.
     drain: CancellationToken,
@@ -324,7 +322,6 @@ async fn serve(
         used: Notify::new(),
         refused: Mutex::default(),
         ending: OnceLock::new(),
-        policy_host: policy::PolicyHost::from_host(),
         patience: Patience {
             drain: config.drain_time(),
             restart_warning: config.restart_warning_time(),
@@ -1067,6 +1064,11 @@ fn missing_binding(receipt: &Value) -> Option<String> {
 }
 
 /// Checks `policy` in the exact order and wording of Hermes `restore_policy` (`gateway/session_policy.py:1184`).
+/// Marker stored in `policy` for local chats created by ferrmes (one-way migration,
+/// `ferrmes-mma.30`). ferrmes still validates owner, origin, route, and lineage on open, and still
+/// enforces every Hermes `restore_policy` check on receipts created by Hermes v1.0.8.
+pub(super) const UNFROZEN_POLICY_KEY: &str = "ferrmes_unfrozen";
+
 fn policy_refusal(policy: Option<&Value>) -> Option<String> {
     const REQUIRED: &[&str] = &[
         "config_json",
@@ -1084,7 +1086,7 @@ fn policy_refusal(policy: Option<&Value>) -> Option<String> {
                 .to_owned(),
         );
     };
-    if policy.len() == 1 && policy.get(policy::UNFROZEN_POLICY_KEY) == Some(&Value::Bool(true)) {
+    if policy.len() == 1 && policy.get(UNFROZEN_POLICY_KEY) == Some(&Value::Bool(true)) {
         return None;
     }
     for name in REQUIRED {

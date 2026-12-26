@@ -1,6 +1,7 @@
 //! Reads the settings that this part of the gateway uses from `config.yaml` and `.env`.
 
 use std::{
+    collections::HashMap,
     env, fmt, fs, io,
     num::NonZeroU32,
     path::{Path, PathBuf},
@@ -9,7 +10,6 @@ use std::{
 
 use ferrmes_storage::DatabaseSettings;
 use ferrmes_yaml::{Yaml, safe_load};
-use indexmap::IndexMap;
 use reqwest::Url;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
@@ -59,7 +59,6 @@ pub(super) struct Config {
     model: ModelSettings,
     database: DatabaseSettings,
     env: Environment,
-    raw_yaml: String,
 }
 
 /// The settings of the model. As in Hermes, a wrong value of one setting counts as no value, but a wrong `model` is a
@@ -316,11 +315,7 @@ impl Config {
         let env = Environment::read(home).await?;
         let database = DatabaseSettings::from_config(&text, |value| env.expand(&value));
         let config = Self::new(file, env).map_err(|error| invalid(error.to_string()))?;
-        Ok(Self {
-            database,
-            raw_yaml: text,
-            ..config
-        })
+        Ok(Self { database, ..config })
     }
 
     /// The settings of a gateway that starts with a mistake in `config.yaml`, as Hermes does.
@@ -330,7 +325,6 @@ impl Config {
             model: ModelSettings::default(),
             database: DatabaseSettings::unreadable(),
             env: Environment::parse(""),
-            raw_yaml: String::new(),
         }
     }
 
@@ -341,7 +335,6 @@ impl Config {
             file,
             database: DatabaseSettings::unreadable(),
             env,
-            raw_yaml: String::new(),
         })
     }
 
@@ -352,14 +345,6 @@ impl Config {
 
     fn number(&self, section: &str, name: &str) -> Option<f64> {
         self.setting(section, name)?.to_float()
-    }
-
-    pub(super) fn raw_yaml(&self) -> &str {
-        &self.raw_yaml
-    }
-
-    pub(super) fn env_file(&self) -> &IndexMap<String, String> {
-        &self.env.file
     }
 
     /// How to open the `state.db` of this home. A connection that opens later takes the settings of that time.
@@ -581,7 +566,7 @@ fn chat_completions(base_url: &str) -> Option<Url> {
 
 /// The variables from `.env`, and then those of the process. Hermes uses the same order.
 pub(super) struct Environment {
-    file: IndexMap<String, String>,
+    file: HashMap<String, String>,
 }
 
 impl Environment {
@@ -602,7 +587,7 @@ impl Environment {
     }
 
     fn parse(text: &str) -> Self {
-        let mut file = IndexMap::new();
+        let mut file = HashMap::new();
         for line in dotenvy::from_read_iter(text.as_bytes()) {
             match line {
                 Ok((name, value)) => {
