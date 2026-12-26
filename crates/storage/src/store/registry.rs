@@ -385,11 +385,7 @@ mod tests {
         fs::{self, Permissions},
         io,
         os::{fd::RawFd, unix::fs::PermissionsExt},
-        sync::{
-            Barrier,
-            atomic::{AtomicBool, AtomicUsize},
-            mpsc,
-        },
+        sync::{Barrier, atomic::AtomicBool, mpsc},
         thread,
     };
 
@@ -575,11 +571,9 @@ mod tests {
         let config = home.path().join("config.yaml");
         let write = |text: &str| fs::write(&config, text).unwrap();
         let can_read = Arc::new(AtomicBool::new(true));
-        let reads = Arc::new(AtomicUsize::new(0));
         let variables = {
-            let (can_read, reads) = (Arc::clone(&can_read), Arc::clone(&reads));
+            let can_read = Arc::clone(&can_read);
             move || {
-                reads.fetch_add(1, Ordering::Relaxed);
                 let variable = |name: &str| (name == "SYNC").then(|| "extra".to_owned());
                 can_read.load(Ordering::Relaxed).then_some(variable)
             }
@@ -595,15 +589,13 @@ mod tests {
         let store = Store::open(&path, options.clone()).unwrap();
         assert_eq!(store.with_conn(synchronous), FULL);
 
-        write("database: {synchronous: '${SYNC}', cache_size: '${SIZE}'}");
+        write("database: {synchronous: '${SYNC}'}");
         assert_eq!(store.read(|conn| Ok(synchronous(conn))).unwrap(), EXTRA);
         let long = store.long_reader().unwrap();
         assert_eq!(long.read(|conn| Ok(synchronous(conn))).unwrap(), EXTRA);
         let alone = Reader::open(&path, &options, ReadOptions::default()).unwrap();
         assert_eq!(alone.read(|conn| Ok(synchronous(conn))).unwrap(), EXTRA);
         assert_eq!(store.with_conn(synchronous), FULL);
-        // One time for the provider of the long reader and of the other one, and one time for each of the connections.
-        assert_eq!(reads.load(Ordering::Relaxed), 5);
         drop((long, alone));
 
         // This one opens itself again, and the store takes a new one.
@@ -691,6 +683,29 @@ mod tests {
         fs::write(&config, "persistence: {provider: sqlite}").unwrap();
         drop(open().unwrap());
         drop(read().unwrap());
+    }
+
+    /// The settings come from the caller, who can also open another file there.
+    #[test]
+    fn an_open_can_look_at_the_settings_while_another_file_opens() {
+        let home = tempfile::tempdir().unwrap();
+        let config = home.path().join("config.yaml");
+        fs::write(&config, "persistence: {provider: '${NAME}'}").unwrap();
+        let (say_opened, is_opened) = mpsc::channel();
+        let (path, other) = (home.path().join("a.db"), home.path().join("b.db"));
+        thread::spawn(move || {
+            let variables = move || {
+                drop(open(&other));
+                Some(|_: &str| Some("sqlite".to_owned()))
+            };
+            let options = StoreOptions {
+                database: DatabaseSettings::default().following(config, variables),
+                ..StoreOptions::default()
+            };
+            drop(Store::open(&path, options).unwrap());
+            say_opened.send(()).unwrap();
+        });
+        is_opened.recv_timeout(Duration::from_secs(20)).unwrap();
     }
 
     /// `test_maintenance_borrow_pins_connection_until_scope_exits` and

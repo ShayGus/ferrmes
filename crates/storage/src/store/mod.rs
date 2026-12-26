@@ -47,7 +47,7 @@ pub struct Store {
     creator: Creator,
     lease: Mutex<Arc<Lease>>,
     /// See [`check_provider`].
-    provider: Arc<()>,
+    provider: Arc<Mutex<bool>>,
 }
 
 /// The part that a [`Store`] has in the open file. Its drop is the close.
@@ -93,16 +93,27 @@ impl Lease {
 
 /// Refuses storage that nobody made. As `_bind_shared` in `persistence_assembly.py` of Hermes, only the first store of a
 /// file looks at the setting. The others use the same file, also after a close of all stores.
-fn check_provider(path: &Path, options: &StoreOptions) -> Result<Arc<()>, StoreError> {
-    static CHECKED: LazyLock<Mutex<HashMap<PathBuf, Weak<()>>>> = LazyLock::new(Mutex::default);
-    let mut checked = CHECKED.lock().unwrap_or_else(PoisonError::into_inner);
+///
+/// The settings come from the caller and from a disk, so only a store of the same file waits for them.
+fn check_provider(path: &Path, options: &StoreOptions) -> Result<Arc<Mutex<bool>>, StoreError> {
+    static CHECKED: LazyLock<Mutex<HashMap<PathBuf, Weak<Mutex<bool>>>>> =
+        LazyLock::new(Mutex::default);
     let file = resolved(path);
-    if let Some(provider) = checked.get(&file).and_then(Weak::upgrade) {
-        return Ok(provider);
+    let mut all = CHECKED.lock().unwrap_or_else(PoisonError::into_inner);
+    let known = all.get(&file).and_then(Weak::upgrade);
+    let provider = known.unwrap_or_else(|| {
+        all.retain(|_, provider| provider.strong_count() > 0);
+        let provider = Arc::default();
+        all.insert(file, Arc::downgrade(&provider));
+        provider
+    });
+    drop(all);
+    let mut is_checked = provider.lock().unwrap_or_else(PoisonError::into_inner);
+    if !*is_checked {
+        options.check_provider(path)?;
+        *is_checked = true;
     }
-    options.check_provider(path)?;
-    let provider = Arc::default();
-    checked.insert(file, Arc::downgrade(&provider));
+    drop(is_checked);
     Ok(provider)
 }
 
