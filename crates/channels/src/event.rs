@@ -5,6 +5,9 @@ use indexmap::IndexMap;
 /// A message that came in, in the same form for each chat app.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MessageEvent {
+    pub timestamp: std::time::SystemTime,
+    pub received_at: std::time::SystemTime,
+    pub reply_anchor_override: Option<String>,
     pub text: String,
     pub kind: MessageKind,
     pub source: SessionSource,
@@ -40,7 +43,11 @@ impl MessageEvent {
         kind: MessageKind,
         raw: RawMessage,
     ) -> Self {
+        let received_at = std::time::SystemTime::now();
         Self {
+            timestamp: received_at,
+            received_at,
+            reply_anchor_override: None,
             text: text.into(),
             kind,
             message_id: source.message_id.clone().unwrap_or_default(),

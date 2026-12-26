@@ -303,7 +303,13 @@ impl Core {
                 .await;
         }
         if !self
-            .control_authorized(&tap.actor, tap.kind, &tap.chat)
+            .control_authorized(
+                &tap.actor,
+                tap.kind,
+                &tap.chat,
+                tap.thread.as_deref(),
+                query["from"]["is_bot"] == true,
+            )
             .await
         {
             return tap

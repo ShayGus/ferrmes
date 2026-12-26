@@ -34,7 +34,24 @@ fn whatsapp_matches_the_offline_hermes_command() {
     let cases: Vec<Case> =
         serde_json::from_str(include_str!("../crates/channels/hermes/whatsapp_cli.json")).unwrap();
     assert_eq!(cases.len(), 8);
-    for case in cases {
+    let abbreviated = cases
+        .iter()
+        .filter(|case| {
+            case.args
+                .get(1)
+                .is_some_and(|arg| arg == "--passkey-browser")
+        })
+        .map(|case| {
+            let mut args = case.args.clone();
+            args[1] = "--passkey-b".into();
+            Case {
+                args,
+                exit: case.exit,
+                stdout: case.stdout.clone(),
+                stderr: case.stderr.clone(),
+            }
+        });
+    for case in cases.iter().chain(abbreviated.collect::<Vec<_>>().iter()) {
         let home = tempfile::tempdir().unwrap();
         let profile = home.path().join("profile");
         let output = Command::new(env!("CARGO_BIN_EXE_ferrmes"))

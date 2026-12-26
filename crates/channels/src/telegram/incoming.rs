@@ -40,9 +40,7 @@ pub(super) struct Incoming {
     pub immediate: bool,
 }
 
-pub(super) fn decode(
-    update: &mut Value,
-) -> Result<Option<(Box<Message>, Value)>, serde_json::Error> {
+fn decode(update: &mut Value) -> Result<Option<(Box<Message>, &mut Value)>, serde_json::Error> {
     const KINDS: [&str; 4] = [
         "message",
         "edited_message",
@@ -52,11 +50,11 @@ pub(super) fn decode(
     let Some(key) = KINDS.iter().find(|&&key| update[key].is_object()) else {
         return Ok(None);
     };
-    let raw = update[*key].take();
+    let raw = &mut update[*key];
     // PTB keeps rich blocks as an extension in api_kwargs. Their vocabulary
     // evolves independently of the typed Bot API and unknown blocks may
     // coexist with ordinary, valid text or a photo.
-    let message = match Message::deserialize(&raw) {
+    let message = match Message::deserialize(&*raw) {
         Ok(message) => message,
         Err(_)
             if !raw["rich_message"].is_null()
@@ -125,10 +123,18 @@ fn source(msg: &Message, topic: Option<i32>) -> SessionSource {
     result
 }
 
-type Authorize<'a> = &'a dyn Fn(&str, ChatKind, &str) -> Option<bool>;
+type Authorize<'a> = &'a dyn Fn(&str, ChatKind, &str, bool, Option<&str>) -> Option<bool>;
 
 impl Senders {
-    pub fn allows(&self, user: &str, kind: ChatKind, chat: &str, authorize: Authorize<'_>) -> bool {
+    fn allows(
+        &self,
+        user: &str,
+        kind: ChatKind,
+        chat: &str,
+        bot: bool,
+        topic: Option<&str>,
+        authorize: Authorize<'_>,
+    ) -> bool {
         let group = matches!(kind, ChatKind::Group | ChatKind::Forum | ChatKind::Channel);
         let groups = if group {
             self.group_users.as_ref()
@@ -146,7 +152,7 @@ impl Senders {
         {
             return true;
         }
-        let authorized = authorize(user, kind, chat).unwrap_or_else(|| {
+        let authorized = authorize(user, kind, chat, bot, topic).unwrap_or_else(|| {
             if self.profile_users.is_empty() {
                 !has_list
             } else {
@@ -157,9 +163,6 @@ impl Senders {
     }
 
     fn authorized(&self, msg: &Message, authorize: Authorize<'_>) -> bool {
-        if self.allow_bots && msg.from.as_ref().is_some_and(|actor| actor.is_bot) {
-            return true;
-        }
         let sender = msg
             .from
             .as_ref()
@@ -172,6 +175,8 @@ impl Senders {
             &sender,
             chat_kind(&msg.chat, forum),
             &msg.chat.id.to_string(),
+            msg.from.as_ref().is_some_and(|actor| actor.is_bot),
+            msg.message_thread_id.map(|id| id.to_string()).as_deref(),
             authorize,
         )
     }
@@ -449,7 +454,7 @@ impl Routing {
         Ok(Some(Prepared {
             id,
             message,
-            raw,
+            raw: raw.take(),
             topic,
             authorized,
         }))
@@ -470,6 +475,19 @@ impl Routing {
             authorized,
         } = item;
         if !authorized {
+            let user = message
+                .from
+                .as_ref()
+                .map_or_else(|| "None".to_owned(), |actor| actor.id.to_string());
+            let chat = message.chat.id;
+            if ["text", "rich_message", "location", "venue"]
+                .iter()
+                .any(|key| !raw[*key].is_null())
+            {
+                tracing::warn!(target:super::runtime::LOG,"[Telegram] Blocked unauthorized user {user} in chat {chat}");
+            } else {
+                tracing::info!(target:super::runtime::LOG,"[Telegram] Blocked media from unauthorized user {user} in chat {chat}");
+            }
             return None;
         }
         bot.observe(&message);
@@ -538,6 +556,11 @@ impl Routing {
             .and_then(|id| gates.topics.get(&(src.chat_id.clone(), id.clone())));
         src.chat_topic = binding.and_then(|entry| entry.name.clone());
         let mut event = MessageEvent::new(src, text, kind, RawMessage::Json(raw));
+        if let Some(date) =
+            std::time::UNIX_EPOCH.checked_add(std::time::Duration::from_secs(message.date))
+        {
+            event.timestamp = date;
+        }
         event.user_id.clone_from(&event.source.user_id);
         event.user_name.clone_from(&event.source.user_name);
         event.reply_to = reply;

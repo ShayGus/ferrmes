@@ -38,6 +38,7 @@ pub(super) struct Routing {
     seen: IndexSet<String>,
     pub admitted: IndexSet<String>,
     labels: IndexMap<(String, String), Labels>,
+    recorded: IndexMap<(String, String), Labels>,
     pub drafts: IndexMap<String, i64>,
     pub sealed: IndexMap<String, i64>,
     pub swallowed: IndexMap<String, i64>,
@@ -199,32 +200,59 @@ impl Context {
         if !self.settings.session_authority {
             return None;
         }
+        if save {
+            let mut state = self.routing();
+            if state.recorded.get(&key) == current.as_ref() {
+                return current;
+            }
+            state.recorded.shift_remove(&key);
+        }
+        let write = current.clone();
         let db_key = format!("gateway_chat_labels:discord:{}:{}", key.0, key.1);
         let result =
             tokio::task::spawn_blocking(move || -> Result<_, ferrmes_storage::StoreError> {
                 let mut store =
                     ferrmes_storage::Store::open(&path, ferrmes_storage::StoreOptions::default())?;
                 if save {
-                    store.record_chat_labels(&db_key, &crate::wire_json::ascii(&json!(current)))?;
+                    store.record_chat_labels(&db_key, &crate::wire_json::ascii(&json!(write)))?;
                     Ok(None)
                 } else {
                     store.chat_labels(&db_key)
                 }
             })
             .await;
-        match result {
-            Ok(Ok(Some(raw))) => serde_json::from_str(&raw).ok(),
-            Ok(Ok(None)) => None,
+        let recorded: Option<Labels> = match result {
+            Ok(Ok(Some(raw))) => Some(serde_json::from_str(&raw).ok()?),
+            Ok(Ok(None)) => current,
             _ => {
                 tracing::debug!(target:super::LOG,"relay: Discord chat labels unavailable");
-                None
+                return None;
+            }
+        };
+        let mut state = self.routing();
+        if let Some(labels) = &recorded {
+            state.recorded.insert(key.clone(), labels.clone());
+            if state.recorded.len() > 2048 {
+                state.recorded.shift_remove_index(0);
             }
         }
+        if !save {
+            state
+                .labels
+                .insert(key, recorded.clone().unwrap_or_default());
+            if state.labels.len() > 2048 {
+                state.labels.shift_remove_index(0);
+            }
+        }
+        recorded
     }
 
     pub async fn inbound(&self, Incoming { mut event, prompt }: Incoming) -> bool {
         // Only commands use this FIFO when the runner owns session admission.
         let dedupe = !self.settings.session_authority || caption_is_command(&event.text);
+        if !dedupe {
+            event.timestamp = std::time::UNIX_EPOCH;
+        }
         let Some(mut receipt) = Receipt::start(self, &event, dedupe) else {
             return true;
         };
@@ -264,6 +292,7 @@ impl Context {
         if !admitted {
             return;
         }
+        event.timestamp = std::time::UNIX_EPOCH;
         event.message_id = event.source.message_id.clone().unwrap_or_default();
         if let Some((name, topic)) = self.labels(&event.source, false).await {
             event.source.chat_name = name;

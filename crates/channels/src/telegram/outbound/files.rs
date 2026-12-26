@@ -947,10 +947,7 @@ impl Core {
         let body = caption
             .filter(|s| !s.is_empty())
             .map_or_else(|| url.to_owned(), |text| format!("{text}\n{url}"));
-        self.output.send(api, to, &body).await.map(|sent| Sent {
-            link_fallback: true,
-            ..sent
-        })
+        crate::send::link(self.output.send(api, to, &body).await)
     }
 
     async fn one(

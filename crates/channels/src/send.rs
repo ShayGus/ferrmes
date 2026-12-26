@@ -29,6 +29,14 @@ impl Recipient {
 /// What came out of sending.
 pub type SendResult = Result<Sent, SendError>;
 
+pub(crate) fn link(mut result: SendResult) -> SendResult {
+    match &mut result {
+        Ok(sent) => sent.link_fallback = true,
+        Err(error) => error.link_fallback = true,
+    }
+    result
+}
+
 /// The chat app took the message.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Sent {

@@ -85,10 +85,7 @@ impl TelegramChannel {
             Arc::clone(&gateway),
         ));
         let core = Arc::new(Core {
-            live_gates: tokio::sync::Mutex::new(settings::LiveGates::new(
-                cache.home(),
-                &settings.gates,
-            )),
+            live_gates: tokio::sync::Mutex::new(settings::LiveGates::new(&settings.gates)),
             topics: Mutex::new(topics::Catalog::new(std::mem::take(&mut settings.direct))),
             settings,
             gateway,

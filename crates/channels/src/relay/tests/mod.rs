@@ -269,7 +269,12 @@ async fn session_authority_receives_repeated_messages_but_not_repeated_commands(
             assert!(context.inbound(Incoming::decode(&event)).await);
         }
     }
-    assert_eq!(gateway.events.lock().unwrap().len(), 3);
+    let events = gateway.events.lock().unwrap();
+    assert_eq!(events.len(), 3);
+    assert_eq!(events[0].timestamp, std::time::UNIX_EPOCH);
+    assert!(events[0].received_at > events[0].timestamp);
+    assert_ne!(events[1].timestamp, std::time::UNIX_EPOCH);
+    assert_eq!(events[2].timestamp, std::time::UNIX_EPOCH);
     assert_eq!(
         crate::testing::Log::lines()
             .iter()
@@ -363,12 +368,25 @@ async fn hermes_discord_labels_survive_restart_by_scope() {
     event["source"]["chat_name"] = Value::Null;
     event["source"]["chat_topic"] = Value::Null;
     event["text"] = json!("/help");
-    let after = Context::new(profile, gateway.clone());
+    let after = Context::new(profile.clone(), gateway.clone());
     after.interaction(Incoming::decode(&event)).await;
     event["source"]["scope_id"] = json!("other");
     after.interaction(Incoming::decode(&event)).await;
+    let other = Context::new(profile, gateway.clone());
+    event["source"]["chat_name"] = json!("renamed");
+    assert!(other.inbound(Incoming::decode(&event)).await);
+    event["source"]["chat_name"] = Value::Null;
+    after.interaction(Incoming::decode(&event)).await;
+    event["source"]["scope_id"] = json!("tenant");
+    event["source"]["chat_name"] = json!("renamed");
+    assert!(other.inbound(Incoming::decode(&event)).await);
+    event["source"]["chat_name"] = Value::Null;
+    after.interaction(Incoming::decode(&event)).await;
     let events = gateway.events.lock().unwrap();
+    assert!(events[4].source.chat_name.is_none());
+    assert_eq!(events[6].source.chat_name.as_deref(), Some("garden"));
     assert_eq!(events[1].source.chat_name.as_deref(), Some("garden"));
     assert_eq!(events[1].source.chat_topic.as_deref(), Some("flowers"));
     assert!(events[2].source.chat_name.is_none());
+    assert_eq!(events[2].timestamp, std::time::UNIX_EPOCH);
 }

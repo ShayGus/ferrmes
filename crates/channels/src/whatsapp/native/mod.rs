@@ -331,6 +331,7 @@ impl Device {
         match event {
             Event::Connected(_) => {
                 self.account(&bridge.settings.session).await?;
+                bridge.console("✅ WhatsApp connected!").await;
                 let mut state = bridge.state();
                 state.status = Status::Connected;
                 state.refused = 0;

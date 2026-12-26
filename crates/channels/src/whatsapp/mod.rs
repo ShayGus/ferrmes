@@ -313,7 +313,7 @@ impl Channel for WhatsAppChannel {
             let fallback = caption
                 .filter(|s| !s.is_empty())
                 .map_or_else(|| url.to_owned(), |s| format!("{s}\n{url}"));
-            self.send(to, &fallback).await
+            crate::send::link(self.send(to, &fallback).await)
         }
     }
 

@@ -365,12 +365,16 @@ impl Core {
             return false;
         };
         let limit = self.media_limit();
+        let allow_bots = gates.senders.allow_bots;
         if file.oversized(limit).is_some()
             || event.user_id.as_deref().is_some_and(|user| {
-                self.gateway.is_sender_authorized(
+                self.gateway.telegram_authorized(
                     user,
                     event.source.chat_kind,
                     &event.source.chat_id,
+                    event.source.is_bot,
+                    event.source.thread_id.as_deref(),
+                    allow_bots,
                 ) == Some(false)
             })
         {

@@ -144,6 +144,30 @@ pub trait Gateway: Send + Sync {
         None
     }
 
+    fn telegram_authorized(
+        &self,
+        user: &str,
+        kind: ChatKind,
+        chat: &str,
+        _bot: bool,
+        _thread: Option<&str>,
+        _allow_bots: bool,
+    ) -> Option<bool> {
+        self.is_sender_authorized(user, kind, chat)
+    }
+
+    fn telegram_topic_transfer<'a>(
+        &'a self,
+        _source: &'a crate::SessionSource,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<(String, bool)>> + Send + 'a>>
+    {
+        Box::pin(async { None })
+    }
+
+    fn telegram_menu(&self, limit: usize) -> Option<(Vec<(String, String)>, usize)> {
+        self.telegram_menu_commands(limit).map(|rows| (rows, 0))
+    }
+
     /// Reports a connection that failed after a successful start.
     fn notify_fatal_error(&self, _error: ConnectError) {}
 
@@ -408,11 +432,10 @@ pub(crate) async fn send_images_default<C: Channel + ?Sized>(
                 shown = true;
             }
             Err(error) => {
-                shown |= error.link_fallback
-                    || error
-                        .raw_response
-                        .as_deref()
-                        .is_some_and(|raw| crate::python::truth(&raw["failure_notice_sent"]));
+                shown |= error
+                    .raw_response
+                    .as_deref()
+                    .is_some_and(|raw| crate::python::truth(&raw["failure_notice_sent"]));
                 error!(target: LOG, "[{name}] Failed to send image: {error}");
             }
         }
@@ -641,6 +664,22 @@ mod image_tests {
 
     use super::*;
     use crate::testing::{ScriptedChannel, read_json};
+
+    #[tokio::test]
+    async fn hermes_failed_image_link_is_neither_delivered_nor_shown() {
+        let result = crate::send::link(Err(SendError::new("failed")));
+        assert!(result.as_ref().unwrap_err().link_fallback);
+        let channel = ScriptedChannel::new([result]);
+        let image = Image {
+            url: "https://example.test/a.png".into(),
+            caption: String::new(),
+        };
+        let error = channel
+            .send_images(&Recipient::chat("chat"), &[image], Duration::ZERO)
+            .await
+            .unwrap_err();
+        assert!(!error.link_fallback);
+    }
 
     #[tokio::test]
     async fn a_link_does_not_count_as_a_delivered_image() {

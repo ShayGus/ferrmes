@@ -145,20 +145,25 @@ async fn read(headers: &HeaderMap, body: Body, limit: usize) -> Result<Vec<u8>, 
     Ok(data)
 }
 
-pub(super) fn parse_body(bytes: &[u8]) -> Option<Value> {
-    if let Some(text) = ferrmes_types::decode_json_text(bytes)
-        && let Ok(value) = parse(&text.to_string_lossy())
-    {
-        return Some(value);
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum BodyError {
+    Decode,
+    Unparseable,
+}
+
+pub(super) fn parse_body(bytes: &[u8]) -> Result<Value, BodyError> {
+    let text = ferrmes_types::decode_json_text(bytes).ok_or(BodyError::Decode)?;
+    if let Ok(value) = parse(&text.to_string_lossy()) {
+        return Ok(value);
     }
-    std::str::from_utf8(bytes).ok()?;
+    std::str::from_utf8(bytes).map_err(|_| BodyError::Unparseable)?;
     // urllib.parse.parse_qsl omits blank values. Repeated fields are
     // resolved by dict(), preserving first position and final value.
     let fields: Map<_, _> = form_urlencoded::parse(bytes)
         .filter(|(_, v)| !v.is_empty())
         .map(|(key, value)| (key.into_owned(), Value::String(value.into_owned())))
         .collect();
-    Some(Value::Object(fields))
+    Ok(Value::Object(fields))
 }
 
 impl Adapter {
@@ -254,7 +259,11 @@ impl Adapter {
         let data = if strip_bytes(body).is_empty() {
             json!({})
         } else {
-            parse_body(body).unwrap_or_default()
+            match parse_body(body) {
+                Ok(data) => data,
+                Err(BodyError::Decode) => return server_error(),
+                Err(BodyError::Unparseable) => Value::Null,
+            }
         };
         let action = if data.is_object() && data.get("action").is_none() {
             Some("status")
@@ -326,9 +335,10 @@ impl Adapter {
     ) -> Result<Response, Response> {
         let config = &route.config;
         let name = &route.name;
-        let Some(mut payload) = parse_body(data) else {
-            return Err(server_error());
-        };
+        let mut payload = parse_body(data).map_err(|error| match error {
+            BodyError::Decode => server_error(),
+            BodyError::Unparseable => problem(StatusCode::BAD_REQUEST, "Cannot parse body"),
+        })?;
         if let Some(response) = self.control(&route, &payload).await {
             return Ok(response);
         }
@@ -506,6 +516,12 @@ impl Adapter {
                 name,
             };
             if let Some(group) = render.group_key(key) {
+                if ["window_seconds", "max_wait_seconds"]
+                    .iter()
+                    .any(|key| config["coalesce"].get(*key) == Some(&Value::Null))
+                {
+                    return server_error();
+                }
                 self.coalesce(group, incoming);
                 response["status"] = json!("coalesced");
                 return reply(StatusCode::ACCEPTED, &response);

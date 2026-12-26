@@ -232,12 +232,38 @@ impl Core {
             .routing
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        let Ok(prepared) = routing.prepare(&gates, &mut update, &|user, kind, chat| {
-            self.gateway.is_sender_authorized(user, kind, chat)
+        let Ok(prepared) = routing.prepare(&gates, &mut update, &|user, kind, chat, bot, topic| {
+            self.gateway
+                .telegram_authorized(user, kind, chat, bot, topic, gates.senders.allow_bots)
         }) else {
             warn!("Ignoring malformed Telegram update");
             return None;
         };
+        if prepared.is_none() {
+            fn names(value: &Value) -> Vec<&str> {
+                let mut fields: Vec<_> = value
+                    .as_object()
+                    .into_iter()
+                    .flatten()
+                    .filter(|(_, v)| **v != false && !v.is_null())
+                    .map(|(key, _)| key.as_str())
+                    .collect();
+                fields.sort_unstable();
+                fields
+            }
+            let fields = names(&update)
+                .into_iter()
+                .map(|key| {
+                    if update[key].is_object() {
+                        format!("{key}({})", names(&update[key]).join(","))
+                    } else {
+                        key.to_owned()
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            tracing::info!(target:"plugins.platforms.telegram.update_admission","[Telegram] Update {} matched no core handler; not receipted (fields: {fields})", update["update_id"]);
+        }
         prepared.map(|item| Update::Message(item, gates))
     }
 
@@ -270,14 +296,14 @@ impl Core {
                     Some(Fetched::Settle(barrier))=>{
                         lanes.clear();
                         let delivered=finish(&mut jobs).await;
-                        self.redispatch(&worker.stop);
+                        self.redispatch(&worker.stop).await;
                         let _ack=barrier.send(delivered);
                         continue;
                     }
                     None=>break,
                 },
                 ()=self.inbox.arrival.notified(), if !worker.stop.is_cancelled()=>{
-                    self.redispatch(&worker.stop);
+                    self.redispatch(&worker.stop).await;
                     continue;
                 }
             };
@@ -328,7 +354,44 @@ impl Core {
         finish(&mut writer).await;
     }
 
-    fn redispatch(&self, stop: &CancellationToken) {
+    async fn admit(&self, event: &mut MessageEvent) -> Admission {
+        let src = &event.source;
+        if self.settings.auto_transfer
+            && src.chat_kind == crate::ChatKind::Direct
+            && src.thread_id.is_none()
+            && event.kind != MessageKind::Command
+            && !crate::text::caption_is_command(&event.text)
+            && !(event.allow_gateway_control
+                && event.text.trim().eq_ignore_ascii_case("restart gateway"))
+            && self.gateway.telegram_authorized(
+                src.user_id.as_deref().unwrap_or_default(),
+                src.chat_kind,
+                &src.chat_id,
+                src.is_bot,
+                None,
+                self.gates().await.senders.allow_bots,
+            ) != Some(false)
+            && let Some((thread, created)) = self.gateway.telegram_topic_transfer(src).await
+        {
+            event.channel_prompt = [&thread, &src.chat_id]
+                .into_iter()
+                .filter_map(|id| self.settings.gates.prompts.get(id))
+                .map(|value| crate::python::strip(value))
+                .find(|value| !value.is_empty())
+                .map(str::to_owned);
+            event.source.thread_id = Some(thread);
+            event.source.chat_topic = None;
+            event.auto_skill = None;
+            if created {
+                event.source.message_id = None;
+                event.reply_anchor_override = Some(String::new());
+            }
+            self.bind_topic(event, None).await;
+        }
+        self.gateway.admit_message(event.clone())
+    }
+
+    async fn redispatch(&self, stop: &CancellationToken) {
         let mut arrivals = std::mem::take(
             &mut self
                 .inbox
@@ -337,10 +400,8 @@ impl Core {
                 .unwrap_or_else(PoisonError::into_inner)
                 .queue,
         );
-        while let Some(envelope) = arrivals.pop_front() {
-            if stop.is_cancelled()
-                || self.gateway.admit_message(envelope.event.clone()) == Admission::Retry
-            {
+        while let Some(mut envelope) = arrivals.pop_front() {
+            if stop.is_cancelled() || self.admit(&mut envelope.event).await == Admission::Retry {
                 self.inbox.hold(envelope, false);
                 for other in arrivals {
                     self.inbox.hold(other, false);
@@ -363,9 +424,9 @@ async fn finish(tasks: &mut JoinSet<()>) -> bool {
 }
 
 impl Worker {
-    fn dispatch(&self, envelope: Envelope) {
+    async fn dispatch(&self, mut envelope: Envelope) {
         if self.stop.is_cancelled()
-            || self.core.gateway.admit_message(envelope.event.clone()) == Admission::Retry
+            || self.core.admit(&mut envelope.event).await == Admission::Retry
         {
             self.core.inbox.hold(envelope, true);
         }
@@ -389,7 +450,7 @@ impl Worker {
                         while let Some(item)=queue.recv().await{Box::pin(self.handle(item,&mut batches)).await;}
                         break;
                     }
-                    for envelope in batches.ready(Instant::now()){self.dispatch(envelope);}
+                    for envelope in batches.ready(Instant::now()){self.dispatch(envelope).await;}
                 }
             }
         }
@@ -405,11 +466,11 @@ impl Worker {
                 break;
             }
             for envelope in batches.ready(Instant::now()) {
-                self.dispatch(envelope);
+                self.dispatch(envelope).await;
             }
         }
         for envelope in batches.drain() {
-            self.dispatch(envelope);
+            self.dispatch(envelope).await;
         }
     }
 
@@ -430,8 +491,12 @@ impl Worker {
         } = item;
         let (prepared, gates) = match update {
             Update::Inline(query) => {
-                if self.core.inline(&self.api, &query).await {
+                if let Some((form, authorized)) = self.core.inline(&query).await {
                     claim.complete();
+                    if self.api.call("answerInlineQuery", &form).await.is_err() {
+                        let answer = if authorized { "answer" } else { "empty answer" };
+                        tracing::debug!(target:super::runtime::LOG,"[Telegram] inline picker {answer} failed");
+                    }
                 }
                 return;
             }
@@ -519,7 +584,7 @@ impl Worker {
                     };
                     tokio::select! {
                         biased;
-                        ()=sleep_until(due)=>for envelope in batches.ready(Instant::now()){self.dispatch(envelope);},
+                        ()=sleep_until(due)=>for envelope in batches.ready(Instant::now()){self.dispatch(envelope).await;},
                         ()=&mut download=>break,
                     }
                 }
@@ -533,7 +598,7 @@ impl Worker {
                 || kind == MessageKind::Sticker
                 || kind == MessageKind::Command && envelope.event.text.chars().count() < 4000
             {
-                self.dispatch(envelope);
+                self.dispatch(envelope).await;
             } else {
                 let caption = if carries && sender == envelope.event.user_id {
                     batches.absorb(&mut envelope, caption)
@@ -548,7 +613,7 @@ impl Worker {
                     self.core.settings.batching,
                     self.stop.is_cancelled(),
                 ) {
-                    self.dispatch(event);
+                    self.dispatch(event).await;
                 }
             }
         }

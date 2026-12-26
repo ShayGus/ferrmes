@@ -26,6 +26,7 @@ use crate::{FileCache, Gateway, TelegramChannel, TelegramSettings, listener::Lis
 pub(super) struct Script {
     pub calls: Vec<Value>,
     pub failures: VecDeque<Value>,
+    pub fail_inline: bool,
     pub updates: VecDeque<Vec<Value>>,
     pub files: VecDeque<Vec<u8>>,
     pub polls: usize,
@@ -95,6 +96,57 @@ impl Peer {
                 _ => input["extra"].get(key).cloned(),
             },
         );
+        if input["owned"] == true {
+            let home = self.home.path().to_owned();
+            options.set_profile_loader(move || {
+                #[derive(serde::Deserialize, Default)]
+                struct Config {
+                    #[serde(default)]
+                    telegram: Value,
+                    #[serde(default)]
+                    platforms: std::collections::HashMap<String, PlatformConfig>,
+                }
+                #[derive(serde::Deserialize)]
+                struct PlatformConfig {
+                    home_channel: Option<std::collections::HashMap<String, String>>,
+                }
+                let mut profile = Config::default();
+                for file in ["config.yaml", "managed.yaml"] {
+                    let path = home.join(file);
+                    if !path.try_exists()? {
+                        continue;
+                    }
+                    let layer: Config = serde_saphyr::from_str(&std::fs::read_to_string(path)?)
+                        .map_err(std::io::Error::other)?;
+                    if layer.platforms.values().any(|p| {
+                        p.home_channel
+                            .as_ref()
+                            .is_some_and(|c| !c.contains_key("chat_id"))
+                    }) {
+                        return Err(std::io::Error::other("missing chat_id"));
+                    }
+                    if !layer.telegram.is_null() {
+                        profile.telegram = layer.telegram;
+                    }
+                }
+                let users = profile.telegram["allow_from"].as_array().map(|ids| {
+                    ids.iter()
+                        .map(Value::to_string)
+                        .collect::<Vec<_>>()
+                        .join(",")
+                });
+                Ok(Some(TelegramSettings::read(
+                    |key| {
+                        if key == "TELEGRAM_ALLOWED_USERS" {
+                            users.clone()
+                        } else {
+                            None
+                        }
+                    },
+                    |key| profile.telegram.get(key).cloned(),
+                )))
+            });
+        }
         if let Some(name) = input["env"]["HERMES_PROFILE"].as_str() {
             options.set_profile_name(name);
         }
@@ -202,6 +254,9 @@ async fn receive(
 impl Script {
     fn response(&mut self, method: &str, fields: &Value, files: &Value) -> Response {
         self.calls.push(json!([method, fields, files]));
+        if method == "answerInlineQuery" && self.fail_inline {
+            return StatusCode::BAD_GATEWAY.into_response();
+        }
         if let Some(error) = self.failures.pop_front().filter(|value| !value.is_null()) {
             let code = error[0].as_u64().unwrap();
             let mut response = json!({"ok":false,"description":error[1],"error_code":code});

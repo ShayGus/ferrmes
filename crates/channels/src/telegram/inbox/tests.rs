@@ -105,7 +105,7 @@ fn a_threadless_opener_holds_the_chat_and_topic_until_the_handler_finishes() {
         for (seq, body) in messages.into_iter().enumerate() {
             let mut input = json!({"update_id":seq,"message":body});
             let prepared = routing
-                .prepare(&settings.gates, &mut input, &|_, _, _| None)
+                .prepare(&settings.gates, &mut input, &|_, _, _, _, _| None)
                 .unwrap()
                 .unwrap();
             let lane =

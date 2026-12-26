@@ -183,7 +183,7 @@ fn authorized_updates_keep_topics_actors_and_hidden_links() {
         let authorize = input["authorize"].as_bool();
         let mut routing = Routing::default();
         let event = routing
-            .prepare(&cfg.gates, &mut input["update"], &|_, _, _| authorize)
+            .prepare(&cfg.gates, &mut input["update"], &|_, _, _, _, _| authorize)
             .unwrap()
             .and_then(|item| routing.admit(&mut bot, &cfg.gates, item, false));
         let actual = match event {
@@ -223,3 +223,25 @@ mod peer;
 mod random;
 mod topics;
 mod wire;
+
+#[test]
+fn hermes_group_bot_miss_defers_to_thread_authorization() {
+    let cfg = settings(&serde_json::json!({"extra":{"allow_from":[111],"allow_bots":"all"}}));
+    let mut input = serde_json::json!({"update_id":123,"message":{"message_id":17,"date":1700000000,"from":{"id":222,"is_bot":true,"first_name":"Other"},"chat":{"id":-200,"type":"supergroup","is_forum":true},"is_topic_message":true,"message_thread_id":5,"text":"hello"}});
+    let mut routing = super::incoming::Routing::default();
+    let called = std::cell::Cell::new(false);
+    let item = routing
+        .prepare(&cfg.gates, &mut input, &|user, kind, chat, bot, thread| {
+            called.set(true);
+            assert_eq!(
+                (user, kind, chat, bot, thread),
+                ("222", crate::ChatKind::Forum, "-200", true, Some("5"))
+            );
+            Some(false)
+        })
+        .unwrap()
+        .unwrap();
+    assert!(called.get());
+    let mut bot = super::entities::Bot::new(123_456, "ExampleBot");
+    assert!(routing.admit(&mut bot, &cfg.gates, item, false).is_none());
+}

@@ -25,7 +25,7 @@ use super::{
 use crate::{
     Attachment, MessageEvent,
     python::{mime, strip},
-    url::{SplitUrl, url_for_log},
+    url::SplitUrl,
 };
 
 const LOG: &str = "gateway.relay.media";
@@ -143,7 +143,16 @@ impl Media {
         .await;
         let reply = match response {
             Ok(reply) if reply.success() && !reply.data.is_empty() => reply,
-            Ok(_) => return None,
+            Ok(reply) if reply.success() => return None,
+            Ok(reply) => {
+                let status = reply.status;
+                let reason = reqwest::StatusCode::from_u16(status)
+                    .ok()
+                    .and_then(|s| s.canonical_reason())
+                    .unwrap_or("Unknown");
+                warn!(target:LOG,"relay media download failed for {url}: HTTP Error {status}: {reason}");
+                return None;
+            }
             Err(error)
                 if matches!(
                     error.as_str(),
@@ -154,7 +163,7 @@ impl Media {
                 return None;
             }
             Err(error) => {
-                warn!(target:LOG,"relay media download failed for {}: {error}",url_for_log(url, 200));
+                warn!(target:LOG,"relay media download failed for {url}: {error}");
                 return None;
             }
         };
@@ -164,7 +173,7 @@ impl Media {
         let types = match mime::types().await {
             Ok(types) => types,
             Err(error) => {
-                warn!(target:LOG,"relay media download failed for {}: {error}",url_for_log(url, 200));
+                warn!(target:LOG,"relay media download failed for {url}: {error}");
                 return None;
             }
         };
@@ -185,11 +194,11 @@ impl Media {
         match result {
             Ok(Ok(path)) => Some((path, name)),
             Ok(Err(error)) => {
-                warn!(target:LOG,"relay media download failed: {error}");
+                warn!(target:LOG,"relay media download failed for {url}: {error}");
                 None
             }
             Err(error) => {
-                warn!(target:LOG,"relay media writer failed: {error}");
+                warn!(target:LOG,"relay media download failed for {url}: {error}");
                 None
             }
         }

@@ -38,7 +38,7 @@ enum Command {
     #[command(subcommand)]
     Gateway(Gateway),
     /// Set up `WhatsApp` integration
-    #[command(name = "whatsapp", override_help = whatsapp::HELP)]
+    #[command(name = "whatsapp", infer_long_args = true, override_help = whatsapp::HELP)]
     WhatsApp(whatsapp::Setup),
     /// Manage dynamic webhook subscriptions
     #[command(name = "webhook", disable_help_flag = true)]

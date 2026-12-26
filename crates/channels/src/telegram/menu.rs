@@ -34,22 +34,41 @@ async fn publish(api: &Api, rows: &Value, scope: &Value) -> bool {
     let mut form = Form::new();
     form.set_json("commands", rows);
     form.set_json("scope", scope);
-    if let Err(error) = api.call("setMyCommands", &form).await {
-        warn!(
-            "Telegram menu registration failed for {scope}: {}",
-            error.text
-        );
-        return false;
+    let result = api.call("setMyCommands", &form).await;
+    let count = rows.as_array().map_or(0, Vec::len);
+    if let Some(chat) = scope.get("chat_id") {
+        match &result {
+            Ok(_) => {
+                tracing::info!(target:super::runtime::LOG,"[Telegram] Lazy-registered {count} commands for forum chat {chat}")
+            }
+            Err(error) => {
+                warn!(target:super::runtime::LOG,"[Telegram] Forum command lazy-registration failed: {}",error.text)
+            }
+        }
+    } else {
+        let name = match scope["type"].as_str() {
+            Some("all_group_chats") => "BotCommandScopeAllGroupChats",
+            Some("all_private_chats") => "BotCommandScopeAllPrivateChats",
+            _ => "BotCommandScopeDefault",
+        };
+        match &result {
+            Ok(_) => {
+                tracing::info!(target:super::runtime::LOG,"[Telegram] set_my_commands OK for scope {name} ({count} cmds)")
+            }
+            Err(error) => {
+                warn!(target:super::runtime::LOG,"[Telegram] set_my_commands FAILED for scope {name}: {}",error.text)
+            }
+        }
     }
-    true
+    result.is_ok()
 }
 
 impl Core {
-    async fn menu_commands(&self, limit: usize) -> Option<Rows> {
+    async fn menu_commands(&self, limit: usize) -> Option<(Rows, usize)> {
         let gateway = Arc::clone(&self.gateway);
 
         // Resolving skill paths can involve disk I/O or a slow network mount.
-        match tokio::task::spawn_blocking(move || gateway.telegram_menu_commands(limit)).await {
+        match tokio::task::spawn_blocking(move || gateway.telegram_menu(limit)).await {
             Ok(rows) => rows,
             Err(error) => {
                 warn!("Telegram command discovery failed: {error}");
@@ -58,22 +77,28 @@ impl Core {
         }
     }
 
-    pub async fn inline(&self, api: &Api, query: &Value) -> bool {
-        let Some(id) = query["id"].as_str() else {
-            return false;
-        };
+    pub async fn inline(&self, query: &Value) -> Option<(Form, bool)> {
+        let id = query["id"].as_str()?;
         let mut form = Form::new();
         form.set("inline_query_id", id);
         form.set("cache_time", "10");
         form.set("is_personal", "true");
         let mut results = Vec::new();
+        let mut authorized = false;
         if let Some(user) = query["from"]["id"].as_u64().filter(|id| *id != 0) {
             let actor = user.to_string();
             if self
-                .control_authorized(&actor, crate::ChatKind::Direct, &actor)
+                .control_authorized(
+                    &actor,
+                    crate::ChatKind::Direct,
+                    &actor,
+                    None,
+                    query["from"]["is_bot"] == true,
+                )
                 .await
             {
-                let rows = self.menu_commands(usize::MAX).await.unwrap_or_default();
+                authorized = true;
+                let (rows, _) = self.menu_commands(usize::MAX).await?;
                 let (page, next) = inline_page(
                     rows,
                     query["query"].as_str().unwrap_or_default(),
@@ -84,17 +109,14 @@ impl Core {
             }
         }
         form.set_json("results", &Value::Array(results));
-        if api.call("answerInlineQuery", &form).await.is_err() {
-            tracing::debug!(target:super::runtime::LOG,"[Telegram] inline picker answer failed");
-            return false;
-        }
-        true
+        Some((form, authorized))
     }
 
     pub async fn register_menu(&self, api: &Api) {
-        let Some(rows) = self.menu_commands(self.settings.menu_limit).await else {
+        let Some((rows, hidden)) = self.menu_commands(self.settings.menu_limit).await else {
             return;
         };
+        let count = rows.len();
         let menu = commands(&rows);
         let fingerprint = (self.language(), rows);
         {
@@ -107,6 +129,9 @@ impl Core {
         for scope in ["default", "all_private_chats", "all_group_chats"] {
             publish(api, &menu, &json!({"type":scope})).await;
         }
+        if hidden > 0 {
+            tracing::info!(target:super::runtime::LOG,"[Telegram] Telegram menu: {count} commands registered, {hidden} hidden (over {} limit). Use /help <page> for the full list.",self.settings.menu_limit);
+        }
     }
 
     pub async fn forum_menu(&self, api: &Api, chat: i64, forum: bool) {
@@ -117,7 +142,7 @@ impl Core {
         if registered.forums.contains(&chat) {
             return;
         }
-        let Some(rows) = self.menu_commands(self.settings.menu_limit).await else {
+        let Some((rows, _)) = self.menu_commands(self.settings.menu_limit).await else {
             return;
         };
         if publish(

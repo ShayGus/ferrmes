@@ -102,6 +102,11 @@ impl crate::Gateway for Commands {
             proxies: None,
         }
     }
+    fn telegram_menu(&self, limit: usize) -> Option<(Vec<(String, String)>, usize)> {
+        let rows = self.telegram_menu_commands(limit)?;
+        let hidden = self.rows.lock().unwrap().len().saturating_sub(limit);
+        Some((rows, hidden))
+    }
     fn telegram_menu_commands(&self, limit: usize) -> Option<Vec<(String, String)>> {
         self.caps.lock().unwrap().push(limit);
         Some(
@@ -181,4 +186,35 @@ async fn webhook_probes_follow_renames_and_keep_the_last_good_username() {
         api.close().await;
         peer.close().await;
     }
+}
+
+#[tokio::test]
+async fn hermes_menu_reports_scopes_hidden_count_and_forum() {
+    let input = json!({"extra":{"command_menu":{"max_commands":1}}});
+    let peer = Peer::new(&input).await;
+    let gateway = Arc::new(Commands::default());
+    *gateway.language.lock().unwrap() = "en".into();
+    *gateway.rows.lock().unwrap() = vec![("a".into(), "A".into()), ("b".into(), "B".into())];
+    let channel = peer.channel(&input, gateway);
+    let api = Api::new(&channel.core.settings, None).await.unwrap();
+    crate::testing::Log::start();
+    channel.core.register_menu(&api).await;
+    channel.core.forum_menu(&api, -200, true).await;
+    let logs = crate::testing::Log::lines();
+    assert_eq!(
+        logs.iter()
+            .filter(|l| l.contains("set_my_commands OK for scope BotCommandScope"))
+            .count(),
+        3
+    );
+    assert!(
+        logs.iter()
+            .any(|l| l.contains("1 commands registered, 1 hidden (over 1 limit)"))
+    );
+    assert!(
+        logs.iter()
+            .any(|l| l.ends_with("Lazy-registered 1 commands for forum chat -200"))
+    );
+    api.close().await;
+    peer.close().await;
 }

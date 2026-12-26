@@ -169,8 +169,12 @@ impl Filters<'_> {
 }
 
 fn member<'a>(value: &'a Value, part: &str) -> Option<&'a Value> {
-    if value.is_array() && part.bytes().all(|b| b.is_ascii_digit()) {
-        value.get(part.parse::<usize>().ok()?)
+    if value.is_array() {
+        let index = part
+            .chars()
+            .map(crate::python::decimal_digit)
+            .collect::<Option<String>>()?;
+        value.get(index.parse::<usize>().ok()?)
     } else {
         value.get(part)
     }
@@ -199,5 +203,19 @@ fn search(pattern: &str, haystack: &str) -> bool {
             warn!(target: LOG, "[webhook] Invalid webhook filter regex: {error}");
             false
         }
+    }
+}
+
+#[test]
+fn hermes_decimal_array_paths_work_with_and_without_payload_prefix() {
+    let data = serde_json::json!({"items":["yes"]});
+    let filters = Filters {
+        root: Path::new("."),
+        payload: &data,
+        event: &Value::Null,
+        headers: &Value::Null,
+    };
+    for path in ["items.０", "payload.items.٠"] {
+        assert_eq!(filters.get(&Value::from(path)), Some(&Value::from("yes")));
     }
 }

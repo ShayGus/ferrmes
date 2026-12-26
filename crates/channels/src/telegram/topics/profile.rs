@@ -18,7 +18,7 @@ use tracing::warn;
 use super::Chat;
 use crate::python::{as_integer, integer, truth};
 
-pub(in crate::telegram) fn parse(text: &str) -> io::Result<Value> {
+fn parse(text: &str) -> io::Result<Value> {
     let options = serde_saphyr::options! {
         with_snippet:false,
         duplicate_keys:serde_saphyr::DuplicateKeyPolicy::Error,

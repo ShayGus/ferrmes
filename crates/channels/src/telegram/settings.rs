@@ -22,7 +22,8 @@ pub struct TelegramSettings {
     pub(super) webhook: Option<Webhook>,
     pub(super) network: Network,
     pub(super) gates: Gates,
-    gate_env: HashMap<String, String>,
+    loader: Option<std::sync::Arc<GateLoader>>,
+    pub(super) auto_transfer: bool,
     pub(super) batching: Batching,
     pub(super) max_concurrent_updates: usize,
     pub(super) output: Output,
@@ -153,25 +154,17 @@ struct Profile<'a> {
     extra: &'a dyn Fn(&str) -> Option<Value>,
 }
 
-type Version = Option<(std::time::SystemTime, u64)>;
+type GateLoader = dyn Fn() -> std::io::Result<Option<TelegramSettings>> + Send + Sync;
 
 pub(super) struct LiveGates {
-    version: Version,
-    failed: Option<Version>,
+    failed: bool,
     gates: std::sync::Arc<Gates>,
 }
 
 impl LiveGates {
-    fn version(meta: std::fs::Metadata) -> Version {
-        Some((meta.modified().ok()?, meta.len()))
-    }
-
-    pub fn new(home: &std::path::Path, gates: &Gates) -> Self {
+    pub fn new(gates: &Gates) -> Self {
         Self {
-            version: std::fs::metadata(home.join("config.yaml"))
-                .ok()
-                .and_then(Self::version),
-            failed: None,
+            failed: false,
             gates: std::sync::Arc::new(gates.clone()),
         }
     }
@@ -180,48 +173,24 @@ impl LiveGates {
 impl super::Core {
     pub(super) async fn gates(&self) -> std::sync::Arc<Gates> {
         let mut live = self.live_gates.lock().await;
-        let path = self.cache.home().join("config.yaml");
-        let version = match tokio::fs::metadata(&path).await {
-            Ok(meta) => LiveGates::version(meta),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
-            Err(_) => return live.gates.clone(),
-        };
-        if live.version != version {
-            let result = tokio::task::spawn_blocking(move || {
-                if version.is_none() {
-                    return Ok(Value::Null);
+        if let Some(loader) = self.settings.loader.clone() {
+            match tokio::task::spawn_blocking(move || loader()).await {
+                Ok(Ok(Some(settings))) => {
+                    let gates = std::sync::Arc::make_mut(&mut live.gates);
+                    let mut senders = settings.gates.senders;
+                    senders.pass_private = gates.senders.pass_private;
+                    senders.callback_allow_all = gates.senders.callback_allow_all;
+                    gates.senders = senders;
+                    gates.allowed_chats = settings.gates.allowed_chats;
+                    gates.allowed_topics = settings.gates.allowed_topics;
+                    live.failed = false;
                 }
-                super::topics::profile::parse(&std::fs::read_to_string(path)?)
-            })
-            .await;
-            if let Ok(Ok(doc)) = result {
-                let extra = |key: &str| {
-                    doc["telegram"]
-                        .get(key)
-                        .or_else(|| doc["platforms"]["telegram"]["extra"].get(key))
-                        .cloned()
-                };
-                let profile = Profile {
-                    variable: &|name| self.settings.gate_env.get(name).cloned(),
-                    extra: &extra,
-                };
-                let base = &self.settings.gates;
-                let gates = std::sync::Arc::make_mut(&mut live.gates);
-                let mut senders = profile.senders();
-                senders.pass_private = base.senders.pass_private;
-                senders.callback_allow_all = base.senders.callback_allow_all;
-                senders.configured = base.senders.configured;
-                if let Some(users) = &senders.users {
-                    senders.profile_users.clone_from(users);
+                Ok(Ok(None)) => {}
+                _ if !live.failed => {
+                    live.failed = true;
+                    tracing::warn!(target:super::runtime::LOG,"[Telegram] config.yaml changed but cannot be loaded; keeping the current allowlists");
                 }
-                gates.senders = senders;
-                gates.allowed_chats = profile.list("allowed_chats");
-                gates.allowed_topics = profile.list("allowed_topics");
-                live.version = version;
-                live.failed = None;
-            } else if live.failed != Some(version) {
-                live.failed = Some(version);
-                tracing::warn!(target:super::runtime::LOG,"[Telegram] config.yaml changed but cannot be loaded; keeping the current allowlists");
+                _ => {}
             }
         }
         live.gates.clone()
@@ -232,11 +201,13 @@ impl super::Core {
         user: &str,
         kind: crate::ChatKind,
         chat: &str,
+        thread: Option<&str>,
+        bot: bool,
     ) -> bool {
         let gates = self.gates().await;
         let senders = &gates.senders;
         self.gateway
-            .is_sender_authorized(user, kind, chat)
+            .telegram_authorized(user, kind, chat, bot, thread, senders.allow_bots)
             .unwrap_or_else(|| {
                 if senders.profile_users.is_empty() {
                     senders.callback_allow_all
@@ -248,6 +219,16 @@ impl super::Core {
 }
 
 impl TelegramSettings {
+    pub fn set_profile_loader(
+        &mut self,
+        load_validated_profile_and_overlay: impl Fn() -> std::io::Result<Option<Self>>
+        + Send
+        + Sync
+        + 'static,
+    ) {
+        self.loader = Some(std::sync::Arc::new(load_validated_profile_and_overlay));
+    }
+
     /// Reads scoped environment variables and `platforms.telegram.extra`.
     /// Preserve the profile's value types. A string such as `[12]` is one
     /// mention pattern, while a list of integers supplies no patterns.
@@ -282,18 +263,8 @@ impl TelegramSettings {
             webhook,
             network: profile.network(),
             gates: profile.gates(bindings(&groups, &direct)),
-            gate_env: [
-                ("allow_from", "TELEGRAM_ALLOWED_USERS"),
-                ("group_allow_from", "TELEGRAM_GROUP_ALLOWED_USERS"),
-                ("group_allowed_chats", "TELEGRAM_GROUP_ALLOWED_CHATS"),
-                ("allowed_chats", "TELEGRAM_ALLOWED_CHATS"),
-                ("allowed_topics", "TELEGRAM_ALLOWED_TOPICS"),
-                ("allow_bots", "TELEGRAM_ALLOW_BOTS"),
-            ]
-            .into_iter()
-            .filter(|(key, _)| profile.raw(key).is_none())
-            .filter_map(|(_, var)| Some((var.to_owned(), profile.env(var)?)))
-            .collect(),
+            loader: None,
+            auto_transfer: profile.flag("dm_topic_auto_transfer", false),
             groups,
             direct,
             batching: profile.batching(),

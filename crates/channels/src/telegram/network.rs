@@ -54,21 +54,13 @@ impl Pool {
         })
     }
 
-    /// The writer waits until all concurrent readers are finished. A
-    /// second failure from a retiring pool cannot retire the replacement.
     async fn retire(&self, generation: usize) {
-        let previous = {
-            let mut current = self.client.write().await;
-            if generation != current.0 {
-                return;
-            }
-            let Ok(next) = HttpClient::new(self.options.clone()) else {
-                return;
-            };
-            current.0 = current.0.wrapping_add(1);
-            std::mem::replace(&mut current.1, next)
-        };
-        previous.close().await;
+        let mut current = self.client.write().await;
+        if generation == current.0
+            && let Ok(next) = HttpClient::new(self.options.clone())
+        {
+            *current = (generation.wrapping_add(1), next);
+        }
     }
 }
 
@@ -363,10 +355,8 @@ impl Paths {
                 limits.connect = limits.connect.min(slice);
             }
             let pool = &self.pools[slot];
-            let current = pool.client.read().await;
-            let generation = current.0;
-            let response = current
-                .1
+            let (generation, client) = pool.client.read().await.clone();
+            let response = client
                 .request_limited(
                     method.clone(),
                     url,
@@ -382,9 +372,10 @@ impl Paths {
                     .as_ref()
                     .map_or_else(|| HOST.to_owned(), |(_, ip)| ip.to_string())
             };
+            let current = pool.client.read().await;
             let error = match response {
                 Ok(response) => {
-                    if count > 1 {
+                    if generation == current.0 && count > 1 {
                         if let Some((failed, reason)) = self
                             .last_failure
                             .lock()
@@ -405,7 +396,8 @@ impl Paths {
             };
             let retry = count > 1 && unsent(error.kind);
             let retire = retry || post_send(error.kind);
-            let unpinned = retire
+            let unpinned = generation == current.0
+                && retire
                 && self
                     .sticky
                     .compare_exchange(slot, UNSET, Ordering::AcqRel, Ordering::Relaxed)
@@ -467,8 +459,6 @@ impl Paths {
         }))
     }
 
-    /// Retire just the pools involved in a reconnect. Readers finish
-    /// before their generation's client is replaced.
     pub async fn renew(&self) {
         self.sticky.store(UNSET, Ordering::Release);
         futures_util::future::join_all(self.pools.iter().map(|pool| async {
@@ -566,5 +556,48 @@ async fn hermes_connect_failures_retire_each_pool_and_unpin_the_failed_path() {
         logs.iter()
             .any(|line| line.contains("unreachable via all paths"))
     );
+    paths.close().await;
+}
+
+#[tokio::test]
+async fn hermes_retires_a_generation_before_its_response_drains() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+        .await
+        .unwrap();
+    let url = format!("http://{HOST}:{}", listener.local_addr().unwrap().port());
+    let paths = Paths {
+        pools: vec![
+            Pool::new(ClientOptions {
+                resolve: Some((HOST.into(), Ipv4Addr::LOCALHOST.into())),
+                ..ClientOptions::default()
+            })
+            .unwrap(),
+        ],
+        sticky: AtomicUsize::new(UNSET),
+        last_failure: Default::default(),
+    };
+    let request = paths.request(
+        &url,
+        Method::GET,
+        &|| Body::Empty,
+        Timeouts::all(Duration::from_secs(5)),
+        None,
+    );
+    let serve = async {
+        let (mut connection, _) = listener.accept().await.unwrap();
+        let mut buf = [0; 4096];
+        assert!(connection.read(&mut buf).await.unwrap() > 0);
+        timeout(Duration::from_secs(1), paths.renew())
+            .await
+            .unwrap();
+        assert_eq!(paths.pools[0].client.read().await.0, 1);
+        connection
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+            .await
+            .unwrap();
+    };
+    let (response, ()) = tokio::join!(request, serve);
+    assert!(response.is_ok());
     paths.close().await;
 }

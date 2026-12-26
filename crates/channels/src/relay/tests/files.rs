@@ -368,6 +368,21 @@ async fn unreadable_empty_oversized_and_truncated_files_are_not_delivered() {
         );
     }
     assert!(server.calls().is_empty());
+    server.queue(&json!([[404, "missing"], [200, ""]]));
+    let url = format!("{}/relay/media/{}", server.base, "a".repeat(210));
+    Log::start();
+    for _ in 0..2 {
+        assert!(client.download(&config, &url, None).await.is_none());
+    }
+    assert_eq!(
+        Log::lines()
+            .iter()
+            .filter(|line| line.ends_with(&format!(
+                "relay media download failed for {url}: HTTP Error 404: Not Found"
+            )))
+            .count(),
+        1
+    );
     server.finish().await;
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());

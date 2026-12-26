@@ -147,6 +147,10 @@ fn choose(settings: &WhatsAppSettings, terminal: &mut Terminal<'_>) -> io::Resul
 
 fn show(event: &Value) {
     match s(&event["event"]) {
+        "started" => println!(
+            "📱 WhatsApp pairing mode\n📁 Session: {}\n",
+            s(&event["session"])
+        ),
         "qr" => match QrCode::new(s(&event["qr"])) {
             Ok(qr) => {
                 let image = qr

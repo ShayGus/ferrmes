@@ -74,6 +74,54 @@ impl Running {
             device.transport(),
             files,
         ));
+        let settings = &adapter.settings;
+        let bot = settings.mode == super::settings::Mode::Bot;
+        let mode = if bot { "bot" } else { "self-chat" };
+        bridge
+            .console(&format!(
+                "🌉 WhatsApp bridge listening on port {port} (mode: {mode})"
+            ))
+            .await;
+        bridge
+            .console(&format!(
+                "📁 Session stored in: {}",
+                settings.session.display()
+            ))
+            .await;
+        if !settings.direct.ids.is_empty() {
+            bridge
+                .console(&format!(
+                    "🔒 Allowed users: {}",
+                    settings
+                        .direct
+                        .ids
+                        .iter()
+                        .cloned()
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ))
+                .await;
+        } else if !bot {
+            bridge
+                .console("🔒 Self-chat mode — only your own messages to yourself are processed.")
+                .await;
+        } else if settings.direct.policy == super::settings::Policy::Pairing {
+            bridge.console("🤝 WHATSAPP_DM_POLICY=pairing — unknown DMs are forwarded for gateway pairing.").await;
+        } else {
+            bridge
+                .console("🔒 No WHATSAPP_ALLOWED_USERS set — incoming messages are rejected.")
+                .await;
+            bridge
+                .console("   Set WHATSAPP_ALLOWED_USERS=<phone> to authorize specific users,")
+                .await;
+            bridge
+                .console("   or WHATSAPP_ALLOWED_USERS=* for an explicit open bot.")
+                .await;
+        }
+        if bot && settings.forward_owner {
+            bridge.console("👤 WHATSAPP_FORWARD_OWNER_MESSAGES=true — owner-typed messages will be forwarded with fromOwner:true").await;
+        }
+        bridge.console("").await;
         let stop = bridge.stopping.clone();
         let (ready, mut receive) = oneshot::channel();
         let weak = Arc::downgrade(&bridge);

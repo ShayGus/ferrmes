@@ -48,6 +48,14 @@ impl Gateway for Profile {
         })
     }
 
+    fn telegram_topic_transfer<'a>(
+        &'a self,
+        _source: &'a SessionSource,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<(String, bool)>> + Send + 'a>>
+    {
+        Box::pin(async { Some(("77".into(), true)) })
+    }
+
     fn transcribe_telegram_voice<'a>(
         &'a self,
         source: &'a SessionSource,
@@ -403,12 +411,15 @@ async fn sticker_analysis_caches_only_successful_descriptions_and_quotes_them_as
 
 #[tokio::test]
 async fn hermes_live_allowlist_refusals_are_receipted_and_inline_answers_are_private() {
-    let input = json!({"extra":{"allow_from":["111"]}});
+    let input = json!({"owned":true,"extra":{"allow_from":["111"]}});
     let peer = Peer::new(&input).await;
     let gateway = Profile::new("en", true);
     let channel = peer.channel(&input, gateway.clone());
     let inline = |id: i64| json!({"update_id":id,"inline_query":{"id":id.to_string(),"from":{"id":42},"query":"plan migrate auth","offset":"-1"}});
     let path = peer.home.path().join("config.yaml");
+    std::fs::write(&path, "telegram: {allow_from: [111]}").unwrap();
+    crate::testing::Log::start();
+    peer.state.lock().unwrap().fail_inline = true;
     peer.state.lock().unwrap().updates.push_back(vec![update(31,"blocked"),inline(32),json!({"update_id":33,"message":{"message_id":33,"date":1,"chat":{"id":42,"type":"private"},"new_chat_title":"unmatched"}})]);
     channel.connect(false).await.unwrap();
     let answered = || {
@@ -424,6 +435,7 @@ async fn hermes_live_allowlist_refusals_are_receipted_and_inline_answers_are_pri
     std::fs::write(&path, "telegram: {allow_from: [42]}").unwrap();
     peer.state.lock().unwrap().updates.push_back(vec![
         update(31, "blocked"),
+        inline(32),
         inline(34),
         update(35, "fresh"),
     ]);
@@ -433,9 +445,25 @@ async fn hermes_live_allowlist_refusals_are_receipted_and_inline_answers_are_pri
         .lock()
         .unwrap()
         .updates
-        .push_back(vec![inline(36)]);
+        .push_back(vec![inline(34), inline(36)]);
     until(|| answered() == 3).await;
-    std::fs::write(&path, "telegram: {allow_from: [111, 222]}").unwrap();
+    std::fs::write(
+        &path,
+        "telegram: {allow_from: [111]}\nplatforms: {discord: {home_channel: {name: x}}}",
+    )
+    .unwrap();
+    assert!(
+        channel
+            .core
+            .control_authorized("42", crate::ChatKind::Direct, "42", None, false)
+            .await
+    );
+    std::fs::write(&path, "telegram: {allow_from: [42]}").unwrap();
+    std::fs::write(
+        peer.home.path().join("managed.yaml"),
+        "telegram: {allow_from: [111, 222]}",
+    )
+    .unwrap();
     peer.state
         .lock()
         .unwrap()
@@ -473,7 +501,15 @@ async fn hermes_live_allowlist_refusals_are_receipted_and_inline_answers_are_pri
     )
     .unwrap();
     assert!(receipts["update_ids"]["31"].is_number());
+    assert!(receipts["update_ids"]["32"].is_number());
+    assert!(receipts["update_ids"]["34"].is_number());
     assert!(receipts["update_ids"]["33"].is_null());
+    let logs = crate::testing::Log::lines();
+    assert!(
+        logs.iter()
+            .any(|line| line.ends_with("Blocked unauthorized user 42 in chat 42"))
+    );
+    assert!(logs.iter().any(|line|line.ends_with("Update 33 matched no core handler; not receipted (fields: message(chat,date,message_id,new_chat_title), update_id)")));
     assert_eq!(gateway.arrivals.lock().unwrap()[0].text, "fresh");
     peer.close().await;
 }
@@ -515,5 +551,37 @@ async fn hermes_spoken_wake_reuses_only_the_matching_voice_note() {
             .count(),
         1
     );
+    peer.close().await;
+}
+
+#[tokio::test]
+async fn hermes_unowned_profile_ignores_disk_grants_and_transfers_only_root_turns() {
+    let input = json!({"extra":{"allow_from":[42],"dm_topic_auto_transfer":true,"channel_prompts":{"77":"topic","42":"lobby"}}});
+    let peer = Peer::new(&input).await;
+    let gateway = Profile::new("en", true);
+    let channel = peer.channel(&input, gateway.clone());
+    std::fs::write(
+        peer.home.path().join("config.yaml"),
+        "telegram: {allow_from: [222]}",
+    )
+    .unwrap();
+    peer.state
+        .lock()
+        .unwrap()
+        .updates
+        .push_back(vec![update(81, "hello")]);
+    channel.connect(false).await.unwrap();
+    until(|| !gateway.arrivals.lock().unwrap().is_empty()).await;
+    channel.disconnect().await;
+    let event = gateway.arrivals.lock().unwrap().pop().unwrap();
+    assert_eq!(
+        event.timestamp,
+        std::time::UNIX_EPOCH + Duration::from_secs(1_700_000_000)
+    );
+    assert!(event.received_at > event.timestamp);
+    assert_eq!(event.source.thread_id.as_deref(), Some("77"));
+    assert_eq!(event.source.message_id, None);
+    assert_eq!(event.reply_anchor_override.as_deref(), Some(""));
+    assert_eq!(event.channel_prompt.as_deref(), Some("topic"));
     peer.close().await;
 }

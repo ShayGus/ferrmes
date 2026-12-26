@@ -243,6 +243,63 @@ pub(super) async fn verify(executable: &Path, raw: &str) -> Result<Assertion, St
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn offline_passkey_browser_completes_or_cleans_up_on_cancellation() {
+        use std::os::unix::fs::PermissionsExt as _;
+        const REQUEST: &str = r#"{"rpId":"whatsapp.com","challenge":"abc"}"#;
+        let dir = tempfile::tempdir().unwrap();
+        assert!(verify(&dir.path().join("absent"), REQUEST).await.is_err());
+        for phase in ["launch", "prompt", "complete"] {
+            timeout(Duration::from_secs(10),async {
+                let listener=tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST,0)).await.unwrap();
+                let port=listener.local_addr().unwrap().port();
+                let executable=dir.path().join(phase);
+                let marker=executable.with_extension("profile");
+                let publish=if phase=="launch"{String::new()}else{
+                    format!(r#"printf '{port}\n/devtools/browser/test\n' > "$profile/DevToolsActivePort""#)
+                };
+                let script=format!(r#"#!/bin/sh
+profile=$(printf '%s' "$1" | cut -d= -f2-)
+printf '%s' "$profile" > "$0.profile"
+{publish}
+exec sleep 30
+"#);
+                fs::write(&executable,script).await.unwrap();
+                fs::set_permissions(&executable,std::fs::Permissions::from_mode(0o700)).await.unwrap();
+                let task=tokio::spawn(async move{verify(&executable,REQUEST).await});
+                let profile=loop{
+                    if let Ok(path)=fs::read_to_string(&marker).await && !path.is_empty(){break std::path::PathBuf::from(path);}
+                    sleep(Duration::from_millis(10)).await;
+                };
+                assert!(profile.is_dir());
+                if phase!="launch" {
+                    let (stream,_)=listener.accept().await.unwrap();
+                    let mut socket=tokio_tungstenite::accept_async(stream).await.unwrap();
+                    for method in ["Target.getTargets","Target.attachToTarget","Runtime.evaluate"]{
+                        let message=socket.next().await.unwrap().unwrap();
+                        let call:Value=serde_json::from_str(message.to_text().unwrap()).unwrap();
+                        assert_eq!(call["method"],method);
+                        let result=match method{
+                            "Target.getTargets"=>json!({"targetInfos":[{"type":"page","targetId":"tab","url":"https://web.whatsapp.com/"}]}),
+                            "Target.attachToTarget"=>json!({"sessionId":"session"}),
+                            _ if phase=="prompt"=>{task.abort();break;}
+                            _=>{
+                                assert_eq!(call["sessionId"],"session");
+                                let data=json!({"type":"webauthn.get","origin":"https://web.whatsapp.com","challenge":"abc"});
+                                json!({"result":{"value":{"type":"public-key","rawId":"YWJj","response":{"clientDataJSON":BASE64_URL_SAFE_NO_PAD.encode(data.to_string())}}}})
+                            }
+                        };
+                        socket.send(Message::Text(json!({"id":call["id"],"result":result}).to_string().into())).await.unwrap();
+                    }
+                }
+                if phase=="complete"{assert!(task.await.unwrap().is_ok());}
+                else {task.abort();assert!(task.await.is_err_and(|e|e.is_cancelled()));}
+                assert!(!profile.exists());
+            }).await.unwrap();
+        }
+    }
+
     #[test]
     fn challenge_origin_and_user_verification_are_bound_to_whatsapp() {
         assert!(request(r#"{"rpId":"whatsapp.com","challenge":"hello_ab-01"}"#).is_ok());

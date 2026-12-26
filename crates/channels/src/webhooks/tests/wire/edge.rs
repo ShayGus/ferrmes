@@ -520,3 +520,22 @@ async fn cli_rebind_reloads_equal_length_snapshot_after_rename() {
     assert_eq!(channel.adapter.route("demo").await.unwrap(), updated);
     channel.disconnect().await;
 }
+
+#[tokio::test]
+async fn hermes_null_coalescing_times_fail_before_enqueue() {
+    for field in ["window_seconds", "max_wait_seconds"] {
+        let fixture = Arc::new(Fixture::new(
+            &json!({"extra":{"routes":{"r":{"coalesce":{"key":"item",(field):null}}}}}),
+        ));
+        let (channel, base) = fixture.start().await;
+        let answer = request(
+            &client(),
+            &base,
+            &json!({"body":json!({"item":"x"}).to_string()}),
+        )
+        .await;
+        assert_eq!(answer[0], 500);
+        channel.disconnect().await;
+        assert!(fixture.facts.lock().unwrap().events.is_empty());
+    }
+}

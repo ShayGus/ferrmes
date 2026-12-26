@@ -116,7 +116,7 @@ pub(crate) fn parse_int(text: &str) -> Result<String, String> {
 }
 
 /// The digit from 0 to 9 for a digit of another script. In Unicode, the ten digits of a script always stand together.
-fn decimal_digit(ch: char) -> Option<char> {
+pub(crate) fn decimal_digit(ch: char) -> Option<char> {
     if ch.is_ascii_digit() {
         return Some(ch);
     }

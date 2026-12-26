@@ -69,7 +69,7 @@ impl RelayChannel {
             .await
         {
             Outcome::Sent(result) => result,
-            _ => self.send(to, &with_caption(caption, url)).await,
+            _ => crate::send::link(self.send(to, &with_caption(caption, url)).await),
         }
     }
 
