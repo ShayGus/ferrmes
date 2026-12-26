@@ -31,7 +31,7 @@ use crate::{
     journal::apply_settings,
 };
 
-use super::{open::LABEL, turn::Site};
+use super::{open::LABEL, turn::Creator};
 
 /// How long a read waits for the commit of another program.
 pub(super) const WAIT_TO_READ: Duration = Duration::from_secs(5);
@@ -288,7 +288,7 @@ impl Pool {
     fn connect(&self) -> rusqlite::Result<LiveConnection> {
         let conn = LiveConnection::read_only(&self.path)?;
         conn.busy_timeout(WAIT_TO_READ)?;
-        apply_settings(&conn, LABEL, &self.settings)?;
+        apply_settings(&conn, LABEL, &self.settings.now())?;
         Ok(conn)
     }
 
@@ -303,9 +303,9 @@ impl Pool {
     }
 
     /// Says that a store with a connection of its own that writes uses this pool.
-    pub(super) fn join(self: &Arc<Self>, site: Site) {
+    pub(super) fn join(self: &Arc<Self>, creator: Creator) {
         let mut members = lock(&self.budget.members);
-        members.list.push((Arc::downgrade(self), site));
+        members.list.push((Arc::downgrade(self), creator));
         members.list.retain(|(member, _)| member.strong_count() > 0);
         let count = members.list.len();
         if count <= USUAL_STORES || mem::replace(&mut members.has_warned, true) {
@@ -314,7 +314,7 @@ impl Pool {
         let mut sites: Vec<_> = members
             .list
             .iter()
-            .map(|(_, site)| site.to_string())
+            .map(|(_, creator)| creator.to_string())
             .collect();
         drop(members);
         sites.sort();
@@ -355,7 +355,7 @@ pub(super) struct Budget {
 
 #[derive(Debug, Default)]
 struct Members {
-    list: Vec<(Weak<Pool>, Site)>,
+    list: Vec<(Weak<Pool>, Creator)>,
     has_warned: bool,
 }
 
@@ -785,8 +785,26 @@ mod tests {
         let numbers = lock(&budget.numbers);
         assert_eq!(numbers.reads_of_writer, 0);
         assert_eq!(numbers.waits_without_reader, 0);
+        // The end of the other read wakes this one.
+        assert!(numbers.longest_wait < WAIT_FOR_CONNECTION);
         assert_eq!(numbers.most_in_use, 8);
         assert_eq!(numbers.in_use, 0);
+    }
+
+    fn slow_search(
+        store: &Store,
+        started: &mpsc::Sender<()>,
+        end: &mpsc::Receiver<()>,
+    ) -> Result<String, StoreError> {
+        store.read(|conn| {
+            started.send(()).unwrap();
+            end.recv().ok();
+            Ok(conn.query_one("SELECT id FROM sessions", [], |row| row.get(0))?)
+        })
+    }
+
+    fn short_save(store: &Store) -> Result<(), StoreError> {
+        store.write_for(Duration::from_millis(50), |_| Ok(()))
     }
 
     /// LOCKF-012 and LOCKF-013: `test_fallback_read_on_writer_lock_names_reader_in_writer_owner` in
@@ -803,28 +821,18 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");
         let store = stored(&path);
-        let mut lines = (0, 0);
         thread::scope(|scope| {
             let busy = Busy::start(scope, &store);
             let (started, starts) = mpsc::channel();
             let (end, wait) = mpsc::channel::<()>();
             let reader = &store;
-            lines.0 = line!() + 2;
-            let read = move || {
-                reader.read(|conn| {
-                    started.send(()).unwrap();
-                    wait.recv().ok();
-                    Ok(conn
-                        .query_one("SELECT id FROM sessions", [], |row| row.get::<_, String>(0))?)
-                })
-            };
+            let read = move || slow_search(reader, &started, &wait);
             let read = thread::Builder::new()
                 .name("slow".to_owned())
                 .spawn_scoped(scope, read)
                 .unwrap();
             starts.recv_timeout(Duration::from_secs(5)).unwrap();
-            lines.1 = line!() + 1;
-            let written = store.write_for(Duration::from_millis(50), |_| Ok(()));
+            let written = short_save(&store);
             let error = written.unwrap_err();
             assert!(matches!(error, StoreError::WriterInUse), "{error:?}");
             assert_eq!(error.sqlite_problem(), Some(SqliteProblem::Busy));
@@ -851,13 +859,61 @@ mod tests {
             path.display()
         );
         assert!(full.starts_with(&full_starts), "{full}");
-        let owner_starts = format!(
-            "WARNING hermes_state: state.db: in-process writer mutex unavailable within write patience for pool:{} on \
-             thread 'store::pool::tests::a_read_without_a_reader_uses_the_writer_and_the_log_names_it'; held by thread \
-             'slow' in pool:{} (held for ",
-            lines.1, lines.0
-        );
-        assert!(owner.starts_with(&owner_starts), "{owner}");
+        let owner_starts = "WARNING hermes_state: state.db: in-process writer mutex unavailable within write patience for \
+             tests:short_save on thread 'store::pool::tests::a_read_without_a_reader_uses_the_writer_and_the_log_names_it'; \
+             held by thread 'slow' in tests:slow_search (held for ";
+        assert!(owner.starts_with(owner_starts), "{owner}");
+    }
+
+    fn writer_reads(path: &Path) -> u64 {
+        lock(&Budget::of(path).numbers).reads_of_writer
+    }
+
+    fn read_wait(store: &Store) -> i64 {
+        let read = |conn: &Connection| {
+            Ok(conn.pragma_query_value(None, "busy_timeout", |row| row.get(0))?)
+        };
+        store.read(read).unwrap()
+    }
+
+    /// LOCKF-010: `test_read_conn_returned_to_pool_and_reused` and `test_close_returns_every_permit` in
+    /// `test_holder_read_conn_pool.py` of Hermes.
+    #[test]
+    fn a_closed_reader_gives_its_place_back() {
+        if !is_alone("store::pool::tests::a_closed_reader_gives_its_place_back") {
+            return;
+        }
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let first = stored(&path);
+        // The next read has the same connection.
+        first
+            .read(|conn| Ok(conn.busy_timeout(Duration::from_millis(321))?))
+            .unwrap();
+        assert_eq!(read_wait(&first), 321);
+        for _ in 0..=MOST_IN_PROGRAM {
+            let store = Store::open_alone(&path, StoreOptions::default()).unwrap();
+            assert_eq!(read_wait(&store), 5_000);
+            store.close().unwrap();
+        }
+        assert_eq!(writer_reads(&path), 0);
+    }
+
+    /// LOCKF-010: `test_read_open_failure_backs_off_but_recovers` in `test_holder_read_conn_pool.py` of Hermes.
+    #[test]
+    fn a_reader_that_does_not_open_gets_no_new_try_at_once() {
+        if !is_alone("store::pool::tests::a_reader_that_does_not_open_gets_no_new_try_at_once") {
+            return;
+        }
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let store = stored(&path);
+        let away = home.path().join("away.db");
+        fs::rename(&path, &away).unwrap();
+        assert!(store.session(&id()).unwrap().is_some());
+        fs::rename(&away, &path).unwrap();
+        assert!(store.session(&id()).unwrap().is_some());
+        assert_eq!(writer_reads(&path), 2);
     }
 
     /// LOCKF-007: `test_read_degraded_to_the_writer_connection_refuses_contention` in `test_holder_lock_bounds.py` of
@@ -954,9 +1010,16 @@ mod tests {
         let log = Log::start();
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");
-        let open = || Store::open_alone(&path, StoreOptions::default()).unwrap();
-        let open_line = line!() - 1;
-        let first = open();
+        let open_as = |name| {
+            let options = StoreOptions {
+                opened_by: Some(name),
+                ..StoreOptions::default()
+            };
+            Store::open_alone(&path, options).unwrap()
+        };
+        let line = line!() - 2;
+        let open = || open_as("open_extra_handle");
+        let first = open_as("db");
         for _ in 0..USUAL_STORES {
             open().close().unwrap();
         }
@@ -975,11 +1038,11 @@ mod tests {
             .iter()
             .filter(|line| line.contains("live SessionDB"))
             .collect();
-        let site = format!("pool:{open_line}");
+        let site = format!("pool.open_extra_handle:{line}");
         let expected = format!(
             "WARNING hermes_state: 5 live SessionDB handles on {} in this process; each holds its own writer connection \
              (read connections are capped at 8 for the file). A long-lived process should share one handle per path. \
-             Created at: {site}, {site}, {site}, {site}, {site}",
+             Created at: pool.db:{line}, {site}, {site}, {site}, {site}",
             path.display()
         );
         assert_eq!(warnings, [&expected]);

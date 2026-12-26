@@ -73,6 +73,8 @@ const UPGRADES: SavedList = SavedList {
 };
 /// The file with the case for the new program.
 const CASE: &str = "FERRMES_FILE_CASE";
+/// The new program opens the store that all its parts share.
+const SHARED: &str = "FERRMES_SHARED_STORE";
 
 #[test]
 fn both_generations_survive_writer_exit() -> Result<(), Box<dyn std::error::Error>> {
@@ -163,6 +165,21 @@ fn each_file_of_an_older_hermes_gets_the_new_form_as_in_hermes() {
     );
 }
 
+/// The last user of a shared store gets the error of the close, and can try again: `release_or_close` in
+/// `persistence/sqlite/_registry.py` of Hermes calls the same close.
+#[test]
+fn the_last_user_of_a_shared_store_can_close_it_again_after_an_error() {
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let parse = |text| serde_json::from_str::<Vec<Value>>(text).unwrap();
+    let mut cases = parse(FILES.cases).into_iter().zip(parse(FILES.answers));
+    let (case, of_hermes) = cases
+        .find(|(case, _)| case["name"] == "a lost log that cannot be saved")
+        .unwrap();
+    assert_eq!(run_in_new_program(&case, true), of_hermes);
+}
+
 fn compare_with_hermes(test: &str, cases: &SavedList) {
     // This starts hundreds of programs.
     if !is_alone(&format!("store::file_cases::{test}")) {
@@ -216,7 +233,7 @@ fn compare_with_hermes(test: &str, cases: &SavedList) {
                     if skipped[number] {
                         continue;
                     }
-                    let of_rust = run_in_new_program(&cases[number]);
+                    let of_rust = run_in_new_program(&cases[number], false);
                     let strict = Config::new(CompareMode::Strict);
                     if let Err(difference) =
                         assert_json_matches_no_panic(&of_rust, of_hermes, strict)
@@ -234,7 +251,7 @@ fn compare_with_hermes(test: &str, cases: &SavedList) {
     assert!(differences.is_empty(), "{}", differences.join("\n\n"));
 }
 
-fn run_in_new_program(case: &Value) -> Value {
+fn run_in_new_program(case: &Value, is_shared: bool) -> Value {
     let folder = tempfile::tempdir().unwrap();
     // On macOS the temporary folder is behind a link.
     let root = folder.path().canonicalize().unwrap();
@@ -242,7 +259,11 @@ fn run_in_new_program(case: &Value) -> Value {
     fs::create_dir(&temporary).unwrap();
     // A case can be too long for the environment of a program.
     fs::write(folder.path().join("case.json"), case.to_string()).unwrap();
-    let done = this_program("store::file_cases::one_case")
+    let mut program = this_program("store::file_cases::one_case");
+    if is_shared {
+        program.env(SHARED, "1");
+    }
+    let done = program
         .env(CASE, "case.json")
         // Hermes has no such setting, and neither has this package.
         .env("HERMES_JOURNAL_MODE", "delete")
@@ -346,6 +367,7 @@ impl Run {
             profile: Some("default".to_owned()),
             home: Some(self.home.clone()),
             database: DatabaseSettings::from_config(&config, |text| text),
+            opened_by: None,
         }
     }
 
@@ -381,7 +403,12 @@ impl Run {
             "open" => {
                 let name = value.get(0).unwrap_or(value);
                 let file = value.get(1).map_or("state.db", text);
-                let store = Store::open_alone(&self.path(file), self.options())?;
+                let open = if env::var_os(SHARED).is_some() {
+                    Store::open
+                } else {
+                    Store::open_alone
+                };
+                let store = open(&self.path(file), self.options())?;
                 self.stores.insert(text(name).to_owned(), store);
             }
             "open_here" => {

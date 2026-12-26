@@ -93,7 +93,12 @@ const QUERIES: [&str; 7] = [
 #[ignore = "needs Hermes, see test-kit/README.md"]
 fn random_steps_leave_the_same_file_as_in_hermes() {
     let steps = vec(steps(), 1..=8).prop_map(|steps| steps.concat());
-    assert_same_as_in_hermes(steps, whole_case, run_in_new_program, |_| {});
+    assert_same_as_in_hermes(
+        steps,
+        whole_case,
+        |case| run_in_new_program(case, false),
+        |_| {},
+    );
 }
 
 /// The steps between a start that most of them need, and a look at what they left.

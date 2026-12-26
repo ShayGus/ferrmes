@@ -29,7 +29,7 @@ use crate::hermes_format::{os_error, path_text, show_path};
 use super::{
     FileId, LOG, SHARED_MEMORY, SideFiles, beside, folder_of,
     header::{HEADER_LENGTH, Header, read_open_file},
-    range_locks::own_files,
+    own::own_files,
 };
 
 /// A larger database stays where it is. It does not go away with this program, and a copy could take very long.
@@ -160,7 +160,7 @@ struct OwnLog(RawFd);
 
 impl OwnLog {
     fn of(id: FileId) -> Option<Self> {
-        let files = own_files().into_iter().filter(|(_, own)| *own == id);
+        let files = own_files()?.into_iter().filter(|(_, own)| *own == id);
         files
             .filter_map(|(number, _)| fcntl(number, FcntlArg::F_DUPFD_CLOEXEC(0)).ok())
             .map(Self)
@@ -176,7 +176,7 @@ impl Drop for OwnLog {
 }
 
 fn descriptor(id: FileId) -> Option<RawFd> {
-    own_files()
+    own_files()?
         .into_iter()
         .find_map(|(number, own)| (own == id).then_some(number))
 }

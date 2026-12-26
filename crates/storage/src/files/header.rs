@@ -1,17 +1,23 @@
 //! The start of the file, where `SQLite` writes what the file is.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::File,
     io, mem,
-    os::unix::fs::FileExt,
+    os::{
+        fd::{AsRawFd, RawFd},
+        unix::fs::FileExt,
+    },
     path::{Path, PathBuf},
     sync::{LazyLock, Mutex, MutexGuard, PoisonError},
 };
 
-use super::{FileId, live::read_start};
-#[cfg(target_os = "linux")]
-use super::{live::with_closed_file, resolved};
+use super::{
+    FileId,
+    live::{read_start, with_closed_file},
+    own::own_files,
+    resolved,
+};
 
 const MAGIC: &[u8; 16] = b"SQLite format 3\0";
 pub(crate) const HEADER_LENGTH: usize = 100;
@@ -26,14 +32,12 @@ static OPEN: LazyLock<Mutex<OpenFiles>> = LazyLock::new(Mutex::default);
 struct OpenFiles {
     files: HashMap<PathBuf, (File, FileId)>,
     /// These stay open until the end of the program: a connection can still have the file that was here before.
-    #[cfg(target_os = "linux")]
-    kept: std::collections::HashSet<std::os::fd::RawFd>,
+    kept: HashSet<RawFd>,
 }
 
 impl OpenFiles {
     fn keep(&mut self, file: File) {
-        #[cfg(target_os = "linux")]
-        self.kept.insert(std::os::fd::AsRawFd::as_raw_fd(&file));
+        self.kept.insert(file.as_raw_fd());
         mem::forget(file);
     }
 }
@@ -81,7 +85,6 @@ pub(crate) fn read_open_file(path: &Path, start: u64, length: usize) -> io::Resu
 ///
 /// A file stays open while other code of this program has it open too, because the close would drop the locks of that
 /// code. `alone` gets the paths and does the work while nobody opens a store of them.
-#[cfg(target_os = "linux")]
 pub(crate) fn release_open_files_in(folder: &Path, alone: impl FnOnce(&[PathBuf], &dyn Fn())) {
     let is_inside = |path: &Path| resolved(path).starts_with(folder);
     let open = open_files();
@@ -108,24 +111,16 @@ pub(crate) fn release_open_files_in(folder: &Path, alone: impl FnOnce(&[PathBuf]
     });
 }
 
-/// Elsewhere, no safe code can ask which files the program has open, and a close without the answer is not safe.
-#[cfg(not(target_os = "linux"))]
-pub(crate) fn release_open_files_in(_folder: &Path, _alone: impl FnOnce(&[PathBuf], &dyn Fn())) {}
-
-#[cfg(target_os = "linux")]
+/// `true` also if nobody knows, because a close is not safe then.
 fn is_in_use_elsewhere(id: FileId) -> bool {
-    use std::{collections::HashSet, os::fd::AsRawFd as _};
-
     let open = open_files();
     let own = open.files.values().map(|(file, _)| file.as_raw_fd());
     let own: HashSet<_> = own.chain(open.kept.iter().copied()).collect();
     drop(open);
-    let all = super::range_locks::own_files();
-    // The list has at least the folder that it comes from. An empty one means that nobody could read it.
-    all.is_empty()
-        || all
-            .iter()
+    own_files().is_none_or(|all| {
+        all.iter()
             .any(|(file, other)| *other == id && !own.contains(file))
+    })
 }
 
 /// The number of the file in its header, or nothing while it is only in the write-ahead log.

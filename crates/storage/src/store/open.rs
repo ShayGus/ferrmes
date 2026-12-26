@@ -73,11 +73,12 @@ pub(super) fn connect(
 ) -> Result<(LiveConnection, bool), StoreError> {
     let conn = LiveConnection::open_store(path)?;
     conn.busy_timeout(BUSY_TIMEOUT)?;
-    let chosen = journal::choose(&conn, LABEL, &options.database)?;
+    let settings = options.database.now();
+    let chosen = journal::choose(&conn, LABEL, &settings)?;
     // Another program can hold the file. The choice is only the usual mode then, and not the one of the file.
     let uses_log = confirmed_wal(&chosen, &conn)?;
     restrict_all(path)?;
-    apply_settings(&conn, LABEL, &options.database)?;
+    apply_settings(&conn, LABEL, &settings)?;
     conn.pragma_update(None, "foreign_keys", true)?;
     Ok((conn, uses_log))
 }

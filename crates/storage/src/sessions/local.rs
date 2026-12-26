@@ -28,7 +28,7 @@ const NEXT_PART: &str = "SELECT id FROM sessions WHERE parent_session_id = ?1
      ORDER BY started_at DESC, rowid DESC LIMIT 1";
 /// The reason for the end of a part when the chat starts new.
 const RESET_END: &str = "session_reset";
-/// How long the gateway waits for another program, as in Hermes. A client waits for the answer.
+/// How long a write without a limit of its own waits for another program (`_WRITE_PATIENCE_S` in Hermes).
 pub(crate) const WAIT: Duration = Duration::from_secs(20);
 
 /// What the answers of one turn used, and the model server that gave them.

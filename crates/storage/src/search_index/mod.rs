@@ -16,7 +16,10 @@ mod triggers;
 
 use std::{path::Path, time::Duration};
 
-use rusqlite::{Connection, OptionalExtension, params_from_iter, types::Value};
+use rusqlite::{
+    Connection, OptionalExtension, params_from_iter,
+    types::{Value, ValueRef},
+};
 use tracing::{info, warn};
 
 use crate::{
@@ -269,9 +272,8 @@ pub(crate) fn check(conn: &Connection) -> rusqlite::Result<()> {
             return Ok(());
         }
         let message = sqlite_message(&error);
-        // `rusqlite` puts this sign in the place of bytes that are no text. Python has an error for them, and then Hermes
-        // opens the file without the search.
-        if !message.contains(char::REPLACEMENT_CHARACTER) {
+        // Python has an error of its own for a text with other bytes, and then Hermes opens the file without the search.
+        if !has_broken_bytes(conn, &message)? {
             return Err(error);
         }
         warn!(
@@ -282,6 +284,39 @@ pub(crate) fn check(conn: &Connection) -> rusqlite::Result<()> {
         return Ok(());
     }
     Ok(())
+}
+
+/// Whether the text of this error had bytes that are no UTF-8. `rusqlite` puts U+FFFD in their place, but a name can also
+/// have this sign itself. So this looks at the bytes in the list of tables, where a text about damage comes from.
+fn has_broken_bytes(conn: &Connection, message: &str) -> rusqlite::Result<bool> {
+    if !message.contains(char::REPLACEMENT_CHARACTER) {
+        return Ok(false);
+    }
+    // With this setting, `SQLite` reads the rows of a damaged list too. It changes nothing in the file.
+    conn.pragma_update(None, "writable_schema", true)?;
+    let found = find_broken_bytes(conn, message);
+    conn.pragma_update(None, "writable_schema", false)?;
+    found
+}
+
+fn find_broken_bytes(conn: &Connection, message: &str) -> rusqlite::Result<bool> {
+    let mut statement = conn.prepare("SELECT name, sql FROM sqlite_master")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let [name, sql] = [row.get_ref(0)?, row.get_ref(1)?].map(|value| match value {
+            ValueRef::Text(bytes) | ValueRef::Blob(bytes) => bytes,
+            _ => b"?",
+        });
+        let shown = format!("({})", String::from_utf8_lossy(name));
+        let Some((_, detail)) = message.split_once(&shown) else {
+            continue;
+        };
+        let is_broken = |bytes| str::from_utf8(bytes).is_err();
+        if is_broken(name) || (detail.contains(char::REPLACEMENT_CHARACTER) && is_broken(sql)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Whether somebody can read the table now.
@@ -388,7 +423,10 @@ fn stored_sql(conn: &Connection, name: &str) -> rusqlite::Result<Option<String>>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Store, StoreError, StoreOptions, error::is_operational, testing::is_alone};
+    use crate::{
+        ReadOptions, Reader, Store, StoreError, StoreOptions, error::is_operational,
+        testing::is_alone,
+    };
 
     #[test]
     fn opening_rejects_an_invalid_fts_format() -> Result<(), Box<dyn std::error::Error>> {
@@ -418,6 +456,53 @@ mod tests {
             assert!(matches!(error, StoreError::Sqlite(ref cause) if is_operational(cause)));
         }
         Ok(())
+    }
+
+    /// `_fts_table_probe` in `persistence/sqlite/_schema.py` of Hermes: Python cannot decode a text about damage with other bytes
+    /// than UTF-8, and then the file opens. A name can also have the sign U+FFFD itself. Hermes gave these answers.
+    #[test]
+    fn only_a_text_with_broken_bytes_opens_a_damaged_list_of_tables() {
+        const SIGN: &[u8] = "tbl_\u{fffd}".as_bytes();
+        for (name, sql, error) in [
+            (&b"tbl_\x81\x82"[..], &b"CREATE GARBAGE \x81\x82"[..], None),
+            (
+                SIGN,
+                b"CREATE GARBAGE x",
+                Some("malformed database schema (tbl_\u{fffd}) - near \"GARBAGE\": syntax error"),
+            ),
+            (
+                SIGN,
+                b"CREATE GARBAGE \x81",
+                Some("malformed database schema (tbl_\u{fffd}) - near \"GARBAGE\": syntax error"),
+            ),
+            (
+                b"tbl",
+                b"CREATE GARBAGE \x81",
+                Some("malformed database schema (tbl) - near \"GARBAGE\": syntax error"),
+            ),
+        ] {
+            let home = tempfile::tempdir().unwrap();
+            let path = home.path().join("state.db");
+            drop(Store::open_alone(&path, StoreOptions::default()).unwrap());
+            let conn = Connection::open(&path).unwrap();
+            conn.pragma_update(None, "writable_schema", true).unwrap();
+            let changed = conn.execute(
+                "UPDATE sqlite_master SET name = CAST(?1 AS TEXT), tbl_name = CAST(?1 AS TEXT), sql = CAST(?2 AS TEXT)
+                 WHERE name = 'messages_fts_trigram'",
+                (name, sql),
+            );
+            assert_eq!(changed.unwrap(), 1);
+            // The next connection must read the list again.
+            let version: i64 = conn
+                .pragma_query_value(None, "schema_version", |row| row.get(0))
+                .unwrap();
+            conn.pragma_update(None, "schema_version", version + 1)
+                .unwrap();
+            drop(conn);
+            let opened = Reader::open(&path, &StoreOptions::default(), ReadOptions::default());
+            let found = opened.err().map(|error| error.to_string());
+            assert_eq!(found.as_deref(), error, "{}", name.escape_ascii());
+        }
     }
 
     #[test]

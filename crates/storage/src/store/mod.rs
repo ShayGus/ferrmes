@@ -32,7 +32,7 @@ pub use small_values::SmallValue;
 
 use holder::{Holder, Writer};
 use open::WAIT_TO_OPEN;
-use turn::Site;
+use turn::Creator;
 
 /// An open `state.db`.
 ///
@@ -43,6 +43,7 @@ pub struct Store {
     /// Without links.
     path: PathBuf,
     pub(crate) options: StoreOptions,
+    creator: Creator,
     lease: Mutex<Arc<Lease>>,
 }
 
@@ -67,12 +68,23 @@ impl Lease {
         wait: Duration,
         path: &Path,
         options: &StoreOptions,
-        site: Site,
+        creator: Creator,
     ) -> Result<Self, StoreError> {
         Ok(Self {
-            holder: registry::acquire(wait, path, options, site)?,
+            holder: registry::acquire(wait, path, options, creator)?,
             is_counted: true,
         })
+    }
+
+    /// After an error, the use goes on.
+    fn close(&mut self) -> Result<(), StoreError> {
+        if self.is_counted {
+            registry::close(&self.holder)?;
+            self.is_counted = false;
+            Ok(())
+        } else {
+            self.holder.close()
+        }
     }
 }
 
@@ -94,10 +106,12 @@ impl Store {
     #[track_caller]
     fn open_for(wait: Duration, path: &Path, options: StoreOptions) -> Result<Self, StoreError> {
         options.check_provider(path)?;
-        let lease = Lease::shared(wait, path, &options, Site::here())?;
+        let creator = Creator::here(options.opened_by);
+        let lease = Lease::shared(wait, path, &options, creator)?;
         Ok(Self {
             path: lease.holder.path().to_owned(),
             options,
+            creator,
             lease: Mutex::new(Arc::new(lease)),
         })
     }
@@ -116,10 +130,12 @@ impl Store {
         path: &Path,
         options: StoreOptions,
     ) -> Result<Self, StoreError> {
-        let holder = Holder::open(wait, path, options.clone(), Site::here())?;
+        let creator = Creator::here(options.opened_by);
+        let holder = Holder::open(wait, path, options.clone(), creator)?;
         Ok(Self {
             path: path.to_owned(),
             options,
+            creator,
             lease: Mutex::new(Arc::new(Lease {
                 holder: Arc::new(holder),
                 is_counted: false,
@@ -131,8 +147,9 @@ impl Store {
     fn lease(&self) -> Result<Arc<Lease>, StoreError> {
         let mut lease = self.lease.lock().unwrap_or_else(PoisonError::into_inner);
         if lease.is_counted && !lease.holder.is_shared() {
-            let fresh = Lease::shared(WAIT_TO_OPEN, &self.path, &self.options, Site::here())?;
-            if lease.holder.was_stopped.load(Ordering::Acquire) {
+            let fresh = Lease::shared(WAIT_TO_OPEN, &self.path, &self.options, self.creator)?;
+            // One warning is enough for all users of the closed file.
+            if lease.holder.was_stopped.swap(false, Ordering::AcqRel) {
                 fresh.holder.has_notice.store(true, Ordering::Release);
             }
             *lease = Arc::new(fresh);
@@ -145,12 +162,11 @@ impl Store {
     }
 
     /// Does work that only reads. The work can run more than one time.
-    #[track_caller]
     pub(crate) fn read<T>(
         &self,
         work: impl FnMut(&Connection) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
-        self.lease()?.holder.read(None, Site::here(), work)
+        self.lease()?.holder.read(None, work)
     }
 
     /// Does work with the connection that writes, outside of a transaction.
@@ -199,19 +215,29 @@ impl Store {
     /// # Errors
     ///
     /// If somebody deleted the write-ahead log while a store had it open, and the store cannot save it. The log has
-    /// messages that are nowhere else, and it goes away with the store. So the store comes back, for another try. This
-    /// happens only to a store that shares its file with nobody.
+    /// messages that are nowhere else, and it goes away with the last store. So this store comes back, for another try.
+    /// Only the last user of the file gets this error.
     pub fn close(self) -> Result<(), (Box<Self>, StoreError)> {
-        let lease = {
-            let lease = self.lease.lock().unwrap_or_else(PoisonError::into_inner);
-            Arc::clone(&lease)
+        let Self {
+            path,
+            options,
+            creator,
+            lease,
+        } = self;
+        let lease = lease.into_inner().unwrap_or_else(PoisonError::into_inner);
+        // A reader of this store can have the same lease. Then the reader is the last one.
+        let Some(mut lease) = Arc::into_inner(lease) else {
+            return Ok(());
         };
-        if !lease.is_counted
-            && let Err(error) = lease.holder.close()
-        {
-            return Err((Box::new(self), error));
-        }
-        Ok(())
+        lease.close().map_err(|error| {
+            let store = Self {
+                path,
+                options,
+                creator,
+                lease: Mutex::new(Arc::new(lease)),
+            };
+            (Box::new(store), error)
+        })
     }
 
     /// Closes all files of this program, for its end. Returns how many.

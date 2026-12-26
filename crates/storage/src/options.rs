@@ -1,8 +1,10 @@
 //! What the store needs to know beside the place of the file.
 
 use std::{
-    fs,
+    borrow::Cow,
+    fmt, fs, io,
     path::{Path, PathBuf},
+    sync::{Arc, Mutex, PoisonError},
 };
 
 use ferrmes_yaml::{Yaml, safe_load};
@@ -21,6 +23,8 @@ pub struct StoreOptions {
     /// The Hermes home. Inside it, the store repairs the rights of files that nobody can write to.
     pub home: Option<PathBuf>,
     pub database: DatabaseSettings,
+    /// The function that opens the file. The log names it when too many stores have the file open.
+    pub opened_by: Option<&'static str>,
 }
 
 impl StoreOptions {
@@ -78,6 +82,26 @@ pub struct DatabaseSettings {
     pub(crate) synchronous: Option<Yaml>,
     /// `persistence.provider`, if it has a value.
     provider: Option<String>,
+    source: Option<Source>,
+}
+
+/// Where a new connection finds the present settings.
+#[derive(Clone)]
+struct Source(Arc<SettingsFile>);
+
+type Variable = dyn Fn(&str) -> Option<String> + Send + Sync;
+
+struct SettingsFile {
+    path: PathBuf,
+    variable: Box<Variable>,
+    /// What was in the file when somebody could read it.
+    last_good: Mutex<DatabaseSettings>,
+}
+
+impl fmt::Debug for Source {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("Source").field(&self.0.path).finish()
+    }
 }
 
 /// The value of `database.journal_mode`.
@@ -105,13 +129,58 @@ impl DatabaseSettings {
     /// Only the store says that a value is wrong, at each open, as Hermes does.
     #[must_use]
     pub fn from_config(yaml: &str, expand: impl Fn(String) -> String) -> Self {
+        Self::parse(yaml, expand).unwrap_or_else(Self::unreadable)
+    }
+
+    /// Reads the settings again from this `config.yaml` for each new connection, as Hermes does. While nobody can read
+    /// the file, the last settings stay. `variable` gives the value for a `${NAME}` in the file.
+    #[must_use]
+    pub fn following(
+        self,
+        config: PathBuf,
+        variable: impl Fn(&str) -> Option<String> + Send + Sync + 'static,
+    ) -> Self {
+        let source = Source(Arc::new(SettingsFile {
+            path: config,
+            variable: Box::new(variable),
+            last_good: Mutex::new(self.clone()),
+        }));
+        Self {
+            source: Some(source),
+            ..self
+        }
+    }
+
+    /// The settings for a connection that opens now.
+    pub(crate) fn now(&self) -> Cow<'_, Self> {
+        let Some(Source(file)) = &self.source else {
+            return Cow::Borrowed(self);
+        };
+        let text = match fs::read_to_string(&file.path) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Some(String::new()),
+            text => text.ok(),
+        };
+        let read = text
+            .and_then(|text| Self::parse(&text, |text| expand_variables(&text, &file.variable)));
+        let mut last_good = file
+            .last_good
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(read) = read {
+            *last_good = read;
+        }
+        Cow::Owned(last_good.clone())
+    }
+
+    /// `None` if this is no `config.yaml`.
+    fn parse(yaml: &str, expand: impl Fn(String) -> String) -> Option<Self> {
         match safe_load(yaml) {
-            Ok(file @ Yaml::Map(_)) => Self {
+            Ok(file @ Yaml::Map(_)) => Some(Self {
                 provider: provider_in(&file, &expand),
                 ..Self::from_section(&file, &expand)
-            },
-            Ok(Yaml::Null) => Self::default(),
-            Ok(_) | Err(_) => Self::unreadable(),
+            }),
+            Ok(Yaml::Null) => Some(Self::default()),
+            Ok(_) | Err(_) => None,
         }
     }
 
@@ -145,8 +214,28 @@ impl DatabaseSettings {
             sizes: sizes.collect(),
             synchronous: setting("synchronous"),
             provider: None,
+            source: None,
         }
     }
+}
+
+/// Replaces `${NAME}` and `${env:NAME}`. A name that has no value stays as it is.
+#[must_use]
+pub fn expand_variables(text: &str, variable: impl Fn(&str) -> Option<String>) -> String {
+    let mut expanded = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once("${") {
+        let Some((name, after)) = after.split_once('}') else {
+            break;
+        };
+        expanded.push_str(before);
+        match variable(name.trim().trim_start_matches("env:")) {
+            Some(value) => expanded.push_str(&value),
+            None => expanded.extend(["${", name, "}"]),
+        }
+        rest = after;
+    }
+    expanded + rest
 }
 
 fn provider_in(file: &Yaml, expand: &impl Fn(String) -> String) -> Option<String> {

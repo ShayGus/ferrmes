@@ -27,7 +27,7 @@ use super::{
     pool::{Pool, WAIT_TO_READ},
     reader::with_retries,
     test_run,
-    turn::{Site, Turn, Turns},
+    turn::{Creator, Site, Turn, Turns},
 };
 
 /// How long a read waits for the connection that writes, if no reader is free.
@@ -77,7 +77,7 @@ impl Holder {
         wait: Duration,
         path: &Path,
         options: StoreOptions,
-        site: Site,
+        creator: Creator,
     ) -> Result<Self, StoreError> {
         test_run::check(path)?;
         let (opened, number) =
@@ -89,7 +89,7 @@ impl Holder {
         } = opened;
         let guard = Guard::new(path, number, uses_log);
         let pool = Pool::new(path, options.database.clone(), uses_log);
-        pool.join(site);
+        pool.join(creator);
         Ok(Self {
             path: path.to_owned(),
             options,
@@ -232,9 +232,9 @@ impl Holder {
     pub(super) fn read<T>(
         &self,
         wait: Option<Duration>,
-        site: Site,
         mut work: impl FnMut(&Connection) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
+        let site = Site::of(&work);
         with_retries(&self.path, || self.read_once(wait, site, &mut work))
     }
 

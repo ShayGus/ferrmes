@@ -210,13 +210,18 @@ impl Context {
         }
         let write = current.clone();
         let db_key = format!("gateway_chat_labels:discord:{}:{}", key.0, key.1);
-        // The gateway shares this store, so the first one of them that opens it chooses the settings. JSON is YAML too.
+        // The gateway shares this store, so both take the settings of the file. JSON is YAML too.
         let options = ferrmes_storage::StoreOptions {
             home: Some(self.settings.home.clone()),
             database: ferrmes_storage::DatabaseSettings::from_config(
                 &self.settings.config.to_string(),
                 |text| text,
-            ),
+            )
+            .following(self.settings.home.join("config.yaml"), {
+                let settings = self.settings.clone();
+                move |name| settings.variable(name)
+            }),
+            opened_by: Some("labels"),
             ..ferrmes_storage::StoreOptions::default()
         };
         let result =

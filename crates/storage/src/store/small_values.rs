@@ -4,7 +4,7 @@
 
 use rusqlite::{Row, params_from_iter};
 
-use crate::{Store, StoreError, schema::meta};
+use crate::{Store, StoreError, schema::meta, sessions::local::WAIT};
 
 /// A key and its value, from [`Store::small_values`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,7 +29,6 @@ impl Store {
     /// # Errors
     ///
     /// If the key is empty, or if the file cannot be read.
-    #[track_caller]
     pub fn small_value(&self, key: &str) -> Result<Option<String>, StoreError> {
         check_key(key)?;
         // The connection that writes: a reader does not see a change that is not committed yet.
@@ -43,10 +42,9 @@ impl Store {
     /// # Errors
     ///
     /// If the key is empty, or if the file cannot be written.
-    #[track_caller]
     pub fn set_small_value(&self, key: &str, value: &str) -> Result<(), StoreError> {
         check_key(key)?;
-        self.write(|tx| Ok(meta::set(tx, key, value)?))
+        self.write_for(WAIT, |tx| Ok(meta::set(tx, key, value)?))
     }
 
     /// Saves a value only if the key still has the expected one. Returns whether it did.
@@ -54,7 +52,6 @@ impl Store {
     /// # Errors
     ///
     /// If the key is empty, or if the file cannot be written.
-    #[track_caller]
     pub fn replace_small_value(
         &self,
         key: &str,
@@ -62,7 +59,7 @@ impl Store {
         value: &str,
     ) -> Result<bool, StoreError> {
         check_key(key)?;
-        self.write(|tx| Ok(meta::replace(tx, key, expected, value)?))
+        self.write_for(WAIT, |tx| Ok(meta::replace(tx, key, expected, value)?))
     }
 
     /// Saves a value that is made of the highest number of an admission. Each later admission has a higher number.
@@ -72,7 +69,6 @@ impl Store {
     /// # Errors
     ///
     /// If the key is empty, or if the file cannot be written.
-    #[track_caller]
     pub fn set_small_value_at_admission(
         &self,
         key: &str,
@@ -80,7 +76,7 @@ impl Store {
         expected: Option<&str>,
     ) -> Result<bool, StoreError> {
         check_key(key)?;
-        self.write(|tx| {
+        self.write_for(WAIT, |tx| {
             let highest = tx.query_row(
                 "SELECT COALESCE(MAX(seq), 0) FROM session_admissions",
                 [],
@@ -101,7 +97,6 @@ impl Store {
     /// # Errors
     ///
     /// If the start is empty, or if the file cannot be read.
-    #[track_caller]
     pub fn small_values(&self, start: &str) -> Result<Vec<SmallValue>, StoreError> {
         if start.is_empty() {
             return Err(StoreError::EmptyKey("prefix"));
@@ -216,7 +211,9 @@ fn text_after(start: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::{path::Path, thread, time::Instant};
+
+    use rusqlite::Connection;
 
     use super::*;
     use crate::StoreOptions;
@@ -324,6 +321,33 @@ mod tests {
         assert_eq!(get(), first.to_string());
         assert!(set(None));
         assert_eq!(get(), second.to_string());
+    }
+
+    /// `_WRITE_PATIENCE_S` in `persistence/sqlite/_holder.py` of Hermes: only a chat waits longer.
+    #[test]
+    fn a_save_gives_up_after_20_seconds() {
+        let save: fn(&Store) -> Result<(), StoreError> = |store| store.set_small_value("k", "v");
+        let replace: fn(&Store) -> Result<(), StoreError> =
+            |store| store.replace_small_value("k", "v", "w").map(drop);
+        let save_at_admission: fn(&Store) -> Result<(), StoreError> = |store| {
+            let encode = |highest: i64| highest.to_string();
+            let saved = store.set_small_value_at_admission("k", encode, None);
+            saved.map(drop)
+        };
+        thread::scope(|scope| {
+            for save in [save, replace, save_at_admission] {
+                scope.spawn(move || {
+                    let home = tempfile::tempdir().unwrap();
+                    let store = open(home.path());
+                    let other = Connection::open(home.path().join("state.db")).unwrap();
+                    other.execute_batch("BEGIN IMMEDIATE").unwrap();
+                    let start = Instant::now();
+                    save(&store).unwrap_err();
+                    let took = start.elapsed().as_secs();
+                    assert!((20..40).contains(&took), "{took} s");
+                });
+            }
+        });
     }
 
     /// The cases of the same file for a start (RESULT-001).

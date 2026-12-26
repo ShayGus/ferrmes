@@ -85,7 +85,6 @@ impl Retries {
 
 impl Store {
     /// Does work that changes the file. All of its changes stay, or none of them. The work can run more than one time.
-    #[track_caller]
     pub(crate) fn write<T>(
         &self,
         work: impl FnMut(&Transaction<'_>) -> Result<T, StoreError>,
@@ -93,13 +92,12 @@ impl Store {
         self.write_for(WAIT_TO_WRITE, work)
     }
 
-    #[track_caller]
     pub(crate) fn write_for<T>(
         &self,
         wait: Duration,
         work: impl FnMut(&Transaction<'_>) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
-        self.lease()?.holder.write(wait, Site::here(), work)
+        self.lease()?.holder.write(wait, work)
     }
 }
 
@@ -108,9 +106,9 @@ impl Holder {
     pub(super) fn write<T>(
         &self,
         wait: Duration,
-        site: Site,
         mut work: impl FnMut(&Transaction<'_>) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
+        let site = Site::of(&work);
         self.say_notice("write");
         let patience = Patience::new(wait);
         let mut retries = Retries::new(patience);

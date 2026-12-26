@@ -25,7 +25,6 @@ use super::{
     open::LABEL,
     pool::{Budget, LongRead, WAIT_TO_READ},
     registry, test_run,
-    turn::Site,
 };
 
 /// While another program moves its log into the file, a read can fail for some milliseconds.
@@ -87,6 +86,7 @@ impl Store {
         let store = Self {
             path: self.path.clone(),
             options: self.options.clone(),
+            creator: self.creator,
             lease: Mutex::new(lease),
         };
         Reader {
@@ -184,7 +184,7 @@ impl Alone {
     ) -> Result<Self, StoreError> {
         let conn = LiveConnection::read_only(path)?;
         conn.busy_timeout(options.wait.unwrap_or(WAIT_TO_READ))?;
-        apply_settings(&conn, LABEL, settings)?;
+        apply_settings(&conn, LABEL, &settings.now())?;
         if options.needs_all_parts {
             schema::columns::check(&conn, folder_of(path))?;
         }
@@ -247,13 +247,12 @@ impl Reader {
         })
     }
 
-    #[track_caller]
     pub(crate) fn read<T>(
         &self,
         work: impl FnMut(&Connection) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
         match &self.source {
-            Source::Store { store, wait } => store.lease()?.holder.read(*wait, Site::here(), work),
+            Source::Store { store, wait } => store.lease()?.holder.read(*wait, work),
             Source::Alone { alone, .. } => alone.read(work),
         }
     }

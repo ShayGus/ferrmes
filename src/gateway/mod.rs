@@ -370,7 +370,8 @@ async fn open_storage(home: &ProfileHome, config: &Config) -> Result<Storage, Pr
     let options = StoreOptions {
         profile: Some(home.name().to_owned()),
         home: Some(home.path().to_owned()),
-        database: config.database(),
+        database: config.database(home.path()),
+        opened_by: Some("open_storage"),
     };
     Storage::open(path.clone(), options).await.map_err(|source| {
         tracing::warn!(target: "gateway.run", "SQLite session store not available: {source}");

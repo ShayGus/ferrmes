@@ -2,6 +2,7 @@ use std::{io, path::PathBuf, time::Duration};
 
 use ferrmes_types::{JsonError, SessionId};
 use rusqlite::{ErrorCode, ffi};
+use rustix::io::Errno;
 
 /// Why the database did not do its work. After an error of a write, the file is as it was before.
 ///
@@ -187,7 +188,7 @@ impl StoreError {
                 _ => "DatabaseError",
             },
             Self::NoSession(_) => "IntegrityError",
-            Self::File { .. } => "OSError",
+            Self::File { source, .. } => os_error_name(source),
             Self::InvalidGeneration(_)
             | Self::InvalidNumber(_)
             | Self::UnknownProvider { .. }
@@ -213,6 +214,22 @@ impl StoreError {
             Self::LogNotSaved(_) => "RetiredGenerationCaptureError",
             _ => "RuntimeStoreError",
         }
+    }
+}
+
+/// Python makes a class of its own from some numbers of the system (PEP 3151).
+fn os_error_name(error: &io::Error) -> &'static str {
+    let number = error.raw_os_error().map(Errno::from_raw_os_error);
+    match number {
+        Some(Errno::EXIST) => "FileExistsError",
+        Some(Errno::NOENT) => "FileNotFoundError",
+        Some(Errno::ACCESS | Errno::PERM) => "PermissionError",
+        Some(Errno::NOTDIR) => "NotADirectoryError",
+        Some(Errno::ISDIR) => "IsADirectoryError",
+        Some(Errno::AGAIN | Errno::ALREADY | Errno::INPROGRESS) => "BlockingIOError",
+        Some(Errno::INTR) => "InterruptedError",
+        Some(Errno::TIMEDOUT) => "TimeoutError",
+        _ => "OSError",
     }
 }
 

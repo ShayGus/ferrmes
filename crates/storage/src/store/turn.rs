@@ -3,6 +3,7 @@
 //! The log line is from Hermes (MIT, see `test-kit/HERMES-LICENSE`).
 
 use std::{
+    any::type_name,
     collections::HashMap,
     fmt::{self, Display},
     panic::Location,
@@ -21,27 +22,90 @@ const BETWEEN_LINES: Duration = Duration::from_secs(30);
 
 static LAST_LINES: LazyLock<Mutex<HashMap<PathBuf, Instant>>> = LazyLock::new(Mutex::default);
 
-/// A place in the code. The log gets no statement and no value.
+/// The function that has some work for the file. The log gets no statement and no value.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Site(&'static Location<'static>);
+pub(crate) struct Site(&'static str);
 
 impl Site {
-    #[track_caller]
-    pub(crate) fn here() -> Self {
-        Self(Location::caller())
+    /// The type of a closure has the name of the function that it is in.
+    pub(crate) fn of<W>(_work: &W) -> Self {
+        Self(type_name::<W>())
     }
 }
 
+/// `MODULE:FUNCTION`, or `MODULE:TYPE.FUNCTION`.
 impl Display for Site {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let file = Path::new(self.0.file()).with_extension("");
+        let mut parts = parts_of(self.0);
+        while parts.last() == Some(&"{{closure}}") {
+            parts.pop();
+        }
+        let function = parts.pop().and_then(|name| name.split('<').next());
+        let function = function.unwrap_or("?");
+        let part = parts.pop().unwrap_or("?");
+        if let Some(of_type) = part.strip_prefix("<impl ") {
+            let of_type = of_type.rsplit([':', ' ']).next().unwrap_or(of_type);
+            let module = parts.pop().unwrap_or("?");
+            return write!(f, "{module}:{}.{function}", of_type.trim_end_matches('>'));
+        }
+        if part.starts_with(char::is_uppercase) {
+            let module = parts.pop().unwrap_or("?");
+            return write!(f, "{module}:{part}.{function}");
+        }
+        write!(f, "{part}:{function}")
+    }
+}
+
+/// The parts of a path, where `<impl a::B>` is one part.
+fn parts_of(path: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut depth = 0_usize;
+    let mut start = 0;
+    for (place, sign) in path.char_indices() {
+        match sign {
+            '<' => depth += 1,
+            '>' => depth = depth.saturating_sub(1),
+            ':' if depth == 0 => {
+                if start < place {
+                    parts.push(&path[start..place]);
+                }
+                start = place + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&path[start..]);
+    parts
+}
+
+/// Who opened a store: `MODULE.FUNCTION:LINE`. Rust knows the name of the function only if the caller says it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Creator {
+    function: Option<&'static str>,
+    place: &'static Location<'static>,
+}
+
+impl Creator {
+    #[track_caller]
+    pub(crate) fn here(function: Option<&'static str>) -> Self {
+        Self {
+            function,
+            place: Location::caller(),
+        }
+    }
+}
+
+impl Display for Creator {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let file = Path::new(self.place.file()).with_extension("");
         let file = if file.ends_with("mod") {
             super::super::files::folder_of(&file)
         } else {
             &file
         };
-        let name = file.file_name().unwrap_or_default();
-        write!(f, "{}:{}", name.display(), self.0.line())
+        let module = file.file_name().unwrap_or_default().display();
+        let function = self.function.unwrap_or("?");
+        write!(f, "{module}.{function}:{}", self.place.line())
     }
 }
 
@@ -161,4 +225,41 @@ fn is_due(last: &mut HashMap<PathBuf, Instant>, path: &Path, now: Instant) -> bo
         last.insert(path.to_owned(), now);
     }
     !is_early
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Part;
+
+    impl Part {
+        fn work() -> Site {
+            Site::of(&|| ())
+        }
+    }
+
+    impl From<Part> for Site {
+        fn from(_: Part) -> Self {
+            Self::of(&|| || ())
+        }
+    }
+
+    fn work<T>(_: T) -> Site {
+        Site::of(&|| ())
+    }
+
+    /// `describe_site` in `_state/write.py` of Hermes: the module and the function, so a person finds the slow work.
+    #[test]
+    fn a_site_is_the_function_that_has_the_work() {
+        assert_eq!(work(0).to_string(), "tests:work");
+        assert_eq!(Part::work().to_string(), "tests:Part.work");
+        assert_eq!(
+            Site::of(&|| ()).to_string(),
+            "tests:a_site_is_the_function_that_has_the_work"
+        );
+        let of_store =
+            "ferrmes_storage::sessions::<impl ferrmes_storage::store::Store>::session::{{closure}}";
+        assert_eq!(Site(of_store).to_string(), "sessions:Store.session");
+    }
 }

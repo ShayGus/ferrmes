@@ -2,7 +2,7 @@
 
 use std::{
     collections::HashMap,
-    env, fmt, io,
+    env, fmt, fs, io,
     num::NonZeroU32,
     path::{Path, PathBuf},
     time::Duration,
@@ -347,9 +347,14 @@ impl Config {
         self.setting(section, name)?.to_float()
     }
 
-    /// How to open `state.db`.
-    pub(super) fn database(&self) -> DatabaseSettings {
-        self.database.clone()
+    /// How to open the `state.db` of this home. A connection that opens later takes the settings of that time.
+    pub(super) fn database(&self, home: &Path) -> DatabaseSettings {
+        let file = home.join(".env");
+        self.database
+            .clone()
+            .following(home.join("config.yaml"), move |name| {
+                Environment::from_bytes(fs::read(&file).unwrap_or_default()).get(name)
+            })
     }
 
     /// The settings for `agent.log`. A value that means nothing counts as no value, and so does a zero.
@@ -562,14 +567,18 @@ pub(super) struct Environment {
 impl Environment {
     pub(super) async fn read(home: &Path) -> Result<Self, ConfigError> {
         let text = read_if_present(&home.join(".env")).await?;
-        Ok(match String::from_utf8(text.unwrap_or_default()) {
+        Ok(Self::from_bytes(text.unwrap_or_default()))
+    }
+
+    fn from_bytes(text: Vec<u8>) -> Self {
+        match String::from_utf8(text) {
             Ok(text) => Self::parse(&text),
             // Hermes reads it as Latin-1 then, where each byte is one letter.
             Err(error) => {
                 let bytes = error.into_bytes().into_iter();
                 Self::parse(&bytes.map(char::from).collect::<String>())
             }
-        })
+        }
     }
 
     fn parse(text: &str) -> Self {
@@ -605,20 +614,7 @@ impl Environment {
 
     /// Replaces `${NAME}` and `${env:NAME}`. A name that has no value stays as it is.
     fn expand(&self, text: &str) -> String {
-        let mut expanded = String::with_capacity(text.len());
-        let mut rest = text;
-        while let Some((before, after)) = rest.split_once("${") {
-            let Some((name, after)) = after.split_once('}') else {
-                break;
-            };
-            expanded.push_str(before);
-            match self.get(name.trim().trim_start_matches("env:")) {
-                Some(value) => expanded.push_str(&value),
-                None => expanded.extend(["${", name, "}"]),
-            }
-            rest = after;
-        }
-        expanded + rest
+        ferrmes_storage::expand_variables(text, |name| self.get(name))
     }
 
     /// A key that belongs to the host of the address. A key never goes to another host.

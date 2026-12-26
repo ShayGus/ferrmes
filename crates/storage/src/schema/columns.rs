@@ -1,6 +1,10 @@
 //! Adds columns that a newer Hermes has and the file does not.
 
-use std::{fs, io, path::Path};
+use std::{
+    fs, io,
+    path::Path,
+    sync::{Mutex, PoisonError},
+};
 
 use indexmap::IndexMap;
 use rusqlite::Connection;
@@ -64,13 +68,31 @@ pub(super) fn add_missing(conn: &Connection, folder: &Path) -> Result<(), StoreE
     Ok(())
 }
 
+/// Hermes reads or makes the list for these checks one time for each program, in the home of the first reader.
+static FOR_CHECKS: Mutex<Option<Tables>> = Mutex::new(None);
+
 /// Refuses a file that lacks a table or a column. The error is the one of `SQLite` for the first of them.
 pub(crate) fn check(conn: &Connection, folder: &Path) -> Result<(), StoreError> {
+    check_with(&FOR_CHECKS, conn, folder)
+}
+
+fn check_with(
+    known: &Mutex<Option<Tables>>,
+    conn: &Connection,
+    folder: &Path,
+) -> Result<(), StoreError> {
     let quoted = |name: &str| format!("\"{}\"", name.replace('"', "\"\""));
-    let mut tables = expected(folder)?;
-    tables.sort_unstable_keys();
+    let mut known = known.lock().unwrap_or_else(PoisonError::into_inner);
+    let tables = match &mut *known {
+        Some(tables) => tables,
+        none => {
+            let mut tables = expected(folder)?;
+            tables.sort_unstable_keys();
+            none.insert(tables)
+        }
+    };
     for (table, columns) in tables {
-        let table = quoted(&table);
+        let table = quoted(table);
         // `SQLite` takes an unknown name in quotes as a text, but not after the name of a table.
         let columns: Vec<_> = columns
             .keys()
@@ -162,6 +184,21 @@ fn save(path: &Path, cache: &Cache) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `_READ_PROBE_STATEMENTS` in `persistence/sqlite/_schema.py` of Hermes. Hermes answered the same for two homes.
+    #[test]
+    fn only_the_first_look_of_a_program_saves_the_list() -> Result<(), Box<dyn std::error::Error>> {
+        let homes = [tempfile::tempdir()?, tempfile::tempdir()?];
+        let known = Mutex::new(None);
+        for home in &homes {
+            let conn = Connection::open_in_memory()?;
+            let error = check_with(&known, &conn, home.path()).unwrap_err();
+            assert_eq!(error.to_string(), "no such table: async_delegations");
+        }
+        let has_list = homes.map(|home| home.path().join("cache/schema_columns.json").exists());
+        assert_eq!(has_list, [true, false]);
+        Ok(())
+    }
 
     #[test]
     fn cached_columns_cannot_run_a_second_statement() -> Result<(), Box<dyn std::error::Error>> {

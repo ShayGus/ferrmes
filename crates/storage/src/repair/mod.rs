@@ -282,7 +282,10 @@ pub(crate) fn restore_journal(
     conn: &Connection,
 ) {
     let label = path.file_name().unwrap_or_default().to_string_lossy();
-    match (journal::choose(conn, &label, &options.database), before) {
+    match (
+        journal::choose(conn, &label, &options.database.now()),
+        before,
+    ) {
         (Ok(after), Some(before)) if after != *before => {
             let before = str_repr(before.to_string().as_str());
             warn!(

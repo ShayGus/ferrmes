@@ -9,6 +9,7 @@ pub(crate) mod header;
 pub(crate) mod live;
 pub(crate) mod lock_file;
 pub(crate) mod log_header;
+pub(crate) mod own;
 pub(crate) mod private;
 pub(crate) mod range_locks;
 pub(crate) mod rescue;

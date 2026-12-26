@@ -21,7 +21,7 @@ use crate::{
     files::{FileId, header::release_open_files_in, private::refuse_planted_link, resolved},
 };
 
-use super::{holder::Holder, test_run, turn::Site};
+use super::{holder::Holder, test_run, turn::Creator};
 
 const LOG: &str = "hermes_state_registry";
 
@@ -137,12 +137,12 @@ impl Drop for Opening<'_> {
     }
 }
 
-/// The holder of the file for one more user. [`release`] ends the use.
+/// The holder of the file for one more user. [`close`] or [`release`] ends the use.
 pub(super) fn acquire(
     wait: Duration,
     path: &Path,
     options: &StoreOptions,
-    site: Site,
+    creator: Creator,
 ) -> Result<Arc<Holder>, StoreError> {
     // The full name does not start with a `~` any more, so the holder cannot see that somebody means the home.
     test_run::check(path)?;
@@ -164,7 +164,7 @@ pub(super) fn acquire(
         let opening = Opening(&path);
         let (holder, file) = {
             let _turn = turn.lock().unwrap_or_else(PoisonError::into_inner);
-            let holder = Holder::open(wait, &path, options.clone(), site)?;
+            let holder = Holder::open(wait, &path, options.clone(), creator)?;
             holder.set_shared(true);
             (Arc::new(holder), FileId::of(&path))
         };
@@ -192,8 +192,20 @@ pub(super) fn acquire(
     }
 }
 
-/// Ends one use. The last one closes the file, after this gave the list of the stores free.
+/// Ends one use for a user that cannot try again.
 pub(super) fn release(holder: &Arc<Holder>) {
+    if let Err(problem) = end_use(holder, false) {
+        note_problem(holder, &problem);
+    }
+}
+
+/// Ends one use. After an error the use goes on, and the last user can try again.
+pub(super) fn close(holder: &Arc<Holder>) -> Result<(), StoreError> {
+    end_use(holder, true)
+}
+
+/// The last user closes the file, after this gave the list of the stores free.
+fn end_use(holder: &Arc<Holder>, can_try_again: bool) -> Result<(), StoreError> {
     let mut now = registry();
     let is_it = |generation: &Generation| Arc::ptr_eq(&generation.holder, holder);
     let place = now.replaced.iter().position(is_it);
@@ -207,22 +219,38 @@ pub(super) fn release(holder: &Arc<Holder>) {
     let Some(generation) = generation else {
         // Somebody closed all stores before. The holder can be open again since then.
         drop(now);
-        close_quietly(holder);
-        return;
+        return holder.close();
     };
-    generation.users -= 1;
-    if generation.users > 0 {
-        return;
+    if generation.users > 1 {
+        generation.users -= 1;
+        return Ok(());
     }
     let path = generation.path.clone();
-    match place {
-        Some(place) => drop(now.replaced.swap_remove(place)),
-        None => drop(now.current.remove(&path)),
-    }
+    let generation = match place {
+        Some(place) => Some(now.replaced.swap_remove(place)),
+        None => now.current.remove(&path),
+    };
     now.begin_close(&path);
+    let turn = now.turn(&path);
     drop(now);
+    // Nobody opens the file before the drop, so a holder that comes back is still the only one.
     let _end = EndOfClose(&path);
-    tear_down(&path, std::slice::from_ref(holder));
+    let _turn = turn.lock().unwrap_or_else(PoisonError::into_inner);
+    holder.set_shared(false);
+    let closed = holder.close();
+    if closed.is_err()
+        && can_try_again
+        && let Some(generation) = generation
+    {
+        holder.set_shared(true);
+        let mut now = registry();
+        if place.is_some() {
+            now.replaced.push(generation);
+        } else {
+            now.current.insert(path.clone(), generation);
+        }
+    }
+    closed
 }
 
 struct EndOfClose<'a>(&'a Path);
@@ -238,20 +266,22 @@ fn tear_down(path: &Path, holders: &[Arc<Holder>]) {
     let _turn = turn.lock().unwrap_or_else(PoisonError::into_inner);
     for holder in holders {
         holder.set_shared(false);
-        close_quietly(holder);
+        if let Err(problem) = holder.close() {
+            note_problem(holder, &problem);
+        }
     }
 }
 
-fn close_quietly(holder: &Holder) {
-    match holder.close() {
-        Ok(()) => {}
-        // Messages can be lost then, so a person must know it.
-        Err(problem @ StoreError::LogNotSaved(_)) => error!(
+fn note_problem(holder: &Holder, problem: &StoreError) {
+    // Messages can be lost then, so a person must know it.
+    if matches!(problem, StoreError::LogNotSaved(_)) {
+        error!(
             target: LOG,
             "StoreHolder for {} did not settle at close: {problem}",
             holder.path().display(),
-        ),
-        Err(problem) => debug!(target: LOG, "Error closing shared StoreHolder\n{problem}"),
+        );
+    } else {
+        debug!(target: LOG, "Error closing shared StoreHolder\n{problem}");
     }
 }
 
@@ -352,15 +382,19 @@ pub(super) fn users(path: &Path) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use std::{
-        fs, io,
+        fs::{self, Permissions},
+        io,
+        os::{fd::RawFd, unix::fs::PermissionsExt},
         sync::{Barrier, mpsc},
         thread,
     };
 
     use ferrmes_types::{NewSession, SessionId, Source, UserMessage};
+    use rusqlite::Connection;
 
     use crate::{
-        DatabaseSettings, Store,
+        DatabaseSettings, ReadOptions, Reader, Store,
+        files::own::own_files,
         testing::{Log, can_write_in_other_program, is_alone, open_in_other_program},
     };
 
@@ -382,19 +416,16 @@ mod tests {
         store.session(&id(name)).unwrap().is_some()
     }
 
-    /// The files in this folder that this program has open.
-    #[cfg(target_os = "linux")]
-    fn open_files_in(folder: &Path) -> Vec<PathBuf> {
-        let links = fs::read_dir("/proc/self/fd").unwrap();
-        links
-            .filter_map(|link| fs::read_link(link.unwrap().path()).ok())
-            .filter(|file| file.starts_with(folder))
+    /// The number of each open file of this program that is one of these.
+    fn open_ones_of(files: &[FileId]) -> Vec<RawFd> {
+        let own = own_files().unwrap().into_iter();
+        own.filter(|(_, file)| files.contains(file))
+            .map(|(number, _)| number)
             .collect()
     }
 
     /// `test_handles_and_backends_on_one_file_share_the_registry_holder` in
     /// `tests/persistence_sqlite/core/test_backend.py` of Hermes.
-    #[cfg(target_os = "linux")]
     #[test]
     fn the_last_store_of_a_file_closes_it() {
         let home = tempfile::tempdir().unwrap();
@@ -406,15 +437,58 @@ mod tests {
         let mut other = open_in_other_program(&path, "BEGIN IMMEDIATE").unwrap();
         drop(first);
         assert!(!has(&second, "a"));
-        assert_ne!(open_files_in(home.path()), Vec::<PathBuf>::new());
+        let files = ["state.db", "state.db-wal", "state.db-shm"]
+            .map(|name| FileId::of(&home.path().join(name)).unwrap());
+        assert_ne!(open_ones_of(&files), [0; 0]);
         second.close().unwrap();
         assert_eq!(users(&path), [0; 0]);
         Store::close_all_in(home.path());
-        assert_eq!(open_files_in(home.path()), Vec::<PathBuf>::new());
+        assert_eq!(open_ones_of(&files), [0; 0]);
         assert!(!can_write_in_other_program(&path));
         drop(other.stdin.take());
         assert!(other.wait().unwrap().success());
         assert!(can_write_in_other_program(&path));
+    }
+
+    /// `test_probe_kept_while_another_descriptor_holds_the_inode` in
+    /// `tests/persistence_sqlite/core/test_header_probe_release.py` of Hermes.
+    #[test]
+    fn a_folder_closes_without_an_end_of_the_locks_of_other_code() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        open(&path).close().unwrap();
+        let other = Connection::open(&path).unwrap();
+        // Without a log, the lock is on the file that this program looks into.
+        other
+            .execute_batch("PRAGMA journal_mode=delete; BEGIN IMMEDIATE")
+            .unwrap();
+        let file = [FileId::of(&path).unwrap()];
+        Store::close_all_in(home.path());
+        assert!(!can_write_in_other_program(&path));
+        drop(other);
+        assert_ne!(open_ones_of(&file), [0; 0]);
+        Store::close_all_in(home.path());
+        assert_eq!(open_ones_of(&file), [0; 0]);
+    }
+
+    /// `inodes_with_other_descriptors` in `_state/dbfile.py` of Hermes: a file that stays open after a replacement has no
+    /// locks, so it does not keep another look at the same file open.
+    #[test]
+    fn a_file_that_came_back_to_its_place_closes_too() {
+        let home = tempfile::tempdir().unwrap();
+        let [path, saved, new] =
+            ["state.db", "saved.db", "new.db"].map(|name| home.path().join(name));
+        open(&path).close().unwrap();
+        fs::hard_link(&path, &saved).unwrap();
+        fs::copy(&path, &new).unwrap();
+        let files = [&path, &new].map(|path| FileId::of(path).unwrap());
+        fs::rename(&new, &path).unwrap();
+        open(&path).close().unwrap();
+        fs::rename(&saved, &path).unwrap();
+        open(&path).close().unwrap();
+        let before = open_ones_of(&files).len();
+        Store::close_all_in(home.path());
+        assert_eq!(before - open_ones_of(&files).len(), 1);
     }
 
     /// `test_each_profile_has_its_own_file` and
@@ -431,6 +505,7 @@ mod tests {
                 profile: Some(mode.to_owned()),
                 home: Some(home.clone()),
                 database: DatabaseSettings::from_config(&config, |text| text),
+                opened_by: None,
             };
             Store::open(&home.join("state.db"), options).unwrap()
         });
@@ -446,6 +521,89 @@ mod tests {
             assert_eq!(journal.unwrap(), mode);
             assert!(has(store, own) && !has(store, other));
         }
+    }
+
+    /// `release_or_close` in `persistence/sqlite/_registry.py` of Hermes: a close that fails must not lose the messages.
+    /// ferrmes gives the store back for another try.
+    #[test]
+    fn a_store_that_does_not_close_stays_the_one_of_its_file() {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let mut store = open(&path);
+        create(&mut store, "only in the log").unwrap();
+        fs::remove_file(home.path().join("state.db-wal")).unwrap();
+        fs::set_permissions(home.path(), Permissions::from_mode(0o500)).unwrap();
+        let (store, error) = store.close().unwrap_err();
+        assert!(matches!(error, StoreError::LogNotSaved(_)), "{error}");
+        assert_eq!(users(&path), [1]);
+
+        let second = open(&path);
+        assert_eq!(users(&path), [2]);
+        assert!(has(&second, "only in the log"));
+        store.close().unwrap();
+        let (second, _) = second.close().unwrap_err();
+        fs::set_permissions(home.path(), Permissions::from_mode(0o700)).unwrap();
+        second.close().unwrap();
+        assert_eq!(users(&path), [0; 0]);
+        let saved = fs::read_dir(home.path()).unwrap().any(|entry| {
+            let copy = entry.unwrap().path().join("state.db");
+            copy.is_file() && {
+                let query = "SELECT id FROM sessions";
+                let conn = Connection::open(copy).unwrap();
+                conn.query_one(query, [], |row| row.get::<_, String>(0))
+                    .is_ok_and(|id| id == "only in the log")
+            }
+        });
+        assert!(saved);
+    }
+
+    /// `load_config` in `hermes_cli/config.py` of Hermes: each connection reads `config.yaml` again, and a file that
+    /// nobody can read does not change the settings.
+    #[test]
+    fn each_new_connection_has_the_present_settings() {
+        const FULL: i64 = 2;
+        const EXTRA: i64 = 3;
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let config = home.path().join("config.yaml");
+        let write = |text: &str| fs::write(&config, text).unwrap();
+        let variable = |name: &str| (name == "SYNC").then(|| "extra".to_owned());
+        let options = StoreOptions {
+            database: DatabaseSettings::default().following(config.clone(), variable),
+            ..StoreOptions::default()
+        };
+        let synchronous = |conn: &Connection| -> i64 {
+            conn.pragma_query_value(None, "synchronous", |row| row.get(0))
+                .unwrap()
+        };
+        let store = Store::open(&path, options.clone()).unwrap();
+        assert_eq!(store.with_conn(synchronous), FULL);
+
+        write("database: {synchronous: '${SYNC}'}");
+        assert_eq!(store.read(|conn| Ok(synchronous(conn))).unwrap(), EXTRA);
+        let long = store.long_reader().unwrap();
+        assert_eq!(long.read(|conn| Ok(synchronous(conn))).unwrap(), EXTRA);
+        let alone = Reader::open(&path, &options, ReadOptions::default()).unwrap();
+        assert_eq!(alone.read(|conn| Ok(synchronous(conn))).unwrap(), EXTRA);
+        assert_eq!(store.with_conn(synchronous), FULL);
+        drop((long, alone));
+
+        // This one opens itself again, and the store takes a new one.
+        let old = Arc::clone(&store.lease.lock().unwrap().holder);
+        assert_eq!(Store::close_all_in(home.path()), 1);
+        let reopened = old.with_free_writer("write", |writer| Ok(synchronous(writer.conn)));
+        assert_eq!(reopened.unwrap(), EXTRA);
+        old.close().unwrap();
+        for broken in ["database: [", "text"] {
+            write(broken);
+            assert_eq!(store.with_conn(synchronous), EXTRA);
+            Store::close_all_in(home.path());
+        }
+        fs::remove_file(&config).unwrap();
+        assert_eq!(store.with_conn(synchronous), FULL);
     }
 
     /// `test_a_store_in_a_folder_without_its_own_settings_opens_without_setting_the_folder_up_as_a_home` in
@@ -490,6 +648,8 @@ mod tests {
         let (say_ready, is_ready) = mpsc::channel();
         let (say_end, is_end) = mpsc::channel();
         thread::scope(|scope| {
+            // It ends with this scope, so the write also ends if a check fails.
+            let say_end = say_end;
             let (store, say_ready) = (&store, say_ready);
             scope.spawn(move || {
                 let written = store.write(|_| {
@@ -566,6 +726,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");
         let mut store = open(&path);
+        let other = open(&path);
         assert!(!has(&store, "late"));
         let mut expected = Vec::new();
         for work in ["read", "write"] {
@@ -574,6 +735,8 @@ mod tests {
                 create(&mut store, "late").unwrap();
             }
             assert_eq!(has(&store, "late"), work == "write");
+            // The other user of the closed file finds it open again, and that is no second race.
+            assert_eq!(has(&other, "late"), work == "write");
             expected.push(format!(
                 "WARNING hermes_state: state.db connection for {} was closed while a {work} was still in flight — \
                  reopening (teardown/worker race, #94736)",
@@ -639,7 +802,7 @@ mod tests {
         fs::create_dir(&home).unwrap();
         let new = open(&path);
         assert_eq!(new.small_value("who").unwrap(), None);
-        let late = holder.write(Duration::ZERO, Site::here(), |_| Ok(()));
+        let late = holder.write(Duration::ZERO, |_| Ok(()));
         assert!(matches!(late, Err(StoreError::Replaced)));
         new.set_small_value("who", "new").unwrap();
         assert_eq!(new.small_value("who").unwrap().as_deref(), Some("new"));
