@@ -113,14 +113,14 @@ Four differences remain:
 
 A plugin of Hermes is a Python program that imports modules of Hermes, such as `hermes_constants`. `crates/plugin-library` has a Python library with the same module names, so the package of Hermes does not have to be on the disk. **The gateway does not use the library yet, so no plugin runs in ferrmes.**
 
-- The program holds the library. `unpack` puts it in a folder, and Python finds it when that folder is in `sys.path`. The module `ferrmes_library` has to be the first import. It works in any Python 3.14, also in a process without ferrmes: a `.pth` file with the folder and the line `import ferrmes_library` does both steps at each start of Python. `REQUIREMENTS` names the Python packages that Hermes v1.0.8 always installs and those that the copied code needs, with the versions of Hermes.
+- The crate embeds the library. `unpack` puts it in a folder, and Python finds it when that folder is in `sys.path`. The module `ferrmes_library` has to be the first import. It works in any Python 3.14, also in a process without ferrmes: a `.pth` file with the folder and the line `import ferrmes_library` does both steps at each start of Python. `REQUIREMENTS` names the Python packages that Hermes v1.0.8 always installs and those that the copied code needs, with the versions of Hermes.
 - [`copy_library.py`](crates/plugin-library/copy_library.py) copies the code from Hermes v1.0.8. Nobody changes a file in `library/` by hand. A test compares each file with its checksum.
 - A name is copied only when all code behind it is copied too. Hermes often answers with a default value after an error, so code above a missing part could give a wrong answer without an error.
 - A name without a copy gives the error `MissingName`, a kind of `ImportError`: `ferrmes does not have hermes_cli.config.load_config of Hermes v1.0.8 yet. It waits for ...`. For a name that is live state itself, the end is `It needs a version of its own for ferrmes.` `hasattr` and `getattr` with a default value give this error too. A name that Hermes does not have gives the error that Python always gives. A module that Hermes also starts as a program, such as `python -m pm.cli`, gives `ferrmes does not have the program pm.cli of Hermes v1.0.8 yet.`
 - After `import hermes_cli`, a plugin finds `hermes_cli.config` in Hermes, because the gateway has loaded this module before. The library loads such a module when a plugin asks for it. `from hermes_cli import *` loads all of them. [`loaded_modules.txt`](crates/plugin-library/loaded_modules.txt) has the modules that a gateway of Hermes v1.0.8 had loaded 90 seconds after its first answer, and those that come with the import of their package.
 - `from module import *` gives the error when one of the names that it imports in Hermes is missing.
 - A plugin extends some classes of Hermes, such as `BasePlatformAdapter`, and writes its own version of inner functions. Such a class is here as soon as Python can make it. Each of its functions that needs a missing part gives the error `MissingName`, and so does each function that calls it. A plugin can already write its own version of these functions. `[[split]]` in [`decisions.toml`](crates/plugin-library/decisions.toml) names these classes. All other classes are complete or missing.
-- One Python serves all profiles. `ferrmes_library.HOME` holds the home of the profile that a call is for, and the caller sets it before the call. Without it, the home is the one in `HERMES_HOME`. A module gets no profile while Python imports it, because Hermes imports its modules when the gateway starts.
+- One Python serves all profiles. `ferrmes_library.HOME` holds the home of the profile that a call is for, and the caller sets it before the call. An unset or empty override leaves the process home in effect. Hermes reads it from `HERMES_HOME` when set. A module gets no profile while Python imports it, because Hermes imports its modules when the gateway starts.
 - Copied code starts Python again with `sys.executable`. A program that has Python inside must set it.
 - The library never writes `auth.json`, `gateway.pid` and `gateway_state.json`. The code of Hermes that writes them is missing.
 - The plugins that we know and the public API of Hermes use 3,430 names of Hermes v1.0.8. The library has 1,883 of them. The others wait for the parts of ferrmes that hold their data.
@@ -148,7 +148,7 @@ python3.14 crates/plugin-library/copy_library.py test-kit/hermes --check  # chan
 - Never write an own version of a class that plugins extend, such as `BasePlatformAdapter`, `CDPSupervisor` or `LoginBackend`. Plugins override and call its private methods. Write own versions of the names behind the class, and the script then copies the rest of the class.
 - The script stops at each place that it cannot judge, such as a value that changes in memory. `decisions.toml` has the answer for each such place, with a reason.
 - `requirements.in` has the packages that copied code imports and that Hermes installs only with an extra. Make `requirements.txt` again with the versions of Hermes: `uv export --project test-kit/hermes --frozen --all-extras --no-hashes --no-emit-project > constraints.txt`, then `uv pip compile test-kit/hermes/pyproject.toml crates/plugin-library/requirements.in -c constraints.txt --python-version 3.14 --universal --no-header --no-annotate -o crates/plugin-library/requirements.txt`.
-- After each run of the script, make the [saved answers of Hermes](test-kit/README.md#answers-for-the-library-for-plugins) again.
+- After changing the generated library, make the [saved answers of Hermes](test-kit/README.md#answers-for-the-library-for-plugins) again.
 
 ## Contract of the program today
 
@@ -287,7 +287,7 @@ hermes gateway stop
 | Run one program test | `cargo test --locked --test gateway half_a_surrogate_pair` |
 | Test the database and its types | `cargo test --locked -p ferrmes-storage -p ferrmes-types` |
 | Test the channels | `cargo test --locked -p ferrmes-channels` |
-| Test the library for plugins (needs [uv](https://docs.astral.sh/uv/)) | `cargo test --locked -p ferrmes-plugin-library` |
+| Test the library for plugins (needs [uv](https://docs.astral.sh/uv/) and Unix for `fork` and `alarm`) | `cargo test --locked -p ferrmes-plugin-library` |
 | Build with full debug symbols | `cargo build --profile debug --locked` |
 
 Follow the [verification requirements](AGENTS.md#verification) and [pull request workflow](AGENTS.md#pull-requests).
