@@ -330,18 +330,11 @@ pub(super) struct TurnEnd {
 impl Turn {
     pub(super) fn new(history: Vec<Message>, question: Message, health: Health) -> Self {
         let mut older: Vec<Message> = Vec::new();
-        let mut summaries = 0;
         for message in history {
-            // The model gets a summary and the next question as one message. Hermes still counts two.
-            if message.role == Role::User && older.last().is_some_and(|last| last.is_summary) {
-                summaries += 1;
-                if let Some(last) = older.last_mut() {
-                    last.is_summary = false;
-                }
-            }
-            add_message(&mut older, message);
+            merge_saved(&mut older, message, false);
         }
-        let history = older.len() + summaries;
+        let history = older.len();
+        merge_saved(&mut older, question, true);
         let mut chat = Vec::new();
         // An empty part of an old answer is left out, and the messages around it become one.
         let is_empty_part = |message: &Message| {
@@ -350,9 +343,8 @@ impl Turn {
                 && message.of_tools.is_empty()
         };
         for message in older.into_iter().filter(|message| !is_empty_part(message)) {
-            add_message(&mut chat, message);
+            merge_for_send(&mut chat, message);
         }
-        add_message(&mut chat, question);
         Self {
             id: random_hex(),
             chat,
@@ -431,7 +423,7 @@ impl Turn {
             if message.content.is_empty() {
                 message.content = EMPTY_PART.into();
             }
-            add_message(&mut chat, message);
+            merge_for_send(&mut chat, message);
         }
         if self.reminds
             && let Some(last) = chat.last_mut().filter(|last| last.role == Role::User)
@@ -1024,9 +1016,40 @@ impl Turn {
     }
 }
 
-/// Adds a message to the chat for the model. Some model servers refuse a chat with two messages of the same side in a
-/// row.
-fn add_message(chat: &mut Vec<Message>, message: Message) {
+/// Pass 1 of Hermes (`session_rules/turns.py:_merge_consecutive_users`): joins consecutive plain
+/// user rows using stored text (or the live question's outgoing text when `is_live` is true) and
+/// drops `api_content`. Keeps a summary separate (matching Hermes `scaffolding_replay_fields`) so
+/// pass 2 can join its outgoing text at send time.
+fn merge_saved(chat: &mut Vec<Message>, message: Message, is_live: bool) {
+    let Some(last) = chat.last_mut().filter(|last| can_join(last, &message)) else {
+        return chat.push(message);
+    };
+    if last.role == Role::User {
+        if last.is_summary {
+            return chat.push(message);
+        }
+        let prev = last.stored.clone();
+        let next = if is_live {
+            message.content.clone()
+        } else {
+            message.stored.clone()
+        };
+        let merged = join_texts(&prev, &next, "\n\n");
+        last.stored = Arc::clone(&merged);
+        last.content = merged;
+        last.api_content = None;
+        return;
+    }
+    if last.content.is_empty() {
+        *last = message;
+    } else if !message.content.is_empty() {
+        last.append(&format!("\n{}", message.content));
+    }
+}
+
+/// Pass 2 of Hermes (`agent/agent_runtime_helpers.py:drop_thinking_only_and_merge_users`): joins
+/// any remaining adjacent messages of the same side right before sending, keeping `api_content`.
+fn merge_for_send(chat: &mut Vec<Message>, message: Message) {
     let Some(last) = chat.last_mut().filter(|last| can_join(last, &message)) else {
         return chat.push(message);
     };
@@ -1036,17 +1059,9 @@ fn add_message(chat: &mut Vec<Message>, message: Message) {
         "\n"
     };
     if last.role == Role::User {
-        // A recorded gateway request joins the earlier saved text with the live question's other text.
-        let prev = last.stored.clone();
-        let next = message.content.clone();
-        let merged: Arc<str> = if !prev.is_empty() && !next.is_empty() {
-            format!("{prev}{between}{next}").into()
-        } else if !prev.is_empty() {
-            prev
-        } else {
-            next
-        };
-        last.stored = Arc::clone(&merged);
+        let prev = last.api_content.as_deref().unwrap_or(&last.content);
+        let next = message.api_content.as_deref().unwrap_or(&message.content);
+        let merged = join_texts(prev, next, between);
         last.content = merged;
         last.api_content = None;
         return;
@@ -1055,6 +1070,16 @@ fn add_message(chat: &mut Vec<Message>, message: Message) {
         *last = message;
     } else if !message.content.is_empty() {
         last.append(&format!("{between}{}", message.content));
+    }
+}
+
+fn join_texts(prev: &str, next: &str, between: &str) -> Arc<str> {
+    if !prev.is_empty() && !next.is_empty() {
+        format!("{prev}{between}{next}").into()
+    } else if !prev.is_empty() {
+        prev.into()
+    } else {
+        next.into()
     }
 }
 
@@ -1549,7 +1574,7 @@ mod tests {
     #[test]
     fn an_empty_earlier_question_does_not_add_a_blank_line() {
         let mut chat = vec![Message::asked("", None)];
-        add_message(&mut chat, Message::asked("next", None));
+        merge_saved(&mut chat, Message::asked("next", None), true);
         assert_eq!(chat.len(), 1);
         assert_eq!(&*chat[0].content, "next");
     }
@@ -1558,7 +1583,7 @@ mod tests {
     #[test]
     fn an_empty_later_question_keeps_the_earlier_text() {
         let mut chat = vec![Message::asked("earlier", None)];
-        add_message(&mut chat, Message::asked("", None));
+        merge_saved(&mut chat, Message::asked("", None), true);
         assert_eq!(chat.len(), 1);
         assert_eq!(&*chat[0].content, "earlier");
     }
@@ -1566,9 +1591,67 @@ mod tests {
     /// A recorded gateway request joins the earlier saved text with the live question's other text.
     #[test]
     fn a_saved_question_joins_the_live_other_text() {
-        let mut chat = vec![Message::asked("Stored one", Some("Api one"))];
-        add_message(&mut chat, Message::asked("Stored two", Some("Api two")));
-        assert_eq!(&*chat[0].content, "Stored one\n\nApi two");
+        let mut turn = Turn::new(
+            vec![Message::asked("Stored one", Some("Api one"))],
+            Message::asked("Stored two", Some("Api two")),
+            Health::default(),
+        );
+        let (messages, _) = turn.ask(Instant::now());
+        assert_eq!(messages.len(), 1);
+        assert_eq!(&*messages[0].content, "Stored one\n\nApi two");
+    }
+
+    /// Two saved unanswered questions join their stored texts and drop `api_content`, as Hermes
+    /// `_merge_consecutive_users` does.
+    #[test]
+    fn two_saved_questions_join_their_stored_texts() {
+        let mut turn = Turn::new(
+            vec![
+                Message::asked("stored one", Some("other one")),
+                Message::asked("stored two", Some("other two")),
+                Message::new(Role::Assistant, "ok"),
+            ],
+            Message::asked("live", None),
+            Health::default(),
+        );
+        let (messages, _) = turn.ask(Instant::now());
+        assert_eq!(messages.len(), 3);
+        assert_eq!(&*messages[0].content, "stored one\n\nstored two");
+        assert_eq!(turn.history(), 2);
+    }
+
+    /// A saved summary stays separate in pass 1 (preserving history count) and joins with `api_content` at send time.
+    #[test]
+    fn a_summary_and_question_keep_history_count_and_join_other_texts() {
+        let mut summary = Message::asked("stored summary", Some("other summary"));
+        summary.is_summary = true;
+        let mut turn = Turn::new(
+            vec![summary, Message::asked("stored next", Some("other next"))],
+            Message::asked("live", Some("other live")),
+            Health::default(),
+        );
+        assert_eq!(turn.history(), 2);
+        let (messages, _) = turn.ask(Instant::now());
+        assert_eq!(messages.len(), 1);
+        assert_eq!(
+            &*messages[0].content,
+            "other summary\n\nstored next\n\nother live"
+        );
+    }
+
+    /// A saved summary right before a live question joins both outgoing texts at send time.
+    #[test]
+    fn a_summary_before_a_live_question_joins_both_other_texts() {
+        let mut summary = Message::asked("A summary.", Some("Api summary."));
+        summary.is_summary = true;
+        let mut turn = Turn::new(
+            vec![summary],
+            Message::asked("Next?", Some("Api next?")),
+            Health::default(),
+        );
+        let (messages, _) = turn.ask(Instant::now());
+        assert_eq!(messages.len(), 1);
+        assert_eq!(&*messages[0].content, "Api summary.\n\nApi next?");
     }
     use reqwest::{
         StatusCode,

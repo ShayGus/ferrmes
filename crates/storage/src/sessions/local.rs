@@ -59,6 +59,68 @@ pub struct NextPart {
     pub started_at: Timestamp,
 }
 
+/// The open record and route entry Hermes writes beside a new local chat.
+#[derive(Clone, Copy, Debug)]
+pub struct NewReceipt<'a> {
+    pub receipt: &'a str,
+    pub route: &'a str,
+    pub entry: &'a str,
+}
+
+/// One consistent read of a local chat: its parts, its open record, and any lineage fault.
+#[derive(Clone, Debug)]
+pub enum LocalChat {
+    /// The requested session row does not exist in `sessions`.
+    Gone,
+    /// The row exists, but has no local `chat_id` or its first part is missing.
+    NotLocal,
+    /// The part chain is broken or does not contain the requested row.
+    Broken,
+    Found {
+        parts: Vec<Session>,
+        receipt: Option<String>,
+        lineage: Option<&'static str>,
+    },
+}
+
+/// Formats a Unix timestamp as naive local time (`YYYY-MM-DDTHH:MM:SS.ffffff`), as Hermes
+/// `datetime.now().isoformat()` in `gateway/session_lifecycle.py:25`.
+#[must_use]
+pub fn iso_local(seconds: f64) -> String {
+    iso_local_in(seconds, &chrono::Local)
+}
+
+/// Formats a Unix timestamp as naive wall-clock time in `tz`.
+#[must_use]
+pub fn iso_local_in<Tz: chrono::TimeZone>(seconds: f64, tz: &Tz) -> String
+where
+    Tz::Offset: std::fmt::Display,
+{
+    let whole = seconds.floor();
+    // A chat start fits in `i64` seconds. The fraction is under one second and not negative.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a chat start fits in i64 seconds"
+    )]
+    let secs = whole as i64;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the fraction is under one second"
+    )]
+    #[expect(clippy::cast_sign_loss, reason = "the fraction is not negative")]
+    let micros = ((seconds - whole) * 1_000_000.0).round() as u32;
+    let (secs, micros) = if micros >= 1_000_000 {
+        (secs.saturating_add(1), 0)
+    } else {
+        (secs, micros)
+    };
+    let utc = chrono::DateTime::from_timestamp(secs, micros.saturating_mul(1_000))
+        .unwrap_or(chrono::DateTime::UNIX_EPOCH);
+    utc.with_timezone(tz)
+        .format("%Y-%m-%dT%H:%M:%S%.6f")
+        .to_string()
+}
+
 impl Store {
     /// Saves a new chat of a client of the gateway. Returns `false` if the chat is there already, and then changes
     /// nothing. `receipt` is the open record Hermes keeps for the chat, written only when this call inserts it.
@@ -70,7 +132,7 @@ impl Store {
         &mut self,
         session: &NewSession,
         started_at: Timestamp,
-        receipt: Option<&str>,
+        receipt: Option<&NewReceipt<'_>>,
         refuse: impl Fn() -> bool,
     ) -> Result<bool, StoreError> {
         let details = &session.details;
@@ -103,8 +165,8 @@ impl Store {
                 && let Some(receipt) = receipt
             {
                 let key = format!("gateway.local_policy.v1:{}", session.id);
-                crate::schema::meta::set(tx, &key, receipt)?;
-                write_route(tx, receipt, started_at.as_secs_f64())?;
+                crate::schema::meta::set(tx, &key, receipt.receipt)?;
+                write_route(tx, receipt.route, receipt.entry, started_at.as_secs_f64())?;
             }
             Ok(added > 0)
         })
@@ -244,7 +306,13 @@ impl Store {
             tx.prepare_cached("UPDATE sessions SET ended_at = ?, end_reason = ? WHERE id = ?")?
                 .execute((Timestamp::now().as_secs_f64(), RESET_END, part.as_str()))?;
             // Hermes moves the open record to the new part in the same write.
-            advance_local_target(tx, chat.as_str(), part.as_str(), next.id.as_str())?;
+            advance_local_target(
+                tx,
+                chat.as_str(),
+                part.as_str(),
+                next.id.as_str(),
+                next.started_at,
+            )?;
             tx.prepare_cached(COUNT_RESET)?.execute([part.as_str()])?;
             let generation = count(tx, chat, "runtime_generation")?;
             Ok((generation, count(tx, chat, "runtime_revision")?))
@@ -253,16 +321,12 @@ impl Store {
 }
 
 /// Writes the route entry Hermes keeps beside a new open record.
-fn write_route(tx: &Transaction<'_>, receipt: &str, updated_at: f64) -> Result<(), StoreError> {
-    let value: serde_json::Value = serde_json::from_str(receipt)
-        .map_err(|error| StoreError::NotWritable(error.to_string()))?;
-    let route = value
-        .get("route")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or_default();
-    let entry = value
-        .get("entry")
-        .map_or_else(|| "{}".to_owned(), std::string::ToString::to_string);
+fn write_route(
+    tx: &Transaction<'_>,
+    route: &str,
+    entry: &str,
+    updated_at: f64,
+) -> Result<(), StoreError> {
     tx.prepare_cached(
         "INSERT INTO gateway_routing (scope, session_key, entry_json, updated_at) VALUES ('', ?, ?, ?)",
     )?
@@ -270,13 +334,16 @@ fn write_route(tx: &Transaction<'_>, receipt: &str, updated_at: f64) -> Result<(
     Ok(())
 }
 
-/// Moves the open record to the part a reset just added, as Hermes `advance_local_target`.
-/// A chat with no record and a name that is not `local-` is left as it is.
+/// Moves the open record to the part a reset just added, as Hermes `advance_local_target`
+/// (`persistence/sqlite/conversation/_store/local_lineage.py:55`) and `reset_local_session`
+/// (`gateway/session_local_recovery.py:524`). A chat with no record and a name that is not `local-`
+/// is left as it is.
 fn advance_local_target(
     tx: &Transaction<'_>,
     chat: &str,
     parent: &str,
     child: &str,
+    reset_at: Timestamp,
 ) -> Result<(), StoreError> {
     let key = format!("gateway.local_policy.v1:{chat}");
     let Some(raw) = crate::schema::meta::get(tx, &key)? else {
@@ -324,12 +391,17 @@ fn advance_local_target(
     let Some(routed) = routed else {
         return Err(StoreError::NotWritable("admission_conflict".to_owned()));
     };
-    let mut entry: serde_json::Value = serde_json::from_str(&routed)
+    let old_entry: serde_json::Value = serde_json::from_str(&routed)
         .map_err(|error| StoreError::NotWritable(error.to_string()))?;
-    if entry.get("session_id").and_then(serde_json::Value::as_str) != Some(parent) {
+    if old_entry
+        .get("session_id")
+        .and_then(serde_json::Value::as_str)
+        != Some(parent)
+    {
         return Err(StoreError::NotWritable("admission_conflict".to_owned()));
     }
-    entry["session_id"] = serde_json::Value::String(child.to_owned());
+    let when = iso_local(reset_at.as_secs_f64());
+    let entry = reset_entry(&route, child, &when, &old_entry);
     receipt["entry"] = entry.clone();
     let mut lineage = receipt
         .get("lineage")
@@ -338,9 +410,12 @@ fn advance_local_target(
         .unwrap_or_else(|| vec![serde_json::Value::String(chat.to_owned())]);
     lineage.push(serde_json::Value::String(child.to_owned()));
     receipt["lineage"] = serde_json::Value::Array(lineage);
-    let text = serde_json::to_string(&receipt)
+    if lineage_warning_value(tx, &receipt)?.is_some() {
+        return Err(StoreError::NotWritable("storage_unavailable".to_owned()));
+    }
+    let text = serde_json::to_string(&sort_value(&receipt))
         .map_err(|error| StoreError::NotWritable(error.to_string()))?;
-    let entry_text = serde_json::to_string(&entry)
+    let entry_text = serde_json::to_string(&sort_value(&entry))
         .map_err(|error| StoreError::NotWritable(error.to_string()))?;
     crate::schema::meta::set(tx, &key, &text)?;
     tx.prepare_cached(
@@ -350,24 +425,128 @@ fn advance_local_target(
     Ok(())
 }
 
-impl Reader {
-    /// Whether the open record's lineage is one Hermes would refuse.
-    ///
-    /// # Errors
-    ///
-    /// If the file does not work.
-    pub fn lineage_warning(&self, receipt: &str) -> Result<Option<&'static str>, StoreError> {
-        self.read(|conn| lineage_warning(conn, receipt))
-    }
+/// The fresh `SessionEntry` Hermes writes on a reset (`gateway/session_local_recovery.py:524`).
+fn reset_entry(
+    route: &str,
+    child: &str,
+    when: &str,
+    old_entry: &serde_json::Value,
+) -> serde_json::Value {
+    let origin = old_entry
+        .get("origin")
+        .cloned()
+        .unwrap_or(serde_json::Value::Null);
+    let platform = old_entry
+        .get("platform")
+        .cloned()
+        .unwrap_or(serde_json::Value::Null);
+    let chat_type = old_entry
+        .get("chat_type")
+        .cloned()
+        .unwrap_or_else(|| serde_json::Value::String("dm".to_owned()));
+    let display_name = old_entry
+        .get("display_name")
+        .cloned()
+        .unwrap_or(serde_json::Value::Null);
+    serde_json::json!({
+        "active_turn_started_at": null,
+        "active_turn_token": null,
+        "auto_reset_reason": null,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "chat_type": chat_type,
+        "cost_status": "unknown",
+        "created_at": when,
+        "display_name": display_name,
+        "estimated_cost_usd": 0.0,
+        "expiry_finalized": false,
+        "input_tokens": 0,
+        "is_fresh_reset": true,
+        "last_prompt_tokens": 0,
+        "last_resume_marked_at": null,
+        "metadata": {},
+        "origin": origin,
+        "output_tokens": 0,
+        "platform": platform,
+        "prev_session_id": null,
+        "reset_had_activity": false,
+        "resume_pending": false,
+        "resume_reason": null,
+        "session_id": child,
+        "session_key": route,
+        "suspended": false,
+        "total_tokens": 0,
+        "updated_at": when,
+        "was_auto_reset": false,
+        "yolo": false,
+        "yolo_toggle": null,
+    })
+}
 
-    /// The open record Hermes keeps for a local chat. `None` if this chat has none.
+fn sort_value(value: &serde_json::Value) -> serde_json::Value {
+    match value {
+        serde_json::Value::Object(map) => {
+            let mut keys: Vec<_> = map.keys().cloned().collect();
+            keys.sort();
+            let mut sorted = serde_json::Map::new();
+            for key in keys {
+                if let Some(item) = map.get(&key) {
+                    sorted.insert(key, sort_value(item));
+                }
+            }
+            serde_json::Value::Object(sorted)
+        }
+        serde_json::Value::Array(items) => {
+            serde_json::Value::Array(items.iter().map(sort_value).collect())
+        }
+        other => other.clone(),
+    }
+}
+
+impl Reader {
+    /// Reads a local chat's parts, open record, and lineage check in one read transaction so a
+    /// concurrent reset cannot split them across two snapshots.
     ///
     /// # Errors
     ///
     /// If the file does not work.
-    pub fn local_receipt(&self, id: &SessionId) -> Result<Option<String>, StoreError> {
-        let key = format!("gateway.local_policy.v1:{id}");
-        self.read(|conn| Ok(crate::schema::meta::get(conn, &key)?))
+    pub fn open_local(&self, id: &SessionId) -> Result<LocalChat, StoreError> {
+        self.read_once(|conn| {
+            let tx = conn.unchecked_transaction()?;
+            let Some(session) = super::session(&tx, id)? else {
+                return Ok(LocalChat::Gone);
+            };
+            let Some(first) = session
+                .details
+                .route
+                .chat_id
+                .as_deref()
+                .and_then(|chat| SessionId::new(chat).ok())
+            else {
+                return Ok(LocalChat::NotLocal);
+            };
+            let Some(parts) = parts_on(&tx, &first)? else {
+                return Ok(LocalChat::Broken);
+            };
+            if parts.is_empty() {
+                return Ok(LocalChat::NotLocal);
+            }
+            if !parts.iter().any(|part| part.id == *id) {
+                return Ok(LocalChat::Broken);
+            }
+            let key = format!("gateway.local_policy.v1:{}", parts[0].id);
+            let receipt = crate::schema::meta::get(&tx, &key)?;
+            let lineage = receipt
+                .as_deref()
+                .map(|text| lineage_warning(&tx, text))
+                .transpose()?
+                .flatten();
+            Ok(LocalChat::Found {
+                parts,
+                receipt,
+                lineage,
+            })
+        })
     }
 
     /// The parts of a chat with a person at this computer, from the `first` one to the newest. The list is empty if the
@@ -379,27 +558,32 @@ impl Reader {
     ///
     /// If the file does not work.
     pub fn parts(&self, first: &SessionId) -> Result<Option<Vec<Session>>, StoreError> {
-        self.read_once(|conn| {
-            let mut next = conn.prepare_cached(NEXT_PART)?;
-            let mut parts: Vec<Session> = Vec::new();
-            let mut id = first.clone();
-            while let Some(part) = super::session(conn, &id)? {
-                let found = next.query_row([id.as_str()], |row| row.get::<_, String>(0));
-                let found = found.optional()?.and_then(|id| SessionId::new(id).ok());
-                let was_reset = part.end_reason.as_deref() == Some(RESET_END);
-                parts.push(part);
-                match found {
-                    None if !was_reset => return Ok(Some(parts)),
-                    // A damaged file can have a circle.
-                    Some(next) if was_reset && parts.iter().all(|part| part.id != next) => {
-                        id = next;
-                    }
-                    _ => return Ok(None),
-                }
-            }
-            Ok(parts.is_empty().then_some(parts))
-        })
+        self.read_once(|conn| parts_on(conn, first))
     }
+}
+
+fn parts_on(
+    conn: &rusqlite::Connection,
+    first: &SessionId,
+) -> Result<Option<Vec<Session>>, StoreError> {
+    let mut next = conn.prepare_cached(NEXT_PART)?;
+    let mut parts: Vec<Session> = Vec::new();
+    let mut id = first.clone();
+    while let Some(part) = super::session(conn, &id)? {
+        let found = next.query_row([id.as_str()], |row| row.get::<_, String>(0));
+        let found = found.optional()?.and_then(|id| SessionId::new(id).ok());
+        let was_reset = part.end_reason.as_deref() == Some(RESET_END);
+        parts.push(part);
+        match found {
+            None if !was_reset => return Ok(Some(parts)),
+            // A damaged file can have a circle.
+            Some(next) if was_reset && parts.iter().all(|part| part.id != next) => {
+                id = next;
+            }
+            _ => return Ok(None),
+        }
+    }
+    Ok(parts.is_empty().then_some(parts))
 }
 
 /// A known creating surface. `local` and `unknown` are none. `gui` is the desktop app.
@@ -416,7 +600,8 @@ fn filled(value: Option<&str>) -> Option<&str> {
 }
 
 const LINEAGE_SHAPE: &str = "storage_unavailable at validate_local_lineage:22";
-const LINEAGE_CHILD: &str = "storage_unavailable at validate_local_lineage:36";
+const LINEAGE_PAIR_ROW: &str = "storage_unavailable at validate_local_lineage:27";
+const LINEAGE_PAIR_LINK: &str = "storage_unavailable at validate_local_lineage:34";
 
 /// The warning Hermes logs when the open record's lineage does not match the file. `None` when it does.
 fn lineage_warning(
@@ -426,6 +611,13 @@ fn lineage_warning(
     let Ok(receipt) = serde_json::from_str::<serde_json::Value>(receipt) else {
         return Ok(None);
     };
+    lineage_warning_value(conn, &receipt)
+}
+
+fn lineage_warning_value(
+    conn: &rusqlite::Connection,
+    receipt: &serde_json::Value,
+) -> Result<Option<&'static str>, StoreError> {
     let Some(root) = receipt
         .get("session_id")
         .and_then(serde_json::Value::as_str)
@@ -462,7 +654,7 @@ fn lineage_warning(
     }
     for pair in owned.windows(2) {
         let (parent, child) = (pair[0].as_str(), pair[1].as_str());
-        let parent_end: Option<String> = conn
+        let parent_end: Option<Option<String>> = conn
             .query_row(
                 "SELECT end_reason FROM sessions WHERE id = ?",
                 [parent],
@@ -476,11 +668,11 @@ fn lineage_warning(
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .optional()?;
-        let Some((parent_of_child, config)) = child_row else {
-            return Ok(Some(LINEAGE_SHAPE));
+        let (Some(parent_end), Some((parent_of_child, config))) = (parent_end, child_row) else {
+            return Ok(Some(LINEAGE_PAIR_ROW));
         };
         if parent_of_child.as_deref() != Some(parent) {
-            return Ok(Some(LINEAGE_SHAPE));
+            return Ok(Some(LINEAGE_PAIR_ROW));
         }
         let marked = config.as_deref().is_some_and(|text| {
             serde_json::from_str::<serde_json::Value>(text)
@@ -494,32 +686,11 @@ fn lineage_warning(
                 .as_deref()
                 == Some(parent)
         });
-        let reset = parent_end.as_deref() == Some(RESET_END) && marked;
-        let compressed =
-            parent_end.as_deref() == Some("compression") && compression_child(conn, parent)?;
-        if !reset && !compressed {
-            return Ok(Some(LINEAGE_SHAPE));
+        if parent_end.as_deref() != Some(RESET_END) || !marked {
+            return Ok(Some(LINEAGE_PAIR_LINK));
         }
     }
-    if compression_child(conn, tip)? {
-        return Ok(Some(LINEAGE_CHILD));
-    }
     Ok(None)
-}
-
-fn compression_child(conn: &rusqlite::Connection, parent: &str) -> Result<bool, StoreError> {
-    Ok(conn
-        .prepare_cached(
-            "SELECT 1 FROM sessions parent
-             JOIN sessions child ON child.parent_session_id = parent.id
-             WHERE parent.id = ?1 AND parent.end_reason = 'compression'
-               AND json_extract(child.model_config, '$._branched_from') IS NULL
-               AND json_extract(child.model_config, '$._delegate_from') IS NULL
-               AND json_extract(child.model_config, '$._reset_from') IS NULL
-               AND COALESCE(child.source, '') != 'tool'
-             LIMIT 1",
-        )?
-        .exists([parent])?)
 }
 
 /// Writes `_reset_from` into later chats of an older version, then the caller clears the end.
@@ -994,5 +1165,252 @@ mod tests {
             )
             .unwrap();
         assert_eq!(kept, "{");
+    }
+
+    /// S4: `iso_local_in` writes naive local wall-clock time, not UTC.
+    #[test]
+    fn iso_local_in_writes_local_time_for_fixed_offsets() {
+        let east = chrono::FixedOffset::east_opt(2 * 3600).unwrap();
+        let west = chrono::FixedOffset::west_opt(5 * 3600).unwrap();
+        // 2026-12-26T10:00:00.123456Z
+        let ts = 1_798_279_200.123_456;
+        assert_eq!(iso_local_in(ts, &east), "2026-12-26T12:00:00.123456");
+        assert_eq!(iso_local_in(ts, &west), "2026-12-26T05:00:00.123456");
+    }
+
+    /// S5: resetting a local chat writes the fresh sorted entry and lineage that Hermes writes
+    /// in `state_meta` and `gateway_routing`.
+    #[test]
+    fn a_reset_writes_the_hermes_state_meta_and_gateway_routing() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../tests/gateway/hermes/receipt.json"
+        ))
+        .unwrap();
+        let s1 = fixture["session_id"].as_str().unwrap();
+        let route_key = fixture["route"].as_str().unwrap();
+        let principal = fixture["principal_id"].as_str().unwrap();
+        let create_meta = fixture["create_state_meta"].as_str().unwrap();
+        let create_route = fixture["create_gateway_routing"].as_str().unwrap();
+        let reset_ts = fixture["reset_timestamp"].as_str().unwrap();
+
+        let (home, mut store) = opened("default");
+        let mut session =
+            NewSession::new(SessionId::new(s1).unwrap(), Source::new("local").unwrap());
+        session.details.route = Route::local(&session.id, principal);
+        let receipt = NewReceipt {
+            receipt: create_meta,
+            route: route_key,
+            entry: create_route,
+        };
+        assert!(
+            store
+                .create_local_session(
+                    &session,
+                    Timestamp::from_secs_f64(1000.0),
+                    Some(&receipt),
+                    || false
+                )
+                .unwrap()
+        );
+        // Dirty token counters in gateway_routing to verify reset zeroes them.
+        let path = home.path().join("state.db");
+        Connection::open(&path)
+            .unwrap()
+            .execute(
+                "UPDATE gateway_routing SET entry_json = json_set(entry_json, '$.input_tokens', 99) WHERE scope = '' AND session_key = ?1",
+                [route_key],
+            )
+            .unwrap();
+
+        let next = NextPart {
+            id: SessionId::new("reset-child").unwrap(),
+            source: "cli".to_owned(),
+            cwd: Some("/".to_owned()),
+            model: Some("small".to_owned()),
+            started_at: Timestamp::from_secs_f64(1005.0),
+        };
+        store
+            .reset_local_session(&session.id, &session.id, &next)
+            .unwrap();
+
+        let conn = Connection::open(&path).unwrap();
+        let meta_raw: String = conn
+            .query_row(
+                "SELECT value FROM state_meta WHERE key = ?1",
+                [format!("gateway.local_policy.v1:{s1}")],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let route_raw: String = conn
+            .query_row(
+                "SELECT entry_json FROM gateway_routing WHERE scope = '' AND session_key = ?1",
+                [route_key],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let actual_ts = iso_local(1005.0);
+        let normalized_meta = meta_raw.replace(&actual_ts, reset_ts);
+        let normalized_route = route_raw.replace(&actual_ts, reset_ts);
+        assert_eq!(
+            normalized_meta,
+            fixture["reset_state_meta"].as_str().unwrap()
+        );
+        assert_eq!(
+            normalized_route,
+            fixture["reset_gateway_routing"].as_str().unwrap()
+        );
+    }
+
+    /// S1: `Reader::open_local` reads parts, open record, and lineage in one read transaction so
+    /// concurrent resets never produce a split snapshot.
+    #[test]
+    fn open_local_sees_one_consistent_snapshot_during_a_reset() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../tests/gateway/hermes/receipt.json"
+        ))
+        .unwrap();
+        let s1 = fixture["session_id"].as_str().unwrap().to_owned();
+        let route_key = fixture["route"].as_str().unwrap();
+        let principal = fixture["principal_id"].as_str().unwrap();
+        let create_meta = fixture["create_state_meta"].as_str().unwrap();
+        let create_route = fixture["create_gateway_routing"].as_str().unwrap();
+
+        let (_home, mut store) = opened("default");
+        let root = SessionId::new(&s1).unwrap();
+        let mut session = NewSession::new(root.clone(), Source::new("local").unwrap());
+        session.details.route = Route::local(&root, principal);
+        let receipt = NewReceipt {
+            receipt: create_meta,
+            route: route_key,
+            entry: create_route,
+        };
+        store
+            .create_local_session(
+                &session,
+                Timestamp::from_secs_f64(1000.0),
+                Some(&receipt),
+                || false,
+            )
+            .unwrap();
+
+        let reader = store.reader().unwrap();
+        let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let done_reader = std::sync::Arc::clone(&done);
+        let root_reader = root.clone();
+        let reader_thread = std::thread::spawn(move || {
+            let mut reads = 0usize;
+            while !done_reader.load(std::sync::atomic::Ordering::Relaxed) || reads < 5 {
+                match reader.open_local(&root_reader).unwrap() {
+                    LocalChat::Found {
+                        parts,
+                        receipt,
+                        lineage,
+                    } => {
+                        assert_eq!(lineage, None, "unexpected lineage fault during reset");
+                        let receipt: serde_json::Value =
+                            serde_json::from_str(receipt.as_deref().unwrap()).unwrap();
+                        let tip = receipt["entry"]["session_id"].as_str().unwrap();
+                        assert_eq!(
+                            parts.last().unwrap().id.as_str(),
+                            tip,
+                            "parts and receipt split across a reset"
+                        );
+                        reads += 1;
+                    }
+                    other => panic!("unexpected state during reset: {other:?}"),
+                }
+            }
+            reads
+        });
+
+        let mut current = root.clone();
+        for step in 1..=20 {
+            let next_id = SessionId::new(format!("part-{step}")).unwrap();
+            let next = NextPart {
+                id: next_id.clone(),
+                source: "cli".to_owned(),
+                cwd: Some("/".to_owned()),
+                model: Some("small".to_owned()),
+                started_at: Timestamp::from_secs_f64(1000.0 + f64::from(step)),
+            };
+            store.reset_local_session(&root, &current, &next).unwrap();
+            current = next_id;
+        }
+        done.store(true, std::sync::atomic::Ordering::Relaxed);
+        let reads = reader_thread.join().unwrap();
+        assert!(reads >= 5);
+    }
+
+    /// S7: every lineage refusal line matches the recorded Hermes v1.0.8 lines (`:22`, `:27`, `:34`).
+    #[test]
+    fn lineage_warning_matches_recorded_hermes_lines() {
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../tests/gateway/hermes/receipt.json"
+        ))
+        .unwrap();
+        let expected: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../tests/gateway/hermes/receipt_refusals.json"
+        ))
+        .unwrap();
+        let s1 = fixture["session_id"].as_str().unwrap();
+        let (home, _store) = opened("default");
+        let conn = Connection::open(home.path().join("state.db")).unwrap();
+        conn.execute(
+            "INSERT INTO sessions (id, source, started_at, end_reason) VALUES (?1, 'local', 1, 'session_reset')",
+            [s1],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO sessions (id, source, started_at, end_reason) VALUES ('other', 'local', 1, 'session_reset')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO sessions (id, parent_session_id, source, started_at, model_config) VALUES ('s3', 'other', 'local', 2, ?1)",
+            [format!(r#"{{"_reset_from":"{s1}"}}"#)],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO sessions (id, parent_session_id, source, started_at, model_config) VALUES ('s4', ?1, 'local', 2, '{}')",
+            [s1],
+        )
+        .unwrap();
+
+        let bad_shape = serde_json::json!({
+            "session_id": s1,
+            "entry": {"session_id": "s2"},
+            "lineage": [s1],
+        });
+        assert_eq!(
+            lineage_warning(&conn, &bad_shape.to_string()).unwrap(),
+            expected["lineage_shape"].as_str()
+        );
+        let missing_child = serde_json::json!({
+            "session_id": s1,
+            "entry": {"session_id": "missing"},
+            "lineage": [s1, "missing"],
+        });
+        assert_eq!(
+            lineage_warning(&conn, &missing_child.to_string()).unwrap(),
+            expected["lineage_missing_child"].as_str()
+        );
+        let wrong_parent = serde_json::json!({
+            "session_id": s1,
+            "entry": {"session_id": "s3"},
+            "lineage": [s1, "s3"],
+        });
+        assert_eq!(
+            lineage_warning(&conn, &wrong_parent.to_string()).unwrap(),
+            expected["lineage_wrong_parent"].as_str()
+        );
+        let unmarked_reset = serde_json::json!({
+            "session_id": s1,
+            "entry": {"session_id": "s4"},
+            "lineage": [s1, "s4"],
+        });
+        assert_eq!(
+            lineage_warning(&conn, &unmarked_reset.to_string()).unwrap(),
+            expected["lineage_unmarked_reset"].as_str()
+        );
     }
 }

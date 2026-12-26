@@ -59,10 +59,6 @@ pub(super) struct Message {
     pub(super) stored: Arc<str>,
     /// The text the model got last time, when it is not `stored`.
     pub(super) api_content: Option<Arc<str>>,
-    /// The bot only saw this message. It is not one the person sent to it.
-    pub(super) observed: bool,
-    /// How a person sees the row, for example a model switch or a steer.
-    pub(super) display_kind: Option<Arc<str>>,
 }
 
 impl Serialize for Message {
@@ -87,8 +83,6 @@ impl Message {
             is_summary: false,
             stored: content.into(),
             api_content: None,
-            observed: false,
-            display_kind: None,
         }
     }
 

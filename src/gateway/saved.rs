@@ -148,8 +148,6 @@ fn message_for_model(stored: &StoredMessage) -> Option<Message> {
         is_summary: details.compressed_summary,
         stored: stored.into(),
         api_content: api.map(Into::into),
-        observed: details.observed,
-        display_kind: details.display_kind.clone().map(Into::into),
         ..Message::new(role, &shown)
     })
 }
