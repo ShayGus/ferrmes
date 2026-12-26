@@ -1,0 +1,19 @@
+[package]
+name = "ferrmes-plugin-library"
+version.workspace = true
+edition.workspace = true
+description = "The Python library that the plugins of Hermes Agent v1.0.8 import, without the package of Hermes."
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base16ct.workspace = true
+include_dir = "0.7.4"
+sha2.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

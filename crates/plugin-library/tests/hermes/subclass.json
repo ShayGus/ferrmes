@@ -1,0 +1,34 @@
+[
+ [
+  "Channel._stop_typing_with_metadata",
+  "a chat",
+  {
+   "thread_id": "7"
+  }
+ ],
+ [
+  "Browser._cdp",
+  "Input.insertText",
+  {
+   "text": "a text"
+  },
+  "a page",
+  5.0
+ ],
+ [
+  "insert_text",
+  {
+   "ok": true
+  }
+ ],
+ [
+  "Passwords.resolve_password",
+  "mine:1"
+ ],
+ [
+  "resolve_secret",
+  {
+   "password": "a password"
+  }
+ ]
+]

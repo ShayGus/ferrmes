@@ -1,2 +1,5 @@
 # The JSONTestSuite has files with broken text. Git must keep each byte.
 crates/types/tests/json_test_suite/** -text
+# copy_library.py writes these files, and a test compares each byte.
+crates/plugin-library/library/** -text linguist-generated
+crates/plugin-library/tests/hermes/** -text linguist-generated

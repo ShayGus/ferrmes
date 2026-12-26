@@ -1,0 +1,147 @@
+# Copied from Hermes Agent v1.0.8, file gateway/slash_access.py.
+# Copyright (c) 2025 Nous Research. MIT License: see HERMES-LICENSE.
+# copy_library.py made this file. Do not change it by hand.
+"""Per-platform slash command access control.
+
+A second axis beside ``allow_from``: of the users allowed to talk to the gateway, which may run
+which slash commands. Two lists per scope (DM vs group, mirroring ``allow_from`` /
+``group_allow_from``): ``allow_admin_from`` (user IDs that get every registered command, built-in
+and plugin) and ``user_allowed_commands`` (names non-admins may run; empty/unset -> only the
+``_ALWAYS_ALLOWED_FOR_USERS`` floor). No ``allow_admin_from`` for a scope => gating disabled there,
+so existing installs are unaffected until an operator lists an admin. Applied at the dispatch
+site in ``gateway/run.py`` via the live registry; never affects plain chat.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Callable, Iterable, Optional
+
+# Read-only floor every allowed user keeps under gating, so a non-admin can still discover what
+# they can do. ``user_allowed_commands`` only adds to this set, never restricts it.
+_ALWAYS_ALLOWED_FOR_USERS: frozenset[str] = frozenset({"help", "whoami"})
+_DM_CHAT_TYPES = frozenset({"dm", "direct", "private", ""})
+# Forms of an allowed command that also need their own ``user_allowed_commands`` key (each was its
+# own command before it folded in): ``goal-add`` (/goal add|remove|subgoals), ``model-runtime``
+# (/model --runtime), ``status-egress`` (the egress block of /status), ``help-pages`` (/help <page>),
+# ``reload-mcp`` / ``reload-skills`` (/reload mcp|skills, which ``reload`` also admits).
+# A list written before the fold still names the retired command: it grants what replaced it.
+_RETIRED_COMMAND_KEYS = {"subgoal": "goal-add", "codex-runtime": "model-runtime", "egress": "status-egress",
+                         "commands": "help-pages", "topup": "billing",
+                         "reload-mcp": "reload-mcp", "reload-skills": "reload-skills"}
+# scope -> (admin list key, user command list key)
+_SCOPE_KEYS = {
+    "dm": ("allow_admin_from", "user_allowed_commands"),
+    "group": ("group_allow_admin_from", "group_user_allowed_commands"),
+}
+
+
+@dataclass(frozen=True)
+class SlashAccessPolicy:
+    """Resolved access policy for one (platform, scope) pair; scope is ``"dm"`` or ``"group"``."""
+
+    enabled: bool  # gating active for this scope?
+    admin_user_ids: frozenset[str]
+    user_allowed_commands: frozenset[str]
+    # (sender id, admin ids) -> same principal under another form of the id, for platforms whose
+    # senders arrive under a different id than operators list (WhatsApp LID vs phone). None: the raw
+    # id must be listed as-is.
+    same_principal: Optional[Callable[[str, frozenset[str]], bool]] = field(
+        default=None, compare=False, repr=False)
+
+    def is_admin(self, user_id: Optional[str]) -> bool:
+        # Gating disabled -> everyone is admin so callers can use is_admin/can_run uniformly.
+        if not self.enabled:
+            return True
+        if not user_id:
+            return False
+        uid = str(user_id)
+        return uid in self.admin_user_ids or (
+            self.same_principal is not None and self.same_principal(uid, self.admin_user_ids))
+
+    @property
+    def user_runnable_commands(self) -> frozenset[str]:
+        """What a non-admin may run: ``user_allowed_commands``, plus ``deny`` for an ``approve``
+        holder (whoever may approve a pending approval may also refuse it). Excludes the
+        ``_ALWAYS_ALLOWED_FOR_USERS`` floor."""
+        allowed = self.user_allowed_commands
+        return allowed | {"deny"} if "approve" in allowed else allowed
+
+    def can_run(self, user_id: Optional[str], canonical_cmd: str) -> bool:
+        if self.is_admin(user_id):
+            return True
+        return bool(canonical_cmd) and (
+            canonical_cmd in _ALWAYS_ALLOWED_FOR_USERS or canonical_cmd in self.user_runnable_commands
+        )
+
+
+def _coerce_list(raw: Any, normalize: Callable[[str], str] = str) -> frozenset[str]:
+    """Normalize a YAML-loaded value (None, list/tuple/set, comma string, or scalar) into a
+    frozenset of stripped, non-empty strings, applying ``normalize`` to each."""
+    if raw is None:
+        return frozenset()
+    if isinstance(raw, (list, tuple, set, frozenset)):
+        items: Iterable[Any] = raw
+    elif isinstance(raw, str):
+        items = (s for s in raw.split(",") if s.strip())
+    else:
+        items = (raw,)  # single scalar (int user id, etc.)
+    return frozenset(s for s in (normalize(str(it).strip()) for it in items) if s)
+
+
+def _coerce_id_list(raw: Any) -> frozenset[str]:
+    """Normalize an admin/user id list into a frozenset of strings."""
+    return _coerce_list(raw)
+
+
+def _coerce_command_list(raw: Any) -> frozenset[str]:
+    """Command allowlist: strip leading slashes (``/help`` or ``help``) and lowercase to match
+    how ``resolve_command()`` stores names; a retired name becomes the key that replaced it."""
+    def _key(s: str) -> str:
+        name = s.lstrip("/").lower()
+        return _RETIRED_COMMAND_KEYS.get(name.replace("_", "-"), name)
+    return _coerce_list(raw, _key)
+
+
+def policy_from_extra(extra: dict, scope: str) -> SlashAccessPolicy:
+    """Build a policy from a platform's ``extra`` dict for one scope.
+
+    DM scope falls back to ``group_user_allowed_commands`` ONLY for the command list, and only
+    when DM didn't set its own. Admin lists are NOT cross-scope: a DM admin is not a group admin.
+    """
+    admin_key, cmd_key = _SCOPE_KEYS.get(scope, _SCOPE_KEYS["dm"])
+    admin_ids = _coerce_id_list(extra.get(admin_key))
+    cmds = _coerce_command_list(extra.get(cmd_key))
+    if scope == "dm" and not cmds:
+        cmds = _coerce_command_list(extra.get("group_user_allowed_commands"))
+    return SlashAccessPolicy(enabled=bool(admin_ids), admin_user_ids=admin_ids, user_allowed_commands=cmds)
+
+
+def policy_for_chat_type(extra: Any, chat_type: Any) -> SlashAccessPolicy:
+    """The scope policy of one platform ``extra`` block for a chat of ``chat_type``: the single rule
+    every surface uses to pick DM vs group admins (slash commands, ``/approve``, approval buttons)."""
+    if not isinstance(extra, dict):
+        extra = {}
+    normalized = str(chat_type).strip().lower() if chat_type is not None else ""
+    if normalized:
+        scope = "dm" if normalized in _DM_CHAT_TYPES else "group"
+        return policy_from_extra(extra, scope)
+    # Blank/None chat_type is ambiguous (relay frames may send "" / null; restored rows keep a
+    # stored empty value verbatim). _DM_CHAT_TYPES lists "" but a truthiness guard made it
+    # unreachable: resolve to whichever scope is gated so an ambiguous source never lands in an
+    # ungated allow-everything scope; keep the historical group scope on a tie.
+    dm_policy = policy_from_extra(extra, "dm")
+    group_policy = policy_from_extra(extra, "group")
+    if dm_policy.enabled and group_policy.enabled:
+        # Both scopes gated: the source could be either scope, so grant only what BOTH grant.
+        # Picking one policy wholesale would let a scope-specific admin (or command list) act
+        # across the scope boundary the operator drew.
+        return SlashAccessPolicy(
+            enabled=True,
+            admin_user_ids=dm_policy.admin_user_ids & group_policy.admin_user_ids,
+            user_allowed_commands=dm_policy.user_allowed_commands
+            & group_policy.user_allowed_commands,
+        )
+    return dm_policy if dm_policy.enabled else group_policy
+
+__import__("ferrmes_library").watch(__name__)  # a name that is not here gives an error with its full name

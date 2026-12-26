@@ -1,0 +1,438 @@
+# Copied from Hermes Agent v1.0.8, file browser/supervisor.py.
+# Copyright (c) 2025 Nous Research. MIT License: see HERMES-LICENSE.
+# copy_library.py made this file. Do not change it by hand.
+"""Persistent CDP supervisor for browser dialog + frame detection.
+
+One ``CDPSupervisor`` per Hermes ``task_id`` with a reachable CDP endpoint: one
+persistent WebSocket, ``Page`` / ``Runtime`` / ``Target`` events on every attached
+session (top page + auto-attached OOPIF / worker targets), pending dialogs + frame
+tree exposed via a thread-safe snapshot. Not in the tool schema — output reaches the
+agent via ``browser_dialog``. Dialog capture and frame tracking
+are mixins (``browser_supervisor_dialogs`` / ``browser_supervisor_frames``).
+Design spec: ``apps/docs/content/en/developer-guide/browser-supervisor.md``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import logging
+import threading
+from dataclasses import dataclass
+from typing import Any, Callable, Optional
+from browser.supervisor_dialogs import (
+    DEFAULT_DIALOG_POLICY, DEFAULT_DIALOG_TIMEOUT_S, RECENT_DIALOGS_MAX, _VALID_POLICIES, DialogRecord,
+    DialogSupervisionMixin, PendingDialog,
+)
+from browser.supervisor_frames import FrameInfo, FrameTrackingMixin
+
+logger = logging.getLogger(__name__)
+# Browserbase can transiently drop a CDP socket while a short-lived client
+# reconnects.  A locally owned browser endpoint, however, is gone for good
+# once its process exits; leave enough room for the former without leaking a
+# supervisor thread and warnings forever for the latter.
+MAX_POST_ATTACH_RECONNECT_FAILURES = 5
+
+
+class _LoopUnavailable(RuntimeError):
+    """The supervisor loop refused new work (closed / shutting down)."""
+
+
+def _schedule(coro, loop, *, timeout: float):
+    """Run ``coro`` on the supervisor loop from a sync caller and wait for its result."""
+    from agent.async_utils import safe_schedule_threadsafe
+
+    fut = safe_schedule_threadsafe(coro, loop)
+    if fut is None:
+        raise _LoopUnavailable("Browser supervisor loop unavailable")
+    return fut.result(timeout=timeout)
+
+
+def _fail(error: str, *, code: str = "") -> dict[str, Any]:
+    return {"ok": False, "error": error, **({"code": code} if code else {})}
+
+
+_SESSION_CHANGED = "the page session changed since it was validated"
+
+
+def _err(exc: BaseException) -> dict[str, Any]:
+    return _fail(f"{type(exc).__name__}: {exc}")
+
+
+@dataclass(frozen=True)
+class SupervisorSnapshot:
+    """Read-only snapshot of supervisor state for tool handlers."""
+
+    pending_dialogs: tuple[PendingDialog, ...]
+    recent_dialogs: tuple[DialogRecord, ...]
+    frame_tree: dict[str, Any]
+    active: bool  # False if supervisor is detached/stopped
+    cdp_url: str
+    task_id: str
+
+    to_dict = __import__("ferrmes_library").MissingMember()
+
+
+class CDPSupervisor(DialogSupervisionMixin, FrameTrackingMixin):
+    """One supervisor per (task_id, cdp_url) pair. ``start()`` spawns a daemon thread
+    running its own asyncio loop, connects, attaches to the first page target, enables
+    domains and auto-attach. ``snapshot()`` / ``respond_to_dialog()`` / ``evaluate_runtime()``
+    are sync, thread-safe bridges onto that loop; all CDP I/O lives on the loop."""
+
+    def __init__(self, task_id: str, cdp_url: str, *, dialog_policy: str = DEFAULT_DIALOG_POLICY,
+                 dialog_timeout_s: float = DEFAULT_DIALOG_TIMEOUT_S) -> None:
+        if dialog_policy not in _VALID_POLICIES:
+            raise ValueError(f"Invalid dialog_policy {dialog_policy!r}; must be one of {sorted(_VALID_POLICIES)}")
+        self.task_id = task_id
+        self.cdp_url = cdp_url
+        self.dialog_policy = dialog_policy
+        self.dialog_timeout_s = float(dialog_timeout_s)
+
+        # State protected by ``_state_lock`` for cross-thread reads.
+        self._state_lock = threading.Lock()
+        self._pending_dialogs: dict[str, PendingDialog] = {}
+        self._recent_dialogs: list[DialogRecord] = []
+        self._frames: dict[str, FrameInfo] = {}
+        self._active = False
+        # Supervisor loop machinery — populated in start().
+        self._loop: Optional[asyncio.AbstractEventLoop] = None
+        self._thread: Optional[threading.Thread] = None
+        self._ready_event = threading.Event()
+        self._start_error: Optional[BaseException] = None
+        self._stop_requested = False
+        # CDP call tracking (runs on supervisor loop only).
+        self._next_call_id = 1
+        self._pending_calls: dict[int, asyncio.Future] = {}
+        self._ws: Optional[ClientConnection] = None
+        self._page_session_id: Optional[str] = None
+        # Per page session: how many top-level documents it has committed (``Page.frameNavigated``).
+        # ``evaluate_runtime`` reports the count its script was sent under; ``insert_text`` refuses
+        # once it moved, so a keystroke checked on one document never lands in the next one.
+        self._documents: dict[str, int] = {}
+        # The tab the task's browser_exec daemon last drove (``set_driven_target``); ``focus_page`` prefers it.
+        self._driven_target_id: Optional[str] = None
+        # Dialog auto-dismiss watchdog handles (per dialog id) + id generator.
+        self._dialog_watchdogs: dict[str, asyncio.TimerHandle] = {}
+        self._dialog_seq = 0
+
+    # ── Public sync API ──────────────────────────────────────────────────────
+
+    start = __import__("ferrmes_library").MissingMember()
+
+    def stop(self, timeout: float = 5.0) -> None:
+        """Cancel the supervisor task and join the thread."""
+        self._stop_requested = True
+        loop = self._loop
+        if loop is not None and loop.is_running():
+            # Close the WebSocket from inside the loop so ``async for raw in self._ws``
+            # returns cleanly, ``_run`` hits its ``finally``, THEN the thread exits.
+            with contextlib.suppress(Exception):  # loop already shutting down / close timed out
+                _schedule(self._close_ws(), loop, timeout=2.0)
+        if self._thread is not None:
+            self._thread.join(timeout=timeout)
+        self._set_active(False)
+
+    def _set_active(self, value: bool) -> None:
+        with self._state_lock:
+            self._active = value
+
+    def snapshot(self) -> SupervisorSnapshot:
+        """Return an immutable snapshot of current state."""
+        with self._state_lock:
+            return SupervisorSnapshot(
+                pending_dialogs=tuple(self._pending_dialogs.values()),
+                recent_dialogs=tuple(self._recent_dialogs[-RECENT_DIALOGS_MAX:]),
+                frame_tree=self._build_frame_tree_locked(),
+                active=self._active, cdp_url=self.cdp_url, task_id=self.task_id,
+            )
+
+    respond_to_dialog = __import__("ferrmes_library").MissingMember()
+
+    def evaluate_runtime(self, expression: str, *, return_by_value: bool = True,
+                         await_promise: bool = True, timeout: float = 10.0,
+                         session_id: Optional[str] = None) -> dict[str, Any]:
+        """Evaluate ``expression`` in the page's Runtime context over the live WS.
+        Returns ``{"ok": True, "result", "result_type", "document"}`` or ``{"ok": False, "error"}``;
+        ``document`` names the top-level document the script was sent to (see ``insert_text``).
+        ``return_by_value=True`` JSON-serializes the result (DevTools-console
+        semantics); non-serializable objects come back as a description string.
+
+        ``session_id`` pins the call to a page session the caller validated
+        (``current_page_session``), as ``insert_text`` does: it is refused once the supervisor
+        has moved to another session. None = the session the supervisor is on now."""
+        loop = self._loop
+        if loop is None or not loop.is_running():
+            return _fail("supervisor loop is not running")
+        with self._state_lock:
+            active, current = self._active, self._page_session_id
+        if not active:
+            return _fail("supervisor is not active")
+        if not current:
+            return _fail("supervisor has no attached page session")
+        if session_id is not None and session_id != current:
+            return _fail(_SESSION_CHANGED, code="session_changed")
+        session_id = current
+
+        async def _eval(params: dict[str, Any]) -> tuple[dict[str, Any], int]:
+            # The document count is read on the loop BEFORE the script is sent: a navigation whose
+            # event lands later (before or after the script ran) moves the count past it.
+            document = self._document_of(session_id)
+            return await self._cdp("Runtime.evaluate", params, session_id=session_id, timeout=timeout), document
+
+        def _run_eval(by_value: bool) -> tuple[dict[str, Any], int]:
+            # userGesture: clipboard / fullscreen APIs need user activation.
+            params = {"expression": expression, "returnByValue": by_value,
+                      "awaitPromise": await_promise, "userGesture": True}
+            return _schedule(_eval(params), loop, timeout=timeout + 1)
+
+        try:
+            response, document = _run_eval(return_by_value)
+        except Exception as exc:
+            # Deep-serializing live DOM nodes / NodeLists / Window can blow past
+            # CDP's recursion guard (``Object reference chain is too long``).
+            # Retry once with returnByValue=False so Chrome returns the description.
+            if not (return_by_value and "reference chain is too long" in str(exc).lower()):
+                return _err(exc)
+            try:
+                response, document = _run_eval(False)
+            except Exception as exc2:
+                return _err(exc2)
+
+        # Response: {"result": {"result": {"type", "value", ...}, "exceptionDetails"?}}
+        result_payload = response.get("result", {}) if isinstance(response, dict) else {}
+        exception_details = result_payload.get("exceptionDetails")
+        if exception_details:
+            exc_text = exception_details.get("text") or "JavaScript exception"
+            description = (exception_details.get("exception") or {}).get("description")
+            return _fail(f"{exc_text}: {description}" if description else exc_text)
+
+        result_obj = result_payload.get("result", {})
+        result_type = result_obj.get("type", "undefined")
+        if "value" in result_obj:
+            value = result_obj["value"]
+        elif result_type == "undefined":
+            value = None
+        else:
+            # Non-serializable (functions, DOM nodes…) — give the model the browser's description.
+            value = result_obj.get("description") or result_obj.get("unserializableValue")
+        return {"ok": True, "result": value, "result_type": result_type, "document": document}
+
+    def _document_of(self, session_id: Optional[str]) -> int:
+        with self._state_lock:
+            return self._documents.get(session_id or "", 0)
+
+    def current_page_session(self) -> Optional[str]:
+        """The CDP session id of the page the supervisor is attached to now (None: none attached).
+
+        A caller that validates a page (``insert_text``'s focus check) pins this id and passes it
+        back, so a later ``focus_page`` or reconnect cannot silently move the keystrokes elsewhere.
+        """
+        with self._state_lock:
+            return self._page_session_id if self._active else None
+
+    def insert_text(self, text: str, *, session_id: str, document: int, timeout: float = 5.0) -> dict[str, Any]:
+        """Type ``text`` into the element that holds focus in page session ``session_id``, as TRUSTED
+        browser input.
+
+        ``Input.insertText`` is the CDP-level equivalent of a user keystroke: the page sees the
+        same ``input`` events a human would trigger, so framework-controlled inputs (React/Vue/MUI)
+        accept the value instead of reverting it — and a page cannot tell the value apart from
+        a human typing it.
+
+        TRUSTED INPUT IS ADDRESSED TO WHATEVER HOLDS FOCUS. This method does not know which
+        element that is and does not check: the caller MUST assert focus first (see
+        ``agent.vault_login_classifier.build_focus_js``) and abort if the focus is not the
+        intended field. Typing a secret into the wrong focused element leaks it.
+
+        ``session_id`` is the page session the caller validated (``current_page_session``). The
+        frame is sent on that session only, and refused when the supervisor has since moved to
+        another page session: the focus check no longer describes the page that would get the text.
+        ``document`` is what the focus check's ``evaluate_runtime`` reported: once that session has
+        committed another top-level document (a redirect, a submit) the text is refused too. Both are
+        checked on the supervisor loop immediately before the frame is sent. What remains is the
+        browser's side of the socket: a navigation that commits after the frame left, or whose event is
+        still in flight, is not seen here; the caller's read-back (origin-guarded) reports it after.
+
+        Returns ``{"ok": True}`` or ``{"ok": False, "error": <str>, "code"?}`` (``session_changed`` /
+        ``document_changed`` when the page moved). Never raises.
+        """
+        loop = self._loop
+        if loop is None or not loop.is_running():
+            return _fail("supervisor loop is not running")
+        with self._state_lock:
+            active, current = self._active, self._page_session_id
+        if not active:
+            return _fail("supervisor is not active")
+        if not session_id or session_id != current:
+            return _fail(_SESSION_CHANGED, code="session_changed")
+
+        async def _type() -> Optional[dict[str, Any]]:
+            with self._state_lock:
+                moved = self._page_session_id != session_id or self._documents.get(session_id, 0) != document
+            if moved:
+                return None
+            return await self._cdp("Input.insertText", {"text": text}, session_id=session_id, timeout=timeout)
+
+        try:
+            response = _schedule(_type(), loop, timeout=timeout + 1)
+            if response is None:
+                return _fail("the page navigated or moved since it was checked", code="document_changed")
+        except Exception as exc:  # health: allow BLE001 -- trusted typing must report failure, never raise into a fill
+            return _err(exc)
+        if isinstance(response, dict) and response.get("error"):
+            return _fail(f"Input.insertText failed: {response['error']}")
+        return {"ok": True}
+
+    def set_driven_target(self, target_id: Optional[str]) -> None:
+        """Record the CDP target the task's browser_exec session drives (None: unknown)."""
+        with self._state_lock:
+            self._driven_target_id = target_id
+
+    def focus_page(self, origin: str | tuple[str, ...], *, accept: Optional[str] = None,
+                   timeout: float = 10.0) -> dict[str, Any]:
+        """Re-attach the supervisor's page session to an open page target on ``origin``
+        (``scheme://host[:port]``, or a tuple of them for an item saved for several sites). The
+        initial attach picks the FIRST page target, but tools that open their own tabs (browser_exec)
+        put the login form somewhere else. With ``accept`` (a JS expression) the first matching tab
+        where it evaluates truthy wins, so a login and a checkout tab on one site resolve to the right
+        one. When the tab browser_exec drives (``set_driven_target``) is on one of the origins it is the
+        only candidate, probe or not: on a shared CDP browser another matching tab can be another
+        session's or a stale one, and that holds across all the origins at once (a tab on the first
+        saved site never outranks the driven tab on the second). Returns
+        ``{"ok": True, "url", "session_id"}`` (the session it attached, for the caller to pin) or
+        ``{"ok": False, "error"}``; on failure the previous session stays."""
+        wanted = (origin,) if isinstance(origin, str) else tuple(origin)
+        loop = self._loop
+        if loop is None or not loop.is_running():
+            return _fail("supervisor loop is not running")
+
+        async def _attach(target_id: str) -> str:
+            attach = await self._cdp("Target.attachToTarget", {"targetId": target_id, "flatten": True}, timeout=timeout)
+            sid = attach["result"]["sessionId"]
+            await self._enable_page_domains(sid, timeout=timeout)
+            await self._install_dialog_bridge(sid)
+            return sid
+
+        async def _focus() -> dict[str, Any]:
+            from agent.vault_store import normalize_origin
+            targets = (await self._cdp("Target.getTargets", timeout=timeout)).get("result", {}).get("targetInfos", [])
+            candidates = []
+            for t in targets:
+                url = str(t.get("url") or "")
+                try:
+                    # origin="" = any http(s) page (used to FIND the login tab before its origin is known)
+                    if t.get("type") == "page" and url.startswith(("http://", "https://")) \
+                            and ("" in wanted or normalize_origin(url) in wanted):
+                        candidates.append((t["targetId"], url))
+                except Exception:
+                    continue
+            with self._state_lock:
+                driven = self._driven_target_id
+            probe = accept
+            if own := [c for c in candidates if c[0] == driven]:
+                # Focus our own tab even before its form renders (the fill then finds no field) rather
+                # than let the probe fall through to another session's tab on the same origin.
+                candidates, probe = own, None
+            for target_id, url in candidates:
+                sid = await _attach(target_id)
+                if probe:
+                    probed = await self._cdp("Runtime.evaluate", {"expression": probe, "returnByValue": True},
+                                             session_id=sid, timeout=timeout)
+                    if not probed.get("result", {}).get("result", {}).get("value"):
+                        await self._cdp("Target.detachFromTarget", {"sessionId": sid}, timeout=timeout)
+                        continue
+                with self._state_lock:
+                    self._page_session_id = sid
+                return {"ok": True, "url": url, "session_id": sid}
+            return _fail(f"no open page on {', '.join(o for o in wanted if o) or 'any site'}" + (" with the expected form" if accept and candidates else ""))
+
+        try:
+            return _schedule(_focus(), loop, timeout=timeout + 1)
+        except Exception as exc:
+            return _err(exc)
+
+    # ── Supervisor loop internals ────────────────────────────────────────────
+
+    _thread_main = __import__("ferrmes_library").MissingMember()
+
+    def _fail_start(self, e: BaseException) -> bool:
+        """Propagate ``e`` to ``start()`` if we never got ready; True if it was consumed."""
+        if self._ready_event.is_set():
+            return False
+        self._start_error = e
+        self._ready_event.set()
+        return True
+
+    async def _close_ws(self) -> None:
+        """Detach and close the current WebSocket, swallowing close errors."""
+        ws, self._ws = self._ws, None
+        if ws is not None:
+            with contextlib.suppress(Exception):
+                await ws.close()
+
+    _reconnect_budget_spent = __import__("ferrmes_library").MissingMember()
+
+    _run = __import__("ferrmes_library").MissingMember()
+
+    async def _attach_initial_page(self) -> None:
+        """Find (or create) a page target, attach flattened, enable domains, install dialog bridge."""
+        targets = (await self._cdp("Target.getTargets")).get("result", {}).get("targetInfos", [])
+        page_target = next((t for t in targets if t.get("type") == "page"), None)
+        if page_target is None:
+            page_target = (await self._cdp("Target.createTarget", {"url": "about:blank"}))["result"]
+        attach = await self._cdp("Target.attachToTarget", {"targetId": page_target["targetId"], "flatten": True})
+        self._page_session_id = sid = attach["result"]["sessionId"]
+        await self._enable_page_domains(sid, timeout=10.0)
+        await self._install_dialog_bridge(sid)
+
+    async def _cdp(self, method: str, params: Optional[dict[str, Any]] = None, *,
+                   session_id: Optional[str] = None, timeout: Optional[float] = 10.0) -> dict[str, Any]:
+        """Send a CDP command and await its response."""
+        if self._ws is None:
+            raise RuntimeError("supervisor WebSocket is not connected")
+        call_id, self._next_call_id = self._next_call_id, self._next_call_id + 1
+        payload: dict[str, Any] = {"id": call_id, "method": method}
+        payload.update({k: v for k, v in (("params", params), ("sessionId", session_id)) if v})
+        fut: asyncio.Future = asyncio.get_running_loop().create_future()
+        self._pending_calls[call_id] = fut
+        await self._ws.send(json.dumps(payload))
+        try:
+            return await asyncio.wait_for(fut, timeout=timeout)
+        finally:
+            self._pending_calls.pop(call_id, None)
+
+    async def _read_loop(self) -> None:
+        """Continuously dispatch incoming CDP frames (responses → futures, events → handlers)."""
+        assert self._ws is not None
+        try:
+            async for raw in self._ws:
+                if self._stop_requested:
+                    break
+                try:
+                    msg = json.loads(raw)
+                except Exception:
+                    logger.debug("CDP supervisor: non-JSON frame dropped")
+                    continue
+                if "id" in msg:
+                    fut = self._pending_calls.pop(msg["id"], None)
+                    if fut is None or fut.done():
+                        continue
+                    if "error" in msg:
+                        fut.set_exception(RuntimeError(f"CDP error on id={msg['id']}: {msg['error']}"))
+                    else:
+                        fut.set_result(msg)
+                elif handler := self._EVENT_HANDLERS.get(msg.get("method")):
+                    result = handler(self, msg.get("params", {}), msg.get("sessionId"))
+                    if result is not None:
+                        await result
+        except Exception as e:
+            logger.debug("CDP read loop exited: %s", e)
+
+    # CDP event → handler(self, params, session_id). Async handlers return an
+    # awaitable that ``_read_loop`` awaits; sync handlers return None.
+    _EVENT_HANDLERS: dict[str, Callable[..., Any]] = {
+        **DialogSupervisionMixin.EVENT_HANDLERS, **FrameTrackingMixin.EVENT_HANDLERS
+    }
+
+__import__("ferrmes_library").watch(__name__)  # a name that is not here gives an error with its full name

@@ -300,6 +300,33 @@ PROPTEST_CASES=12000 cargo test --release --locked -p ferrmes-redact --test herm
 
 This takes about 20 seconds after the build. As for the [random steps](#random-steps), `PROPTEST_RNG_SEED` repeats a run, and Proptest prints the smallest text with a difference. Fix the Rust code, and add the text to `cases.json` with the answer of Hermes.
 
+## Answers for the library for plugins
+
+`plugin_oracle.py` asks Hermes about the names that `crates/plugin-library` copies. The [plugin library tests](../README.md#development-commands) compare the library with `crates/plugin-library/tests/hermes/answers.json`. It holds checksums of values that are stable across imports and records what function calls return, raise, print and change in their arguments.
+
+The script combines calls recorded from Hermes tests with calls using simple values such as an empty string or `-1`. It runs the calls twice in Hermes. The second run changes the clock, user, working folder and machine details and hides local files such as those in `/etc`. The script rejects calls that try to use the network, start another program or access files outside the allowed paths.
+
+When a call asks for the profile home, the script also tries it with two profiles in one process, switching from the first to the second and back. It keeps these cases only when the answers vary between profiles. For each group, it keeps the first call per function that gives identical results across runs and further repeatable calls that reach new lines.
+
+Use the [test environment](#make-the-test-environment-one-time) with one more package: `uv pip install --python test-kit/venv time-machine`. Regenerating the answers takes about 3 minutes on 4 cores. From the root of the repository:
+
+```sh
+answers=crates/plugin-library/tests/hermes/answers.json
+test-kit/venv/bin/python test-kit/plugin_oracle.py answers test-kit/hermes "$answers" > "$answers.new" &&
+  mv "$answers.new" "$answers"
+```
+
+The answers hold the version of Python that gave them, and the test runs with that version. When it changes, change `PYTHON` in `crates/plugin-library/tests/library.rs` too.
+
+The separate fixture `subclass.json` records calls to methods that plugins override. To regenerate it, run [`subclass.py`](../crates/plugin-library/tests/subclass.py) without arguments in the Hermes test environment and review its output before replacing the fixture.
+
+For new names, the command above tries only simple values. To add calls from the tests of Hermes, record them first, and add `calls/*.json` after `"$answers"` in the oracle command above:
+
+```sh
+mkdir calls
+(cd test-kit/hermes && CALLS=../../calls PYTEST_PLUGINS=plugin_oracle PYTHONPATH=.. ../venv/bin/python -m pytest TEST_FILE)
+```
+
 ## All 72,747 original test functions
 
 `classify.py` sorted them from the source code. `results/tests.json.gz` has the answer for each test.
