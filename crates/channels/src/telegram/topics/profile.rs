@@ -328,11 +328,20 @@ pub(super) async fn save(home: &Path, chat: &str, name: &str, thread: i64, force
 }
 
 /// The YAML writer of Hermes puts quotes around a name that its reader would take for another type, such as a date in
-/// `tests/test_hermes_yaml.py`.
+/// `tests/test_hermes_yaml.py`. An empty file counts as no settings (`read_user_config_raw`).
 #[test]
 fn a_saved_topic_name_stays_a_text() {
-    for name in ["Work", "2026-01-02", "1__0", "010", "y", "0o10", "1:30"] {
-        let text = edit("display: {}\n", 42, name, 401, true).unwrap().unwrap();
+    for (raw, name) in [
+        ("", "Work"),
+        ("display: {}\n", "Work"),
+        ("display: {}\n", "2026-01-02"),
+        ("display: {}\n", "1__0"),
+        ("display: {}\n", "010"),
+        ("display: {}\n", "y"),
+        ("display: {}\n", "0o10"),
+        ("display: {}\n", "1:30"),
+    ] {
+        let text = edit(raw, 42, name, 401, true).unwrap().unwrap();
         let Yaml::List(chats) = safe_load(&text)
             .unwrap()
             .get("platforms")
@@ -356,8 +365,20 @@ fn a_saved_topic_name_stays_a_text() {
 /// Hermes writes the values that it read, so a date stays a date, as in `tests/test_hermes_yaml.py`.
 #[test]
 fn an_edit_does_not_change_the_type_of_another_value() {
-    let raw = "since: 2026-01-02\n";
-    let expected = parse(raw).unwrap();
-    assert!(is_expected("since: 2026-01-02 # edited\n", raw, &expected));
-    assert!(!is_expected("since: '2026-01-02'\n", raw, &expected));
+    for (raw, same, changed) in [
+        (
+            "since: 2026-01-02\n",
+            "since: 2026-01-02 # edited\n",
+            "since: '2026-01-02'\n",
+        ),
+        (
+            "days: [2026-01-02]\n",
+            "days:\n- 2026-01-02\n",
+            "days: ['2026-01-02']\n",
+        ),
+    ] {
+        let expected = parse(raw).unwrap();
+        assert!(is_expected(same, raw, &expected), "{same}");
+        assert!(!is_expected(changed, raw, &expected), "{changed}");
+    }
 }
