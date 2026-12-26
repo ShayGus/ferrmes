@@ -26807,7 +26807,7 @@
           "_compressed_summary": 0,
           "active": 1,
           "compacted": 0,
-          "content": "And?",
+          "content": "Review the conversation above and consider saving to memory: x",
           "display_order": 12,
           "id": 12,
           "message_uid": "ID12",
@@ -26820,35 +26820,33 @@
           "_compressed_summary": 0,
           "active": 1,
           "compacted": 0,
-          "content": "[memory]",
+          "content": "Saved too.",
           "display_order": 13,
           "id": 13,
           "message_uid": "ID13",
           "observed": 0,
           "role": "assistant",
           "session_id": "CHAT1",
-          "timestamp": 1798000002.0,
-          "tool_calls": "[{\"id\": \"mark_0\", \"type\": \"function\", \"function\": {\"name\": \"terminal\", \"arguments\": \"{}\"}}]"
+          "timestamp": 1798000001.0
         },
         {
           "_compressed_summary": 0,
           "active": 1,
           "compacted": 0,
-          "content": "Next.",
+          "content": "And?",
+          "display_order": 14,
           "id": 14,
           "message_uid": "ID14",
           "observed": 0,
-          "role": "tool",
+          "role": "user",
           "session_id": "CHAT1",
-          "timestamp": 1798000002.0,
-          "tool_call_id": "mark_0",
-          "tool_name": "terminal"
+          "timestamp": 1798000001.0
         },
         {
           "_compressed_summary": 0,
           "active": 1,
           "compacted": 0,
-          "content": " [a.B-1_]\n",
+          "content": "[memory]",
           "display_order": 15,
           "id": 15,
           "message_uid": "ID15",
@@ -26856,7 +26854,7 @@
           "role": "assistant",
           "session_id": "CHAT1",
           "timestamp": 1798000002.0,
-          "tool_calls": "[{\"id\": \"mark_1\", \"type\": \"function\", \"function\": {\"name\": \"terminal\", \"arguments\": \"{}\"}}]"
+          "tool_calls": "[{\"id\": \"mark_0\", \"type\": \"function\", \"function\": {\"name\": \"terminal\", \"arguments\": \"{}\"}}]"
         },
         {
           "_compressed_summary": 0,
@@ -26869,6 +26867,34 @@
           "role": "tool",
           "session_id": "CHAT1",
           "timestamp": 1798000002.0,
+          "tool_call_id": "mark_0",
+          "tool_name": "terminal"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": " [a.B-1_]\n",
+          "display_order": 17,
+          "id": 17,
+          "message_uid": "ID17",
+          "observed": 0,
+          "role": "assistant",
+          "session_id": "CHAT1",
+          "timestamp": 1798000002.0,
+          "tool_calls": "[{\"id\": \"mark_1\", \"type\": \"function\", \"function\": {\"name\": \"terminal\", \"arguments\": \"{}\"}}]"
+        },
+        {
+          "_compressed_summary": 0,
+          "active": 1,
+          "compacted": 0,
+          "content": "Next.",
+          "id": 18,
+          "message_uid": "ID18",
+          "observed": 0,
+          "role": "tool",
+          "session_id": "CHAT1",
+          "timestamp": 1798000002.0,
           "tool_call_id": "mark_1",
           "tool_name": "terminal"
         },
@@ -26877,9 +26903,9 @@
           "active": 1,
           "compacted": 0,
           "content": "[memory]",
-          "display_order": 17,
-          "id": 17,
-          "message_uid": "ID17",
+          "display_order": 19,
+          "id": 19,
+          "message_uid": "ID19",
           "observed": 0,
           "role": "assistant",
           "session_id": "CHAT1",
@@ -26890,9 +26916,9 @@
           "active": 1,
           "compacted": 0,
           "content": "Next.",
-          "display_order": 18,
-          "id": 18,
-          "message_uid": "ID18",
+          "display_order": 20,
+          "id": 20,
+          "message_uid": "ID20",
           "observed": 0,
           "role": "user",
           "session_id": "CHAT1",
@@ -26903,9 +26929,9 @@
           "active": 1,
           "compacted": 0,
           "content": "[memory] a",
-          "display_order": 19,
-          "id": 19,
-          "message_uid": "ID19",
+          "display_order": 21,
+          "id": 21,
+          "message_uid": "ID21",
           "observed": 0,
           "role": "assistant",
           "session_id": "CHAT1",
@@ -26917,8 +26943,8 @@
           "active": 1,
           "compacted": 0,
           "content": "Next.",
-          "id": 20,
-          "message_uid": "ID20",
+          "id": 22,
+          "message_uid": "ID22",
           "observed": 0,
           "role": "tool",
           "session_id": "CHAT1",
@@ -26931,9 +26957,9 @@
           "active": 1,
           "compacted": 0,
           "content": "[1]",
-          "display_order": 21,
-          "id": 21,
-          "message_uid": "ID21",
+          "display_order": 23,
+          "id": 23,
+          "message_uid": "ID23",
           "observed": 0,
           "role": "assistant",
           "session_id": "CHAT1",
@@ -26945,8 +26971,8 @@
           "active": 1,
           "compacted": 0,
           "content": "Next.",
-          "id": 22,
-          "message_uid": "ID22",
+          "id": 24,
+          "message_uid": "ID24",
           "observed": 0,
           "role": "tool",
           "session_id": "CHAT1",
@@ -26960,11 +26986,11 @@
           "compacted": 0,
           "content": "One?",
           "display_metadata": "{\"gateway_input_owner\": \"OWNER1\", \"submission_id\": \"1\"}",
-          "display_order": 23,
-          "id": 23,
-          "message_uid": "ID23",
+          "display_order": 25,
+          "id": 25,
+          "message_uid": "ID25",
           "observed": 0,
-          "platform_message_id": "ID24",
+          "platform_message_id": "ID26",
           "role": "user",
           "session_id": "CHAT1",
           "timestamp": "now"
@@ -26974,10 +27000,10 @@
           "active": 1,
           "compacted": 0,
           "content": "Hi.",
-          "display_order": 24,
+          "display_order": 26,
           "finish_reason": "stop",
-          "id": 24,
-          "message_uid": "ID25",
+          "id": 26,
+          "message_uid": "ID27",
           "observed": 0,
           "role": "assistant",
           "session_id": "CHAT1",
@@ -26989,11 +27015,11 @@
           "compacted": 0,
           "content": "Two?",
           "display_metadata": "{\"gateway_input_owner\": \"OWNER2\", \"submission_id\": \"2\"}",
-          "display_order": 25,
-          "id": 25,
-          "message_uid": "ID26",
+          "display_order": 27,
+          "id": 27,
+          "message_uid": "ID28",
           "observed": 0,
-          "platform_message_id": "ID27",
+          "platform_message_id": "ID29",
           "role": "user",
           "session_id": "CHAT1",
           "timestamp": "now"
@@ -27003,10 +27029,10 @@
           "active": 1,
           "compacted": 0,
           "content": "Yes.",
-          "display_order": 26,
+          "display_order": 28,
           "finish_reason": "stop",
-          "id": 26,
-          "message_uid": "ID28",
+          "id": 28,
+          "message_uid": "ID30",
           "observed": 0,
           "role": "assistant",
           "session_id": "CHAT1",
@@ -27132,17 +27158,17 @@
           {
             "_db_persisted": true,
             "content": "And?",
-            "message_uid": "ID12",
+            "message_uid": "ID14",
             "role": "user",
-            "row_id": 12,
+            "row_id": 14,
             "timestamp": 1798000001.0
           },
           {
             "_db_persisted": true,
             "content": "",
-            "message_uid": "ID13",
+            "message_uid": "ID15",
             "role": "assistant",
-            "row_id": 13,
+            "row_id": 15,
             "timestamp": 1798000002.0,
             "tool_calls": [
               {
@@ -27158,9 +27184,9 @@
           {
             "_db_persisted": true,
             "content": "Next.",
-            "message_uid": "ID14",
+            "message_uid": "ID16",
             "role": "tool",
-            "row_id": 14,
+            "row_id": 16,
             "timestamp": 1798000002.0,
             "tool_call_id": "mark_0",
             "tool_name": "terminal"
@@ -27168,9 +27194,9 @@
           {
             "_db_persisted": true,
             "content": "",
-            "message_uid": "ID15",
+            "message_uid": "ID17",
             "role": "assistant",
-            "row_id": 15,
+            "row_id": 17,
             "timestamp": 1798000002.0,
             "tool_calls": [
               {
@@ -27186,9 +27212,9 @@
           {
             "_db_persisted": true,
             "content": "Next.",
-            "message_uid": "ID16",
+            "message_uid": "ID18",
             "role": "tool",
-            "row_id": 16,
+            "row_id": 18,
             "timestamp": 1798000002.0,
             "tool_call_id": "mark_1",
             "tool_name": "terminal"
@@ -27196,25 +27222,25 @@
           {
             "_db_persisted": true,
             "content": "[memory]",
-            "message_uid": "ID17",
+            "message_uid": "ID19",
             "role": "assistant",
-            "row_id": 17,
+            "row_id": 19,
             "timestamp": 1798000002.0
           },
           {
             "_db_persisted": true,
             "content": "Next.",
-            "message_uid": "ID18",
+            "message_uid": "ID20",
             "role": "user",
-            "row_id": 18,
+            "row_id": 20,
             "timestamp": 1798000002.0
           },
           {
             "_db_persisted": true,
             "content": "[memory] a",
-            "message_uid": "ID19",
+            "message_uid": "ID21",
             "role": "assistant",
-            "row_id": 19,
+            "row_id": 21,
             "timestamp": 1798000002.0,
             "tool_calls": [
               {
@@ -27230,9 +27256,9 @@
           {
             "_db_persisted": true,
             "content": "Next.",
-            "message_uid": "ID20",
+            "message_uid": "ID22",
             "role": "tool",
-            "row_id": 20,
+            "row_id": 22,
             "timestamp": 1798000002.0,
             "tool_call_id": "mark_3",
             "tool_name": "terminal"
@@ -27240,9 +27266,9 @@
           {
             "_db_persisted": true,
             "content": "[1]",
-            "message_uid": "ID21",
+            "message_uid": "ID23",
             "role": "assistant",
-            "row_id": 21,
+            "row_id": 23,
             "timestamp": 1798000002.0,
             "tool_calls": [
               {
@@ -27258,9 +27284,9 @@
           {
             "_db_persisted": true,
             "content": "Next.",
-            "message_uid": "ID22",
+            "message_uid": "ID24",
             "role": "tool",
-            "row_id": 22,
+            "row_id": 24,
             "timestamp": 1798000002.0,
             "tool_call_id": "mark_4",
             "tool_name": "terminal"
@@ -27274,15 +27300,15 @@
           "outcome": "completed",
           "persisted_turn": {
             "complete": true,
-            "final_assistant_row_id": 24,
+            "final_assistant_row_id": 26,
             "row_ids": [
-              23,
-              24
+              25,
+              26
             ],
             "submission_id": "1",
-            "user_row_id": 23,
+            "user_row_id": 25,
             "user_row_ids": [
-              23
+              25
             ]
           },
           "status": "complete",
@@ -27302,24 +27328,24 @@
           "messages": [
             {
               "_db_persisted": true,
-              "_row_id": 24,
+              "_row_id": 26,
               "content": "Hi.",
               "finish_reason": "stop",
-              "message_uid": "ID25",
+              "message_uid": "ID27",
               "role": "assistant",
               "timestamp": "now"
             }
           ],
           "persisted_turn": {
             "complete": true,
-            "final_assistant_row_id": 24,
+            "final_assistant_row_id": 26,
             "row_ids": [
-              23,
-              24
+              25,
+              26
             ],
-            "user_row_id": 23,
+            "user_row_id": 25,
             "user_row_ids": [
-              23
+              25
             ]
           },
           "session_id": "CHAT1"
@@ -27387,17 +27413,17 @@
           {
             "_db_persisted": true,
             "content": "And?",
-            "message_uid": "ID12",
+            "message_uid": "ID14",
             "role": "user",
-            "row_id": 12,
+            "row_id": 14,
             "timestamp": 1798000001.0
           },
           {
             "_db_persisted": true,
             "content": "",
-            "message_uid": "ID13",
+            "message_uid": "ID15",
             "role": "assistant",
-            "row_id": 13,
+            "row_id": 15,
             "timestamp": 1798000002.0,
             "tool_calls": [
               {
@@ -27413,9 +27439,9 @@
           {
             "_db_persisted": true,
             "content": "Next.",
-            "message_uid": "ID14",
+            "message_uid": "ID16",
             "role": "tool",
-            "row_id": 14,
+            "row_id": 16,
             "timestamp": 1798000002.0,
             "tool_call_id": "mark_0",
             "tool_name": "terminal"
@@ -27423,9 +27449,9 @@
           {
             "_db_persisted": true,
             "content": "",
-            "message_uid": "ID15",
+            "message_uid": "ID17",
             "role": "assistant",
-            "row_id": 15,
+            "row_id": 17,
             "timestamp": 1798000002.0,
             "tool_calls": [
               {
@@ -27441,9 +27467,9 @@
           {
             "_db_persisted": true,
             "content": "Next.",
-            "message_uid": "ID16",
+            "message_uid": "ID18",
             "role": "tool",
-            "row_id": 16,
+            "row_id": 18,
             "timestamp": 1798000002.0,
             "tool_call_id": "mark_1",
             "tool_name": "terminal"
@@ -27451,25 +27477,25 @@
           {
             "_db_persisted": true,
             "content": "[memory]",
-            "message_uid": "ID17",
+            "message_uid": "ID19",
             "role": "assistant",
-            "row_id": 17,
+            "row_id": 19,
             "timestamp": 1798000002.0
           },
           {
             "_db_persisted": true,
             "content": "Next.",
-            "message_uid": "ID18",
+            "message_uid": "ID20",
             "role": "user",
-            "row_id": 18,
+            "row_id": 20,
             "timestamp": 1798000002.0
           },
           {
             "_db_persisted": true,
             "content": "[memory] a",
-            "message_uid": "ID19",
+            "message_uid": "ID21",
             "role": "assistant",
-            "row_id": 19,
+            "row_id": 21,
             "timestamp": 1798000002.0,
             "tool_calls": [
               {
@@ -27485,9 +27511,9 @@
           {
             "_db_persisted": true,
             "content": "Next.",
-            "message_uid": "ID20",
+            "message_uid": "ID22",
             "role": "tool",
-            "row_id": 20,
+            "row_id": 22,
             "timestamp": 1798000002.0,
             "tool_call_id": "mark_3",
             "tool_name": "terminal"
@@ -27495,9 +27521,9 @@
           {
             "_db_persisted": true,
             "content": "[1]",
-            "message_uid": "ID21",
+            "message_uid": "ID23",
             "role": "assistant",
-            "row_id": 21,
+            "row_id": 23,
             "timestamp": 1798000002.0,
             "tool_calls": [
               {
@@ -27513,9 +27539,9 @@
           {
             "_db_persisted": true,
             "content": "Next.",
-            "message_uid": "ID22",
+            "message_uid": "ID24",
             "role": "tool",
-            "row_id": 22,
+            "row_id": 24,
             "timestamp": 1798000002.0,
             "tool_call_id": "mark_4",
             "tool_name": "terminal"
@@ -27527,19 +27553,19 @@
               "gateway_input_owner": "OWNER1",
               "submission_id": "1"
             },
-            "message_id": "ID24",
-            "message_uid": "ID23",
+            "message_id": "ID26",
+            "message_uid": "ID25",
             "role": "user",
-            "row_id": 23,
+            "row_id": 25,
             "timestamp": "now"
           },
           {
             "_db_persisted": true,
             "content": "Hi.",
             "finish_reason": "stop",
-            "message_uid": "ID25",
+            "message_uid": "ID27",
             "role": "assistant",
-            "row_id": 24,
+            "row_id": 26,
             "timestamp": "now"
           }
         ],
@@ -27551,15 +27577,15 @@
           "outcome": "completed",
           "persisted_turn": {
             "complete": true,
-            "final_assistant_row_id": 26,
+            "final_assistant_row_id": 28,
             "row_ids": [
-              25,
-              26
+              27,
+              28
             ],
             "submission_id": "2",
-            "user_row_id": 25,
+            "user_row_id": 27,
             "user_row_ids": [
-              25
+              27
             ]
           },
           "status": "complete",
@@ -27579,24 +27605,24 @@
           "messages": [
             {
               "_db_persisted": true,
-              "_row_id": 26,
+              "_row_id": 28,
               "content": "Yes.",
               "finish_reason": "stop",
-              "message_uid": "ID28",
+              "message_uid": "ID30",
               "role": "assistant",
               "timestamp": "now"
             }
           ],
           "persisted_turn": {
             "complete": true,
-            "final_assistant_row_id": 26,
+            "final_assistant_row_id": 28,
             "row_ids": [
-              25,
-              26
+              27,
+              28
             ],
-            "user_row_id": 25,
+            "user_row_id": 27,
             "user_row_ids": [
-              25
+              27
             ]
           },
           "session_id": "CHAT1"
