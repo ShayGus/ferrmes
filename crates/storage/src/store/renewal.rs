@@ -34,7 +34,7 @@ impl Store {
         if !self.has_index()? {
             return Ok(false);
         }
-        self.read(|conn| Ok(renewal::is_available(conn)?))
+        self.read_once(|conn| Ok(renewal::is_available(conn)?))
     }
 
     /// Gives the search indexes their present form. An older Hermes stored each message three times, and the present form
@@ -73,18 +73,18 @@ impl Store {
         })?;
         let mut last_table = None;
         self.drive(|store, rows| {
-            let Some(table) = store.read(|conn| Ok(renewal::next_old_table(conn)?))? else {
+            let Some(table) = store.read_once(|conn| Ok(renewal::next_old_table(conn)?))? else {
                 return Ok(Step::Done);
             };
             if last_table.as_ref() != Some(&table) {
-                store.read(|conn| renewal::check_place(conn, &table))?;
+                store.read_once(|conn| renewal::check_place(conn, &table))?;
                 last_table = Some(table);
                 return Ok(Step::NewTable);
             }
             store.write(|tx| renewal::remove_old_rows(tx, &table, rows))?;
             Ok(Step::More)
         })?;
-        let left = self.read(|conn| Ok(Leftover::find(conn)?))?;
+        let left = self.read_once(|conn| Ok(Leftover::find(conn)?))?;
         if let Some(unfinished) = left.unfinished() {
             let in_python = |is_true| if is_true { "True" } else { "False" };
             warn!(

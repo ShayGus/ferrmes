@@ -32,7 +32,7 @@ impl Store {
             return Ok(0);
         }
         let key = format!("kanban_worker_source_retagged:{folder}");
-        let done = self.read(|conn| Ok(meta::get(conn, &key)?))?;
+        let done = self.small_value(&key)?;
         if done.as_deref() == Some("1") {
             return Ok(0);
         }

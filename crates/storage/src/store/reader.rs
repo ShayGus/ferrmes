@@ -261,6 +261,17 @@ impl Reader {
         }
     }
 
+    /// The same as [`Store::read_once`].
+    pub(crate) fn read_once<T>(
+        &self,
+        mut work: impl FnMut(&Connection) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
+        match &self.source {
+            Source::Store { store, wait } => store.lease()?.holder.read_once(*wait, work),
+            Source::Alone { alone, .. } => work(&alone.conn),
+        }
+    }
+
     /// The same as [`Store::session`].
     ///
     /// # Errors

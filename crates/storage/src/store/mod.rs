@@ -200,6 +200,15 @@ impl Store {
         self.lease()?.holder.read(None, work)
     }
 
+    /// The same for a read that Hermes does with `_read_ctx`: no second try, and a damaged file is only the error of
+    /// this read.
+    fn read_once<T>(
+        &self,
+        work: impl FnMut(&Connection) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
+        self.lease()?.holder.read_once(None, work)
+    }
+
     /// Does work with the connection that writes, outside of a transaction.
     fn with_writer<T>(
         &self,

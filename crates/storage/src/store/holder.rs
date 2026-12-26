@@ -235,10 +235,19 @@ impl Holder {
         mut work: impl FnMut(&Connection) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
         let site = Site::of(&work);
-        with_retries(&self.path, || self.read_once(wait, site, &mut work))
+        with_retries(&self.path, || self.try_read(wait, site, &mut work))
     }
 
-    fn read_once<T>(
+    /// See [`Store::read_once`](super::Store::read_once).
+    pub(super) fn read_once<T>(
+        &self,
+        wait: Option<Duration>,
+        mut work: impl FnMut(&Connection) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
+        self.try_read(wait, Site::of(&work), &mut work)
+    }
+
+    fn try_read<T>(
         &self,
         wait: Option<Duration>,
         site: Site,

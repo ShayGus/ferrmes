@@ -237,7 +237,7 @@ impl Reader {
     ///
     /// If the file does not work.
     pub fn parts(&self, first: &SessionId) -> Result<Option<Vec<Session>>, StoreError> {
-        self.read(|conn| {
+        self.read_once(|conn| {
             let mut next = conn.prepare_cached(NEXT_PART)?;
             let mut parts: Vec<Session> = Vec::new();
             let mut id = first.clone();
@@ -329,10 +329,15 @@ fn sorted_and_dense(route: &JsonObject) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::{fs, io::Write};
+
     use rusqlite::Connection;
 
     use super::*;
-    use crate::StoreOptions;
+    use crate::{
+        StoreOptions,
+        testing::{Log, is_alone},
+    };
 
     /// Hermes refuses such a file in `validate_local_lineage`.
     #[test]
@@ -372,5 +377,31 @@ mod tests {
             });
             assert_eq!(parts, expected, "{first}");
         }
+    }
+
+    /// The parity rule. `lineage_owner` and `local_receipt` in `persistence/sqlite/authority/_local.py` of Hermes do not
+    /// report the damage, and `get_session` does.
+    #[test]
+    fn a_look_at_the_parts_does_not_report_damage() {
+        if !is_alone("sessions::local::tests::a_look_at_the_parts_does_not_report_damage") {
+            return;
+        }
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let log = Log::start();
+        let store = Store::open(&path, StoreOptions::default()).unwrap();
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .write_all(&[0])
+            .unwrap();
+        let reader = store.reader().unwrap();
+        let chat = SessionId::new("one").unwrap();
+        let damaged = "file is not a database";
+        assert_eq!(reader.parts(&chat).unwrap_err().to_string(), damaged);
+        assert_eq!(log.lines(), [""; 0]);
+        assert_eq!(reader.session(&chat).unwrap_err().to_string(), damaged);
+        assert_eq!(log.lines().len(), 1, "{:?}", log.lines());
     }
 }
