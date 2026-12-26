@@ -220,9 +220,10 @@ pub(crate) fn has_random_part(path: &str) -> bool {
 
 /// If a field of JSON or of a printed `dict` has a key, by its name alone.
 pub(crate) fn is_field_of_key(name: &str) -> bool {
-    const NAMES: [&str; 5] = [
+    const NAMES: [&str; 6] = [
         "authorization",
         "bearer",
+        "private_key",
         "secret_value",
         "secret_input",
         "key_material",
@@ -250,17 +251,14 @@ pub(crate) fn is_json_name(name: &str) -> Result<bool> {
 
 /// If a number in a field with this name is a key.
 pub(crate) fn is_field_of_numeric_key(name: &str) -> Result<bool> {
-    Ok(is_json_name(name)? || is_field_of_key(without_value(name)))
+    Ok(is_json_name(name)? || is_field_of_key(&without_value(name.to_owned())?))
 }
 
-/// The name without `_value` at the end: `api_key_value` has the key itself.
-pub(crate) fn without_value(name: &str) -> &str {
-    ["value", "Value", "VALUE"]
-        .iter()
-        .find_map(|end| name.strip_suffix(end))
-        .map_or(name, |rest| {
-            rest.strip_suffix(['_', '.', '-']).unwrap_or(rest)
-        })
+/// The name without `_value` at the end: `api_key_value` has the key itself. A line end can come after it.
+pub(crate) fn without_value(name: String) -> Result<String> {
+    static VALUE: LazyLock<Pattern> =
+        LazyLock::new(|| anywhere(r"[_.\-]?(?:value|Value|VALUE)$", Flags::NONE));
+    VALUE.replace(name, |_| Ok(Some(String::new())))
 }
 
 /// If a field of JSON has a key under a name that is not in the list of [`is_json_name`].
@@ -270,7 +268,7 @@ pub(crate) fn is_secret_json_field(name: &str, value: &str) -> Result<bool> {
         && !is_placeholder(value)?
         && is_secret(name, value)?
         // `password_expires_at` is a time, and `token_url` is an address.
-        && is_field_of_key(without_value(name)))
+        && is_field_of_key(&without_value(name.to_owned())?))
 }
 
 /// If a value only stands for a password in a text that explains something: `<password>` or `${PASSWORD}`.

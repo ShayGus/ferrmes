@@ -320,6 +320,9 @@ const OTHER_FORMS: &[(&str, &str)] = &[
     (" ", "\u{1c}"),
     ("\n", "\u{2028}"),
     ("-", "\u{2010}"),
+    ("e_", "E_"),
+    ("te", "TE"),
+    ("key=", "key_value%0A="),
 ];
 /// Patterns of plugins, and parts of the texts that they find.
 const PLUGINS: &[&str] = &[

@@ -212,7 +212,7 @@ fn is_secret_name(name: &str) -> Result<bool> {
     Ok(NAMES.contains(&folded.as_str())
         || NAMES.contains(&folded.replace('-', "_").as_str())
         || is_json_name(&name)?
-        || is_field_of_key(without_value(&name)))
+        || is_field_of_key(&without_value(name)?))
 }
 
 /// Hides the keys in a text that is only the body of a form: `name=value&name=value`.
