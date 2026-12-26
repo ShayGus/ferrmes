@@ -447,10 +447,20 @@ async fn hermes_slack_draft_seals_once_and_cards_share_identity() {
                 .send_for_platform("slack", &to, "hello", json!({}), false)
                 .await
                 .unwrap();
-            channel
-                .send_draft("C1", 7, "late", json!({}))
-                .await
-                .unwrap();
+            crate::testing::Log::start();
+            for _ in 0..2 {
+                channel
+                    .send_draft("C1", 7, "late", json!({}))
+                    .await
+                    .unwrap();
+            }
+            assert_eq!(
+                crate::testing::Log::lines()
+                    .iter()
+                    .filter(|line| line.contains("swallowed by post-seal tombstone (draft_id=7)"))
+                    .count(),
+                1
+            );
             channel
                 .send_native_task_card_progress(&to, &[json!({"id":"one"})], json!({}))
                 .await
@@ -575,11 +585,15 @@ async fn check_abandonment(channel: &RelayChannel, to: &Recipient, peer: &mut Pe
     let error = draft.unwrap_err();
     assert_eq!(error.text, "relay egress declined");
     assert_eq!(*error.raw_response.unwrap(), decline);
-    let (draft, ()) = tokio::join!(channel.send_draft("C1", 9, "visible", json!({})), async {
-        let frame = next(peer).await;
-        result(peer, &frame, &json!({"success":true})).await;
-    });
+    let (draft, ()) = tokio::join!(
+        channel.send_draft("C1", 9, "visible", json!({"message_id":"turn9"})),
+        async {
+            let frame = next(peer).await;
+            result(peer, &frame, &json!({"success":true})).await;
+        }
+    );
     draft.unwrap();
+    crate::testing::Log::start();
     tokio::select! {
         _ = channel.send(to,"final") => panic!("seal finished without acknowledgement"),
         frame = next(peer) => assert_eq!(frame["action"]["final"],true),
@@ -596,6 +610,14 @@ async fn check_abandonment(channel: &RelayChannel, to: &Recipient, peer: &mut Pe
             assert_eq!(first["action"], second["action"]);
             result(peer, &second, &lost).await;
         }
+    );
+    assert_eq!(
+        crate::testing::Log::lines()
+            .iter()
+            .filter(|line| line
+                .contains("absorbing identity-less send into the single open stream C1:turn:turn9"))
+            .count(),
+        2
     );
     let error = abandoned.unwrap_err();
     assert_eq!(

@@ -1118,6 +1118,21 @@ impl Core {
             }
             batch.track(gif, self.one(api, to, gif, true).await, true);
         }
+        if photos.is_empty() {
+            return if batch.delivered {
+                Ok(Sent {
+                    raw_response: batch
+                        .ambiguous
+                        .then(|| Box::new(json!({"ambiguous": true}))),
+                    ..Sent::default()
+                })
+            } else {
+                Err(SendError {
+                    link_fallback: !batch.linked.is_empty(),
+                    ..SendError::new("all images failed to send")
+                })
+            };
+        }
         for (i, chunk) in photos.chunks(10).enumerate() {
             if i > 0 && !pause.is_zero() {
                 sleep(pause).await;

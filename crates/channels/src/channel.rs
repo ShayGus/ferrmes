@@ -170,6 +170,13 @@ pub trait Gateway: Send + Sync {
         None
     }
 
+    fn telegram_replacement(
+        &self,
+        _profile: Option<&str>,
+    ) -> Option<std::sync::Arc<crate::TelegramChannel>> {
+        None
+    }
+
     /// Forget the profile binding for a deleted Telegram topic.
     fn prune_telegram_topic(&self, _chat: &str, _thread: &str, _profile: Option<&str>) {}
 
@@ -241,7 +248,12 @@ pub trait Channel: Send + Sync {
     /// Sends a text. It can have Markdown and any length.
     async fn send(&self, to: &Recipient, text: &str) -> SendResult;
 
-    async fn retry_send(&self, to: &Recipient, text: &str) -> SendResult {
+    async fn send_attempt(
+        &self,
+        to: &Recipient,
+        text: &str,
+        _file_attempted: &mut bool,
+    ) -> SendResult {
         self.send(to, text).await
     }
 

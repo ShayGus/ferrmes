@@ -118,7 +118,11 @@ impl Landed {
         let mut ids = self.ids.into_iter();
         Sent {
             message_id: ids.next(),
-            continuation_message_ids: ids.collect(),
+            continuation_message_ids: if self.editing {
+                ids.collect()
+            } else {
+                Vec::new()
+            },
             ..Sent::default()
         }
     }
@@ -206,7 +210,7 @@ impl Outbound {
     }
 
     pub async fn send(&self, api: &Arc<Api>, to: &Recipient, text: &str) -> SendResult {
-        self.send_attempt(api, to, text, true).await
+        self.send_attempt(api, to, text, &mut false).await
     }
 
     pub(super) async fn send_attempt(
@@ -214,7 +218,7 @@ impl Outbound {
         api: &Arc<Api>,
         to: &Recipient,
         text: &str,
-        allow_file: bool,
+        file_attempted: &mut bool,
     ) -> SendResult {
         if markdown::invisible(text) {
             return Ok(Sent::default());
@@ -226,7 +230,7 @@ impl Outbound {
         }
         budget.wait().await;
         budget.reserve();
-        let result = self.send_locked(api, to, text, allow_file).await;
+        let result = self.send_locked(api, to, text, file_attempted).await;
         if result.is_ok()
             && to.notify != Some(true)
             && to
@@ -249,17 +253,17 @@ impl Outbound {
         api: &Api,
         to: &Recipient,
         text: &str,
-        mut allow_file: bool,
+        file_attempted: &mut bool,
     ) -> SendResult {
         let mut landed = Landed::default();
         if !to.telegram.as_ref().is_some_and(|route| route.expect_edits)
             && let Some(parts) = self.rich_parts(text)
         {
-            if allow_file && parts.len() > SPLIT_CAP {
-                if let Some(file) = self.handoff(api, to, text, parts.len(), &landed).await {
-                    return Ok(file);
-                }
-                allow_file = false;
+            if let Some(file) = self
+                .handoff(api, to, text, parts.len(), &landed, file_attempted)
+                .await
+            {
+                return Ok(file);
             }
             let sent = self
                 .rich_parts_into(api, to, &parts, &mut landed, false)
@@ -276,13 +280,13 @@ impl Outbound {
                 let rest = parts[sent..].join("\n\n");
                 let chunks = markdown::chunks(&markdown::format(&rest), LIMIT);
                 return self
-                    .send_chunks(api, to, text, &chunks, landed, allow_file)
+                    .send_chunks(api, to, text, &chunks, landed, file_attempted)
                     .await
                     .map_err(|e| partial::prefix(e, text, &parts, sent, false));
             }
         }
         let chunks = markdown::chunks(&markdown::format(text), LIMIT);
-        self.send_chunks(api, to, text, &chunks, landed, allow_file)
+        self.send_chunks(api, to, text, &chunks, landed, file_attempted)
             .await
     }
 
@@ -293,9 +297,12 @@ impl Outbound {
         text: &str,
         chunks: &[String],
         landed: Landed,
-        allow_file: bool,
+        file_attempted: &mut bool,
     ) -> SendResult {
-        if allow_file && let Some(sent) = self.handoff(api, to, text, chunks.len(), &landed).await {
+        if let Some(sent) = self
+            .handoff(api, to, text, chunks.len(), &landed, file_attempted)
+            .await
+        {
             return Ok(sent);
         }
         self.legacy(api, to, chunks, landed).await
@@ -308,10 +315,12 @@ impl Outbound {
         text: &str,
         count: usize,
         landed: &Landed,
+        file_attempted: &mut bool,
     ) -> Option<Sent> {
-        if count + landed.ids.len() <= SPLIT_CAP {
+        if *file_attempted || count + landed.ids.len() <= SPLIT_CAP {
             return None;
         }
+        *file_attempted = true;
         let Some(sent) = self.as_document(api, to, text).await else {
             warn!("Long reply could not be sent as a file; sending it as messages");
             return None;
@@ -383,10 +392,9 @@ impl Outbound {
                 Err(error) if self.rejected_rich(&error, standalone) => return Ok(position),
                 Err(error) => {
                     let kind = error.kind;
+                    let retry_after = error.rich_retry_after();
                     let mut failure = error.delivery(&to.chat_id);
-                    if let Kind::Flood(wait) = kind {
-                        failure.retry_after = Some(wait);
-                    }
+                    failure.retry_after = retry_after;
                     if matches!(kind, Kind::Unsent | Kind::Flood(_)) {
                         failure.raw_response = Some(Box::new(json!({"never_sent":true})));
                     }
@@ -437,7 +445,11 @@ impl Outbound {
         } else {
             0
         };
-        if let Some(sent) = self.handoff(api, to, text, count, &landed).await {
+        let mut file_attempted = false;
+        if let Some(sent) = self
+            .handoff(api, to, text, count, &landed, &mut file_attempted)
+            .await
+        {
             return Ok(sent);
         }
         if let Some(parts) = rich {
@@ -460,8 +472,9 @@ impl Outbound {
                 );
                 let chunks =
                     markdown::chunks(&markdown::format(&parts[sent..].join("\n\n")), LIMIT);
-                if count <= SPLIT_CAP
-                    && let Some(file) = self.handoff(api, to, text, chunks.len(), &landed).await
+                if let Some(file) = self
+                    .handoff(api, to, text, chunks.len(), &landed, &mut file_attempted)
+                    .await
                 {
                     return Ok(file);
                 }

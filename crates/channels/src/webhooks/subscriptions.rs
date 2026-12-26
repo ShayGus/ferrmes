@@ -257,7 +257,7 @@ pub enum WebhookSubscriptions {
 
 impl WebhookSubscriptions {
     pub async fn run(self, home: PathBuf) -> ExitCode {
-        self.dispatch(home, config::platform).await
+        self.run_with_plugins(home, |_| false).await
     }
 
     /// Discover additional platform targets when a name is unknown to core.
@@ -267,18 +267,10 @@ impl WebhookSubscriptions {
         home: PathBuf,
         registered: impl Fn(&str) -> bool + Send + 'static,
     ) -> ExitCode {
-        self.dispatch(home, move |_, name| registered(name)).await
-    }
-
-    async fn dispatch(
-        self,
-        home: PathBuf,
-        registered: impl Fn(&Value, &str) -> bool + Send + 'static,
-    ) -> ExitCode {
         let request = spawn_blocking(move || {
             let settings = config::settings(&home);
             let base = config::base_url(&home, &settings)?;
-            self.prepare(&home, base, &|name| registered(&settings, name))
+            self.prepare(&home, base, &registered)
         })
         .await;
         match request {
@@ -347,7 +339,29 @@ mod tests {
             "platforms:\n  webhook:\n    enabled: true\n",
         )
         .unwrap();
-        for name in ["telegram", "github_comment", "qqbot", "custom_chat"] {
+        let dir = home.join("plugins/custom_chat");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join("plugin.yaml"),
+            "name: custom_chat-platform\nkind: platform\n",
+        )
+        .unwrap();
+        for name in ["teams", "custom_chat"] {
+            let command = WebhookSubscriptions::Subscribe(Box::new(WebhookSubscription {
+                name: name.into(),
+                deliver: name.into(),
+                ..WebhookSubscription::default()
+            }));
+            assert_eq!(command.run(home.to_owned()).await, ExitCode::FAILURE);
+            assert!(!home.join(FILE).exists());
+        }
+        for name in [
+            "telegram",
+            "github_comment",
+            "qqbot",
+            "custom_chat",
+            "teams",
+        ] {
             let options = WebhookSubscription {
                 name: name.into(),
                 deliver: name.into(),
@@ -356,7 +370,7 @@ mod tests {
             let command = WebhookSubscriptions::Subscribe(Box::new(options));
             let result = command
                 .run_with_plugins(home.to_owned(), |target| {
-                    assert_eq!(target, "custom_chat");
+                    assert!(matches!(target, "custom_chat" | "teams"));
                     true
                 })
                 .await;

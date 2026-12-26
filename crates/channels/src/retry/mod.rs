@@ -25,7 +25,8 @@ const PLAIN_TEXT: usize = 3500;
 /// Returns the last send error, including its retry information if the plain-text fallback fails.
 pub async fn send_with_retry(channel: &dyn Channel, to: &Recipient, text: &str) -> SendResult {
     let name = channel.platform().log_name();
-    let mut error = match channel.send(to, text).await {
+    let mut file_attempted = false;
+    let mut error = match channel.send_attempt(to, text, &mut file_attempted).await {
         Err(error) => error,
         sent @ Ok(_) => return sent,
     };
@@ -62,7 +63,7 @@ pub async fn send_with_retry(channel: &dyn Channel, to: &Recipient, text: &str) 
             };
             result
         } else {
-            channel.retry_send(to, text).await
+            channel.send_attempt(to, text, &mut file_attempted).await
         };
         error = match result {
             Err(error) if error.is_final => return Err(error),
@@ -85,9 +86,11 @@ pub async fn send_with_retry(channel: &dyn Channel, to: &Recipient, text: &str) 
     let start = first_characters(text, PLAIN_TEXT);
     let settings = channel.gateway().settings();
     let sent = if settings.shows_warnings {
-        channel.send(to, &settings.notices.plain_text(start)).await
+        channel
+            .send_attempt(to, &settings.notices.plain_text(start), &mut file_attempted)
+            .await
     } else {
-        channel.send(to, start).await
+        channel.send_attempt(to, start, &mut file_attempted).await
     };
     if let Err(error) = &sent {
         error!(target: LOG, "[{name}] Fallback send also failed: {error}");

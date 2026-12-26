@@ -102,7 +102,6 @@ fn configure(home: PathBuf) -> Result<Option<Plan>, ConnectError> {
     // The CLI uses the historical location. The gateway honors a populated
     // legacy location but otherwise uses platforms/whatsapp/session.
     let extra = json!({
-        "web_version":config.extra.get("web_version"),
         "session_path":home.join("whatsapp/session"),
     });
     let variables = config.values.clone();
@@ -218,12 +217,13 @@ async fn interactive(home: PathBuf, browser: Option<PathBuf>) -> Result<(), Conn
     };
     let Plan {
         config,
-        settings,
+        mut settings,
         mode,
     } = plan;
     let lease = Reservation::pairing(&settings).await?;
     native::check_pairing(&settings).await?;
     println!("✓ Bridge dependencies already installed");
+    settings.version = super::settings::configured_version(&config.extra)?;
     let copy = settings.clone();
     let (action, lease) = spawn_blocking(move || {
         let choice = choose(

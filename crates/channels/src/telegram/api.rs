@@ -210,6 +210,18 @@ impl Error {
             && self.has(&["message to be replied not found", "reply message not found"])
     }
 
+    pub fn rich_retry_after(&self) -> Option<Duration> {
+        if let Kind::Flood(wait) = self.kind {
+            return Some(wait);
+        }
+        static RETRY: std::sync::LazyLock<Option<regex::Regex>> =
+            std::sync::LazyLock::new(|| regex::Regex::new(r"(?i)retry\s+(?:in\s+)?(\d+)").ok());
+        RETRY.as_ref()?.captures(&self.text)?[1]
+            .parse()
+            .ok()
+            .map(Duration::from_secs)
+    }
+
     pub fn delivery(self, chat: &str) -> SendError {
         if self.has(&["message_too_long", "too long"]) {
             return SendError::new("message_too_long");

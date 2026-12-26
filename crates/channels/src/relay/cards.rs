@@ -146,6 +146,10 @@ impl RelayChannel {
         {
             let mut state = self.context.routing();
             if state.sealed.get(&key) == Some(&id) {
+                if !state.swallowed.contains_key(&key) {
+                    remember(&mut state.swallowed, key.clone(), id);
+                    tracing::warn!(target: "gateway.relay.adapter", "relay: draft frame for {key} swallowed by post-seal tombstone (draft_id={id}) — expected for a straggler; a live stream freezing NOW means something sealed it mid-flight");
+                }
                 return Ok(Sent::default());
             }
             if desc.platform == "slack" {
@@ -235,6 +239,7 @@ impl RelayChannel {
                 if keys.next().is_some() {
                     return None;
                 }
+                tracing::info!(target: "gateway.relay.adapter", "relay: absorbing identity-less send into the single open stream {key} (single-open-stream fallback)");
             }
             let id = state.drafts.shift_remove(&key)?;
             remember(&mut state.sealed, key.clone(), id);

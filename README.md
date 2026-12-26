@@ -58,10 +58,10 @@ A channel connects a chat app or another program with the gateway. **The gateway
 
 | Connection | What the library handles |
 | --- | --- |
-| Telegram | Bot setup, long polling, webhooks, private and group messages, topics, media, formatted replies and buttons |
+| Telegram | Bot setup, long polling, webhooks, private and group messages, topics, media, formatted replies and buttons. A gateway that replaces a disconnected adapter supplies the active channel for its profile through `Gateway::telegram_replacement`. |
 | WhatsApp | A personal account through `whatsapp-rust`, the local bridge HTTP interface, account files and delivery. The bridge is compiled into ferrmes without Node.js (ferrmes-h03), so setup checks the native transport and SQLite store before pairing and has no npm packages to refresh. Migrating an existing Hermes account requires scanning a new QR code once. Pairing and delivery with a real account still need a joint test with the owner. |
 | Email | IMAP, SMTP, message parsing, attachments, sender checks and replies |
-| Webhooks | Signed requests, subscriptions, duplicate delivery, admission and the HTTP response to the sender. The CLI follows redirects to FTP when testing a webhook or sending a batch, as Hermes does. |
+| Webhooks | Signed requests, subscriptions, duplicate delivery, admission and the HTTP response to the sender. The CLI follows redirects to FTP when testing a webhook or sending a batch, as Hermes does. Plugin destinations require a registration lookup through `run_with_plugins`. The standalone CLI does not yet load the Python plugin registry. |
 | Relay | WebSocket setup, provisioning, platform policies, incoming events, media, delivery and reconnects. The gateway supplies the default Nous login. |
 | Agent2Agent | Agent cards, JSON-RPC, streaming updates, task records and push callbacks |
 | API server | Listener, key and profile checks, request limits, health, readiness and metrics. Run and chat routes are still pending. |

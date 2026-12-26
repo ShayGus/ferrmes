@@ -31,7 +31,7 @@ use super::{
 };
 use crate::{ConnectError, Connected, Platform, listener::Listener, platform_lock::Lease};
 
-const LOG: &str = "plugins.platforms.telegram.adapter";
+pub(super) const LOG: &str = "plugins.platforms.telegram.adapter";
 const INITIAL: Duration = Duration::from_secs(60);
 const STALE: Duration = Duration::from_secs(150);
 pub(super) const IDENTITY_TTL: Duration = Duration::from_secs(300);

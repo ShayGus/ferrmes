@@ -31,7 +31,7 @@ use std::{
 use async_trait::async_trait;
 use tokio::{
     sync::{Mutex, watch},
-    time::timeout,
+    time::{Instant, sleep},
 };
 
 use crate::{
@@ -147,24 +147,49 @@ impl TelegramChannel {
         }
     }
 
-    async fn ready(&self) -> Result<Arc<Api>, SendError> {
+    fn active(&self) -> Option<(Arc<Core>, Arc<Api>)> {
+        if let Ok(api) = self.api() {
+            return Some((Arc::clone(&self.core), api));
+        }
+        let profile = self.core.settings.output.profile.as_deref();
+        let live = self.gateway().telegram_replacement(profile)?;
+        if std::ptr::eq(self, live.as_ref())
+            || live.core.settings.output.profile.as_deref() != profile
+        {
+            return None;
+        }
+        Some((Arc::clone(&live.core), live.api().ok()?))
+    }
+
+    async fn ready(&self) -> Result<(Arc<Core>, Arc<Api>), SendError> {
         let mut receiver = self.live.subscribe();
-        let _ready = timeout(
-            Duration::from_secs(15),
-            receiver.wait_for(|link| !matches!(link, Link::Offline)),
-        )
-        .await
-        .is_ok();
-        match &*receiver.borrow() {
-            Link::Live(_) if self.core.degraded.load(Ordering::Acquire) => Err(SendError {
-                is_retryable: true,
-                ..SendError::new("send_path_degraded")
-            }),
-            Link::Live(api) => Ok(Arc::clone(api)),
-            link => Err(SendError {
-                is_retryable: matches!(link, Link::Offline),
-                ..SendError::new("Not connected")
-            }),
+        let start = Instant::now();
+        let mut waiting = false;
+        loop {
+            let offline = matches!(*receiver.borrow_and_update(), Link::Offline);
+            if let Some(active) = self.active() {
+                if waiting {
+                    tracing::info!(target: runtime::LOG, "[Telegram] Reconnected after {:.1}s", start.elapsed().as_secs_f64());
+                }
+                return Ok(active);
+            }
+            if !offline || start.elapsed() >= Duration::from_secs(15) {
+                if offline {
+                    tracing::warn!(target: runtime::LOG, "[Telegram] Still not connected after 15s");
+                }
+                return Err(SendError {
+                    is_retryable: offline,
+                    ..SendError::new("Not connected")
+                });
+            }
+            if !waiting {
+                tracing::info!(target: runtime::LOG, "[Telegram] Not connected — waiting for reconnection (up to 15s)");
+                waiting = true;
+            }
+            tokio::select! {
+                _ = receiver.changed() => (),
+                () = sleep(Duration::from_millis(500)) => (),
+            }
         }
     }
 
@@ -190,8 +215,8 @@ impl TelegramChannel {
         to: &Recipient,
         error: &SendError,
     ) -> Option<SendResult> {
-        let api = self.api().ok()?;
-        self.core.output.resume(&api, to, error).await
+        let (core, api) = self.active()?;
+        core.output.resume(&api, to, error).await
     }
 
     /// Edit with topic metadata for continuations of an oversized final.
@@ -205,17 +230,19 @@ impl TelegramChannel {
         text: &str,
         finalize: bool,
     ) -> SendResult {
-        let api = self.api()?;
-        self.core.output.edit(&api, to, id, text, finalize).await
+        let (core, api) = self
+            .active()
+            .ok_or_else(|| SendError::new("Not connected"))?;
+        core.output.edit(&api, to, id, text, finalize).await
     }
 
     /// Only report a deletion once Telegram confirms it. Long flood windows
     /// leave the message intact and never enqueue a delayed delete.
     pub async fn delete_message_confirmed(&self, chat: &str, id: &str) -> bool {
-        let Ok(api) = self.api() else {
+        let Some((core, api)) = self.active() else {
             return false;
         };
-        self.core.output.delete(&api, chat, id, true).await
+        core.output.delete(&api, chat, id, true).await
     }
 }
 
@@ -251,13 +278,23 @@ impl Channel for TelegramChannel {
         self.react(event, emoji).await;
     }
     async fn send(&self, to: &Recipient, text: &str) -> SendResult {
-        let api = self.ready().await?;
-        self.core.output.send(&api, to, text).await
+        self.send_attempt(to, text, &mut false).await
     }
-    async fn retry_send(&self, to: &Recipient, text: &str) -> SendResult {
-        self.core
-            .output
-            .send_attempt(&self.ready().await?, to, text, false)
+    async fn send_attempt(
+        &self,
+        to: &Recipient,
+        text: &str,
+        file_attempted: &mut bool,
+    ) -> SendResult {
+        let (core, api) = self.ready().await?;
+        if core.degraded.load(Ordering::Acquire) {
+            return Err(SendError {
+                is_retryable: true,
+                ..SendError::new("send_path_degraded")
+            });
+        }
+        core.output
+            .send_attempt(&api, to, text, file_attempted)
             .await
     }
     async fn resume_partial_send(&self, to: &Recipient, error: &SendError) -> Option<SendResult> {
@@ -274,10 +311,10 @@ impl Channel for TelegramChannel {
             .await
     }
     async fn delete_message(&self, chat_id: &str, id: &str) -> bool {
-        let Ok(api) = self.api() else {
+        let Some((core, api)) = self.active() else {
             return false;
         };
-        self.core.output.delete(&api, chat_id, id, false).await
+        core.output.delete(&api, chat_id, id, false).await
     }
     async fn send_typing(&self, to: &Recipient) {
         if let Ok(api) = self.api() {

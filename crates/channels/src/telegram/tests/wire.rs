@@ -671,8 +671,18 @@ async fn hermes_public_retry_resumes_only_the_refused_tail() {
         assert_eq!(calls.len(), 3);
         assert!(calls.iter().all(|call| call[0] == method));
         assert_eq!(calls[1], calls[2]);
-        assert_eq!(sent.message_id.as_deref(), Some("211"));
-        assert_eq!(sent.continuation_message_ids, ["212"]);
+        let raw = if method == "sendMessage" {
+            json!({"message_ids":["211","212"], "requested_thread_id":null, "thread_fallback":false})
+        } else {
+            json!({"message_ids":["211","212"]})
+        };
+        assert_eq!(
+            sent,
+            crate::Sent {
+                raw_response: Some(Box::new(raw)),
+                ..crate::Sent::new("211")
+            }
+        );
         api.close().await;
         peer.close().await;
     }
@@ -682,7 +692,11 @@ async fn hermes_public_retry_resumes_only_the_refused_tail() {
 async fn hermes_public_retry_attempts_oversized_rich_document_once() {
     for rejected in [false, true] {
         let errors = if rejected {
-            json!([[400, "refused"], [400, "unsupported"]])
+            json!([
+                [400, "refused"],
+                [429, "Too many requests", 1],
+                [400, "unsupported"]
+            ])
         } else {
             json!([])
         };
@@ -698,7 +712,8 @@ async fn hermes_public_retry_attempts_oversized_rich_document_once() {
         assert_eq!(calls[0][0], "sendDocument");
         if rejected {
             assert_eq!(calls[1][0], "sendRichMessage");
-            assert!(calls.len() > 10 && calls[2..].iter().all(|call| call[0] == "sendMessage"));
+            assert_eq!(calls[2][0], "sendRichMessage");
+            assert!(calls.len() > 10 && calls[3..].iter().all(|call| call[0] == "sendMessage"));
         } else {
             assert_eq!(calls.len(), 1);
         }
@@ -766,4 +781,170 @@ async fn hermes_flooded_image_upload_restarts_with_url_after_animation_refusal()
         api.close().await;
         peer.close().await;
     }
+}
+
+#[tokio::test]
+async fn hermes_rich_retry_recounts_a_refused_markdown_tail() {
+    for partial in [false, true] {
+        let mut errors = vec![json!([429, "Too many requests", 1])];
+        if partial {
+            errors.push(Value::Null);
+        }
+        errors.push(json!([400, "unsupported"]));
+        let input = json!({"extra":{"rich_messages":true},"errors":errors});
+        let peer = Peer::new(&input).await;
+        let channel = peer.channel(&input, recorder());
+        let api = Arc::new(Api::new(&channel.core.settings, None).await.unwrap());
+        channel.live.send_replace(Link::Live(Arc::clone(&api)));
+        let sent = crate::send_with_retry(
+            &channel,
+            &recipient(&input),
+            &details(if partial { 4 } else { 2 }),
+        )
+        .await
+        .unwrap();
+        let calls = peer.take();
+        assert_eq!(calls[errors.len()][0], "sendDocument");
+        assert!(sent.continuation_message_ids.is_empty());
+        assert_eq!(sent.raw_response.unwrap()["sent_as_file"], true);
+        if partial {
+            assert_eq!(calls.last().unwrap()[0], "deleteMessage");
+            assert_eq!(sent.message_id.as_deref(), Some("212"));
+        } else {
+            assert_eq!(sent.message_id.as_deref(), Some("211"));
+        }
+        api.close().await;
+        peer.close().await;
+    }
+}
+
+#[tokio::test]
+async fn hermes_rich_textual_wait_does_not_prove_the_request_stayed_local() {
+    let input =
+        json!({"extra":{"rich_messages":true},"errors":[[429,"Too Many Requests: retry in 90"]]});
+    let peer = Peer::new(&input).await;
+    let channel = peer.channel(&input, recorder());
+    let api = Arc::new(Api::new(&channel.core.settings, None).await.unwrap());
+    channel.live.send_replace(Link::Live(Arc::clone(&api)));
+    let error = crate::send_with_retry(&channel, &recipient(&input), &details(2))
+        .await
+        .unwrap_err();
+    assert_eq!(error.retry_after, Some(Duration::from_secs(90)));
+    assert!(error.raw_response.is_none());
+    assert_eq!(peer.take().len(), 1);
+    api.close().await;
+    peer.close().await;
+}
+
+#[tokio::test]
+async fn hermes_gif_only_link_fallback_is_distinct_from_photo_failures() {
+    for count in [1, 2] {
+        let input = json!({"allow_private":"true","errors":[[400,"animation refused"],[400,"URL refused"],[400,"upload refused"]]});
+        let peer = Peer::new(&input).await;
+        let channel = peer.channel(&input, recorder());
+        let api = Arc::new(Api::new(&channel.core.settings, None).await.unwrap());
+        channel.live.send_replace(Link::Live(Arc::clone(&api)));
+        peer.state.lock().unwrap().files.push_back(b"gif".to_vec());
+        let images: Vec<_> = (0..count)
+            .map(|index| crate::Image {
+                url: format!("{}/file/{index}.gif", peer.listener.base_url()),
+                caption: String::new(),
+            })
+            .collect();
+        let sent = channel
+            .send_images(&recipient(&input), &images, Duration::ZERO)
+            .await;
+        assert_eq!(peer.take()[3][0], "sendMessage");
+        if count == 1 {
+            assert_eq!(
+                sent.unwrap_err(),
+                crate::SendError {
+                    link_fallback: true,
+                    ..crate::SendError::new("all images failed to send")
+                }
+            );
+        } else {
+            assert_eq!(sent.unwrap(), crate::Sent::default());
+        }
+        api.close().await;
+        peer.close().await;
+    }
+}
+
+#[tokio::test]
+async fn hermes_retired_adapter_waits_only_for_its_own_profile() {
+    struct Owner(std::sync::Mutex<Arc<TelegramChannel>>);
+    impl crate::Gateway for Owner {
+        fn handle_message(&self, _: crate::MessageEvent) {}
+        fn await_typed_answer(&self, _: &str) {}
+        fn settings(&self) -> crate::ChannelSettings {
+            crate::Gateway::settings(recorder().as_ref())
+        }
+        fn telegram_replacement(&self, profile: Option<&str>) -> Option<Arc<TelegramChannel>> {
+            assert_eq!(profile, Some("secondary"));
+            Some(Arc::clone(&self.0.lock().unwrap()))
+        }
+    }
+    let input = json!({"env":{"HERMES_PROFILE":"secondary"}});
+    let peer = Peer::new(&input).await;
+    let primary = peer.channel(&Value::Null, recorder());
+    let api = Arc::new(Api::new(&primary.core.settings, None).await.unwrap());
+    primary.live.send_replace(Link::Live(Arc::clone(&api)));
+    let owner = Arc::new(Owner(std::sync::Mutex::new(Arc::new(primary))));
+    let retired = peer.channel(&input, owner.clone());
+    assert!(!retired.delete_message("42", "11").await);
+    let replacement = peer.channel(&input, recorder());
+    replacement.live.send_replace(Link::Live(Arc::clone(&api)));
+    let to = Recipient::chat("42");
+    let (sent, ()) = tokio::join!(retired.send(&to, "hello"), async {
+        tokio::task::yield_now().await;
+        assert!(peer.take().is_empty());
+        *owner.0.lock().unwrap() = Arc::new(replacement);
+    });
+    assert_eq!(sent.unwrap().message_id.as_deref(), Some("211"));
+    retired
+        .edit_message("42", "211", "changed", true)
+        .await
+        .unwrap();
+    assert!(retired.delete_message_confirmed("42", "211").await);
+    assert!(retired.delete_message("42", "212").await);
+    let calls = peer.take();
+    assert_eq!(
+        calls
+            .iter()
+            .map(|call| call[0].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        [
+            "sendMessage",
+            "editMessageText",
+            "deleteMessage",
+            "deleteMessage"
+        ]
+    );
+    api.close().await;
+    peer.close().await;
+}
+
+#[tokio::test]
+async fn hermes_edit_continuations_keep_the_last_target_and_rich_wait() {
+    let input = json!({"extra":{"rich_messages":true},"errors":[null,[429,"Retry 90"]]});
+    let peer = Peer::new(&input).await;
+    let channel = peer.channel(&input, recorder());
+    let api = Arc::new(Api::new(&channel.core.settings, None).await.unwrap());
+    channel.live.send_replace(Link::Live(Arc::clone(&api)));
+    let text = details(2);
+    let error = channel
+        .edit_message("-12", "12", &text, true)
+        .await
+        .unwrap_err();
+    assert_eq!(error.retry_after, Some(Duration::from_secs(90)));
+    assert_eq!(error.delivered.unwrap().parts, 1);
+    let sent = channel
+        .edit_message("-12", "12", &text, true)
+        .await
+        .unwrap();
+    assert_eq!(sent.continuation_message_ids, ["213"]);
+    assert_eq!(sent.message_id.as_deref(), Some("213"));
+    api.close().await;
+    peer.close().await;
 }

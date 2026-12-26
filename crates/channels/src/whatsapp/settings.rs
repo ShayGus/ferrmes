@@ -238,15 +238,7 @@ impl WhatsAppSettings {
                 (3000, Some(error))
             }
         };
-        let version =
-            web_version(extra.get("web_version").unwrap_or(&Value::Null)).map_err(|text| {
-                warn!(target: LOG, "[Whatsapp] {text}");
-                ConnectError::Fatal {
-                    code: "whatsapp_web_version_invalid",
-                    text,
-                    is_retryable: false,
-                }
-            })?;
+        let version = configured_version(extra)?;
         let text = delay(extra, "text_batch_delay_seconds", 0.3, 0.0, 2.0);
         let split = delay(
             extra,
@@ -280,7 +272,7 @@ impl WhatsAppSettings {
                 PortSource::Profile
             },
             secondary: false,
-            version: version.map(|(_, parts)| parts),
+            version,
             mode,
             direct,
             groups,
@@ -417,6 +409,21 @@ fn allow_list(
         || (BTreeSet::new(), false),
         |s| (list(&Value::String(s)), true),
     )
+}
+
+pub(super) fn configured_version(
+    extra: &Map<String, Value>,
+) -> Result<Option<[u32; 3]>, ConnectError> {
+    web_version(extra.get("web_version").unwrap_or(&Value::Null))
+        .map_err(|text| {
+            warn!(target: LOG, "[Whatsapp] {text}");
+            ConnectError::Fatal {
+                code: "whatsapp_web_version_invalid",
+                text,
+                is_retryable: false,
+            }
+        })
+        .map(|version| version.map(|(_, parts)| parts))
 }
 
 /// Hermes keeps any leading zeroes until the bridge parses the three integers.

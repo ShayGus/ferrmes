@@ -40,6 +40,7 @@ pub(super) struct Routing {
     labels: IndexMap<(String, String), Labels>,
     pub drafts: IndexMap<String, i64>,
     pub sealed: IndexMap<String, i64>,
+    pub swallowed: IndexMap<String, i64>,
     pub prompts: super::prompts::Prompts,
     pub waiters: HashMap<String, tokio::sync::watch::Sender<Option<(String, String)>>>,
     pub threads: IndexMap<String, (String, String)>,
