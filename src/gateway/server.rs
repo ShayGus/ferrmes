@@ -383,7 +383,180 @@ async fn wait_for_the_client(outbox: &Outbox) -> Result<(), Ending> {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        io::Write,
+        pin::Pin,
+        task::{Context, Poll},
+    };
+
+    use axum::extract::ws::Utf8Bytes;
+    use futures_util::sink;
+    use tokio::{
+        io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+        net::UnixStream,
+    };
+
     use super::*;
+    use crate::gateway::ids::SessionId;
+
+    const PEER: SocketAddr =
+        SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 1);
+
+    fn chat() -> SessionId {
+        "chat".to_owned().into()
+    }
+
+    fn publish(outbox: &Outbox, event: &str) -> bool {
+        outbox.event(&chat(), event.into(), || Utf8Bytes::from_static("gap"))
+    }
+
+    /// A connection that takes no text to its end, if it is stalled. It takes each close message.
+    #[derive(Default)]
+    struct Connection {
+        is_stalled: bool,
+        taken: Vec<Message>,
+    }
+
+    impl Sink<Message> for Connection {
+        type Error = axum::Error;
+
+        fn poll_ready(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), axum::Error>> {
+            Poll::Ready(Ok(()))
+        }
+
+        fn start_send(mut self: Pin<&mut Self>, message: Message) -> Result<(), axum::Error> {
+            self.taken.push(message);
+            Ok(())
+        }
+
+        fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), axum::Error>> {
+            match self.taken.last() {
+                Some(Message::Text(_)) if self.is_stalled => Poll::Pending,
+                _ => Poll::Ready(Ok(())),
+            }
+        }
+
+        fn poll_close(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), axum::Error>> {
+            Poll::Ready(Ok(()))
+        }
+    }
+
+    /// `test_stalled_send_closes_socket_and_releases_queued_reply` in `tests/tui_gateway/test_ws_send_timeout.py` of
+    /// Hermes. If an answer waits too, a real client of Hermes gets no close code (`readers.json`).
+    #[tokio::test(start_paused = true)]
+    async fn a_stalled_send_closes_the_connection_and_releases_the_queued_reply() {
+        for has_answer in [false, true] {
+            let outbox = Outbox::default();
+            publish(&outbox, "progress");
+            if has_answer {
+                outbox.answer("answer".into());
+            }
+            let mut connection = Connection {
+                is_stalled: true,
+                ..Connection::default()
+            };
+            let start = tokio::time::Instant::now();
+            let goodbye = send_all(&outbox, &mut connection, &CancellationToken::new(), PEER).await;
+            assert_eq!(goodbye.unwrap(), None);
+            assert_eq!(start.elapsed(), LONGEST_SEND);
+            outbox.answers_are_sent().await;
+            assert!(outbox.is_closed());
+            let codes = connection.taken.iter().filter_map(|message| match message {
+                Message::Close(Some(close)) => Some(close.code),
+                _ => None,
+            });
+            let expected = if has_answer { &[][..] } else { &[1011] };
+            assert_eq!(codes.collect::<Vec<_>>(), expected);
+        }
+    }
+
+    /// `test_progress_then_final_ordering_preserved_on_healthy_socket` in the same file of Hermes.
+    #[tokio::test]
+    async fn a_healthy_connection_gets_progress_and_then_the_final_frames() {
+        let outbox = Outbox::default();
+        publish(&outbox, "progress");
+        publish(&outbox, "complete");
+        outbox.answer("answer".into());
+        let hang_up = CancellationToken::new();
+        hang_up.cancel();
+        let mut connection = Connection::default();
+        let goodbye = send_all(&outbox, &mut connection, &hang_up, PEER).await;
+        assert_eq!(goodbye.unwrap(), Some((close_code::RESTART, "")));
+        let texts = connection
+            .taken
+            .iter()
+            .map(|message| message.to_text().unwrap());
+        assert_eq!(
+            texts.collect::<Vec<_>>(),
+            ["progress", "complete", "answer"]
+        );
+    }
+
+    /// `test_backpressure_never_blocks_later_frames_or_other_subscribers` in
+    /// `tests/tui_gateway/test_multi_client_fanout.py` of Hermes, with the limit of the queue that a user has.
+    #[tokio::test]
+    async fn backpressure_never_blocks_later_frames_or_other_subscribers() {
+        let hang_up = CancellationToken::new();
+        let send = async |outbox: &Outbox, socket: UnixStream, writes: &Mutex<usize>| {
+            let sink = sink::unfold(socket, async |mut socket: UnixStream, message: Message| {
+                *writes.lock().unwrap() += 1;
+                let line = message.into_text()?.to_string() + "\n";
+                socket
+                    .write_all(line.as_bytes())
+                    .await
+                    .map_err(axum::Error::new)?;
+                Ok::<_, axum::Error>(socket)
+            });
+            send_all(outbox, &mut Box::pin(sink), &hang_up, PEER).await
+        };
+        let (healthy, slow) = (Outbox::default(), Outbox::default());
+        let (to_healthy, from_healthy) = UnixStream::pair().unwrap();
+        let (to_slow, _not_read) = UnixStream::pair().unwrap();
+        // Fill the buffer of the kernel, and not a fake of it.
+        let mut filled = to_slow.into_std().unwrap();
+        while filled.write(&[b'x'; 4096]).is_ok() {}
+        let to_slow = UnixStream::from_std(filled).unwrap();
+        let (writes, slow_writes) = (Mutex::default(), Mutex::default());
+
+        let act = async {
+            let mut lines = BufReader::new(from_healthy).lines();
+            let mut received = async || lines.next_line().await.unwrap().unwrap();
+            for event in ["start", "delta", "complete"] {
+                assert!(publish(&slow, event) && publish(&healthy, event));
+            }
+            for event in ["start", "delta", "complete"] {
+                assert_eq!(received().await, event);
+            }
+            // Only the queue of the slow client gets full, because the other one gets each frame first.
+            let mut count = 0;
+            loop {
+                let goes_on = publish(&slow, &count.to_string());
+                assert!(publish(&healthy, &count.to_string()));
+                assert_eq!(received().await, count.to_string());
+                if !goes_on {
+                    break;
+                }
+                count += 1;
+            }
+            assert_eq!(count, 16_384);
+            for _ in 0..16 {
+                slow.subscribe(&chat());
+                assert!(publish(&slow, "again") && publish(&healthy, "again"));
+                assert_eq!(received().await, "again");
+                slow.unsubscribe(&chat());
+            }
+            assert_eq!(*slow_writes.lock().unwrap(), 1);
+            assert!(publish(&healthy, "complete"));
+            assert_eq!(received().await, "complete");
+        };
+        tokio::select! {
+            // The slow connection takes the first three frames and no others, so the limit counts only the rest.
+            biased;
+            _ = send(&slow, to_slow, &slow_writes) => panic!("the slow connection ended"),
+            _ = send(&healthy, to_healthy, &writes) => panic!("the healthy connection ended"),
+            () = act => {}
+        }
+    }
 
     /// The case of `test_ws_lane_watchdog.py` in Hermes.
     #[tokio::test(start_paused = true)]

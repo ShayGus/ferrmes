@@ -133,6 +133,8 @@ hmac.workspace = true
 openssl.workspace = true
 rusqlite.workspace = true
 rustix = { workspace = true, features = ["pty"] }
+# Tokio has no option for the segment size of TCP.
+socket2 = { version = "0.6.7", features = ["all"] }
 tokio = { workspace = true, features = ["test-util"] }
 tokio-native-tls.workspace = true
 tokio-tungstenite = { workspace = true, features = ["handshake"] }
