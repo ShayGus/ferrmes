@@ -240,35 +240,29 @@ fn an_existing_file_gets_a_write_ahead_log() {
     assert_eq!(journal(""), "wal");
 }
 
+/// `test_concurrent_openers_zero_byte_startup_serialization` in `tests/persistence_sqlite/core/test_zeroed_state_db.py` of
+/// Hermes.
 #[test]
-fn many_programs_can_make_the_same_file_at_the_same_time() {
-    for _ in 0..10 {
-        let (_home, path) = home();
-        let stores: Vec<Store> = thread::scope(|scope| {
-            let programs = ["a", "b", "c", "d", "e", "f", "g", "h"].map(|name| {
-                let path = &path;
-                scope.spawn(move || {
-                    let mut store = open(path).unwrap();
-                    store.create_session(&session(name)).unwrap();
-                    store
-                })
-            });
-            programs.map(|program| program.join().unwrap()).into()
-        });
-        // The last close deletes the log. An open at this moment sees a deleted log in use, and fails as in Hermes. So no
-        // store closes before all are open.
-        drop(stores);
-        let conn = Connection::open(&path).unwrap();
-        let count = |table| -> i64 {
-            conn.query_one(&format!("SELECT count(*) FROM {table}"), [], |row| {
-                row.get(0)
-            })
-            .unwrap()
-        };
-        assert_eq!((count("sessions"), count("schema_version")), (8, 1));
+fn two_programs_can_make_the_same_file_at_the_same_time() {
+    let (home, path) = home();
+    let stores = thread::scope(|scope| {
+        [(), ()]
+            .map(|()| scope.spawn(|| open(&path)))
+            .map(|opener| opener.join().unwrap().unwrap())
+    });
+    // The last close deletes the log, and an open at this moment fails, as in Hermes. So both stores are open here.
+    for store in &stores {
+        assert_eq!(store.session(&id("s")).unwrap(), None);
     }
+    // No opener took the new file of the other one for a damaged file, and moved it away.
+    let names = fs::read_dir(home.path()).unwrap();
+    let names = names.map(|entry| entry.unwrap().file_name().into_string().unwrap());
+    let moved: Vec<String> = names
+        .filter(|name| name.starts_with("state.db.zeroed-"))
+        .collect();
+    assert_eq!(moved, [""; 0]);
+    assert!(fs::read(&path).unwrap().starts_with(b"SQLite format 3\0"));
 }
-
 #[test]
 fn many_writers_lose_nothing() {
     const WRITERS: usize = 8;

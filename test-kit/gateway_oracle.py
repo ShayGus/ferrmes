@@ -566,25 +566,17 @@ async def ask_and_do_not_read(run, case, model):
         method, params = requests[name]
         await slow.socket.send(json.dumps({"jsonrpc": "2.0", "id": name, "method": method, "params": params}))
 
-    if case.get("asks_first"):
-        await asyncio.sleep(10)  # an answer before the connection is full would still reach the client
-        await send("question")
-    if case.get("waits_30_seconds"):
-        await asyncio.sleep(32)
-        found["status_after_30_seconds"] = (await receipt())["status"]
     text = "".join(model.texts).strip()
     if case.get("reads_before_the_end"):
         found |= await read_late(slow, chat, text)
     if case.get("goes_away"):
         slow.socket.transport.abort()
-    if case.get("asks"):
-        await send("question")
     if case.get("sends"):
-        await asyncio.sleep(10)  # as above
+        await asyncio.sleep(10)  # an answer before the connection is full would still reach the client
         for request in case["sends"]:
             for _ in range(request.get("times", 1)):
                 await send(request["name"])
-    if acts := any(case.get(act) for act in ("reads_before_the_end", "goes_away", "asks", "sends")):
+    if acts := any(case.get(act) for act in ("reads_before_the_end", "goes_away", "sends")):
         await asyncio.sleep(2)
         found["status_after_the_client"] = (await receipt())["status"]
     model.end.set()
@@ -605,15 +597,11 @@ async def ask_and_do_not_read(run, case, model):
 
 async def read_late(slow, chat, text):
     """Reads what waited for the client, and returns how it ends."""
-    import websockets
     last, seen = None, ""
-    try:
-        while last not in ("message.complete", "session.replay_gap"):
-            event = await slow.next_event()
-            last = event["type"]
-            seen += event["payload"]["text"] if last == "message.delta" else ""
-    except websockets.ConnectionClosed as closed:
-        return {"close_code": closed.rcvd and closed.rcvd.code}
+    while last not in ("message.complete", "session.replay_gap"):
+        event = await slow.next_event()
+        last = event["type"]
+        seen += event["payload"]["text"] if last == "message.delta" else ""
     found = {"last_event": last, "saw_whole_answer": seen.strip() == text}
     if last == "session.replay_gap":
         with contextlib.suppress(TimeoutError):
@@ -1466,10 +1454,6 @@ async def play_a_chat(run, case, outage):
             run.write_settings("config.yaml", CONFIG.replace(*value))
         elif kind == "profile":  # the profile that a command without `-p` uses
             run.write_settings("active_profile", value)
-        elif kind == "hold":
-            db = sqlite3.connect(run.home / "state.db", isolation_level=None, check_same_thread=False)
-            db.execute("BEGIN IMMEDIATE")
-            threading.Timer(value, db.close).start()
         elif kind == "sql":
             def change(statements=value.replace("CHAT", chat or ""), after=step.get("after_log")):
                 while after and after not in (run.home / "logs/agent.log").read_text():

@@ -740,6 +740,27 @@ pub(super) fn until_reset(end: DateTime<Utc>) -> Option<String> {
 mod tests {
     use super::*;
 
+    /// `test_sse_connection_lost_retried_as_transient` in `tests/agent/test_streaming.py` of Hermes.
+    #[test]
+    fn a_lost_connection_in_the_stream_is_opened_again_two_times() {
+        let (mut recovery, mut health) = (Recovery::new(|| 0.0), Health::default());
+        let now = Instant::now();
+        let sent = Sent {
+            route: &Route::example(),
+            at: now,
+            size: 0,
+        };
+        let mut requests = 0;
+        // Then the problem comes to the tries for all problems.
+        while recovery.tries() == 0 {
+            requests += 1;
+            let lost = LlmError::Reported("Network connection lost.".to_owned());
+            let next = recovery.after_error(lost, &sent, &mut health, now);
+            assert!(matches!(next, Ok(Step::Pause(_))), "{next:?}");
+        }
+        assert_eq!(requests, 3);
+    }
+
     /// `_await_hop` in Hermes: the time in the line counts for the wait, and is never longer than its rest.
     #[test]
     fn a_chat_stands_in_line_when_the_network_is_back() {

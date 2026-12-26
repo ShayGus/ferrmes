@@ -442,7 +442,7 @@ mod tests {
     }
 
     /// `test_stalled_send_closes_socket_and_releases_queued_reply` in `tests/tui_gateway/test_ws_send_timeout.py` of
-    /// Hermes. If an answer waits too, a real client of Hermes gets no close code (`readers.json`).
+    /// Hermes. If an answer waits too, a real client of Hermes gets no close code.
     #[tokio::test(start_paused = true)]
     async fn a_stalled_send_closes_the_connection_and_releases_the_queued_reply() {
         for has_answer in [false, true] {

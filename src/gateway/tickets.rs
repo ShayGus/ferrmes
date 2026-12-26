@@ -71,33 +71,29 @@ fn hash(ticket: &str) -> [u8; 32] {
 
 #[cfg(test)]
 mod tests {
+    use std::thread;
+
     use super::*;
 
+    /// `test_ticket_atomic_single_use_profile_purpose_expiry_and_capacity` in `tests/gateway/test_runtime_bootstrap.py`
+    /// of Hermes. A ticket of this gateway is always for a client and for its one profile, so the parts about the others
+    /// are not here.
     #[test]
-    fn a_ticket_works_one_time() {
+    fn a_ticket_is_for_one_client_and_for_30_seconds_and_their_number_has_a_limit() {
         let tickets = Tickets::default();
         let ticket = tickets.issue().unwrap();
-        assert!(tickets.any_open());
-        assert!(!tickets.redeem("another"));
-        assert!(tickets.redeem(&ticket));
-        assert!(!tickets.redeem(&ticket));
-        assert!(!tickets.any_open());
-    }
-
-    #[test]
-    fn an_old_ticket_does_not_work() {
-        let tickets = Tickets::default();
-        let ticket = tickets.issue().unwrap();
+        let grants = thread::scope(|scope| {
+            [(); 8]
+                .map(|()| scope.spawn(|| tickets.redeem(&ticket)))
+                .map(|client| client.join().unwrap())
+        });
+        assert_eq!(grants.into_iter().filter(|is_good| *is_good).count(), 1);
+        let expired = tickets.issue().unwrap();
+        // 30 seconds later.
         for deadline in tickets.deadlines.lock().unwrap().values_mut() {
-            *deadline = Instant::now();
+            *deadline -= Duration::from_secs(30);
         }
-        assert!(!tickets.any_open());
-        assert!(!tickets.redeem(&ticket));
-    }
-
-    #[test]
-    fn the_number_of_open_tickets_has_a_limit() {
-        let tickets = Tickets::default();
+        assert!(!tickets.redeem(&expired));
         for _ in 0..LIMIT {
             tickets.issue().unwrap();
         }

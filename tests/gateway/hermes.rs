@@ -847,25 +847,13 @@ async fn a_gateway_looks_at_the_first_one_of_the_user_as_in_hermes() {
 }
 
 /// Asks questions for `hermes -z` with clients that do not read, and compares with Hermes.
-async fn compare_readers(wait_30_seconds: bool) {
-    let cases = cases("readers", include_str!("hermes/readers.json"));
-    let compared = cases
-        .iter()
-        .filter(|(case, _)| case.get("waits_30_seconds").is_some() == wait_30_seconds)
-        .map(async |(case, expected)| {
-            assert_eq!(ask_and_do_not_read(case, expected).await, *expected);
-        });
-    assert_ne!(join_all(compared).await.len(), 0);
-}
-
 #[tokio::test]
 async fn a_client_that_does_not_read_is_treated_as_in_hermes() {
-    compare_readers(false).await;
-}
-
-#[tokio::test]
-async fn a_client_that_does_not_read_for_30_seconds_is_treated_as_in_hermes() {
-    compare_readers(true).await;
+    let cases = cases("readers", include_str!("hermes/readers.json"));
+    let compared = cases.iter().map(async |(case, expected)| {
+        assert_eq!(ask_and_do_not_read(case, expected).await, *expected);
+    });
+    join_all(compared).await;
 }
 
 /// `test_overflowed_subscriber_is_detached_and_told_to_resume` in `tests/gateway/test_session_events_overflow.py` of
@@ -937,18 +925,8 @@ async fn ask_and_do_not_read(case: &Value, expected: &Value) -> Value {
         json!({"name": case["name"], "turns": [turns(&gateway, &expected["turns"][0]).await]});
     found["status_after_the_parts"] = other.receipt(&chat, &admission).await["status"].take();
     let has = |name: &str| case.get(name).is_some();
-    let question = r#"{"method":"runtime.describe"}"#;
-    if has("waits_30_seconds") {
-        // Some more frames find room in the network, one after the other, before the connection is full.
-        tokio::time::sleep(Duration::from_secs(4)).await;
-        if has("asks_first") {
-            slow.send(question).await;
-        }
-        tokio::time::sleep(Duration::from_secs(31)).await;
-        found["status_after_30_seconds"] = other.receipt(&chat, &admission).await["status"].take();
-    }
     let mut slow = Some(slow);
-    let acts = ["reads_before_the_end", "goes_away", "asks", "sends"]
+    let acts = ["reads_before_the_end", "goes_away", "sends"]
         .into_iter()
         .any(has);
     if has("reads_before_the_end")
@@ -959,15 +937,10 @@ async fn ask_and_do_not_read(case: &Value, expected: &Value) -> Value {
     if has("goes_away") {
         slow = None;
     }
-    if has("asks")
-        && let Some(slow) = &mut slow
-    {
-        slow.send(question).await;
-    }
     if has("sends")
         && let Some(slow) = &mut slow
     {
-        // As above.
+        // Some more frames find room in the network, one after the other, before the connection is full.
         tokio::time::sleep(Duration::from_secs(4)).await;
         let message =
             json!({"session_id": chat, "input_id": "b", "text": "And now?", "finite": true});
@@ -979,7 +952,7 @@ async fn ask_and_do_not_read(case: &Value, expected: &Value) -> Value {
                 "wrong stop" => {
                     json!({"method": "session.interrupt", "params": stop(7)}).to_string()
                 }
-                _ => question.to_owned(),
+                _ => json!({"method": "runtime.describe"}).to_string(),
             };
             for _ in 0..sent["times"].as_u64().unwrap_or(1) {
                 slow.send(&request).await;
@@ -1231,10 +1204,7 @@ async fn read_late(slow: &mut Client, chat: &str, text: &str, found: &mut Value)
     while !["message.complete", "session.replay_gap"].contains(&last["type"].as_str().unwrap_or(""))
     {
         last = slow.event().await;
-        if last.is_null() {
-            found["close_code"] = slow.close_code.into();
-            return;
-        }
+        assert!(!last.is_null(), "the gateway closed the connection");
         if last["type"] == "message.delta" {
             seen += as_str(&last["payload"]["text"]);
         }

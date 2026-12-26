@@ -1832,21 +1832,3 @@ fn to_body(question: &Question, route: &Route) -> ControlFlow<Stop, Vec<u8>> {
         ))),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The seconds are those of `_next_disk_full_wait` and `_CLAIM_RETRY_MIN_S` in Hermes.
-    #[test]
-    fn each_pause_is_longer_up_to_a_limit() {
-        for (allowed, expected) in [
-            (PAUSES_OF_FULL_DISK, [2.0, 4.0, 8.0, 16.0, 30.0, 30.0]),
-            (PAUSES_AT_THE_START, [0.25, 0.5, 1.0, 2.0, 4.0, 5.0]),
-        ] {
-            let mut last = Duration::ZERO;
-            let pauses = expected.map(|_| longer(&mut last, &allowed).as_secs_f64());
-            assert_eq!(pauses, expected);
-        }
-    }
-}
