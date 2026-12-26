@@ -1,0 +1,159 @@
+{
+  "certificates": [
+    "self_signed",
+    "chain",
+    "missing_issuer",
+    "expired",
+    "future",
+    "hostname",
+    "bad_purpose",
+    "critical_extension"
+  ],
+  "web_builds": {
+    "sources": [
+      {
+        "site": "repo",
+        "text": "\n\n\n\n\n\nconst version = [2,3000,123];"
+      },
+      {
+        "site": "repo",
+        "text": "\n\n\n\n\n\nconst version = [2,  3001,  48]"
+      },
+      {
+        "site": "repo",
+        "text": "const version = [2, 3001, 42];"
+      },
+      {
+        "site": "repo",
+        "text": "\n\n\n\n\n\nconst version = [1, 2, 3, 4];"
+      },
+      {
+        "site": "web",
+        "text": "window.example = {\"client_revision\":123};"
+      },
+      {
+        "site": "web",
+        "text": "example=\\\"client_revision\\\": 2409"
+      },
+      {
+        "site": "web",
+        "text": "\"revision\":10"
+      },
+      {
+        "site": "web",
+        "text": "bad input"
+      }
+    ],
+    "steps": [
+      {
+        "answers": [
+          [
+            null,
+            null
+          ],
+          [
+            [
+              2,
+              3000,
+              7
+            ],
+            [
+              2,
+              3000,
+              8
+            ]
+          ],
+          [
+            [
+              2,
+              3000,
+              5
+            ],
+            [
+              2,
+              3000,
+              4
+            ]
+          ],
+          [
+            null,
+            null
+          ],
+          [
+            null,
+            [
+              2,
+              3000,
+              20
+            ]
+          ],
+          [
+            [
+              2,
+              3000,
+              32
+            ],
+            null
+          ],
+          [
+            [
+              2,
+              3000,
+              36
+            ],
+            [
+              2,
+              3000,
+              36
+            ]
+          ]
+        ]
+      },
+      {
+        "answers": [
+          [
+            null,
+            null
+          ],
+          [
+            [
+              2,
+              3000,
+              7
+            ],
+            [
+              2,
+              3000,
+              8
+            ]
+          ]
+        ],
+        "pin": [
+          2,
+          3000,
+          5
+        ]
+      }
+    ],
+    "closes": [
+      405,
+      405,
+      405,
+      405,
+      405,
+      405,
+      405,
+      405,
+      405,
+      405,
+      405,
+      515,
+      405,
+      408,
+      405,
+      null,
+      405,
+      503
+    ]
+  }
+}

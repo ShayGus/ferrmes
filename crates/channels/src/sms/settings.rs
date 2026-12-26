@@ -72,7 +72,7 @@ impl SmsSettings {
         };
         Err(ConnectError::Fatal {
             code,
-            text,
+            text: text.to_owned(),
             is_retryable: false,
         })
     }

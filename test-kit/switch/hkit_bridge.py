@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from email.message import Message
 # Some tests replace functions of the standard library. These names keep the real ones.
 from io import open
 from json import dumps, load, loads
@@ -75,7 +76,14 @@ class Bridge:
         """The answer of Rust as a Python value. An error of the Hermes function is raised."""
         if name in NEEDS_ACCOUNTS:
             write_accounts(self.accounts.name, args["node"])
+        if name == "plugins.platforms.email.adapter:_verify_sender_authentication" and isinstance(args["msg"], Message):
+            # Preserve order, original field names and duplicates. The Rust
+            # adapter selects the fields, exactly as for a fetched message.
+            args = {**args, "msg": [[key, value] for key, value in args["msg"].raw_items()]}
         args = {key: self.codec.enc(value) for key, value in args.items()}
+        if name in LOCK_LABELS:
+            args["$HOME"] = os.environ.get("HOME")
+            args["$HERMES_DATA_DIR_SUFFIX"] = os.environ.get("HERMES_DATA_DIR_SUFFIX", "")
         answer = self.ask(name, {**args, "$HERMES_HOME": os.environ.get("HERMES_HOME")}, by_test)
         if answer == "not_ported":
             raise NotPorted(name, pytrace=False)
@@ -106,6 +114,11 @@ class Bridge:
 
 
 NEEDS_ACCOUNTS = {"hermes_cli.gateway_runtime_discovery:home_mode_unsafe"}
+LOCK_LABELS = {
+    "gateway.status:_profile_label_for_home",
+    "gateway.status:scoped_lock_owner_label",
+    "gateway.status_scoped_locks:scoped_lock_conflict",
+}
 
 
 def write_accounts(folder, node):

@@ -1,0 +1,132 @@
+{
+ "settings": [],
+ "identity": [
+  "Name <sender@example.test",
+  "<sender@example.test",
+  "One, Two <sender@example.test",
+  "other@example.test <sender@example.test",
+  "Name <sender@example.test, other@example.test",
+  "<sender@example.test<other@example.test",
+  "Name <sender@example.test (unterminated",
+  "Name <a@x.or",
+  "x@y <x@y"
+ ],
+ "authentication": [],
+ "decode": [
+  [
+   "1b2442463a7c4b5c1b284220616263201b2442467c4b5c1b2842",
+   "iso-2022-jp"
+  ],
+  [
+   "616263201b616263201b2442467c4b5c1b28420d0a616263",
+   "iso-2022-jp"
+  ],
+  [
+   "1b2442467c4b5c221b2842",
+   "iso-2022-jp"
+  ],
+  [
+   "1b24ff42467c4b5c",
+   "iso-2022-jp"
+  ],
+  [
+   "1b243a42467c4b5c",
+   "iso-2022-jp"
+  ],
+  [
+   "f9ece5ed",
+   "windows---1255"
+  ]
+ ],
+ "header": [
+  "=?utf-8?B?YW=Jj?=",
+  "=?utf-8?B?YW$j?=",
+  "=?utf-8?B?YW!j?=",
+  "=?utf-8?B?TWE=X?=",
+  "=?utf-8?B?YWJ=Y?="
+ ],
+ "policy": [],
+ "messages": [
+  {
+   "name": "ISO-8859-1 label with Windows punctuation",
+   "hex": "46726f6d3a2054657374203c61406578616d706c652e746573743e0d0a41757468656e7469636174696f6e2d526573756c74733a206d782e746573743b20646d6172633d70617373206865616465722e66726f6d3d6578616d706c652e746573740d0a436f6e74656e742d547970653a20746578742f706c61696e3b20636861727365743d49534f2d383835392d310d0a0d0a9371756f746594208035"
+  },
+  {
+   "name": "encoded word in an 8bit subject",
+   "hex": "46726f6d3a2054657374203c61406578616d706c652e746573743e0d0a41757468656e7469636174696f6e2d526573756c74733a206d782e746573743b20646d6172633d70617373206865616465722e66726f6d3d6578616d706c652e746573740d0a5375626a6563743a203d3f7574662d383f423f59574a6a3f3d20ff0d0a0d0a4f4b"
+  },
+  {
+   "name": "mixed line breaks",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nSubject: one\rDate: today\r\n\r\nmixed\r\nlines\nand\rmore\r"
+  },
+  {
+   "name": "non-header line before sender",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\n\rbroken line\rFrom: another@example.test\r\n\r\nraw"
+  },
+  {
+   "name": "missing blank before multipart",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/mixed; boundary=B\r\n--B\r\nContent-Type: text/plain\r\n\r\nbody\r\n--B\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=a.pdf\r\n\r\nfile\r\n--B--\r\n"
+  },
+  {
+   "name": "broken opening with closing line",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/mixed; boundary=B\r\n\r\n--BB\r\nContent-Type: text/plain\r\n\r\nbody\r\n--B--\r\n"
+  },
+  {
+   "name": "malformed transfer under bad boundary",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/mixed; boundary=\"B\"extra\"\r\n\r\n--B\r\nContent-Type: text/plain\r\nContent-Transfer-Encoding: base64\r\n\r\nYWJj\r\nSign off\r\n--B--\r\n"
+  },
+  {
+   "name": "missing close delimiter",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/mixed; boundary=B\n\n--B\nContent-Type: text/plain\n\nbody\n"
+  },
+  {
+   "name": "unknown transfer coding",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: text/plain\r\nContent-Transfer-Encoding: something (other)\r\n\r\nYWJj\r\n"
+  },
+  {
+   "name": "bad digit in wrapped base64",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: text/plain\r\nContent-Transfer-Encoding: base64\r\n\r\nYWJj\r\nZG;Vm\r\n"
+  },
+  {
+   "name": "MIME fragments after base64",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: text/plain\r\nContent-Transfer-Encoding: base64\r\n\r\nbWFpbA==\r\n--=bad\r\nContent-Type: application/pdf\r\n\r\nfile"
+  },
+  {
+   "name": "blank after non-quoted-printable equals",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: text/plain\r\n\r\none= \r\ntwo"
+  },
+  {
+   "name": "raw Windows filename stays uncertain",
+   "hex": "46726f6d3a2054657374203c61406578616d706c652e746573743e0d0a41757468656e7469636174696f6e2d526573756c74733a206d782e746573743b20646d6172633d70617373206865616465722e66726f6d3d6578616d706c652e746573740d0a436f6e74656e742d547970653a206d756c7469706172742f6d697865643b20626f756e646172793d420d0a0d0a2d2d420d0a436f6e74656e742d446973706f736974696f6e3a206174746163686d656e743b2066696c656e616d653d22f9ece5ed2e706466220d0a0d0a66696c650d0a2d2d422d2d0d0a"
+  },
+  {
+   "name": "raw Latin filename",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/mixed; boundary=B\r\n\r\n--B\r\nContent-Disposition: attachment; filename=\"caf\u00e9.pdf\"\r\n\r\nfile\r\n--B--\r\n"
+  },
+  {
+   "name": "inner boundary in file data",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/mixed; boundary=B\r\n\r\n--B\r\nContent-Disposition: attachment; filename=\"a.pdf\"\r\n\r\none\r\n--Bextra\r\ntwo\r\n--B--\r\n"
+  },
+  {
+   "name": "RFC 2231 interrupted parameter",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/mixed; boundary=B\r\n\r\n--B\r\nContent-Disposition: attachment; filename*=utf-8''caf%C3%A9%D\r\n\r\nfile\r\n--B--\r\n"
+  },
+  {
+   "name": "duplicate content headers",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: text/plain\r\nContent-Type: text/html\r\nContent-Transfer-Encoding: 8bit\r\nContent-Transfer-Encoding: base64\r\n\r\n<p>raw</p>\r\n"
+  },
+  {
+   "name": "body without separator",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nSubject: yes\r\nno colon here\r\nX: keep as text\r\n\r\nrest"
+  },
+  {
+   "name": "encoded and raw words",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nSubject: =?utf-8?b?YWJj?= plain =?utf-8?b?YmFzZQ==?=\r\n\r\ntext"
+  },
+  {
+   "name": "standalone invalid soft break",
+   "mail": "From: Sender <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: \r\nContent-Type: text/plain\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n= \n",
+   "skip": false
+  }
+ ]
+}

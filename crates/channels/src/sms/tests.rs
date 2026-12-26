@@ -444,7 +444,9 @@ fn short(text: &str) -> String {
 
 fn shown_event(event: &MessageEvent) -> Value {
     let source = &event.source;
-    let RawMessage::Form(raw) = &event.raw;
+    let RawMessage::Form(raw) = &event.raw else {
+        panic!("SMS events must carry the original form")
+    };
     let raw: Map<_, _> = raw
         .iter()
         .map(|(name, values)| {

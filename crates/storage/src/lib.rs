@@ -36,7 +36,8 @@ mod store;
 mod testing;
 
 pub use error::{SqliteProblem, StoreError};
+pub use files::folder::make as make_profile_dir;
 pub use messages::Appended;
 pub use options::{DatabaseSettings, StoreOptions};
 pub use search_index::renewal::{FileSize, Renewal, Unfinished};
-pub use store::Store;
+pub use store::{StorageProbe, Store};

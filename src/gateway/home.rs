@@ -21,6 +21,43 @@ pub(crate) struct HomeSources {
 }
 
 impl HomeSources {
+    /// Resolve the same profile for interactive setup without creating a directory
+    /// before the command has checked that its input is a terminal.
+    pub(crate) async fn setup_path(self) -> Result<PathBuf, String> {
+        tokio::task::spawn_blocking(move || {
+            let native = self.hermes_home.is_none();
+            let home = self
+                .hermes_home
+                .or_else(|| self.user_home.map(ferrmes_channels::default_channel_home))
+                .ok_or_else(|| HomeError::NoHome.to_string())?;
+            let home = ferrmes_channels::profile_layout(home);
+            let named = named_profile(&home);
+            let explicit = self.profile.is_some();
+            let requested = match self.profile {
+                Some(name) => name,
+                None if named.is_some() => return Ok(home),
+                None => match active_profile(&home) {
+                    Ok(Some(name)) => name,
+                    _ => return Ok(home),
+                },
+            };
+            let root = named.map_or(home.as_path(), |(root, _)| root);
+            ferrmes_channels::select_profile(root, &requested, !explicit, || {
+                if !native || !rustix::process::geteuid().is_root() {
+                    return None;
+                }
+                let user = env::var("SUDO_USER").ok()?;
+                let user = user.trim();
+                if user.is_empty() || user == "root" {
+                    return None;
+                }
+                Some(home_of(user)?.join(".hermes"))
+            })
+        })
+        .await
+        .map_err(|error| error.to_string())?
+    }
+
     /// Reads the environment. A `HERMES_HOME` with only space in it is the same as none.
     pub(crate) fn from_env(profile: Option<String>) -> Self {
         let user_home = env::home_dir();

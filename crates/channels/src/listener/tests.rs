@@ -95,3 +95,32 @@ fn a_host_without_an_address_has_the_text_of_python() {
         assert_eq!(lookup_error(&io::Error::other(error)).to_string(), text);
     }
 }
+
+#[tokio::test]
+async fn sites_preserve_the_router_and_distinguish_a_busy_port() {
+    let router = Router::new().fallback(async || (StatusCode::FORBIDDEN, "refused"));
+    let first = Listener::site(router.clone(), "127.0.0.1", "0", "test")
+        .await
+        .unwrap();
+    let addr = first.base_url().strip_prefix("http://").unwrap().to_owned();
+    let port = addr.rsplit_once(':').unwrap().1;
+    let error = Listener::site(router.clone(), "127.0.0.1", port, "test")
+        .await
+        .unwrap_err();
+    assert!(error.in_use());
+    let connection = connect(
+        &addr,
+        "GET /missing HTTP/1.1\r\nHost: test\r\nConnection: close\r\n\r\n",
+    )
+    .await;
+    let answer = rest(connection).await;
+    assert!(answer.starts_with("HTTP/1.1 403"));
+    assert!(answer.ends_with("refused"));
+    first.close().await;
+    Listener::site(router, "127.0.0.1", port, "test")
+        .await
+        .unwrap()
+        .close()
+        .await;
+    assert!(!ListenError::Port.in_use());
+}

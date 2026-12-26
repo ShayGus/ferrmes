@@ -5,6 +5,18 @@ use ferrmes::{Cli, with_causes};
 use tokio::runtime::Runtime;
 
 fn main() -> ExitCode {
+    let mut args = std::env::args_os().skip(1);
+    if let (Some(flag), Some(raw), Some(command)) = (args.next(), args.next(), args.next())
+        && (flag == "-p" || flag == "--profile")
+        && (command == "webhook" || command == "whatsapp")
+        && let Some(raw) = raw.to_str()
+        && !raw.starts_with('-')
+        && !raw.contains(':')
+        && let Err(error) = ferrmes_channels::normalize_profile(raw)
+    {
+        eprintln!("Error: {error}\nRun \x60hermes profile list\x60 to see your profiles.");
+        return ExitCode::from(2);
+    }
     let cli = Cli::parse();
     let runtime = match Runtime::new() {
         Ok(runtime) => runtime,

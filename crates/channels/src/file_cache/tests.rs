@@ -207,3 +207,26 @@ fn old_files_are_deleted() {
     assert!(!old.exists() && new.exists());
     assert_eq!(cache.delete_old(FileKind::Image, 2 * HOUR).unwrap(), 0);
 }
+
+#[test]
+fn creation_errors_log_the_failed_path_as_in_hermes() {
+    use crate::testing::{Log, read_json};
+    let mut lines = Vec::new();
+    for blocked in ["cache/videos", "cache"] {
+        let (home, cache) = file_cache(None);
+        let blocked = home.path().join(blocked);
+        fs::create_dir_all(blocked.parent().unwrap()).unwrap();
+        fs::write(blocked, b"occupied").unwrap();
+        Log::start();
+        assert!(cache.save_video(b"body", ".mp4").is_err());
+        lines.extend(
+            Log::lines()
+                .into_iter()
+                .map(|line| line.replace(home.path().to_str().unwrap(), "HOME")),
+        );
+    }
+    assert_eq!(
+        json!(lines),
+        read_json::<Value>("support_answers.json")["cache_errors"]
+    );
+}

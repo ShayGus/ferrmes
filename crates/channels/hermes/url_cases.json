@@ -1,0 +1,828 @@
+{
+  "addresses": [
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "0.0.0.0"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "10.0.0.1"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "100.64.1.1"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "127.0.0.1"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "169.254.0.5"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "169.254.169.254"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "172.20.0.1"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "192.0.0.9"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "192.0.0.10"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "192.0.0.11"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "192.0.2.1"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "192.168.0.1"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "198.18.1.2"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "198.51.100.1"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "203.0.113.3"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "224.0.0.2"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "255.255.255.255"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "8.8.4.4"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "::"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "::1"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "::ffff:7f00:1"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "::ffff:0:7f00:1"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "64:ff9b::808:808"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "64:ff9b::a00:1"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "100::1"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "2001:1::2"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "2001:3::1"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "2001:20::5"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "2001:30::1"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "2001:db8::3"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "2001:4860:4860::8888"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "fe80::2"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "ff02::1"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "fc00::1"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "fec0::1"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "3fff::1"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "::7f00:1"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "64:ff9b:1::1"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "127.0.0.1"
+      ],
+      "connect": "one.test",
+      "override": "yes"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "169.254.170.2"
+      ],
+      "connect": "one.test",
+      "override": "yes"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "169.254.169.253"
+      ],
+      "connect": "one.test",
+      "override": "yes"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "100.100.100.200"
+      ],
+      "connect": "one.test",
+      "override": "yes"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "fd00:ec2::254"
+      ],
+      "connect": "one.test",
+      "override": "yes"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "::ffff:a9fe:a9fe"
+      ],
+      "connect": "one.test",
+      "override": "yes"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "::ffff:0:a9fe:a9fe"
+      ],
+      "connect": "one.test",
+      "override": "yes"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "64:ff9b::a9fe:a9fe"
+      ],
+      "connect": "one.test",
+      "override": "yes"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "2002:a9fe:a9fe::1"
+      ],
+      "connect": "one.test",
+      "override": "yes"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "2001:0:a9fe:a9fe::"
+      ],
+      "connect": "one.test",
+      "override": "yes"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "::a9fe:a9fe"
+      ],
+      "connect": "one.test",
+      "override": "yes"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "64:ff9b:1:a9fe:a9:fe00::"
+      ],
+      "connect": "one.test",
+      "override": "yes"
+    },
+    {
+      "url": "example.test",
+      "addresses": [
+        "8.8.8.8"
+      ]
+    },
+    {
+      "url": "ftp://one.test/",
+      "addresses": [
+        "8.8.8.8"
+      ]
+    },
+    {
+      "url": "http:/one.test",
+      "addresses": [
+        "8.8.8.8"
+      ]
+    },
+    {
+      "url": "http://one.test:bad/",
+      "addresses": [
+        "8.8.8.8"
+      ]
+    },
+    {
+      "url": "http://demo:example@one.test/file.jpg",
+      "addresses": [
+        "8.8.8.8"
+      ]
+    },
+    {
+      "url": "https://one.test%20/",
+      "addresses": [
+        "8.8.8.8"
+      ]
+    },
+    {
+      "url": "https://one.test\\/abc",
+      "addresses": [
+        "8.8.8.8"
+      ]
+    },
+    {
+      "url": "https://one.test/a\nb",
+      "addresses": [
+        "8.8.8.8"
+      ]
+    },
+    {
+      "url": "https://one.test/path@other/abc",
+      "addresses": [
+        "8.8.8.8"
+      ]
+    },
+    {
+      "url": "https://one .test/",
+      "addresses": [
+        "8.8.8.8"
+      ]
+    },
+    {
+      "url": "https://[::1",
+      "addresses": [
+        "8.8.8.8"
+      ]
+    },
+    {
+      "url": "file:///cache/a.png",
+      "addresses": [
+        "8.8.8.8"
+      ]
+    },
+    {
+      "url": "https://metadata.google.internal/path/photo.png?key=demo",
+      "addresses": [
+        "1.1.1.1"
+      ],
+      "connect": "metadata.google.internal",
+      "override": "1"
+    },
+    {
+      "url": "https://metadata.goog/path/photo.png?key=demo",
+      "addresses": [
+        "1.1.1.1"
+      ],
+      "connect": "metadata.goog",
+      "override": "1"
+    },
+    {
+      "url": "https://METADATA.GOOG./path/photo.png?key=demo",
+      "addresses": [
+        "1.1.1.1"
+      ],
+      "connect": "METADATA.GOOG.",
+      "override": "1"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": null,
+      "connect": "one.test",
+      "proxy": false
+    },
+    {
+      "url": "https://127.0.0.1/path/photo.png?key=demo",
+      "addresses": null,
+      "connect": "127.0.0.1",
+      "proxy": false
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": null,
+      "connect": "one.test",
+      "proxy": true
+    },
+    {
+      "url": "https://127.0.0.1/path/photo.png?key=demo",
+      "addresses": null,
+      "connect": "127.0.0.1",
+      "proxy": true
+    },
+    {
+      "url": "https://multimedia.nt.qq.com.cn/path/photo.png?key=demo",
+      "addresses": [
+        "198.18.0.1"
+      ],
+      "connect": "multimedia.nt.qq.com.cn"
+    },
+    {
+      "url": "http://multimedia.nt.qq.com.cn/path/photo.png?key=demo",
+      "addresses": [
+        "198.18.0.1"
+      ],
+      "connect": "multimedia.nt.qq.com.cn"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "8.8.8.8",
+        "10.0.0.1"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "1.1.1.1"
+      ],
+      "connect": "one.test",
+      "next": [
+        "127.0.0.1"
+      ]
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "1.1.1.1"
+      ],
+      "connect": "one.test",
+      "next": [
+        "1.1.1.1",
+        "1.1.1.2",
+        "1.1.1.3",
+        "1.1.1.4",
+        "1.1.1.5",
+        "1.1.1.6",
+        "1.1.1.7",
+        "1.1.1.8",
+        "1.1.1.9",
+        "1.1.1.10",
+        "10.0.0.1"
+      ]
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "1.1.1.1",
+        "1.1.1.1",
+        "1.1.1.2",
+        "1.1.1.3",
+        "1.1.1.4",
+        "1.1.1.5",
+        "1.1.1.6",
+        "1.1.1.7",
+        "1.1.1.8",
+        "1.1.1.9",
+        "1.1.1.10"
+      ],
+      "connect": "one.test"
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "198.18.7.1"
+      ],
+      "connect": "one.test",
+      "profile": {
+        "security": {
+          "fake_ip_ranges": "198.18.0.0/15"
+        }
+      }
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "198.18.7.1"
+      ],
+      "connect": "one.test",
+      "profile": {
+        "security": {
+          "fake_ip_ranges": [
+            "10.0.0.0/8",
+            "broken",
+            "0.0.0.0/0",
+            "::/0"
+          ]
+        }
+      }
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "198.18.7.1"
+      ],
+      "connect": "one.test",
+      "profile": {
+        "security": {
+          "fake_ip_ranges": [
+            "198.18.0.0/15",
+            "2001:db8::/32"
+          ]
+        }
+      }
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "127.0.0.1"
+      ],
+      "connect": "one.test",
+      "override": "0",
+      "profile": {
+        "browser": {
+          "allow_private_urls": true
+        }
+      },
+      "managed": {
+        "security": {
+          "allow_private_urls": null
+        }
+      }
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "127.0.0.1"
+      ],
+      "connect": "one.test",
+      "override": "1",
+      "profile": {
+        "browser": {
+          "allow_private_urls": false
+        }
+      },
+      "managed": {
+        "security": {
+          "allow_private_urls": false
+        }
+      }
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "127.0.0.1"
+      ],
+      "connect": "one.test",
+      "override": "0",
+      "profile": {
+        "browser": {
+          "allow_private_urls": false
+        }
+      },
+      "managed": {
+        "security": {
+          "allow_private_urls": true
+        }
+      }
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "127.0.0.1"
+      ],
+      "connect": "one.test",
+      "override": "",
+      "profile": {
+        "browser": {
+          "allow_private_urls": true
+        }
+      },
+      "managed": {
+        "security": {
+          "allow_private_urls": null
+        }
+      }
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "127.0.0.1"
+      ],
+      "connect": "one.test",
+      "override": "on",
+      "profile": {
+        "browser": {
+          "allow_private_urls": false
+        }
+      },
+      "managed": {
+        "security": {
+          "allow_private_urls": null
+        }
+      }
+    },
+    {
+      "url": "https://one.test/path/photo.png?key=demo",
+      "addresses": [
+        "127.0.0.1"
+      ],
+      "connect": "one.test",
+      "override": "true",
+      "profile": {
+        "browser": {
+          "allow_private_urls": false
+        }
+      },
+      "managed": {
+        "security": {
+          "allow_private_urls": null
+        }
+      }
+    }
+  ],
+  "downloads": [
+    {
+      "kind": "image",
+      "responses": [
+        {
+          "body": "89504e470d0a1a0a000000000000000000000000"
+        }
+      ]
+    },
+    {
+      "kind": "audio",
+      "responses": [
+        {
+          "body": "524946467878787857415645616263646566"
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "responses": [
+        {
+          "status": "429 Too Many Requests"
+        },
+        {
+          "status": "503 Service Unavailable"
+        },
+        {
+          "body": "89504e470d0a1a0a000000000000000000000000"
+        }
+      ]
+    },
+    {
+      "kind": "audio",
+      "responses": [
+        {
+          "status": "429 Too Many Requests"
+        },
+        {
+          "status": "429 Too Many Requests"
+        },
+        {
+          "status": "429 Too Many Requests"
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "responses": [
+        {
+          "status": "404 Not Found"
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "responses": [
+        {
+          "status": "302 Found",
+          "location": "/photo"
+        },
+        {
+          "body": "89504e470d0a1a0a000000000000000000000000"
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "responses": [
+        {
+          "status": "302 Found",
+          "location": "http://metadata.goog/file"
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "responses": [
+        {
+          "body": "89504e470d0a1a0a000000000000000000000000"
+        }
+      ],
+      "max": 8
+    },
+    {
+      "kind": "image",
+      "responses": [
+        {
+          "body": "89504e470d0a1a0a000000000000000000000000",
+          "chunked": true
+        }
+      ],
+      "max": 10
+    },
+    {
+      "kind": "image",
+      "responses": [
+        {
+          "body": "3c68746d6c3e"
+        }
+      ]
+    },
+    {
+      "kind": "image",
+      "responses": [],
+      "url": "file:///path/img.png"
+    },
+    {
+      "kind": "image",
+      "responses": [
+        {
+          "body": "89504e470d0a1a0a000000000000000000000000"
+        }
+      ],
+      "max": 20
+    }
+  ]
+}

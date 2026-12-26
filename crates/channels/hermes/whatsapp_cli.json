@@ -1,0 +1,75 @@
+[
+  {
+    "args": [
+      "whatsapp",
+      "--help"
+    ],
+    "exit": 0,
+    "stdout": "usage: hermes whatsapp [-h] [--passkey-browser EXECUTABLE]\n\nConfigure WhatsApp and pair via QR code\n\noptions:\n  -h, --help            show this help message and exit\n  --passkey-browser EXECUTABLE\n                        Local Chrome/Edge executable for interactive passkey\n                        verification\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "whatsapp",
+      "-h"
+    ],
+    "exit": 0,
+    "stdout": "usage: hermes whatsapp [-h] [--passkey-browser EXECUTABLE]\n\nConfigure WhatsApp and pair via QR code\n\noptions:\n  -h, --help            show this help message and exit\n  --passkey-browser EXECUTABLE\n                        Local Chrome/Edge executable for interactive passkey\n                        verification\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "whatsapp"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "Error: 'hermes whatsapp' requires an interactive terminal.\nIt cannot be run through a pipe or non-interactive subprocess.\nRun it directly in your terminal instead.\n"
+  },
+  {
+    "args": [
+      "whatsapp",
+      "--passkey-browser",
+      "example-browser"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "Error: 'hermes whatsapp' requires an interactive terminal.\nIt cannot be run through a pipe or non-interactive subprocess.\nRun it directly in your terminal instead.\n"
+  },
+  {
+    "args": [
+      "whatsapp",
+      "--passkey-browser=example-browser"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "Error: 'hermes whatsapp' requires an interactive terminal.\nIt cannot be run through a pipe or non-interactive subprocess.\nRun it directly in your terminal instead.\n"
+  },
+  {
+    "args": [
+      "whatsapp",
+      "--passkey-browser"
+    ],
+    "exit": 2,
+    "stdout": "",
+    "stderr": "usage: hermes whatsapp [-h] [--passkey-browser EXECUTABLE]\nhermes whatsapp: error: argument --passkey-browser: expected one argument\n"
+  },
+  {
+    "args": [
+      "whatsapp",
+      "--unknown"
+    ],
+    "exit": 2,
+    "stdout": "",
+    "stderr": "usage: hermes [-h] [--version] [-z PROMPT] [--usage-file PATH]\n              [--cpu-profile PATH] [-m MODEL] [--provider PROVIDER]\n              [--reasoning LEVEL] [-t TOOLSETS] [--resume SESSION]\n              [--no-restore-cwd] [--in DIR] [--continue [SESSION_NAME]]\n              [--worktree] [--accept-hooks] [--skills SKILLS] [--yolo]\n              [--pass-session-id] [--checkpoints] [--ignore-user-config]\n              [--ignore-rules] [--safe-mode] [--tui] [--native] [--cli]\n              [--dev]\n              <command> ...\nhermes: error: unrecognized arguments: --unknown\n"
+  },
+  {
+    "args": [
+      "whatsapp",
+      "unexpected",
+      "argument"
+    ],
+    "exit": 2,
+    "stdout": "",
+    "stderr": "usage: hermes [-h] [--version] [-z PROMPT] [--usage-file PATH]\n              [--cpu-profile PATH] [-m MODEL] [--provider PROVIDER]\n              [--reasoning LEVEL] [-t TOOLSETS] [--resume SESSION]\n              [--no-restore-cwd] [--in DIR] [--continue [SESSION_NAME]]\n              [--worktree] [--accept-hooks] [--skills SKILLS] [--yolo]\n              [--pass-session-id] [--checkpoints] [--ignore-user-config]\n              [--ignore-rules] [--safe-mode] [--tui] [--native] [--cli]\n              [--dev]\n              <command> ...\nhermes: error: unrecognized arguments: unexpected argument\n"
+  }
+]

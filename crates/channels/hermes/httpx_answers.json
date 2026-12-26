@@ -1,0 +1,2017 @@
+[
+ {
+  "name": "get",
+  "requests": [
+   {
+    "line": "GET /v1/file?a=1&b=%20x HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b226f6b223a20747275657d",
+    "text": "{\"ok\": true}",
+    "json_text": "{\"ok\": true}"
+   }
+  ]
+ },
+ {
+  "name": "get with own headers",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer key",
+     "host": "one.test:$SERVER",
+     "user-agent": "own program"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "two requests on one connection",
+  "requests": [
+   {
+    "line": "GET /1 HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET /2 HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   },
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "json",
+  "requests": [
+   {
+    "line": "POST /messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer key",
+     "content-length": "134",
+     "content-type": "application/json",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"to\":\"15550001111\",\"text\":{\"body\":\"Hi \\\"you\\\" \u05e9\u05dc\u05d5\u05dd \ud83d\ude00 / \u007f\\u0001\\n\",\"preview_url\":true},\"list\":[1,1.5,null,false,{}],\"empty\":\"\"}"
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "form",
+  "requests": [
+   {
+    "line": "POST /bot1:x/sendMessage HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "content-length": "80",
+     "content-type": "application/x-www-form-urlencoded",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "chat_id=1&text=a+b%26c%3Dd%2A~%2B%D7%A9%0A&reply_markup=%7B%22a%22%3A+%5B1%5D%7D"
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "post without a body",
+  "requests": [
+   {
+    "line": "POST / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "content-length": "0",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "upload",
+  "requests": [
+   {
+    "line": "POST /media HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "content-type": "multipart/form-data; boundary=BOUNDARY",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"voice.ogg\"\r\nContent-Type: audio/ogg; codecs=opus\r\n\r\nOggS\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"messaging_product\"\r\n\r\nwhatsapp\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\naudio/ogg; codecs=opus\r\n--BOUNDARY--\r\n"
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "upload from the disk",
+  "requests": [
+   {
+    "line": "POST /media HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "content-type": "multipart/form-data; boundary=BOUNDARY",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.txt\"\r\nContent-Type: text/plain\r\n\r\nabc\r\n--BOUNDARY--\r\n"
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "upload with fields before it",
+  "requests": [
+   {
+    "line": "POST /sendDocument HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "content-type": "multipart/form-data; boundary=BOUNDARY",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"chat_id\"\r\n\r\n1\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"caption\"\r\n\r\n\u05e9 \"x\"\r\ny\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"document\"; filename=\"a.pdf\"\r\nContent-Type: application/pdf\r\n\r\n%PDF\r\n--BOUNDARY--\r\n"
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "names of files",
+  "requests": [
+   {
+    "line": "POST / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "content-type": "multipart/form-data; boundary=BOUNDARY",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"f\"; filename=\"\u05e9\u05dc\u05d5\u05dd.txt\"\r\nContent-Type: text/plain\r\n\r\nx\r\n--BOUNDARY--\r\n"
+   },
+   {
+    "line": "POST / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "content-type": "multipart/form-data; boundary=BOUNDARY",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"f\"; filename=\"a %22b%22.txt\"\r\nContent-Type: text/plain\r\n\r\nx\r\n--BOUNDARY--\r\n"
+   },
+   {
+    "line": "POST / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "content-type": "multipart/form-data; boundary=BOUNDARY",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"f\"; filename=\"a\\\\b.txt\"\r\nContent-Type: text/plain\r\n\r\nx\r\n--BOUNDARY--\r\n"
+   },
+   {
+    "line": "POST / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "content-type": "multipart/form-data; boundary=BOUNDARY",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"f\"; filename=\"a%0D%0Ab%09c%00.txt\"\r\nContent-Type: text/plain\r\n\r\nx\r\n--BOUNDARY--\r\n"
+   },
+   {
+    "line": "POST / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "content-type": "multipart/form-data; boundary=BOUNDARY",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"f\"; filename=\"50%.txt\"\r\nContent-Type: text/plain\r\n\r\nx\r\n--BOUNDARY--\r\n"
+   },
+   {
+    "line": "POST / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "content-type": "multipart/form-data; boundary=BOUNDARY",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"f\"; filename=\"\ud83d\ude00;=.txt\"\r\nContent-Type: text/plain\r\n\r\nx\r\n--BOUNDARY--\r\n"
+   },
+   {
+    "line": "POST / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "content-type": "multipart/form-data; boundary=BOUNDARY",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"f\"; filename=\"a/b.txt\"\r\nContent-Type: text/plain\r\n\r\nx\r\n--BOUNDARY--\r\n"
+   },
+   {
+    "line": "POST / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "content-type": "multipart/form-data; boundary=BOUNDARY",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"f\"; filename=\"\u001b\u007f.txt\"\r\nContent-Type: text/plain\r\n\r\nx\r\n--BOUNDARY--\r\n"
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   },
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   },
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   },
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   },
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   },
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   },
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   },
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "names of fields",
+  "requests": [
+   {
+    "line": "POST / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "content-type": "multipart/form-data; boundary=BOUNDARY",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"a %22b%22%0A\u05e9\"; filename=\"x\"\r\nContent-Type: text/plain\r\n\r\nx\r\n--BOUNDARY--\r\n"
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "empty upload",
+  "requests": [
+   {
+    "line": "POST / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "content-type": "multipart/form-data; boundary=BOUNDARY",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"f\"; filename=\"x.txt\"\r\nContent-Type: text/plain\r\n\r\n\r\n--BOUNDARY--\r\n"
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "answers with an error status",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 400,
+    "body_hex": "7b226572726f72223a207b226d657373616765223a2022626164227d7d",
+    "text": "{\"error\": {\"message\": \"bad\"}}",
+    "json_text": "{\"error\": {\"message\": \"bad\"}}"
+   },
+   {
+    "status": 502,
+    "body_hex": "3c68313e3530323c2f68313e0a",
+    "text": "<h1>502</h1>\n",
+    "json_error": "Expecting value: line 1 column 1 (char 0)"
+   },
+   {
+    "status": 204,
+    "body_hex": "",
+    "text": "",
+    "json_error": "Expecting value: line 1 column 1 (char 0)"
+   }
+  ]
+ },
+ {
+  "name": "a redirect is an answer",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 302,
+    "body_hex": "",
+    "text": "",
+    "json_error": "Expecting value: line 1 column 1 (char 0)"
+   }
+  ]
+ },
+ {
+  "name": "json in other forms",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b2261223a2022d7a9227d",
+    "text": "{\"a\": \"\u05e9\"}",
+    "json_text": "{\"a\": \"\\u05e9\"}"
+   },
+   {
+    "status": 200,
+    "body_hex": "efbbbf7b2261223a20317d",
+    "text": "\ufeff{\"a\": 1}",
+    "json_text": "{\"a\": 1}"
+   },
+   {
+    "status": 200,
+    "body_hex": "fffe7b002200610022003a0020002200e90522007d00",
+    "text": "\ufffd\ufffd{\u0000\"\u0000a\u0000\"\u0000:\u0000 \u0000\"\u0000\ufffd\u0005\"\u0000}\u0000",
+    "json_text": "{\"a\": \"\\u05e9\"}"
+   },
+   {
+    "status": 200,
+    "body_hex": "7b002200610022003a00200031007d00",
+    "text": "{\u0000\"\u0000a\u0000\"\u0000:\u0000 \u00001\u0000}\u0000",
+    "json_text": "{\"a\": 1}"
+   },
+   {
+    "status": 200,
+    "body_hex": "fffe00007b0000002200000061000000220000003a00000020000000310000007d000000",
+    "text": "\ufffd\ufffd\u0000\u0000{\u0000\u0000\u0000\"\u0000\u0000\u0000a\u0000\u0000\u0000\"\u0000\u0000\u0000:\u0000\u0000\u0000 \u0000\u0000\u00001\u0000\u0000\u0000}\u0000\u0000\u0000",
+    "json_text": "{\"a\": 1}"
+   },
+   {
+    "status": 200,
+    "body_hex": "7b2261223a2022ff227d",
+    "text": "{\"a\": \"\ufffd\"}",
+    "json_error": "'utf-8' codec can't decode byte 0xff in position 7: invalid start byte"
+   },
+   {
+    "status": 200,
+    "body_hex": "",
+    "text": "",
+    "json_error": "Expecting value: line 1 column 1 (char 0)"
+   },
+   {
+    "status": 200,
+    "body_hex": "6e6f74206a736f6e",
+    "text": "not json",
+    "json_error": "Expecting value: line 1 column 1 (char 0)"
+   },
+   {
+    "status": 200,
+    "body_hex": "7b2261223a20317d2078",
+    "text": "{\"a\": 1} x",
+    "json_error": "Extra data: line 1 column 10 (char 9)"
+   },
+   {
+    "status": 200,
+    "body_hex": "7b2261223a204e614e7d",
+    "text": "{\"a\": NaN}",
+    "json_text": "{\"a\": NaN}"
+   },
+   {
+    "status": 200,
+    "body_hex": "7b2261223a20225c7564383364227d",
+    "text": "{\"a\": \"\\ud83d\"}",
+    "json_text": "{\"a\": \"\\ud83d\"}"
+   },
+   {
+    "status": 200,
+    "body_hex": "20205b315d0a",
+    "text": "  [1]\n",
+    "json_text": "[1]"
+   }
+  ]
+ },
+ {
+  "name": "text in other alphabets",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "636166e92080",
+    "text": "caf\u00e9 \u0080",
+    "json_error": "'utf-8' codec can't decode byte 0xe9 in position 3: invalid continuation byte"
+   },
+   {
+    "status": 200,
+    "body_hex": "f9",
+    "text": "\u05e9",
+    "json_error": "'utf-8' codec can't decode byte 0xf9 in position 0: invalid start byte"
+   },
+   {
+    "status": 200,
+    "body_hex": "636166c3a9",
+    "text": "caf\u00e9",
+    "json_error": "Expecting value: line 1 column 1 (char 0)"
+   },
+   {
+    "status": 200,
+    "body_hex": "636166e9",
+    "text": "caf\ufffd",
+    "json_error": "'utf-8' codec can't decode byte 0xe9 in position 3: unexpected end of data"
+   },
+   {
+    "status": 200,
+    "body_hex": "c3a9",
+    "text": "\u00e9",
+    "json_error": "Expecting value: line 1 column 1 (char 0)"
+   },
+   {
+    "status": 200,
+    "body_hex": "efbbbf78",
+    "text": "\ufeffx",
+    "json_error": "Expecting value: line 1 column 1 (char 0)"
+   }
+  ]
+ },
+ {
+  "name": "packed answer",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "1f8b08000000000002ffab564a54b25230ac0500978ea1fb08000000",
+    "text": "{\"a\": 1}",
+    "json_text": "{\"a\": 1}"
+   }
+  ]
+ },
+ {
+  "name": "an answer that cannot be unpacked",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "error": "DecodingError",
+    "text": "Error -3 while decompressing data: incorrect header check"
+   }
+  ]
+ },
+ {
+  "name": "answer in chunks",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "5b315d",
+    "text": "[1]",
+    "json_text": "[1]"
+   }
+  ]
+ },
+ {
+  "name": "answer until the end of the connection",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "5b315d",
+    "text": "[1]",
+    "json_text": "[1]"
+   }
+  ]
+ },
+ {
+  "name": "cookies come back",
+  "requests": [
+   {
+    "line": "GET /1 HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET /2 HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "cookie": "a=b",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   },
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "nobody listens",
+  "requests": [],
+  "results": [
+   {
+    "error": "ConnectError",
+    "text": "All connection attempts failed"
+   },
+   {
+    "error": "ConnectError",
+    "text": "All connection attempts failed"
+   },
+   {
+    "error": "ConnectError",
+    "text": "All connection attempts failed"
+   }
+  ]
+ },
+ {
+  "name": "no such name",
+  "requests": [],
+  "results": [
+   {
+    "error": "ConnectError",
+    "text": "[Errno -2] Name or service not known"
+   }
+  ]
+ },
+ {
+  "name": "the server closes at once",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "error": "RemoteProtocolError",
+    "text": "Server disconnected without sending a response."
+   }
+  ]
+ },
+ {
+  "name": "the server resets the connection",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "error": "ReadError",
+    "text": ""
+   }
+  ]
+ },
+ {
+  "name": "the server closes in the head",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "error": "RemoteProtocolError",
+    "text": "Server disconnected without sending a response."
+   }
+  ]
+ },
+ {
+  "name": "the server closes in the body",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "error": "RemoteProtocolError",
+    "text": "peer closed connection without sending complete message body (received 5 bytes, expected 10)"
+   }
+  ]
+ },
+ {
+  "name": "the server closes between chunks",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "error": "RemoteProtocolError",
+    "text": "peer closed connection without sending complete message body (incomplete chunked read)"
+   }
+  ]
+ },
+ {
+  "name": "the server resets in the body",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "error": "ReadError",
+    "text": ""
+   }
+  ]
+ },
+ {
+  "name": "the server does not speak http",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "error": "RemoteProtocolError",
+    "text": "illegal status line: bytearray(b'hello')"
+   }
+  ]
+ },
+ {
+  "name": "the server does not speak tls",
+  "requests": [],
+  "results": [
+   {
+    "error": "ConnectTimeout",
+    "text": ""
+   }
+  ]
+ },
+ {
+  "name": "another scheme",
+  "requests": [],
+  "results": [
+   {
+    "error": "UnsupportedProtocol",
+    "text": "Request URL has an unsupported protocol 'ftp://'."
+   },
+   {
+    "error": "UnsupportedProtocol",
+    "text": "Request URL is missing an 'http://' or 'https://' protocol."
+   }
+  ]
+ },
+ {
+  "name": "a closed client",
+  "requests": [],
+  "results": [
+   {
+    "error": "RuntimeError",
+    "text": "Cannot send a request, as the client has been closed."
+   }
+  ]
+ },
+ {
+  "name": "no answer in time",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "error": "ReadTimeout",
+    "text": ""
+   }
+  ]
+ },
+ {
+  "name": "no answer to a post in time",
+  "requests": [
+   {
+    "line": "POST / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "content-length": "7",
+     "content-type": "application/json",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"a\":1}"
+   }
+  ],
+  "results": [
+   {
+    "error": "ReadTimeout",
+    "text": ""
+   }
+  ]
+ },
+ {
+  "name": "the time to read counts for each part",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "3132333435",
+    "text": "12345",
+    "json_text": "12345"
+   }
+  ]
+ },
+ {
+  "name": "the body stops",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "error": "ReadTimeout",
+    "text": ""
+   }
+  ]
+ },
+ {
+  "name": "a slow upload is not a slow answer",
+  "requests": [],
+  "results": [
+   {
+    "error": "ReadTimeout",
+    "text": ""
+   }
+  ]
+ },
+ {
+  "name": "the server takes no upload",
+  "requests": [],
+  "results": [
+   {
+    "error": "WriteTimeout",
+    "text": ""
+   }
+  ]
+ },
+ {
+  "name": "no connection in time",
+  "requests": [],
+  "results": [
+   {
+    "error": "ConnectTimeout",
+    "text": ""
+   }
+  ]
+ },
+ {
+  "name": "no free connection in time",
+  "requests": [
+   {
+    "line": "GET /1 HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "error": "ReadTimeout",
+    "text": ""
+   },
+   {
+    "error": "PoolTimeout",
+    "text": ""
+   }
+  ]
+ },
+ {
+  "name": "a request waits for a free connection",
+  "requests": [
+   {
+    "line": "GET /1 HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET /2 HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "5b5d",
+    "text": "[]",
+    "json_text": "[]"
+   },
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "one request has its own time limits",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "error": "ReadTimeout",
+    "text": ""
+   },
+   {
+    "error": "ConnectTimeout",
+    "text": ""
+   }
+  ]
+ },
+ {
+  "name": "proxy for http",
+  "requests": [
+   {
+    "line": "GET http://api.test/x HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer key",
+     "host": "api.test",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "proxy for http with a login",
+  "requests": [
+   {
+    "line": "GET http://api.test/x HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer key",
+     "host": "api.test",
+     "proxy-authorization": "Basic dXNAZXI6cGE6c3M=",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "proxy without a scheme",
+  "requests": [
+   {
+    "line": "GET http://api.test/x HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer key",
+     "host": "api.test",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "proxy for all",
+  "requests": [
+   {
+    "line": "GET http://api.test/x HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer key",
+     "host": "api.test",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "the proxy for http wins over the one for all",
+  "requests": [
+   {
+    "line": "GET http://api.test/x HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer key",
+     "host": "api.test",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "proxy for https",
+  "requests": [
+   {
+    "line": "CONNECT api.test:443 HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "host": "api.test:443",
+     "proxy-authorization": "Basic dXNlcjpwYXNz"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "error": "ProxyError",
+    "text": "407 Proxy Authentication Required"
+   }
+  ]
+ },
+ {
+  "name": "the proxy refuses",
+  "requests": [
+   {
+    "line": "CONNECT api.test:443 HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "host": "api.test:443"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "error": "ProxyError",
+    "text": "502 Bad Gateway"
+   }
+  ]
+ },
+ {
+  "name": "the proxy is down",
+  "requests": [],
+  "results": [
+   {
+    "error": "ConnectError",
+    "text": "All connection attempts failed"
+   },
+   {
+    "error": "ConnectError",
+    "text": "All connection attempts failed"
+   }
+  ]
+ },
+ {
+  "name": "the proxy says nothing",
+  "requests": [
+   {
+    "line": "CONNECT api.test:443 HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "host": "api.test:443"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "error": "ReadTimeout",
+    "text": ""
+   }
+  ]
+ },
+ {
+  "name": "proxy with an unknown scheme",
+  "requests": [],
+  "results": [
+   {
+    "raised": "Unknown scheme for proxy URL URL('ftp://127.0.0.1:$SERVER')"
+   }
+  ]
+ },
+ {
+  "name": "proxy with a wrong port",
+  "requests": [],
+  "results": [
+   {
+    "raised": "Invalid port: 'x'"
+   }
+  ]
+ },
+ {
+  "name": "proxy from the caller",
+  "requests": [
+   {
+    "line": "GET http://api.test/x HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer key",
+     "host": "api.test",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "the proxy from the caller wins",
+  "requests": [
+   {
+    "line": "GET http://api.test/x HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer key",
+     "host": "api.test",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "socks proxy that is down",
+  "requests": [],
+  "results": [
+   {
+    "error": "ConnectError",
+    "text": "All connection attempts failed"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for one.test: http://one.test:$SERVER/",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for .test: http://one.test:$SERVER/",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for test: http://one.test:$SERVER/",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for e.test: http://one.test:$SERVER/",
+  "requests": [],
+  "results": [
+   {
+    "error": "ConnectError",
+    "text": "All connection attempts failed"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for other.test, one.test: http://one.test:$SERVER/",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for *: http://one.test:$SERVER/",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for one.test,*: http://one.test:$SERVER/",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for 127.0.0.1: http://127.0.0.1:$SERVER/",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "127.0.0.1:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for 127.0.0.0/8: http://127.0.0.1:$SERVER/",
+  "requests": [],
+  "results": [
+   {
+    "error": "ConnectError",
+    "text": "All connection attempts failed"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for one.test:$SERVER: http://one.test:$SERVER/",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for one.test:1: http://one.test:$SERVER/",
+  "requests": [],
+  "results": [
+   {
+    "error": "ConnectError",
+    "text": "All connection attempts failed"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for http://one.test: http://one.test:$SERVER/",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for https://one.test: http://one.test:$SERVER/",
+  "requests": [],
+  "results": [
+   {
+    "error": "ConnectError",
+    "text": "All connection attempts failed"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for ONE.TEST: http://one.test:$SERVER/",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "no proxy for localhost: http://localhost:$SERVER/",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "localhost:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b7d",
+    "text": "{}",
+    "json_text": "{}"
+   }
+  ]
+ },
+ {
+  "name": "large integers and nonfinite floats",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "7b2261223a20496e66696e6974797d",
+    "text": "{\"a\": Infinity}",
+    "json_text": "{\"a\": Infinity}"
+   },
+   {
+    "status": 200,
+    "body_hex": "7b2261223a202d496e66696e6974797d",
+    "text": "{\"a\": -Infinity}",
+    "json_text": "{\"a\": -Infinity}"
+   },
+   {
+    "status": 200,
+    "body_hex": "7b2261223a2031383434363734343037333730393535313631367d",
+    "text": "{\"a\": 18446744073709551616}",
+    "json_text": "{\"a\": 18446744073709551616}"
+   },
+   {
+    "status": 200,
+    "body_hex": "7b2261223a202d393232333337323033363835343737353830397d",
+    "text": "{\"a\": -9223372036854775809}",
+    "json_text": "{\"a\": -9223372036854775809}"
+   },
+   {
+    "status": 200,
+    "body_hex": "7b2261223a2031653939397d",
+    "text": "{\"a\": 1e999}",
+    "json_text": "{\"a\": Infinity}"
+   },
+   {
+    "status": 200,
+    "body_hex": "7b2261223a20225c7564633030227d",
+    "text": "{\"a\": \"\\udc00\"}",
+    "json_text": "{\"a\": \"\\udc00\"}"
+   }
+  ]
+ }
+]

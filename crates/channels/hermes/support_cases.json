@@ -1,0 +1,47 @@
+{
+  "lock_profiles": [
+    {"profile": "  north_2  "},
+    {"profile": "0-east"},
+    {"profile": "a123456789012345678901234567890123456789012345678901234567890123"},
+    {"profile": "a1234567890123456789012345678901234567890123456789012345678901234"},
+    {"profile": "dotted.name"},
+    {"profile": "-leading"},
+    {"profile": "_leading"},
+    {"profile": "blue two"},
+    {"profile": "UPPER"},
+    {"profile": "é"},
+    {"profile": "\u001cwest\u001e"},
+    {"profile": 3},
+    {"profile": "", "home": "site/profiles/old"},
+    {"profile": "bad name", "home": "site/profiles/fallback"},
+    {"profile": "override", "home": "site/profiles/other"},
+    {"home": "site/profiles/wrong.name"},
+    {"home": "site/profiles/red"},
+    {"home": "site"},
+    {"home": ".hermes-fixture"},
+    {"home": ".hermes"},
+    {"home": "other"}
+  ],
+  "references": [
+    "", "@diff @staged", "@diff-x @staged.y @diffie @STAGED", "@file:a @folder:b @git:HEAD @url:https://one.test", "x@diff /@staged é@diff @B:word", "@plugin-name:foo @x_1:y @1:x @a: @a:", "@a:@b:@diff", "name @file:\"two words\" @bob: hi", "שלום @café:hi\n@x:\n", "@d:🦊 @plugin:\u001cspace\n@file:", "user@one.test https://one.test/@x:y", "á@diff", "@DIFF:a @:b", "@a:\nnext", "@staged: abc"
+  ],
+  "captions": ["", " ", "/", " /goal summarize", "/path/to/file", "/name@bot/a", "//@bot", "@file:a b.pdf\n/goal", "@image:b\n@url:x\n /play", " @IMAGE:file\n @file:two\n/cmd", "@file:\n/go", "@file:file/cmd", "//", "/tmp/file more", "/help\u001c/extra", "/name@team", " @url:https://site.test/path\n/name@team yes", " /cmd \u2014arg"],
+  "batches": [
+    [], ["link"], ["error"], ["notice"], ["link", "error"], ["error", "delivered"], ["link", "delivered"]
+  ],
+  "index": [
+    ["lookup", "1", "a"],
+    ["text", "1", "a", "Hello, ש 🌍 with \\u00ff and \"quotes\""],
+    ["text", "1", "a", ""],
+    ["media", "1", "a", [["existing", "image/png"], ["missing", "image/gif"]]],
+    ["lookup", "1", "a"],
+    ["files", "1", "a"],
+    ["text", "1", "a", "another text"],
+    ["files", "1", "a"],
+    ["text", "1", "b", "🌍", 2001],
+    ["length", "1", "b"],
+    ["text", "2", "a", "two"],
+    ["lookup", "2", "a"],
+    ["lookup", "1", "a"]
+  ]
+}
