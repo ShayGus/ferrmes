@@ -208,3 +208,78 @@ fn hermes_foreign_namespace_checks_the_runtime_owner() {
     fs::write(&path, r#"{"pid":19,"pidns":"foreign"}"#).unwrap();
     assert!(!live(&record, 17));
 }
+
+#[test]
+fn hermes_gateway_selectors_never_supply_the_action() {
+    for selector in ["-p wiki", "--profile wiki", "-p=wiki", "--profile=wiki"] {
+        for command in [
+            "python -m hermes_cli.main",
+            "hermes",
+            "/bin/hermes_cli/main.py",
+            "ferrmes",
+        ] {
+            for (tail, expected) in [
+                ("", true),
+                (" --accept-hooks run", true),
+                (" status", false),
+                (" run --help", false),
+            ] {
+                let args = format!("{command} gateway {selector}{tail}");
+                assert_eq!(
+                    gateway_command(args.replace(' ', "\0").as_bytes()),
+                    expected,
+                    "{args}"
+                );
+            }
+        }
+    }
+    for (args, expected) in [
+        ("hermes -p gateway status", false),
+        ("hermes --profile gateway gateway run", true),
+        ("python -m gateway.run", true),
+        ("python /app/gateway/run.py", true),
+        ("hermes-gateway", true),
+        ("desktop-gateway.py", true),
+    ] {
+        assert_eq!(
+            gateway_command(args.replace(' ', "\0").as_bytes()),
+            expected
+        );
+    }
+}
+
+#[tokio::test]
+async fn hermes_scoped_process_reservations_require_live_owners() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let lock = manager(home);
+    let reserve = || lock.acquire(Platform::WhatsApp, home, "mock-session");
+    let first = reserve().await.unwrap();
+    let path = first.0.clone().unwrap();
+    first.release().await;
+    let mut child = Command::new("cat").stdin(Stdio::piped()).spawn().unwrap();
+    let pid = child.id();
+    let start = process_stat(pid).unwrap().0;
+    let process_owner = json!({"owner_kind":"process"});
+    for (time, metadata, reserved) in [
+        (Some(start), process_owner.clone(), true),
+        (None, process_owner.clone(), true),
+        (Some(start + 1000), process_owner, false),
+        (Some(start), json!({}), false),
+        (Some(start), json!(["process"]), false),
+    ] {
+        let record = json!({"pid":pid,"start_time":time,"metadata":metadata});
+        fs::write(&path, record.to_string()).unwrap();
+        let result = reserve().await;
+        if reserved {
+            assert!(matches!(result, Err(ConnectError::Fatal { .. })));
+            assert_eq!(read_record(&path).unwrap(), record);
+        } else {
+            let lease = result.unwrap();
+            assert_eq!(read_record(&path).unwrap()["pid"], std::process::id());
+            lease.release().await;
+        }
+    }
+    drop(child.stdin.take());
+    assert!(child.wait().unwrap().success());
+}

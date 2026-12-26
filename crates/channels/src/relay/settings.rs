@@ -257,25 +257,22 @@ impl RelaySettings {
             "group_allow_admin_from"
         };
         let admins = if self.admins.is_empty() {
-            list(&extra[key])
+            policy_list(&extra[key])
         } else {
             self.admins.clone()
         };
         let mut allowed = if dm {
-            list(&extra["user_allowed_commands"])
+            commands(&extra["user_allowed_commands"])
         } else {
             Vec::new()
         };
         if allowed.is_empty() {
-            allowed = list(&extra["group_user_allowed_commands"]);
+            allowed = commands(&extra["group_user_allowed_commands"]);
         }
         crate::RelayAnswerPolicy {
             enabled: !admins.is_empty(),
             admins,
-            allowed_commands: allowed
-                .into_iter()
-                .map(|s| s.trim_start_matches('/').to_lowercase())
-                .collect(),
+            allowed_commands: allowed,
         }
     }
 
@@ -398,4 +395,31 @@ fn list(value: &Value) -> Vec<String> {
             .collect(),
         _ => Vec::new(),
     }
+}
+
+fn policy_list(value: &Value) -> Vec<String> {
+    match value {
+        Value::Null | Value::String(_) | Value::Array(_) => list(value),
+        _ => vec![strip(&json_str(value)).to_owned()],
+    }
+}
+
+fn commands(value: &Value) -> Vec<String> {
+    policy_list(value)
+        .into_iter()
+        .filter_map(|item| {
+            let name = item.trim_start_matches('/').to_lowercase();
+            Some(match name.replace('_', "-").as_str() {
+                "" => return None,
+                "subgoal" => "goal-add".into(),
+                "codex-runtime" => "model-runtime".into(),
+                "egress" => "status-egress".into(),
+                "commands" => "help-pages".into(),
+                "topup" => "billing".into(),
+                "reload-mcp" => "reload-mcp".into(),
+                "reload-skills" => "reload-skills".into(),
+                _ => name,
+            })
+        })
+        .collect()
 }

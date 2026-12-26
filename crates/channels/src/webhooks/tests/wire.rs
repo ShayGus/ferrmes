@@ -557,3 +557,54 @@ async fn hermes_plain_script_output_keeps_provider_veto() {
         );
     }
 }
+
+#[tokio::test]
+async fn hermes_filter_uses_first_accessible_bash_interpreter() {
+    if let Some(root) = std::env::var_os("FERRMES_TEST_INTERPRETER_ROOT") {
+        let fixture = Fixture::new(&json!({}));
+        let home = std::path::PathBuf::from(root);
+        for name in ["report.sh", "report.bash"] {
+            let mut payload = json!({});
+            assert!(
+                crate::webhooks::script::run(
+                    &fixture,
+                    &home,
+                    Duration::from_secs(5),
+                    &json!(name),
+                    &mut payload
+                )
+                .await
+            );
+            assert_eq!(payload, json!({"interpreter":"selected"}));
+        }
+        return;
+    }
+    let fixture = Fixture::new(&json!({}));
+    let home = fixture.home.path();
+    fs::create_dir(home.join("scripts")).unwrap();
+    fs::create_dir(home.join("blocked")).unwrap();
+    fixture.script("scripts/report.sh", "exit 99");
+    fixture.script("scripts/report.bash", "exit 99");
+    fixture.script("blocked/bash", "#!/bin/sh\nexit 98\n");
+    let mode = if rustix::process::getuid().is_root() {
+        0o600
+    } else {
+        0o601
+    };
+    fs::set_permissions(home.join("blocked/bash"), fs::Permissions::from_mode(mode)).unwrap();
+    fixture.script(
+        "bash",
+        "#!/bin/sh\n: > ran\nprintf '{\"interpreter\":\"selected\"}'\n",
+    );
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .arg("hermes_filter_uses_first_accessible_bash_interpreter")
+        .env("FERRMES_TEST_INTERPRETER_ROOT", home)
+        .env(
+            "PATH",
+            std::env::join_paths([home.join("blocked"), home.to_owned()]).unwrap(),
+        )
+        .status()
+        .unwrap();
+    assert!(status.success());
+    assert!(home.join("scripts/ran").is_file());
+}

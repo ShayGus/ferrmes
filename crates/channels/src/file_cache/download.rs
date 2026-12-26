@@ -20,7 +20,6 @@ use tokio::{task::spawn_blocking, time::sleep};
 use tracing::debug;
 
 const AGENT: &str = "Mozilla/5.0 (compatible; HermesAgent/1.0)";
-const RETRIES: u32 = 2;
 const REDIRECTS: u32 = 20;
 
 struct Failure {
@@ -34,6 +33,12 @@ impl From<String> for Failure {
 }
 
 impl FileCache {
+    #[must_use]
+    pub fn with_download_retries(mut self, retries: u32) -> Self {
+        self.download_retries = retries;
+        self
+    }
+
     /// Use the address policy of this profile for its downloads.
     #[must_use]
     pub fn with_url_policy(mut self, policy: UrlPolicy) -> Self {
@@ -111,10 +116,11 @@ impl FileCache {
             ));
         }
         let client = self.client(settings)?;
+        let retries = self.download_retries;
         let mut attempt = 0;
         let result = loop {
             match self.download(&client, url, settings, kind, true).await {
-                Err(failure) if failure.retry && attempt < RETRIES => {
+                Err(failure) if failure.retry && attempt < retries => {
                     attempt += 1;
                     let label = if kind == FileKind::Image {
                         "Media"
@@ -122,7 +128,7 @@ impl FileCache {
                         "Audio"
                     };
                     let delay = Duration::from_millis(1500) * attempt;
-                    debug!(target:LOG,"{label} cache retry {attempt}/{RETRIES} for {} ({:.1}s): {}",safe_url_for_log(url),delay.as_secs_f64(),failure.text);
+                    debug!(target:LOG,"{label} cache retry {attempt}/{retries} for {} ({:.1}s): {}",safe_url_for_log(url),delay.as_secs_f64(),failure.text);
                     wait(delay).await;
                 }
                 result => break result,

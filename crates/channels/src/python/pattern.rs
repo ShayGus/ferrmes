@@ -31,19 +31,146 @@ fn escape(out: &mut String, escaped: char, class: bool, ascii: bool) {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+struct Mode {
+    ascii: bool,
+    verbose: bool,
+    insensitive: bool,
+}
+
+impl Mode {
+    fn fold_ascii(self) -> bool {
+        self.ascii && self.insensitive
+    }
+
+    fn flags(&mut self, flags: &str, scoped: bool, out: &mut String) -> Result<(), String> {
+        let (on, off) = flags.split_once('-').unwrap_or((flags, ""));
+        if !scoped && flags.contains('-') {
+            return Err("missing :".into());
+        }
+        if flags.ends_with('-') || off.contains('-') {
+            return Err("missing flag".into());
+        }
+        if off.contains(['a', 'u']) {
+            return Err("bad inline flags: cannot turn off flags 'a', 'u' and 'L'".into());
+        }
+        if on.chars().any(|flag| off.contains(flag)) {
+            return Err("bad inline flags: flag turned on and off".into());
+        }
+        if on.contains('a') && on.contains('u') {
+            return Err("bad inline flags: flags 'a', 'u' and 'L' are incompatible".into());
+        }
+        let unicode_fold = self.insensitive && !self.ascii;
+        if on.contains(['a', 'u']) {
+            self.ascii = on.contains('a');
+        }
+        self.verbose = on.contains('x') || (self.verbose && !off.contains('x'));
+        self.insensitive = on.contains('i') || (self.insensitive && !off.contains('i'));
+        let mut enable = on.replace(['a', 'u', 'x', 'i'], "");
+        let mut disable = off.replace(['x', 'i'], "");
+        if unicode_fold != (self.insensitive && !self.ascii) {
+            if unicode_fold {
+                disable.push('i');
+            } else {
+                enable.push('i');
+            }
+        }
+        if !disable.is_empty() {
+            enable.push('-');
+            enable.push_str(&disable);
+        }
+        if scoped || !enable.is_empty() {
+            out.push_str("(?");
+            out.push_str(&enable);
+            out.push(if scoped { ':' } else { ')' });
+        }
+        Ok(())
+    }
+}
+
+fn hex_literal(kind: char, chars: &mut std::str::Chars<'_>) -> Option<char> {
+    let n = match kind {
+        'x' => 2,
+        'u' => 4,
+        'U' => 8,
+        _ => return None,
+    };
+    let text = chars.as_str().get(..n)?;
+    if !text.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let code = char::from_u32(u32::from_str_radix(text, 16).ok()?)?;
+    *chars = chars.as_str()[n..].chars();
+    Some(code)
+}
+
+fn letter(out: &mut String, c: char) {
+    out.extend(['[', c.to_ascii_lowercase(), c.to_ascii_uppercase(), ']']);
+}
+
+fn fold_class(out: &mut String, start: usize) -> Result<(), String> {
+    let class = &out[start..];
+    let negated = class.starts_with("[^");
+    let set = regex::Regex::new(class).map_err(|e| e.to_string())?;
+    let mut extra = String::new();
+    for lower in 'a'..='z' {
+        let upper = lower.to_ascii_uppercase();
+        let has_lower = set.is_match(lower.encode_utf8(&mut [0; 4])) != negated;
+        let has_upper = set.is_match(upper.encode_utf8(&mut [0; 4])) != negated;
+        if has_lower != has_upper {
+            extra.push(if has_lower { upper } else { lower });
+        }
+    }
+    let first = start + 1 + usize::from(negated);
+    let offset = usize::from(out[first..].starts_with('-'));
+    out.insert_str(first + offset, &extra);
+    Ok(())
+}
+
+fn translate_escape(
+    translated: &mut String,
+    chars: &mut std::str::Chars<'_>,
+    class: bool,
+    mode: Mode,
+) -> Result<(), String> {
+    if let Some(next) = chars.next() {
+        if mode.fold_ascii()
+            && let Some(code) = hex_literal(next, chars)
+        {
+            if !class && code.is_ascii_alphabetic() {
+                letter(translated, code);
+            } else {
+                use std::fmt::Write as _;
+                write!(translated, r"\x{{{:x}}}", u32::from(code)).map_err(|e| e.to_string())?;
+            }
+        } else {
+            escape(translated, next, class, mode.ascii);
+        }
+    } else {
+        translated.push('\\');
+    }
+    Ok(())
+}
+
 // Python's \Z is strict; '$' also matches just before a final newline.
 // Keep escapes and character classes intact when translating the anchors.
 pub(crate) fn compile(pattern: &str, insensitive: bool) -> Result<fancy_regex::Regex, String> {
     let mut translated = String::with_capacity(pattern.len());
     let mut chars = pattern.chars();
     let mut class = false;
-    let mut ascii = false;
-    let mut verbose = false;
+    let mut mode = Mode {
+        ascii: false,
+        verbose: false,
+        insensitive,
+    };
+    let mut class_start = 0;
+    let mut global_charset = None;
     let mut prefix = 0;
     let mut stack = Vec::new();
     while let Some(ch) = chars.next() {
         let start = pattern.len() - chars.as_str().len() - ch.len_utf8();
-        if verbose && !class && matches!(ch, ' ' | '\t' | '\r' | '\n' | '\x0b' | '\x0c' | '#') {
+        if mode.verbose && !class && matches!(ch, ' ' | '\t' | '\r' | '\n' | '\x0b' | '\x0c' | '#')
+        {
             if ch == '#' {
                 while let Some(c) = chars.next() {
                     if c == '\n' {
@@ -61,11 +188,7 @@ pub(crate) fn compile(pattern: &str, insensitive: bool) -> Result<fancy_regex::R
         }
         match ch {
             '\\' => {
-                if let Some(next) = chars.next() {
-                    escape(&mut translated, next, class, ascii);
-                } else {
-                    translated.push(ch);
-                }
+                translate_escape(&mut translated, &mut chars, class, mode)?;
             }
             '(' if !class => {
                 let rest = chars.as_str();
@@ -75,29 +198,8 @@ pub(crate) fn compile(pattern: &str, insensitive: bool) -> Result<fancy_regex::R
                     && flags[..end].chars().all(|c| "aiumsx-".contains(c))
                 {
                     let scoped = flags.as_bytes()[end] == b':';
-                    let flags = &flags[..end];
-                    if !scoped && flags.contains('-') {
-                        return Err("missing :".into());
-                    }
-                    let (on, off) = flags.split_once('-').unwrap_or((flags, ""));
-                    if flags.ends_with('-') || off.contains('-') {
-                        return Err("missing flag".into());
-                    }
-                    if off.contains(['a', 'u']) {
-                        return Err(
-                            "bad inline flags: cannot turn off flags 'a', 'u' and 'L'".into()
-                        );
-                    }
-                    if on.chars().any(|flag| off.contains(flag)) {
-                        return Err("bad inline flags: flag turned on and off".into());
-                    }
-                    if flags.contains('a') && flags.contains('u') {
-                        return Err(
-                            "bad inline flags: flags 'a', 'u' and 'L' are incompatible".into()
-                        );
-                    }
                     if scoped {
-                        stack.push((ascii, verbose));
+                        stack.push(mode);
                     } else {
                         if start != prefix {
                             return Err(format!(
@@ -105,48 +207,52 @@ pub(crate) fn compile(pattern: &str, insensitive: bool) -> Result<fancy_regex::R
                                 pattern[..start].chars().count()
                             ));
                         }
+                        if let Some(charset) =
+                            flags[..end].chars().find(|c| matches!(*c, 'a' | 'u'))
+                            && global_charset
+                                .replace(charset)
+                                .is_some_and(|old| old != charset)
+                        {
+                            return Err("ASCII and UNICODE flags are incompatible".into());
+                        }
                         prefix = start + end + 3;
                     }
-                    if flags.contains(['a', 'u']) {
-                        ascii = flags.contains('a');
-                    }
-                    if on.contains('x') {
-                        verbose = true;
-                    }
-                    if off.contains('x') {
-                        verbose = false;
-                    }
-                    let mut others = on.replace(['a', 'u', 'x'], "");
-                    let off = off.replace('x', "");
-                    if !off.is_empty() {
-                        others.push('-');
-                        others.push_str(&off);
-                    }
-                    if scoped || !others.is_empty() {
-                        translated.push_str("(?");
-                        translated.push_str(&others);
-                        translated.push(if scoped { ':' } else { ')' });
-                    }
+                    mode.flags(&flags[..end], scoped, &mut translated)?;
                     chars = rest[end + 2..].chars();
                 } else {
-                    stack.push((ascii, verbose));
+                    stack.push(mode);
                     translated.push(ch);
+                    if mode.fold_ascii()
+                        && (rest.starts_with("?P<") || rest.starts_with("?P="))
+                        && let Some(end) = rest.find(['>', ')'])
+                    {
+                        let len = end + usize::from(rest.starts_with("?P<"));
+                        translated.push_str(&rest[..len]);
+                        chars = rest[len..].chars();
+                    }
                 }
             }
             ')' if !class => {
-                (ascii, verbose) = stack.pop().unwrap_or_default();
+                mode = stack.pop().unwrap_or_default();
                 translated.push(ch);
             }
             '$' if !class => translated.push_str(r"(?:$|(?=\n\z))"),
-            _ => {
-                if ch == '[' {
-                    class = true;
-                }
-                if ch == ']' {
-                    class = false;
-                }
+            '[' if !class => {
+                class_start = translated.len();
+                class = true;
                 translated.push(ch);
             }
+            ']' if class => {
+                class = false;
+                translated.push(ch);
+                if mode.fold_ascii() {
+                    fold_class(&mut translated, class_start)?;
+                }
+            }
+            c if !class && mode.fold_ascii() && c.is_ascii_alphabetic() => {
+                letter(&mut translated, c)
+            }
+            _ => translated.push(ch),
         }
     }
 
@@ -256,6 +362,8 @@ fn python_ascii_classes_restore_unicode_after_nested_scopes() {
         assert!(!re.is_match("boat").unwrap());
     }
     for invalid in [
+        "(?u)(?a)bot",
+        "(?a)(?u)bot",
         "^(?a)bot$",
         "b(?u)ot",
         "((?i)bot)",
@@ -285,4 +393,23 @@ fn python_ascii_classes_restore_unicode_after_nested_scopes() {
     assert!(re.is_match("1 ééé").unwrap());
     assert!(!re.is_match("١ ééé").unwrap());
     assert!(!re.is_match("1\u{a0}ééé").unwrap());
+}
+
+#[test]
+fn python_ascii_ignorecase_keeps_unicode_literals_exact() {
+    for (pattern, insensitive) in [
+        ("(?a)^héllo$", true),
+        ("(?ai)^héllo$", false),
+        (r"^(?ai:\x68[é][a-z]lo)$", false),
+        ("(?i)(?a)^héllo$", false),
+    ] {
+        let re = compile(pattern, insensitive).unwrap();
+        assert!(re.is_match("HéLLO").unwrap(), "{pattern}");
+        assert!(!re.is_match("HÉLLO").unwrap(), "{pattern}");
+    }
+    let re = compile(r"^(?ai:[^k](?u:é)(?-i:s)\w)é$", true).unwrap();
+    assert!(re.is_match("KÉsKÉ").unwrap());
+    for text in ["KÉsKÉ", "KÉSKÉ", "KÉsKÉ"] {
+        assert!(!re.is_match(text).unwrap());
+    }
 }

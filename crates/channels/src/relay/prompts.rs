@@ -771,3 +771,48 @@ async fn hermes_press_authority_uses_owner_requester_admission_and_choice() {
         }
     }
 }
+
+#[test]
+fn hermes_slash_access_coerces_discord_policy_before_wildcard_approval() {
+    let mut source = super::event::Incoming::decode(
+        &json!({"source":{"platform":"discord","chat_id":"c","user_id":"7"},"text":"button"}),
+    )
+    .event
+    .source;
+    for (group, dm) in [(json!(123), json!([456])), (json!([" 123 "]), json!(456))] {
+        let config = json!({"platforms":{"discord":{"extra":{
+            "group_allow_admin_from":group, "allow_admin_from":dm,
+            "group_user_allowed_commands":"/CoDeX_runtime, /commands, /reload_skills",
+            "user_allowed_commands":["///"]
+        }}}});
+        let settings = super::RelaySettings::read(std::path::PathBuf::new(), &config, |_| None);
+        for (kind, id) in [
+            (crate::ChatKind::Direct, "456"),
+            (crate::ChatKind::Group, "123"),
+        ] {
+            source.chat_kind = kind;
+            let policy = settings.answer_policy(&source);
+            assert_eq!(policy.admins, [id]);
+            assert_eq!(
+                policy.allowed_commands,
+                ["model-runtime", "help-pages", "reload-skills"]
+            );
+            let authority = crate::RelayPromptAuthority::default();
+            for actor in ["7", id] {
+                assert_eq!(
+                    authority
+                        .refusal(
+                            RelayPromptKind::Approval,
+                            "once",
+                            actor,
+                            true,
+                            &policy,
+                            "en"
+                        )
+                        .is_none(),
+                    actor == id
+                );
+            }
+        }
+    }
+}

@@ -510,13 +510,26 @@ fn start_conflict(record: &Value, time: Option<u64>) -> bool {
 }
 
 fn gateway_command(input: &[u8]) -> bool {
-    let args = String::from_utf8_lossy(input);
-    let words: Vec<_> = args.split('\0').filter(|s| !s.is_empty()).collect();
+    let args = String::from_utf8_lossy(input)
+        .replace('\\', "/")
+        .to_lowercase();
+    let words: Vec<_> = args
+        .split('\0')
+        .map(|s| s.trim_matches(['"', '\'']))
+        .filter(|s| !s.is_empty())
+        .collect();
+    if words
+        .first()
+        .is_some_and(|s| s.rsplit('/').next() == Some("osascript"))
+    {
+        return false;
+    }
     if words.iter().any(|word| {
         matches!(
             word.rsplit('/').next(),
-            Some("hermes-gateway" | "desktop-gateway.py")
-        ) || word.ends_with("gateway/run.py")
+            Some("hermes-gateway" | "hermes-gateway.exe" | "desktop-gateway.py")
+        ) || *word == "gateway/run.py"
+            || word.ends_with("/gateway/run.py")
     }) || words.windows(2).any(|parts| parts == ["-m", "gateway.run"])
     {
         return true;
@@ -524,9 +537,18 @@ fn gateway_command(input: &[u8]) -> bool {
     let entry = words.iter().any(|word| {
         matches!(
             word.rsplit('/').next(),
-            Some("hermes" | "ferrmes" | "hermes_cli.main")
+            Some("hermes" | "hermes.exe" | "ferrmes" | "hermes_cli.main")
         ) || word.ends_with("hermes_cli/main.py")
     });
+    let mut operand = false;
+    let words: Vec<_> = words
+        .into_iter()
+        .filter(|word| {
+            let skip = operand;
+            operand = matches!(*word, "-p" | "--profile");
+            !skip && !operand && !word.starts_with("--profile=") && !word.starts_with("-p=")
+        })
+        .collect();
     let Some(position) = words.iter().position(|&word| word == "gateway") else {
         return false;
     };

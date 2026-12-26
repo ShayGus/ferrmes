@@ -90,7 +90,7 @@ async fn script_path(home: &Path, script: &Value) -> Result<PathBuf, String> {
 }
 
 fn bash() -> io::Result<OsString> {
-    use std::os::unix::fs::PermissionsExt as _;
+    use rustix::fs::{Access, access};
     let path = std::env::var_os("PATH").unwrap_or_default();
     let user = std::env::var("USER").unwrap_or_default();
     let dirs = std::env::split_paths(&path)
@@ -106,7 +106,7 @@ fn bash() -> io::Result<OsString> {
         .chain(std::env::home_dir().map(|p| p.join(".nix-profile/bin")))
         .chain([PathBuf::from("/nix/var/nix/profiles/default/bin")]);
     dirs.map(|p|p.join("bash")).chain(std::env::var_os("SHELL").map(PathBuf::from).filter(|p|p.ends_with("bash")))
-        .find(|p|p.metadata().is_ok_and(|m|m.is_file()&&m.permissions().mode()&0o111!=0))
+        .find(|p|p.is_file() && access(p.as_path(), Access::EXEC_OK).is_ok())
         .map(PathBuf::into_os_string).ok_or_else(||io::Error::other("No shell found. Hermes needs bash (Git for Windows on Windows). Run `hermes pm install` or reinstall the bundle."))
 }
 

@@ -28,6 +28,7 @@ use crate::{channel::LOG, python, text::first_characters};
 pub struct FileCache {
     home: PathBuf,
     urls: crate::UrlPolicy,
+    download_retries: u32,
     most_bytes: Option<u64>,
     close_folder: Option<CloseFolder>,
 }
@@ -111,6 +112,7 @@ impl FileCache {
         Self {
             home,
             urls: crate::UrlPolicy::default(),
+            download_retries: 2,
             most_bytes: most_bytes.filter(|most| *most > 0),
             close_folder,
         }

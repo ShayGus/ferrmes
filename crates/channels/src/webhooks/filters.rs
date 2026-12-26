@@ -129,7 +129,7 @@ impl Filters<'_> {
             return Ok(items.as_array().is_some_and(|items| contains(items, value)));
         }
         if let Some(path) = spec.get("in_file") {
-            return Ok(contains(&self.load(path).await, value));
+            return Ok(contains(&self.load(path).await?, value));
         }
         if let Some(pattern) = spec.get("regex") {
             return Ok(value.is_some_and(|v| search(&text(pattern), &stringify(v))));
@@ -138,12 +138,12 @@ impl Filters<'_> {
         Ok(false)
     }
 
-    async fn load(&self, raw: &Value) -> Vec<Value> {
+    async fn load(&self, raw: &Value) -> Result<Vec<Value>, String> {
         let Some(path) = raw.as_str().map(strip).filter(|p| !p.is_empty()) else {
-            return Vec::new();
+            return Ok(Vec::new());
         };
         let path = resolve(self.root, path, false);
-        let data = match fs::read_to_string(&path).await {
+        let data = match fs::read(&path).await {
             Ok(s) => s,
             Err(error) => {
                 let reason = error.raw_os_error().map_or_else(
@@ -151,11 +151,13 @@ impl Filters<'_> {
                     |n| format!("{}: '{}'", os_error(n), path.display()),
                 );
                 warn!(target:LOG,"[webhook] filter in_file read failed for {}: {reason}",path.display());
-                return Vec::new();
+                return Ok(Vec::new());
             }
         };
-        let raw = data.strip_prefix('\u{feff}').unwrap_or(&data);
-        match parse(raw) {
+        let bytes = data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&data);
+        let raw =
+            std::str::from_utf8(bytes).map_err(|error| crate::python::utf8_error(bytes, error))?;
+        Ok(match parse(raw) {
             Ok(Value::Array(items)) => items,
             Ok(Value::Object(obj)) => obj.into_iter().map(|(key, _)| Value::String(key)).collect(),
             Ok(item) => vec![item],
@@ -164,7 +166,7 @@ impl Filters<'_> {
                 .filter(|s| !s.is_empty())
                 .map(|s| Value::String(s.to_owned()))
                 .collect(),
-        }
+        })
     }
 }
 
@@ -218,4 +220,26 @@ fn hermes_decimal_array_paths_work_with_and_without_payload_prefix() {
     for path in ["items.０", "payload.items.٠"] {
         assert_eq!(filters.get(&Value::from(path)), Some(&Value::from("yes")));
     }
+}
+
+#[tokio::test]
+async fn hermes_in_file_decode_errors_abort_even_a_negated_denylist() {
+    let home = tempfile::tempdir().unwrap();
+    let payload = serde_json::json!({"user":"abc"});
+    let filters = Filters {
+        root: home.path(),
+        payload: &payload,
+        event: &Value::Null,
+        headers: &Value::Null,
+    };
+    let spec = serde_json::json!({"not":{"any":[{"all":[{"field":"user","in_file":"deny"}]}]}});
+    assert!(filters.matches(&spec).await.unwrap());
+    let path = home.path().join("deny");
+    fs::write(&path, b"\xef\xbb\xbfabc\n").await.unwrap();
+    assert!(!filters.matches(&spec).await.unwrap());
+    fs::write(&path, b"abc\n\x80").await.unwrap();
+    assert_eq!(
+        filters.matches(&spec).await.unwrap_err(),
+        "'utf-8' codec can't decode byte 0x80 in position 4: invalid start byte"
+    );
 }
