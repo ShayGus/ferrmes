@@ -1,6 +1,6 @@
 //! `hermes sessions set-journal-mode`, as in `hermes_cli/sessions_cmd_journal_mode.py`.
 
-use ferrmes_storage::{Journal, StoreAdmin};
+use ferrmes_storage::{Journal, JournalError, StoreAdmin};
 
 use super::Arguments;
 use crate::gateway::CommandHome;
@@ -23,8 +23,12 @@ pub(super) fn run(home: &CommandHome, arguments: &Arguments) -> u8 {
         return 1;
     }
     match admin.set_journal(target, arguments.has("--force")) {
-        Err(error) => {
-            println!("✗ {error}");
+        Err(JournalError::Refused(reason)) => {
+            println!("✗ {reason}");
+            return 1;
+        }
+        Err(JournalError::Unexpected(error)) => {
+            eprintln!("Error: {error}");
             return 1;
         }
         Ok(before) if before == target => {

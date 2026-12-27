@@ -10,7 +10,9 @@ use std::{collections::HashMap, path::Path};
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use rusqlite::{
-    Batch, Connection, OptionalExtension, fallible_iterator::FallibleIterator, types::ValueRef,
+    Batch, Connection, OptionalExtension,
+    fallible_iterator::FallibleIterator,
+    types::{Value, ValueRef},
 };
 use tracing::{debug, warn};
 use uuid::Uuid;
@@ -47,6 +49,30 @@ pub(crate) fn version(conn: &Connection) -> rusqlite::Result<Option<i64>> {
     conn.prepare("SELECT version FROM schema_version LIMIT 1")?
         .query_row([], |row| row.get(0))
         .optional()
+}
+
+/// `SQLite` keeps any type in the column. Python compares each number with the steps, and stops at all else.
+fn version_to_compare(conn: &Connection) -> Result<Option<i64>, StoreError> {
+    let value = conn
+        .prepare("SELECT version FROM schema_version LIMIT 1")?
+        .query_row([], |row| row.get(0))
+        .optional()?;
+    let type_name = match value {
+        None => return Ok(None),
+        Some(Value::Integer(version)) => return Ok(Some(version)),
+        // Each step is a whole number, so the part behind the point changes no comparison.
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a number outside of i64 becomes the nearest one, which is on the same side of each step"
+        )]
+        Some(Value::Real(version)) => return Ok(Some(version.floor() as i64)),
+        Some(Value::Null) => "NoneType",
+        Some(Value::Text(_)) => "str",
+        Some(Value::Blob(_)) => "bytes",
+    };
+    Err(StoreError::WrongType(format!(
+        "'<' not supported between instances of '{type_name}' and 'int'"
+    )))
 }
 
 /// Makes what is missing, without the search indexes. A complete file stays as it is, and this does not wait for a
@@ -125,7 +151,7 @@ pub(crate) fn settle_version(
         std::time::Duration::from_mins(10),
         "state_db_data_migrations",
     );
-    match version(conn)? {
+    match version_to_compare(conn)? {
         Some(version) => older::change_rows(conn, place, index, version),
         None => Ok(mark_new(conn)?),
     }

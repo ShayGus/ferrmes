@@ -17,7 +17,7 @@ use crate::{
     repair::{self, Report},
 };
 
-pub use journal::Journal;
+pub use journal::{Journal, JournalError};
 pub use statistics::{Statistics, WaitingRebuild};
 
 /// The file is large, and to look at a copy of it takes long.
@@ -72,9 +72,13 @@ impl StoreAdmin {
     }
 
     /// Also writes a message for a test, and takes it back.
-    #[must_use]
-    pub fn health(&self) -> Health {
-        repair::check(&self.path).into()
+    ///
+    /// # Errors
+    ///
+    /// If this program cannot open the file, for example a folder. That is no damage, and a repair does not help.
+    pub fn health(&self) -> Result<Health, StoreError> {
+        repair::try_open(&self.path)?;
+        Ok(repair::check(&self.path).into())
     }
 
     /// The same, but a file that another program uses is not touched. Then this looks at a copy. `must_look` also copies
@@ -85,7 +89,7 @@ impl StoreAdmin {
     /// If nobody can copy the file.
     pub fn health_beside_others(&self, must_look: bool) -> Result<Health, StoreError> {
         if !self.is_in_use() {
-            return Ok(self.health());
+            return self.health();
         }
         let file_error = |source| StoreError::File {
             path: self.path.clone(),

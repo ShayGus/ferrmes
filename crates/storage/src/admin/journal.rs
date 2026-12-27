@@ -65,29 +65,41 @@ impl Header {
     }
 }
 
+/// Why the file did not get the other journal. The texts are for the person.
+#[derive(Debug, thiserror::Error)]
+pub enum JournalError {
+    #[error("{0}")]
+    Refused(String),
+    /// Hermes has no answer for this, and stops.
+    #[error("{0}")]
+    Unexpected(String),
+}
+
 impl StoreAdmin {
     /// Gives the file another journal, and returns the one that it had. `ignores_failed_search` goes on when nobody can
     /// say which programs use the file. A program that is known to use it always stops the change.
     ///
     /// # Errors
     ///
-    /// The text for the person. The file is as it was, or the text says what it is now.
+    /// The file is as it was, or the text says what it is now.
     pub fn set_journal(
         &self,
         target: Journal,
         ignores_failed_search: bool,
-    ) -> Result<Journal, String> {
+    ) -> Result<Journal, JournalError> {
         let shown = show_path(&self.path);
         if !self.path.exists() {
-            return Err(format!("No database at {shown} (nothing to convert)."));
+            return Err(JournalError::Refused(format!(
+                "No database at {shown} (nothing to convert)."
+            )));
         }
         let header = self
             .read_header()
-            .map_err(|error| format!("Cannot read {shown}: {error}"))?;
+            .map_err(|error| JournalError::Refused(format!("Cannot read {shown}: {error}")))?;
         let refuse = |reason: &str| {
-            Err(format!(
+            Err(JournalError::Refused(format!(
                 "Refusing to change the journal mode of {shown}: {reason}"
-            ))
+            )))
         };
         let present = match header {
             Header::Mode(mode) if mode == target => return Ok(mode),
@@ -120,18 +132,18 @@ impl StoreAdmin {
                 let file = path_text(&holder.file);
                 format!("    pid {pid} — {program}: {}", file.to_string_lossy())
             }));
-            return Err(lines.join("\n"));
+            return Err(JournalError::Refused(lines.join("\n")));
         }
         self.switch(target)?;
-        let after = self
-            .read_header()
-            .map_err(|error| format!("Cannot re-read {shown} after the switch: {error}"))?;
+        let after = self.read_header().map_err(|error| {
+            JournalError::Refused(format!("Cannot re-read {shown} after the switch: {error}"))
+        })?;
         if after == Header::Mode(target) {
             Ok(present)
         } else {
-            Err(format!(
+            Err(JournalError::Refused(format!(
                 "SQLite reported journal_mode={target} but the file header reads {after}; not converted."
-            ))
+            )))
         }
     }
 
@@ -147,27 +159,29 @@ impl StoreAdmin {
     }
 
     /// Without a wait: a program that came after the search stops the change, and loses nothing.
-    fn switch(&self, target: Journal) -> Result<(), String> {
+    fn switch(&self, target: Journal) -> Result<(), JournalError> {
         let open = || {
             let conn = LiveConnection::open(&self.path)?;
             conn.busy_timeout(std::time::Duration::ZERO)?;
             Ok(conn)
         };
         let conn = open().map_err(|error: rusqlite::Error| {
-            format!(
+            JournalError::Refused(format!(
                 "Cannot open {}: {}",
                 show_path(&self.path),
                 sqlite_message(&error)
-            )
+            ))
         })?;
         let name = target.to_string().to_uppercase();
         conn.query_row(&format!("PRAGMA journal_mode={name}"), [], |_| Ok(()))
             .map_err(|error| {
                 let reason = sqlite_message(&error);
                 if is_operational(&error) {
-                    format!("journal_mode={name} refused: {reason} (another opener appeared; nothing was changed)")
+                    JournalError::Refused(format!(
+                        "journal_mode={name} refused: {reason} (another opener appeared; nothing was changed)"
+                    ))
                 } else {
-                    reason
+                    JournalError::Unexpected(reason)
                 }
             })
     }

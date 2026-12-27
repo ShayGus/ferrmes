@@ -203,6 +203,10 @@ fn connect(path: &Path, busy_timeout: Duration) -> rusqlite::Result<LiveConnecti
     Ok(conn)
 }
 
+pub(crate) fn try_open(path: &Path) -> rusqlite::Result<()> {
+    connect(path, BUSY_TIMEOUT).map(drop)
+}
+
 /// macOS needs a full sync, or a crash can leave half of a page. With a damaged list of tables this fails, so each step
 /// that writes the complete file does it again.
 fn make_durable(conn: &Connection) {

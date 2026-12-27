@@ -13,12 +13,16 @@ pub(super) fn run(home: &CommandHome, arguments: &Arguments) -> u8 {
         return 0;
     }
     let damage = match admin.health() {
-        Health::Damaged(reason) => Some(reason),
-        Health::Unknown(reason) => {
+        Ok(Health::Damaged(reason)) => Some(reason),
+        Ok(Health::Unknown(reason)) => {
             println!("✗ Could not check {path}: {reason}");
             return 1;
         }
-        Health::Works | Health::Skipped => None,
+        Ok(Health::Works | Health::Skipped) => None,
+        Err(error) => {
+            eprintln!("Error: {error}");
+            return 1;
+        }
     };
     let is_damaged = damage.is_some();
     let missing = match damage {

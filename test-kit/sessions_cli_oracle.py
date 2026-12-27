@@ -51,6 +51,8 @@ def make(home, step):
         with closing(sqlite3.connect(home / 'state.db')) as db:
             for part in value:
                 db.executescript((TABLES.parent / 'old_files' / f'{part}.sql').read_text())
+    elif name == 'link':
+        (home / value[0]).symlink_to(value[1])
     elif name == 'write':
         path = home / value[0]
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -91,6 +93,13 @@ def leaves(page):
     return [int.from_bytes(page[at:at + 4], 'big') for at in [*cells, 8]]
 
 
+def shown_errors(text, user):
+    """An exception that Hermes does not catch ends it with code 1. Only the message can be the same in another language."""
+    if text.startswith('Traceback (most recent call last):'):
+        text = 'Error: ' + text.splitlines()[-1].split(': ', 1)[1] + '\n'
+    return shown(text, user)
+
+
 def shown(text, user):
     text = text.replace(str(user), '<user>')
     for pattern, new in MOVING:
@@ -117,7 +126,7 @@ def run(hermes, user, home, step):
     else:
         output, errors = process.communicate(step.get('stdin', '').encode(), timeout=120)
     return {'code': process.returncode, 'stdout': shown(output.decode(), user).splitlines(),
-            'stderr': shown(errors.decode(), user).splitlines()}
+            'stderr': shown_errors(errors.decode(), user).splitlines()}
 
 
 def files(home):
@@ -147,6 +156,10 @@ def answer(hermes, case):
         home.mkdir()
         for step in case['setup']:
             make(home, step)
+        lock = None
+        if name := case.get('locked'):
+            lock = sqlite3.connect(home / name, isolation_level=None)
+            lock.execute('BEGIN EXCLUSIVE')
         holder = None
         if name := case.get('held'):
             with open(home / name, 'rb') as file:
@@ -158,6 +171,8 @@ def answer(hermes, case):
         finally:
             if holder:
                 holder.communicate(b'')
+            if lock:
+                lock.close()
         return {'name': case['name'], 'runs': runs, 'files': files(home),
                 'texts': [
                 shown(file.read_text(), user).splitlines() if (file := home / name).exists() else None

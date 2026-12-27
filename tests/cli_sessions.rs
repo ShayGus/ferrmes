@@ -31,6 +31,8 @@ struct Case {
     setup: Vec<Step>,
     /// A file that another program has open during the runs.
     held: Option<String>,
+    /// A file that another program writes to during the runs.
+    locked: Option<String>,
     /// These files go away when the other program has its file.
     #[serde(default)]
     removed: Vec<String>,
@@ -51,6 +53,8 @@ enum Step {
     /// The parts of an older `state.db`, from the tests of the storage.
     Old(Vec<String>),
     Write(String, String),
+    /// A symbolic link and its target.
+    Link(String, String),
     Bytes(Vec<Value>),
     /// A new file with a write-ahead log that holds all rows.
     Log(String, String),
@@ -142,6 +146,9 @@ impl Home {
                     let path = folder.join(path);
                     fs::create_dir_all(path.parent().unwrap()).unwrap();
                     fs::write(path, text).unwrap();
+                }
+                Step::Link(path, target) => {
+                    std::os::unix::fs::symlink(target, folder.join(path)).unwrap();
                 }
                 Step::Bytes(values) => {
                     let path = folder.join(values[0].as_str().unwrap());
@@ -235,7 +242,7 @@ impl Home {
                 }
                 let name = path.strip_prefix(&home).unwrap().to_str().unwrap();
                 let is_of_a_store = name.contains(".db") || name.contains("recovered");
-                if is_of_a_store && !name.starts_with("logs/") {
+                if is_of_a_store && path.is_file() && !name.starts_with("logs/") {
                     let mode = path.metadata().unwrap().permissions().mode() & 0o777;
                     found.insert(
                         moving.0[0].0.replace(name, "<time>").into(),
@@ -248,19 +255,20 @@ impl Home {
     }
 
     fn query(&self, name: &str, text: &str) -> Value {
-        let (start, end) = name.split_once('*').unwrap_or((name, ""));
-        let mut files = fs::read_dir(self.path()).unwrap().filter_map(|file| {
-            let path = file.unwrap().path();
-            let found = path.file_name()?.to_str()?;
-            let is_it = if name.contains('*') {
-                found.starts_with(start) && found.ends_with(end)
-            } else {
-                found == name
-            };
-            is_it.then_some(path)
-        });
-        let path = files.next().unwrap();
-        assert_eq!(files.next(), None);
+        let home = self.path();
+        let path = name.split_once('*').map_or_else(
+            || home.join(name),
+            |(start, end)| {
+                let mut files = fs::read_dir(&home).unwrap().filter_map(|file| {
+                    let path = file.unwrap().path();
+                    let found = path.file_name()?.to_str()?;
+                    (found.starts_with(start) && found.ends_with(end)).then_some(path)
+                });
+                let path = files.next().unwrap();
+                assert_eq!(files.next(), None);
+                path
+            },
+        );
         let read = || {
             let conn = Connection::open(path)?;
             let mut query = conn.prepare(text)?;
@@ -383,6 +391,11 @@ fn hold(path: &Path) -> Child {
 
 fn answer(case: &Case, moving: &Moving) -> Value {
     let home = Home::make(&case.setup);
+    let lock = case.locked.as_ref().map(|name| {
+        let conn = open(&home.path().join(name));
+        conn.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        conn
+    });
     let holder = case.held.as_ref().map(|name| hold(&home.path().join(name)));
     for name in &case.removed {
         fs::remove_file(home.path().join(name)).unwrap();
@@ -396,6 +409,7 @@ fn answer(case: &Case, moving: &Moving) -> Value {
         drop(holder.stdin.take());
         holder.wait().unwrap();
     }
+    drop(lock);
     let files = home.files(moving);
     let rows: Vec<_> = case
         .queries
@@ -461,3 +475,5 @@ macro_rules! compare {
 
 compare!(repair_optimize_journal_and_doctor_work_as_in_hermes, "core");
 compare!(recover_works_as_in_hermes, "recover");
+
+compare!(rare_states_of_the_file_work_as_in_hermes, "rare");
