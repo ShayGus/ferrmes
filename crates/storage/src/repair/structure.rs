@@ -65,3 +65,40 @@ fn is_outside_index(line: &str, names: &HashMap<i64, String>) -> bool {
         .flatten()
         .any(|name| !INDEX_PART.is_match(name))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Source: `test_integrity_damage_classifier_maps_tree_ids_through_rootpage` in
+    /// `tests/hermes_cli/test_doctor_structural_corruption.py` of Hermes.
+    #[test]
+    fn only_damage_outside_the_search_indexes_counts() {
+        let names = [
+            (12, "messages_fts_data"),
+            (5, "sessions"),
+            (15, "gateway_routing"),
+            (40, "archive_fts_data"),
+        ];
+        let names = names.map(|(page, name)| (page, name.to_owned())).into();
+        let in_an_index = [
+            "Tree 12 page 9: btreeInitPage() returns error code 11",
+            "row 3 missing from index messages_fts_trigram_idx",
+            "Tree 999 page 1: garbage",
+            "*** in database main ***",
+        ];
+        let outside = [
+            "Tree 5  page 421385: btreeInitPage() returns error code 11",
+            "Tree 15 page 15 cell 0: 2nd reference to page 5453",
+            "Tree 40 page 40: btreeInitPage() returns error code 11",
+            "row 1 missing from index sqlite_autoindex_delivery_obligations_1",
+            "Freelist: invalid page number 167772160",
+        ];
+        for line in in_an_index {
+            assert!(!is_outside_index(line, &names), "{line}");
+        }
+        for line in outside {
+            assert!(is_outside_index(line, &names), "{line}");
+        }
+    }
+}
