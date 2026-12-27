@@ -188,7 +188,7 @@ impl Store {
         Ok(Arc::clone(&lease))
     }
 
-    fn path(&self) -> &Path {
+    pub(crate) fn path(&self) -> &Path {
         &self.path
     }
 

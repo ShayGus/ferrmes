@@ -137,10 +137,7 @@ impl Store {
     ) -> Result<bool, StoreError> {
         let details = &session.details;
         let route = &details.route;
-        let profile = details
-            .profile_name
-            .clone()
-            .or_else(|| self.options.profile.clone());
+        let profile = self.profile_for_new_chat(details.profile_name.as_deref());
         self.write_for(WAIT, |tx| {
             // The lock is held. A stop that began while this waited must not insert the chat.
             if refuse() {
@@ -230,7 +227,7 @@ impl Store {
         part: &SessionId,
         route: &Route,
     ) -> Result<(), StoreError> {
-        let profile = self.options.profile.clone();
+        let profile = self.store_owner();
         self.write_for(WAIT, |tx| {
             tx.prepare_cached(SET_ROUTE)?.execute(named_params! {
                 ":chat": chat.as_str(),
@@ -280,7 +277,7 @@ impl Store {
         next: &NextPart,
     ) -> Result<(i64, i64), StoreError> {
         let config = JsonObject::from_iter([(RESET_FROM.into(), Json::from(part.as_str()))]);
-        let store_profile = self.options.profile.clone();
+        let store_profile = self.profile_for_new_chat(None);
         self.write_for(WAIT, |tx| {
             check_open(tx, part)?;
             let (created, profile): (Option<String>, Option<String>) = tx
@@ -948,18 +945,14 @@ mod tests {
         store.reset_local_session(&parent, &parent, &next).unwrap();
     }
 
-    /// Point 7 of ferrmes-7th.28. An empty profile takes the store's profile. `unknown` is not a surface,
-    /// so the next part uses the source of the new start. A good pair is copied.
+    /// Point 7 of ferrmes-7th.28 and OWN-025: reset copies a known profile, but an unrelated file has no owner.
     #[test]
     fn a_new_start_after_a_closed_chat_keeps_a_known_profile_and_origin() {
         let (home, mut store) = opened("desk");
         let path = home.path().join("state.db");
         add_parent(&path, Some("unknown"), Some(""));
         reset(&mut store);
-        assert_eq!(
-            child_fields(&path),
-            (Some("cli".to_owned()), Some("desk".to_owned()))
-        );
+        assert_eq!(child_fields(&path), (Some("cli".to_owned()), None));
 
         let (home, mut store) = opened("desk");
         let path = home.path().join("state.db");
@@ -974,10 +967,7 @@ mod tests {
         let path = home.path().join("state.db");
         add_parent(&path, Some("gui"), None);
         reset(&mut store);
-        assert_eq!(
-            child_fields(&path),
-            (Some("desktop".to_owned()), Some("desk".to_owned()))
-        );
+        assert_eq!(child_fields(&path), (Some("desktop".to_owned()), None));
     }
 
     /// Point 12 of ferrmes-7th.28. Continuing an ended chat marks later chats of that version and leaves the rest.

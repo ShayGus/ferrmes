@@ -36,7 +36,7 @@ import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import fields
+from dataclasses import asdict, fields
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -44,8 +44,8 @@ HERMES, WORK, *ARGUMENTS = sys.argv[1:]
 sys.path.insert(0, HERMES)
 
 from persistence.sqlite import _schema_ddl as ddl
-from persistence.conversation.messages import NewMessage
-from persistence.conversation.sessions import NewSession
+from persistence.conversation.messages import NewMessage, batch_progress
+from persistence.conversation.sessions import NewSession, SessionLineageKind
 from persistence.sqlite._holder import StoreHolder
 from persistence_assembly import open_persistence, profile_scope
 
@@ -168,20 +168,45 @@ def new(kind, values):
     return kind(**{name: tuple(value) if name in lists else value for name, value in values.items()})
 
 
-def do(store, path, step):
+def do(store, path, step, batches):
     (verb, values), = step.items()
     if verb == "sql":
         with sqlite3.connect(path) as base:
             base.execute(values)
         base.close()
     elif verb == "create":
+        if "lineage_kind" in values:
+            values = {**values, "lineage_kind": SessionLineageKind(values["lineage_kind"])}
         store.sessions.create(new(NewSession, values))
     elif verb == "append":
         store.messages.append(values["chat"], new(NewMessage, values["message"]))
+    elif verb == "append_legacy_batch":
+        from persistence.sqlite.conversation._store.messages import append_messages_batch
+        append_messages_batch(store.messages._store.holder(), values["chat"], values["messages"])
     elif verb == "append_batch":
-        store.messages.append_batch(values["chat"], [new(NewMessage, message) for message in values["messages"]])
+        messages = []
+        for message in values["messages"]:
+            if "snapshot_from" in message:
+                previous, index = message["snapshot_from"]
+                message = {**message, "db_row_snapshot": batches[previous]["rows"][index]["snapshot"]}
+                del message["snapshot_from"]
+            messages.append(new(NewMessage, message))
+        try:
+            result = store.messages.append_batch(values["chat"], messages, chunk_rows=values.get("chunk_rows"))
+        except Exception as error:
+            if values.get("record") and (progress := batch_progress(error)) is not None:
+                batches.append({"rows": [batch_row(row) for row in progress.outcomes], "uids": [asdict(uids) for uids in progress.uids]})
+            raise
+        if values.get("record"):
+            batches.append({"rows": [batch_row(row) for row in result.outcomes]})
     else:
         raise ValueError(f"unknown step {verb}")
+
+
+def batch_row(row):
+    return {"id": int(row.id), "timestamp": row.timestamp, "disposition": row.disposition.value,
+            "snapshot": row.db_row_snapshot, "canonical": row.canonical_row, "message_uid": row.message_uid,
+            "tool_call_uids": row.tool_call_uids, "tool_call_uid": row.tool_call_uid}
 
 
 def answer(scenario):
@@ -195,21 +220,51 @@ def answer(scenario):
         path = Path(home) / "state.db"
         start = time.time()
         errors = []
+        batches = []
+        tips = []
         for step in scenario["steps"]:
             try:
                 if "reopen" in step:
                     store.close()
                     store = open_store()
                 else:
-                    do(store, path, step)
+                    do(store, path, step, batches)
                 errors.append(None)
             except Exception as error:
                 errors.append(type(error).__name__)
+                if scenario.get("record_tips") and hasattr(error, "tip"):
+                    tips.append(str(error.tip))
         answer = {"name": scenario["name"], "errors": errors, "stored": stored(path), "read": read(store, scenario["read"])}
         store.close()
+        if scenario.get("record_tips"):
+            answer["tips"] = tips
+        if batches:
+            answer["batches"] = batches
         if log.lines:
             answer["log"] = log.lines
         return settled(answer, start, time.time())
+
+
+def profile_stamps():
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder) / "hermes"
+        os.environ["HERMES_HOME"] = str(root)
+        for relative, profile in (
+            ("hermes", None),
+            ("hermes/profiles/workprof", None),
+            ("hermes/profiles/workprof/nested", None),
+            ("hermes/profiles/Not.A.Name", None),
+            ("elsewhere", None),
+            ("hermes/profiles/workprof", "other"),
+            ("hermes/profiles/workprof", " \t"),
+        ):
+            home = Path(folder) / relative
+            home.mkdir(parents=True, exist_ok=True)
+            store = open_persistence(profile_scope(home=home), eager=True)
+            chat = f"profile-{len(str(profile))}-{bool(profile)}"
+            store.sessions.create(NewSession(session_id=chat, source="cli", profile_name=profile))
+            yield {"home": relative, "requested": profile, "stored": store.sessions.get(chat).profile_name}
+            store.close()
 
 
 def stored(path):
@@ -252,7 +307,7 @@ def settled(answer, start, end):
 
     def settle(value):
         if isinstance(value, dict):
-            value = {name: settle(item) for name, item in value.items()}
+            value = {name: item if name == "snapshot" else settle(item) for name, item in value.items()}
             if value.get("timestamp") == "now" and "display_identity" in value:
                 value["display_identity"] = "from now"
             return value
@@ -998,6 +1053,8 @@ elif WORK == "scripts":
 elif WORK == "answers":
     scenarios = json.loads(Path(ARGUMENTS[0]).read_text())
     print("[", ",\n".join(json.dumps(answer(scenario)) for scenario in scenarios), "]", sep="\n")
+elif WORK == "profile-stamps":
+    print(json.dumps(list(profile_stamps()), indent=2))
 elif WORK == "serve":
     for line in sys.stdin:
         case = json.loads(line)

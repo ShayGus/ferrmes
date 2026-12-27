@@ -42,7 +42,7 @@ pub use error::{SqliteProblem, StoreError, says_disk_full};
 pub use files::folder::make as make_profile_dir;
 pub use hermes_format::repr::str_repr;
 pub use messages::{
-    Appended,
+    Appended, BatchError, BatchUids, CanonicalRow, RowDisposition,
     turn::TurnQuestion,
     view::{ShownMessage, has_notes},
 };

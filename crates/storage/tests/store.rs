@@ -35,14 +35,6 @@ fn open(path: &Path) -> Result<Store, StoreError> {
     Store::open(path, StoreOptions::default())
 }
 
-fn open_profile(path: &Path, profile: &str) -> Result<Store, StoreError> {
-    let options = StoreOptions {
-        profile: Some(profile.to_owned()),
-        ..StoreOptions::default()
-    };
-    Store::open(path, options)
-}
-
 fn id(name: &'static str) -> SessionId {
     SessionId::new(name).unwrap()
 }
@@ -247,39 +239,72 @@ fn an_existing_file_gets_a_write_ahead_log() {
 }
 
 #[test]
+// MSG-036: Hermes checks both counters and every returned row during overlapping writes.
 fn many_writers_lose_nothing() {
     const WRITERS: usize = 8;
-    const MESSAGES: usize = 25;
+    const MESSAGES: usize = 20;
+    const CALLS: usize = 2;
     let (_home, path) = home_with_session();
     // It stays open, so no writer closes the file for all.
     let store = open(&path).unwrap();
-    let ids: Vec<MessageId> = thread::scope(|scope| {
-        let writers: Vec<_> = (0..WRITERS)
-            .map(|writer| {
-                let path = &path;
-                scope.spawn(move || {
-                    let mut store = open(path).unwrap();
-                    let mut append =
-                        |number| store.append(&id("s"), &user(format!("{writer}-{number}")));
-                    (0..MESSAGES)
-                        .map(|number| append(number).unwrap())
-                        .collect::<Vec<_>>()
-                })
-            })
-            .collect();
-        writers
-            .into_iter()
-            .flat_map(|writer| writer.join().unwrap())
-            .collect()
-    });
+    let ids: Vec<MessageId> =
+        thread::scope(|scope| {
+            let writers: Vec<_> =
+                (0..WRITERS)
+                    .map(|writer| {
+                        let path = &path;
+                        scope.spawn(move || {
+                            let mut store = open(path).unwrap();
+                            let mut append =
+                                |number| {
+                                    let message = AssistantMessage {
+                            tool_calls: (0..CALLS).map(|call| ToolCall::from(json!({
+                                "id": format!("call-{writer}-{number}-{call}"),
+                                "type": "function",
+                                "function": {"name": "search", "arguments": "{}"},
+                            }))).collect(),
+                            ..AssistantMessage::new(format!("Search reply {writer}-{number}"))
+                        };
+                                    store.append(&id("s"), &message.into())
+                                };
+                            (0..MESSAGES)
+                                .map(|number| append(number).unwrap())
+                                .collect::<Vec<_>>()
+                        })
+                    })
+                    .collect();
+            writers
+                .into_iter()
+                .flat_map(|writer| writer.join().unwrap())
+                .collect()
+        });
     let messages = store.messages(&id("s")).unwrap();
-    let count = store.session(&id("s")).unwrap().unwrap().message_count;
+    let chat = store.session(&id("s")).unwrap().unwrap();
     assert_eq!(messages.len(), WRITERS * MESSAGES);
-    assert_eq!(count.map(usize::try_from), Some(Ok(WRITERS * MESSAGES)));
+    assert_eq!(
+        chat.message_count.map(usize::try_from),
+        Some(Ok(WRITERS * MESSAGES))
+    );
+    assert_eq!(
+        chat.tool_call_count.map(usize::try_from),
+        Some(Ok(WRITERS * MESSAGES * CALLS))
+    );
+    let contents = messages
+        .iter()
+        .map(|row| match &row.body {
+            Message::Assistant(message) => &message.content,
+            _ => panic!("an append storm wrote a non-assistant row"),
+        })
+        .collect::<Vec<_>>();
+    for writer in 0..WRITERS {
+        for number in 0..MESSAGES {
+            assert!(contents.contains(&&Content::from(format!("Search reply {writer}-{number}"))));
+        }
+    }
     assert_eq!(
         messages
             .iter()
-            .map(|message| message.id)
+            .map(|message| message.id.sqlite_id().unwrap())
             .collect::<BTreeSet<_>>(),
         ids.into_iter().collect()
     );
@@ -330,9 +355,9 @@ fn the_caller_gets_what_the_store_gave_to_each_message() {
     let stored = store.messages(&id("s")).unwrap();
     assert_eq!(appended.len(), stored.len());
     for (appended, stored) in appended.iter().zip(&stored) {
-        assert_eq!(appended.id, stored.id);
+        assert_eq!(Some(appended.id), stored.id.sqlite_id());
         assert_eq!(Some(appended.timestamp), stored.timestamp);
-        assert_eq!(Some(&appended.uid), stored.uid.as_ref());
+        assert_eq!(appended.uid.as_ref(), stored.uid.as_ref());
         assert_eq!(appended.links, stored.links);
     }
     assert!(stored.is_sorted_by(|one, next| one.timestamp < next.timestamp));
@@ -371,32 +396,29 @@ fn surrogate_halves_in_json_return_as_typed_links() {
     assert!(read.unusual.is_empty());
 }
 
-/// Hermes adds the check sum to these messages itself. A wrong one would stay.
 #[test]
-fn a_message_with_its_own_rule_gets_no_check_sum() {
+fn a_steer_without_a_marker_keeps_the_stored_content_identity() {
     let (_home, path) = home_with_session();
     let mut store = open(&path).unwrap();
-    let steer = |api_content| NewMessage {
-        details: MessageDetails {
-            display_kind: Some("steer".to_owned()),
-            api_content,
-            ..MessageDetails::default()
-        },
-        ..user("question")
-    };
-    let mut has_check_sum = |message: NewMessage| -> bool {
-        let row = store.append(&id("s"), &message).unwrap();
-        let conn = Connection::open(&path).unwrap();
-        conn.query_one(
-            "SELECT display_identity IS NOT NULL FROM messages WHERE id = ?",
-            [row.get()],
-            |row| row.get(0),
-        )
-        .unwrap()
-    };
-    assert!(has_check_sum(steer(None)));
-    assert!(!has_check_sum(steer(Some("go left".to_owned()))));
-    assert!(has_check_sum(AssistantMessage::new("answer").into()));
+    let conn = Connection::open(&path).unwrap();
+    // STEER-001: a sidecar without a steer wrapper cannot replace the stored prompt text.
+    for batched in [false, true] {
+        let plain = saved_identity(&mut store, &conn, user("question"), batched).unwrap();
+        for api_content in [None, Some("go left".to_owned())] {
+            let steer = NewMessage {
+                details: MessageDetails {
+                    display_kind: Some("steer".to_owned()),
+                    api_content,
+                    ..MessageDetails::default()
+                },
+                ..user("question")
+            };
+            assert_eq!(
+                saved_identity(&mut store, &conn, steer, batched).unwrap(),
+                plain
+            );
+        }
+    }
 }
 
 /// `hermes/main.rs` compares the values with Hermes. This shows where a program finds them.
@@ -431,10 +453,15 @@ fn an_unusual_value_comes_beside_the_usual_ones() {
 fn the_same_chat_in_two_homes_is_two_chats() {
     let (_home, path) = home();
     let (_other_home, other_path) = home();
-    let mut store = open_profile(&path, "default").unwrap();
-    let mut other = open_profile(&other_path, "writer").unwrap();
-    for (store, text) in [(&mut store, "one"), (&mut other, "two")] {
-        store.create_session(&session("s")).unwrap();
+    let mut store = open(&path).unwrap();
+    let mut other = open(&other_path).unwrap();
+    for (store, profile, text) in [
+        (&mut store, "default", "one"),
+        (&mut other, "writer", "two"),
+    ] {
+        let mut chat = session("s");
+        chat.details.profile_name = Some(profile.to_owned());
+        store.create_session(&chat).unwrap();
         store.append(&id("s"), &user(text)).unwrap();
     }
     for (store, profile, text) in [(&store, "default", "one"), (&other, "writer", "two")] {
@@ -796,7 +823,7 @@ fn saved_identity(
 }
 
 #[test]
-fn summary_requests_get_no_identity_only_for_user_messages() {
+fn only_user_messages_use_the_request_inside_a_summary_carrier() {
     let (_home, path) = home_with_session();
     let mut store = open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
@@ -815,16 +842,24 @@ fn summary_requests_get_no_identity_only_for_user_messages() {
                     (format!("\u{1c} {prefix}"), end)
                 };
                 let text = format!("{head}\n{tail}");
-                for content in [
-                    Content::from(text),
-                    Content::from(json!([
-                        {"type": "text", "text": head}, "", {"text": null},
-                        {"type": "image", "url": "image"}, tail
-                    ])),
+                let parts = json!([
+                    {"type": "text", "text": head}, "", {"text": null},
+                    {"type": "image", "url": "image"}, tail
+                ]);
+                for (content, request) in [
+                    (Content::from(text), Content::from("request")),
+                    (
+                        Content::from(parts),
+                        Content::from(json!([{"type": "text", "text": "request"}])),
+                    ),
                 ] {
+                    let identity =
+                        saved_identity(&mut store, &conn, user(content.clone()), batched).unwrap();
+                    let request =
+                        saved_identity(&mut store, &conn, user(request), batched).unwrap();
                     assert_eq!(
-                        saved_identity(&mut store, &conn, user(content.clone()), batched),
-                        None
+                        identity == request,
+                        merged && prefix == "[CONTEXT SUMMARY]:"
                     );
                     let others: [Message; 4] = [
                         AssistantMessage::new(content.clone()).into(),

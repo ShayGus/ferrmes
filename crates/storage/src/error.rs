@@ -4,7 +4,7 @@ use ferrmes_types::{JsonError, SessionId};
 use rusqlite::{ErrorCode, ffi};
 use rustix::io::Errno;
 
-/// Why the database did not do its work. After an error of a write, the file is as it was before.
+/// Why a storage operation failed. A batch can report an error after committing its write.
 ///
 /// The long texts about damage are from Hermes, and the log has the same ones.
 #[derive(Debug, thiserror::Error)]
@@ -63,14 +63,16 @@ pub enum StoreError {
     NoSession(SessionId),
     #[error("the chat `{0}` was deleted, and a deleted chat does not come back")]
     Retired(SessionId),
-    #[error("the chat `{0}` ended when Hermes made it shorter. It goes on in a new chat")]
-    ClosedByCompression(SessionId),
+    #[error("the chat `{session}` ended when Hermes made it shorter. The continuation is `{tip}`")]
+    ClosedByCompression { session: SessionId, tip: SessionId },
     #[error("another program works on the chat `{0}`")]
     InUse(SessionId),
     #[error("a whole number as content must fit into 64 bits with a sign")]
     ContentIntegerOutOfRange,
     #[error("an id or a provider text has half of a surrogate pair, and the file cannot keep it")]
     HalfCharacter,
+    #[error("a skipped batch message has no row address")]
+    MissingBatchAddress,
     #[error("a session counter is not an integer")]
     InvalidInteger,
     #[error("an infinite session counter cannot be converted to an integer")]

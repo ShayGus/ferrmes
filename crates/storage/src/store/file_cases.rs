@@ -265,6 +265,8 @@ fn run_in_new_program(case: &Value, is_shared: bool) -> Value {
     }
     let done = program
         .env(CASE, "case.json")
+        .env("HOME", &root)
+        .env("HERMES_HOME", home_of(case, &root))
         // Hermes has no such setting, and neither has this package.
         .env("HERMES_JOURNAL_MODE", "delete")
         .env("TMPDIR", temporary)

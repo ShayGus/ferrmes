@@ -48,18 +48,21 @@ pub(super) fn remove_older(
             warn!(target: LOG, "Ignoring malformed codex_reasoning_items on message row");
         })?;
         // Hermes leaves JSON that is no list as it is.
-        let Some(mut items) = items.and_then(|items| items.to_items()) else {
-            continue;
-        };
-        let count = items.len();
-        items.retain(|item| !is_checkpoint(item));
-        if items.len() < count {
-            let items: Option<Json> = (!items.is_empty()).then(|| items.iter().collect());
+        if let Some(Pruned(kept)) = items.as_ref().and_then(without_checkpoints) {
             tx.prepare_cached("UPDATE messages SET codex_reasoning_items = ? WHERE id = ?")?
-                .execute((items.as_ref().map(Json::as_str), id))?;
+                .execute((kept.as_ref().map(Json::as_str), id))?;
         }
     }
     Ok(())
+}
+
+pub(super) struct Pruned(pub(super) Option<Json>);
+
+pub(super) fn without_checkpoints(items: &Json) -> Option<Pruned> {
+    let mut items = items.to_items()?;
+    let count = items.len();
+    items.retain(|item| !is_checkpoint(item));
+    (items.len() < count).then(|| Pruned((!items.is_empty()).then(|| items.iter().collect())))
 }
 
 fn is_checkpoint(item: &Json) -> bool {

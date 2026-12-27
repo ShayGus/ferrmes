@@ -64,7 +64,7 @@ pub(super) fn text_of(content: &Content) -> Cow<'_, str> {
     }
 }
 
-fn text_of_part(part: &Json) -> Option<Wtf8Buf> {
+pub(super) fn text_of_part(part: &Json) -> Option<Wtf8Buf> {
     part.to_text().or_else(|| part.get("text")?.to_text())
 }
 
@@ -75,8 +75,16 @@ pub(crate) fn is_summary(content: &Content) -> bool {
         Some((_, summary)) => summary,
         None => &text,
     };
-    let mut starts = INTERNAL.summary_starts.iter();
-    starts.any(|start| strip(Wtf8::new(summary)).starts_with(start.as_str()))
+    starts_summary(Wtf8::new(summary))
+}
+
+pub(super) fn starts_summary(text: &Wtf8) -> bool {
+    let text =
+        text.trim_start_matches(|point| point.is_char_and(crate::hermes_format::is_whitespace));
+    INTERNAL
+        .summary_starts
+        .iter()
+        .any(|start| text.starts_with(start.as_str()))
 }
 
 /// Whether a person wrote the message. It is not a [summary](is_summary).

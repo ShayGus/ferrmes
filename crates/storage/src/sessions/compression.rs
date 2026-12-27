@@ -1,15 +1,39 @@
 //! Hermes copies `created_source` to older chats so a list filtered by source can find the root after compression.
 
+use std::collections::HashSet;
+
 use ferrmes_types::SessionId;
 use rusqlite::{
     Transaction,
     types::{Value, ValueRef},
 };
 
-use crate::columns::{Cells, is_truthy};
+use crate::{
+    StoreError,
+    columns::{Cells, is_truthy},
+};
 
 /// The most parent links Hermes follows in one walk.
 const CHAIN_CAP: usize = 1000;
+
+pub(crate) fn tip(tx: &Transaction<'_>, session: &SessionId) -> Result<SessionId, StoreError> {
+    let mut current = session.clone();
+    let mut seen = HashSet::from([current.clone()]);
+    let mut step = tx.prepare_cached(include_str!("chain_step.sql"))?;
+    for _ in 0..CHAIN_CAP {
+        let mut rows = step.query([current.as_str()])?;
+        let Some(row) = rows.next()? else { break };
+        let child: String = row.get(0)?;
+        let Ok(child) = SessionId::new(child) else {
+            break;
+        };
+        if !seen.insert(child.clone()) {
+            break;
+        }
+        current = child;
+    }
+    Ok(current)
+}
 
 /// Whether the chat still needs a source.
 fn unset(source: &Value) -> bool {

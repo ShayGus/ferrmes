@@ -7,12 +7,15 @@ mod identity;
 mod insert;
 mod links;
 pub(crate) mod read;
+mod repair;
 pub(crate) mod turn;
 pub(crate) mod view;
 
+use std::{collections::HashSet, num::NonZeroUsize};
+
 use ferrmes_types::{
-    BatchMessage, MessageId, MessageLinks, MessageUid, NewMessage, SessionId, StoredMessage,
-    Timestamp,
+    BatchMessage, BatchReplay, MessageId, MessageLinks, MessageUid, NewMessage, SessionId,
+    StoredMessage, Timestamp,
 };
 use rusqlite::{Transaction, types::ValueRef};
 use tracing::warn;
@@ -29,8 +32,46 @@ use links::OpenCalls;
 pub struct Appended {
     pub id: MessageId,
     pub timestamp: Timestamp,
-    pub uid: MessageUid,
+    pub uid: Option<MessageUid>,
     pub links: MessageLinks,
+    pub disposition: RowDisposition,
+    pub snapshot: Option<String>,
+    pub canonical: Option<CanonicalRow>,
+}
+
+/// How Hermes labels a row outcome in a batch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowDisposition {
+    Appended,
+    Repaired,
+    Adopted,
+}
+
+/// What the caller takes back from an existing row.
+#[derive(Clone, Debug, PartialEq)]
+pub enum CanonicalRow {
+    Version(Box<StoredMessage>),
+    Content(ferrmes_types::Content),
+    Metadata {
+        kind: Option<String>,
+        values: Option<ferrmes_types::JsonObject>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct BatchUids {
+    pub message: Option<MessageUid>,
+    pub links: MessageLinks,
+}
+
+/// Already committed rows and IDs prepared before a batch failed.
+#[derive(Debug, thiserror::Error)]
+#[error("{source}")]
+pub struct BatchError {
+    #[source]
+    pub source: Box<StoreError>,
+    pub committed: Vec<Appended>,
+    pub uids: Vec<BatchUids>,
 }
 
 impl Store {
@@ -80,14 +121,67 @@ impl Store {
         session: &SessionId,
         messages: &[BatchMessage],
     ) -> Result<Vec<Appended>, StoreError> {
-        if messages.is_empty() {
-            return Ok(Vec::new());
+        self.append_batch_with(session, messages, None)
+            .map_err(|error| *error.source)
+    }
+
+    /// Appends a batch with a limit for the number of inputs in each transaction.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error with the progress already committed.
+    pub fn append_batch_with(
+        &mut self,
+        session: &SessionId,
+        messages: &[BatchMessage],
+        chunk_rows: Option<NonZeroUsize>,
+    ) -> Result<Vec<Appended>, BatchError> {
+        let mut messages = messages.to_vec();
+        let chunk_rows = chunk_rows.map_or(messages.len().max(1), NonZeroUsize::get);
+        let mut committed = Vec::with_capacity(messages.len());
+        let result = (|| {
+            for item in &messages {
+                checked_fields(&item.message)?;
+            }
+            if chunk_rows < messages.len() {
+                let mut calls = OpenCalls::default();
+                for item in &mut messages {
+                    item.links = calls.complete(
+                        Fields::from(&item.message.body),
+                        std::mem::take(&mut item.links),
+                    );
+                }
+            }
+            for chunk in messages.chunks_mut(chunk_rows) {
+                let mut warnings = Vec::new();
+                let result = self.write(|tx| {
+                    warnings.clear();
+                    write_chunk(tx, session, chunk, &mut warnings)
+                });
+                warn_all(warnings);
+                let chunk = result?;
+                // Hermes resolves batch outcomes after committing the transcript transaction.
+                if chunk.missing_address {
+                    return Err(StoreError::MissingBatchAddress);
+                }
+                committed.extend(chunk.rows);
+            }
+            Ok(())
+        })();
+        match result {
+            Ok(()) => Ok(committed),
+            Err(source) => Err(BatchError {
+                source: Box::new(source),
+                committed,
+                uids: messages
+                    .into_iter()
+                    .map(|item| BatchUids {
+                        message: item.message.uid,
+                        links: item.links,
+                    })
+                    .collect(),
+            }),
         }
-        // Hermes refuses a message with no role when the message is made, before the wait for the file.
-        for item in messages {
-            checked_fields(&item.message)?;
-        }
-        self.write(|tx| append_group(tx, session, messages))
     }
 
     /// Reads the messages that the model sees, in order. A chat without messages and an unknown chat give an empty
@@ -105,15 +199,19 @@ impl Store {
             let mut rows = query.query([session.as_str()])?;
             let mut messages = Vec::new();
             let mut warnings = Vec::new();
-            let mut result = Ok(());
+            let mut decode = Ok(());
+            let mut ids = Ok(());
             while let Some(row) = rows.next()? {
                 let cells = Cells::new(row)?;
-                if result.is_ok() {
-                    result =
-                        read::message(cells, &mut warnings).map(|message| messages.push(message));
-                }
+                // Hermes fetches every row, decodes the transcript, then converts the IDs.
+                decode = decode.and_then(|()| {
+                    let message = read::decoded_message(cells, &mut warnings)?;
+                    ids = std::mem::replace(&mut ids, Ok(()))
+                        .and_then(|()| message.map(|message| messages.push(message)));
+                    Ok(())
+                });
             }
-            Ok((result.map(|()| messages), warnings))
+            Ok((decode.and(ids).map(|()| messages), warnings))
         })?;
         warn_all(warnings);
         messages
@@ -139,63 +237,191 @@ fn append_group(
     session: &SessionId,
     messages: &[BatchMessage],
 ) -> Result<Vec<Appended>, StoreError> {
-    for item in messages {
+    let mut warnings = Vec::new();
+    let result = write_chunk(tx, session, &mut messages.to_vec(), &mut warnings);
+    warn_all(warnings);
+    let chunk = result?;
+    if chunk.missing_address {
+        return Err(StoreError::MissingBatchAddress);
+    }
+    Ok(chunk.rows)
+}
+
+#[derive(Default)]
+struct Chunk {
+    rows: Vec<Appended>,
+    missing_address: bool,
+}
+
+fn write_chunk(
+    tx: &Transaction<'_>,
+    session: &SessionId,
+    messages: &mut [BatchMessage],
+    warnings: &mut Vec<&'static str>,
+) -> Result<Chunk, StoreError> {
+    if messages.is_empty() {
+        return Ok(Chunk::default());
+    }
+    for item in &*messages {
         checked_fields(&item.message)?;
     }
     check_open(tx, session)?;
-    let appended = insert_batch(tx, session, messages)?;
-    let fields = messages
-        .iter()
-        .map(|message| Fields::from(&message.message.body));
-    let newest_checkpoint = fields
-        .clone()
-        .zip(&appended)
-        .rfind(|(fields, _)| has_checkpoint(*fields));
-    if let Some((_, newest)) = newest_checkpoint {
-        remove_older(tx, session, newest.id)?;
-    }
-    let tool_calls = fields.map(|fields| fields.tool_calls.len()).sum();
-    add_to_counts(tx, session, messages.len(), tool_calls)?;
-    Ok(appended)
-}
-
-fn insert_batch(
-    tx: &Transaction<'_>,
-    session: &SessionId,
-    messages: &[BatchMessage],
-) -> Result<Vec<Appended>, StoreError> {
+    let mut pending = resolve_chunk(tx, session, messages, warnings)?;
     let mut clock = Timestamp::now();
     let mut open_calls = OpenCalls::default();
-    let mut appended = Vec::with_capacity(messages.len());
-    for BatchMessage {
-        message,
-        links,
-        data_use,
-    } in messages
+    let mut counts = (0, 0);
+    let mut newest_checkpoint = None;
+    for (item, row) in messages
+        .iter_mut()
+        .zip(&mut pending)
+        .filter(|(_, pending)| matches!(pending, PendingRow::Insert))
     {
-        let fields = Fields::from(&message.body).in_batch();
-        let links = open_calls.complete(fields, links.clone());
-        let uid = uid_or_random(message);
-        let timestamp = trusted_time(message).unwrap_or(clock);
+        let fields = Fields::from(&item.message.body).in_batch();
+        item.links = open_calls.complete(fields, std::mem::take(&mut item.links));
+        let timestamp = trusted_time(&item.message).unwrap_or(clock);
         clock = clock.max(timestamp).just_after();
+        let uid = item.message.uid.get_or_insert_with(MessageUid::random);
         let id = NewRow {
             session,
             fields,
-            details: &message.details,
-            data_use,
-            timestamp,
-            uid: &uid,
-            links: &links,
-        }
-        .insert(tx)?;
-        appended.push(Appended {
-            id,
+            details: &item.message.details,
+            data_use: &item.data_use,
             timestamp,
             uid,
-            links,
+            links: &item.links,
+        }
+        .insert(tx)?;
+        counts.0 += 1;
+        counts.1 += fields.tool_calls.len();
+        if has_checkpoint(fields) {
+            newest_checkpoint = Some(id);
+        }
+        *row = PendingRow::Ready(Appended {
+            id,
+            timestamp,
+            uid: Some(uid.clone()),
+            links: item.links.clone(),
+            disposition: RowDisposition::Appended,
+            snapshot: None,
+            canonical: None,
         });
     }
-    Ok(appended)
+    if let Some(id) = newest_checkpoint {
+        remove_older(tx, session, id)?;
+    }
+    if counts.0 > 0 {
+        add_to_counts(tx, session, counts.0, counts.1)?;
+    }
+    finish_chunk(tx, session, messages, pending, counts.0)
+}
+
+// Hermes stamps a skipped restored message from the active row after all writes in its chunk.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "Inline outcomes avoid a heap allocation for each message in the chunk"
+)]
+enum PendingRow {
+    Insert,
+    Restored,
+    MissingAddress,
+    Ready(Appended),
+}
+
+fn finish_chunk(
+    tx: &Transaction<'_>,
+    session: &SessionId,
+    messages: &mut [BatchMessage],
+    pending: Vec<PendingRow>,
+    inserted: usize,
+) -> Result<Chunk, StoreError> {
+    let mut chunk = Chunk::default();
+    for (item, pending) in messages.iter_mut().zip(pending) {
+        let row = match pending {
+            PendingRow::Ready(mut row) => {
+                if row.disposition == RowDisposition::Appended {
+                    row.snapshot = Some(repair::inserted_snapshot(tx, row.id)?);
+                }
+                Some(row)
+            }
+            PendingRow::Restored => repair::restored_outcome(tx, session, item)?,
+            PendingRow::MissingAddress | PendingRow::Insert => None,
+        };
+        if let Some(row) = &row {
+            item.message.uid.clone_from(&row.uid);
+            item.links.clone_from(&row.links);
+        } else {
+            chunk.missing_address = true;
+        }
+        chunk.rows.extend(row);
+    }
+    if !chunk.missing_address && inserted > 0 && inserted < chunk.rows.len() {
+        // Hermes labels the highest distinct outcome IDs as appended, even when an unresolved target outranks an insert.
+        let mut ids: Vec<_> = chunk.rows.iter().map(|row| row.id).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        let cutoff = ids[ids.len() - inserted];
+        for row in &mut chunk.rows {
+            if row.id >= cutoff {
+                row.disposition = RowDisposition::Appended;
+            } else if row.disposition == RowDisposition::Appended {
+                row.disposition = RowDisposition::Repaired;
+            }
+        }
+    }
+    Ok(chunk)
+}
+
+fn resolve_chunk(
+    tx: &Transaction<'_>,
+    session: &SessionId,
+    messages: &[BatchMessage],
+    warnings: &mut Vec<&'static str>,
+) -> Result<Vec<PendingRow>, StoreError> {
+    let mut pending = Vec::with_capacity(messages.len());
+    let limits = repair::later_checkpoints(tx, session, messages)?;
+    let restored_uids: HashSet<_> = messages
+        .iter()
+        .filter(|item| matches!(item.replay, BatchReplay::Restored { .. }))
+        .filter_map(|item| item.message.uid.clone())
+        .collect();
+    for (item, limit) in messages.iter().zip(limits) {
+        let row = if let Some(row) = repair::existing(tx, session, item, warnings)? {
+            PendingRow::Ready(row)
+        } else if item
+            .message
+            .uid
+            .as_ref()
+            .is_some_and(|uid| restored_uids.contains(uid))
+            && repair::restored(
+                tx,
+                session,
+                item,
+                Fields::from(&item.message.body).in_batch(),
+                limit,
+                warnings,
+            )?
+        {
+            match (&item.replay, item.message.timestamp) {
+                (BatchReplay::Restored { .. }, _) => PendingRow::Restored,
+                (BatchReplay::Addressed { target, snapshot }, Some(timestamp)) => {
+                    PendingRow::Ready(Appended {
+                        id: *target,
+                        timestamp,
+                        uid: item.message.uid.clone(),
+                        links: item.links.clone(),
+                        disposition: RowDisposition::Repaired,
+                        snapshot: Some(snapshot.clone().unwrap_or_default()),
+                        canonical: None,
+                    })
+                }
+                _ => PendingRow::MissingAddress,
+            }
+        } else {
+            PendingRow::Insert
+        };
+        pending.push(row);
+    }
+    Ok(pending)
 }
 
 /// The time of the message. Hermes does not save a time that makes no sense.
@@ -221,7 +447,10 @@ pub(crate) fn check_open(tx: &Transaction<'_>, session: &SessionId) -> Result<()
         if cells.get("ended_at")? != ValueRef::Null
             && cells.get("end_reason")? == ValueRef::Text(b"compression")
         {
-            return Err(StoreError::ClosedByCompression(session.clone()));
+            return Err(StoreError::ClosedByCompression {
+                session: session.clone(),
+                tip: crate::sessions::compression::tip(tx, session)?,
+            });
         }
     }
     Ok(())

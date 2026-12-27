@@ -19,7 +19,7 @@ use crate::{
 /// How to open a `state.db`.
 #[derive(Clone, Debug, Default)]
 pub struct StoreOptions {
-    /// The profile that the home belongs to, if it is one. A new chat gets it.
+    /// The profile name printed in repair command suggestions, if known.
     pub profile: Option<String>,
     /// The Hermes home. Inside it, the store repairs the rights of files that nobody can write to.
     pub home: Option<PathBuf>,

@@ -3,12 +3,12 @@
 //! `SQLite` can have a value of each type in each column, and Hermes takes it as it is. A Rust field has one type, so a
 //! value of another type goes to the unusual values of the row.
 
-use ferrmes_types::{EmptyIdError, StoredValue, UnusualValues};
+use ferrmes_types::{EmptyIdError, MessageId, StoredMessageId, StoredValue, UnusualValues};
 use rusqlite::{Error, Row, ffi, types::ValueRef};
 
 use crate::{
     StoreError,
-    hermes_format::{cell_to_int, for_sqlite},
+    hermes_format::{cell_to_int, parse_integer, repr::cell_repr},
 };
 
 /// The cells of a row, and the values that have no place in a field.
@@ -47,8 +47,34 @@ impl<'row> Cells<'row> {
     }
 
     /// The id of a message. It is a text in a file from an even older form.
-    pub(crate) fn row_id(&self) -> Result<i64, StoreError> {
-        for_sqlite(cell_to_int(self.get("id")?)?)
+    pub(crate) fn row_id(&self) -> Result<StoredMessageId, StoreError> {
+        let cell = self.get("id")?;
+        let number = match cell {
+            ValueRef::Integer(id) => return Ok(MessageId::new(id).into()),
+            ValueRef::Text(text) => str::from_utf8(text).ok().and_then(parse_integer),
+            ValueRef::Blob(text) if text.is_ascii() => {
+                str::from_utf8(text).ok().and_then(parse_integer)
+            }
+            ValueRef::Real(value) if value.is_finite() => {
+                let value = value.trunc();
+                Some(if value == 0.0 {
+                    "0".to_owned()
+                } else {
+                    format!("{value:.0}")
+                })
+            }
+            ValueRef::Real(value) if value.is_infinite() => {
+                return Err(StoreError::InfiniteInteger);
+            }
+            _ => {
+                cell_to_int(cell)?;
+                None
+            }
+        };
+        number
+            .as_deref()
+            .and_then(StoredMessageId::from_decimal)
+            .ok_or_else(|| StoreError::InvalidNumber(cell_repr(cell)))
     }
 
     pub(crate) fn get(&self, column: &str) -> rusqlite::Result<ValueRef<'row>> {

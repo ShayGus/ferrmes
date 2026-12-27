@@ -99,10 +99,7 @@ The other functions of the Hermes storage are not ported: titles and lists of ch
 
 - Hermes tells its start-up watchdog about long work in the file.
 - No command shows `Store::last_open_error` yet. Hermes shows it in chats and in the terminal.
-- Hermes finds the profile name from the file path. ferrmes takes it from the caller.
-- Hermes can create a chat with a parent for a branch, compression or a task.
-- Hermes can lease a turn, repair or adopt the row of a repeated message, and save a large group in chunks.
-- Two kinds of user messages are stored without `display_identity`, the check sum that finds copies of a message: a user message that starts like a summary of Hermes and has its full end mark, or has such a start after the delimiter; and a message into a running turn that has its own text for the model. Hermes adds a missing check sum itself.
+- Hermes can lease a turn. ferrmes does not expose this storage operation yet.
 - ferrmes searches for other programs with the open file on Linux, including systems without IPv6, and on macOS. On another system it does not repair a damaged table list or a damaged search index, because it cannot know if somebody uses the file.
 - `Store::renew_search_index` shows no progress while it works. In Hermes the command `hermes sessions optimize-storage` does.
 
@@ -118,6 +115,14 @@ The other functions of the Hermes storage are not ported: titles and lists of ch
 - `Store::reader_with_wait` gives a read its own wait time for other programs. `Store::long_reader` gives a long read its own connection, for up to four of them at a time.
 - `Reader::open` reads a file without a store. It never makes or upgrades a file. `ReadOptions::needs_all_parts` refuses a file that lacks a table or a column, and names it. The first such check of a program can save its list of columns in `cache/schema_columns.json` of that home.
 - The log gets the numbers of the readers each minute, a warning when all of them are busy, and a warning when more than four stores with their own connection use one file. The warning names the functions that opened them, from `StoreOptions::opened_by`.
+
+### Saving chats and messages
+
+A new chat keeps an explicit chat profile. Otherwise, `Store::store_owner` finds the database's profile by its path in the Hermes profile tree. An unrelated database has no path-derived owner. A child chat keeps its own values and takes only missing values from its parent. A branch or delegate does not take over the parent's route.
+
+New steer and summary messages carry a display identity. This value matches copies in the transcript and uses the live request when the message carries a summary.
+
+`Store::append_batch` saves a group in one transaction. Its result gives the stored row, ownership version, and whether each message was appended, repaired, or adopted. `Store::append_batch_with` can limit transaction size. On failure it reports the committed rows and message and tool call IDs needed for a retry. A write to a chat that compression closed reports the continuation. Read-only message IDs from old databases can be larger than a SQLite write ID.
 
 ### How the file stays safe
 

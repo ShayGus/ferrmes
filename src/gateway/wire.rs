@@ -8,6 +8,7 @@ use super::{
         AdmissionId, Generation, InstanceId, ProfileId, Revision, Sequence, SessionId,
         SubmissionId, SubscriptionId,
     },
+    saved::ShownRow,
     text::WireText,
     usage::TokenUsage,
 };
@@ -96,7 +97,7 @@ pub(super) struct Snapshot<'a> {
     pub(super) session_id: &'a SessionId,
     pub(super) stored_session_id: &'a SessionId,
     pub(super) subscription_id: SubscriptionId,
-    pub(super) messages: Vec<Value>,
+    pub(super) messages: Vec<ShownRow>,
     pub(super) message_count: usize,
     pub(super) running: bool,
     pub(super) authority_epoch: u32,

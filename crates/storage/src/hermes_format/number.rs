@@ -32,8 +32,9 @@ pub(crate) fn cell_to_int(cell: ValueRef<'_>) -> Result<i128, StoreError> {
         }
         ValueRef::Integer(number) => return Ok(number.into()),
         // `SQLite` keeps no such value in an id or in a text.
-        ValueRef::Real(_) => None,
-        ValueRef::Text(bytes) | ValueRef::Blob(bytes) => str::from_utf8(bytes).ok(),
+        ValueRef::Text(bytes) => str::from_utf8(bytes).ok(),
+        ValueRef::Blob(bytes) if bytes.is_ascii() => str::from_utf8(bytes).ok(),
+        ValueRef::Real(_) | ValueRef::Blob(_) => None,
     };
     let number = text.and_then(parse_integer);
     let number = number.ok_or_else(|| StoreError::InvalidNumber(cell_repr(cell)))?;
