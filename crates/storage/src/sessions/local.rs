@@ -504,13 +504,17 @@ fn sort_value(value: &serde_json::Value) -> serde_json::Value {
 }
 
 impl Reader {
-    /// Reads a local chat's parts, open record, and lineage check in one read transaction so a
-    /// concurrent reset cannot split them across two snapshots.
+    /// Looks up the chat with [`Self::session`] (retrying short I/O errors and reporting a damaged
+    /// database), then reads its parts, open record, and lineage check in one `read_once`
+    /// transaction so a concurrent reset cannot split them across two snapshots.
     ///
     /// # Errors
     ///
     /// If the file does not work.
     pub fn open_local(&self, id: &SessionId) -> Result<LocalChat, StoreError> {
+        if self.session(id)?.is_none() {
+            return Ok(LocalChat::Gone);
+        }
         self.read_once(|conn| {
             let tx = conn.unchecked_transaction()?;
             let Some(session) = super::session(&tx, id)? else {
@@ -547,18 +551,6 @@ impl Reader {
                 lineage,
             })
         })
-    }
-
-    /// The parts of a chat with a person at this computer, from the `first` one to the newest. The list is empty if the
-    /// first part is missing. A row with the same route that does not come from a part of the chat is no part of it.
-    ///
-    /// Returns `None` if a part is missing, or if a part before the newest one did not end with a new start.
-    ///
-    /// # Errors
-    ///
-    /// If the file does not work.
-    pub fn parts(&self, first: &SessionId) -> Result<Option<Vec<Session>>, StoreError> {
-        self.read_once(|conn| parts_on(conn, first))
     }
 }
 
@@ -849,7 +841,8 @@ mod tests {
             ("lost", None),
             ("circle", None),
         ] {
-            let parts = reader.parts(&SessionId::new(first).unwrap()).unwrap();
+            let first_id = SessionId::new(first).unwrap();
+            let parts = reader.read_once(|conn| parts_on(conn, &first_id)).unwrap();
             let parts = parts.as_ref().map(|parts| {
                 let ids = parts.iter().map(|part| part.id.as_str());
                 ids.collect::<Vec<_>>()
@@ -878,9 +871,37 @@ mod tests {
         let reader = store.reader().unwrap();
         let chat = SessionId::new("one").unwrap();
         let damaged = "file is not a database";
-        assert_eq!(reader.parts(&chat).unwrap_err().to_string(), damaged);
+        assert_eq!(
+            reader
+                .read_once(|conn| parts_on(conn, &chat))
+                .unwrap_err()
+                .to_string(),
+            damaged
+        );
         assert_eq!(log.lines(), [""; 0]);
         assert_eq!(reader.session(&chat).unwrap_err().to_string(), damaged);
+        assert_eq!(log.lines().len(), 1, "{:?}", log.lines());
+    }
+
+    #[test]
+    fn opening_a_local_chat_reports_damage() {
+        if !is_alone("sessions::local::tests::opening_a_local_chat_reports_damage") {
+            return;
+        }
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let log = Log::start();
+        let store = Store::open(&path, StoreOptions::default()).unwrap();
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .write_all(&[0])
+            .unwrap();
+        let reader = store.reader().unwrap();
+        let chat = SessionId::new("one").unwrap();
+        let damaged = "file is not a database";
+        assert_eq!(reader.open_local(&chat).unwrap_err().to_string(), damaged);
         assert_eq!(log.lines().len(), 1, "{:?}", log.lines());
     }
 
