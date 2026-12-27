@@ -266,10 +266,7 @@ fn write_chunk(
         checked_fields(&item.message)?;
     }
     check_open(tx, session)?;
-    let ResolvedChunk {
-        mut pending,
-        missing_address,
-    } = resolve_chunk(tx, session, messages, warnings)?;
+    let mut pending = resolve_chunk(tx, session, messages, warnings)?;
     let mut clock = Timestamp::now();
     let mut open_calls = OpenCalls::default();
     let mut counts = (0, 0);
@@ -277,7 +274,7 @@ fn write_chunk(
     for (item, row) in messages
         .iter_mut()
         .zip(&mut pending)
-        .filter_map(|(item, pending)| pending.insert.then_some((item, &mut pending.row)))
+        .filter(|(_, pending)| matches!(pending, PendingRow::Insert))
     {
         let fields = Fields::from(&item.message.body).in_batch();
         item.links = open_calls.complete(fields, std::mem::take(&mut item.links));
@@ -299,7 +296,7 @@ fn write_chunk(
         if has_checkpoint(fields) {
             newest_checkpoint = Some(id);
         }
-        *row = Some(Appended {
+        *row = PendingRow::Ready(Appended {
             id,
             timestamp,
             uid: Some(uid.clone()),
@@ -315,42 +312,62 @@ fn write_chunk(
     if counts.0 > 0 {
         add_to_counts(tx, session, counts.0, counts.1)?;
     }
-    for (item, row) in messages
-        .iter_mut()
-        .zip(&mut pending)
-        .filter_map(|(item, pending)| pending.row.as_mut().map(|row| (item, row)))
-    {
-        if row.disposition == RowDisposition::Appended {
-            row.snapshot = Some(repair::inserted_snapshot(tx, row.id)?);
-        }
-        item.message.uid.clone_from(&row.uid);
-        item.links.clone_from(&row.links);
-    }
-    Ok(Chunk {
-        rows: pending
-            .into_iter()
-            .filter_map(|pending| pending.row)
-            .collect(),
-        missing_address,
-    })
+    finish_chunk(tx, session, messages, pending)
 }
 
-struct PendingRow {
-    row: Option<Appended>,
-    insert: bool,
+// Hermes stamps a skipped restored message from the active row after all writes in its chunk.
+enum PendingRow {
+    Insert,
+    Restored,
+    MissingAddress,
+    Ready(Appended),
 }
 
-struct ResolvedChunk {
+fn finish_chunk(
+    tx: &Transaction<'_>,
+    session: &SessionId,
+    messages: &mut [BatchMessage],
     pending: Vec<PendingRow>,
-    missing_address: bool,
+) -> Result<Chunk, StoreError> {
+    let inserted: HashSet<_> = pending
+        .iter()
+        .filter_map(|row| match row {
+            PendingRow::Ready(row) if row.disposition == RowDisposition::Appended => Some(row.id),
+            _ => None,
+        })
+        .collect();
+    let mut chunk = Chunk::default();
+    for (item, pending) in messages.iter_mut().zip(pending) {
+        let mut row = match pending {
+            PendingRow::Ready(mut row) => {
+                if row.disposition == RowDisposition::Appended {
+                    row.snapshot = Some(repair::inserted_snapshot(tx, row.id)?);
+                }
+                Some(row)
+            }
+            PendingRow::Restored => repair::restored_outcome(tx, session, item)?,
+            PendingRow::MissingAddress | PendingRow::Insert => None,
+        };
+        if let Some(row) = &mut row {
+            if inserted.contains(&row.id) {
+                row.disposition = RowDisposition::Appended;
+            }
+            item.message.uid.clone_from(&row.uid);
+            item.links.clone_from(&row.links);
+        } else {
+            chunk.missing_address = true;
+        }
+        chunk.rows.extend(row);
+    }
+    Ok(chunk)
 }
 
 fn resolve_chunk(
     tx: &Transaction<'_>,
     session: &SessionId,
-    messages: &mut [BatchMessage],
+    messages: &[BatchMessage],
     warnings: &mut Vec<&'static str>,
-) -> Result<ResolvedChunk, StoreError> {
+) -> Result<Vec<PendingRow>, StoreError> {
     let mut pending = Vec::with_capacity(messages.len());
     let limits = repair::later_checkpoints(tx, session, messages)?;
     let restored_uids: HashSet<_> = messages
@@ -358,17 +375,15 @@ fn resolve_chunk(
         .filter(|item| matches!(item.replay, BatchReplay::Restored { .. }))
         .filter_map(|item| item.message.uid.clone())
         .collect();
-    let mut missing_address = false;
-    for (item, limit) in messages.iter_mut().zip(limits) {
-        let mut row = repair::existing(tx, session, item, warnings)?;
-        let mut insert = row.is_none();
-        if insert
-            && item
-                .message
-                .uid
-                .as_ref()
-                .is_some_and(|uid| restored_uids.contains(uid))
-            && let Some(stored) = repair::restored(
+    for (item, limit) in messages.iter().zip(limits) {
+        let row = if let Some(row) = repair::existing(tx, session, item, warnings)? {
+            PendingRow::Ready(row)
+        } else if item
+            .message
+            .uid
+            .as_ref()
+            .is_some_and(|uid| restored_uids.contains(uid))
+            && repair::restored(
                 tx,
                 session,
                 item,
@@ -377,39 +392,27 @@ fn resolve_chunk(
                 warnings,
             )?
         {
-            insert = false;
-            if matches!(item.replay, BatchReplay::Restored { .. }) {
-                row = stored.newest_same_role;
-                missing_address |= row.is_none();
-            } else if let BatchReplay::Addressed {
-                target,
-                ref snapshot,
-            } = item.replay
-                && let Some(timestamp) = item.message.timestamp
-            {
-                row = Some(Appended {
-                    id: target,
-                    timestamp,
-                    uid: item.message.uid.clone(),
-                    links: item.links.clone(),
-                    disposition: RowDisposition::Repaired,
-                    snapshot: Some(snapshot.clone().unwrap_or_default()),
-                    canonical: None,
-                });
-            } else {
-                missing_address = true;
+            match (&item.replay, item.message.timestamp) {
+                (BatchReplay::Restored { .. }, _) => PendingRow::Restored,
+                (BatchReplay::Addressed { target, snapshot }, Some(timestamp)) => {
+                    PendingRow::Ready(Appended {
+                        id: *target,
+                        timestamp,
+                        uid: item.message.uid.clone(),
+                        links: item.links.clone(),
+                        disposition: RowDisposition::Repaired,
+                        snapshot: Some(snapshot.clone().unwrap_or_default()),
+                        canonical: None,
+                    })
+                }
+                _ => PendingRow::MissingAddress,
             }
-        }
-        if let Some(row) = &row {
-            item.message.uid.clone_from(&row.uid);
-            item.links.clone_from(&row.links);
-        }
-        pending.push(PendingRow { row, insert });
+        } else {
+            PendingRow::Insert
+        };
+        pending.push(row);
     }
-    Ok(ResolvedChunk {
-        pending,
-        missing_address,
-    })
+    Ok(pending)
 }
 
 /// The time of the message. Hermes does not save a time that makes no sense.

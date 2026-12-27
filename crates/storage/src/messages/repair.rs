@@ -49,6 +49,7 @@ const META: &[&str] = &[
     "display_metadata",
 ];
 const BY_ID: &str = "SELECT * FROM messages WHERE session_id = ? AND id = ?";
+const LOGICAL: &str = "SELECT * FROM messages WHERE session_id = ? AND active = 1 AND role = ? AND message_uid = ? ORDER BY id DESC LIMIT 1";
 
 fn snapshot(row: &Row<'_>) -> rusqlite::Result<String> {
     let mut digest = Blake2b::<U16>::new();
@@ -173,7 +174,7 @@ pub(super) fn existing(
             else {
                 return Ok(None);
             };
-            let mut query = tx.prepare_cached("SELECT * FROM messages WHERE session_id = ? AND active = 1 AND role = ? AND message_uid = ? ORDER BY id DESC LIMIT 1")?;
+            let mut query = tx.prepare_cached(LOGICAL)?;
             let mut rows = query.query((session.as_str(), fields.role.as_str(), uid))?;
             rows.next()?
                 .map(|row| repair(tx, session, item, fields, row, Some(snapshot), warnings))
@@ -183,10 +184,6 @@ pub(super) fn existing(
     }
 }
 
-pub(super) struct RestoredRow {
-    pub(super) newest_same_role: Option<Appended>,
-}
-
 pub(super) fn restored(
     tx: &Transaction<'_>,
     session: &SessionId,
@@ -194,17 +191,18 @@ pub(super) fn restored(
     fields: Fields<'_>,
     checkpoint_limit: i64,
     warnings: &mut Vec<&'static str>,
-) -> Result<Option<RestoredRow>, StoreError> {
+) -> Result<bool, StoreError> {
     let Some(uid) = &item.message.uid else {
-        return Ok(None);
+        return Ok(false);
     };
     let uid_text = uid
         .as_wtf8()
         .as_str()
         .map_err(|_| StoreError::HalfCharacter)?;
-    let mut query = tx.prepare_cached("SELECT * FROM messages WHERE session_id = ? AND active = 1 AND message_uid = ? ORDER BY (role IS ?) DESC, id DESC")?;
-    let mut rows = query.query((session.as_str(), uid_text, fields.role.as_str()))?;
-    let mut newest = None;
+    let mut query = tx.prepare_cached(
+        "SELECT * FROM messages WHERE session_id = ? AND active = 1 AND message_uid = ?",
+    )?;
+    let mut rows = query.query((session.as_str(), uid_text))?;
     while let Some(row) = rows.next()? {
         let time = Timestamp::from_secs_f64(row.get("timestamp")?);
         let values = NewRow {
@@ -217,22 +215,6 @@ pub(super) fn restored(
             links: &item.links,
         }
         .values()?;
-        if newest.is_none()
-            && row.get_ref("role")? == ValueRef::Text(fields.role.as_str().as_bytes())
-        {
-            let id = MessageId::new(row.get("id")?);
-            let mut cells = Cells::new(row)?;
-            let links = restored_links(&item.links, &read::message_links(&mut cells)?);
-            newest = Some(Appended {
-                id,
-                timestamp: time,
-                uid: cells.id("message_uid")?,
-                links,
-                disposition: RowDisposition::Repaired,
-                snapshot: Some(snapshot(row)?),
-                canonical: None,
-            });
-        }
         let mut same = true;
         for (column, value) in &values {
             if !OWNED.contains(column)
@@ -280,12 +262,42 @@ pub(super) fn restored(
             break;
         }
         if same {
-            return Ok(Some(RestoredRow {
-                newest_same_role: newest,
-            }));
+            return Ok(true);
         }
     }
-    Ok(None)
+    Ok(false)
+}
+
+pub(super) fn restored_outcome(
+    tx: &Transaction<'_>,
+    session: &SessionId,
+    item: &BatchMessage,
+) -> Result<Option<Appended>, StoreError> {
+    let Some(uid) = item
+        .message
+        .uid
+        .as_ref()
+        .and_then(|uid| uid.as_wtf8().as_str().ok())
+    else {
+        return Ok(None);
+    };
+    let fields = Fields::from(&item.message.body);
+    let mut query = tx.prepare_cached(LOGICAL)?;
+    let mut rows = query.query((session.as_str(), fields.role.as_str(), uid))?;
+    let Some(row) = rows.next()? else {
+        return Ok(None);
+    };
+    let mut cells = Cells::new(row)?;
+    let links = restored_links(&item.links, &read::message_links(&mut cells)?);
+    Ok(Some(Appended {
+        id: MessageId::new(row.get("id")?),
+        timestamp: Timestamp::from_secs_f64(row.get("timestamp")?),
+        uid: cells.id("message_uid")?,
+        links,
+        disposition: RowDisposition::Repaired,
+        snapshot: Some(snapshot(row)?),
+        canonical: None,
+    }))
 }
 
 fn restored_links(
