@@ -18,6 +18,7 @@ use std::{
 };
 
 use chrono::{DateTime, TimeDelta, Utc};
+use ferrmes_channels::own_command;
 #[cfg(test)]
 use ferrmes_storage::profile_lock::is_alive;
 pub(super) use ferrmes_storage::profile_lock::{OwnershipError, ProcessStat, process_stat};
@@ -370,7 +371,7 @@ impl RunningGateway {
             .into_iter()
             .chain(read_record(&lock))
             .find(|record| {
-                is_held && is_record_of_a_running_process(record) && is_of_a_gateway(record, home)
+                is_held && is_of_a_gateway(record, home) && is_a_live_gateway(record, home)
             });
         // Only a gateway that holds the lock gives way, and only its own process file proves it.
         let gives_way = holder.is_some()
@@ -383,8 +384,8 @@ impl RunningGateway {
             read_record(&in_home("gateway_state.json")).filter(|state| {
                 let has_ended = [Value::Null, "stopped".into(), "startup_failed".into()];
                 !has_ended.contains(&state["gateway_state"])
-                    && is_of_a_gateway(state, home)
-                    && (is_the_same_process(state) || is_a_live_gateway(state, home))
+                    && is_of_this_home(state, home)
+                    && is_a_live_gateway(state, home)
             })
         })?;
         Some(Self {
@@ -439,9 +440,8 @@ pub(super) fn prove_the_gateway(pid: i64, home: &ProfileHome) -> Result<(), Stri
         }
         Some(_) => {}
     }
-    let command = fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
-    let command = String::from_utf8_lossy(&command);
-    let words: Vec<_> = command.split('\0').collect();
+    let command = command_of(pid).unwrap_or_default();
+    let words: Vec<_> = command.split(' ').collect();
     if names_another_home(&words, home) {
         return Err(format!(
             "target PID {pid} command line explicitly advertises a different profile than HERMES_HOME {ours}."
@@ -538,11 +538,18 @@ fn says_it_is_a_gateway(record: &Value) -> bool {
 fn starts_a_gateway(command: &str) -> bool {
     const PROGRAMS_OF_A_GATEWAY: [&str; 2] = ["hermes-gateway", "desktop-gateway.py"];
     const PROGRAMS: [&str; 2] = ["hermes", env!("CARGO_PKG_NAME")];
-    let command = command.to_lowercase();
-    let words: Vec<_> = command
-        .split_whitespace()
+    let Some(words) = own_words(command) else {
+        return false;
+    };
+    let words: Vec<_> = words
+        .iter()
         .map(|word| word.trim_matches(['"', '\'']))
         .collect();
+    let program = words.first().and_then(|word| word.rsplit('/').next());
+    // `launchd` starts a gateway with this program, and the gateway is its child.
+    if program == Some("osascript") {
+        return false;
+    }
     let names_one_of = |programs: [&str; 2]| {
         let mut names = words.iter().map(|word| word.rsplit('/').next());
         names.any(|name| programs.map(Some).contains(&name))
@@ -558,7 +565,7 @@ fn starts_a_gateway(command: &str) -> bool {
     if !names_one_of(PROGRAMS)
         && !["hermes_cli.main", "hermes_cli/main.py"]
             .iter()
-            .any(|module| command.contains(module))
+            .any(|module| words.iter().any(|word| word.contains(module)))
     {
         return false;
     }
@@ -598,37 +605,31 @@ fn is_the_same_process(record: &Value) -> bool {
         .is_some_and(|stat| stat.state != "Z" && record["start_time"] == stat.start_time)
 }
 
-/// Whether the process of a record runs, and its command starts a gateway for this home. A record can lack the start time,
-/// and not each system tells the one of a process. The rules are those of `_record_matches_live_gateway_pid` of Hermes.
+/// Whether the process of a record runs, and its command starts a gateway for this home. The rules are those of
+/// `_live_pid_from_record` and `_record_matches_live_gateway_pid` of Hermes.
 fn is_a_live_gateway(record: &Value, home: &ProfileHome) -> bool {
     let Some(pid) = recorded_pid(record).filter(|_| is_record_of_a_running_process(record)) else {
         return false;
     };
-    let Some(command) = command_of(pid).map(|words| words.join(" ")) else {
+    let Some(command) = command_of(pid) else {
         return says_it_is_a_gateway(record);
     };
-    starts_a_gateway(&command)
-        && (is_command_of(&command, home)
-            || home::named_profile(home.path()).is_some() && host::serves(pid, home))
+    starts_a_gateway(&command) && (is_command_of(&command, home) || host::serves(pid, home))
 }
 
 /// Whether the command of a gateway is for this home. A gateway of a named profile must name it, and the one of the default
 /// profile must name no other. The rules are those of `_command_line_belongs_to_profile` of Hermes.
 fn is_command_of(command: &str, home: &ProfileHome) -> bool {
-    let lower = command.to_lowercase();
-    // Hermes takes `-P` of Python for `-p`, but not before the source text of `-c`.
-    let is_inline = command.split_whitespace().any(|word| word == "-c");
-    let words = if is_inline { command } else { &lower };
-    let words: Vec<_> = words.split_whitespace().collect();
+    let words = own_words(command).unwrap_or_default();
     let named = words.iter().enumerate().find_map(|(at, word)| {
         word.strip_prefix("--profile=").or_else(|| {
-            let next = words.get(at + 1).copied();
-            next.filter(|_| ["-p", "--profile"].contains(word))
+            let next = words.get(at + 1).map(String::as_str);
+            next.filter(|_| ["-p", "--profile"].contains(&word.as_str()))
         })
     });
     let is_named = |name: &str| named.is_some_and(|named| named.eq_ignore_ascii_case(name));
     // One space at each end, because a path can have a space too.
-    let text = format!(" {} ", lower.replace(['"', '\''], ""));
+    let text = format!(" {} ", command.to_lowercase().replace(['"', '\''], ""));
     let ours = home.path().display().to_string().to_lowercase();
     let has_our_home = ["", "/"]
         .iter()
@@ -640,6 +641,14 @@ fn is_command_of(command: &str, home: &ProfileHome) -> bool {
                 && (has_our_home || !text.contains(" hermes_home="))
         }
     }
+}
+
+/// The words of the command that a process runs itself, in small letters. `None` for a process that only carries the
+/// command of another one, such as the watcher that starts a gateway again.
+fn own_words(command: &str) -> Option<Vec<String>> {
+    let words: Vec<_> = command.split_whitespace().collect();
+    let own = own_command(&words)?.to_lowercase();
+    Some(own.split('\0').map(str::to_owned).collect())
 }
 
 /// Replaces a file in one step, so that a reader never sees a part of it. Only the user can read it.
@@ -904,6 +913,33 @@ mod tests {
         assert_eq!(fs::read_dir(other_disk.path()).unwrap().count(), 0);
     }
 
+    /// A process with this command, until its value goes away.
+    #[cfg(target_os = "linux")]
+    struct Running(process::Child);
+
+    #[cfg(target_os = "linux")]
+    impl Running {
+        fn start(folder: &Path, words: &[&str]) -> Self {
+            let program = folder.join("hermes");
+            fs::write(&program, "read -r end\n").unwrap();
+            let mut command = process::Command::new("sh");
+            command.arg(&program).args(words);
+            Self(command.stdin(process::Stdio::piped()).spawn().unwrap())
+        }
+
+        fn id(&self) -> u32 {
+            self.0.id()
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    impl Drop for Running {
+        fn drop(&mut self) {
+            drop(self.0.stdin.take());
+            self.0.wait().ok();
+        }
+    }
+
     /// The record of a process, as a gateway for chats writes it.
     #[cfg(target_os = "linux")]
     fn record_of(pid: u32, home: &ProfileHome) -> Value {
@@ -927,7 +963,12 @@ mod tests {
 
     /// Whether the gateway that `gateway.pid`, `gateway.lock` and `gateway_state.json` name gives way.
     #[cfg(target_os = "linux")]
-    fn found(home: &ProfileHome, is_held: bool, files: [&Value; 3]) -> Option<bool> {
+    fn found(
+        home: &ProfileHome,
+        gateway: &Running,
+        is_held: bool,
+        files: [&Value; 3],
+    ) -> Option<bool> {
         for (name, record) in ["gateway.pid", "gateway.lock", "gateway_state.json"]
             .into_iter()
             .zip(files)
@@ -939,7 +980,7 @@ mod tests {
             lock.lock().unwrap();
         }
         let found = RunningGateway::find(home)?;
-        assert_eq!(found.pid, i64::from(process::id()));
+        assert_eq!(found.pid, i64::from(gateway.id()));
         Some(found.gives_way)
     }
 
@@ -956,6 +997,7 @@ mod tests {
             "python -m gateway.run",
             "/usr/local/bin/hermes-gateway",
             "/opt/ferrmes gateway run --sessions-only",
+            "python -c import os, re, sys\nfrom hermes_cli.main import main\nsys.exit(main()) gateway run",
         ] {
             assert!(starts_a_gateway(command), "{command}");
         }
@@ -967,6 +1009,10 @@ mod tests {
             "hermes chat",
             "vim gateway run",
             "-c gateway run",
+            // It starts the gateway later, as `_spawn_gateway_restart_watcher` does.
+            "python -c import sys, time; time.sleep(1) 123 python -m hermes_cli.main gateway run",
+            "python -X utf8 -uc import sys, time; time.sleep(1) 123 hermes gateway run",
+            "osascript -l JavaScript -e hermes gateway run",
         ] {
             assert!(!starts_a_gateway(command), "{command}");
         }
@@ -994,7 +1040,7 @@ mod tests {
             "HERMES_HOME=<root>/ hermes gateway run",
             "HERMES_HOME='<root>' hermes gateway run",
             "FOO=HERMES_HOME=/x hermes gateway run",
-            "python -P -c main() gateway run",
+            "python -P -c import os, re, sys\nfrom hermes_cli.main import main\nsys.exit(main()) gateway run",
         ] {
             assert!(is_of(&root, command), "{command}");
         }
@@ -1025,42 +1071,39 @@ mod tests {
     }
 
     /// `test_runtime_status_running_pid_rejects_pid_reused_by_other_profile` and
-    /// `test_runtime_status_running_pid_accepts_matching_profile_cmdline` of Hermes, without a start time. That is how each
-    /// record is on macOS.
+    /// `test_runtime_status_running_pid_accepts_matching_profile_cmdline` of Hermes. The command decides, with a start time
+    /// that is right and also without one.
     #[test]
     #[cfg(target_os = "linux")]
-    fn a_state_file_without_a_start_time_needs_the_command_of_the_gateway() {
+    fn a_record_needs_the_command_of_the_gateway() {
         let folder = tempfile::tempdir().unwrap();
-        let program = folder.path().join("hermes");
-        fs::write(&program, "read -r end\n").unwrap();
-        let named = folder.path().join("profiles/ops");
+        let root = folder.path();
+        let named = root.join("profiles/ops");
         fs::create_dir_all(&named).unwrap();
         let is_found = |home: &Path, words: &[&str]| {
             let home = ProfileHome::existing(home).unwrap();
-            let mut gateway = process::Command::new("sh")
-                .arg(&program)
-                .args(words)
-                .stdin(process::Stdio::piped())
-                .spawn()
-                .unwrap();
-            let state = with(&record_of(gateway.id(), &home), "start_time", Value::Null);
-            fs::write(home.path().join("gateway_state.json"), state.to_string()).unwrap();
-            let found = RunningGateway::find(&home).map(|found| found.pid);
-            drop(gateway.stdin.take());
-            gateway.wait().unwrap();
-            assert!(found.is_none_or(|found| found == i64::from(gateway.id())));
-            assert!(RunningGateway::find(&home).is_none());
-            found.is_some()
+            let gateway = Running::start(root, words);
+            let full = record_of(gateway.id(), &home);
+            let timeless = with(&full, "start_time", Value::Null);
+            let none = &Value::Null;
+            let answers = [&full, &timeless].map(|record| {
+                [
+                    (true, [record, record, none]),
+                    (false, [none, none, record]),
+                ]
+                .map(|(is_held, files)| found(&home, &gateway, is_held, files).is_some())
+            });
+            assert_eq!(answers[0], answers[1], "{words:?}");
+            assert_eq!(answers[0][0], answers[0][1], "{words:?}");
+            answers[0][0]
         };
-        assert!(is_found(folder.path(), &["gateway", "run", "--replace"]));
-        assert!(is_found(
-            &named,
-            &["-p", "ops", "gateway", "run", "--replace"]
-        ));
+        assert!(is_found(root, &["gateway", "run", "--replace"]));
+        assert!(is_found(root, &["gateway", "restart"]));
+        assert!(is_found(&named, &["-p", "ops", "gateway", "run"]));
         // The number is now of another program.
-        assert!(!is_found(folder.path(), &["-p", "ops", "gateway", "run"]));
+        assert!(!is_found(root, &["-p", "ops", "gateway", "run"]));
         assert!(!is_found(&named, &["gateway", "run", "--replace"]));
-        assert!(!is_found(folder.path(), &["chat"]));
+        assert!(!is_found(root, &["chat"]));
     }
 
     /// Cases of `test_replace_ownership_guard.py`, `test_status.py` and
@@ -1074,19 +1117,21 @@ mod tests {
         while process_stat(&ended.id().to_string()).unwrap().state != "Z" {
             std::thread::yield_now();
         }
-        let this = record_of(process::id(), &home);
+        let gateway = Running::start(folder.path(), &["gateway", "run"]);
+        let found = |is_held, files: [&Value; 3]| found(&home, &gateway, is_held, files);
+        let this = record_of(gateway.id(), &home);
         let full = with(&this, "argv", json!(["hermes", "gateway", "run"]));
         let none = &Value::Null;
-        assert_eq!(found(&home, true, [&this, &full, none]), Some(true));
-        assert_eq!(found(&home, true, [&full, &full, none]), Some(false));
-        assert_eq!(found(&home, true, [none, &this, none]), Some(false));
+        assert_eq!(found(true, [&this, &full, none]), Some(true));
+        assert_eq!(found(true, [&full, &full, none]), Some(false));
+        assert_eq!(found(true, [none, &this, none]), Some(false));
         // The process file is of another gateway, which has ended.
         let old = record_of(ended.id(), &home);
-        assert_eq!(found(&home, true, [&old, &full, none]), Some(false));
+        assert_eq!(found(true, [&old, &full, none]), Some(false));
         // A number from another container means nothing here.
         for namespace in [json!("1"), json!(1)] {
             let elsewhere = with(&this, "pidns", namespace);
-            assert_eq!(found(&home, true, [&elsewhere, &elsewhere, none]), None);
+            assert_eq!(found(true, [&elsewhere, &elsewhere, none]), None);
         }
         ended.wait().unwrap();
     }
@@ -1097,23 +1142,21 @@ mod tests {
     fn without_the_lock_a_gateway_is_found_by_its_state() {
         let folder = tempfile::tempdir().unwrap();
         let home = home_in(folder.path());
-        let this = record_of(process::id(), &home);
+        let gateway = Running::start(folder.path(), &["gateway", "run"]);
+        let found = |is_held, files: [&Value; 3]| found(&home, &gateway, is_held, files);
+        let this = record_of(gateway.id(), &home);
         let none = &Value::Null;
-        assert_eq!(found(&home, false, [&this, &this, none]), None);
-        assert_eq!(found(&home, false, [none, none, &this]), Some(false));
+        assert_eq!(found(false, [&this, &this, none]), None);
+        assert_eq!(found(false, [none, none, &this]), Some(false));
         // Hermes ends only a gateway that holds its lock.
-        assert_eq!(found(&home, false, [&this, none, &this]), Some(false));
+        assert_eq!(found(false, [&this, none, &this]), Some(false));
         for (name, value) in [
             ("start_time", json!(1)),
-            ("start_time", json!(null)),
             ("gateway_state", json!("stopped")),
             ("gateway_state", json!("startup_failed")),
             ("hermes_home", json!("/")),
         ] {
-            assert_eq!(
-                found(&home, false, [none, none, &with(&this, name, value)]),
-                None
-            );
+            assert_eq!(found(false, [none, none, &with(&this, name, value)]), None);
         }
     }
 }

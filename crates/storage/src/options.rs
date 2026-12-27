@@ -31,6 +31,9 @@ pub struct StoreOptions {
 impl StoreOptions {
     /// Hermes looks for the program that keeps the chats by its name, and it has only one.
     pub(crate) fn check_provider(&self, path: &Path) -> Result<(), StoreError> {
+        if self.database.is_borrowed {
+            return Ok(());
+        }
         match &self.database.now().provider {
             Some(provider) if provider != "sqlite" => Err(StoreError::UnknownProvider {
                 provider: provider.clone(),
@@ -86,6 +89,8 @@ pub struct DatabaseSettings {
     provider: Option<String>,
     /// `sessions.search_slow_ms`, if it is a number.
     search_slow_ms: Option<f64>,
+    /// These settings are those of another home.
+    is_borrowed: bool,
     source: Option<Source>,
 }
 
@@ -153,6 +158,16 @@ impl DatabaseSettings {
         }));
         Self {
             source: Some(source),
+            ..self
+        }
+    }
+
+    /// The settings for a home that has no `config.yaml`. Hermes takes all of them from the home of the program, but not the
+    /// provider: without a file of its own, a home has `sqlite`.
+    #[must_use]
+    pub fn for_a_home_without_settings(self) -> Self {
+        Self {
+            is_borrowed: true,
             ..self
         }
     }
@@ -242,6 +257,7 @@ impl DatabaseSettings {
             synchronous: setting("synchronous"),
             provider: None,
             search_slow_ms: None,
+            is_borrowed: false,
             source: None,
         }
     }

@@ -617,16 +617,22 @@ fn bootstrap(words: &[&str]) -> Option<String> {
     None
 }
 
+/// The command that a process runs itself, with `\0` between its words. The words after the source text of an inline
+/// Python program are only its data, such as the gateway that a watcher starts later. A launcher of Hermes runs them in
+/// its own process. For another inline program, this is `None`.
+#[must_use]
+pub fn own_command(words: &[&str]) -> Option<String> {
+    match inline_source(words) {
+        Some(start) => bootstrap(&words[start..]),
+        None => Some(words.join("\0")),
+    }
+}
+
 fn gateway_command(input: &[u8]) -> bool {
     let raw = String::from_utf8_lossy(input);
     let words = raw.split('\0').collect::<Vec<_>>();
-    let command = if let Some(start) = inline_source(&words) {
-        let Some(command) = bootstrap(&words[start..]) else {
-            return false;
-        };
-        command.into()
-    } else {
-        raw
+    let Some(command) = own_command(&words) else {
+        return false;
     };
     let args = command.replace('\\', "/").to_lowercase();
     let words: Vec<_> = args

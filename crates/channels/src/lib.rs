@@ -58,7 +58,7 @@ pub use event::{
 pub use file_cache::{CacheError, CachedFile, CloseFolder, FileCache, FileHint, FileKind};
 pub use listener::ListenError;
 pub use notices::Notices;
-pub use platform_lock::ScopedLockOwner;
+pub use platform_lock::{ScopedLockOwner, own_command};
 pub use proxies::Proxies;
 pub use relay::{
     RelayChannel, RelayDescriptor, RelayIdentity, RelayIdentityProvider, RelayLinkError,

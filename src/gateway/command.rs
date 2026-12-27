@@ -53,13 +53,14 @@ impl CommandHome {
     }
 }
 
-/// The options of another profile. A profile without settings uses those of the one in `ours`.
+/// The options of another profile. A profile without settings uses those of the one in `ours`, but not its provider.
 pub(super) async fn options_for(home: &Path, ours: &StoreOptions) -> StoreOptions {
     if !home.join("config.yaml").exists() {
         return StoreOptions {
             profile: Some(profile_name(home).to_owned()),
             home: Some(home.to_owned()),
-            ..ours.clone()
+            database: ours.database.clone().for_a_home_without_settings(),
+            opened_by: ours.opened_by,
         };
     }
     let config = Config::read(home).await;

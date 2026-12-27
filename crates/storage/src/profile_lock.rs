@@ -10,6 +10,7 @@ use std::{
     io::{self, Seek},
     os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
+    process::Command,
 };
 
 const ONLY_OWNER: u32 = 0o600;
@@ -34,16 +35,44 @@ pub enum OwnershipError {
     Write { path: PathBuf, source: io::Error },
 }
 
-/// What Linux says about a process.
+/// What the system says about a process.
 pub struct ProcessStat {
     /// `Z` is a process that has ended.
     pub state: String,
     pub parent: i64,
-    /// Clock ticks from the start of the computer.
+    /// Clock ticks from the start of the computer on Linux, and hundredths of a second from 1970 on macOS. These are the
+    /// numbers in the records of Hermes.
     pub start_time: u64,
 }
 
+/// `process` is a number or `self`.
 #[must_use]
+#[cfg(target_os = "macos")]
+pub fn process_stat(process: &str) -> Option<ProcessStat> {
+    use libproc::{bsd_info::BSDInfo, proc_pid::pidinfo};
+    /// `SZOMB` in `sys/proc.h`.
+    const ZOMBIE: u32 = 5;
+    /// With this argument the system also shows a program that has ended.
+    const ALSO_ZOMBIES: u64 = 1;
+    let pid = match process {
+        "self" => std::process::id().try_into().ok()?,
+        pid => pid.parse().ok()?,
+    };
+    let info = pidinfo::<BSDInfo>(pid, ALSO_ZOMBIES).ok()?;
+    let whole = info.pbi_start_tvsec * 100 + info.pbi_start_tvusec / 10_000;
+    let rest = info.pbi_start_tvusec % 10_000;
+    // `round` of Python: a half goes to the even number.
+    let is_up = rest > 5_000 || (rest == 5_000 && whole % 2 == 1);
+    Some(ProcessStat {
+        state: if info.pbi_status == ZOMBIE { "Z" } else { "R" }.to_owned(),
+        parent: info.pbi_ppid.into(),
+        start_time: whole + u64::from(is_up),
+    })
+}
+
+/// `process` is a number or `self`.
+#[must_use]
+#[cfg(not(target_os = "macos"))]
 pub fn process_stat(process: &str) -> Option<ProcessStat> {
     const FIELDS_BETWEEN: usize = 17;
     let stat = fs::read_to_string(format!("/proc/{process}/stat")).ok()?;
@@ -187,20 +216,64 @@ pub fn is_record_of_a_running_process(record: &Value) -> bool {
         return true;
     };
     // Another start time is a new process with an old number.
-    stat.state != "Z"
-        && record["start_time"]
-            .as_u64()
-            .is_none_or(|recorded| recorded == stat.start_time)
+    let recorded = &record["start_time"];
+    stat.state != "Z" && (recorded.is_null() || *recorded == stat.start_time)
 }
 
-/// The words that started a process. `None` when nobody can read them.
+/// The command that started a process, with one space between its words. `None` when nobody can read it.
+///
+/// As `_read_process_cmdline` of Hermes, it asks `ps` when the system gives no words. On macOS, only `ps` can read the
+/// command of another user.
 #[must_use]
-pub fn command_of(pid: i64) -> Option<Vec<String>> {
-    holders::words(pid.try_into().ok()?)
+pub fn command_of(pid: i64) -> Option<String> {
+    let pid = u32::try_from(pid).ok()?;
+    if let Some(words) = holders::words(pid) {
+        return Some(words.join(" "));
+    }
+    let shown = Command::new("ps")
+        .args(["-p", &pid.to_string(), "-o", "command="])
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&shown.stdout).trim().to_owned();
+    (shown.status.success() && !text.is_empty()).then_some(text)
 }
 
 /// The number of the process in a record. Old versions of Hermes wrote only the number.
 #[must_use]
 pub fn recorded_pid(record: &Value) -> Option<i64> {
     record.as_i64().or_else(|| record["pid"].as_i64())
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// `_get_process_start_time`, `_start_times_conflict` and `_read_process_cmdline` of Hermes give an answer on macOS too.
+    #[test]
+    fn a_process_has_a_start_time_and_a_command_on_each_system() {
+        let mut child = Command::new("sh")
+            .args(["-c", "read -r end", "a gateway"])
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let pid = i64::from(child.id());
+        let stat = || process_stat(&pid.to_string()).unwrap();
+        let started = stat().start_time;
+        assert!(started >= process_stat("self").unwrap().start_time);
+        assert_eq!(stat().parent, i64::from(std::process::id()));
+        assert_eq!(command_of(pid).unwrap(), "sh -c read -r end a gateway");
+        let runs = |start_time: Value| {
+            is_record_of_a_running_process(&json!({"pid": pid, "start_time": start_time}))
+        };
+        assert!(runs(json!(started)) && runs(json!(null)));
+        assert!(!runs(json!(started + 1)) && !runs(json!("x")));
+        drop(child.stdin.take());
+        while stat().state != "Z" {
+            std::thread::yield_now();
+        }
+        assert!(!runs(json!(started)));
+        child.wait().unwrap();
+    }
 }

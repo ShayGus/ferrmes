@@ -991,7 +991,9 @@ fn make(folder: &Path) -> io::Result<()> {
 /// The name of this run of the computer, or of the container.
 fn boot_epoch() -> String {
     let boot = fs::read_to_string("/proc/sys/kernel/random/boot_id").unwrap_or_default();
-    let first_process = ownership::process_stat("1").map(|stat| stat.start_time);
+    // Without `/proc`, Hermes has no name for the run.
+    let first_process = ownership::process_stat("1").filter(|_| cfg!(target_os = "linux"));
+    let first_process = first_process.map(|stat| stat.start_time);
     match (boot.trim(), first_process) {
         ("", None) => String::new(),
         (boot, None) => format!("{boot}:"),
