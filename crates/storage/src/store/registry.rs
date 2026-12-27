@@ -568,6 +568,34 @@ mod tests {
         assert!(saved);
     }
 
+    /// `_close_quietly` in `persistence/sqlite/_registry.py` of Hermes: only the loss of messages is an error in the log.
+    #[test]
+    fn a_close_of_all_stores_says_that_messages_are_not_saved() {
+        if rustix::process::geteuid().is_root()
+            || !is_alone(
+                "store::registry::tests::a_close_of_all_stores_says_that_messages_are_not_saved",
+            )
+        {
+            return;
+        }
+        let log = Log::start();
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let mut store = open(&path);
+        create(&mut store, "only in the log").unwrap();
+        fs::remove_file(home.path().join("state.db-wal")).unwrap();
+        fs::set_permissions(home.path(), Permissions::from_mode(0o500)).unwrap();
+        assert_eq!(Store::close_all(), 1);
+        fs::set_permissions(home.path(), Permissions::from_mode(0o700)).unwrap();
+        let start = format!(
+            "ERROR hermes_state_registry: StoreHolder for {} did not settle at close: ",
+            path.display()
+        );
+        let lines = log.lines();
+        let errors = lines.iter().filter(|line| line.starts_with(&start));
+        assert_eq!(errors.count(), 1, "{lines:?}");
+    }
+
     /// `load_config` in `hermes_cli/config.py` of Hermes: each connection reads `config.yaml` again, and a file that
     /// nobody can read does not change the settings.
     #[test]
@@ -620,6 +648,11 @@ mod tests {
             assert_eq!(store.with_conn(synchronous), EXTRA);
             Store::close_all_in(home.path());
         }
+        fs::remove_file(&config).unwrap();
+        fs::create_dir(&config).unwrap();
+        assert_eq!(store.with_conn(synchronous), EXTRA);
+        Store::close_all_in(home.path());
+        fs::remove_dir(&config).unwrap();
         // Nobody can read the variables, so nobody knows what the file says now.
         can_read.store(false, Ordering::Relaxed);
         write("database: {synchronous: '${OTHER}'}");
@@ -683,7 +716,10 @@ mod tests {
         );
         let first = open().unwrap();
         fs::write(&config, "persistence: {provider: bogus}").unwrap();
+        // The look at another file does not end what is known about this one.
+        let other = Store::open(&home.path().join("other.db"), StoreOptions::default()).unwrap();
         let second = open().unwrap();
+        drop(other);
         assert_eq!(read().unwrap_err().to_string(), refused);
         // A long read uses the shared store then, and opens nothing.
         let files = [FileId::of(&path).unwrap()];

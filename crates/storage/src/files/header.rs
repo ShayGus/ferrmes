@@ -237,6 +237,23 @@ mod tests {
         assert_eq!(file_number(&path), None);
     }
 
+    /// `SQLite` loses its locks on a file when any part of the program closes it, also a file that another one replaced.
+    #[test]
+    fn a_replaced_file_keeps_its_locks() {
+        let home = tempfile::tempdir().unwrap();
+        let [path, replaced] = ["state.db", "replaced.db"].map(|name| home.path().join(name));
+        let conn = LiveConnection::open(&path).unwrap();
+        conn.execute_batch("PRAGMA application_id=7; BEGIN IMMEDIATE")
+            .unwrap();
+        assert_eq!(file_number(&path), Some(7));
+        fs::rename(&path, &replaced).unwrap();
+        fs::write(&path, "new").unwrap();
+        assert_eq!(read_open_file(&path, 0, 3).unwrap(), b"new");
+        assert!(!can_write_in_other_program(&replaced));
+        drop(conn);
+        assert!(can_write_in_other_program(&replaced));
+    }
+
     #[test]
     fn a_folder_gives_an_error() {
         let home = tempfile::tempdir().unwrap();

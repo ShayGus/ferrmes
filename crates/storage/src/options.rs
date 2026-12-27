@@ -351,6 +351,8 @@ mod tests {
                 "env:DB" => "twice",
                 "file:DB" => "file",
                 "A:B" => "ab",
+                "aB:C" => "mixed",
+                "1a:B" => "digit",
                 _ => return None,
             };
             Some(value.to_owned())
@@ -366,6 +368,8 @@ mod tests {
             ("${env:EMPTY}", ""),
             ("${PADDED}", " sqlite "),
             ("${A:B}", "ab"),
+            ("${aB:C}", "mixed"),
+            ("${1a:B}", "digit"),
             ("${DB}$${DB}", "sqlite$sqlite"),
         ] {
             assert_eq!(expand_variables(text, variable), expected, "{text}");

@@ -399,4 +399,29 @@ mod tests {
             assert_eq!(sqlite_message(&error), text);
         }
     }
+
+    /// Hermes keeps the class of the error of a failed open. Python 3.14 gave these names for the numbers.
+    #[test]
+    fn an_error_of_the_system_has_the_class_that_python_gives_it() {
+        for (number, class) in [
+            (Errno::EXIST, "FileExistsError"),
+            (Errno::NOENT, "FileNotFoundError"),
+            (Errno::ACCESS, "PermissionError"),
+            (Errno::PERM, "PermissionError"),
+            (Errno::NOTDIR, "NotADirectoryError"),
+            (Errno::ISDIR, "IsADirectoryError"),
+            (Errno::AGAIN, "BlockingIOError"),
+            (Errno::ALREADY, "BlockingIOError"),
+            (Errno::INPROGRESS, "BlockingIOError"),
+            (Errno::INTR, "InterruptedError"),
+            (Errno::TIMEDOUT, "TimeoutError"),
+            (Errno::NOSPC, "OSError"),
+        ] {
+            let error = StoreError::File {
+                path: "state.db".into(),
+                source: number.into(),
+            };
+            assert_eq!(error.name_in_python(), class);
+        }
+    }
 }
