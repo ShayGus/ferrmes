@@ -1,0 +1,13 @@
+{
+  "escaping_full": {
+    "error": "DiskFull",
+    "reserve_exists": false,
+    "notices": 1
+  },
+  "context_full": {
+    "hits": 1,
+    "context_rows": 0,
+    "reserve_exists": true,
+    "notices": 0
+  }
+}

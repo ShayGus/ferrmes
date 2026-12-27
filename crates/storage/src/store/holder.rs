@@ -84,8 +84,9 @@ impl Holder {
         creator: Creator,
     ) -> Result<Self, StoreError> {
         test_run::check(path)?;
-        let (opened, number) =
-            open_file(wait, path, &options).inspect_err(last_open_error::note)?;
+        let (opened, number) = open_file(wait, path, &options)
+            .inspect_err(|error| super::release_on_full(error, options.home.as_deref()))
+            .inspect_err(last_open_error::note)?;
         let Opened {
             conn,
             index,
@@ -177,6 +178,7 @@ impl Holder {
     ) -> Result<T, StoreError> {
         let turn = self.turns.wait(None);
         self.with_writer(&turn, reopens_for, work)
+            .inspect_err(|error| super::release_on_full(error, self.options.home.as_deref()))
     }
 
     /// Does work with the connection that writes, if it is open.
@@ -246,14 +248,33 @@ impl Holder {
     pub(super) fn read<T>(
         &self,
         wait: Option<Duration>,
+        work: impl FnMut(&Connection) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
+        self.read_untranslated(wait, work)
+            .inspect_err(|error| super::release_on_full(error, self.options.home.as_deref()))
+    }
+
+    /// See [`Store::read_once`](super::Store::read_once).
+    pub(super) fn read_once<T>(
+        &self,
+        wait: Option<Duration>,
+        work: impl FnMut(&Connection) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
+        self.read_once_untranslated(wait, work)
+            .inspect_err(|error| super::release_on_full(error, self.options.home.as_deref()))
+    }
+
+    /// Search can handle a failed read and only gives back the reserve if the whole search fails.
+    pub(super) fn read_untranslated<T>(
+        &self,
+        wait: Option<Duration>,
         mut work: impl FnMut(&Connection) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
         let site = Site::of(&work);
         with_retries(&self.path, || self.try_read(wait, site, &mut work))
     }
 
-    /// See [`Store::read_once`](super::Store::read_once).
-    pub(super) fn read_once<T>(
+    pub(super) fn read_once_untranslated<T>(
         &self,
         wait: Option<Duration>,
         mut work: impl FnMut(&Connection) -> Result<T, StoreError>,

@@ -20,6 +20,7 @@
 
 pub mod backup;
 mod columns;
+pub mod disk_space;
 mod error;
 mod files;
 mod hermes_format;
@@ -35,6 +36,7 @@ mod schema;
 mod search;
 mod search_index;
 mod sessions;
+pub mod startup_progress;
 mod store;
 #[cfg(test)]
 mod testing;

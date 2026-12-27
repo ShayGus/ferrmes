@@ -11,6 +11,7 @@ use super::{ids::ProfileId, privacy};
 pub(super) const DEFAULT_PROFILE: &str = "default";
 
 /// Where the command line and the environment say that the profile is.
+#[derive(Clone)]
 pub(crate) struct HomeSources {
     /// The value of `--profile`.
     pub(super) profile: Option<String>,
@@ -24,38 +25,54 @@ impl HomeSources {
     /// Resolve the same profile for interactive setup without creating a directory
     /// before the command has checked that its input is a terminal.
     pub(crate) async fn setup_path(self) -> Result<PathBuf, String> {
-        tokio::task::spawn_blocking(move || {
-            let native = self.hermes_home.is_none();
-            let home = self
-                .hermes_home
-                .or_else(|| self.user_home.map(ferrmes_channels::default_channel_home))
-                .ok_or_else(|| HomeError::NoHome.to_string())?;
-            let home = ferrmes_channels::profile_layout(home);
-            let named = named_profile(&home);
-            let explicit = self.profile.is_some();
-            let requested = match self.profile {
-                Some(name) => name,
-                None if named.is_some() => return Ok(home),
-                None => match active_profile(&home) {
-                    Ok(Some(name)) => name,
-                    _ => return Ok(home),
-                },
-            };
-            let root = named.map_or(home.as_path(), |(root, _)| root);
-            ferrmes_channels::select_profile(root, &requested, !explicit, || {
-                if !native || !rustix::process::geteuid().is_root() {
-                    return None;
-                }
-                let user = env::var("SUDO_USER").ok()?;
-                let user = user.trim();
-                if user.is_empty() || user == "root" {
-                    return None;
-                }
-                Some(home_of(user)?.join(".hermes"))
-            })
+        tokio::task::spawn_blocking(move || self.setup_path_sync())
+            .await
+            .map_err(|error| error.to_string())?
+    }
+
+    fn setup_path_sync(self) -> Result<PathBuf, String> {
+        let native = self.hermes_home.is_none();
+        let home = self
+            .hermes_home
+            .or_else(|| self.user_home.map(ferrmes_channels::default_channel_home))
+            .ok_or_else(|| HomeError::NoHome.to_string())?;
+        let home = ferrmes_channels::profile_layout(home);
+        let named = named_profile(&home);
+        let explicit = self.profile.is_some();
+        let requested = match self.profile {
+            Some(name) => name,
+            None if named.is_some() => return Ok(home),
+            None => match active_profile(&home) {
+                Ok(Some(name)) => name,
+                _ => return Ok(home),
+            },
+        };
+        let root = named.map_or(home.as_path(), |(root, _)| root);
+        ferrmes_channels::select_profile(root, &requested, !explicit, || {
+            if !native || !rustix::process::geteuid().is_root() {
+                return None;
+            }
+            let user = env::var("SUDO_USER").ok()?;
+            let user = user.trim();
+            if user.is_empty() || user == "root" {
+                return None;
+            }
+            Some(home_of(user)?.join(".hermes"))
         })
-        .await
-        .map_err(|error| error.to_string())?
+    }
+
+    pub(crate) fn early_path(self, gateway: bool) -> Option<PathBuf> {
+        if gateway {
+            self.gateway_path()
+        } else {
+            self.setup_path_sync().ok()
+        }
+    }
+
+    pub(super) fn gateway_path(&self) -> Option<PathBuf> {
+        locate_profile(self.clone(), false)
+            .ok()
+            .map(|(path, _)| path)
     }
 
     /// Reads the environment. A `HERMES_HOME` with only space in it is the same as none.
@@ -224,9 +241,16 @@ impl ProfileHome {
 
 /// Returns the path of the home and the name of its profile.
 fn locate(sources: HomeSources) -> Result<(PathBuf, String), HomeError> {
+    locate_profile(sources, true)
+}
+
+fn locate_profile(
+    sources: HomeSources,
+    check_sticky: bool,
+) -> Result<(PathBuf, String), HomeError> {
     let home = match (sources.hermes_home, sources.user_home) {
         (Some(home), _) => home,
-        (None, Some(user)) => user.join(".hermes"),
+        (None, Some(user)) => ferrmes_channels::default_channel_home(user),
         (None, None) => return Err(HomeError::NoHome),
     };
     let default = DEFAULT_PROFILE.to_owned();
@@ -234,11 +258,11 @@ fn locate(sources: HomeSources) -> Result<(PathBuf, String), HomeError> {
         (Some(name), _) if name != DEFAULT_PROFILE => Err(HomeError::NamedProfile(name)),
         (Some(_), Some((root, _))) => Ok((root.to_owned(), default)),
         (None, Some((_, name))) => Ok((home.clone(), name.to_owned())),
-        (Some(_), None) => Ok((home, default)),
-        (None, None) => match active_profile(&home)? {
+        (None, None) if check_sticky => match active_profile(&home)? {
             Some(name) => Err(HomeError::NamedProfile(name)),
             None => Ok((home, default)),
         },
+        (_, None) => Ok((home, default)),
     }
 }
 
@@ -247,23 +271,7 @@ pub(super) fn profile_name(home: &Path) -> &str {
     named_profile(home).map_or(DEFAULT_PROFILE, |(_, name)| name)
 }
 
-/// The home of the default profile when nothing says another place.
-pub(super) fn default_root() -> Option<PathBuf> {
-    Some(env::home_dir()?.join(".hermes"))
-}
-
-/// The folder that holds a home and all homes of its other profiles.
-pub(super) fn root_of(home: &Path) -> PathBuf {
-    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
-    if let Some(root) = default_root()
-        && real(home).starts_with(real(&root))
-    {
-        return root;
-    }
-    named_profile(home)
-        .map_or(home, |(root, _)| root)
-        .to_owned()
-}
+pub(crate) use ferrmes_storage::disk_space::root_of;
 
 /// Splits `<root>/profiles/<name>`.
 pub(super) fn named_profile(home: &Path) -> Option<(&Path, &str)> {

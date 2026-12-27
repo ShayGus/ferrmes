@@ -77,7 +77,33 @@ struct Run {
     force: bool,
 }
 
+struct ProcessGuard;
+
+impl Drop for ProcessGuard {
+    fn drop(&mut self) {
+        crate::startup_watchdog::disarm();
+    }
+}
+
 impl Cli {
+    /// Starts startup-only protection before building the runtime or reading the gateway config.
+    #[must_use]
+    pub fn prepare_process(parsed: Option<&Self>) -> impl Drop + use<> {
+        let is_gateway = parsed.is_some_and(|cli| matches!(cli.command, Command::Gateway(_)));
+        let sources = HomeSources::from_env(parsed.and_then(|cli| cli.profile.clone()));
+        if let Some(home) = sources.early_path(is_gateway) {
+            if is_gateway {
+                crate::startup_watchdog::arm(home.clone(), gateway::RESTART_ME);
+            }
+            let root = gateway::root_of(&home);
+            let reserve = ferrmes_storage::disk_space::Reserve::at(&root);
+            if reserve.release_if_full() {
+                eprintln!("Warning: {}", reserve.release_notice(&home));
+            }
+        }
+        ProcessGuard
+    }
+
     /// Runs the command. It returns the exit code when the command has ended.
     ///
     /// # Errors

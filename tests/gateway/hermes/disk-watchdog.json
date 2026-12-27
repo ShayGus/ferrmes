@@ -1,0 +1,95 @@
+{
+  "command": {
+    "reserve_exists_at_entry": false,
+    "stderr": "Warning: The disk holding <home> is full. Hermes deleted its emergency reserve, but the disk is still full: a filesystem snapshot (Time Machine, btrfs, ZFS) may still hold its space. Free some disk space: `hermes worktree prune --emergency` reclaims what old Hermes worktrees hold.\n",
+    "write_error": "Error: The disk holding <home> is full. This command could not finish. Free some disk space: `hermes worktree prune --emergency` reclaims what old Hermes worktrees hold.\n"
+  },
+  "diagnosis": {
+    "database disk image is malformed": {
+      "full": "storage_corrupt",
+      "room": "storage_corrupt"
+    },
+    "database is locked": {
+      "full": "storage_locked",
+      "room": "storage_locked"
+    },
+    "disk I/O error": {
+      "full": "disk_full",
+      "room": "storage_readonly"
+    },
+    "unable to open database file": {
+      "full": "disk_full",
+      "room": "storage_unavailable"
+    }
+  },
+  "repair_phases": [
+    [
+      "state_db_repair",
+      900.0
+    ],
+    [
+      "state_db_repair_integrity_check",
+      900.0
+    ]
+  ],
+  "reserve": {
+    "bytes": 1048576,
+    "disabled_exists": false,
+    "managed_empty_broken_root_exists": true,
+    "managed_empty_exists": true,
+    "managed_fault_warning_ticks": [
+      true,
+      false,
+      true
+    ],
+    "managed_off_exists": false,
+    "released_notice": "The disk holding <home> is full. Hermes deleted its emergency reserve so it can keep working for now. Free some disk space: `hermes worktree prune --emergency` reclaims what old Hermes worktrees hold.",
+    "varied": true
+  },
+  "schema_phases": [
+    [
+      "state_db_init_schema",
+      600.0
+    ],
+    [
+      "state_db_data_migrations",
+      600.0
+    ]
+  ],
+  "store": {
+    "error": "database or disk is full",
+    "reserve_exists": false
+  },
+  "timeouts": {
+    "": 300.0,
+    "-1": 300.0,
+    "120": 120.0,
+    "5": 30.0,
+    "Infinity": "inf",
+    "NaN": "nan",
+    "soon": 300.0
+  },
+  "watchdog": {
+    "exit": 75,
+    "ledger": {
+      "exit_code": 75,
+      "exit_reason": "startup_liveness_watchdog",
+      "phase": "exited"
+    },
+    "record": {
+      "exit_code": 75,
+      "extensions": 0,
+      "last_lease_phase": "brief_phase",
+      "lease_count": 1,
+      "tag": "startup_watchdog.fired",
+      "timeout_s": 0.1
+    },
+    "stack_dump": true
+  },
+  "watchdog_log": {
+    "bad_timeout": "WARNING hermes_startup_watchdog: Ignoring non-numeric HERMES_STARTUP_WATCHDOG_TIMEOUT_S='soon'; using default 300s",
+    "hang": "CRITICAL hermes_startup_watchdog: Gateway startup did not reach a live event loop within 0s (elapsed 0s, 0 extension(s)), holds no progress lease and shows no CPU progress; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it (OOF-298).",
+    "lease": "WARNING hermes_startup_watchdog: Gateway startup exceeded 0s but phase 'brief_phase' holds a progress lease for another 0s \u2014 honoring it."
+  },
+  "watchdog_managed_dotenv": "65"
+}

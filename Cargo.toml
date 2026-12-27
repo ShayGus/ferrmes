@@ -106,13 +106,14 @@ ferrmes-types.workspace = true
 ferrmes-yaml.workspace = true
 fastrand = "2.5.0"
 ferrmes-channels = { path = "crates/channels" }
+ferrmes-watchdog-sys = { path = "crates/watchdog-sys" }
 ferrmes-redact.workspace = true
 futures-util.workspace = true
 hyper-util = { workspace = true, features = ["client-proxy"] }
 indexmap = { workspace = true, features = ["serde"] }
 regex.workspace = true
 reqwest = { workspace = true, features = ["json", "stream"] }
-rustix = { workspace = true, features = ["fs", "param", "process"] }
+rustix = { workspace = true, features = ["fs", "param", "process", "time"] }
 serde = { workspace = true, features = ["rc"] }
 serde-aux = { version = "4.7.0", default-features = false }
 serde_json = { workspace = true, features = ["preserve_order", "raw_value"] }

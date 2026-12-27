@@ -26,7 +26,10 @@ pub(super) fn object(path: &Path) -> Map<String, Value> {
 }
 
 pub(super) fn lock(home: &Path) -> io::Result<File> {
-    ferrmes_storage::make_profile_dir(home, Some(home)).map_err(io::Error::other)?;
+    ferrmes_storage::make_profile_dir(home, Some(home)).map_err(|error| match error {
+        ferrmes_storage::StoreError::File { source, .. } => source,
+        error => io::Error::other(error),
+    })?;
     let file = OpenOptions::new()
         .read(true)
         .append(true)
@@ -41,8 +44,8 @@ pub(super) fn replace(
     name: &str,
     mut route: Value,
     expected: Option<&Value>,
-) -> Result<Value, String> {
-    let _lock = lock(home).map_err(|e| e.to_string())?;
+) -> io::Result<Value> {
+    let _lock = lock(home)?;
     let path = home.join(FILE);
     let mut routes = object(&path);
     let current = routes.get(name);
@@ -53,16 +56,16 @@ pub(super) fn replace(
         _ => false,
     };
     if !matches {
-        return Err(format!(
+        return Err(io::Error::other(format!(
             "Webhook subscription '{name}' changed concurrently; retry the operation."
-        ));
+        )));
     }
     if current.is_some_and(|record| record["enabled"] == false) {
         route["enabled"] = Value::Bool(false);
     }
     routes.insert(name.to_owned(), route);
     let mut snapshot = Value::Object(routes);
-    publish(&path, &pretty(&snapshot, false)).map_err(|e| e.to_string())?;
+    publish(&path, &pretty(&snapshot, false))?;
     Ok(snapshot[name].take())
 }
 
@@ -95,7 +98,7 @@ mod tests {
         replace(home, "daily", disabled.clone(), Some(&old)).unwrap();
         let stale = || replace(home, "daily", json!({}), Some(&old));
         assert_eq!(
-            stale().unwrap_err(),
+            stale().unwrap_err().to_string(),
             "Webhook subscription 'daily' changed concurrently; retry the operation."
         );
         replace(

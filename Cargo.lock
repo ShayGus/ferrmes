@@ -1139,6 +1139,7 @@ dependencies = [
  "ferrmes-redact",
  "ferrmes-storage",
  "ferrmes-types",
+ "ferrmes-watchdog-sys",
  "ferrmes-yaml",
  "futures-util",
  "hmac",
@@ -1329,6 +1330,13 @@ dependencies = [
  "unicode-general-category",
  "uuid",
  "zmij",
+]
+
+[[package]]
+name = "ferrmes-watchdog-sys"
+version = "0.1.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

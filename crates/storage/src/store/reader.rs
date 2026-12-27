@@ -50,8 +50,14 @@ pub(super) enum Source {
     Alone {
         // The order counts: the place of a long read gets free after the close.
         alone: Alone,
-        _place: Option<LongRead>,
+        live: Option<LiveRead>,
     },
+}
+
+#[derive(Debug)]
+pub(super) struct LiveRead {
+    _place: LongRead,
+    home: Option<PathBuf>,
 }
 
 /// A connection that nobody else uses. It cannot change the file.
@@ -126,7 +132,10 @@ impl Store {
             return Ok(Reader {
                 source: Source::Alone {
                     alone,
-                    _place: Some(place),
+                    live: Some(LiveRead {
+                        _place: place,
+                        home: self.options.home.clone(),
+                    }),
                 },
             });
         }
@@ -152,6 +161,7 @@ impl Store {
                 None
             }
             Err(error) => {
+                super::release_on_full(&error, self.options.home.as_deref());
                 debug!(
                     target: LOG,
                     "long-read handle for {shown} unavailable, reading the shared store: {error}",
@@ -250,10 +260,7 @@ impl Reader {
             }
         })?;
         Ok(Self {
-            source: Source::Alone {
-                alone,
-                _place: None,
-            },
+            source: Source::Alone { alone, live: None },
         })
     }
 
@@ -263,7 +270,7 @@ impl Reader {
     ) -> Result<T, StoreError> {
         match &self.source {
             Source::Store { store, wait } => store.lease()?.holder.read(*wait, work),
-            Source::Alone { alone, .. } => alone.read(work),
+            Source::Alone { alone, live } => watch_live(alone.read(work), live.as_ref()),
         }
     }
 
@@ -274,7 +281,7 @@ impl Reader {
     ) -> Result<T, StoreError> {
         match &self.source {
             Source::Store { store, wait } => store.lease()?.holder.read_once(*wait, work),
-            Source::Alone { alone, .. } => work(&alone.conn),
+            Source::Alone { alone, live } => watch_live(work(&alone.conn), live.as_ref()),
         }
     }
 
@@ -308,6 +315,17 @@ impl Reader {
     }
 }
 
+pub(super) fn watch_live<T>(
+    result: Result<T, StoreError>,
+    live: Option<&LiveRead>,
+) -> Result<T, StoreError> {
+    result.inspect_err(|error| {
+        if let Some(live) = live {
+            super::release_on_full(error, live.home.as_deref());
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::{fs, time::Instant};
@@ -320,6 +338,47 @@ mod tests {
 
     fn open(path: &Path, read: ReadOptions) -> Result<Reader, StoreError> {
         Reader::open(path, &StoreOptions::default(), read)
+    }
+
+    // DISK-002: a live read translates SQLITE_FULL, but an inspection of a different file does not free its reserve.
+    #[test]
+    fn disk_watchdog_only_a_live_read_releases_the_reserve() {
+        use crate::disk_space::{RESERVE_NAME, Reserve};
+
+        fn full() -> Result<(), StoreError> {
+            let scratch = Connection::open_in_memory()?;
+            scratch.execute_batch("CREATE TABLE pages (body BLOB); PRAGMA max_page_count=2;")?;
+            scratch.execute("INSERT INTO pages VALUES (zeroblob(1048576))", [])?;
+            Ok(())
+        }
+
+        let home = tempfile::tempdir().unwrap();
+        let options = StoreOptions {
+            home: Some(home.path().to_owned()),
+            ..StoreOptions::default()
+        };
+        let store = Store::open(&home.path().join("state.db"), options.clone()).unwrap();
+        let other = tempfile::tempdir().unwrap();
+        let other_path = other.path().join("state.db");
+        Store::open(&other_path, StoreOptions::default())
+            .unwrap()
+            .close()
+            .unwrap();
+        let inspection = Reader::open(&other_path, &options, ReadOptions::default()).unwrap();
+        let shared = store.reader().unwrap();
+        let long = store.long_reader().unwrap();
+        assert!(matches!(
+            long.source,
+            super::Source::Alone { live: Some(_), .. }
+        ));
+        let reserve = home.path().join(RESERVE_NAME);
+        for (reader, remains) in [(&inspection, true), (&shared, false), (&long, false)] {
+            Reserve::at(home.path()).ensure(1);
+            assert!(reserve.exists());
+            let error = reader.read_once(|_| full()).unwrap_err();
+            assert_eq!(error.sqlite_problem(), Some(SqliteProblem::DiskFull));
+            assert_eq!(reserve.exists(), remains);
+        }
     }
 
     const ALL_PARTS: ReadOptions = ReadOptions {

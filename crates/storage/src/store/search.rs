@@ -18,8 +18,11 @@ use super::{
     open::WAIT_TO_OPEN,
     patience::Patience,
     pool::SearchPermit,
-    reader::{Alone, Source},
+    reader::{Alone, Source, watch_live},
 };
+
+#[cfg(test)]
+mod reserve_tests;
 
 /// One open file for all reads of a search.
 pub(crate) struct SearchPlace<'a>(Place<'a>);
@@ -40,11 +43,20 @@ impl Store {
     /// If the file does not work, or if it has a value that Hermes cannot read either. A query with a wrong form finds
     /// nothing, and a damaged search index goes out of use.
     pub fn search_messages(&self, search: &MessageSearch) -> Result<Vec<SearchHit>, StoreError> {
+        self.search_with_wait(search, None)
+    }
+
+    fn search_with_wait(
+        &self,
+        search: &MessageSearch,
+        wait: Option<Duration>,
+    ) -> Result<Vec<SearchHit>, StoreError> {
         let place = SearchPlace(Place::Shared {
             lease: self.lease()?,
-            wait: None,
+            wait,
         });
         search::search_messages(&place, &self.options.database, search)
+            .inspect_err(|error| super::release_on_full(error, self.options.home.as_deref()))
     }
 }
 
@@ -56,16 +68,14 @@ impl Reader {
     /// Those of [`Store::search_messages`].
     pub fn search_messages(&self, search: &MessageSearch) -> Result<Vec<SearchHit>, StoreError> {
         match &self.source {
-            Source::Store { store, wait } => {
-                let place = SearchPlace(Place::Shared {
-                    lease: store.lease()?,
-                    wait: *wait,
-                });
-                search::search_messages(&place, &store.options.database, search)
-            }
-            Source::Alone { alone, .. } => {
+            Source::Store { store, wait } => store.search_with_wait(search, *wait),
+            Source::Alone { alone, live } => {
                 let settings: &DatabaseSettings = &alone.settings;
-                search::search_messages(&SearchPlace(Place::Alone(alone)), settings, search)
+                let place = SearchPlace(Place::Alone(alone));
+                watch_live(
+                    search::search_messages(&place, settings, search),
+                    live.as_ref(),
+                )
             }
         }
     }
@@ -78,7 +88,7 @@ impl SearchPlace<'_> {
         work: impl FnMut(&Connection) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
         match &self.0 {
-            Place::Shared { lease, wait } => lease.holder.read(*wait, work),
+            Place::Shared { lease, wait } => lease.holder.read_untranslated(*wait, work),
             Place::Alone(alone) => alone.read(work),
         }
     }
@@ -89,7 +99,7 @@ impl SearchPlace<'_> {
         mut work: impl FnMut(&Connection) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
         match &self.0 {
-            Place::Shared { lease, wait } => lease.holder.read_once(*wait, work),
+            Place::Shared { lease, wait } => lease.holder.read_once_untranslated(*wait, work),
             Place::Alone(alone) => work(&alone.conn),
         }
     }

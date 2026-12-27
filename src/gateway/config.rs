@@ -343,6 +343,56 @@ impl Config {
         self.file.get(section)?.get(name)
     }
 
+    pub(super) fn configure_watchdog(
+        &self,
+        home: &Path,
+        env: &Environment,
+        managed: Option<&Yaml>,
+    ) {
+        use crate::startup_watchdog::{ENABLE_ENV, TIMEOUT_ENV, configure};
+        let (enabled, timeout) = self.watchdog_settings(env, managed);
+        let explicit = |name| {
+            std::env::var_os(name)
+                .map(|value| value.to_string_lossy().into_owned())
+                .or_else(|| env.value(name))
+        };
+        configure(
+            home.to_owned(),
+            super::RESTART_ME,
+            explicit(ENABLE_ENV).as_deref(),
+            explicit(TIMEOUT_ENV).as_deref(),
+            enabled,
+            timeout.as_deref(),
+        );
+    }
+
+    fn watchdog_settings(
+        &self,
+        env: &Environment,
+        managed: Option<&Yaml>,
+    ) -> (bool, Option<String>) {
+        const ENABLE: &str = "startup_watchdog";
+        const TIMEOUT: &str = "startup_watchdog_timeout_seconds";
+        let managed = managed.and_then(|config| config.get("gateway"));
+        let section = super::disk::merged_section(self.file.get("gateway"), managed);
+        let setting = |key| section.as_ref().and_then(|section| section.get(key));
+        let enabled = match setting(ENABLE) {
+            Some(Yaml::Null | Yaml::Bool(false)) => false,
+            Some(Yaml::Text(text)) => !env.expand(text).is_empty(),
+            Some(Yaml::List(items)) => !items.is_empty(),
+            Some(Yaml::Map(items)) => !items.is_empty(),
+            Some(number @ (Yaml::Float(_) | Yaml::Integer(_))) => number.to_float() != Some(0.0),
+            _ => true,
+        };
+        let time = match setting(TIMEOUT) {
+            None => Some(crate::startup_watchdog::DEFAULT_TIMEOUT.to_string()),
+            Some(Yaml::Null) => None,
+            Some(Yaml::Text(text)) => Some(env.expand(text)),
+            Some(other) => Some(other.to_string()),
+        };
+        (enabled, time)
+    }
+
     fn number(&self, section: &str, name: &str) -> Option<f64> {
         self.setting(section, name)?.to_float()
     }
@@ -938,6 +988,63 @@ unknown_section: {a: [1, 2]}
         assert_eq!(
             refused("model: {default: m, base_url: 'example.com/v1'}"),
             RouteError::BaseUrl("example.com/v1".to_owned())
+        );
+    }
+
+    #[test]
+    fn disk_watchdog_rearms_with_the_hermes_default_but_not_explicit_null() {
+        for (yaml, expected) in [
+            ("gateway: {}", Some("300")),
+            ("gateway: {startup_watchdog_timeout_seconds: null}", None),
+            (
+                "gateway: {startup_watchdog_timeout_seconds: 45}",
+                Some("45"),
+            ),
+        ] {
+            let config = config(yaml, "");
+            assert_eq!(
+                config.watchdog_settings(&config.env, None).1.as_deref(),
+                expected
+            );
+        }
+    }
+
+    // WD-002: a managed off switch overrides the profile without discarding its timeout.
+    #[test]
+    fn disk_watchdog_reads_the_managed_switch_and_timeout() {
+        let local = config(
+            "gateway: {startup_watchdog: true, startup_watchdog_timeout_seconds: 42}",
+            "",
+        );
+        let off = safe_load("gateway: {startup_watchdog: false}").unwrap();
+        assert_eq!(
+            local.watchdog_settings(&local.env, Some(&off)),
+            (false, Some("42".into()))
+        );
+        let timeout = safe_load("gateway: {startup_watchdog_timeout_seconds: 65}").unwrap();
+        assert_eq!(
+            local.watchdog_settings(&local.env, Some(&timeout)),
+            (true, Some("65".into()))
+        );
+        let profile = config(
+            "gateway: {startup_watchdog: false}",
+            "FERRMES_TEST_ADMIN_DEADLINE=65\n",
+        );
+        assert!(!profile.watchdog_settings(&profile.env, None).0);
+        let pinned = safe_load(
+            "gateway: {startup_watchdog_timeout_seconds: '${FERRMES_TEST_ADMIN_DEADLINE}'}",
+        )
+        .unwrap();
+        let oracle: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/gateway/hermes/disk-watchdog.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            profile
+                .watchdog_settings(&profile.env, Some(&pinned))
+                .1
+                .as_deref(),
+            oracle["watchdog_managed_dotenv"].as_str()
         );
     }
 

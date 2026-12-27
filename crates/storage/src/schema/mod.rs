@@ -52,6 +52,7 @@ fn version(conn: &Connection) -> rusqlite::Result<Option<i64>> {
 /// Makes what is missing, without the search indexes. A complete file stays as it is, and this does not wait for a
 /// program that writes to it.
 pub(crate) fn complete(conn: &Connection, database: &Path) -> Result<(), StoreError> {
+    crate::startup_progress::report(std::time::Duration::from_mins(10), "state_db_init_schema");
     let folder = folder_of(database);
     conn.execute_batch(DECLARED)?;
     // This is before the tables get a new form: `SQLite` reads each trigger again then, and it cannot read those of this
@@ -111,6 +112,10 @@ pub(crate) fn settle_version(
     place: Place<'_>,
     index: &mut SearchIndex,
 ) -> Result<(), StoreError> {
+    crate::startup_progress::report(
+        std::time::Duration::from_mins(10),
+        "state_db_data_migrations",
+    );
     match version(conn)? {
         Some(version) => older::change_rows(conn, place, index, version),
         None => Ok(mark_new(conn)?),

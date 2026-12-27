@@ -185,3 +185,159 @@ fn hermes_standalone_commands_use_suffix_and_resolve_parent_components() {
         );
     }
 }
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn disk_fault_home() -> tempfile::TempDir {
+    use std::fs;
+
+    let folder = tempfile::tempdir().unwrap();
+    let home = folder.path().join("hermes");
+    fs::create_dir(&home).unwrap();
+    let interposer = folder.path().join("disk_full.so");
+    let source = folder.path().join("disk_full.c");
+    fs::write(&source, include_bytes!("fixtures/disk_full.c")).unwrap();
+    let compile = Command::new("cc")
+        .args(["-Wall", "-Werror", "-shared", "-fPIC", "-o"])
+        .arg(&interposer)
+        .arg(source)
+        .arg("-ldl")
+        .output()
+        .unwrap();
+    assert!(
+        compile.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compile.stderr)
+    );
+    folder
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn disk_fault_command(folder: &std::path::Path, mode: &str) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ferrmes"));
+    command
+        .env_clear()
+        .env("HERMES_HOME", folder.join("hermes"))
+        .env("HOME", folder)
+        .env("LD_PRELOAD", folder.join("disk_full.so"))
+        .env("FERRMES_TEST_DISK_MODE", mode);
+    command
+}
+
+// DISK-002 and DISK-004: a quota refusal clears the root reserve and reports the selected profile.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn disk_watchdog_cli_recovers_a_quota_refusal() {
+    use std::fs;
+
+    let folder = disk_fault_home();
+    let home = folder.path().join("hermes");
+    let run = |args: &[&str]| {
+        disk_fault_command(folder.path(), "probe")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let expected: serde_json::Value =
+        serde_json::from_str(include_str!("gateway/hermes/disk-watchdog.json")).unwrap();
+    let reserve = home.join(".disk_reserve");
+    ferrmes_storage::disk_space::Reserve::at(&home).ensure(1);
+    assert!(reserve.exists());
+    let first = run(&["--version"]);
+    assert!(first.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&first.stderr),
+        expected["command"]["stderr"]
+            .as_str()
+            .unwrap()
+            .replace("<home>", "~/hermes")
+    );
+    assert!(!reserve.exists());
+    let second = run(&["--version"]);
+    assert!(second.status.success() && second.stderr.is_empty());
+    assert_eq!(home.read_dir().unwrap().count(), 0);
+
+    let profile = home.join("profiles/work");
+    fs::create_dir_all(&profile).unwrap();
+    fs::write(profile.join("config.yaml"), "{}\n").unwrap();
+    for args in [
+        vec!["-p", "work", "webhook", "--help"],
+        vec!["webhook", "--help"],
+    ] {
+        if args[0] == "webhook" {
+            fs::write(home.join("active_profile"), "work\n").unwrap();
+        }
+        ferrmes_storage::disk_space::Reserve::at(&home).ensure(1);
+        let output = run(&args);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{stderr}");
+        assert!(
+            stderr.starts_with("Warning: The disk holding ~/hermes/profiles/work is full."),
+            "{stderr}"
+        );
+        assert!(
+            stderr.contains("`hermes -p work worktree prune --emergency`"),
+            "{stderr}"
+        );
+        assert!(!reserve.exists());
+    }
+}
+
+// DISK-005: a failed write reports the full disk and leaves no partial update.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn disk_watchdog_cli_reports_failed_writes() {
+    use std::{fs, io::Write as _, process::Stdio};
+
+    let folder = disk_fault_home();
+    let home = folder.path().join("hermes");
+    let expected: serde_json::Value =
+        serde_json::from_str(include_str!("gateway/hermes/disk-watchdog.json")).unwrap();
+    fs::write(
+        home.join("config.yaml"),
+        "platforms: {webhook: {enabled: true}}\n",
+    )
+    .unwrap();
+    let write = disk_fault_command(folder.path(), "publish")
+        .args(["webhook", "subscribe", "status"])
+        .output()
+        .unwrap();
+    assert_eq!(write.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&write.stderr),
+        expected["command"]["write_error"]
+            .as_str()
+            .unwrap()
+            .replace("<home>", home.to_str().unwrap())
+    );
+    assert_eq!(write.stdout, b"" as &[u8]);
+    assert!(!home.join("webhook_subscriptions.json").exists());
+
+    let mut terminal = Command::new("script")
+        .args([
+            "-qec",
+            "exec \"$FERRMES_TEST_BINARY\" whatsapp",
+            "/dev/null",
+        ])
+        .env_clear()
+        .env("FERRMES_TEST_BINARY", env!("CARGO_BIN_EXE_ferrmes"))
+        .env("HERMES_HOME", &home)
+        .env("HOME", folder.path())
+        .env("LD_PRELOAD", folder.path().join("disk_full.so"))
+        .env("FERRMES_TEST_DISK_MODE", "publish")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    terminal.stdin.take().unwrap().write_all(b"2\n").unwrap();
+    let failed = terminal.wait_with_output().unwrap();
+    let screen = String::from_utf8_lossy(&failed.stdout);
+    assert_eq!(failed.status.code(), Some(1), "{screen}");
+    assert_eq!(
+        screen
+            .matches("Error: The disk holding ~/hermes is full.")
+            .count(),
+        1,
+        "{screen}"
+    );
+    assert!(!home.join(".env").exists());
+}
