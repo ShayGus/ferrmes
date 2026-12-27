@@ -97,6 +97,31 @@ def record(home):
     answer['damage'] = [copied_bad, direct.exists(), not snap_id or 'state.db' in manifest['failed_dbs']]
     bad.write_bytes(b'not a database' * 64)
     answer['bad_epoch'] = [Admin(bad, read_only=False).restore_from(snap), bad.read_bytes() == b'not a database' * 64]
+    from persistence.sqlite.admin import _backup
+    default_cap = _backup.DEFAULT_INTEGRITY_CHECK_MAX_BYTES
+    preflight_home = home / 'preflight'
+    preflight_home.mkdir()
+    constrained = preflight_home / 'state.db'
+    with closing(sqlite3.connect(constrained)) as sql:
+        sql.executescript("""CREATE TABLE runtime_epoch (epoch INTEGER CHECK (epoch > 0));
+            PRAGMA ignore_check_constraints=ON;
+            INSERT INTO runtime_epoch VALUES (0);""")
+    constrained_admin = Admin(constrained)
+    at_limit = constrained.stat().st_size
+    _backup.DEFAULT_INTEGRITY_CHECK_MAX_BYTES = at_limit
+    try:
+        constrained_admin.preflight_backup()
+    except RuntimeError as error:
+        refused = str(error)
+    else:
+        raise AssertionError('preflight accepted a violated constraint at the check limit')
+    _backup.DEFAULT_INTEGRITY_CHECK_MAX_BYTES = at_limit - 1
+    try:
+        skipped = constrained_admin.preflight_backup()
+    finally:
+        _backup.DEFAULT_INTEGRITY_CHECK_MAX_BYTES = default_cap
+    answer['preflight_cap'] = {'default': default_cap, 'at_cap': refused,
+                               'above_cap': Path(skipped['path']).is_file()}
     return answer
 
 

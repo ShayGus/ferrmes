@@ -100,6 +100,11 @@
       true
     ]
   ],
+  "preflight_cap": {
+    "above_cap": true,
+    "at_cap": "SQLite snapshot integrity check failed: [('CHECK constraint failed in runtime_epoch',)]",
+    "default": 2147483648
+  },
   "reserved": [
     false,
     [

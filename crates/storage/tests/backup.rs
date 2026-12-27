@@ -12,12 +12,11 @@ use std::{
     time::Duration,
 };
 
-use ferrmes_storage::backup::{BackupAdmin, EmergencyBackup};
+use ferrmes_storage::backup::{BackupAdmin, DEFAULT_MAX_BYTES, EmergencyBackup};
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
 const WAIT: Duration = Duration::from_secs(10);
-const CAP: u64 = 2 << 30;
 
 fn answer(name: &str) -> Value {
     serde_json::from_str::<Value>(include_str!("hermes/backup_answers.json")).unwrap()[name].clone()
@@ -65,6 +64,8 @@ fn back_001_wal_copy_and_emergency_retention() {
     let home = tempfile::tempdir().unwrap();
     let db = home.path().join("state.db");
     let dst = home.path().join("copied.db");
+    drop(seed(&dst, 1, "replace this older copy"));
+    fs::set_permissions(&dst, fs::Permissions::from_mode(0o644)).unwrap();
     let writer = seed(&db, 3, "after snapshot");
     writer
         .execute_batch("PRAGMA journal_mode=WAL; INSERT INTO messages VALUES ('chat', 'in WAL')")
@@ -117,7 +118,7 @@ fn back_001_wal_copy_and_emergency_retention() {
     assert_eq!(found, answer("preflight"));
     assert!(!abandoned.exists());
     assert!(young.exists());
-    let verified = BackupAdmin::verify_file(&path, CAP);
+    let verified = BackupAdmin::verify_file(&path, DEFAULT_MAX_BYTES);
     assert_eq!(verified.size, Some(bytes));
     assert_eq!(
         json!({"valid":verified.valid,"message":verified.message,"size":null}),
@@ -149,7 +150,7 @@ fn back_002_missing_empty_zeroed_and_locked() {
     ] {
         let p = home.path().join(format!("{name}.db"));
         fs::write(&p, bytes).unwrap();
-        let v = BackupAdmin::verify_file(&p, CAP);
+        let v = BackupAdmin::verify_file(&p, DEFAULT_MAX_BYTES);
         let result = json!({"valid":v.valid,"message":v.message,"size":v.size});
         println!("{name}: {result}");
         assert_eq!(result, answer("verify")[name]);
@@ -187,6 +188,8 @@ fn back_003_and_health_005_restore_fences_epoch_and_validates() {
     println!("restored: {result}");
     assert_eq!(result, answer("restore"));
     assert_eq!(fs::read(&snap).unwrap(), original);
+    lock.try_lock().unwrap();
+    lock.unlock().unwrap();
     Connection::open(&snap)
         .unwrap()
         .execute("UPDATE runtime_epoch SET epoch=5", [])
@@ -247,7 +250,10 @@ fn dam_014_failed_copy_is_not_captured_and_keeps_earlier_backup() {
     let failed = json!([captured, dst.exists(), !captured]);
     println!("damaged capture: {failed}");
     assert_eq!(failed, answer("damage"));
-    assert_eq!(BackupAdmin::verify_file(&db, CAP).valid, Some(false));
+    assert_eq!(
+        BackupAdmin::verify_file(&db, DEFAULT_MAX_BYTES).valid,
+        Some(false)
+    );
     assert!(admin.preflight_backup().is_err());
     assert_eq!(fs::read(&earlier).unwrap(), b"old backup");
 }
@@ -297,6 +303,10 @@ fn back_001_copy_finishes_while_another_process_commits() {
     writer.finish();
     assert!(copied);
     let copy = Connection::open(&dst).unwrap();
+    let messages: i64 = copy
+        .query_row("SELECT count(*) FROM messages", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(messages, 4001);
     let (pairs, turns): (i64, i64) = copy
         .query_row(
             "SELECT count(*), count(DISTINCT turn) FROM pairs",
@@ -307,7 +317,35 @@ fn back_001_copy_finishes_while_another_process_commits() {
     println!("copy contains {pairs} parts in {turns} complete turns");
     assert!(turns > 0);
     assert_eq!(pairs, 2 * turns);
-    assert_eq!(BackupAdmin::verify_file(&dst, CAP).valid, Some(true));
+    assert_eq!(
+        BackupAdmin::verify_file(&dst, DEFAULT_MAX_BYTES).valid,
+        Some(true)
+    );
+}
+
+#[test]
+fn back_001_rollback_snapshot_copies_past_the_first_step() {
+    let home = tempfile::tempdir().unwrap();
+    let db = home.path().join("state.db");
+    let dst = home.path().join("copy.db");
+    let setup = seed(&db, 1, "first message");
+    setup
+        .execute_batch(
+            "PRAGMA journal_mode=DELETE;
+        WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i<1000)
+        INSERT INTO messages SELECT 'chat', hex(zeroblob(2048)) FROM seq;",
+        )
+        .unwrap();
+    drop(setup);
+    assert!(BackupAdmin::new(&db, false).backup_to(&dst, WAIT));
+    assert_eq!(
+        BackupAdmin::new(&dst, false).session_row_counts(),
+        Some((1, 1001))
+    );
+    assert_eq!(
+        BackupAdmin::verify_file(&dst, DEFAULT_MAX_BYTES).valid,
+        Some(true)
+    );
 }
 
 #[test]

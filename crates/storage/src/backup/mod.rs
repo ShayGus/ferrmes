@@ -269,3 +269,43 @@ fn prune(home: &Path) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    //! BACK-001: preflight checks pages within the cap; above the cap it probes the header and schema.
+    #![expect(clippy::unwrap_used, reason = "test fixture operations must succeed")]
+
+    use rusqlite::Connection;
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    #[test]
+    fn preflight_changes_check_at_the_hermes_size_cap() {
+        let oracle: Value =
+            serde_json::from_str(include_str!("../../tests/hermes/backup_answers.json")).unwrap();
+        let expected = &oracle["preflight_cap"];
+        assert_eq!(json!(DEFAULT_MAX_BYTES), expected["default"]);
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        Connection::open(&path)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE runtime_epoch (epoch INTEGER CHECK (epoch > 0));
+            PRAGMA ignore_check_constraints=ON;
+            INSERT INTO runtime_epoch VALUES (0);",
+            )
+            .unwrap();
+        let bytes = path.metadata().unwrap().len();
+        let admin = BackupAdmin::new(&path, false);
+        assert_eq!(
+            json!(admin.preflight_with_limit(bytes).unwrap_err().to_string()),
+            expected["at_cap"]
+        );
+        let above = admin.preflight_with_limit(bytes - 1).unwrap();
+        assert_eq!(
+            json!(matches!(above, EmergencyBackup::Saved {path, ..} if path.is_file())),
+            expected["above_cap"]
+        );
+    }
+}
