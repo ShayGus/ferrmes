@@ -1,9 +1,8 @@
 //! A message from its row.
 
 use ferrmes_types::{
-    Content, Effect, Json, JsonError, JsonObject, MessageDetails, MessageId, MessageLinks,
-    OtherMessage, ProviderJson, Reasoning, StoredMessage, StoredValue, Timestamp, ToolCall,
-    ToolCallId,
+    Content, Effect, Json, JsonError, JsonObject, MessageDetails, MessageLinks, OtherMessage,
+    ProviderJson, Reasoning, StoredMessage, StoredValue, Timestamp, ToolCall, ToolCallId,
 };
 use rusqlite::types::ValueRef;
 
@@ -14,9 +13,16 @@ use crate::{
 };
 
 pub(super) fn message(
-    mut cells: Cells<'_>,
+    cells: Cells<'_>,
     warnings: &mut Vec<&'static str>,
 ) -> Result<StoredMessage, StoreError> {
+    decoded_message(cells, warnings)?
+}
+
+pub(super) fn decoded_message(
+    mut cells: Cells<'_>,
+    warnings: &mut Vec<&'static str>,
+) -> Result<Result<StoredMessage, StoreError>, StoreError> {
     let body = OtherMessage {
         role: cells.text("role")?.unwrap_or_default().into(),
         content: content(cells.get("content")?, warnings)?,
@@ -34,26 +40,30 @@ pub(super) fn message(
         tool_name: cells.text("tool_name")?,
         effect: cells.text("effect_disposition")?.map(Effect::from),
     };
-    Ok(StoredMessage {
-        id: MessageId::new(cells.row_id()?),
+    let timestamp = timestamp(&mut cells)?;
+    let uid = cells.id("message_uid")?;
+    let details = MessageDetails {
+        platform_message_id: cells.id("platform_message_id")?,
+        observed: cells.flag("observed")?,
+        compressed_summary: cells.flag("_compressed_summary")?,
+        api_content: cells.text("api_content")?,
+        display_kind: cells.text("display_kind")?,
+        display_metadata: display_metadata(&mut cells, warnings)?,
+    };
+    let links = MessageLinks {
+        absorbed: links(&mut cells, "absorbed_message_uids")?,
+        tool_calls: links(&mut cells, "tool_call_uids")?,
+        answered_call: cells.id("tool_call_uid")?,
+    };
+    Ok(cells.row_id().map(|id| StoredMessage {
+        id,
         body: body.into_role_type(),
-        timestamp: timestamp(&mut cells)?,
-        uid: cells.id("message_uid")?,
-        details: MessageDetails {
-            platform_message_id: cells.id("platform_message_id")?,
-            observed: cells.flag("observed")?,
-            compressed_summary: cells.flag("_compressed_summary")?,
-            api_content: cells.text("api_content")?,
-            display_kind: cells.text("display_kind")?,
-            display_metadata: display_metadata(&mut cells, warnings)?,
-        },
-        links: MessageLinks {
-            absorbed: links(&mut cells, "absorbed_message_uids")?,
-            tool_calls: links(&mut cells, "tool_call_uids")?,
-            answered_call: cells.id("tool_call_uid")?,
-        },
+        timestamp,
+        uid,
+        details,
+        links,
         unusual: cells.into_unusual(),
-    })
+    }))
 }
 
 /// The content in its cell. A damaged one adds a line for the log.

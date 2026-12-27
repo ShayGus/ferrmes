@@ -63,8 +63,8 @@ pub enum StoreError {
     NoSession(SessionId),
     #[error("the chat `{0}` was deleted, and a deleted chat does not come back")]
     Retired(SessionId),
-    #[error("the chat `{0}` ended when Hermes made it shorter. It goes on in a new chat")]
-    ClosedByCompression(SessionId),
+    #[error("the chat `{session}` ended when Hermes made it shorter. The continuation is `{tip}`")]
+    ClosedByCompression { session: SessionId, tip: SessionId },
     #[error("another program works on the chat `{0}`")]
     InUse(SessionId),
     #[error("a whole number as content must fit into 64 bits with a sign")]

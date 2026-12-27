@@ -114,6 +114,60 @@ impl MessageId {
     }
 }
 
+/// A legacy database can store a decimal ID as text, beyond the range of a SQLite row number.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct StoredMessageId(StoredRow);
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum StoredRow {
+    Sqlite(MessageId),
+    Decimal(Box<str>),
+}
+
+impl StoredMessageId {
+    /// Accepts the canonical decimal form of an integer, with no leading zero or plus sign.
+    #[must_use]
+    pub fn from_decimal(decimal: &str) -> Option<Self> {
+        if let Ok(row) = decimal.parse::<i64>()
+            && decimal == row.to_string()
+        {
+            return Some(MessageId::new(row).into());
+        }
+        let digits = decimal.strip_prefix('-').unwrap_or(decimal);
+        if (19..=4300).contains(&digits.len())
+            && !digits.starts_with('0')
+            && digits.bytes().all(|byte| byte.is_ascii_digit())
+            && decimal.parse::<i64>().is_err()
+        {
+            return Some(Self(StoredRow::Decimal(decimal.into())));
+        }
+        None
+    }
+
+    #[must_use]
+    pub fn sqlite_id(&self) -> Option<MessageId> {
+        match self.0 {
+            StoredRow::Sqlite(id) => Some(id),
+            StoredRow::Decimal(_) => None,
+        }
+    }
+}
+
+impl From<MessageId> for StoredMessageId {
+    fn from(id: MessageId) -> Self {
+        Self(StoredRow::Sqlite(id))
+    }
+}
+
+impl fmt::Display for StoredMessageId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.0 {
+            StoredRow::Sqlite(id) => id.get().fmt(formatter),
+            StoredRow::Decimal(text) => formatter.write_str(text),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

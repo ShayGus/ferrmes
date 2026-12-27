@@ -137,10 +137,7 @@ impl Store {
     ) -> Result<bool, StoreError> {
         let details = &session.details;
         let route = &details.route;
-        let profile = details
-            .profile_name
-            .clone()
-            .or_else(|| self.options.profile.clone());
+        let profile = self.profile_for_new_chat(details.profile_name.as_deref());
         self.write_for(WAIT, |tx| {
             // The lock is held. A stop that began while this waited must not insert the chat.
             if refuse() {
@@ -280,7 +277,7 @@ impl Store {
         next: &NextPart,
     ) -> Result<(i64, i64), StoreError> {
         let config = JsonObject::from_iter([(RESET_FROM.into(), Json::from(part.as_str()))]);
-        let store_profile = self.options.profile.clone();
+        let store_profile = self.profile_for_new_chat(None);
         self.write_for(WAIT, |tx| {
             check_open(tx, part)?;
             let (created, profile): (Option<String>, Option<String>) = tx

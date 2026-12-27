@@ -6,7 +6,8 @@ use ferrmes_types::{
     NewMessage, OtherMessage, PlatformMessageId, ProviderJson, Role as StoredRole, StoredMessage,
     Timestamp,
 };
-use serde_json::{Map, Value, json};
+use serde::Serialize;
+use serde_json::{Map, Value, json, value::RawValue};
 use uuid::Uuid;
 
 use super::{
@@ -94,6 +95,7 @@ fn new_message(body: OtherMessage, details: MessageDetails) -> BatchMessage {
         },
         links: MessageLinks::default(),
         data_use: Vec::new(),
+        replay: ferrmes_types::BatchReplay::Fresh,
     }
 }
 
@@ -162,7 +164,14 @@ fn text_of(content: &Content) -> String {
 }
 
 /// The message for a client.
-pub(super) fn shown(shown: &ShownMessage) -> Value {
+#[derive(Serialize)]
+pub(super) struct ShownRow {
+    #[serde(flatten)]
+    fields: Map<String, Value>,
+    row_id: Box<RawValue>,
+}
+
+pub(super) fn shown(shown: &ShownMessage) -> serde_json::Result<ShownRow> {
     let stored = &shown.message;
     let details = &stored.details;
     let mut fields = Fields::default();
@@ -258,8 +267,11 @@ pub(super) fn shown(shown: &ShownMessage) -> Value {
     if shown.is_archived {
         fields.set("archived", true);
     }
-    fields.set("row_id", stored.id.get());
-    fields.0.into()
+    // Legacy IDs can exceed the integer range of serde_json::Value.
+    Ok(ShownRow {
+        fields: fields.0,
+        row_id: RawValue::from_string(stored.id.to_string())?,
+    })
 }
 
 /// The messages of a turn in its result, with their `rows` if they are saved, or with the time `now`.
@@ -285,7 +297,9 @@ pub(super) fn in_result(added: &[Added], rows: &[Appended], now: Timestamp) -> V
         if let Some(row) = row {
             fields.set("_db_persisted", true);
             fields.set("_row_id", row.id.get());
-            fields.set("message_uid", to_value(&Json::from(row.uid.as_wtf8())));
+            if let Some(uid) = &row.uid {
+                fields.set("message_uid", to_value(&Json::from(uid.as_wtf8())));
+            }
         }
         let time = row.map_or(now, |row| row.timestamp);
         fields.set("timestamp", time.as_secs_f64());
@@ -315,5 +329,36 @@ impl Fields {
 
     fn set_text(&mut self, name: &str, text: Option<&str>) {
         self.set_some(name, text.filter(|text| !text.is_empty()).map(Value::from));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ferrmes_types::{StoredMessageId, UserMessage};
+
+    #[test]
+    #[expect(
+        clippy::unwrap_used,
+        reason = "the recorded legacy row must serialize as an exact decimal"
+    )]
+    fn a_legacy_chat_keeps_its_exact_row_number_on_the_wire() {
+        const ID: &str = "18446744073709551617";
+        let message = ShownMessage {
+            is_archived: false,
+            message: StoredMessage {
+                id: StoredMessageId::from_decimal(ID).unwrap(),
+                body: UserMessage::new("Read the report").into(),
+                timestamp: Some(Timestamp::from_secs_f64(1.5)),
+                uid: None,
+                details: MessageDetails::default(),
+                links: MessageLinks::default(),
+                unusual: Default::default(),
+            },
+        };
+        let reply = serde_json::to_string(&shown(&message).unwrap()).unwrap();
+        let fields: std::collections::HashMap<String, Box<RawValue>> =
+            serde_json::from_str(&reply).unwrap();
+        assert_eq!(fields["row_id"].get(), ID);
     }
 }

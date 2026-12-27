@@ -15,18 +15,22 @@ mod random;
 use std::{
     collections::HashMap,
     fs::{self, File},
+    num::NonZeroUsize,
     path::Path,
+    process::Command,
     sync::Mutex,
 };
 
 use assert_json_diff::{CompareMode, Config, assert_json_matches_no_panic};
-use ferrmes_storage::{SqliteProblem, Store, StoreError, StoreOptions};
+use ferrmes_storage::{
+    Appended, CanonicalRow, RowDisposition, SqliteProblem, Store, StoreError, StoreOptions,
+};
 use ferrmes_types::{
-    BatchMessage, CallUids, Content, Effect, Json, JsonError, JsonObject, Message, MessageDetails,
-    MessageLinks, MessageUid, ModelConfig, NewMessage, NewSession, OtherMessage, PlatformMessageId,
-    ProviderJson, Reasoning, Role, Route, Session, SessionDetails, SessionId, Source,
-    StoredMessage, StoredValue, Timestamp, ToolCall, ToolCallUid, ToolCallUids, UnusualValues,
-    Wtf8Buf,
+    BatchMessage, BatchReplay, CallUids, Content, Effect, Json, JsonError, JsonObject, Message,
+    MessageDetails, MessageId, MessageLinks, MessageUid, ModelConfig, NewMessage, NewSession,
+    OtherMessage, PlatformMessageId, ProviderJson, Reasoning, Role, Route, Session, SessionDetails,
+    SessionId, SessionLineageKind, SessionParent, Source, StoredMessage, StoredValue, Timestamp,
+    ToolCall, ToolCallUid, ToolCallUids, UnusualValues, Wtf8Buf,
 };
 use rusqlite::{Connection, types::ValueRef};
 use serde::Deserialize;
@@ -43,6 +47,8 @@ struct Scenario {
     name: String,
     steps: Vec<Step>,
     read: Vec<String>,
+    #[serde(default)]
+    record_tips: bool,
 }
 
 #[derive(Deserialize)]
@@ -54,6 +60,13 @@ enum Step {
         message: Box<MessageStep>,
     },
     AppendBatch {
+        chat: String,
+        messages: Vec<MessageStep>,
+        chunk_rows: Option<NonZeroUsize>,
+        #[serde(default)]
+        record: bool,
+    },
+    AppendLegacyBatch {
         chat: String,
         messages: Vec<MessageStep>,
     },
@@ -124,6 +137,8 @@ struct SessionStep {
     git_repo_root: Option<String>,
     profile_name: Option<String>,
     transport_profile: Option<String>,
+    parent_session_id: Option<String>,
+    lineage_kind: Option<String>,
 }
 
 impl SessionStep {
@@ -149,12 +164,26 @@ impl SessionStep {
                 profile_name: self.profile_name,
             },
             model_config: Given::object(self.model_config),
+            parent: self.parent_session_id.map(|id| SessionParent {
+                id: session_id(id),
+                kind: match self.lineage_kind.as_deref() {
+                    None | Some("none") => SessionLineageKind::None,
+                    Some("delegate") => SessionLineageKind::Delegate,
+                    Some("branch") => SessionLineageKind::Branch,
+                    Some("reset") => SessionLineageKind::Reset,
+                    kind => panic!("unknown lineage kind: {kind:?}"),
+                },
+            }),
         }
     }
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "fixtures mirror separate Hermes keyword arguments for row flags and replay provenance"
+)]
 struct MessageStep {
     role: String,
     content: Given,
@@ -180,6 +209,13 @@ struct MessageStep {
     display_metadata: Option<Given>,
     message_uid: Option<Given>,
     data_use: Option<Given>,
+    repair_target: Option<i64>,
+    db_row_snapshot: Option<String>,
+    snapshot_from: Option<(usize, usize)>,
+    #[serde(default)]
+    restored_from_store: bool,
+    #[serde(default)]
+    tool_write_retry: bool,
     absorbed_message_uids: Option<Given>,
     tool_call_uids: Option<Given>,
     tool_call_uid: Option<Given>,
@@ -211,7 +247,22 @@ impl MessageStep {
             effect: self.effect_disposition.map(Effect::from),
         };
         let tool_call_uids = Given::object(self.tool_call_uids);
+        let replay = if let Some(id) = self.repair_target {
+            BatchReplay::Addressed {
+                target: MessageId::new(id),
+                snapshot: self.db_row_snapshot,
+            }
+        } else if let Some(snapshot) = self.db_row_snapshot {
+            BatchReplay::Logical { snapshot }
+        } else if self.restored_from_store {
+            BatchReplay::Restored {
+                tool_write_retry: self.tool_write_retry,
+            }
+        } else {
+            BatchReplay::Fresh
+        };
         BatchMessage {
+            replay,
             message: NewMessage {
                 body: message.into_role_type(),
                 timestamp: self.timestamp.map(Timestamp::from_secs_f64),
@@ -289,9 +340,13 @@ fn each_step_stores_and_reads_the_same_as_in_hermes() {
     let answers: Vec<Value> = serde_json::from_str(include_str!("answers.json")).unwrap();
     assert_eq!(scenarios.len(), answers.len());
     let mut differences = Vec::new();
+    let print_readings = std::env::var_os("FERRMES_STORAGE_TEST_READINGS").is_some();
     for (scenario, of_hermes) in scenarios.into_iter().zip(&answers) {
         let name = scenario.name.clone();
         let of_rust = answer(scenario);
+        if print_readings {
+            println!("storage reading: {of_rust}");
+        }
         let strict = Config::new(CompareMode::Strict);
         if let Err(difference) = assert_json_matches_no_panic(&of_rust, of_hermes, strict) {
             differences.push(format!(
@@ -300,6 +355,58 @@ fn each_step_stores_and_reads_the_same_as_in_hermes() {
         }
     }
     assert!(differences.is_empty(), "{}", differences.join("\n\n"));
+}
+
+#[test]
+fn a_new_chat_gets_its_stores_profile() {
+    // OWN-025: Hermes derives the owner from the database path in the process's profile tree.
+    const ROOT: &str = "FERRMES_PROFILE_STAMP_TEST_ROOT";
+    if let Some(folder) = std::env::var_os(ROOT) {
+        #[derive(Deserialize)]
+        struct Stamp {
+            home: String,
+            requested: Option<String>,
+            stored: Option<String>,
+        }
+        let stamps: Vec<Stamp> = serde_json::from_str(include_str!("profile_stamps.json")).unwrap();
+        let mut differences = Vec::new();
+        for (index, stamp) in stamps.into_iter().enumerate() {
+            let home = Path::new(&folder).join(&stamp.home);
+            fs::create_dir_all(&home).unwrap();
+            let path = home.join("state.db");
+            let mut store = Store::open(&path, StoreOptions::default()).unwrap();
+            let id = session_id(format!("profile-{index}"));
+            let mut chat = NewSession::new(id.clone(), Source::new("cli").unwrap());
+            chat.details.profile_name = stamp.requested;
+            store.create_session(&chat).unwrap();
+            let saved = store.session(&id).unwrap().unwrap().details.profile_name;
+            if saved != stamp.stored {
+                differences.push(format!(
+                    "{}: Rust {saved:?}; Hermes {:?}",
+                    stamp.home, stamp.stored
+                ));
+            }
+        }
+        assert!(differences.is_empty(), "{}", differences.join("\n"));
+        return;
+    }
+    let folder = tempfile::tempdir().unwrap();
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "a_new_chat_gets_its_stores_profile",
+            "--nocapture",
+        ])
+        .env(ROOT, folder.path())
+        .env("HERMES_HOME", folder.path().join("hermes"))
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
 }
 
 fn answer(scenario: Scenario) -> Value {
@@ -318,13 +425,15 @@ fn answer(scenario: Scenario) -> Value {
     let mut store = open();
     let start = Timestamp::now().as_secs_f64();
     let mut errors = Vec::new();
+    let mut batches = Vec::new();
+    let mut tips = Vec::new();
     for step in scenario.steps {
         errors.push(if let Step::Reopen(()) = step {
             store.close().unwrap();
             store = open();
             None
         } else {
-            step_error(&mut store, &path, step)
+            step_error(&mut store, &path, step, &mut batches, &mut tips)
         });
     }
     let read: Vec<_> = scenario
@@ -343,6 +452,12 @@ fn answer(scenario: Scenario) -> Value {
     let mut answer = json!({
         "name": scenario.name, "errors": errors, "stored": stored(&path), "read": read,
     });
+    if scenario.record_tips {
+        answer["tips"] = tips.into();
+    }
+    if !batches.is_empty() {
+        answer["batches"] = batches.into();
+    }
     let log = fs::read_to_string(log_path).unwrap();
     if !log.is_empty() {
         // Python has a longer name for this level.
@@ -367,8 +482,10 @@ fn name_in_hermes(error: &StoreError) -> &'static str {
     match error {
         StoreError::NoSession(_) => "SessionRowMissing",
         StoreError::Retired(_) => "RetiredSessionError",
-        StoreError::ClosedByCompression(_) => "CompressionClosed",
-        StoreError::ContentIntegerOutOfRange | StoreError::InfiniteInteger => "OverflowError",
+        StoreError::ClosedByCompression { .. } => "CompressionClosed",
+        StoreError::ContentIntegerOutOfRange
+        | StoreError::InfiniteInteger
+        | StoreError::TooLarge => "OverflowError",
         StoreError::HalfCharacter => "UnicodeEncodeError",
         StoreError::WrongType(_) => "TypeError",
         StoreError::NoRole
@@ -385,7 +502,13 @@ fn name_in_hermes(error: &StoreError) -> &'static str {
 }
 
 /// Does a step. Returns the name that Hermes has for the error.
-fn step_error(store: &mut Store, path: &Path, step: Step) -> Option<&'static str> {
+fn step_error(
+    store: &mut Store,
+    path: &Path,
+    step: Step,
+    batches: &mut Vec<Value>,
+    tips: &mut Vec<String>,
+) -> Option<&'static str> {
     let result = match step {
         Step::Create(session) => store.create_session(&session.into_session()),
         Step::Append { chat, message } => {
@@ -393,10 +516,57 @@ fn step_error(store: &mut Store, path: &Path, step: Step) -> Option<&'static str
             let message = message.into_batch_message().message;
             store.append(&session_id(chat), &message).map(|_| ())
         }
-        Step::AppendBatch { chat, messages } => {
+        Step::AppendBatch {
+            chat,
+            messages,
+            chunk_rows,
+            record,
+        } => {
             let messages: Vec<_> = messages
                 .into_iter()
-                .map(MessageStep::into_batch_message)
+                .map(|mut message| {
+                    if let Some((batch, index)) = message.snapshot_from {
+                        message.db_row_snapshot = batches[batch]["rows"][index]["snapshot"]
+                            .as_str()
+                            .map(str::to_owned);
+                    }
+                    message.into_batch_message()
+                })
+                .collect();
+            if record {
+                match store.append_batch_with(&session_id(chat), &messages, chunk_rows) {
+                    Ok(rows) => {
+                        batches
+                            .push(json!({"rows": rows.iter().map(batch_row).collect::<Vec<_>>()}));
+                        Ok(())
+                    }
+                    Err(error) => {
+                        let uids = error.uids.iter().map(|uids| json!({
+                            "message_uid": uids.message.as_ref().map(|uid| uid.as_wtf8().as_str().unwrap()),
+                            "tool_call_uids": call_uids_text(&uids.links.tool_calls).map(|raw| shown(&Json::parse(&raw).unwrap())),
+                            "tool_call_uid": uids.links.answered_call.as_ref().map(|uid| uid.as_wtf8().as_str().unwrap()),
+                        })).collect::<Vec<_>>();
+                        batches.push(json!({"rows": error.committed.iter().map(batch_row).collect::<Vec<_>>(), "uids": uids}));
+                        Err(*error.source)
+                    }
+                }
+            } else {
+                store.append_batch(&session_id(chat), &messages).map(|_| ())
+            }
+        }
+        Step::AppendLegacyBatch { chat, messages } => {
+            let messages: Vec<_> = messages
+                .into_iter()
+                .map(|mut message| {
+                    message.tool_calls = message.tool_calls.map(|calls| {
+                        let calls = calls.json();
+                        let normalized = calls
+                            .to_text()
+                            .map_or(calls, |text| Json::parse_wtf8(&text).unwrap());
+                        Given::Json(normalized)
+                    });
+                    message.into_batch_message()
+                })
                 .collect();
             store.append_batch(&session_id(chat), &messages).map(|_| ())
         }
@@ -409,7 +579,72 @@ fn step_error(store: &mut Store, path: &Path, step: Step) -> Option<&'static str
         }
         Step::Reopen(()) => unreachable!("this step needs the store itself"),
     };
+    if let Err(StoreError::ClosedByCompression { tip, .. }) = &result {
+        tips.push(tip.as_str().to_owned());
+    }
     result.err().map(|error| name_in_hermes(&error))
+}
+
+fn shown_content(content: &Content) -> Value {
+    match content {
+        Content::Empty => Value::Null,
+        Content::Text(text) => text.clone().into(),
+        Content::Json(json) => shown(json),
+        Content::Bytes(bytes) => shown_bytes(bytes),
+    }
+}
+
+fn batch_row(row: &Appended) -> Value {
+    let canonical = row.canonical.as_ref().map(|value| match value {
+        CanonicalRow::Content(content) => {
+            json!({"content": shown_content(content), "_content_only": true})
+        }
+        CanonicalRow::Metadata { kind, values } => {
+            let mut canonical = json!({"_metadata_only": true});
+            if let Some(kind) = kind {
+                canonical["display_kind"] = kind.clone().into();
+            }
+            if let Some(values) = values {
+                canonical["display_metadata"] = shown(&Json::from(values));
+            }
+            canonical
+        }
+        CanonicalRow::Version(row) => {
+            let mut canonical = shown_message(row);
+            let fields = canonical.as_object_mut().unwrap();
+            fields.remove("id");
+            fields.remove("timestamp");
+            fields.retain(|name, _| {
+                matches!(
+                    name.as_str(),
+                    "role"
+                        | "content"
+                        | "reasoning"
+                        | "reasoning_content"
+                        | "tool_call_id"
+                        | "tool_name"
+                        | "effect_disposition"
+                        | "token_count"
+                        | "finish_reason"
+                        | "display_kind"
+                        | "display_metadata"
+                        | "api_content"
+                        | "tool_calls"
+                        | "message_uid"
+                )
+            });
+            canonical
+        }
+    });
+    let disposition = match row.disposition {
+        RowDisposition::Appended => "appended",
+        RowDisposition::Repaired => "repaired",
+        RowDisposition::Adopted => "adopted",
+    };
+    json!({"id": row.id.get(), "timestamp": row.timestamp.as_secs_f64(), "disposition": disposition,
+           "snapshot": row.snapshot, "canonical": canonical, "message_uid": row.uid.as_ref().map(|uid| uid.as_wtf8().as_str().unwrap()),
+           "tool_call_uids": call_uids_text(&row.links.tool_calls).map(|raw| shown(&Json::parse(&raw).unwrap())),
+           "tool_call_uid": row.links.answered_call.as_ref().map(|uid| uid.as_wtf8().as_str().unwrap())})
 }
 
 /// The rows as they are in the file. A value that is NULL is left out.
@@ -524,7 +759,7 @@ fn shown_session(session: Session) -> Value {
 fn shown_message(stored: &StoredMessage) -> Value {
     let StoredMessage { details, links, .. } = stored;
     let mut shown = json!({
-        "id": stored.id.get(),
+        "id": shown(&Json::parse(&stored.id.to_string()).unwrap()),
         "timestamp": stored.timestamp.map(|time| self::shown(&time.as_secs_f64().into())),
         "platform_message_id": details.platform_message_id.as_ref().map(PlatformMessageId::as_str),
         "observed": details.observed,
@@ -563,12 +798,7 @@ fn shown_message(stored: &StoredMessage) -> Value {
         })
     };
     let of_role = json!({
-        "content": match body.content {
-            Content::Empty => Value::Null,
-            Content::Text(text) => text.into(),
-            Content::Json(json) => self::shown(&json),
-            Content::Bytes(bytes) => shown_bytes(&bytes),
-        },
+        "content": shown_content(&body.content),
         "tool_calls": (!body.tool_calls.is_empty()).then(|| self::shown(&calls)),
         "reasoning": body.reasoning.text,
         "reasoning_content": body.reasoning.content,
@@ -624,7 +854,14 @@ impl Settle {
             Value::Object(values) => {
                 let mut values: Map<_, _> = values
                     .into_iter()
-                    .map(|(name, value)| (name, self.settle(value)))
+                    .map(|(name, value)| {
+                        let value = if name == "snapshot" {
+                            value
+                        } else {
+                            self.settle(value)
+                        };
+                        (name, value)
+                    })
                     .collect();
                 if values.get("timestamp") == Some(&"now".into())
                     && let Some(identity) = values.get_mut("display_identity")

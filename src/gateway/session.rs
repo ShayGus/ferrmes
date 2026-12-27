@@ -427,7 +427,10 @@ impl Session {
                 // Hermes answers not_found when the chat is gone, including one removed during this read.
                 return Err(Refusal::NotFound);
             };
-            let messages = messages.iter().map(saved::shown).collect();
+            let messages = messages
+                .iter()
+                .map(saved::shown)
+                .collect::<serde_json::Result<Vec<_>>>()?;
             let state = self.state();
             // A client gets each change in this answer or in an event after it.
             if state.durable == before {
@@ -441,7 +444,7 @@ impl Session {
         &self,
         mut state: MutexGuard<'_, State>,
         outbox: &Outbox,
-        messages: Vec<Value>,
+        messages: Vec<saved::ShownRow>,
         saved: &SavedSession,
     ) -> Answer {
         let subscription = if let Some(watcher) = state.watcher(outbox) {
@@ -759,7 +762,10 @@ impl Session {
             Ok(history) => (history, None),
             Err(problem) => (Vec::new(), Some(problem)),
         };
-        let last_row = history.last().map_or(0, |last| last.id.get());
+        let last_row = history
+            .last()
+            .and_then(|last| last.id.sqlite_id())
+            .map_or(0, MessageId::get);
         let history = saved::for_model(&history);
         // As in Hermes, the longer chat counts. Another program can add messages to the one in the file.
         let kept = state.kept.take_if(|_| problem.is_none());

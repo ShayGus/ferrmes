@@ -68,13 +68,7 @@ fn random_steps_store_and_read_the_same_as_in_hermes() {
 }
 
 fn step() -> impl Strategy<Value = Value> {
-    let any_message = || {
-        prop_oneof![usual_message(), message()].prop_filter("ferrmes-7th.2 is open", |message| {
-            message["role"] != "user"
-                || message["display_kind"] != "steer"
-                || message.get("api_content").is_none()
-        })
-    };
+    let any_message = || prop_oneof![usual_message(), message()];
     let batch = prop_oneof![vec(any_message(), 0..=5), vec(any_message(), 0..=2)];
     prop_oneof![
         2 => session().prop_map(|session| json!({"create": session})),

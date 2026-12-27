@@ -135,7 +135,7 @@ Five more lists are about the file itself. Their tests are in the source of the 
 
 Hermes gives some other answers on macOS. `macos_answers.json` has only those, by list and case. They come from the same commands on macOS 26. On macOS the Rust tests take them in place of the answers from Linux.
 
-Keep existing steps, cases and expected results intact when fixing Rust. See [Random steps](#random-steps) for adding regression cases.
+Keep existing steps, cases and expected results intact when fixing Rust. See [Random steps](#random-steps) for adding regression cases. Set `FERRMES_STORAGE_TEST_READINGS=1` and use `-- --nocapture` with the Rust steps test to print the actual stored rows, reads and logs.
 
 Run it from the root of the repository after a change of the steps or the cases, with the environment from the [first section](#make-the-test-environment-one-time):
 

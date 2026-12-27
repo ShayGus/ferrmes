@@ -13,7 +13,7 @@ use std::{
 };
 
 use ferrmes_types::{Json, JsonError, JsonObject, Wtf8};
-use indexmap::IndexSet;
+use indexmap::IndexMap;
 use rusqlite::{
     Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params_from_iter,
     types::Value,
@@ -70,29 +70,32 @@ enum Outcome {
 
 /// If the time is over, the other chats wait. One chat is always possible.
 fn go_on(conn: &Connection, time: Duration) -> Result<(), StoreError> {
-    if meta::get(conn, DONE)?.is_some() {
+    if meta::value(conn, DONE)?.is_some() {
         return Ok(());
     }
     let end = Instant::now() + time;
-    let mut cursor = meta::get(conn, CURSOR)?.unwrap_or_default();
-    let mut is_scanned = meta::get(conn, SCANNED)?.is_some();
+    let mut cursor = read_cursor(conn)?;
+    let mut is_scanned = meta::value(conn, SCANNED)?.is_some();
     let mut found = Vec::new();
     if !is_scanned {
         is_scanned = find(conn, &mut cursor, &mut found, end)?;
     }
-    let mut queue: IndexSet<Json> = pending(conn)?.into_iter().collect();
-    queue.extend(found.iter().map(|chat| chat.as_str().into()));
+    let queue = unique(
+        pending(conn)?
+            .into_iter()
+            .chain(found.iter().map(|chat| Json::from(chat.as_str()))),
+    );
 
     let (mut repaired, mut skipped, mut deferred) = (0, 0, 0);
     let mut handled = HashSet::new();
-    let mut kept = IndexSet::new();
-    for (place, chat) in queue.into_iter().enumerate() {
+    let mut kept = IndexMap::new();
+    for (place, (key, chat)) in queue.into_iter().enumerate() {
         if place > 0 && Instant::now() >= end {
-            kept.insert(chat);
+            kept.insert(key, chat);
             continue;
         }
         let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
-        let outcome = match chat_id(&chat)? {
+        let outcome = match chat_id(&tx, &chat)? {
             Some(chat) => repair_chat(&tx, &chat)?,
             None => Outcome::Skipped,
         };
@@ -102,11 +105,11 @@ fn go_on(conn: &Connection, time: Duration) -> Result<(), StoreError> {
             Outcome::Skipped => skipped += 1,
             Outcome::Deferred => {
                 deferred += 1;
-                kept.insert(chat);
+                kept.insert(key, chat);
                 continue;
             }
         }
-        handled.insert(chat);
+        handled.insert(key);
     }
     let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
     save_progress(&tx, &cursor, is_scanned, &handled, kept)?;
@@ -123,20 +126,18 @@ fn go_on(conn: &Connection, time: Duration) -> Result<(), StoreError> {
 /// Another program can do the same repair at this time, so this adds to its notes.
 fn save_progress(
     tx: &Transaction<'_>,
-    cursor: &str,
+    cursor: &Value,
     is_scanned: bool,
-    handled: &HashSet<Json>,
-    kept: IndexSet<Json>,
+    handled: &HashSet<String>,
+    kept: IndexMap<String, Json>,
 ) -> Result<(), StoreError> {
-    if meta::get(tx, DONE)?.is_some() {
+    if meta::value(tx, DONE)?.is_some() {
         return Ok(());
     }
-    let mut waiting: IndexSet<Json> = pending(tx)?
-        .into_iter()
-        .filter(|chat| !handled.contains(chat) && !kept.contains(chat))
-        .collect();
+    let mut waiting = unique(pending(tx)?);
+    waiting.retain(|key, _| !handled.contains(key) && !kept.contains_key(key));
     waiting.extend(kept);
-    let is_scanned = is_scanned || meta::get(tx, SCANNED)?.is_some();
+    let is_scanned = is_scanned || meta::value(tx, SCANNED)?.is_some();
     if is_scanned && waiting.is_empty() {
         meta::set(tx, DONE, "1")?;
         for key in [CURSOR, SCANNED, PENDING] {
@@ -144,12 +145,34 @@ fn save_progress(
         }
         return Ok(());
     }
-    let other = meta::get(tx, CURSOR)?.unwrap_or_default();
-    meta::set(tx, CURSOR, cursor.max(&other))?;
+    let other = read_cursor(tx)?;
+    match (cursor, &other) {
+        (Value::Text(cursor), Value::Text(other)) => meta::set(tx, CURSOR, cursor.max(other))?,
+        (Value::Blob(cursor), Value::Blob(other)) => {
+            tx.execute(
+                "INSERT OR REPLACE INTO state_meta (key, value) VALUES (?, ?)",
+                (CURSOR, cursor.max(other)),
+            )?;
+        }
+        (left, right) => {
+            let kind = |value: &Value| match value {
+                Value::Text(_) => "str",
+                Value::Blob(_) => "bytes",
+                Value::Real(_) => "float",
+                Value::Integer(_) => "int",
+                Value::Null => "NoneType",
+            };
+            return Err(StoreError::WrongType(format!(
+                "'>' not supported between instances of '{}' and '{}'",
+                kind(right),
+                kind(left)
+            )));
+        }
+    }
     if is_scanned {
         meta::set(tx, SCANNED, "1")?;
     }
-    meta::set(tx, PENDING, waiting.iter().collect::<Json>().as_str())?;
+    meta::set(tx, PENDING, waiting.values().collect::<Json>().as_str())?;
     Ok(())
 }
 
@@ -195,17 +218,48 @@ fn pending(conn: &Connection) -> Result<Vec<Json>, StoreError> {
     Err(StoreError::WrongType(error))
 }
 
-/// The id for a statement. `SQLite` compares a number with an id as a text, and nothing is equal to no value.
-fn chat_id(chat: &Json) -> Result<Option<String>, StoreError> {
+fn read_cursor(conn: &Connection) -> rusqlite::Result<Value> {
+    Ok(meta::value(conn, CURSOR)?
+        .filter(|value| is_truthy(value.into()))
+        .unwrap_or_else(|| Value::Text(String::new())))
+}
+
+fn unique(chats: impl IntoIterator<Item = Json>) -> IndexMap<String, Json> {
+    let mut queue = IndexMap::new();
+    for chat in chats {
+        // Python's dict keeps the type of the first key, even when an int, bool and float compare equal.
+        let key = match chat.as_str() {
+            "false" | "-0" => "0".to_owned(),
+            "true" => "1".to_owned(),
+            key => match chat.to_f64() {
+                Some(0.0) => "0".to_owned(),
+                Some(value) if value.is_finite() && value.fract() == 0.0 => format!("{value:.0}"),
+                Some(value) if !value.is_nan() => value.to_string(),
+                _ => key.to_owned(),
+            },
+        };
+        queue.entry(key).or_insert(chat);
+    }
+    queue
+}
+
+/// SQLite applies the TEXT affinity of `sessions.id` to the bound number.
+fn chat_id(tx: &Transaction<'_>, chat: &Json) -> Result<Option<String>, StoreError> {
     if let Some(text) = chat.to_text() {
         return to_string(&text).map(Some);
     }
-    Ok(match chat.as_str() {
-        "null" => None,
-        "false" => Some("0".to_owned()),
-        "true" => Some("1".to_owned()),
-        number => Some(number.to_owned()),
-    })
+    let value = match chat.as_str() {
+        "null" => return Ok(None),
+        "false" => Value::Integer(0),
+        "true" => Value::Integer(1),
+        text => match chat.to_f64() {
+            Some(real) => Value::Real(real),
+            None => Value::Integer(text.parse().map_err(|_| StoreError::TooLarge)?),
+        },
+    };
+    Ok(tx
+        .prepare_cached("SELECT CAST(? AS TEXT)")?
+        .query_row([value], |row| row.get(0))?)
 }
 
 fn to_string(chat: &Wtf8) -> Result<String, StoreError> {
@@ -217,7 +271,7 @@ fn to_string(chat: &Wtf8) -> Result<String, StoreError> {
 /// job, so these stay. Returns whether it looked at all chats.
 fn find(
     conn: &Connection,
-    cursor: &mut String,
+    cursor: &mut Value,
     found: &mut Vec<String>,
     end: Instant,
 ) -> rusqlite::Result<bool> {
@@ -242,7 +296,7 @@ fn find(
             .collect::<rusqlite::Result<Vec<(String, Option<String>)>>>()?;
         let is_end = chats.len() < CHATS;
         if let Some((last, _)) = chats.last() {
-            cursor.clone_from(last);
+            *cursor = Value::Text(last.clone());
         }
         let refused = chats
             .into_iter()
@@ -529,13 +583,19 @@ mod tests {
         meta::delete(&conn, DONE)?;
         meta::set(&conn, CURSOR, "m")?;
         meta::set(&conn, PENDING, r#"["busy", "done", "other"]"#)?;
-        let handled = HashSet::from(["done".into()]);
-        let kept = || IndexSet::from(["busy".into()]);
+        let handled = HashSet::from([Json::from("done").to_string()]);
+        let kept = || unique([Json::from("busy")]);
         for (cursor, is_scanned, expected) in
             [("k", false, "m"), ("n", true, "n"), ("a", false, "n")]
         {
             let tx = conn.transaction()?;
-            save_progress(&tx, cursor, is_scanned, &handled, kept())?;
+            save_progress(
+                &tx,
+                &Value::Text(cursor.to_owned()),
+                is_scanned,
+                &handled,
+                kept(),
+            )?;
             tx.commit()?;
             let note = |key| meta::get(&conn, key);
             assert_eq!(note(CURSOR)?.as_deref(), Some(expected));
@@ -546,7 +606,7 @@ mod tests {
         // Somebody else can also end the repair.
         meta::set(&conn, DONE, "1")?;
         let tx = conn.transaction()?;
-        save_progress(&tx, "z", true, &handled, kept())?;
+        save_progress(&tx, &Value::Text("z".to_owned()), true, &handled, kept())?;
         assert_eq!(meta::get(&tx, CURSOR)?.as_deref(), Some("n"));
         Ok(())
     }

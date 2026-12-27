@@ -173,7 +173,7 @@ fn last_question(tx: &Transaction<'_>, session: &SessionId) -> Result<Option<i64
             let kind = shown.message.details.display_kind.as_deref();
             if author::is_from_person(content, kind)? {
                 // A mark before a plain question does not stand for that question. Two marks keep the first.
-                last = Some(addressable(turn));
+                last = Some(addressable(turn)?);
             }
         }
     }
@@ -181,17 +181,19 @@ fn last_question(tx: &Transaction<'_>, session: &SessionId) -> Result<Option<i64
 }
 
 /// The row a refusal addresses. Hermes keeps the plain question when the row before it is only a mark.
-fn addressable(turn: &[ShownMessage]) -> i64 {
-    let mut id = turn[0].message.id.get();
+fn addressable(turn: &[ShownMessage]) -> Result<i64, StoreError> {
+    let mut id = &turn[0].message.id;
     let mut marker = display_kind(&turn[0]);
     for shown in turn.iter().skip(1) {
         let next = display_kind(shown);
         if marker.is_some() && next.is_none() {
-            id = shown.message.id.get();
+            id = &shown.message.id;
             marker = None;
         }
     }
-    id
+    id.sqlite_id()
+        .map(MessageId::get)
+        .ok_or(StoreError::TooLarge)
 }
 
 fn display_kind(shown: &ShownMessage) -> Option<&str> {
@@ -240,7 +242,7 @@ fn change_question(
     if let Some(timestamp) = timestamp {
         let timestamp = Timestamp::from_secs_f64(timestamp);
         let details = MessageDetails::default();
-        let identity = display_identity(fields, &details, &cell, None, timestamp);
+        let identity = display_identity(fields, &details, &cell, None, timestamp)?;
         tx.prepare_cached(
             "UPDATE messages SET display_identity = ?, display_order = id WHERE id = ?",
         )?
@@ -278,6 +280,7 @@ mod tests {
             message: UserMessage::new(text).into(),
             links: MessageLinks::default(),
             data_use: Vec::new(),
+            replay: ferrmes_types::BatchReplay::Fresh,
         }
     }
 
@@ -605,6 +608,7 @@ mod tests {
             message: OtherMessage::new(Role::from(""), "no role").into(),
             links: MessageLinks::default(),
             data_use: Vec::new(),
+            replay: ferrmes_types::BatchReplay::Fresh,
         };
         let started = std::time::Instant::now();
         let refused = store.append_batch(&chat, std::slice::from_ref(&empty));

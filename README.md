@@ -119,6 +119,12 @@ The other functions of the Hermes storage are not ported: titles and lists of ch
 - `Reader::open` reads a file without a store. It never makes or upgrades a file. `ReadOptions::needs_all_parts` refuses a file that lacks a table or a column, and names it. The first such check of a program can save its list of columns in `cache/schema_columns.json` of that home.
 - The log gets the numbers of the readers each minute, a warning when all of them are busy, and a warning when more than four stores with their own connection use one file. The warning names the functions that opened them, from `StoreOptions::opened_by`.
 
+### Saving chats and messages
+
+A new chat keeps an explicit profile. Without one, `Store::store_owner` finds the database's profile by its path in the Hermes profile tree. An unrelated database has no path-derived owner. A child chat keeps its own values and takes only missing values from its parent. A branch or delegate does not take over the parent's route.
+
+`Store::append_batch` saves a group in one transaction. Its result gives the stored row, ownership version, and whether each message was appended, repaired, or adopted. `Store::append_batch_with` can limit transaction size. On failure it reports the committed rows and message and tool call IDs needed for a retry. A write to a chat that compression closed reports the continuation. Read-only message IDs from old databases can be larger than a SQLite write ID.
+
 ### How the file stays safe
 
 The caller passes the profile, Hermes home and database settings to `Store::open` in `StoreOptions`. `DatabaseSettings::from_config` reads the `database` section of `config.yaml`, including `journal_mode`, `cache_size`, `mmap_size`, `temp_store`, `wal_autocheckpoint`, `journal_size_limit` and `synchronous`. With `DatabaseSettings::following`, each new connection reads this file again, so a change counts without a new start. The first store of a file and each `Reader::open` also look at `persistence.provider` again. While nobody can read the file, or the variables that it names, the last settings stay.

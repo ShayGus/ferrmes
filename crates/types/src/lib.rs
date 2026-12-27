@@ -23,18 +23,21 @@ mod timestamp;
 mod unusual;
 
 pub use ids::{
-    EmptyIdError, MessageId, MessageUid, PlatformMessageId, SessionId, Source, ToolCallId,
-    ToolCallUid,
+    EmptyIdError, MessageId, MessageUid, PlatformMessageId, SessionId, Source, StoredMessageId,
+    ToolCallId, ToolCallUid,
 };
 pub use json::{Json, JsonError, JsonObject, decode_json_text, python_float};
 pub use message::{
-    AssistantMessage, BatchMessage, CallUids, Content, Effect, Message, MessageDetails,
-    MessageLinks, NewMessage, OtherMessage, ProviderJson, Reasoning, Role, StoredMessage,
-    SystemMessage, ToolCall, ToolCallUids, ToolMessage, UserMessage,
+    AssistantMessage, BatchMessage, BatchReplay, CallUids, Content, Effect, Message,
+    MessageDetails, MessageLinks, NewMessage, OtherMessage, ProviderJson, Reasoning, Role,
+    StoredMessage, SystemMessage, ToolCall, ToolCallUids, ToolMessage, UserMessage,
 };
 pub use repr::{bytes_repr, float_repr, str_repr};
 /// Text that can have half of a surrogate pair, as a text of Python can.
 pub use rustpython_wtf8::{CodePoint, Wtf8, Wtf8Buf};
-pub use session::{ModelConfig, NewSession, Route, Session, SessionDetails, SessionUsage};
+pub use session::{
+    ModelConfig, NewSession, Route, Session, SessionDetails, SessionLineageKind, SessionParent,
+    SessionUsage,
+};
 pub use timestamp::Timestamp;
 pub use unusual::{StoredValue, UnusualValues};

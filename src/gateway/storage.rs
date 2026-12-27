@@ -96,7 +96,7 @@ impl StorageError {
             StoreError::Replaced => "replaced",
             StoreError::LogLost => "deleted_wal",
             StoreError::NoSession(_) => "session_row_missing",
-            StoreError::ClosedByCompression(_) => "compression_closed",
+            StoreError::ClosedByCompression { .. } => "compression_closed",
             error => match error.sqlite_problem() {
                 None => "unknown",
                 Some(SqliteProblem::DiskFull | SqliteProblem::DiskError) => "disk",

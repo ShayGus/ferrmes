@@ -12,6 +12,23 @@ pub struct NewSession {
     pub details: SessionDetails,
     /// The settings of the model for this chat, as Hermes names them.
     pub model_config: JsonObject,
+    pub parent: Option<SessionParent>,
+}
+
+/// A stored parent edge and any explicit fork marker it needs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SessionParent {
+    pub id: SessionId,
+    pub kind: SessionLineageKind,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SessionLineageKind {
+    #[default]
+    None,
+    Delegate,
+    Branch,
+    Reset,
 }
 
 impl NewSession {
@@ -22,6 +39,7 @@ impl NewSession {
             source,
             details: SessionDetails::default(),
             model_config: JsonObject::default(),
+            parent: None,
         }
     }
 }

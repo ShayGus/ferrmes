@@ -1,0 +1,37 @@
+[
+  {
+    "home": "hermes",
+    "requested": null,
+    "stored": "default"
+  },
+  {
+    "home": "hermes/profiles/workprof",
+    "requested": null,
+    "stored": "workprof"
+  },
+  {
+    "home": "hermes/profiles/workprof/nested",
+    "requested": null,
+    "stored": null
+  },
+  {
+    "home": "hermes/profiles/Not.A.Name",
+    "requested": null,
+    "stored": null
+  },
+  {
+    "home": "elsewhere",
+    "requested": null,
+    "stored": null
+  },
+  {
+    "home": "hermes/profiles/workprof",
+    "requested": "other",
+    "stored": "other"
+  },
+  {
+    "home": "hermes/profiles/workprof",
+    "requested": " \t",
+    "stored": "workprof"
+  }
+]

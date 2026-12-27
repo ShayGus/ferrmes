@@ -6,11 +6,11 @@
 --
 -- The text of the statement is from Hermes (MIT, see test-kit/HERMES-LICENSE).
 INSERT INTO sessions (id, source, created_source, user_id, session_key, chat_id, chat_type, thread_id, model,
-    model_config, system_prompt_hash, cwd, profile_name, transport_profile, git_repo_root, origin_json,
-    display_name, started_at)
+    model_config, system_prompt_hash, parent_session_id, cwd, profile_name, transport_profile, git_repo_root,
+    origin_json, display_name, started_at)
 VALUES (:id, :source, :source, :user_id, :session_key, :chat_id, :chat_type, :thread_id, :model,
-    :model_config, :system_prompt_hash, :cwd, :profile_name, :transport_profile, :git_repo_root, :origin_json,
-    :display_name, :started_at)
+    :model_config, :system_prompt_hash, :parent, :cwd, :profile_name, :transport_profile, :git_repo_root,
+    :origin_json, :display_name, :started_at)
 ON CONFLICT (id) DO UPDATE SET
     source = CASE WHEN sessions.source = 'unknown' THEN excluded.source ELSE sessions.source END,
     created_source = CASE
@@ -36,6 +36,7 @@ ON CONFLICT (id) DO UPDATE SET
     chat_id = COALESCE(sessions.chat_id, excluded.chat_id),
     chat_type = COALESCE(sessions.chat_type, excluded.chat_type),
     thread_id = COALESCE(sessions.thread_id, excluded.thread_id),
+    parent_session_id = COALESCE(sessions.parent_session_id, excluded.parent_session_id),
     cwd = COALESCE(sessions.cwd, excluded.cwd),
     profile_name = COALESCE(sessions.profile_name, excluded.profile_name),
     transport_profile = COALESCE(sessions.transport_profile, excluded.transport_profile),

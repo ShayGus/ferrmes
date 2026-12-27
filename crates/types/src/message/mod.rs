@@ -8,7 +8,7 @@ mod tool;
 use std::collections::BTreeMap;
 
 use crate::{
-    JsonObject, MessageId, MessageUid, PlatformMessageId, Timestamp, ToolCallId, ToolCallUid,
+    JsonObject, MessageUid, PlatformMessageId, StoredMessageId, Timestamp, ToolCallId, ToolCallUid,
     UnusualValues, Wtf8Buf,
 };
 
@@ -173,6 +173,23 @@ impl<T: Into<Message>> From<T> for NewMessage {
     }
 }
 
+/// How a caller proves that a submitted message came from a durable row.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum BatchReplay {
+    #[default]
+    Fresh,
+    Restored {
+        tool_write_retry: bool,
+    },
+    Addressed {
+        target: crate::MessageId,
+        snapshot: Option<String>,
+    },
+    Logical {
+        snapshot: String,
+    },
+}
+
 /// A message to save together with others. Only a group stores these additional values.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BatchMessage {
@@ -181,6 +198,7 @@ pub struct BatchMessage {
     pub links: MessageLinks,
     /// What the message says about the use of data. The database has it in the display metadata.
     pub data_use: Vec<Wtf8Buf>,
+    pub replay: BatchReplay,
 }
 
 impl<T: Into<NewMessage>> From<T> for BatchMessage {
@@ -189,6 +207,7 @@ impl<T: Into<NewMessage>> From<T> for BatchMessage {
             message: message.into(),
             links: MessageLinks::default(),
             data_use: Vec::new(),
+            replay: BatchReplay::Fresh,
         }
     }
 }
@@ -196,7 +215,7 @@ impl<T: Into<NewMessage>> From<T> for BatchMessage {
 /// A message as the database has it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StoredMessage {
-    pub id: MessageId,
+    pub id: StoredMessageId,
     pub body: Message,
     /// `None` if the stored value is no number.
     pub timestamp: Option<Timestamp>,
