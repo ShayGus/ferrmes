@@ -1433,13 +1433,13 @@ mod tests {
         const WARNING: &str = "with 0 active agent(s), 0 in-flight cron job(s), 0 api_server run(s), and 0 deferred \
                                agent worker(s); interrupting remaining work.";
         let (start, end) = ("runtime_generation", "runtime_revision");
-        let (short, long) = (Duration::ZERO, Duration::from_secs(60));
+        let (nothing, minute) = (Duration::ZERO, Duration::from_mins(1));
         for (column, patience, has_space, warns) in [
-            (end, short, false, true),
-            (end, long, false, true),
-            (end, long, true, false),
-            (start, short, false, false),
-            (start, long, false, false),
+            (end, nothing, false, true),
+            (end, minute, false, true),
+            (end, minute, true, false),
+            (start, nothing, false, false),
+            (start, minute, false, false),
         ] {
             let folder = tempfile::tempdir().unwrap();
             let mut gateway = gateway(folder.path()).await;
