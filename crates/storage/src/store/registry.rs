@@ -527,7 +527,12 @@ mod tests {
                 conn.pragma_query_value(None, "journal_mode", |row| row.get::<_, String>(0))
             });
             assert_eq!(journal.unwrap(), mode);
+            let files = [FileId::of(store.path()).unwrap()];
+            let before = open_ones_of(&files).len();
             assert!(has(store, own) && !has(store, other));
+            // Only a file with a write-ahead log has connections that read.
+            let readers = open_ones_of(&files).len() - before;
+            assert_eq!(readers, usize::from(mode == "wal"));
         }
     }
 
@@ -958,6 +963,34 @@ mod tests {
         assert!(matches!(late, Err(StoreError::Replaced)));
         new.set_small_value("who", "new").unwrap();
         assert_eq!(new.small_value("who").unwrap().as_deref(), Some("new"));
+    }
+
+    /// `test_reopen_after_close_refused_when_quarantined` in
+    /// `tests/persistence_sqlite/core/test_state_db_corrupt_quarantine.py` of Hermes. A file in the place of the damaged one
+    /// has another error, as `_reopen_after_close_locked` says.
+    #[test]
+    fn a_closed_store_of_a_damaged_file_does_not_open_it_again() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let holder = Arc::clone(&open(&path).lease.lock().unwrap().holder);
+        holder.stop_for_damage("a bad page".to_owned());
+        holder.close().unwrap();
+        let read = || holder.read(None, |_| Ok(())).unwrap_err();
+        let refused = read().to_string();
+        let start = format!(
+            "state.db connection for {} is quarantined after structural corruption; refusing to reopen for a read after \
+             close(). ",
+            path.display()
+        );
+        assert!(refused.starts_with(&start), "{refused}");
+        assert!(refused.ends_with(" (cause: a bad page)"), "{refused}");
+        fs::rename(&path, home.path().join("damaged.db")).unwrap();
+        open(&home.path().join("new.db")).close().unwrap();
+        fs::rename(home.path().join("new.db"), &path).unwrap();
+        for _ in 0..2 {
+            let error = read();
+            assert!(matches!(error, StoreError::Replaced), "{error}");
+        }
     }
 
     /// `TestTeardownOutsideLock` in `tests/persistence_sqlite/core/test_shared_holder_registry.py` of Hermes, with work

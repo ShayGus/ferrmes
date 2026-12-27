@@ -1020,9 +1020,15 @@ mod tests {
         let line = line!() - 2;
         let open = || open_as("open_extra_handle");
         let first = open_as("db");
-        for _ in 0..USUAL_STORES {
-            open().close().unwrap();
-        }
+        // Something can still have a closed store.
+        let closed: Vec<_> = (0..USUAL_STORES)
+            .map(|_| {
+                let store = open();
+                let holder = Arc::clone(&store.lease.lock().unwrap().holder);
+                store.close().unwrap();
+                holder
+            })
+            .collect();
         let readers: Vec<_> = (0..=USUAL_STORES)
             .map(|_| Reader::open(&path, &StoreOptions::default(), ReadOptions::default()).unwrap())
             .collect();
@@ -1046,7 +1052,7 @@ mod tests {
             path.display()
         );
         assert_eq!(warnings, [&expected]);
-        drop((first, readers, more));
+        drop((first, closed, readers, more));
     }
 
     fn has_own_connection(reader: &Reader) -> bool {
