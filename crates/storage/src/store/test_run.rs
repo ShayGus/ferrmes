@@ -25,7 +25,7 @@ const PYTEST: [&str; 4] = ["pytest", "py.test", "pytest.exe", "py.test.exe"];
 /// in its command line.
 const TEST_RUNNER: &str = "run_tests_parallel.py";
 
-pub(super) fn check(database: &Path) -> Result<(), StoreError> {
+pub(crate) fn check(database: &Path) -> Result<(), StoreError> {
     let is_set = |name| env::var_os(name).is_some_and(|value| !value.is_empty());
     if is_set(BYPASS) || !(TEST_RUNS.into_iter().any(is_set) || *IN_PYTEST) {
         return Ok(());

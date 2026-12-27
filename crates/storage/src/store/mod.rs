@@ -13,7 +13,7 @@ pub(crate) mod reader;
 mod registry;
 mod renewal;
 mod small_values;
-mod test_run;
+pub(crate) mod test_run;
 mod turn;
 mod write;
 

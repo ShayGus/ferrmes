@@ -279,7 +279,7 @@ fn own_container() -> io::Result<Option<String>> {
 }
 
 /// When a process started, in the time of the system. Only Linux says it.
-fn start_ticks(pid: u32) -> Option<u64> {
+pub(crate) fn start_ticks(pid: u32) -> Option<u64> {
     #[cfg(target_os = "linux")]
     {
         let process = procfs::process::Process::new(i32::try_from(pid).ok()?);

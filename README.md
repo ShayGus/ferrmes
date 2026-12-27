@@ -93,6 +93,8 @@ The library can send SMS without starting the web hook. Sending SMS from timed j
 - JSON supports lone surrogate halves, `NaN` and thousands of nested levels. An integer with more than 4,300 digits stops the read when decoding JSON in model settings, message content, tool calls or display metadata. An integer used as the entire message content must fit in a signed 64-bit SQLite integer.
 - The [storage comparison](test-kit/README.md#answers-for-the-database-in-rust) checks log messages, levels and logger names against Hermes.
 
+`BackupAdmin` in `ferrmes_storage::backup` copies `state.db`, including committed pages in its write-ahead log. It checks archived copies, reports failed captures, and keeps two checked emergency copies. Restore refuses while the gateway owns the profile or when the snapshot or destination epoch cannot be checked. It keeps the destination's last gateway epoch if the snapshot is older. This is a library interface for repair commands; it does not add the full `hermes backup` command.
+
 The other functions of the Hermes storage are not ported: titles and lists of chats, search queries, general message repair and removal, shorter copies of long chats, routes, tasks and most locks. These parts of the functions above are not ported yet either:
 
 - Hermes tells its start-up watchdog about long work in the file.

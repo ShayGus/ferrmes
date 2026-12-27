@@ -24,6 +24,9 @@ pub enum StoreError {
         crate::hermes_format::show_path(.0)
     )]
     NoProfileHome(PathBuf),
+    /// Restore cannot prove that the canonical destination epoch will not be reused.
+    #[error("Cannot read the canonical runtime epoch at {}; refusing in-place restore. Use `hermes sessions recover --source <snapshot> --output <separate-path>` to salvage transcripts into a separate output.", .path.display())]
+    RestoreEpoch { path: PathBuf, source: Box<Self> },
     #[error("{0}")]
     NotWritable(String),
     #[error("{0}")]
