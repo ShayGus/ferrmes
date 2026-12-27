@@ -437,6 +437,35 @@ mod tests {
         Ok(())
     }
 
+    /// Source: `test_repair_skips_surgery_while_another_process_holds_the_lock` and
+    /// `test_repair_reports_success_when_the_holder_already_healed_the_db` in `test_state_db_malformed_repair.py` of Hermes.
+    #[test]
+    fn a_repair_that_gets_no_lock_only_looks_at_the_file() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let options = StoreOptions::default();
+        drop(crate::Store::open_alone(&path, options.clone()).unwrap());
+        let _other = lock(&path, Duration::ZERO).unwrap();
+        let repair = || repair_for(Duration::ZERO, &path, &options, true);
+        let healed = repair();
+        assert_eq!(healed.strategy, Some("repaired_by_other_process"));
+
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "PRAGMA journal_mode=DELETE; PRAGMA writable_schema=ON;
+             UPDATE sqlite_master SET sql = 'CREATE TABLE sessions (' WHERE name = 'sessions'",
+        )
+        .unwrap();
+        drop(conn);
+        let damaged = repair();
+        assert_eq!((damaged.strategy, damaged.backup), (None, None));
+        let error = damaged.error.unwrap();
+        assert!(
+            error.starts_with("could not obtain the state.db repair lock"),
+            "{error}"
+        );
+    }
+
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn failed_repair_preserves_a_wal_only_row() -> Result<(), Box<dyn std::error::Error>> {
