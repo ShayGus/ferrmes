@@ -2,6 +2,7 @@
 """Record the state.db backup interface of Hermes v1.0.8 in a disposable home."""
 from contextlib import closing
 import json
+import logging
 import os
 from pathlib import Path
 import sqlite3
@@ -32,6 +33,26 @@ def record(home):
     from gateway.runtime_ownership import ProfileOwnership
     from hermes_cli.backup import create_quick_snapshot
     from persistence.sqlite.admin import SQLiteStoreAdmin as Admin
+
+    logs = {}
+
+    def observe(name, operation):
+        lines = []
+
+        class Capture(logging.Handler):
+            def emit(self, record):
+                lines.append(f'{record.levelname} {record.name}: {record.getMessage()}'.replace(str(home), '<home>'))
+
+        targets = [logging.getLogger('hermes_cli.backup_restore'), logging.getLogger('hermes_cli.backup_sqlite')]
+        handler = Capture()
+        for target in targets:
+            target.addHandler(handler)
+        try:
+            return operation()
+        finally:
+            for target in targets:
+                target.removeHandler(handler)
+            logs[name] = lines
 
     db, copied = home / 'state.db', home / 'copied.db'
     seed(db, 3, 'after snapshot')
@@ -67,7 +88,7 @@ def record(home):
     owner = ProfileOwnership()
     owner.reserve([home])
     try:
-        blocked = admin.restore_from(snap)
+        blocked = observe("reserved", lambda: admin.restore_from(snap))
         answer['reserved'] = [blocked, read(db)]
     finally:
         owner.close()
@@ -76,7 +97,7 @@ def record(home):
         conn.execute('UPDATE runtime_epoch SET epoch=5')
         conn.commit()
     answer['higher'] = [admin.restore_from(snap), read(db)]
-    answer['bad_snapshot'] = [admin.restore_from(home / 'zeroed.db'), read(db)]
+    answer['bad_snapshot'] = [observe('bad_snapshot', lambda: admin.restore_from(home / 'zeroed.db')), read(db)]
     answer['counts'] = [admin.session_row_counts(), Admin(home / 'missing.db').session_row_counts()]
     answer['ledger'] = [Admin.has_runtime_ledger_table(db), Admin.has_runtime_ledger_rows(db)]
     with closing(sqlite3.connect(db)) as conn:
@@ -89,14 +110,44 @@ def record(home):
     bad.write_bytes(db.read_bytes()[:4200])
     (damaged / 'config.yaml').write_text('test: true\n')
     direct = damaged / 'copy.db'
-    copied_bad = Admin(bad).backup_to(direct)
+    copied_bad = observe("failed_copy", lambda: Admin(bad).backup_to(direct))
     from contextlib import redirect_stdout
     with redirect_stdout(sys.stderr):
         snap_id = create_quick_snapshot(hermes_home=damaged, label='conformance')
     manifest = json.loads((damaged / 'state-snapshots' / snap_id / 'manifest.json').read_text()) if snap_id else {}
-    answer['damage'] = [copied_bad, direct.exists(), not snap_id or 'state.db' in manifest['failed_dbs']]
+    assert not snap_id or 'state.db' in manifest['failed_dbs']
+    answer['damage'] = [copied_bad, direct.exists()]
     bad.write_bytes(b'not a database' * 64)
-    answer['bad_epoch'] = [Admin(bad, read_only=False).restore_from(snap), bad.read_bytes() == b'not a database' * 64]
+    answer['bad_epoch'] = [observe('bad_epoch', lambda: Admin(bad, read_only=False).restore_from(snap)),
+                           bad.read_bytes() == b'not a database' * 64]
+    from hermes_cli.sqlite_safe_read import connect_tracked
+    held = damaged / 'open-here.db'
+    held.write_bytes(bad.read_bytes())
+    with closing(connect_tracked(str(held), tracking_path=held)):
+        result = observe('local_holder', lambda: Admin(held, read_only=False).restore_from(snap))
+    answer['local_holder'] = [result, held.read_bytes() == bad.read_bytes()]
+    zero = damaged / 'zero-preflight' / 'state.db'
+    zero.parent.mkdir()
+    zero.write_bytes(bytes(4096))
+    try:
+        Admin(zero).preflight_backup()
+    except RuntimeError as error:
+        answer['zero_preflight'] = str(error)
+    else:
+        raise AssertionError('zeroed state.db was backed up')
+    def error_class(operation):
+        try:
+            operation()
+        except Exception as error:
+            return type(error).__name__
+        raise AssertionError('expected a backup admin error')
+
+    answer['error_classes'] = [
+        error_class(lambda: Admin(db).restore_from(snap)),
+        error_class(lambda: Admin(bad).restore_epoch_floor()),
+        error_class(lambda: Admin(zero).preflight_backup()),
+    ]
+    answer['logs'] = logs
     from persistence.sqlite.admin import _backup
     default_cap = _backup.DEFAULT_INTEGRITY_CHECK_MAX_BYTES
     preflight_home = home / 'preflight'
@@ -120,6 +171,38 @@ def record(home):
         skipped = constrained_admin.preflight_backup()
     finally:
         _backup.DEFAULT_INTEGRITY_CHECK_MAX_BYTES = default_cap
+    from unittest.mock import patch
+    rollback = home / 'rollback.db'
+    rollback_copy = home / 'rollback-copy.db'
+    with closing(sqlite3.connect(rollback, isolation_level=None, timeout=0)) as writer:
+        writer.executescript("""PRAGMA journal_mode=DELETE; CREATE TABLE messages (body TEXT);
+            WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i<1000)
+            INSERT INTO messages SELECT hex(zeroblob(2048)) FROM seq;""")
+        committed = False
+        real_connect = sqlite3.connect
+
+        class ScheduledCopy(sqlite3.Connection):
+            def backup(self, target, *, pages=-1, progress=None, **kwargs):
+                def step(status, remaining, total):
+                    nonlocal committed
+                    progress(status, remaining, total)
+                    if status == sqlite3.SQLITE_OK and remaining and not committed:
+                        writer.execute("INSERT INTO messages VALUES ('committed between steps')")
+                        committed = True
+                return super().backup(target, pages=pages, progress=step, **kwargs)
+
+        def connect(path, *args, **kwargs):
+            if 'mode=ro' in str(path):
+                kwargs['factory'] = ScheduledCopy
+            return real_connect(path, *args, **kwargs)
+
+        with patch.object(sqlite3, 'connect', connect):
+            assert Admin(rollback).backup_to(rollback_copy)
+        assert committed
+        with closing(sqlite3.connect(rollback_copy)) as copied_db:
+            answer['rollback_between_steps'] = copied_db.execute(
+                "SELECT count(*), (SELECT body FROM messages ORDER BY rowid DESC LIMIT 1) FROM messages"
+            ).fetchone()
     answer['preflight_cap'] = {'default': default_cap, 'at_cap': refused,
                                'above_cap': Path(skipped['path']).is_file()}
     return answer

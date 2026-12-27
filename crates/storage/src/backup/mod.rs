@@ -93,7 +93,7 @@ impl<'a> BackupAdmin<'a> {
         let staging = Staging(home.join(format!("{name}.partial")));
         let destination = home.join(format!("{name}.bak"));
         if !self.backup_to(&staging.0, WAIT) {
-            return Err(StoreError::NotWritable(
+            return Err(StoreError::Backup(
                 "SQLite safe copy failed; previous emergency snapshots were retained".into(),
             ));
         }
@@ -101,7 +101,7 @@ impl<'a> BackupAdmin<'a> {
             .map_err(|source| at_file(&staging.0, source))?
             .len();
         let bad_copy = |reason| {
-            StoreError::NotWritable(format!("SQLite snapshot integrity check failed: {reason}"))
+            StoreError::Backup(format!("SQLite snapshot integrity check failed: {reason}"))
         };
         if bytes > max_bytes {
             let result = verify(&staging.0, max_bytes, false);
@@ -127,9 +127,7 @@ impl<'a> BackupAdmin<'a> {
             }
         }
         fs::rename(&staging.0, &destination).map_err(|source| at_file(&destination, source))?;
-        if let Err(error) = fs::File::open(home).and_then(|dir| dir.sync_all()) {
-            tracing::debug!(target: BACKUP_LOG, "Could not fsync snapshot directory {}: {error}", home.display());
-        }
+        fs::File::open(home).and_then(|dir| dir.sync_all()).ok();
         prune(home);
         Ok(EmergencyBackup::Saved {
             path: destination,
@@ -155,10 +153,7 @@ impl<'a> BackupAdmin<'a> {
         before_publish: Option<&mut dyn FnMut() -> io::Result<()>>,
     ) -> Result<bool, StoreError> {
         if !self.writable {
-            return Err(StoreError::NotWritable(format!(
-                "restore_from needs a writable store admin for {}",
-                self.path.display()
-            )));
+            return Err(StoreError::ReadOnlyRestore(self.path.to_owned()));
         }
         test_run::check(src)?;
         test_run::check(self.path)?;
@@ -265,24 +260,163 @@ fn prune(home: &Path) {
     copies.sort_unstable_by(|a, b| b.cmp(a));
     for old in copies.into_iter().skip(KEEP) {
         if let Err(error) = fs::remove_file(&old) {
-            tracing::warn!(target: BACKUP_LOG, "Could not prune emergency snapshot {}: {error}", old.display());
+            tracing::warn!(target: BACKUP_LOG, "Could not prune emergency snapshot {}: {error}", crate::hermes_format::show_path(&old));
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    //! BACK-001: preflight checks pages within the cap; above the cap it probes the header and schema.
+    //! Backup and restore cases that need a tracked connection or a small size cap.
 
     use rusqlite::Connection;
     use serde_json::{Value, json};
 
     use super::*;
 
+    fn answers() -> Value {
+        serde_json::from_str(include_str!("../../tests/hermes/backup_answers.json")).unwrap()
+    }
+
+    #[derive(Clone, Default)]
+    struct Capture(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl io::Write for Capture {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().write(bytes)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn observed<T>(home: &Path, observe: impl FnOnce() -> T) -> (T, Value) {
+        let log = Capture::default();
+        let writer = log.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .without_time()
+            .with_ansi(false)
+            .with_max_level(tracing::Level::WARN)
+            .with_writer(move || writer.clone())
+            .finish();
+        let result = tracing::subscriber::with_default(subscriber, observe);
+        let home = home.canonicalize().unwrap();
+        let contents = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
+        let lines = contents
+            .lines()
+            .map(|line| {
+                let line = line
+                    .trim_start()
+                    .replace(&*home.to_string_lossy(), "<home>");
+                line.strip_prefix("WARN ")
+                    .map_or_else(|| line.clone(), |rest| format!("WARNING {rest}"))
+            })
+            .filter(|line| line.contains("hermes_cli.backup_"))
+            .collect::<Vec<_>>();
+        (result, json!(lines))
+    }
+
+    #[test]
+    fn backup_refusals_match_the_hermes_log() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path().canonicalize().unwrap();
+        let snapshot = home.join("snapshot.db");
+        Connection::open(&snapshot)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE messages (body TEXT); INSERT INTO messages VALUES ('saved')",
+            )
+            .unwrap();
+        let dest = home.join("state.db");
+        let damaged = home.join("damaged");
+        fs::create_dir(&damaged).unwrap();
+        let bad_epoch = damaged.join("state.db");
+        fs::write(&bad_epoch, b"not a database".repeat(64)).unwrap();
+        let zero = home.join("zeroed.db");
+        fs::write(&zero, [0; 4096]).unwrap();
+        let answers = answers();
+        let read_only = BackupAdmin::new(&dest, false)
+            .restore_from(&snapshot, None)
+            .unwrap_err();
+        let unreadable = BackupAdmin::new(&bad_epoch, false)
+            .restore_epoch_floor()
+            .unwrap_err();
+        let zeroed = BackupAdmin::new(&zero, false)
+            .preflight_backup()
+            .unwrap_err();
+        assert_eq!(
+            json!([
+                read_only.name_in_python(),
+                unreadable.name_in_python(),
+                zeroed.name_in_python()
+            ]),
+            answers["error_classes"]
+        );
+        let logs = &answers["logs"];
+        let lock = fs::File::create(home.join("gateway.lock")).unwrap();
+        lock.try_lock().unwrap();
+        for (name, source, target) in [
+            ("reserved", &snapshot, &dest),
+            ("bad_snapshot", &zero, &dest),
+            ("bad_epoch", &snapshot, &bad_epoch),
+        ] {
+            let (restored, captured) = observed(&home, || {
+                BackupAdmin::new(target, true)
+                    .restore_from(source, None)
+                    .unwrap()
+            });
+            assert!(!restored);
+            assert_eq!(captured, logs[name]);
+        }
+        let fixture = Connection::open(bad_epoch.with_file_name("seed.db")).unwrap();
+        fixture
+            .execute_batch(
+                "CREATE TABLE messages(body); INSERT INTO messages SELECT hex(zeroblob(8192));",
+            )
+            .unwrap();
+        drop(fixture);
+        let contents = fs::read(bad_epoch.with_file_name("seed.db")).unwrap();
+        fs::write(&bad_epoch, &contents[..4200]).unwrap();
+        let (copied, captured) = observed(&home, || {
+            BackupAdmin::new(&bad_epoch, false).backup_to(&home.join("copy.db"), WAIT)
+        });
+        assert!(!copied);
+        assert_eq!(captured, logs["failed_copy"]);
+    }
+
+    #[test]
+    fn restore_fallback_refuses_an_in_process_handle() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path().canonicalize().unwrap();
+        let snapshot = home.join("snapshot.db");
+        Connection::open(&snapshot)
+            .unwrap()
+            .execute_batch("CREATE TABLE messages (body TEXT)")
+            .unwrap();
+        let damaged = home.join("damaged");
+        fs::create_dir(&damaged).unwrap();
+        let dst = damaged.join("open-here.db");
+        let original = b"not a database".repeat(64);
+        fs::write(&dst, &original).unwrap();
+        let held = LiveConnection::read_only(&dst).unwrap();
+        let (restored, logged) = observed(&home, || {
+            BackupAdmin::new(&dst, true)
+                .restore_from(&snapshot, None)
+                .unwrap()
+        });
+        let answers = answers();
+        assert_eq!(
+            json!([restored, fs::read(&dst).unwrap() == original]),
+            answers["local_holder"]
+        );
+        assert_eq!(logged, answers["logs"]["local_holder"]);
+        drop(held);
+    }
+
     #[test]
     fn preflight_changes_check_at_the_hermes_size_cap() {
-        let oracle: Value =
-            serde_json::from_str(include_str!("../../tests/hermes/backup_answers.json")).unwrap();
+        let oracle = answers();
         let expected = &oracle["preflight_cap"];
         assert_eq!(json!(DEFAULT_MAX_BYTES), expected["default"]);
         let home = tempfile::tempdir().unwrap();

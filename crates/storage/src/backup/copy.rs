@@ -36,7 +36,7 @@ pub(super) fn safe_copy(src: &Path, dst: &Path, wait: Duration) -> bool {
     match copy(src, dst, wait) {
         Ok(()) => true,
         Err(error) => {
-            tracing::warn!(target: BACKUP_LOG, "SQLite safe copy failed for {}: {error}", src.display());
+            tracing::warn!(target: BACKUP_LOG, "SQLite safe copy failed for {}: {error}", crate::hermes_format::show_path(src));
             false
         }
     }
@@ -93,14 +93,9 @@ fn copy_pages(src: &Path, dst: &Path, wait: Duration) -> Result<(), StoreError> 
     let mut busy = Busy::new(wait);
     if wal {
         // A write by another connection restarts a stepped snapshot, but WAL readers do not block commits.
-        thread::scope(|scope| {
-            scope
-                .spawn(move || whole(&source, &mut output, &mut busy, WAL_BUSY_PAUSE))
-                .join()
-        })
-        .map_err(|_| StoreError::NotWritable("SQLite snapshot worker stopped".into()))?
+        whole(&source, &mut output, &mut busy, WAL_BUSY_PAUSE)
     } else {
-        rollback(&source, &mut output, &mut busy)
+        rollback(&source, &mut output, &mut busy, || {})
     }
 }
 
@@ -119,7 +114,7 @@ impl Busy {
 
     fn pause(&self, pause: Duration) -> Result<(), StoreError> {
         if self.last_progress.elapsed() >= self.wait {
-            return Err(StoreError::NotWritable(format!(
+            return Err(StoreError::Backup(format!(
                 "database remained locked for {} seconds",
                 self.wait.as_secs_f64()
             )));
@@ -143,9 +138,7 @@ impl Busy {
                 }
                 StepResult::Busy | StepResult::Locked => self.pause(BUSY_PAUSE)?,
                 _ => {
-                    return Err(StoreError::NotWritable(
-                        "unexpected SQLite backup status".into(),
-                    ));
+                    return Err(StoreError::Backup("unexpected SQLite backup status".into()));
                 }
             }
         }
@@ -171,9 +164,7 @@ fn whole(
                 }
                 Err(error) => return Err(error.into()),
                 Ok(_) => {
-                    return Err(StoreError::NotWritable(
-                        "unexpected SQLite backup status".into(),
-                    ));
+                    return Err(StoreError::Backup("unexpected SQLite backup status".into()));
                 }
             }
         }
@@ -193,7 +184,12 @@ impl Rate {
     }
 }
 
-fn rollback(src: &Connection, dst: &mut Connection, busy: &mut Busy) -> Result<(), StoreError> {
+fn rollback(
+    src: &Connection,
+    dst: &mut Connection,
+    busy: &mut Busy,
+    mut between_steps: impl FnMut(),
+) -> Result<(), StoreError> {
     let mut rate = Rate::default();
     let mut pages = STEP_PAGES;
     for _ in 0..=MAX_RESTARTS {
@@ -215,6 +211,7 @@ fn rollback(src: &Connection, dst: &mut Connection, busy: &mut Busy) -> Result<(
                 return Ok(());
             }
             previous = Some(progress.remaining);
+            between_steps();
         }
         // Rate has units of pages/s; the time budget bounds how long each step holds up a writer.
         #[expect(
@@ -227,9 +224,58 @@ fn rollback(src: &Connection, dst: &mut Connection, busy: &mut Busy) -> Result<(
     }
     let expected_hold = f64::from(rate.total) / rate.pages_per_second().max(1.0);
     if expected_hold > MAX_HOLD_SECONDS {
-        return Err(StoreError::NotWritable(format!(
+        return Err(StoreError::Backup(format!(
             "state.db uses a rollback journal and is written continuously; a consistent snapshot would block those writes for about {expected_hold:.1}s, so it was not taken. Retry when no agent turn is running."
         )));
     }
     whole(src, dst, busy, BUSY_PAUSE)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// BACK-001: an actual rollback-journal writer commits between copy steps, as in Hermes' backup test.
+    #[test]
+    fn a_rollback_writer_commits_between_backup_steps() {
+        let home = tempfile::tempdir().unwrap();
+        let src = home.path().join("state.db");
+        let dst = home.path().join("archive.db");
+        let writer = Connection::open(&src).unwrap();
+        writer
+            .execute_batch(
+                "PRAGMA journal_mode=DELETE;
+            CREATE TABLE messages (body TEXT);
+            WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i<1000)
+            INSERT INTO messages SELECT hex(zeroblob(2048)) FROM seq;",
+            )
+            .unwrap();
+        writer.busy_timeout(Duration::ZERO).unwrap();
+        let source = LiveConnection::read_only(&src).unwrap();
+        let mut destination = Connection::open(&dst).unwrap();
+        let mut committed = false;
+        rollback(
+            &source,
+            &mut destination,
+            &mut Busy::new(Duration::from_secs(1)),
+            || {
+                if !committed {
+                    writer
+                        .execute(
+                            "INSERT INTO messages VALUES ('committed between steps')",
+                            [],
+                        )
+                        .unwrap();
+                    committed = true;
+                }
+            },
+        )
+        .unwrap();
+        assert!(committed);
+        let found = destination.query_row("SELECT count(*), (SELECT body FROM messages ORDER BY rowid DESC LIMIT 1) FROM messages", [],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))).unwrap();
+        let answers: serde_json::Value =
+            serde_json::from_str(include_str!("../../tests/hermes/backup_answers.json")).unwrap();
+        assert_eq!(serde_json::json!(found), answers["rollback_between_steps"]);
+    }
 }

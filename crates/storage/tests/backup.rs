@@ -155,6 +155,12 @@ fn back_002_missing_empty_zeroed_and_locked() {
         println!("{name}: {result}");
         assert_eq!(result, answer("verify")[name]);
     }
+    let zero = home.path().join("zeroed.db");
+    let error = BackupAdmin::new(&zero, false)
+        .preflight_backup()
+        .unwrap_err();
+    assert_eq!(json!(error.to_string()), answer("zero_preflight"));
+
     let db = home.path().join("state.db");
     let writer = seed(&db, 1, "locked by a writer");
     writer.execute_batch("BEGIN EXCLUSIVE").unwrap();
@@ -247,7 +253,7 @@ fn dam_014_failed_copy_is_not_captured_and_keeps_earlier_backup() {
     let dst = home.path().join("copy.db");
     let admin = BackupAdmin::new(&db, false);
     let captured = admin.backup_to(&dst, WAIT);
-    let failed = json!([captured, dst.exists(), !captured]);
+    let failed = json!([captured, dst.exists()]);
     println!("damaged capture: {failed}");
     assert_eq!(failed, answer("damage"));
     assert_eq!(
@@ -359,8 +365,23 @@ fn back_003_before_publish_can_stop_restore_without_changing_pages() {
     drop(seed(&snap, 1, "old message"));
     let before = read(&db);
     let mut calls = 0;
+    fs::set_permissions(&snap, fs::Permissions::from_mode(0o644)).unwrap();
     let mut before_publish = || {
         calls += 1;
+        let stage = fs::read_dir(home.path())
+            .unwrap()
+            .map(Result::unwrap)
+            .find(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with(".restore-epoch-")
+            })
+            .unwrap();
+        assert_eq!(
+            stage.metadata().unwrap().permissions().mode() & 0o777,
+            0o700
+        );
         assert_eq!(read(&db), before);
         let conn = Connection::open(&db).unwrap();
         conn.busy_timeout(Duration::ZERO).unwrap();
@@ -401,12 +422,17 @@ fn back_003_fallback_never_replaces_an_inode_with_a_foreign_holder() {
     let original = fs::read(&dst).unwrap();
     let mut holder = OtherProcess::start(&dst, "hold-db");
     let admin = BackupAdmin::new(&dst, true);
+    let interrupted = home.path().join(".foreign-open.db.snap_restore");
+    fs::write(&interrupted, b"interrupted restore").unwrap();
     // SQLite cannot change the page size in WAL mode. The backup error takes the inode-replacement route.
     assert!(!admin.restore_from(&snap, None).unwrap());
     assert_eq!(dst.metadata().unwrap().ino(), inode);
     assert_eq!(fs::read(&dst).unwrap(), original);
+    assert!(!interrupted.exists());
     holder.finish();
+    fs::write(&interrupted, b"interrupted restore").unwrap();
     assert!(admin.restore_from(&snap, None).unwrap());
+    assert!(!interrupted.exists());
     let conn = Connection::open(&dst).unwrap();
     assert_eq!(
         conn.query_row("SELECT body FROM note", [], |row| row.get::<_, String>(0))

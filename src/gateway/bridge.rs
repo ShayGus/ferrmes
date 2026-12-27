@@ -482,7 +482,8 @@ fn claim(home: HermesPath) -> Result<Ownership, HermesError> {
         {
             problem("builtins:OSError", &error)
         }
-        OwnershipError::UnsafeLock(_)
+        OwnershipError::UnsafeLock
+        | OwnershipError::UnsafeLinks
         | OwnershipError::ForeignLock(_)
         | OwnershipError::Write { .. } => problem("builtins:PermissionError", &error),
     })

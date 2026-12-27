@@ -102,7 +102,10 @@ pub(super) fn verify(path: &Path, max_bytes: u64, run_pragma: bool) -> Verificat
             }
             Ok(rows) => verdict(
                 Some(false),
-                format!("{note}integrity check failed: {}", rows.join("; ")),
+                format!(
+                    "integrity check failed: {}",
+                    rows.iter().take(5).cloned().collect::<Vec<_>>().join("; ")
+                ),
             ),
             Err(error) => verdict(
                 probe_verdict(&error),
@@ -119,7 +122,7 @@ pub(super) fn verify(path: &Path, max_bytes: u64, run_pragma: bool) -> Verificat
 
 fn stat_error(path: &Path, error: &io::Error) -> String {
     if error.kind() == io::ErrorKind::NotFound {
-        format!("not found: {}", path.display())
+        format!("not found: {}", crate::hermes_format::show_path(path))
     } else {
         format!(
             "cannot stat: {}",
@@ -154,7 +157,6 @@ fn header_verdict(path: &Path, size: u64) -> (String, Option<String>) {
 pub(super) fn pragma_check(conn: &Connection, pragma: &str) -> rusqlite::Result<Vec<String>> {
     conn.prepare(pragma)?
         .query_map([], |row| row.get(0))?
-        .take(5)
         .collect()
 }
 

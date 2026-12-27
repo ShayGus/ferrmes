@@ -28,6 +28,7 @@ mod journal;
 mod messages;
 mod notices;
 mod options;
+pub mod profile_lock;
 mod refusals;
 mod repair;
 mod schema;

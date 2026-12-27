@@ -25,8 +25,12 @@ pub enum StoreError {
     )]
     NoProfileHome(PathBuf),
     /// Restore cannot prove that the canonical destination epoch will not be reused.
-    #[error("Cannot read the canonical runtime epoch at {}; refusing in-place restore. Use `hermes sessions recover --source <snapshot> --output <separate-path>` to salvage transcripts into a separate output.", .path.display())]
+    #[error("Cannot read the canonical runtime epoch at {}; refusing in-place restore. Use `hermes sessions recover --source <snapshot> --output <separate-path>` to salvage transcripts into a separate output.", crate::hermes_format::show_path(.path))]
     RestoreEpoch { path: PathBuf, source: Box<Self> },
+    #[error("restore_from needs a writable store admin for {}", crate::hermes_format::show_path(.0))]
+    ReadOnlyRestore(PathBuf),
+    #[error("{0}")]
+    Backup(String),
     #[error("{0}")]
     NotWritable(String),
     #[error("{0}")]
@@ -212,7 +216,9 @@ impl StoreError {
             Self::WriterInUse => "WriterMutexTimeout",
             Self::WriterInUseForRead { .. } => "StoreContention",
             Self::MissingParts(_) => "DeclarativeDrift",
-            Self::TestRun { .. } => "RuntimeError",
+            Self::TestRun { .. } | Self::Backup(_) => "RuntimeError",
+            Self::RestoreEpoch { .. } => "OSError",
+            Self::ReadOnlyRestore(_) => "PermanentStoreError",
             Self::Replaced => "StateDbReplacedError",
             Self::LogLost => "DeletedWalGenerationError",
             Self::Damaged(_) | Self::ReopenRefused(..) => "StateDbCorruptError",

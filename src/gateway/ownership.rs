@@ -6,8 +6,8 @@
 
 use std::{
     env, fs,
-    fs::{File, Metadata, OpenOptions, Permissions, TryLockError},
-    io::{self, Seek},
+    fs::{File, OpenOptions, Permissions, TryLockError},
+    io,
     os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt, fchown},
     path::{Path, PathBuf},
     process,
@@ -18,11 +18,13 @@ use std::{
 };
 
 use chrono::{DateTime, TimeDelta, Utc};
-use rustix::{
-    fs::{Mode, OFlags},
-    io::Errno,
-    process::Pid,
+#[cfg(test)]
+use ferrmes_storage::profile_lock::is_alive;
+pub(super) use ferrmes_storage::profile_lock::{OwnershipError, ProcessStat, process_stat};
+use ferrmes_storage::profile_lock::{
+    is_record_of_a_running_process, lock, read_record, recorded_pid,
 };
+use rustix::fs::Mode;
 use serde::Serialize;
 use serde_json::{Value, json};
 use tempfile::NamedTempFile;
@@ -35,28 +37,12 @@ use super::{
 
 /// What each record says about its process.
 const KIND: &str = "hermes-gateway";
+#[cfg(test)]
 const ONLY_OWNER: u32 = 0o600;
 const FOR_OTHERS: u32 = 0o077;
 /// The rights that Hermes asks for. The umask of the user takes some of them away.
 const FOR_A_PROCESS_FILE: u32 = 0o777;
 const FOR_A_STATE_FILE: u32 = 0o666;
-
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum OwnershipError {
-    #[error("a gateway already runs for this home ({lock} is locked)", lock = .0.display())]
-    AlreadyRunning(PathBuf),
-    #[error("{path} must be a normal file that belongs to this user", path = .0.display())]
-    UnsafeLock(PathBuf),
-    /// The text is from Hermes (MIT, see test-kit/HERMES-LICENSE).
-    #[error(
-        "foreign_stale_lock: {path} is not readable by this user (left by a gateway run as root?) \
-         and cannot be proven unheld. If `sudo lsof {path}` lists no process, run `sudo rm {path}`.",
-        path = .0.display()
-    )]
-    ForeignLock(PathBuf),
-    #[error("cannot write {path}", path = .path.display())]
-    Write { path: PathBuf, source: io::Error },
-}
 
 /// What Hermes writes about the process in all three files.
 #[derive(Clone, Debug, Serialize)]
@@ -89,31 +75,6 @@ impl ProcessRecord {
 fn pid_namespace() -> Option<String> {
     let namespace = fs::metadata("/proc/self/ns/pid").ok()?;
     Some(namespace.ino().to_string())
-}
-
-/// What Linux says about a process.
-pub(super) struct ProcessStat {
-    /// `Z` is a process that has ended.
-    pub(super) state: String,
-    pub(super) parent: i64,
-    /// Clock ticks from the start of the computer.
-    pub(super) start_time: u64,
-}
-
-pub(super) fn process_stat(process: &str) -> Option<ProcessStat> {
-    const FIELDS_BETWEEN: usize = 17;
-    let stat = fs::read_to_string(format!("/proc/{process}/stat")).ok()?;
-    // The second field is the program name in brackets, and it can hold spaces.
-    let (_, fields) = stat.rsplit_once(')')?;
-    let mut fields = fields.split_whitespace();
-    let state = fields.next()?.to_owned();
-    let parent = fields.next()?.parse().ok()?;
-    let start_time = fields.nth(FIELDS_BETWEEN)?.parse().ok()?;
-    Some(ProcessStat {
-        state,
-        parent,
-        start_time,
-    })
 }
 
 /// The content of `gateway_state.json` and the answer to the control verb `status`.
@@ -374,103 +335,6 @@ fn umask() -> u32 {
     umask.as_raw_mode()
 }
 
-fn lock(path: &Path, process: &ProcessRecord) -> Result<File, OwnershipError> {
-    let failed = |source| OwnershipError::Write {
-        path: path.to_owned(),
-        source,
-    };
-    let mut file = match open_lock(path) {
-        Err(error) if is_about_access(&error) && remove_unused_lock(path)? => open_lock(path)?,
-        opened => opened?,
-    };
-    file.try_lock().map_err(|error| match error {
-        TryLockError::WouldBlock => OwnershipError::AlreadyRunning(path.to_owned()),
-        TryLockError::Error(source) => failed(source),
-    })?;
-    // Another gateway can have replaced the file before this one locked it.
-    let locked = file.metadata().map_err(failed)?;
-    if !fs::symlink_metadata(path).is_ok_and(|now| is_same_file(&now, &locked)) {
-        return Err(OwnershipError::AlreadyRunning(path.to_owned()));
-    }
-    file.set_len(0).map_err(failed)?;
-    file.rewind().map_err(failed)?;
-    serde_json::to_writer(&file, process).map_err(|error| failed(error.into()))?;
-    file.sync_all().map_err(failed)?;
-    Ok(file)
-}
-
-fn open_lock(path: &Path) -> Result<File, OwnershipError> {
-    let failed = |source| OwnershipError::Write {
-        path: path.to_owned(),
-        source,
-    };
-    let file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .mode(ONLY_OWNER)
-        .custom_flags(OFlags::NOFOLLOW.bits().cast_signed())
-        .open(path)
-        .map_err(failed)?;
-    let found = file.metadata().map_err(failed)?;
-    let is_open_to_others = found.mode() & FOR_OTHERS != 0;
-    if !found.is_file()
-        || found.uid() != rustix::process::getuid().as_raw()
-        || (is_open_to_others && found.nlink() != 1)
-    {
-        return Err(OwnershipError::UnsafeLock(path.to_owned()));
-    }
-    if is_open_to_others {
-        file.set_permissions(Permissions::from_mode(ONLY_OWNER))
-            .map_err(failed)?;
-    }
-    Ok(file)
-}
-
-fn is_about_access(error: &OwnershipError) -> bool {
-    match error {
-        OwnershipError::UnsafeLock(_) => true,
-        OwnershipError::Write { source, .. } => source.kind() == io::ErrorKind::PermissionDenied,
-        _ => false,
-    }
-}
-
-/// Removes a lock file that this user cannot use, if it is clear that no gateway holds it.
-/// Returns whether the file is gone. A gateway that ran as root can leave such a file.
-fn remove_unused_lock(path: &Path) -> Result<bool, OwnershipError> {
-    let failed = |source| OwnershipError::Write {
-        path: path.to_owned(),
-        source,
-    };
-    let found = fs::symlink_metadata(path).map_err(failed)?;
-    if !found.is_file() || found.nlink() != 1 || is_alive(&path.with_file_name("gateway.pid")) {
-        return Ok(false);
-    }
-    let flags = OFlags::NOFOLLOW | OFlags::NONBLOCK;
-    let file = OpenOptions::new()
-        .read(true)
-        .custom_flags(flags.bits().cast_signed())
-        .open(path)
-        .map_err(|error| match error.kind() {
-            io::ErrorKind::PermissionDenied => OwnershipError::ForeignLock(path.to_owned()),
-            _ => failed(error),
-        })?;
-    if !is_same_file(&file.metadata().map_err(failed)?, &found) || file.try_lock().is_err() {
-        return Ok(false);
-    }
-    // The file stays locked until it is gone, so nobody can lock it after this check.
-    let is_same = is_same_file(&fs::symlink_metadata(path).map_err(failed)?, &found);
-    if is_same {
-        fs::remove_file(path).map_err(failed)?;
-    }
-    Ok(is_same)
-}
-
-fn is_same_file(one: &Metadata, other: &Metadata) -> bool {
-    (one.dev(), one.ino()) == (other.dev(), other.ino())
-}
-
 /// The gateway that holds the lock of a home.
 pub(super) struct RunningGateway {
     pub(super) pid: i64,
@@ -717,45 +581,11 @@ pub(super) fn is_locked(path: &Path) -> Option<bool> {
     }
 }
 
-fn read_record(path: &Path) -> Option<Value> {
-    serde_json::from_slice(&fs::read(path).ok()?).ok()
-}
-
-/// Whether the process in a `gateway.pid` file runs. A file that cannot be read names no process.
-fn is_alive(pid_file: &Path) -> bool {
-    read_record(pid_file).is_some_and(|record| is_record_of_a_running_process(&record))
-}
-
-fn is_record_of_a_running_process(record: &Value) -> bool {
-    let Some(pid) = recorded_pid(record)
-        .and_then(|pid| i32::try_from(pid).ok())
-        .and_then(Pid::from_raw)
-    else {
-        return false;
-    };
-    if rustix::process::test_kill_process(pid) == Err(Errno::SRCH) {
-        return false;
-    }
-    let Some(stat) = process_stat(&pid.to_string()) else {
-        return true;
-    };
-    // Another start time is a new process with an old number.
-    stat.state != "Z"
-        && record["start_time"]
-            .as_u64()
-            .is_none_or(|recorded| recorded == stat.start_time)
-}
-
 /// Whether the process of a record runs, and its start time proves that it is the same one.
 fn is_the_same_process(record: &Value) -> bool {
     recorded_pid(record)
         .and_then(|pid| process_stat(&pid.to_string()))
         .is_some_and(|stat| stat.state != "Z" && record["start_time"] == stat.start_time)
-}
-
-/// The number of the process in a record. Old versions of Hermes wrote only the number.
-fn recorded_pid(record: &Value) -> Option<i64> {
-    record.as_i64().or_else(|| record["pid"].as_i64())
 }
 
 /// Replaces a file in one step, so that a reader never sees a part of it. Only the user can read it.
@@ -848,7 +678,7 @@ mod tests {
         fs::hard_link(&target, &second).unwrap();
         assert!(matches!(
             lock(&second, &record()),
-            Err(OwnershipError::UnsafeLock(_))
+            Err(OwnershipError::UnsafeLinks)
         ));
         assert_eq!(fs::read_to_string(&target).unwrap(), "text");
     }
