@@ -357,7 +357,7 @@ fn doctor_refuses_the_options_that_it_does_not_have_yet() {
             .output()
             .unwrap();
         assert_eq!(output.status.code(), Some(2));
-        assert!(output.stdout.is_empty());
+        assert_eq!(output.stdout, b"");
         let text = String::from_utf8(output.stderr).unwrap();
         assert!(
             text.contains(&format!("ferrmes cannot do `doctor {option}` yet.")),
