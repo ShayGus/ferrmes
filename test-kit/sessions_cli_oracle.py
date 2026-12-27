@@ -17,7 +17,11 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+from threading import Thread
+import time
 
+# Seconds for one command.
+TIME_LIMIT = 120
 TABLES = Path(__file__).parent.parent / 'crates/storage/tests/hermes/tables.sql'
 # A new home of Hermes gets tools and plugins from the network first, and `doctor` looks at much more than the store.
 ENTRY = '''
@@ -117,6 +121,13 @@ def shown(text, user):
     return text
 
 
+def read_terminal(screen, parts):
+    # Linux gives an error, and not an end, when nobody has the other side of a terminal.
+    with contextlib.suppress(OSError):
+        while part := os.read(screen, 4096):
+            parts.append(part)
+
+
 def run(hermes, user, home, step):
     arguments = [word.replace('<home>', str(home)) for word in step['args']]
     environment = {'HOME': str(user), 'HERMES_HOME': str(home), 'PATH': os.environ['PATH'], 'LANG': 'C.UTF-8',
@@ -126,31 +137,42 @@ def run(hermes, user, home, step):
     process = subprocess.Popen(
         [sys.executable, '-c', ENTRY, *arguments], cwd=home, env=environment,
         stdin=theirs, stdout=output_end, stderr=subprocess.PIPE)
+    shown_text = []
+    reader = None
     if screen is not None:
         os.close(output_end)
-        output = b''
-        # Linux gives an error, and not an end, when nobody has the other side of a terminal.
-        with contextlib.suppress(OSError):
-            while part := os.read(screen, 4096):
-                output += part
-        os.close(screen)
-        _, errors = process.communicate(timeout=120)
-    elif ours is not None:
-        os.write(ours, step['stdin'].encode())
-        output, errors = process.communicate(timeout=120)
-        os.close(ours)
-        os.close(theirs)
-    elif at := step.get('interrupt'):
-        start = b''
-        while at.encode() not in start:
-            byte = process.stdout.read(1)
-            assert byte, start
-            start += byte
-        process.send_signal(signal.SIGINT)
-        process.wait(60)
-        output, errors = start + process.stdout.read(), process.stderr.read()
-    else:
-        output, errors = process.communicate(step.get('stdin', '').encode(), timeout=120)
+        # A program that fills one of its outputs waits until somebody reads it, so both are read at the same time.
+        reader = Thread(target=read_terminal, args=(screen, shown_text))
+        reader.start()
+    try:
+        if ours is not None:
+            os.write(ours, step['stdin'].encode())
+            output, errors = process.communicate(timeout=TIME_LIMIT)
+            os.close(ours)
+            os.close(theirs)
+        elif at := step.get('interrupt'):
+            start = b''
+            while at.encode() not in start:
+                byte = process.stdout.read(1)
+                assert byte, start
+                start += byte
+            # Python does not see a signal that comes just before it starts to read, so wait until it reads.
+            # The file of the kernel has the number of the call, and then the file that the call reads: 0 is the input.
+            while Path(f'/proc/{process.pid}/syscall').read_text().split()[1:2] != ['0x0']:
+                time.sleep(0.01)
+            process.send_signal(signal.SIGINT)
+            process.wait(60)
+            output, errors = start + process.stdout.read(), process.stderr.read()
+        else:
+            output, errors = process.communicate(step.get('stdin', '').encode(), timeout=TIME_LIMIT)
+    finally:
+        # After the time limit the program still runs, and the reader waits for its end.
+        process.kill()
+        if reader:
+            reader.join()
+            os.close(screen)
+    if reader:
+        output = b''.join(shown_text)
     return {'code': process.returncode, 'stdout': shown(output.decode(), user).splitlines(),
             'stderr': shown_errors(errors.decode(), user).splitlines()}
 

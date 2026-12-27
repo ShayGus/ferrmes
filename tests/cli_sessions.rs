@@ -257,12 +257,18 @@ impl Home {
             // A command that asks nothing can end before it reads.
             stdin.unwrap().write_all(step.stdin.as_bytes()).ok();
         }
-        if let Some(screen) = screen {
-            // Linux gives an error, and not an end, when nobody has the other side of a terminal.
-            File::from(screen).read_to_end(&mut start).ok();
-        }
+        // A program that fills one of its outputs waits until somebody reads it, so both are read at the same time.
+        let screen = screen.map(|screen| {
+            thread::spawn(move || {
+                let mut text = Vec::new();
+                // Linux gives an error, and not an end, when nobody has the other side of a terminal.
+                File::from(screen).read_to_end(&mut text).ok();
+                text
+            })
+        });
         let end = program.wait_with_output().unwrap();
         start.extend(end.stdout);
+        start.extend(screen.map_or_else(Vec::new, |text| text.join().unwrap()));
         let lines = |text: Vec<u8>| self.shown(&String::from_utf8(text).unwrap(), moving);
         Ended {
             code: end.status.code().unwrap_or(-1),
