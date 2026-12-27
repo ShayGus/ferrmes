@@ -168,9 +168,14 @@ impl Host {
         }
     }
 
-    fn is_served_by(&self, pid: i64, home: &ProfileHome) -> bool {
-        FirstGateway::find(self, Duration::ZERO)
-            .is_some_and(|first| first.pid == pid && first.serves(home.name()))
+    /// The gateway of the user, if it is the process with this number and says that it serves the profile of this home.
+    ///
+    /// The number comes before the question, because the answer of another gateway proves nothing and can take seconds. Hermes
+    /// asks first, but it keeps the answer, so it waits only once for all profiles.
+    fn served_by(&self, pid: i64, home: &ProfileHome) -> Option<FirstGateway> {
+        let owner = self.owner().filter(|owner| owner.pid == pid)?;
+        FirstGateway::of_owner(owner, self, Duration::ZERO)
+            .filter(|first| first.serves(home.name()))
     }
 
     /// The gateway that the record names, also when it has ended.
@@ -261,8 +266,7 @@ impl Host {
     /// Ends another gateway, if something proves that it is the one of this profile.
     fn replace(&self, old: &RunningGateway, home: &ProfileHome) -> Result<(), Declined> {
         let pid = old.pid;
-        let first = FirstGateway::find(self, Duration::ZERO);
-        if let Some(first) = first.filter(|first| first.pid == pid && first.serves(home.name())) {
+        if let Some(first) = self.served_by(pid, home) {
             let profiles = first.profiles.unwrap_or_default();
             tracing::warn!(
                 target: "gateway.run",
@@ -582,7 +586,7 @@ impl HostRecord {
 
 /// Whether this process is the gateway of the user, and it says that it serves the profile of this home.
 pub(super) fn serves(pid: i64, home: &ProfileHome) -> bool {
-    Host::to_look_at(home.path()).is_served_by(pid, home)
+    Host::to_look_at(home.path()).served_by(pid, home).is_some()
 }
 
 /// The gateway of the user in a text for the person, if one runs and has this home or another one of its install.
@@ -735,7 +739,10 @@ enum Answer {
 impl FirstGateway {
     /// Finds the gateway of the user, and waits for its answer for this time.
     fn find(host: &Host, patience: Duration) -> Option<Self> {
-        let owner = host.owner()?;
+        Self::of_owner(host.owner()?, host, patience)
+    }
+
+    fn of_owner(owner: Owner, host: &Host, patience: Duration) -> Option<Self> {
         if !owner.is_alive(&host.lock_path()) {
             return None;
         }
@@ -1026,6 +1033,11 @@ impl fmt::Display for PythonError<'_> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
     use serde::Deserialize;
 
     use super::*;
@@ -1088,7 +1100,8 @@ mod tests {
     }
 
     /// `_host_gateway_serves_home` of Hermes: `record_names_live_owner` comes before the question to the control socket, so
-    /// the answer of a gateway proves nothing while its record is old or nobody holds the lock of the user.
+    /// the answer of a gateway proves nothing while its record is old or nobody holds the lock of the user. And nobody waits
+    /// for the answer of a gateway with another number: Hermes asks it only once for all profiles (`HOST_GATEWAY_CACHE_TTL_S`).
     #[tokio::test(flavor = "multi_thread")]
     async fn only_the_live_gateway_of_the_user_says_which_profiles_it_serves() {
         let folder = tempfile::tempdir().unwrap();
@@ -1099,8 +1112,11 @@ mod tests {
         let identity = json!({"pid": pid, "served_profiles": ["default", "ops"]});
         let socket = tokio::net::UnixListener::bind(root.join("gateway.sock")).unwrap();
         fs::set_permissions(root.join("gateway.sock"), Permissions::from_mode(0o600)).unwrap();
+        let questions = Arc::new(AtomicUsize::new(0));
+        let asked = Arc::clone(&questions);
         tokio::spawn(async move {
             while let Ok((mut client, _)) = socket.accept().await {
+                asked.fetch_add(1, Ordering::Relaxed);
                 let mut question = String::new();
                 let mut reader = BufReader::new(&mut client);
                 reader.read_line(&mut question).await.ok();
@@ -1125,12 +1141,15 @@ mod tests {
         };
         let lock = File::create(host.lock_path()).unwrap();
         let home = ProfileHome::existing(&named).unwrap();
-        let serves = |pid| tokio::task::block_in_place(|| host.is_served_by(pid, &home));
+        let serves = |pid| tokio::task::block_in_place(|| host.served_by(pid, &home).is_some());
         record(start);
         assert!(!serves(pid));
         lock.lock().unwrap();
-        assert!(serves(pid) && !serves(pid + 1));
+        assert!(!serves(pid + 1));
+        assert_eq!(questions.load(Ordering::Relaxed), 0);
+        assert!(serves(pid));
         record(start + 250);
         assert!(!serves(pid));
+        assert_eq!(questions.load(Ordering::Relaxed), 1);
     }
 }

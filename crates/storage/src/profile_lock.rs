@@ -2,7 +2,11 @@
 //! Behavior and diagnostics from Hermes v1.0.8 (MIT, see test-kit/HERMES-LICENSE).
 
 use crate::{hermes_format::show_path, holders};
-use rustix::{fs::OFlags, io::Errno, process::Pid};
+use rustix::{
+    fs::{OFlags, fcntl_setfl},
+    io::Errno,
+    process::Pid,
+};
 use serde::Serialize;
 use serde_json::Value;
 use std::{
@@ -291,21 +295,26 @@ pub fn command_of(pid: i64) -> Option<String> {
     answer_of(&mut ps, LONGEST_ANSWER).filter(|text| !text.is_empty())
 }
 
-/// What a program says until it ends. `None` when it fails or needs more time than `limit`, and then it is killed.
+/// What a program says until it ends. `None` when it fails or needs more time than `limit`, and then it is killed. As in
+/// Hermes, it needs no file, so it also works where nobody can make one.
 fn answer_of(program: &mut Command, limit: Duration) -> Option<String> {
     const LOOK_AGAIN: Duration = Duration::from_millis(5);
-    // A file never fills up as a pipe does, so the program can always go on.
-    let mut answer = tempfile::tempfile().ok()?;
+    let (mut answer, input) = io::pipe().ok()?;
+    fcntl_setfl(&answer, OFlags::NONBLOCK).ok()?;
     let start = Instant::now();
-    let mut child = program
-        .stdout(answer.try_clone().ok()?)
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
+    let mut child = program.stdout(input).stderr(Stdio::null()).spawn().ok()?;
+    let mut text = Vec::new();
     let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) if start.elapsed() < limit => thread::sleep(LOOK_AGAIN),
+        // This look comes before the read, so the read after the end of the program gets the last words too.
+        let end = child.try_wait();
+        // Each round makes the pipe empty, because a program that writes into a full pipe never ends.
+        let is_read = match answer.read_to_end(&mut text) {
+            Ok(_) => true,
+            Err(error) => error.kind() == io::ErrorKind::WouldBlock,
+        };
+        match end {
+            Ok(Some(status)) if is_read => break status,
+            Ok(None) if is_read && start.elapsed() < limit => thread::sleep(LOOK_AGAIN),
             _ => {
                 child.kill().ok();
                 child.wait().ok();
@@ -313,9 +322,6 @@ fn answer_of(program: &mut Command, limit: Duration) -> Option<String> {
             }
         }
     };
-    answer.rewind().ok()?;
-    let mut text = Vec::new();
-    answer.read_to_end(&mut text).ok()?;
     let text = String::from_utf8_lossy(&text).trim().to_owned();
     status.success().then_some(text)
 }
@@ -405,5 +411,24 @@ mod tests {
         };
         assert_eq!(says("echo ' a command '"), Some("a command".to_owned()));
         assert_eq!(says("echo a command; exit 1"), None);
+    }
+
+    /// `subprocess.run(..., capture_output=True)` in `_read_process_cmdline` of Hermes reads from a pipe. So it needs no
+    /// folder for temporary files, and a command can be longer than what fits into the pipe.
+    #[test]
+    fn the_answer_of_a_program_needs_no_file() {
+        const NO_FOLDER: &str = "/dev/null";
+        const LONGER_THAN_A_PIPE: usize = 300_000;
+        if std::env::temp_dir() != Path::new(NO_FOLDER) {
+            let test = "profile_lock::tests::the_answer_of_a_program_needs_no_file";
+            let mut again = crate::testing::this_program(test);
+            assert!(again.env("TMPDIR", NO_FOLDER).status().unwrap().success());
+            return;
+        }
+        assert!(tempfile::tempfile().is_err());
+        let script = format!("head -c {LONGER_THAN_A_PIPE} /dev/zero | tr '\\0' x");
+        let mut long = Command::new("sh");
+        let answer = answer_of(long.args(["-c", &script]), Duration::from_secs(30));
+        assert_eq!(answer.unwrap(), "x".repeat(LONGER_THAN_A_PIPE));
     }
 }
