@@ -154,7 +154,7 @@ mod tests {
 
     use super::*;
     use crate::{
-        ReadOptions, StoreOptions, store,
+        ReadOptions, StorageProbe, StoreOptions, store,
         testing::{Log, is_alone},
     };
 
@@ -309,5 +309,19 @@ mod tests {
                 })
                 .unwrap();
         });
+    }
+
+    /// `test_an_inconclusive_rank_probe_keeps_the_corruption_closed` of Hermes: when the disk fails while the search looks for the reason of the damage,
+    /// the file counts as damaged. The tests cannot make a disk fail, so this has only the last step.
+    #[test]
+    fn damage_that_a_search_cannot_explain_counts_for_the_file() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let store = stored(&path, "");
+        assert_eq!(Store::probe(&path), StorageProbe::Ready);
+        let damage = rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CORRUPT);
+        let damage = rusqlite::Error::SqliteFailure(damage, None);
+        place(&store).note(&damage.into());
+        assert_eq!(Store::probe(&path), StorageProbe::Corrupt);
     }
 }
