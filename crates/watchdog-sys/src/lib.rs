@@ -20,19 +20,22 @@ pub fn capture_stacks_before_exit() -> std::io::Result<String> {
     ))
 }
 
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(all(
+    test,
+    any(target_os = "macos", all(target_os = "linux", target_env = "gnu"))
+))]
 mod tests {
     use std::{io::Write, process::Command, sync::mpsc, thread, time::Duration};
 
-    // WD-005: the Darwin sampler obtains a stack from a thread blocked on startup work.
+    // WD-005: native frames must come from another thread as well as the sampler.
     #[test]
-    fn disk_watchdog_darwin_samples_a_parked_thread() {
-        const CHILD: &str = "FERRMES_TEST_DARWIN_STACKS_CHILD";
+    fn disk_watchdog_samples_a_parked_thread() {
+        const CHILD: &str = "FERRMES_TEST_NATIVE_STACKS_CHILD";
         if std::env::var_os(CHILD).is_none() {
             let result = Command::new(std::env::current_exe().unwrap())
                 .args([
                     "--exact",
-                    "tests::disk_watchdog_darwin_samples_a_parked_thread",
+                    "tests::disk_watchdog_samples_a_parked_thread",
                     "--nocapture",
                 ])
                 .env(CHILD, "1")
