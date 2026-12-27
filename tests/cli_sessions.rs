@@ -115,6 +115,8 @@ impl Moving {
             (r#"_free_bytes": \d+"#, r#"_free_bytes": "<free>""#),
             (r"\(pid \d+\)", "(pid <pid>)"),
             (r#"(total_size"|\.db"): \d+"#, "$1: <size>"),
+            // The second snapshot of one second has a number.
+            (r"-repair-profiles-\d+", "-repair-profiles"),
         ];
         Self(
             rules
@@ -256,13 +258,12 @@ impl Home {
                     continue;
                 }
                 let name = path.strip_prefix(&home).unwrap().to_str().unwrap();
-                let is_of_a_store = name.contains(".db") || name.contains("recovered");
+                let is_of_a_store = [".db", "recovered", "voice_mode", "sessions.json"]
+                    .iter()
+                    .any(|part| name.contains(part));
                 if is_of_a_store && path.is_file() && !name.starts_with("logs/") {
                     let mode = path.metadata().unwrap().permissions().mode() & 0o777;
-                    found.insert(
-                        moving.0[0].0.replace(name, "<time>").into(),
-                        format!("{mode:o}"),
-                    );
+                    found.insert(moving.hide(name), format!("{mode:o}"));
                 }
             }
         }

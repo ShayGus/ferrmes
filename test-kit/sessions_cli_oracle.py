@@ -38,6 +38,8 @@ MOVING = [
     (r'_free_bytes": \d+', '_free_bytes": "<free>"'),
     (r'\(pid \d+\)', '(pid <pid>)'),
     (r'(total_size"|\.db"): \d+', r'\1: <size>'),
+    # The second snapshot of one second has a number.
+    (r'-repair-profiles-\d+', '-repair-profiles'),
 ]
 
 
@@ -137,12 +139,12 @@ def run(hermes, user, home, step):
             'stderr': shown_errors(errors.decode(), user).splitlines()}
 
 
-def files(home):
+def files(home, user):
     found = {}
     for path in sorted(home.rglob('*')):
         name = str(path.relative_to(home))
-        if path.is_file() and ('.db' in name or 'recovered' in name) and not name.startswith('logs/'):
-            found[re.sub(MOVING[0][0], '<time>', name)] = oct(path.stat().st_mode & 0o777)[2:]
+        if path.is_file() and any(part in name for part in ('.db', 'recovered', 'voice_mode', 'sessions.json')) and not name.startswith('logs/'):
+            found[shown(name, user)] = oct(path.stat().st_mode & 0o777)[2:]
     return found
 
 
@@ -196,7 +198,7 @@ def answer(hermes, case):
             if lock:
                 lock.close()
         texts = [[shown(path.read_text(), user) for path in sorted(home.glob(name))] for name in case.get('texts', [])]
-        return {'name': case['name'], 'runs': runs, 'files': files(home), 'texts': texts,
+        return {'name': case['name'], 'runs': runs, 'files': files(home, user), 'texts': texts,
                 'rows': [query(home, *question) for question in case.get('queries', [])]}
 
 
