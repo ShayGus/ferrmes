@@ -45,6 +45,35 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"HERMES
         (managed / "config.yaml").write_text("runtime:\n", encoding="utf-8")
         tend_reserve()
         answer["reserve"]["managed_empty_exists"] = reserve.exists()
+        config.write_text("runtime: [\n", encoding="utf-8")
+        tend_reserve()
+        answer["reserve"]["managed_empty_broken_root_exists"] = reserve.exists()
+        config.write_text("runtime: {disk_reserve_mb: 1}\n", encoding="utf-8")
+
+        from hermes_cli import managed_scope
+        from hermes_cli.config import load_config
+        from hermes_cli.env_loader import load_hermes_dotenv
+
+        (managed / "config.yaml").write_text("runtime: [\n", encoding="utf-8")
+        with patch.object(managed_scope.logger, "warning") as warnings:
+            def admin_parse_warnings():
+                return sum("IGNORING this managed file" in call.args[0] for call in warnings.call_args_list)
+
+            tend_reserve()
+            first = admin_parse_warnings()
+            tend_reserve()
+            second = admin_parse_warnings()
+            (managed / "config.yaml").write_text("runtime: [bad\n", encoding="utf-8")
+            tend_reserve()
+            answer["reserve"]["managed_fault_warning_ticks"] = [
+                first > 0, second > first, admin_parse_warnings() > second
+            ]
+        (root / ".env").write_text("FERRMES_TEST_ADMIN_DEADLINE=65\n", encoding="utf-8")
+        (managed / "config.yaml").write_text(
+            "gateway: {startup_watchdog_timeout_seconds: '${FERRMES_TEST_ADMIN_DEADLINE}'}\n", encoding="utf-8"
+        )
+        load_hermes_dotenv(hermes_home=root, load_external_secrets=False)
+        answer["watchdog_managed_dotenv"] = load_config()["gateway"]["startup_watchdog_timeout_seconds"]
     storage_space.ensure_reserve(1)
     with contextlib.closing(sqlite3.connect(root / "state.db")) as db:
         db.execute("PRAGMA max_page_count = 2")

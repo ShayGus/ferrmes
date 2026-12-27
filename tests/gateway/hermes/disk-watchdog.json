@@ -35,7 +35,13 @@
   "reserve": {
     "bytes": 1048576,
     "disabled_exists": false,
+    "managed_empty_broken_root_exists": true,
     "managed_empty_exists": true,
+    "managed_fault_warning_ticks": [
+      true,
+      false,
+      true
+    ],
     "managed_off_exists": false,
     "released_notice": "The disk holding <home> is full. Hermes deleted its emergency reserve so it can keep working for now. Free some disk space: `hermes worktree prune --emergency` reclaims what old Hermes worktrees hold.",
     "varied": true
@@ -84,5 +90,6 @@
     "bad_timeout": "WARNING hermes_startup_watchdog: Ignoring non-numeric HERMES_STARTUP_WATCHDOG_TIMEOUT_S='soon'; using default 300s",
     "hang": "CRITICAL hermes_startup_watchdog: Gateway startup did not reach a live event loop within 0s (elapsed 0s, 0 extension(s)), holds no progress lease and shows no CPU progress; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it (OOF-298).",
     "lease": "WARNING hermes_startup_watchdog: Gateway startup exceeded 0s but phase 'brief_phase' holds a progress lease for another 0s \u2014 honoring it."
-  }
+  },
+  "watchdog_managed_dotenv": "65"
 }

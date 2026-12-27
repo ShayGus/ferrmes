@@ -47,7 +47,7 @@ async fn disk_watchdog_managed_zero_disables_the_root_reserve() {
     fs::write(home.join("config.yaml"), "runtime: {disk_reserve_mb: 1}\n").unwrap();
     fs::write(
         managed.join("config.yaml"),
-        "runtime: {disk_reserve_mb: 0}\n",
+        "runtime: {disk_reserve_mb: 0}\ngateway: {startup_watchdog_timeout_seconds: soon}\n",
     )
     .unwrap();
     let reserve = home.join(".disk_reserve");
@@ -57,7 +57,7 @@ async fn disk_watchdog_managed_zero_disables_the_root_reserve() {
         .env("HERMES_MANAGED_DIR", &managed)
         .spawn()
         .unwrap();
-    let gateway = Gateway::of(folder, home, process);
+    let mut gateway = Gateway::of(folder, home, process);
     gateway.wait_for_the_socket().await;
     let expected = answers()["reserve"]["managed_off_exists"]
         .as_bool()
@@ -73,6 +73,16 @@ async fn disk_watchdog_managed_zero_disables_the_root_reserve() {
     tokio::time::timeout(Duration::from_secs(3), observed)
         .await
         .expect("the first housekeeping tick must remove the reserve");
+    gateway.send_signal(rustix::process::Signal::TERM);
+    gateway.wait().await;
+    let log = fs::read_to_string(gateway.home().join("logs/agent.log")).unwrap();
+    let warning = answers()["watchdog_log"]["bad_timeout"]
+        .as_str()
+        .unwrap()
+        .strip_prefix("WARNING ")
+        .unwrap()
+        .to_owned();
+    assert!(log.contains(&warning), "{log}");
 }
 
 #[cfg(target_os = "linux")]

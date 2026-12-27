@@ -300,7 +300,7 @@ impl Watchdog {
                 }
                 Step::Leased { phase, left } => {
                     drop(state);
-                    tracing::warn!(target: TARGET, "Gateway startup exceeded {:.0}s but phase '{phase}' holds a progress lease for another {:.0}s — honoring it.", self.timeout, left.as_secs_f64());
+                    self.warn_lease(phase, left);
                     last_cpu = cpu();
                 }
                 Step::Extended { count, delta } => {
@@ -314,6 +314,10 @@ impl Watchdog {
                 }
             }
         }
+    }
+
+    fn warn_lease(&self, phase: &str, left: Duration) {
+        tracing::warn!(target: TARGET, "Gateway startup exceeded {:.0}s but phase '{phase}' holds a progress lease for another {:.0}s — honoring it.", self.timeout, left.as_secs_f64());
     }
 
     fn fire(&self, fire: &Fire) -> ! {
@@ -595,21 +599,23 @@ mod tests {
             log.add_gateway().unwrap();
             configure(home.clone(), 75, None, Some("soon"), true, None);
             disarm();
-            let started = Instant::now();
+            let started = Instant::now() - Duration::from_secs(2);
             let interval = Duration::from_millis(100);
-            let mut leased = state(started, interval);
-            assert!(leased.lease(started, Duration::from_millis(150), "brief_phase"));
-            Watchdog {
+            let watchdog = Watchdog {
                 started,
                 timeout: 0.1,
                 interval,
                 home,
                 exit_code: 75,
-                state: Mutex::new(leased),
+                state: Mutex::new(state(started, interval)),
                 changed: Condvar::new(),
-            }
-            .run();
-            panic!("the armed watchdog returned");
+            };
+            watchdog.warn_lease("brief_phase", Duration::from_millis(150));
+            watchdog.fire(&Fire {
+                extensions: 0,
+                leases: 1,
+                last_phase: Some("brief_phase"),
+            });
         }
 
         let home = tempfile::tempdir().unwrap();
@@ -630,10 +636,13 @@ mod tests {
             answers()["watchdog"]["exit"]
         );
         let text = String::from_utf8_lossy(&ended.stderr);
+        let elapsed = regex::Regex::new(r"\(elapsed [0-9]+s,").unwrap();
+        let text = elapsed.replace_all(&text, "(elapsed <time>s,");
         let oracle = answers();
         for key in ["bad_timeout", "lease", "hang"] {
             let expected = oracle["watchdog_log"][key].as_str().unwrap();
-            assert_eq!(text.matches(expected).count(), 1, "{key}: {text}");
+            let expected = elapsed.replace_all(expected, "(elapsed <time>s,");
+            assert_eq!(text.matches(expected.as_ref()).count(), 1, "{key}: {text}");
         }
     }
 

@@ -1,8 +1,12 @@
 //! The gateway's minute housekeeping for the root's emergency reserve.
 
 use std::{
-    fs, io,
+    collections::HashMap,
+    fs,
+    hash::{DefaultHasher, Hash, Hasher},
+    io,
     path::{Path, PathBuf},
+    sync::{LazyLock, Mutex, PoisonError},
     time::Duration,
 };
 
@@ -77,7 +81,9 @@ fn configured_size(root: &Path, managed: Option<&Path>) -> Option<u64> {
     let managed = managed_config(managed);
     let pinned = managed.as_ref().and_then(|layer| layer.get("runtime"));
     let Ok(config) = read_layer(root) else {
-        return pinned.and_then(reserve_size);
+        return pinned
+            .filter(|section| **section != Yaml::Null)
+            .and_then(reserve_size);
     };
     let runtime = merged_section(config.get("runtime"), pinned);
     Some(
@@ -89,12 +95,54 @@ fn configured_size(root: &Path, managed: Option<&Path>) -> Option<u64> {
 }
 
 pub(super) fn managed_config(folder: Option<&Path>) -> Option<Yaml> {
-    let folder = folder?;
-    match read_layer(folder) {
-        Ok(layer @ Yaml::Map(_)) => Some(layer),
-        Ok(_) => None,
+    static REPORTED: LazyLock<Mutex<HashMap<PathBuf, u64>>> =
+        LazyLock::new(|| Mutex::new(HashMap::new()));
+
+    let path = folder?.join("config.yaml");
+    let metadata = fs::metadata(&path);
+    let text = fs::read(&path);
+    let layer = match &text {
+        Ok(bytes) => std::str::from_utf8(bytes)
+            .map_err(io::Error::other)
+            .and_then(parse_layer),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Yaml::Null),
+        Err(error) => Err(io::Error::other(error.to_string())),
+    };
+    match layer {
+        Ok(layer) => {
+            REPORTED
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&path);
+            if matches!(layer, Yaml::Map(_)) {
+                Some(layer)
+            } else {
+                None
+            }
+        }
         Err(error) => {
-            tracing::warn!(target: "hermes_cli.managed_scope", "managed scope: failed to parse {}: {error} — IGNORING this managed file. Admin policy from this file is NOT being applied. Fix and restart.", folder.join("config.yaml").display());
+            // Startup and housekeeping share the warning, including for same-size edits within a filesystem tick.
+            let mut version = DefaultHasher::new();
+            if let Ok(metadata) = metadata {
+                metadata.modified().ok().hash(&mut version);
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::MetadataExt;
+                    (metadata.ino(), metadata.ctime(), metadata.ctime_nsec()).hash(&mut version);
+                }
+            }
+            match text {
+                Ok(bytes) => bytes.hash(&mut version),
+                Err(error) => error.kind().hash(&mut version),
+            }
+            let version = version.finish();
+            let previous = REPORTED
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(path.clone(), version);
+            if previous != Some(version) {
+                tracing::warn!(target: "hermes_cli.managed_scope", "managed scope: failed to parse {}: {error} — IGNORING this managed file. Admin policy from this file is NOT being applied. Fix and restart.", path.display());
+            }
             None
         }
     }
@@ -121,10 +169,14 @@ pub(super) fn merged_section(base: Option<&Yaml>, managed: Option<&Yaml>) -> Opt
 
 fn read_layer(folder: &Path) -> io::Result<Yaml> {
     match fs::read_to_string(folder.join("config.yaml")) {
-        Ok(text) => safe_load(text.trim_start_matches('\u{feff}')).map_err(io::Error::other),
+        Ok(text) => parse_layer(&text),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Yaml::Null),
         Err(error) => Err(error),
     }
+}
+
+fn parse_layer(text: &str) -> io::Result<Yaml> {
+    safe_load(text.trim_start_matches('\u{feff}')).map_err(io::Error::other)
 }
 
 fn reserve_size(runtime: &Yaml) -> Option<u64> {
@@ -152,12 +204,13 @@ mod tests {
         )
         .unwrap();
         fs::write(managed.path().join("config.yaml"), "runtime:\n").unwrap();
+        let mut last_size = None;
         tend(
             root.path(),
             root.path(),
             "file",
             Some(managed.path()),
-            &mut None,
+            &mut last_size,
         );
         let oracle: serde_json::Value = serde_json::from_str(include_str!(
             "../../tests/gateway/hermes/disk-watchdog.json"
@@ -168,6 +221,20 @@ mod tests {
                 .join(ferrmes_storage::disk_space::RESERVE_NAME)
                 .exists(),
             oracle["reserve"]["managed_empty_exists"]
+        );
+        fs::write(root.path().join("config.yaml"), "runtime: [\n").unwrap();
+        tend(
+            root.path(),
+            root.path(),
+            "file",
+            Some(managed.path()),
+            &mut last_size,
+        );
+        assert_eq!(
+            root.path()
+                .join(ferrmes_storage::disk_space::RESERVE_NAME)
+                .exists(),
+            oracle["reserve"]["managed_empty_broken_root_exists"]
         );
     }
 
@@ -183,9 +250,28 @@ mod tests {
             .with_ansi(false)
             .with_writer(writer)
             .finish();
-        tracing::subscriber::with_default(subscriber, || {
-            assert!(managed_config(Some(managed.path())).is_none())
+        let ticks = tracing::subscriber::with_default(subscriber, || {
+            let mut previous = 0;
+            std::array::from_fn::<_, 3, _>(|tick| {
+                if tick == 2 {
+                    fs::write(&config, "runtime: [bad\n").unwrap();
+                }
+                assert!(managed_config(Some(managed.path())).is_none());
+                let current = fs::read_to_string(&output)
+                    .unwrap()
+                    .matches("IGNORING this managed file")
+                    .count();
+                current > std::mem::replace(&mut previous, current)
+            })
         });
+        let oracle: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/gateway/hermes/disk-watchdog.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            serde_json::json!(ticks),
+            oracle["reserve"]["managed_fault_warning_ticks"]
+        );
         let text = fs::read_to_string(output).unwrap();
         assert!(
             text.contains(&format!(

@@ -376,19 +376,9 @@ impl Config {
         let managed = managed.and_then(|config| config.get("gateway"));
         let section = super::disk::merged_section(self.file.get("gateway"), managed);
         let setting = |key| section.as_ref().and_then(|section| section.get(key));
-        let expand = |key, text: &str| {
-            if matches!(
-                managed.and_then(|section| section.get(key)),
-                Some(Yaml::Text(_))
-            ) {
-                ferrmes_storage::expand_variables(text, |name| std::env::var(name).ok())
-            } else {
-                env.expand(text)
-            }
-        };
         let enabled = match setting(ENABLE) {
             Some(Yaml::Null | Yaml::Bool(false)) => false,
-            Some(Yaml::Text(text)) => !expand(ENABLE, text).is_empty(),
+            Some(Yaml::Text(text)) => !env.expand(text).is_empty(),
             Some(Yaml::List(items)) => !items.is_empty(),
             Some(Yaml::Map(items)) => !items.is_empty(),
             Some(number @ (Yaml::Float(_) | Yaml::Integer(_))) => number.to_float() != Some(0.0),
@@ -397,7 +387,7 @@ impl Config {
         let time = match setting(TIMEOUT) {
             None => Some(crate::startup_watchdog::DEFAULT_TIMEOUT.to_string()),
             Some(Yaml::Null) => None,
-            Some(Yaml::Text(text)) => Some(expand(TIMEOUT, text)),
+            Some(Yaml::Text(text)) => Some(env.expand(text)),
             Some(other) => Some(other.to_string()),
         };
         (enabled, time)
@@ -1045,12 +1035,16 @@ unknown_section: {a: [1, 2]}
             "gateway: {startup_watchdog_timeout_seconds: '${FERRMES_TEST_ADMIN_DEADLINE}'}",
         )
         .unwrap();
+        let oracle: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/gateway/hermes/disk-watchdog.json"
+        ))
+        .unwrap();
         assert_eq!(
             profile
                 .watchdog_settings(&profile.env, Some(&pinned))
                 .1
                 .as_deref(),
-            Some("${FERRMES_TEST_ADMIN_DEADLINE}")
+            oracle["watchdog_managed_dotenv"].as_str()
         );
     }
 
