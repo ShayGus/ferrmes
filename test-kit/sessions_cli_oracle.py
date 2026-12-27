@@ -38,6 +38,11 @@ MOVING = [
     (r'_free_bytes": \d+', '_free_bytes": "<free>"'),
     (r'\(pid \d+\)', '(pid <pid>)'),
     (r'(total_size"|\.db"): \d+', r'\1: <size>'),
+    # After the first step, the time of a step decides the size of the next one, and so the numbers in these lines.
+    (r'\r  Reclaiming old index: [^\r\n]* ( [1-9]|[1-9]\d)% [^\r\n]*', ''),
+    (r'\r  Rebuilding index:  [5-9]\d% [^\r\n]*', ''),
+    # One line for each second.
+    (r'(\r  Compacting database [^\r\n]*)+', r'\1'),
     # The second snapshot of one second has a number.
     (r'-repair-profiles-\d+', '-repair-profiles'),
 ]
