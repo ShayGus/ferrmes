@@ -159,8 +159,9 @@ struct State {
     running: Option<Running>,
     /// Whether a task works on the waiting messages.
     has_worker: bool,
-    /// The task took a message, but its turn does not run yet.
-    is_starting: bool,
+    /// A message was taken, and its end is not settled yet. Also true while the end waits for space on the disk, and
+    /// while the chat gets its next part.
+    is_claimed: bool,
     /// The chat with the last turn, if the file did not take that turn. The next turn uses it, as in Hermes.
     kept: Option<Vec<Message>>,
     usage: ChatUsage,
@@ -214,6 +215,11 @@ struct Saved {
     problem: Option<&'static str>,
     /// The model does not get the question any more, because it did not want to answer.
     is_hidden: bool,
+}
+
+/// The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
+fn log_the_interrupt() {
+    tracing::info!(target: "run_agent", parent: None, "Interrupt requested (hard)");
 }
 
 /// Ends all turns when the gateway stops.
@@ -332,7 +338,7 @@ impl Session {
                 admissions: Vec::new(),
                 running: None,
                 has_worker: false,
-                is_starting: false,
+                is_claimed: false,
                 kept: None,
                 usage: ChatUsage::default(),
                 server_counts_no_tokens: false,
@@ -392,10 +398,9 @@ impl Session {
         }
     }
 
-    /// Whether the end of the gateway has to wait for a turn.
-    pub(super) fn has_turn(&self) -> bool {
-        let state = self.state();
-        state.running.is_some() || state.is_starting
+    /// Whether the end of the gateway has to wait for a turn. Hermes counts the same in `_drain_work_counts`.
+    pub(super) fn has_claim(&self) -> bool {
+        self.state().is_claimed
     }
 
     /// The time since the running turn began, and the time since the model sent something or was asked.
@@ -650,7 +655,7 @@ impl Session {
                         tokio::select! {
                             biased;
                             () = cancel.cancelled() => {
-                                tracing::info!(target: "run_agent", parent: None, "Interrupt requested (hard)");
+                                log_the_interrupt();
                                 if let Some(running) = &mut self.state().running
                                     && !running.is_stopped
                                 {
@@ -732,16 +737,17 @@ impl Session {
         true
     }
 
-    /// Takes the oldest waiting message. Returns its place.
+    /// Takes the oldest waiting message. Returns its place. The message before it is settled.
     fn take_message(&self) -> Option<usize> {
         let mut state = self.state();
+        state.is_claimed = false;
         let waits = |admission: &Admission| matches!(admission.progress, Progress::Queued);
         let place = state.admissions.iter().position(waits);
         if self.paused_for_drain(&mut state, place.is_some()) {
             return None;
         }
         state.has_worker = place.is_some();
-        state.is_starting = place.is_some();
+        state.is_claimed = place.is_some();
         place
     }
 
@@ -751,7 +757,7 @@ impl Session {
         let Some(generation) = self.claim_turn().await else {
             let mut state = self.state();
             state.has_worker = false;
-            state.is_starting = false;
+            state.is_claimed = false;
             return None;
         };
         let id = self.part();
@@ -822,7 +828,6 @@ impl Session {
             &TurnStart { turn_id: turn.id() },
         );
         let cancel = self.halt.token.child_token();
-        state.is_starting = false;
         state.running = Some(Running {
             admission: place,
             question: None,
@@ -891,10 +896,17 @@ impl Session {
                 );
                 pause
             };
-            tokio::select! {
-                () = self.drain.cancelled() => return None,
-                () = tokio::time::sleep(pause) => {}
+            // Hermes does not count the pause.
+            self.state().is_claimed = false;
+            tokio::time::timeout(pause, self.drain.cancelled())
+                .await
+                .ok();
+            // Under the lock: a stop cancels first and looks at the claims then, so it sees this one or ends it.
+            let mut state = self.state();
+            if self.drain.is_cancelled() {
+                return None;
             }
+            state.is_claimed = true;
         }
     }
 
@@ -1528,7 +1540,7 @@ impl Session {
         let mut pause = longer(&mut last, &PAUSES_OF_FULL_DISK);
         let revision = loop {
             tokio::select! {
-                () = self.halt.token.cancelled() => return,
+                () = self.halt.token.cancelled() => return log_the_interrupt(),
                 () = tokio::time::sleep(pause) => {}
             }
             let problem = match self.write_end(settlement).await {
@@ -1558,8 +1570,12 @@ impl Session {
             Progress::Ended(_, ended) if known.id == *admission => Some(ended),
             _ => None,
         });
+        let Some(ended) = ended else {
+            return;
+        };
+        self.log_delivery(&ended.end.closing_text());
         // A lost answer stays lost.
-        if let Some(ended) = ended.filter(|ended| ended.saved.has_the_answer()) {
+        if ended.saved.has_the_answer() {
             ended.storage_warning = None;
         }
     }
@@ -1585,7 +1601,10 @@ impl Session {
         let id = state.admissions[place].id.clone();
         let submission_id = state.admissions[place].message.submission_id.clone();
         let text = end.closing_text();
-        self.log_end(&end, &text, began.elapsed());
+        self.log_end(&end, began.elapsed());
+        if storage_warning.is_none() {
+            self.log_delivery(&text);
+        }
         let (outcome, status) = match end.outcome {
             Outcome::Completed => ("completed", "complete"),
             Outcome::Failed => ("failed", "error"),
@@ -1604,6 +1623,7 @@ impl Session {
         };
         let route = self.about.route.as_ref().ok();
         let is_failed = ended.end.outcome == Outcome::Failed;
+        let is_settled = ended.storage_warning.is_none() && ended.end.kept != Kept::Nothing;
         let complete = TurnComplete {
             text: &text,
             content: &text,
@@ -1628,8 +1648,10 @@ impl Session {
         let complete = to_raw_value(&complete);
         let generation = state.generation;
         state.admissions[place].progress = Progress::Ended(generation, Box::new(ended));
-        // Under the same lock: who sees the end can stop the gateway at once, and then no turn may run any more.
+        // Under the same lock: who sees the end can stop the gateway at once, and then no turn may run any more. In
+        // Hermes one event loop does both, so nobody can see the end in between.
         state.running = None;
+        state.is_claimed = !is_settled;
         self.turns_changed.notify_one();
         match complete {
             Ok(complete) => {
@@ -1652,7 +1674,7 @@ impl Session {
         spawn_blocking(notice).await.unwrap_or_default()
     }
 
-    fn log_end(&self, end: &TurnEnd, text: &str, time: Duration) {
+    fn log_end(&self, end: &TurnEnd, time: Duration) {
         let (chat, calls) = (&self.about.id, end.calls);
         let length = end.response.chars().count();
         if let (Some(reason), Ok(route)) = (end.exit_reason, &self.about.route) {
@@ -1669,11 +1691,16 @@ impl Session {
              api_calls={calls} response={length} chars",
             time.as_secs_f64()
         );
+    }
+
+    /// Hermes hands the answer over only when the end of the turn is in the file.
+    fn log_delivery(&self, text: &str) {
         tracing::info!(
             target: "gateway.platforms.base",
             parent: None,
-            "[Local] Sending response ({} chars) to {chat}",
-            text.chars().count()
+            "[Local] Sending response ({} chars) to {}",
+            text.chars().count(),
+            self.about.id
         );
     }
 

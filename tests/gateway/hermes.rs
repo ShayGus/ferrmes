@@ -14,6 +14,7 @@ use std::{
 use axum::http::StatusCode;
 use chrono::{NaiveDateTime, TimeDelta};
 use futures_util::future::join_all;
+use rusqlite::Connection;
 use rustix::process::Signal;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -1033,6 +1034,10 @@ fn events_of(text: &str) -> BTreeSet<String> {
             assert!(parts[1].starts_with("[local-") && parts[1].ends_with(']'));
             parts[1] = "[chat]";
         }
+        let is_id =
+            |word: &&str| word.len() == 32 && word.bytes().all(|sign| sign.is_ascii_hexdigit());
+        let id = words.split([' ', ':']).find(is_id);
+        let words = id.map_or(words, |id| words.split(id).next().unwrap());
         let end = |sign: char| "=:#(/".contains(sign) || sign.is_ascii_digit();
         let words = words.split(end).next()?.trim();
         Some(format!("{}: {words}", parts.join(" ")))
@@ -1182,6 +1187,11 @@ async fn ask_for_the_log(case: &Value, gateway: &Gateway, model: &Model) {
         if let Some(frame) = case.get("sends") {
             client.send_frame(as_str(frame)).await;
             assert_eq!(client.next().await["error"]["message"], "parse error");
+        }
+        if let Some(statements) = case.get("sql") {
+            let file = Connection::open(gateway.home().join("state.db")).unwrap();
+            file.busy_timeout(Duration::from_secs(20)).unwrap();
+            file.execute_batch(as_str(statements)).unwrap();
         }
         let question = json!({"session_id": chat, "input_id": "a", "text": "Hello?"});
         let accepted = client.call("prompt.submit", question).await["result"].take();

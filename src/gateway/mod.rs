@@ -872,9 +872,13 @@ impl Gateway {
         }
     }
 
-    /// Returns when no turn runs. Another task of a chat, such as the wait for space on a full disk, does not count.
-    async fn turns_ended(&self) {
-        while self.sessions().iter().any(|session| session.has_turn()) {
+    fn has_claims(&self) -> bool {
+        self.sessions().iter().any(|session| session.has_claim())
+    }
+
+    /// Returns when each turn has its end in the file. The task of a chat ends a moment later.
+    async fn turns_settled(&self) {
+        while self.has_claims() {
             tokio::time::sleep(A_MOMENT).await;
         }
     }
@@ -897,17 +901,19 @@ impl Gateway {
         self.turns_changed.notify_one();
         self.turns.close();
         // Hermes looks at the turns after the wait, and not at how the wait ended.
-        tokio::time::timeout(self.patience.drain, self.turns_ended())
+        tokio::time::timeout(self.patience.drain, self.turns_settled())
             .await
             .ok();
-        let running = self.running_turns();
-        if running > 0 {
+        if self.has_claims() {
             tracing::warn!(
                 target: "gateway.run",
-                "Gateway drain timed out after {:.1}s with {running} active agent(s); interrupting remaining work.",
+                "Gateway drain timed out after {:.1}s with {} active agent(s), 0 in-flight cron job(s), \
+                 0 api_server run(s), and 0 deferred agent worker(s); interrupting remaining work.",
                 began.elapsed().as_secs_f64(),
+                self.running_turns()
             );
         }
+        // Also without a claim: from here on, no task of a chat may hold up the end.
         self.halt.end_turns(self.ownership.wants_restart());
         self.turns.wait().await;
         self.hang_up.cancel();

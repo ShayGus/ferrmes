@@ -94,6 +94,8 @@ EVENTS = {
     ("gateway.run", "response ready"),
     ("gateway.run_sessions_only", "Sessions-only gateway"),
     ("gateway.session_controls", "client_gone session"),
+    ("gateway.session_settlement_recovery", "Admission"),
+    ("gateway.session_settlement_recovery", "Settlement of admission"),
     ("gateway.status", "Failed to persist gateway runtime status; later updates will retry"),
     ("hermes_cli.gateway", "gateway run refused"),
     ("run_agent", "Interrupt requested"),
@@ -1166,7 +1168,7 @@ def events_of(text):
     """The level, the name and the first words of each line, without the names and numbers of this run."""
     line = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} ([A-Z]+)( \[[^]]+\])? ([^ :]+): (.*)")
     found = [line.fullmatch(one) for one in text.splitlines()]
-    found = [(level, " [chat]" if chat else "", name, re.split(r"[=:#(0-9/]", words)[0].strip())
+    found = [(level, " [chat]" if chat else "", name, re.split(r"\b[0-9a-f]{32}\b|[=:#(0-9/]", words)[0].strip())
              for level, chat, name, words in (match.groups() for match in found if match)]
     return sorted({f"{level}{chat} {name}: {words}" for level, chat, name, words in found if (name, words) in EVENTS})
 
@@ -1181,6 +1183,9 @@ async def ask_for_the_log(run, case, outage):
         await client.socket.send(frame)
         while "error" not in await client.next():
             pass
+    if statements := case.get("sql"):
+        with contextlib.closing(sqlite3.connect(run.home / "state.db", timeout=20)) as db:
+            db.executescript(statements)
     accepted = await client.call("prompt.submit", session_id=chat, input_id="a", text="Hello?")
     if case.get("still_runs"):
         await asyncio.to_thread(outage.asked.wait, PATIENCE)
