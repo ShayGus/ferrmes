@@ -1038,7 +1038,7 @@ fn events_of(text: &str) -> BTreeSet<String> {
             |word: &&str| word.len() == 32 && word.bytes().all(|sign| sign.is_ascii_hexdigit());
         let id = words.split([' ', ':']).find(is_id);
         let words = id.map_or(words, |id| words.split(id).next().unwrap());
-        let end = |sign: char| "=:#(/".contains(sign) || sign.is_ascii_digit();
+        let end = |sign: char| "=:#(/~".contains(sign) || sign.is_ascii_digit();
         let words = words.split(end).next()?.trim();
         Some(format!("{}: {words}", parts.join(" ")))
     };

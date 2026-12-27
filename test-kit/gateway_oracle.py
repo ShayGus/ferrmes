@@ -98,6 +98,7 @@ EVENTS = {
     ("gateway.session_settlement_recovery", "Settlement of admission"),
     ("gateway.status", "Failed to persist gateway runtime status; later updates will retry"),
     ("hermes_cli.gateway", "gateway run refused"),
+    ("hermes_state", "The disk holding"),
     ("run_agent", "Interrupt requested"),
     ("tui_gateway.ws", "ws accepted peer"),
     ("tui_gateway.ws", "ws closed peer"),
@@ -1168,7 +1169,7 @@ def events_of(text):
     """The level, the name and the first words of each line, without the names and numbers of this run."""
     line = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} ([A-Z]+)( \[[^]]+\])? ([^ :]+): (.*)")
     found = [line.fullmatch(one) for one in text.splitlines()]
-    found = [(level, " [chat]" if chat else "", name, re.split(r"\b[0-9a-f]{32}\b|[=:#(0-9/]", words)[0].strip())
+    found = [(level, " [chat]" if chat else "", name, re.split(r"\b[0-9a-f]{32}\b|[=:#(0-9/~]", words)[0].strip())
              for level, chat, name, words in (match.groups() for match in found if match)]
     return sorted({f"{level}{chat} {name}: {words}" for level, chat, name, words in found if (name, words) in EVENTS})
 

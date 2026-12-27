@@ -1207,13 +1207,15 @@
         "WARNING gateway.run: Gateway drain timed out after",
         "WARNING gateway.run: Shutdown context",
         "WARNING gateway.session_settlement_recovery: Admission",
-        "WARNING gateway.session_settlement_recovery: Settlement of admission"
+        "WARNING gateway.session_settlement_recovery: Settlement of admission",
+        "WARNING hermes_state: The disk holding"
       ],
       "errors.log": [
         "WARNING gateway.run: Gateway drain timed out after",
         "WARNING gateway.run: Shutdown context",
         "WARNING gateway.session_settlement_recovery: Admission",
-        "WARNING gateway.session_settlement_recovery: Settlement of admission"
+        "WARNING gateway.session_settlement_recovery: Settlement of admission",
+        "WARNING hermes_state: The disk holding"
       ],
       "gateway.log": [
         "INFO gateway.control_socket: Gateway control socket listening at",
@@ -1236,7 +1238,8 @@
         "WARNING gateway.run: Gateway drain timed out after",
         "WARNING gateway.run: Shutdown context",
         "WARNING gateway.session_settlement_recovery: Admission",
-        "WARNING gateway.session_settlement_recovery: Settlement of admission"
+        "WARNING gateway.session_settlement_recovery: Settlement of admission",
+        "WARNING hermes_state: The disk holding"
       ]
     }
   }
