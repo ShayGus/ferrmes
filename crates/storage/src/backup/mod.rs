@@ -273,7 +273,6 @@ fn prune(home: &Path) {
 #[cfg(test)]
 mod tests {
     //! BACK-001: preflight checks pages within the cap; above the cap it probes the header and schema.
-    #![expect(clippy::unwrap_used, reason = "test fixture operations must succeed")]
 
     use rusqlite::Connection;
     use serde_json::{Value, json};
