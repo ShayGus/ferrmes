@@ -585,7 +585,8 @@ mod tests {
         }
         let log = Log::start();
         let home = tempfile::tempdir().unwrap();
-        let path = home.path().join("state.db");
+        let root = home.path().canonicalize().unwrap();
+        let path = root.join("state.db");
         let mut store = open(&path);
         create(&mut store, "only in the log").unwrap();
         fs::remove_file(home.path().join("state.db-wal")).unwrap();
@@ -865,13 +866,14 @@ mod tests {
         }
         let log = Log::start();
         let home = tempfile::tempdir().unwrap();
+        let root = home.path().canonicalize().unwrap();
         // The disk of a Mac refuses a name with an unknown byte.
         let (name, shown): (&[u8], _) = if cfg!(target_os = "macos") {
             (b"home", "home")
         } else {
             (b"home\xff", r"home\udcff")
         };
-        let folder = home.path().join(OsStr::from_bytes(name));
+        let folder = root.join(OsStr::from_bytes(name));
         fs::create_dir(&folder).unwrap();
         let path = folder.join("state.db");
         let mut store = open(&path);
@@ -889,7 +891,7 @@ mod tests {
             expected.push(format!(
                 "WARNING hermes_state: state.db connection for {}/{shown}/state.db was closed while a {work} was still in flight — \
                  reopening (teardown/worker race, #94736)",
-                home.path().display()
+                root.display()
             ));
         }
         let lines = log.lines();
@@ -971,7 +973,8 @@ mod tests {
     #[test]
     fn a_closed_store_of_a_damaged_file_does_not_open_it_again() {
         let home = tempfile::tempdir().unwrap();
-        let path = home.path().join("state.db");
+        let root = home.path().canonicalize().unwrap();
+        let path = root.join("state.db");
         let holder = Arc::clone(&open(&path).lease.lock().unwrap().holder);
         holder.stop_for_damage("a bad page".to_owned());
         holder.close().unwrap();

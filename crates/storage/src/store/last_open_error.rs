@@ -43,7 +43,7 @@ mod tests {
             return;
         }
         let home = tempfile::tempdir().unwrap();
-        let root = home.path();
+        let root = home.path().canonicalize().unwrap();
         fs::write(root.join("file"), "x").unwrap();
         let locked = root.join("ro");
         fs::create_dir(&locked).unwrap();
@@ -75,7 +75,7 @@ mod tests {
             let reason = format!("{class}: {text}: '{}'", root.join(place).display());
             assert_eq!(Store::last_open_error().as_ref(), Some(&reason));
             assert_eq!(
-                Notices::new("default", root, "~/.hermes").store_unavailable(None, true),
+                Notices::new("default", &root, "~/.hermes").store_unavailable(None, true),
                 format!(
                     "Hermes can't open its session history right now: the session database could not be opened. Sessions \
                      will not be saved until this is fixed. Run `hermes doctor --fix` to diagnose and repair.\nDetails: \
