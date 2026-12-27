@@ -105,7 +105,7 @@ impl StoreAdmin {
         let copy = folder.path().join("state.db");
         let from = LiveConnection::read_only(&self.path)?;
         from.busy_timeout(std::time::Duration::from_secs(1))?;
-        repair::copy_to(&self.path, &from, &copy)?;
+        repair::copy_to(&from, &copy)?;
         Ok(repair::check(&copy).into())
     }
 

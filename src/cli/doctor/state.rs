@@ -342,14 +342,10 @@ fn facts(statistics: &Statistics, holders: Option<&(usize, String)>) -> Vec<Stri
         statistics
             .free_pages
             .map(|pages| format!("{} free", number(pages))),
-        statistics
-            .log_size
-            .map(|bytes| format!("WAL {}", readable_size(bytes))),
+        Some(format!("WAL {}", readable_size(statistics.log_size))),
     ];
     let sizes: Vec<_> = sizes.into_iter().flatten().collect();
-    if !sizes.is_empty() {
-        rows.push(format!("state.db {}", sizes.join(", ")));
-    }
+    rows.push(format!("state.db {}", sizes.join(", ")));
     let journal = statistics.journal.as_ref().filter(|mode| !mode.is_empty());
     let counts = [
         statistics

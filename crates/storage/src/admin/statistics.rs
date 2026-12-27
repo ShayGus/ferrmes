@@ -1,6 +1,6 @@
 //! Numbers about the file, for a report.
 
-use std::{fs, io};
+use std::fs;
 
 use rusqlite::{Connection, types::ValueRef};
 use serde_json::{Map, Value};
@@ -23,7 +23,7 @@ pub struct Statistics {
     pub pages: Option<i64>,
     pub free_pages: Option<i64>,
     /// The size of the write-ahead log.
-    pub log_size: Option<u64>,
+    pub log_size: u64,
     pub journal: Option<String>,
     pub messages: Option<i64>,
     pub sessions: Option<i64>,
@@ -85,11 +85,8 @@ impl StoreAdmin {
     /// Only reads, so another program can use the file.
     #[must_use]
     pub fn statistics(&self) -> Statistics {
-        let log_size = match fs::metadata(beside(&self.path, LOG)) {
-            Ok(file) => Some(file.len()),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Some(0),
-            Err(_) => None,
-        };
+        // `Path.exists` of Python is false for each error, for example of a link to itself.
+        let log_size = fs::metadata(beside(&self.path, LOG)).map_or(0, |file| file.len());
         let open = || {
             let conn = LiveConnection::read_only(&self.path)?;
             conn.busy_timeout(std::time::Duration::from_secs(2))?;
@@ -129,7 +126,7 @@ fn read(conn: &Connection) -> Statistics {
             .map(|(pages, size)| pages * size),
         pages,
         free_pages: number("PRAGMA freelist_count"),
-        log_size: None,
+        log_size: 0,
         journal: conn
             .query_row("PRAGMA journal_mode", [], |row| row.get(0))
             .ok(),

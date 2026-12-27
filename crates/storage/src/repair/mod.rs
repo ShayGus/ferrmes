@@ -20,7 +20,7 @@ use std::{
     time::Duration,
 };
 
-use rusqlite::{Connection, ErrorCode};
+use rusqlite::{Connection, ErrorCode, backup::Backup};
 use tracing::{error, warn};
 
 use crate::{
@@ -228,13 +228,14 @@ pub(crate) fn connect_alone(path: &Path, begin: &str) -> rusqlite::Result<LiveCo
     Ok(conn)
 }
 
-/// Copies a file that another program can use.
-pub(crate) fn copy_to(path: &Path, from: &Connection, to: &Path) -> Result<(), StoreError> {
+/// Copies a file that another program can use. A look at the file has no limit for its time, but a repair has one.
+pub(crate) fn copy_to(from: &Connection, to: &Path) -> Result<(), StoreError> {
+    const PAUSE: Duration = Duration::from_millis(250);
+
     let mut to = connect(to, BUSY_TIMEOUT)?;
-    copy::copy(path, from, &mut to).map_err(|error| match error {
-        copy::Error::Sqlite(error) => error.into(),
-        error => StoreError::Backup(error.to_string()),
-    })
+    // One step takes all pages: a write of another program would start more than one step again.
+    Backup::new(from, &mut to)?.run_to_completion(i32::MAX, PAUSE, None)?;
+    Ok(())
 }
 
 fn repair_locked(
