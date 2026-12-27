@@ -336,29 +336,27 @@ impl Fields {
 mod tests {
     use super::*;
     use ferrmes_types::{StoredMessageId, UserMessage};
+    use std::collections::{BTreeMap, HashMap};
 
     #[test]
-    #[expect(
-        clippy::unwrap_used,
-        reason = "the recorded legacy row must serialize as an exact decimal"
-    )]
-    fn a_legacy_chat_keeps_its_exact_row_number_on_the_wire() {
+    fn a_legacy_chat_keeps_its_exact_row_number_on_the_wire()
+    -> Result<(), Box<dyn std::error::Error>> {
         const ID: &str = "18446744073709551617";
         let message = ShownMessage {
             is_archived: false,
             message: StoredMessage {
-                id: StoredMessageId::from_decimal(ID).unwrap(),
+                id: StoredMessageId::from_decimal(ID).ok_or("legacy row ID was rejected")?,
                 body: UserMessage::new("Read the report").into(),
                 timestamp: Some(Timestamp::from_secs_f64(1.5)),
                 uid: None,
                 details: MessageDetails::default(),
                 links: MessageLinks::default(),
-                unusual: Default::default(),
+                unusual: BTreeMap::new(),
             },
         };
-        let reply = serde_json::to_string(&shown(&message).unwrap()).unwrap();
-        let fields: std::collections::HashMap<String, Box<RawValue>> =
-            serde_json::from_str(&reply).unwrap();
+        let reply = serde_json::to_string(&shown(&message)?)?;
+        let fields: HashMap<String, Box<RawValue>> = serde_json::from_str(&reply)?;
         assert_eq!(fields["row_id"].get(), ID);
+        Ok(())
     }
 }
