@@ -159,6 +159,8 @@ struct State {
     running: Option<Running>,
     /// Whether a task works on the waiting messages.
     has_worker: bool,
+    /// The task took a message, but its turn does not run yet.
+    is_starting: bool,
     /// The chat with the last turn, if the file did not take that turn. The next turn uses it, as in Hermes.
     kept: Option<Vec<Message>>,
     usage: ChatUsage,
@@ -330,6 +332,7 @@ impl Session {
                 admissions: Vec::new(),
                 running: None,
                 has_worker: false,
+                is_starting: false,
                 kept: None,
                 usage: ChatUsage::default(),
                 server_counts_no_tokens: false,
@@ -387,6 +390,12 @@ impl Session {
             Some(running) => !is_too_long(running.heard.elapsed()),
             None => state.has_worker,
         }
+    }
+
+    /// Whether the end of the gateway has to wait for a turn.
+    pub(super) fn has_turn(&self) -> bool {
+        let state = self.state();
+        state.running.is_some() || state.is_starting
     }
 
     /// The time since the running turn began, and the time since the model sent something or was asked.
@@ -723,21 +732,26 @@ impl Session {
         true
     }
 
-    /// Takes the oldest waiting message. Returns the way to stop its turn.
+    /// Takes the oldest waiting message. Returns its place.
+    fn take_message(&self) -> Option<usize> {
+        let mut state = self.state();
+        let waits = |admission: &Admission| matches!(admission.progress, Progress::Queued);
+        let place = state.admissions.iter().position(waits);
+        if self.paused_for_drain(&mut state, place.is_some()) {
+            return None;
+        }
+        state.has_worker = place.is_some();
+        state.is_starting = place.is_some();
+        place
+    }
+
+    /// Starts the turn of the oldest waiting message. Returns the way to stop it.
     async fn start_turn(&self) -> Option<Result<CancellationToken, NoHistory>> {
-        let place = {
-            let mut state = self.state();
-            let waits = |admission: &Admission| matches!(admission.progress, Progress::Queued);
-            let queued = state.admissions.iter().position(waits);
-            if self.paused_for_drain(&mut state, queued.is_some()) {
-                return None;
-            }
-            let place = queued;
-            state.has_worker = place.is_some();
-            place?
-        };
+        let place = self.take_message()?;
         let Some(generation) = self.claim_turn().await else {
-            self.state().has_worker = false;
+            let mut state = self.state();
+            state.has_worker = false;
+            state.is_starting = false;
             return None;
         };
         let id = self.part();
@@ -808,6 +822,7 @@ impl Session {
             &TurnStart { turn_id: turn.id() },
         );
         let cancel = self.halt.token.child_token();
+        state.is_starting = false;
         state.running = Some(Running {
             admission: place,
             question: None,
@@ -1220,7 +1235,7 @@ impl Session {
             .clone()
             .or(unsaved_warning)
             .or_else(|| stop_notice.map(str::to_owned));
-        self.announce_end(
+        let place = self.announce_end(
             end,
             saved,
             history,
@@ -1228,29 +1243,24 @@ impl Session {
             settled.ok(),
             is_in_older_question,
         );
+        let Some(place) = place else {
+            return;
+        };
         if is_hidden {
             // As in Hermes, the numbers of the chat come from the file again until the next answer.
             self.state().usage = ChatUsage::default();
         }
         if is_full {
             // The person sees the end now. The next turn waits for the file.
-            self.leave_turn();
+            self.publish_queue(&mut self.state(), Some(place));
             self.settle_when_there_is_space(&settlement).await;
         }
         if kept == Kept::Nothing {
             self.start_new().await;
         }
-        self.leave_turn();
-    }
-
-    /// Tells the watchers that no turn runs any more.
-    fn leave_turn(&self) {
-        let mut state = self.state();
-        let Some(running) = state.running.take() else {
-            return;
-        };
-        self.publish_queue(&mut state, Some(running.admission));
-        self.turns_changed.notify_one();
+        if !is_full {
+            self.publish_queue(&mut self.state(), Some(place));
+        }
     }
 
     /// Gives the chat its next part, which has no messages. The old part keeps its own. The log line is from Hermes
@@ -1554,7 +1564,8 @@ impl Session {
         }
     }
 
-    /// The warnings are the one for the receipt, and the one for the last event.
+    /// Ends the running turn, and returns the place of its message. The warnings are the one for the receipt, and the
+    /// one for the last event.
     fn announce_end(
         &self,
         end: TurnEnd,
@@ -1563,11 +1574,9 @@ impl Session {
         (storage_warning, warning): (Option<String>, Option<String>),
         revision: Option<i64>,
         joined: bool,
-    ) {
+    ) -> Option<usize> {
         let mut state = self.state();
-        let Some(running) = &state.running else {
-            return;
-        };
+        let running = state.running.as_ref()?;
         let (place, began) = (running.admission, running.began);
         if let Some(revision) = revision {
             state.revision = revision.into();
@@ -1619,6 +1628,9 @@ impl Session {
         let complete = to_raw_value(&complete);
         let generation = state.generation;
         state.admissions[place].progress = Progress::Ended(generation, Box::new(ended));
+        // Under the same lock: who sees the end can stop the gateway at once, and then no turn may run any more.
+        state.running = None;
+        self.turns_changed.notify_one();
         match complete {
             Ok(complete) => {
                 self.publish(&mut state, Some(place), "message.complete", &complete);
@@ -1627,6 +1639,7 @@ impl Session {
                 tracing::error!(target: "tui_gateway.ws", "frame serialization failed error={error}");
             }
         }
+        Some(place)
     }
 
     /// Tells the person that the answer is not in the file.

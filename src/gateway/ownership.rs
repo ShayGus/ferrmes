@@ -219,9 +219,11 @@ impl Ownership {
         });
     }
 
-    /// Writes the state file. As in Hermes, the gateway goes on when that does not work.
-    pub(super) fn publish(&self, status: &RuntimeStatus) {
-        match self.write_state(status) {
+    /// Writes the state file. As in Hermes, the gateway goes on when that does not work. Returns whether it worked.
+    pub(super) fn publish(&self, status: &RuntimeStatus) -> bool {
+        let written = self.write_state(status);
+        let has_worked = written.is_ok();
+        match written {
             Ok(()) => {
                 if self.has_failed.swap(false, Relaxed) {
                     tracing::info!(target: "gateway.status", "Gateway runtime-status persistence recovered");
@@ -239,21 +241,22 @@ impl Ownership {
                 }
             }
         }
+        has_worked
     }
 
-    /// Writes the last state of the gateway.
+    /// Writes the last state of the gateway. Returns whether it worked.
     ///
     /// It is `running` after a signal that nobody planned: a container starts such a gateway again.
     pub(super) fn announce_the_end(
         &self,
         gateway_state: &'static str,
         exit_reason: Option<String>,
-    ) {
+    ) -> bool {
         self.publish(&RuntimeStatus {
             gateway_state,
             exit_reason,
             ..self.status(0)
-        });
+        })
     }
 
     /// Writes a new process file. One that is there is from a gateway that was killed.

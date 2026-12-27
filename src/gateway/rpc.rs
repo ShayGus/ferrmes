@@ -988,7 +988,7 @@ mod tests {
 
     use super::*;
     use crate::gateway::{
-        Identity, Patience,
+        Ending, Identity, Patience,
         home::{HomeSources, ProfileHome},
         ids::random_hex,
         llm::LlmClient,
@@ -1386,6 +1386,72 @@ mod tests {
         assert_eq!([&end["status"], &end["outcome"]], ["terminal", "completed"]);
         assert_eq!(end["result"]["final_response"], "Winner.");
         server.abort();
+    }
+
+    /// Hermes releases the turn before it settles the receipt: `_handle_message` in `gateway/run_inbound.py`. This
+    /// turn starts the chat again after its end, so the work goes on.
+    #[tokio::test]
+    async fn a_turn_ends_together_with_its_receipt() {
+        let too_large = || async {
+            let error = r#"{"error": {"message": "maximum context length"}}"#;
+            (axum::http::StatusCode::PAYLOAD_TOO_LARGE, error)
+        };
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = axum::serve(listener, Router::new().fallback(too_large));
+        let server = tokio::spawn(server.into_future());
+        let folder = tempfile::tempdir().unwrap();
+        let settings = format!(
+            "model: {{provider: custom, default: small, base_url: 'http://{address}/v1', api_key: key-1}}"
+        );
+        std::fs::write(folder.path().join("config.yaml"), settings).unwrap();
+        let gateway = gateway(folder.path()).await;
+        let client = client(&gateway);
+        let (session, admission) = ask_in_a_new_chat(&client).await;
+        let mut work = std::pin::pin!(Arc::clone(&session).work(Arc::clone(&gateway.llm)));
+        let mut looks_after_the_end = 0;
+        let work = std::future::poll_fn(|context| {
+            let is_done = work.as_mut().poll(context);
+            let has_ended = receipt(&session, &admission)["status"] == "terminal";
+            assert_eq!(session.has_turn(), !has_ended);
+            looks_after_the_end += i32::from(has_ended);
+            is_done
+        });
+        tokio::time::timeout(Duration::from_secs(20), work)
+            .await
+            .unwrap();
+        assert!(looks_after_the_end > 1, "the chat did not start again");
+        server.abort();
+    }
+
+    /// Hermes waits only for work that `_drain_work_counts` in `gateway/run_shutdown.py` counts, and warns only about
+    /// that work.
+    #[tokio::test(start_paused = true)]
+    async fn a_stop_does_not_wait_for_a_turn_that_only_waits_for_space_on_the_disk() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut gateway = gateway(folder.path()).await;
+        Arc::get_mut(&mut gateway).unwrap().patience.drain = Duration::from_secs(60);
+        let client = client(&gateway);
+        let (session, admission) = ask_in_a_new_chat(&client).await;
+        let disk = RefusingFile::new(folder);
+        disk.refuse("runtime_revision", "database or disk is full");
+        let work = Arc::clone(&session).work(Arc::clone(&gateway.llm));
+        gateway.turns.spawn(work);
+        let has_ended = async {
+            while receipt(&session, &admission)["status"] != "terminal" {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_mins(5), has_ended)
+            .await
+            .unwrap();
+        assert!(!gateway.turns.is_empty());
+        let start = tokio::time::Instant::now();
+        gateway.stop(Ending::Signal).await;
+        assert!(gateway.turns.is_empty());
+        assert_eq!(start.elapsed(), Duration::ZERO);
+        let log = disk.log();
+        assert!(!log.contains("drain timed out"), "{log}");
     }
 
     async fn overlapping_creates(selected_model: Option<&str>, conflicts: bool, second_wins: bool) {
