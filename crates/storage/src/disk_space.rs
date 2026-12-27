@@ -238,9 +238,15 @@ mod tests {
             expected["command"]["reserve_exists_at_entry"]
         );
         assert!(!reserve.release_if(|_| panic!("no disk probe when the reserve is already gone")));
+        let shown = env::home_dir()
+            .and_then(|user_home| home.path().strip_prefix(user_home).ok())
+            .map_or_else(
+                || home.path().display().to_string(),
+                |relative| format!("~/{}", relative.display()),
+            );
         let notice = reserve
             .notice_with(home.path(), |_| true)
-            .replace(home.path().to_str().unwrap(), "<home>");
+            .replace(&shown, "<home>");
         assert_eq!(
             format!("Warning: {notice}\n"),
             expected["command"]["stderr"]
