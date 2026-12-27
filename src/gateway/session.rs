@@ -398,7 +398,7 @@ impl Session {
         }
     }
 
-    /// Whether the end of the gateway has to wait for a turn. Hermes counts the same in `_drain_work_counts`.
+    /// Whether the end of the gateway has to wait for this chat, as `_drain_work_counts` of Hermes says.
     pub(super) fn has_claim(&self) -> bool {
         self.state().is_claimed
     }
@@ -903,7 +903,7 @@ impl Session {
                 .ok();
             // Under the lock: a stop cancels first and looks at the claims then, so it sees this one or ends it.
             let mut state = self.state();
-            if self.drain.is_cancelled() {
+            if self.paused_for_drain(&mut state, true) {
                 return None;
             }
             state.is_claimed = true;
@@ -1265,7 +1265,9 @@ impl Session {
         if is_full {
             // The person sees the end now. The next turn waits for the file.
             self.publish_queue(&mut self.state(), Some(place));
-            self.settle_when_there_is_space(&settlement).await;
+            if !self.settle_when_there_is_space(&settlement).await {
+                return;
+            }
         }
         if kept == Kept::Nothing {
             self.start_new().await;
@@ -1532,15 +1534,18 @@ impl Session {
         }
     }
 
-    /// Tries to write the end of the turn until the disk has space again, or the gateway stops. The log line is from
-    /// Hermes (MIT, see test-kit/HERMES-LICENSE).
-    async fn settle_when_there_is_space(&self, settlement: &Settlement) {
+    /// Tries to write the end of the turn until the disk has space again, or the gateway stops. Returns whether the file
+    /// has the end. The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
+    async fn settle_when_there_is_space(&self, settlement: &Settlement) -> bool {
         let admission = &settlement.admission;
         let mut last = Duration::ZERO;
         let mut pause = longer(&mut last, &PAUSES_OF_FULL_DISK);
         let revision = loop {
             tokio::select! {
-                () = self.halt.token.cancelled() => return log_the_interrupt(),
+                () = self.halt.token.cancelled() => {
+                    log_the_interrupt();
+                    return false;
+                }
                 () = tokio::time::sleep(pause) => {}
             }
             let problem = match self.write_end(settlement).await {
@@ -1553,7 +1558,7 @@ impl Session {
                     parent: None,
                     "Settlement or publication of admission {admission} failed: {problem}"
                 );
-                return;
+                return false;
             };
             pause = longer(&mut last, &PAUSES_OF_FULL_DISK);
             tracing::debug!(
@@ -1570,14 +1575,14 @@ impl Session {
             Progress::Ended(_, ended) if known.id == *admission => Some(ended),
             _ => None,
         });
-        let Some(ended) = ended else {
-            return;
-        };
-        self.log_delivery(&ended.end.closing_text());
-        // A lost answer stays lost.
-        if ended.saved.has_the_answer() {
-            ended.storage_warning = None;
+        if let Some(ended) = ended {
+            self.log_delivery(&ended.end.closing_text());
+            // A lost answer stays lost.
+            if ended.saved.has_the_answer() {
+                ended.storage_warning = None;
+            }
         }
+        true
     }
 
     /// Ends the running turn, and returns the place of its message. The warnings are the one for the receipt, and the
@@ -1602,7 +1607,7 @@ impl Session {
         let submission_id = state.admissions[place].message.submission_id.clone();
         let text = end.closing_text();
         self.log_end(&end, began.elapsed());
-        if storage_warning.is_none() {
+        if revision.is_some() {
             self.log_delivery(&text);
         }
         let (outcome, status) = match end.outcome {
@@ -1648,8 +1653,7 @@ impl Session {
         let complete = to_raw_value(&complete);
         let generation = state.generation;
         state.admissions[place].progress = Progress::Ended(generation, Box::new(ended));
-        // Under the same lock: who sees the end can stop the gateway at once, and then no turn may run any more. In
-        // Hermes one event loop does both, so nobody can see the end in between.
+        // Under the same lock: who sees the end can stop the gateway at once, and then no turn may run any more.
         state.running = None;
         state.is_claimed = !is_settled;
         self.turns_changed.notify_one();

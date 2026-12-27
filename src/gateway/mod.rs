@@ -876,7 +876,7 @@ impl Gateway {
         self.sessions().iter().any(|session| session.has_claim())
     }
 
-    /// Returns when each turn has its end in the file. The task of a chat ends a moment later.
+    /// Returns when no chat has a claim. The task of a chat ends a moment later.
     async fn turns_settled(&self) {
         while self.has_claims() {
             tokio::time::sleep(A_MOMENT).await;

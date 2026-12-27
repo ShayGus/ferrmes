@@ -1429,7 +1429,7 @@ mod tests {
     /// `tests/gateway/test_runtime_worker_shutdown.py` of Hermes. Hermes counts the wait for space at the end of a turn,
     /// and not the pause before the next try to start one.
     #[tokio::test(start_paused = true)]
-    async fn a_stop_waits_for_the_end_of_a_turn_and_not_for_its_start() {
+    async fn a_stop_waits_for_the_end_of_a_turn_and_not_for_the_pause_before_it() {
         const WARNING: &str = "with 0 active agent(s), 0 in-flight cron job(s), 0 api_server run(s), and 0 deferred \
                                agent worker(s); interrupting remaining work.";
         let (start, end) = ("runtime_generation", "runtime_revision");
@@ -1467,6 +1467,11 @@ mod tests {
             assert!(gateway.turns.is_empty());
             let log = disk.log();
             assert_eq!(log.contains(WARNING), warns, "{log}");
+            assert_eq!(
+                log.contains("paused: runtime_draining"),
+                column == start,
+                "{log}"
+            );
             assert_eq!(
                 begin.elapsed() >= patience,
                 warns || patience.is_zero(),
