@@ -6,7 +6,6 @@ same with ferrmes.
 """
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
-import contextlib
 import json
 import os
 from pathlib import Path
@@ -18,7 +17,6 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
-from threading import Thread
 import time
 
 # Seconds for one command.
@@ -122,72 +120,67 @@ def shown(text, user):
     return text
 
 
-def read_terminal(screen, parts):
-    # Linux gives an error, and not an end, when nobody has the other side of a terminal.
-    with contextlib.suppress(OSError):
-        while part := os.read(screen, 4096):
-            parts.append(part)
+def reads_input(process):
+    """The file of the kernel has the number of the call, and then the file that the call reads: 0 is the input."""
+    return Path(f'/proc/{process.pid}/syscall').read_text().split()[1:2] == ['0x0']
 
 
 def run(hermes, user, home, step):
     arguments = [word.replace('<home>', str(home)) for word in step['args']]
     environment = {'HOME': str(user), 'HERMES_HOME': str(home), 'PATH': os.environ['PATH'], 'LANG': 'C.UTF-8',
                    'COLUMNS': '80', 'PYTHONPATH': str(hermes), **{name: value.replace('<home>', str(home)) for name, value in step.get('env', {}).items()}}
-    ours, theirs = os.openpty() if step.get('terminal') else (None, subprocess.PIPE)
-    screen, output_end = os.openpty() if step.get('screen') else (None, subprocess.PIPE)
+    keys, input_end = os.openpty() if step.get('terminal') else os.pipe()[::-1]
+    screen, output_end = os.openpty() if step.get('screen') else os.pipe()
+    problems, errors_end = os.pipe()
     process = subprocess.Popen(
         [sys.executable, '-c', ENTRY, *arguments], cwd=home, env=environment,
-        stdin=theirs, stdout=output_end, stderr=subprocess.PIPE)
-    shown_text = []
-    reader = None
-    if screen is not None:
-        os.close(output_end)
-        # A program that fills one of its outputs waits until somebody reads it, so both are read at the same time.
-        reader = Thread(target=read_terminal, args=(screen, shown_text))
-        reader.start()
-    end = time.monotonic() + TIME_LIMIT
-
-    def left():
-        if (seconds := end - time.monotonic()) <= 0:
-            raise subprocess.TimeoutExpired(process.args, TIME_LIMIT)
-        return seconds
-
+        stdin=input_end, stdout=output_end, stderr=errors_end)
+    for end in [input_end, output_end, errors_end]:
+        os.close(end)
+    os.set_blocking(keys, False)
+    text, interrupt = step.get('stdin', '').encode(), step.get('interrupt', '').encode()
+    # The end of the input must not come before Ctrl-C.
+    stays_open = step.get('terminal') or interrupt
+    found = {screen: b'', problems: b''}
+    still_open = {screen, problems}
+    limit = time.monotonic() + TIME_LIMIT
+    # All reads and writes are in one loop, because a program can wait for any of them.
     try:
-        if ours is not None:
-            os.write(ours, step['stdin'].encode())
-            output, errors = process.communicate(timeout=left())
-            os.close(ours)
-            os.close(theirs)
-        elif at := step.get('interrupt'):
-            start = b''
-            while at.encode() not in start:
-                if select.select([process.stdout], [], [], left())[0]:
-                    # `process.stdout.read` can take more into its buffer, and `select` does not see that.
-                    byte = os.read(process.stdout.fileno(), 1)
-                    assert byte, start
-                    start += byte
+        while still_open:
+            if not (text or stays_open or keys is None):
+                os.close(keys)
+                keys = None
+            if (left := limit - time.monotonic()) <= 0:
+                raise subprocess.TimeoutExpired(process.args, TIME_LIMIT)
+            readable, writable, _ = select.select(still_open, [keys] if text else [], [], min(left, 0.01) if interrupt else left)
+            for end in readable:
+                try:
+                    part = os.read(end, 4096)
+                except OSError:
+                    # Linux gives an error, and not an end, when nobody has the other side of a terminal.
+                    part = b''
+                found[end] += part
+                if not part:
+                    still_open.remove(end)
+            if writable:
+                try:
+                    text = text[os.write(keys, text):]
+                except OSError:
+                    # A command that asks nothing can end before it reads.
+                    text = b''
             # Python does not see a signal that comes just before it starts to read, so wait until it reads.
-            # The file of the kernel has the number of the call, and then the file that the call reads: 0 is the input.
-            while Path(f'/proc/{process.pid}/syscall').read_text().split()[1:2] != ['0x0']:
-                time.sleep(min(0.01, left()))
-            process.send_signal(signal.SIGINT)
-            # `communicate` closes the input, and the end of the input must not come before the signal.
-            process.wait(left())
-            output, errors = process.communicate(timeout=left())
-            output = start + output
-        else:
-            output, errors = process.communicate(step.get('stdin', '').encode(), timeout=left())
+            if interrupt and interrupt in found[screen] and reads_input(process):
+                process.send_signal(signal.SIGINT)
+                interrupt = b''
+        assert not interrupt, found
+        process.wait(max(0, limit - time.monotonic()))
     finally:
-        # After the time limit the program still runs, and the reader waits for its end.
         process.kill()
         process.wait()
-        if reader:
-            reader.join()
-            os.close(screen)
-    if reader:
-        output = b''.join(shown_text)
-    return {'code': process.returncode, 'stdout': shown(output.decode(), user).splitlines(),
-            'stderr': shown_errors(errors.decode(), user).splitlines()}
+        for end in filter(None, [keys, screen, problems]):
+            os.close(end)
+    return {'code': process.returncode, 'stdout': shown(found[screen].decode(), user).splitlines(),
+            'stderr': shown_errors(found[problems].decode(), user).splitlines()}
 
 
 def files(home, user):
