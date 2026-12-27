@@ -4,6 +4,7 @@ mod chats;
 mod disk_watchdog;
 mod hermes;
 mod kit;
+mod repair;
 mod saved;
 
 use std::{os::unix::fs::PermissionsExt, time::Duration};

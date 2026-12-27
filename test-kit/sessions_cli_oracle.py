@@ -113,10 +113,16 @@ def run(hermes, user, home, step):
     arguments = [word.replace('<home>', str(home)) for word in step['args']]
     environment = {'HOME': str(user), 'HERMES_HOME': str(home), 'PATH': os.environ['PATH'], 'LANG': 'C.UTF-8',
                    'COLUMNS': '80', 'PYTHONPATH': str(hermes), **{name: value.replace('<home>', str(home)) for name, value in step.get('env', {}).items()}}
+    ours, theirs = os.openpty() if step.get('terminal') else (None, subprocess.PIPE)
     process = subprocess.Popen(
         [sys.executable, '-c', ENTRY, *arguments], cwd=home, env=environment,
-        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    if at := step.get('interrupt'):
+        stdin=theirs, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if ours is not None:
+        os.write(ours, step['stdin'].encode())
+        output, errors = process.communicate(timeout=120)
+        os.close(ours)
+        os.close(theirs)
+    elif at := step.get('interrupt'):
         start = b''
         while at.encode() not in start:
             byte = process.stdout.read(1)

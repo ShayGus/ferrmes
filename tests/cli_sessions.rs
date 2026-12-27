@@ -6,7 +6,7 @@ use std::{
     fmt::Write as _,
     fs::{self, File, OpenOptions, Permissions},
     io::{Read as _, Seek as _, SeekFrom, Write as _},
-    os::unix::fs::PermissionsExt as _,
+    os::{fd::OwnedFd, unix::fs::PermissionsExt as _},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
@@ -19,7 +19,10 @@ use std::{
 use assert_json_diff::{CompareMode, Config, assert_json_matches_no_panic};
 use regex::Regex;
 use rusqlite::{Connection, types::ValueRef};
-use rustix::process::{Pid, Signal, kill_process};
+use rustix::{
+    process::{Pid, Signal, kill_process},
+    pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt},
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -72,6 +75,9 @@ struct Run {
     args: Vec<String>,
     #[serde(default)]
     stdin: String,
+    /// The person types `stdin` on a terminal. There, U+0004 is Ctrl-D.
+    #[serde(default)]
+    terminal: bool,
     #[serde(default)]
     env: BTreeMap<String, String>,
     /// Ctrl-C comes after this text.
@@ -190,6 +196,7 @@ impl Home {
             .env
             .iter()
             .map(|(name, value)| (name, value.replace("<home>", shown_home)));
+        let terminal = step.terminal.then(open_terminal);
         let mut program = Command::new(env!("CARGO_BIN_EXE_ferrmes"))
             .args(arguments)
             .current_dir(&home)
@@ -198,12 +205,14 @@ impl Home {
             .env("HERMES_HOME", &home)
             .env("PATH", std::env::var_os("PATH").unwrap())
             .envs(environment)
-            .stdin(Stdio::piped())
+            .stdin(terminal.as_ref().map_or_else(Stdio::piped, |(_, theirs)| {
+                theirs.try_clone().unwrap().into()
+            }))
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        let mut stdin = program.stdin.take().unwrap();
+        let stdin = program.stdin.take();
         let mut start = Vec::new();
         if let Some(text) = &step.interrupt {
             let stdout = program.stdout.as_mut().unwrap();
@@ -213,10 +222,11 @@ impl Home {
                 start.extend(byte);
             }
             kill_process(Pid::from_child(&program), Signal::INT).unwrap();
+        } else if let Some((ours, _)) = &terminal {
+            rustix::io::write(ours, step.stdin.as_bytes()).unwrap();
         } else {
             // A command that asks nothing can end before it reads.
-            stdin.write_all(step.stdin.as_bytes()).ok();
-            drop(stdin);
+            stdin.unwrap().write_all(step.stdin.as_bytes()).ok();
         }
         let end = program.wait_with_output().unwrap();
         start.extend(end.stdout);
@@ -428,6 +438,20 @@ fn to_hex(bytes: &[u8]) -> String {
         write!(text, "{byte:02x}").unwrap();
         text
     })
+}
+
+/// Both sides of a new terminal, first the one of the person.
+fn open_terminal() -> (OwnedFd, File) {
+    let ours = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).unwrap();
+    grantpt(&ours).unwrap();
+    unlockpt(&ours).unwrap();
+    let path = ptsname(&ours, Vec::new()).unwrap().into_string().unwrap();
+    let theirs = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)
+        .unwrap();
+    (ours, theirs)
 }
 
 /// A program that has the file open until its input ends.
