@@ -79,6 +79,7 @@ EVENTS = {
     ("gateway.platforms.base", "[Local] Sending response"),
     ("gateway.run", "Auto-started gateway"),
     ("gateway.run", "Exiting with code"),
+    ("gateway.run", "Gateway drain timed out after"),
     ("gateway.run", "Gateway stopped"),
     ("gateway.run", "Gateway stopped by an unexpected signal — persisting gateway_state"),
     ("gateway.run", "Press Ctrl+C to stop"),
@@ -88,11 +89,16 @@ EVENTS = {
     ("gateway.run", "Session storage"),
     ("gateway.run", "Starting Hermes Gateway..."),
     ("gateway.run", "Stopping gateway..."),
+    ("gateway.run", "Timed out flushing terminal gateway runtime status"),
     ("gateway.run", "inbound message"),
     ("gateway.run", "response ready"),
     ("gateway.run_sessions_only", "Sessions-only gateway"),
     ("gateway.session_controls", "client_gone session"),
+    ("gateway.session_settlement_recovery", "Admission"),
+    ("gateway.session_settlement_recovery", "Settlement of admission"),
+    ("gateway.status", "Failed to persist gateway runtime status; later updates will retry"),
     ("hermes_cli.gateway", "gateway run refused"),
+    ("hermes_state", "The disk holding"),
     ("run_agent", "Interrupt requested"),
     ("tui_gateway.ws", "ws accepted peer"),
     ("tui_gateway.ws", "ws closed peer"),
@@ -254,6 +260,11 @@ class Run:
                 time.sleep(3)  # Hermes writes it some more times after its start
                 (self.home / name).unlink()
                 os.mkfifo(self.home / name, 0o600)
+            case {"folder": name}:
+                # Nobody can put a file in its place.
+                time.sleep(3)
+                (self.home / name).unlink()
+                (self.home / name).mkdir()
             case {"beside": options}:
                 # The gateway of another install of Hermes. It ends before the next step.
                 folder = self.home.parent / "beside"
@@ -1158,7 +1169,7 @@ def events_of(text):
     """The level, the name and the first words of each line, without the names and numbers of this run."""
     line = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} ([A-Z]+)( \[[^]]+\])? ([^ :]+): (.*)")
     found = [line.fullmatch(one) for one in text.splitlines()]
-    found = [(level, " [chat]" if chat else "", name, re.split(r"[=:#(0-9/]", words)[0].strip())
+    found = [(level, " [chat]" if chat else "", name, re.split(r"\b[0-9a-f]{32}\b|[=:#(0-9/~]", words)[0].strip())
              for level, chat, name, words in (match.groups() for match in found if match)]
     return sorted({f"{level}{chat} {name}: {words}" for level, chat, name, words in found if (name, words) in EVENTS})
 
@@ -1173,7 +1184,13 @@ async def ask_for_the_log(run, case, outage):
         await client.socket.send(frame)
         while "error" not in await client.next():
             pass
+    if statements := case.get("sql"):
+        with contextlib.closing(sqlite3.connect(run.home / "state.db", timeout=20)) as db:
+            db.executescript(statements)
     accepted = await client.call("prompt.submit", session_id=chat, input_id="a", text="Hello?")
+    if case.get("still_runs"):
+        await asyncio.to_thread(outage.asked.wait, PATIENCE)
+        return await client.socket.close()
     if case.get("goes_away"):
         await asyncio.to_thread(outage.asked.wait, PATIENCE)
         await client.socket.close()
@@ -1200,6 +1217,8 @@ def in_logs(cases):
                     run.start([], {}, subprocess.DEVNULL).wait(PATIENCE)
                     run.process.send_signal(signal.SIGCONT)
                 time.sleep(1)  # the last lines of the turn
+                for step in case.get("do", []):
+                    run.do(step)
                 run.process.send_signal(signal.SIGTERM)
                 run.process.wait(PATIENCE)
             finally:

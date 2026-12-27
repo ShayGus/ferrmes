@@ -1052,5 +1052,195 @@
         "WARNING gateway.run: Shutdown context"
       ]
     }
+  },
+  {
+    "name": "a state file that does not answer",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "events": {
+      "agent.log": [
+        "INFO [chat] agent.conversation_loop: Turn ended",
+        "INFO [chat] agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Session storage",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO run_agent: Interrupt requested",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: Shutdown context",
+        "WARNING gateway.run: Timed out flushing terminal gateway runtime status"
+      ],
+      "errors.log": [
+        "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: Shutdown context",
+        "WARNING gateway.run: Timed out flushing terminal gateway runtime status"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Session storage",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: Shutdown context",
+        "WARNING gateway.run: Timed out flushing terminal gateway runtime status"
+      ],
+      "stderr": [
+        "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: Shutdown context",
+        "WARNING gateway.run: Timed out flushing terminal gateway runtime status"
+      ]
+    }
+  },
+  {
+    "name": "a state file that cannot be written",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "events": {
+      "agent.log": [
+        "INFO [chat] agent.conversation_loop: Turn ended",
+        "INFO [chat] agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Session storage",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO run_agent: Interrupt requested",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: Shutdown context",
+        "WARNING gateway.run: Timed out flushing terminal gateway runtime status",
+        "WARNING gateway.status: Failed to persist gateway runtime status; later updates will retry"
+      ],
+      "errors.log": [
+        "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: Shutdown context",
+        "WARNING gateway.run: Timed out flushing terminal gateway runtime status",
+        "WARNING gateway.status: Failed to persist gateway runtime status; later updates will retry"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Session storage",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: Shutdown context",
+        "WARNING gateway.run: Timed out flushing terminal gateway runtime status",
+        "WARNING gateway.status: Failed to persist gateway runtime status; later updates will retry"
+      ],
+      "stderr": [
+        "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: Shutdown context",
+        "WARNING gateway.run: Timed out flushing terminal gateway runtime status",
+        "WARNING gateway.status: Failed to persist gateway runtime status; later updates will retry"
+      ]
+    }
+  },
+  {
+    "name": "a stop while the disk is full",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "events": {
+      "agent.log": [
+        "INFO [chat] agent.conversation_loop: API call",
+        "INFO [chat] agent.conversation_loop: Turn ended",
+        "INFO [chat] agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Session storage",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO run_agent: Interrupt requested",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: Shutdown context",
+        "WARNING gateway.session_settlement_recovery: Admission",
+        "WARNING gateway.session_settlement_recovery: Settlement of admission",
+        "WARNING hermes_state: The disk holding"
+      ],
+      "errors.log": [
+        "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: Shutdown context",
+        "WARNING gateway.session_settlement_recovery: Admission",
+        "WARNING gateway.session_settlement_recovery: Settlement of admission",
+        "WARNING hermes_state: The disk holding"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Session storage",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: Shutdown context",
+        "WARNING gateway.session_settlement_recovery: Admission",
+        "WARNING gateway.session_settlement_recovery: Settlement of admission"
+      ],
+      "stderr": [
+        "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: Shutdown context",
+        "WARNING gateway.session_settlement_recovery: Admission",
+        "WARNING gateway.session_settlement_recovery: Settlement of admission",
+        "WARNING hermes_state: The disk holding"
+      ]
+    }
   }
 ]

@@ -12,8 +12,9 @@ use std::{
 };
 
 use axum::http::StatusCode;
-use chrono::NaiveDateTime;
+use chrono::{NaiveDateTime, TimeDelta};
 use futures_util::future::join_all;
+use rusqlite::Connection;
 use rustix::process::Signal;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -240,6 +241,11 @@ impl<'a> Case<'a> {
             let path = self.home.join(as_str(name));
             std::fs::remove_file(&path).unwrap();
             make_a_pipe(&path);
+        } else if let Some(name) = step.get("folder") {
+            // Nobody can put a file in its place.
+            let path = self.home.join(as_str(name));
+            std::fs::remove_file(&path).unwrap();
+            std::fs::create_dir(&path).unwrap();
         } else if let Some(wanted) = step.get("desired_state") {
             let mut state = gateway.state();
             state["desired_state"] = wanted.clone();
@@ -1028,7 +1034,11 @@ fn events_of(text: &str) -> BTreeSet<String> {
             assert!(parts[1].starts_with("[local-") && parts[1].ends_with(']'));
             parts[1] = "[chat]";
         }
-        let end = |sign: char| "=:#(/".contains(sign) || sign.is_ascii_digit();
+        let is_id =
+            |word: &&str| word.len() == 32 && word.bytes().all(|sign| sign.is_ascii_hexdigit());
+        let id = words.split([' ', ':']).find(is_id);
+        let words = id.map_or(words, |id| words.split(id).next().unwrap());
+        let end = |sign: char| "=:#(/~".contains(sign) || sign.is_ascii_digit();
         let words = words.split(end).next()?.trim();
         Some(format!("{}: {words}", parts.join(" ")))
     };
@@ -1037,14 +1047,56 @@ fn events_of(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
+/// Hermes gives this warning when the last state is not in its file after two seconds.
+const LATE: &str = "WARNING gateway.run: Timed out flushing terminal gateway runtime status";
+
+/// Whether the log shows that the gateway waited two seconds before it gave the warning. The time begins with the last
+/// line before the wait. A log that has only warnings does not have that line, so there it begins with the signal.
+fn waited_for_the_last_state(log: &str) -> bool {
+    let time_of = |words: &str| {
+        let line = log.lines().find(|line| line.contains(words))?;
+        NaiveDateTime::parse_from_str(&line[..23], "%F %T,%3f").ok()
+    };
+    let begin =
+        time_of("Gateway stopped by an unexpected signal").or_else(|| time_of("Shutdown context"));
+    begin
+        .zip(time_of("Timed out flushing"))
+        .is_some_and(|(begin, end)| end - begin >= TimeDelta::seconds(2))
+}
+
+#[test]
+fn a_warning_about_the_last_state_counts_as_late_only_after_two_seconds() {
+    let context = "2026-12-27 10:00:00,000 WARNING gateway.run: Shutdown context: signal=SIGTERM\n";
+    let begin =
+        "2026-12-27 10:00:05,000 INFO gateway.run: Gateway stopped by an unexpected signal\n";
+    let warning = |time: &str| format!("2026-12-27 10:00:{time} {LATE}\n");
+    for (log, is_late) in [
+        ([context, begin, &warning("07,000")].concat(), true),
+        ([context, begin, &warning("06,999")].concat(), false),
+        ([context, &warning("02,000")].concat(), true),
+        ([context, &warning("01,999")].concat(), false),
+        ([context, begin].concat(), false),
+        (warning("07,000"), false),
+    ] {
+        assert_eq!(waited_for_the_last_state(&log), is_late, "{log}");
+    }
+}
+
 /// Asks a question and stops the gateway, and compares the files of the log and stderr with those of Hermes. The
 /// answers of Hermes have only the lines about the parts that ferrmes has too.
+///
+/// On a very busy computer the last write can really take two seconds, and then Hermes gives the warning [`LATE`] too.
+/// So this one line does not count when the times in the log show the two seconds.
 #[tokio::test]
 async fn the_log_has_the_lines_of_hermes() {
     let cases = cases("logs", include_str!("hermes/logs.json"));
     let compared = cases.iter().map(async |(case, expected)| {
-        let found = write_a_log(case).await;
+        let (mut found, was_late) = write_a_log(case).await;
         for (name, events) in expected["events"].as_object().into_iter().flatten() {
+            if was_late && !events.as_array().unwrap().contains(&LATE.into()) {
+                let found = found["events"][name].as_array_mut().unwrap();
+                found.retain(|event| event != LATE);
+            }
             assert_eq!(found["events"][name], *events, "{}: {name}", case["name"]);
         }
         assert_eq!(found, *expected);
@@ -1081,7 +1133,8 @@ pub async fn model_of(case: &Value) -> Model {
     .await
 }
 
-async fn write_a_log(case: &Value) -> Value {
+/// Returns what the log has, and whether the last write of the state took two seconds.
+async fn write_a_log(case: &Value) -> (Value, bool) {
     let model = model_of(case).await;
     let folder = tempfile::tempdir().unwrap();
     let address = model.base_url();
@@ -1103,6 +1156,9 @@ async fn write_a_log(case: &Value) -> Value {
         output_of(prepared.command(None, None)).await;
         gateway.send_signal(Signal::CONT);
     }
+    for step in case["do"].as_array().into_iter().flatten() {
+        prepared.step(step, &mut gateway).await;
+    }
     gateway.send_signal(Signal::TERM);
     gateway.wait().await;
     let logs = prepared.home.join("logs");
@@ -1117,7 +1173,8 @@ async fn write_a_log(case: &Value) -> Value {
     if case.get("only_files").is_none() {
         found["events"] = events;
     }
-    found
+    let log = std::fs::read_to_string(logs.join("gateway.log")).unwrap();
+    (found, waited_for_the_last_state(&log))
 }
 
 async fn ask_for_the_log(case: &Value, gateway: &Gateway, model: &Model) {
@@ -1131,15 +1188,26 @@ async fn ask_for_the_log(case: &Value, gateway: &Gateway, model: &Model) {
             client.send_frame(as_str(frame)).await;
             assert_eq!(client.next().await["error"]["message"], "parse error");
         }
+        if let Some(statements) = case.get("sql") {
+            let file = Connection::open(gateway.home().join("state.db")).unwrap();
+            file.busy_timeout(Duration::from_secs(20)).unwrap();
+            file.execute_batch(as_str(statements)).unwrap();
+        }
         let question = json!({"session_id": chat, "input_id": "a", "text": "Hello?"});
         let accepted = client.call("prompt.submit", question).await["result"].take();
+        let is_asked = soon(async {
+            while model.requests().is_empty() {
+                tokio::time::sleep(A_MOMENT).await;
+            }
+        });
+        if case.get("still_runs").is_some() {
+            is_asked.await;
+            // No other state comes before the stop.
+            turns(gateway, &json!(1)).await;
+            return client.close().await;
+        }
         if case.get("goes_away").is_some() {
-            soon(async {
-                while model.requests().is_empty() {
-                    tokio::time::sleep(A_MOMENT).await;
-                }
-            })
-            .await;
+            is_asked.await;
             client.close().await;
             client = gateway.connect().await;
         }

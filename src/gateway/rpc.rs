@@ -988,7 +988,7 @@ mod tests {
 
     use super::*;
     use crate::gateway::{
-        Identity, Patience,
+        Ending, Identity, Patience,
         home::{HomeSources, ProfileHome},
         ids::random_hex,
         llm::LlmClient,
@@ -1386,6 +1386,98 @@ mod tests {
         assert_eq!([&end["status"], &end["outcome"]], ["terminal", "completed"]);
         assert_eq!(end["result"]["final_response"], "Winner.");
         server.abort();
+    }
+
+    /// Asks a question that is too long for the model, so the chat starts again after the end of the turn. Hermes counts
+    /// this start, but no turn runs any more when a client can see the end.
+    #[tokio::test]
+    async fn a_turn_ends_together_with_its_receipt_and_its_claim_after_the_new_start() {
+        let too_large = || async {
+            let error = r#"{"error": {"message": "maximum context length"}}"#;
+            (axum::http::StatusCode::PAYLOAD_TOO_LARGE, error)
+        };
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = axum::serve(listener, Router::new().fallback(too_large));
+        let server = tokio::spawn(server.into_future());
+        let folder = tempfile::tempdir().unwrap();
+        let settings = format!(
+            "model: {{provider: custom, default: small, base_url: 'http://{address}/v1', api_key: key-1}}"
+        );
+        std::fs::write(folder.path().join("config.yaml"), settings).unwrap();
+        let gateway = gateway(folder.path()).await;
+        let client = client(&gateway);
+        let (session, admission) = ask_in_a_new_chat(&client).await;
+        let mut work = std::pin::pin!(Arc::clone(&session).work(Arc::clone(&gateway.llm)));
+        let mut looks_after_the_end = 0;
+        let work = std::future::poll_fn(|context| {
+            let is_done = work.as_mut().poll(context);
+            assert_eq!(session.has_claim(), is_done.is_pending());
+            let has_ended = receipt(&session, &admission)["status"] == "terminal";
+            assert!(!has_ended || session.running_for().is_none());
+            looks_after_the_end += i32::from(has_ended);
+            is_done
+        });
+        tokio::time::timeout(Duration::from_secs(20), work)
+            .await
+            .unwrap();
+        assert!(looks_after_the_end > 1, "the chat did not start again");
+        server.abort();
+    }
+
+    /// The first cases are from `test_managed_claims_participate_in_zero_and_nonzero_drain` in
+    /// `tests/gateway/test_runtime_worker_shutdown.py` of Hermes. Hermes counts the wait for space at the end of a turn,
+    /// and not the pause before the next try to start one.
+    #[tokio::test(start_paused = true)]
+    async fn a_stop_waits_for_the_end_of_a_turn_and_not_for_the_pause_before_it() {
+        const WARNING: &str = "with 0 active agent(s), 0 in-flight cron job(s), 0 api_server run(s), and 0 deferred \
+                               agent worker(s); interrupting remaining work.";
+        let (start, end) = ("runtime_generation", "runtime_revision");
+        let (nothing, minute) = (Duration::ZERO, Duration::from_mins(1));
+        for (column, patience, has_space, warns) in [
+            (end, nothing, false, true),
+            (end, minute, false, true),
+            (end, minute, true, false),
+            (start, nothing, false, false),
+            (start, minute, false, false),
+        ] {
+            let folder = tempfile::tempdir().unwrap();
+            let mut gateway = gateway(folder.path()).await;
+            Arc::get_mut(&mut gateway).unwrap().patience.drain = patience;
+            let client = client(&gateway);
+            let (session, _) = ask_in_a_new_chat(&client).await;
+            let disk = RefusingFile::new(folder);
+            disk.refuse(column, "database or disk is full");
+            let work = Arc::clone(&session).work(Arc::clone(&gateway.llm));
+            gateway.turns.spawn(work);
+            let waits = async {
+                while !disk.log().contains(" full; ") {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            };
+            tokio::time::timeout(Duration::from_mins(5), waits)
+                .await
+                .unwrap();
+            assert!(!gateway.turns.is_empty());
+            if has_space {
+                disk.accept();
+            }
+            let begin = tokio::time::Instant::now();
+            gateway.stop(Ending::Signal).await;
+            assert!(gateway.turns.is_empty());
+            let log = disk.log();
+            assert_eq!(log.contains(WARNING), warns, "{log}");
+            assert_eq!(
+                log.contains("paused: runtime_draining"),
+                column == start,
+                "{log}"
+            );
+            assert_eq!(
+                begin.elapsed() >= patience,
+                warns || patience.is_zero(),
+                "{log}"
+            );
+        }
     }
 
     async fn overlapping_creates(selected_model: Option<&str>, conflicts: bool, second_wins: bool) {

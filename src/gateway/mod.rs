@@ -50,7 +50,7 @@ use std::{
 use ferrmes_storage::{LocalChat, Store, StoreOptions};
 use ferrmes_types::{Session as SavedSession, Source};
 use serde_json::Value;
-use tokio::{net::TcpListener, sync::Notify};
+use tokio::{net::TcpListener, sync::Notify, task::JoinHandle};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::level_filters::LevelFilter;
 
@@ -532,21 +532,7 @@ impl Gateway {
         drop(control);
         let wants_restart = self.ownership.wants_restart();
         let was_unexpected = requests.was_unexpected() && !wants_restart;
-        let gateway = Arc::clone(&self);
-        let last = async {
-            // No older state can come after the last one.
-            state.await?;
-            tokio::task::spawn_blocking(move || gateway.announce_the_end(was_unexpected)).await
-        };
-        match tokio::time::timeout(TIME_TO_WRITE, last).await {
-            Ok(Ok(())) => {}
-            Ok(Err(error)) => {
-                tracing::error!(target: "gateway.run", "Writing the last runtime status failed: {error}");
-            }
-            Err(_) => {
-                tracing::warn!(target: "gateway.run", "Timed out flushing terminal gateway runtime status");
-            }
-        }
+        self.write_the_last_state(state, was_unexpected).await;
         self.storage.close().await;
         // Other parts of the program can still have a store. No lock may stay after the end of the gateway.
         if let Ok(closed @ 1..) = tokio::task::spawn_blocking(Store::close_all).await {
@@ -598,8 +584,9 @@ impl Gateway {
         }
     }
 
-    /// Writes the last state. The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
-    fn announce_the_end(&self, was_unexpected: bool) {
+    /// Waits for the task `older`, which writes the other states, and then writes the last one. A disk that does not
+    /// answer does not hold up the end. The log lines are from Hermes (MIT, see test-kit/HERMES-LICENSE).
+    async fn write_the_last_state(self: &Arc<Self>, older: JoinHandle<()>, was_unexpected: bool) {
         if was_unexpected {
             tracing::info!(
                 target: "gateway.run",
@@ -607,11 +594,33 @@ impl Gateway {
                  auto-starts on the next boot (issue #42675)"
             );
         }
+        let gateway = Arc::clone(self);
+        // A task of its own: a disk that answers late can still take the last state before the program ends.
+        let last = tokio::spawn(async move {
+            // No older state can come after the last one.
+            older.await?;
+            tokio::task::spawn_blocking(move || gateway.announce_the_end(was_unexpected)).await
+        });
+        let last = tokio::time::timeout(TIME_TO_WRITE, last).await;
+        match last.map(Result::flatten) {
+            Ok(Ok(true)) => {}
+            Ok(Err(error)) => {
+                tracing::error!(target: "gateway.run", "Writing the last runtime status failed: {error}");
+            }
+            // Hermes has one line for a state that is late and for one that cannot be written.
+            Ok(Ok(false)) | Err(_) => {
+                tracing::warn!(target: "gateway.run", "Timed out flushing terminal gateway runtime status");
+            }
+        }
+    }
+
+    /// Writes the last state. Returns whether the file has it.
+    fn announce_the_end(&self, was_unexpected: bool) -> bool {
         let state = if was_unexpected { "running" } else { "stopped" };
         let exit_reason = self.ending.get().and_then(Ending::exit_reason);
         let restart = || "Gateway restart requested".to_owned();
         let exit_reason = exit_reason.or_else(|| self.ownership.wants_restart().then(restart));
-        self.ownership.announce_the_end(state, exit_reason);
+        self.ownership.announce_the_end(state, exit_reason)
     }
 
     fn origin(&self) -> String {
@@ -863,6 +872,17 @@ impl Gateway {
         }
     }
 
+    fn has_claims(&self) -> bool {
+        self.sessions().iter().any(|session| session.has_claim())
+    }
+
+    /// Returns when no chat has a claim. The task of a chat ends a moment later.
+    async fn turns_settled(&self) {
+        while self.has_claims() {
+            tokio::time::sleep(A_MOMENT).await;
+        }
+    }
+
     /// Gives the turns some time, ends them, lets the clients see how they ended, and closes the connections.
     async fn stop(&self, ending: Ending) {
         let began = Instant::now();
@@ -880,17 +900,22 @@ impl Gateway {
         self.ownership.drain();
         self.turns_changed.notify_one();
         self.turns.close();
-        let ended = tokio::time::timeout(self.patience.drain, self.turns.wait());
-        if ended.await.is_err() {
+        // Hermes looks at the turns after the wait, and not at how the wait ended.
+        tokio::time::timeout(self.patience.drain, self.turns_settled())
+            .await
+            .ok();
+        if self.has_claims() {
             tracing::warn!(
                 target: "gateway.run",
-                "Gateway drain timed out after {:.1}s with {} active agent(s); interrupting remaining work.",
+                "Gateway drain timed out after {:.1}s with {} active agent(s), 0 in-flight cron job(s), \
+                 0 api_server run(s), and 0 deferred agent worker(s); interrupting remaining work.",
                 began.elapsed().as_secs_f64(),
                 self.running_turns()
             );
-            self.halt.end_turns(self.ownership.wants_restart());
-            self.turns.wait().await;
         }
+        // Also without a claim: from here on, no task of a chat may hold up the end.
+        self.halt.end_turns(self.ownership.wants_restart());
+        self.turns.wait().await;
         self.hang_up.cancel();
         self.connections.close();
         // A client that does not close its connection does not hold up the end.
