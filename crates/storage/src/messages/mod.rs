@@ -316,6 +316,10 @@ fn write_chunk(
 }
 
 // Hermes stamps a skipped restored message from the active row after all writes in its chunk.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "Inline outcomes avoid a heap allocation for each message in the chunk"
+)]
 enum PendingRow {
     Insert,
     Restored,
