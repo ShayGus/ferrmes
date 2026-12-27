@@ -88,6 +88,9 @@ struct Run {
     env: BTreeMap<String, String>,
     /// Ctrl-C comes after this text.
     interrupt: Option<String>,
+    /// The person sees the text on a terminal.
+    #[serde(default)]
+    screen: bool,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -228,7 +231,16 @@ impl Home {
             }))
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        let mut program = start(&mut program);
+        let screen = step.screen.then(|| {
+            let (ours, theirs) = open_terminal();
+            program.stdout(theirs);
+            ours
+        });
+        let mut program = {
+            // This `Command` has the side of the program open. The text ends when all have closed it.
+            let mut command = program;
+            start(&mut command)
+        };
         let stdin = program.stdin.take();
         let mut start = Vec::new();
         if let Some(text) = &step.interrupt {
@@ -244,6 +256,10 @@ impl Home {
         } else {
             // A command that asks nothing can end before it reads.
             stdin.unwrap().write_all(step.stdin.as_bytes()).ok();
+        }
+        if let Some(screen) = screen {
+            // Linux gives an error, and not an end, when nobody has the other side of a terminal.
+            File::from(screen).read_to_end(&mut start).ok();
         }
         let end = program.wait_with_output().unwrap();
         start.extend(end.stdout);
@@ -631,6 +647,7 @@ fn end_of(home: &Home, args: &[&str], interrupt: Option<&str>) -> (i32, String) 
         args: args.iter().map(ToString::to_string).collect(),
         stdin: String::new(),
         terminal: false,
+        screen: false,
         env: BTreeMap::new(),
         interrupt: interrupt.map(str::to_owned),
     };

@@ -6,6 +6,7 @@ same with ferrmes.
 """
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -121,10 +122,20 @@ def run(hermes, user, home, step):
     environment = {'HOME': str(user), 'HERMES_HOME': str(home), 'PATH': os.environ['PATH'], 'LANG': 'C.UTF-8',
                    'COLUMNS': '80', 'PYTHONPATH': str(hermes), **{name: value.replace('<home>', str(home)) for name, value in step.get('env', {}).items()}}
     ours, theirs = os.openpty() if step.get('terminal') else (None, subprocess.PIPE)
+    screen, output_end = os.openpty() if step.get('screen') else (None, subprocess.PIPE)
     process = subprocess.Popen(
         [sys.executable, '-c', ENTRY, *arguments], cwd=home, env=environment,
-        stdin=theirs, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    if ours is not None:
+        stdin=theirs, stdout=output_end, stderr=subprocess.PIPE)
+    if screen is not None:
+        os.close(output_end)
+        output = b''
+        # Linux gives an error, and not an end, when nobody has the other side of a terminal.
+        with contextlib.suppress(OSError):
+            while part := os.read(screen, 4096):
+                output += part
+        os.close(screen)
+        _, errors = process.communicate(timeout=120)
+    elif ours is not None:
         os.write(ours, step['stdin'].encode())
         output, errors = process.communicate(timeout=120)
         os.close(ours)
