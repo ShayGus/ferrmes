@@ -47,7 +47,7 @@ pub use messages::{
 pub use notices::{Notices, RECOVERY_GUIDE, StorageFailure, cause_in, failure_details};
 pub use options::{DatabaseSettings, StoreOptions, expand_variables, profile_option};
 pub use search_index::renewal::{FileSize, Renewal, Unfinished};
-pub use sessions::local::{NextPart, TurnUsage};
+pub use sessions::local::{LocalChat, NewReceipt, NextPart, TurnUsage, iso_local, iso_local_in};
 pub use store::{
     SmallValue, StorageProbe, Store,
     reader::{ReadOptions, Reader},

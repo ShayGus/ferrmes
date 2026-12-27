@@ -131,17 +131,23 @@ fn message_for_model(stored: &StoredMessage) -> Option<Message> {
         // Hermes keeps notes about the chat under a role of their own.
         Body::System(_) | Body::Other(_) => return None,
     };
-    let text = text_of(content);
-    let text = details.api_content.as_deref().unwrap_or(&text).trim();
-    // Some model servers refuse an empty message.
-    if role == Role::User && text.is_empty() {
+    let stored = text_of(content);
+    let api = details
+        .api_content
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty());
+    let shown = api.map_or_else(|| stored.trim().to_owned(), str::to_owned);
+    // Some model servers refuse an empty message. A question that stands alone still keeps `api`.
+    if role == Role::User && shown.is_empty() {
         return None;
     }
     Some(Message {
         is_null: *content == Content::Empty && !of_tools.is_empty(),
         of_tools,
         is_summary: details.compressed_summary,
-        ..Message::new(role, text)
+        stored: stored.into(),
+        ..Message::new(role, &shown)
     })
 }
 

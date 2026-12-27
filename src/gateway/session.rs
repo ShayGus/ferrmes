@@ -58,6 +58,11 @@ use super::{
 
 /// How often a client that opens a chat reads it again because it changed on the way, as in Hermes.
 const READS: usize = 8;
+
+/// Hermes does not treat these as a new event of the chat. A resume does not read again for one of them.
+fn is_part_of_an_answer(kind: &str) -> bool {
+    matches!(kind, "message.delta" | "reasoning.delta" | "thinking.delta")
+}
 /// The pauses of a turn that cannot start because the file does not take a change, as in Hermes.
 const PAUSES_AT_THE_START: RangeInclusive<Duration> =
     Duration::from_millis(250)..=Duration::from_secs(5);
@@ -76,6 +81,8 @@ pub(super) struct About {
     /// What the client asked for. A client that asks again with the same name must ask for the same.
     pub(super) request: Request,
     pub(super) gateway: Arc<Identity>,
+    /// The owner stored in the chat's open record (`principal_id`), kept across turns and resets.
+    pub(super) owner: String,
     /// The kind of program that made the chat.
     pub(super) source: String,
     pub(super) cwd: Option<String>,
@@ -135,11 +142,16 @@ pub(super) struct Session {
     /// Tells the gateway that a turn began or ended.
     turns_changed: Arc<Notify>,
     state: Mutex<State>,
+    /// Runs inside a resume read, after the open has started and before the rows are read.
+    #[cfg(test)]
+    during_read: Mutex<Option<std::sync::Arc<dyn Fn() + Send + Sync>>>,
 }
 
 struct State {
     part: Part,
     sequence: Sequence,
+    /// The newest event that is not a part of an answer. A resume reads again when this moves.
+    durable: Sequence,
     generation: Generation,
     revision: Revision,
     watchers: Vec<Watcher>,
@@ -147,8 +159,6 @@ struct State {
     running: Option<Running>,
     /// Whether a task works on the waiting messages.
     has_worker: bool,
-    /// How many times the watchers heard of a change in the file.
-    changes: u64,
     /// The chat with the last turn, if the file did not take that turn. The next turn uses it, as in Hermes.
     kept: Option<Vec<Message>>,
     usage: ChatUsage,
@@ -313,13 +323,13 @@ impl Session {
             state: Mutex::new(State {
                 part: about.part.clone(),
                 sequence: Sequence::default(),
+                durable: Sequence::default(),
                 generation: turns.0,
                 revision: turns.1,
                 watchers: Vec::new(),
                 admissions: Vec::new(),
                 running: None,
                 has_worker: false,
-                changes: 0,
                 kept: None,
                 usage: ChatUsage::default(),
                 server_counts_no_tokens: false,
@@ -331,7 +341,31 @@ impl Session {
             drain,
             halt,
             turns_changed,
+            #[cfg(test)]
+            during_read: Mutex::new(None),
         }
+    }
+
+    /// The next resume read calls this before it reads the rows. Tests use it for a change that lands in that window.
+    #[cfg(test)]
+    pub(super) fn during_read(&self, hook: impl Fn() + Send + Sync + 'static) {
+        *self
+            .during_read
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(std::sync::Arc::new(hook));
+    }
+
+    /// Moves the durable mark, as a finished event during a resume read does.
+    #[cfg(test)]
+    pub(super) fn advance_durable(&self) {
+        let mut state = self.state();
+        state.durable = state.sequence.advance();
+    }
+
+    /// Moves only the event count, as a part of an answer does. A resume does not read again for this.
+    #[cfg(test)]
+    pub(super) fn advance_answer_part(&self) {
+        self.state().sequence.advance();
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -371,20 +405,32 @@ impl Session {
         for _ in 0..READS {
             let (before, id) = {
                 let state = self.state();
-                (state.changes, state.part.id.clone())
+                // Parts of an answer do not move this. A finished event during the read makes it read again.
+                (state.durable, state.part.id.clone())
             };
             let first = self.about.saved_id.clone();
-            let found = self
-                .storage
-                .read(move |reader| Ok((reader.shown_messages(&id)?, reader.session(&first)?)));
+            #[cfg(test)]
+            let during = self
+                .during_read
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
+            let found = self.storage.read(move |reader| {
+                #[cfg(test)]
+                if let Some(during) = &during {
+                    during();
+                }
+                Ok((reader.shown_messages(&id)?, reader.session(&first)?))
+            });
             // Another program can remove a chat that the gateway has open.
             let (Some(messages), Some(saved)) = found.await? else {
-                return Err(Refusal::Unavailable);
+                // Hermes answers not_found when the chat is gone, including one removed during this read.
+                return Err(Refusal::NotFound);
             };
             let messages = messages.iter().map(saved::shown).collect();
             let state = self.state();
             // A client gets each change in this answer or in an event after it.
-            if state.changes == before {
+            if state.durable == before {
                 return self.snapshot(state, outbox, messages, &saved);
             }
         }
@@ -533,6 +579,11 @@ impl Session {
         if !self.is_watched_by(outbox) {
             return Err(Refusal::NotWatching);
         }
+        // Hermes checks this gate before the write. A stop that begins during the write still queues the
+        // message; the claim then pauses it, and no turn starts. A restart wait has not cancelled this token.
+        if self.drain.is_cancelled() {
+            return Err(Refusal::Draining);
+        }
         let (id, part) = (self.about.saved_id.clone(), self.part());
         let check = self
             .storage
@@ -654,13 +705,31 @@ impl Session {
         )?)
     }
 
+    /// Hermes logs the claim gate, including its line, and leaves the message queued.
+    fn paused_for_drain(&self, state: &mut State, queued: bool) -> bool {
+        if !queued || !self.drain.is_cancelled() {
+            return false;
+        }
+        let chat = &self.about.id;
+        tracing::warn!(
+            target: "gateway.session_authority",
+            parent: None,
+            "Session {chat} paused: runtime_draining at _require_admission_open:338"
+        );
+        state.has_worker = false;
+        true
+    }
+
     /// Takes the oldest waiting message. Returns the way to stop its turn.
     async fn start_turn(&self) -> Option<Result<CancellationToken, NoHistory>> {
         let place = {
             let mut state = self.state();
             let waits = |admission: &Admission| matches!(admission.progress, Progress::Queued);
-            let place = state.admissions.iter().position(waits);
-            let place = place.filter(|_| !self.drain.is_cancelled());
+            let queued = state.admissions.iter().position(waits);
+            if self.paused_for_drain(&mut state, queued.is_some()) {
+                return None;
+            }
+            let place = queued;
             state.has_worker = place.is_some();
             place?
         };
@@ -678,9 +747,13 @@ impl Session {
         state.generation = generation.into();
         state.admissions[place].progress = Progress::Started(state.generation);
         // Hermes removes the space around each message.
-        let question = |text: &WireText| Message::new(Role::User, text.readable().trim());
         let message = &state.admissions[place].message;
-        let asked = question(message.text_for_model.as_ref().unwrap_or(&message.text));
+        let stored = message.text.readable().trim();
+        let api = message
+            .text_for_model
+            .as_ref()
+            .map(|text| text.readable().trim().to_owned());
+        let asked = Message::asked(stored, api.as_deref());
         let length = message.text.readable().trim().chars().count();
         let (history, problem) = match history {
             Ok(history) => (history, None),
@@ -692,7 +765,10 @@ impl Session {
         let kept = state.kept.take_if(|_| problem.is_none());
         let kept = kept.filter(|kept| kept.len() > history.len());
         let history = kept.unwrap_or(history);
-        let is_in_older_question = history.last().is_some_and(|last| last.role == Role::User);
+        // A summary is not an unanswered question. The next question still gets its own receipt.
+        let is_in_older_question = history
+            .last()
+            .is_some_and(|last| last.role == Role::User && !last.is_summary);
         let turn = Turn::new(history.clone(), asked, mem::take(&mut state.health));
         tracing::info!(
             target: "gateway.run",
@@ -813,7 +889,6 @@ impl Session {
         match saved.await {
             Ok(row) => {
                 let mut state = self.state();
-                state.changes += 1;
                 if let Some(running) = &mut state.running {
                     running.question = Some(row);
                 }
@@ -1145,6 +1220,7 @@ impl Session {
             history,
             (storage_warning, warning),
             settled.ok(),
+            is_in_older_question,
         );
         if is_hidden {
             // As in Hermes, the numbers of the chat come from the file again until the next answer.
@@ -1199,7 +1275,6 @@ impl Session {
         match self.storage.write(reset).await {
             Ok((generation, revision)) => {
                 let mut state = self.state();
-                state.changes += 1;
                 state.generation = generation.into();
                 state.revision = revision.into();
                 state.part = Part {
@@ -1334,10 +1409,10 @@ impl Session {
         let id = part.clone();
         let work = move |store: &mut Store| store.add_usage(&id, &usage);
         if let Err(problem) = self.storage.write(work).await {
-            tracing::debug!(
-                target: "agent.conversation_loop",
-                "Token persistence failed (session={part}, tokens={}): {problem}",
-                tokens.total_tokens
+            tracing::warn!(
+                target: "hermes_state",
+                parent: None,
+                "async token accounting: apply failed (session={part}): {problem}"
             );
         }
     }
@@ -1345,7 +1420,7 @@ impl Session {
     /// Writes the route of the chat into the file. The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
     async fn save_route(&self) {
         let (id, part) = (self.about.saved_id.clone(), self.part());
-        let route = SavedRoute::local(&id, &self.about.gateway.user);
+        let route = SavedRoute::local(&id, &self.about.owner);
         let key = route.session_key.clone().unwrap_or_default();
         let work = move |store: &mut Store| store.set_route(&id, &part, &route);
         if let Err(problem) = self.storage.write(work).await {
@@ -1481,13 +1556,13 @@ impl Session {
         history: usize,
         (storage_warning, warning): (Option<String>, Option<String>),
         revision: Option<i64>,
+        joined: bool,
     ) {
         let mut state = self.state();
         let Some(running) = &state.running else {
             return;
         };
         let (place, began) = (running.admission, running.began);
-        state.changes += 1;
         if let Some(revision) = revision {
             state.revision = revision.into();
         }
@@ -1504,7 +1579,7 @@ impl Session {
         let message = &state.admissions[place].message;
         let ended = Ended {
             part: state.part.id.clone(),
-            question: question_in_result(message, &end),
+            question: question_in_result(message, &end, joined),
             messages: saved::in_result(&end.added, &saved.answers, Timestamp::now()),
             history,
             usage: state.usage.tokens(),
@@ -1655,6 +1730,9 @@ impl Session {
         payload: &impl Serialize,
     ) -> bool {
         let sequence = state.sequence.advance();
+        if !is_part_of_an_answer(kind) {
+            state.durable = sequence;
+        }
         let frame = self.event(state, place, sequence, kind, payload);
         self.send_to_watchers(state, frame)
     }
@@ -1779,7 +1857,11 @@ fn log_unsaved(problem: &StorageError) {
 
 /// The question with both texts, if the model got another text than the person wrote. As in Hermes, a turn that did not
 /// come to its normal end has the text for the model two times.
-fn question_in_result(message: &NewMessage, end: &TurnEnd) -> Option<Value> {
+fn question_in_result(message: &NewMessage, end: &TurnEnd, joined: bool) -> Option<Value> {
+    // A question joined into an older one has no other text left on the row the model sees.
+    if joined {
+        return None;
+    }
     let is_whole = end.kept != Kept::AllButTheQuestion && end.after_question.is_empty();
     let text = message.text.readable();
     let for_model = message.text_for_model.as_ref().map(WireText::readable);
@@ -1823,6 +1905,73 @@ fn to_body(question: &Question, route: &Route) -> ControlFlow<Stop, Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Hermes logs the claim gate and leaves the message queued when the stop has begun.
+    #[tokio::test]
+    async fn a_queued_message_pauses_when_the_stop_began() {
+        use std::{path::PathBuf, sync::Arc};
+
+        use ferrmes_storage::StoreOptions;
+        use ferrmes_types::SessionId as SavedId;
+        use serde_json::Map;
+        use tokio::sync::Notify;
+        use tokio_util::sync::CancellationToken;
+
+        use super::super::{
+            Identity,
+            ids::{Generation, InstanceId, ProfileId, Revision, SessionId},
+            storage::Storage,
+        };
+
+        let home = tempfile::tempdir().unwrap();
+        let storage = Storage::open(home.path().join("state.db"), StoreOptions::default())
+            .await
+            .unwrap();
+        let saved = SavedId::new("chat").unwrap();
+        let token = CancellationToken::new();
+        token.cancel();
+        let session = Session::new(
+            About {
+                id: SessionId::from("chat".to_owned()),
+                saved_id: saved.clone(),
+                part: Part {
+                    id: saved,
+                    started_at: 1.0,
+                },
+                request: Request::Known(Map::new()),
+                gateway: Arc::new(Identity {
+                    instance_id: InstanceId::from("run".to_owned()),
+                    profile_id: ProfileId::from(home.path().display().to_string()),
+                    profile_name: "desk".to_owned(),
+                    user: "uid:1".to_owned(),
+                    home: PathBuf::from(home.path()),
+                    shown_home: "~".to_owned(),
+                }),
+                owner: "uid:1".to_owned(),
+                source: "cli".to_owned(),
+                cwd: None,
+                route: Err("no model".to_owned()),
+            },
+            (Generation::default(), Revision::default()),
+            Arc::new(storage),
+            token,
+            Arc::new(Halt::default()),
+            Arc::new(Notify::new()),
+        );
+        let mut state = session.state();
+        let paused = session.paused_for_drain(&mut state, true);
+        assert!(paused);
+        assert!(!state.has_worker);
+    }
+
+    /// Hermes `STREAMING_EVENT_TYPES`: a finished event is a change of the chat. A token is not.
+    #[test]
+    fn a_finished_event_is_not_part_of_an_answer() {
+        assert!(!is_part_of_an_answer("message.complete"));
+        assert!(is_part_of_an_answer("message.delta"));
+        assert!(is_part_of_an_answer("reasoning.delta"));
+        assert!(is_part_of_an_answer("thinking.delta"));
+    }
 
     /// The seconds are those of `_CLAIM_RETRY_MIN_S` and `_CLAIM_RETRY_MAX_S` in Hermes.
     #[test]

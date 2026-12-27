@@ -46,8 +46,9 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use ferrmes_storage::{Store, StoreOptions};
-use ferrmes_types::{Route as SavedRoute, Session as SavedSession, SessionId as SavedId, Source};
+use ferrmes_storage::{LocalChat, Store, StoreOptions};
+use ferrmes_types::{Session as SavedSession, Source};
+use serde_json::Value;
 use tokio::{net::TcpListener, sync::Notify};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::level_filters::LevelFilter;
@@ -82,13 +83,6 @@ const A_MOMENT: Duration = Duration::from_millis(100);
 const STATUS_TIME: Duration = Duration::from_secs(30);
 /// How often the state file gets a new time. `hermes gateway status` warns when it is two minutes old.
 const HEARTBEAT: Duration = Duration::from_secs(60);
-
-/// The first part of a chat with a person at this computer. `None` for a chat of a chat app, and for a chat from before
-/// the gateway. Hermes takes over such an old chat, and saves its settings with the new route. Without these settings
-/// it could not open the chat any more, so ferrmes leaves the chat alone (ferrmes-9ac.4).
-fn first_part(session: &SavedSession) -> Option<SavedId> {
-    session.details.route.chat_id.clone()?.try_into().ok()
-}
 
 /// Where a chat works if nobody named a folder.
 fn home_of_the_person() -> Option<String> {
@@ -575,53 +569,64 @@ impl Gateway {
     async fn open_saved_session(&self, id: &SessionId) -> Result<Arc<Session>, Refusal> {
         let saved_id = id.to_string().try_into().map_err(|_| Refusal::NotFound)?;
         let is_open = self.session(id).is_ok();
-        let found = self.storage.read(move |reader| {
-            let Some(session) = reader.session(&saved_id)? else {
+        let found = self
+            .storage
+            .read(move |reader| reader.open_local(&saved_id))
+            .await?;
+        let (parts, receipt, lineage) = match found {
+            LocalChat::Gone => {
                 // Another program can remove a chat that is open here.
-                return Ok(Err(if is_open {
+                return Err(if is_open {
                     Refusal::Unavailable
                 } else {
                     Refusal::NotFound
-                }));
-            };
-            // A client can name a later part, for example from the list of the chats.
-            let Some(first) = first_part(&session) else {
-                return Ok(Err(Refusal::NotFound));
-            };
-            Ok(match reader.parts(&first)? {
-                Some(parts) if parts.is_empty() => Err(Refusal::NotFound),
-                // A row that only says that it is a part of the chat is none.
-                Some(parts) if parts.iter().any(|part| part.id == saved_id) => Ok(parts),
-                _ => Err(Refusal::Unavailable),
-            })
-        });
-        self.add_saved_session(found.await??).await
+                });
+            }
+            LocalChat::NotLocal => return Err(Refusal::NotFound),
+            LocalChat::Broken => return Err(Refusal::Unavailable),
+            LocalChat::Found {
+                parts,
+                receipt,
+                lineage,
+            } => (parts, receipt, lineage),
+        };
+        self.add_saved_session(parts, receipt, lineage).await
     }
 
-    /// Adds a chat that is in the file, with all its parts.
+    /// Adds a chat that is in the file, with all its parts and the open record read in the same transaction.
     async fn add_saved_session(
         &self,
         mut parts: Vec<SavedSession>,
+        receipt: Option<String>,
+        lineage: Option<&'static str>,
     ) -> Result<Arc<Session>, Refusal> {
         let newest = parts.last().ok_or(Refusal::Unavailable)?;
-        // The turns go into the newest part, so the person must own that one.
-        let route = &newest.details.route;
-        let own = SavedRoute::local(&parts[0].id, &self.identity.user);
-        if (&route.session_key, &route.chat_id, &route.user_id)
-            != (&own.session_key, &own.chat_id, &own.user_id)
-        {
+        // Hermes goes on in another chat after this end; ferrmes does not open shortened chats yet.
+        if newest.end_reason.as_deref() == Some("compression") {
+            return Err(Refusal::NotFound);
+        }
+        let user = &self.identity.user;
+        if let Some(reason) = refused_receipt(&parts, receipt.as_deref(), lineage) {
+            // The end of the line is the raise site in Hermes v1.0.8, not a line of this program.
+            let id = &parts[0].id;
+            tracing::warn!(
+                target: "gateway.session_local_recovery",
+                "Local session {id} receipt refused: {reason}"
+            );
             return Err(Refusal::Unavailable);
         }
+        let Some(owner) = receipt
+            .as_deref()
+            .and_then(|text| authorized_owner(text, user, user))
+        else {
+            return Err(Refusal::NotTheOwner);
+        };
         let part = Part {
             id: newest.id.clone(),
             started_at: newest.started_at.as_secs_f64(),
         };
         // The first row can have another folder, only for the lists.
         let cwd = newest.details.cwd.clone();
-        // Hermes goes on in another chat after this end.
-        if newest.end_reason.as_deref() == Some("compression") {
-            return Err(Refusal::NotFound);
-        }
         let session = parts.swap_remove(0);
         if let Ok(open) = self.session(&session.id.to_string().into()) {
             return Ok(open);
@@ -651,6 +656,7 @@ impl Gateway {
                 cwd: session.details.cwd,
             },
             gateway: Arc::clone(&self.identity),
+            owner,
             source,
             cwd: cwd.or_else(home_of_the_person),
             route,
@@ -833,8 +839,899 @@ impl Gateway {
     }
 }
 
+/// Why Hermes refuses the open record, as the warning names the check. `None` when the record matches.
+fn refused_receipt(
+    parts: &[SavedSession],
+    receipt: Option<&str>,
+    lineage: Option<&str>,
+) -> Option<String> {
+    const MISSING: &str = "storage_unavailable at local_receipt:137";
+    const NOT_OBJECT: &str = "storage_unavailable at local_receipt:144, caused by ValueError: invalid receipt at local_receipt:141";
+    const IDENTITY: &str = "ValueError: identity mismatch at owned_receipt:175";
+    const ROUTE: &str = "ValueError: route mismatch at _checked_entry:146";
+    const ENTRY_NONE: &str = "ValueError: entry mismatch at _checked_entry:152";
+    const ENTRY: &str = "ValueError: entry mismatch at _checked_entry:157";
+    const STORED: &str = "ValueError: stored identity mismatch at _checked_entry:160";
+    let sid = parts.first()?.id.as_str();
+    let Some(text) = receipt else {
+        return Some(MISSING.to_owned());
+    };
+    let receipt = match ferrmes_types::Json::parse(text) {
+        Ok(_) => match serde_json::from_str::<Value>(text) {
+            Ok(value) if value.is_object() => value,
+            _ => return Some(NOT_OBJECT.to_owned()),
+        },
+        Err(error) => {
+            return Some(format!(
+                "storage_unavailable at local_receipt:144, caused by {}",
+                json_decode_cause(&error.to_string())
+            ));
+        }
+    };
+    if let Some(missing) = missing_binding(&receipt) {
+        return Some(missing);
+    }
+    let Some(chat_id) = identity_chat(sid, &receipt) else {
+        return Some(IDENTITY.to_owned());
+    };
+    let chat_id = chat_id.to_owned();
+    let Some(principal) = receipt.get("principal_id").and_then(Value::as_str) else {
+        return Some(IDENTITY.to_owned());
+    };
+    let principal = principal.to_owned();
+    let generated = format!("agent:main:local:dm:{chat_id}");
+    if receipt.get("route").and_then(Value::as_str) != Some(generated.as_str()) {
+        return Some(ROUTE.to_owned());
+    }
+    let Some(entry) = receipt.get("entry").filter(|entry| entry.is_object()) else {
+        return Some(ENTRY_NONE.to_owned());
+    };
+    if let Some(reason) = entry_from_dict_refusal(entry) {
+        return Some(reason);
+    }
+    let Some(origin) = entry.get("origin").filter(|origin| origin.is_object()) else {
+        return Some(ENTRY_NONE.to_owned());
+    };
+    let session_key = entry
+        .get("session_key")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    if session_key != generated || !origin_matches(origin, &chat_id, &principal) {
+        return Some(ENTRY.to_owned());
+    }
+    // Hermes checks the row `entry.session_id` names. A reset moves that field to the new part.
+    let target = entry
+        .get("session_id")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let Some(row) = parts.iter().find(|part| part.id.as_str() == target) else {
+        return Some(STORED.to_owned());
+    };
+    let matches = row.details.route.session_key.as_deref() == Some(generated.as_str())
+        && row.details.route.chat_id.as_deref() == Some(chat_id.as_str())
+        && row.details.route.user_id.as_deref() == Some(principal.as_str());
+    if !matches {
+        return Some(STORED.to_owned());
+    }
+    if let Some(reason) = policy_refusal(receipt.get("policy")) {
+        return Some(reason);
+    }
+    lineage.map(str::to_owned)
+}
+
+fn json_decode_cause(message: &str) -> String {
+    let site = if message.starts_with("Expecting value") {
+        "raw_decode:363"
+    } else if message.starts_with("Extra data") {
+        "decode:348"
+    } else {
+        "raw_decode:361"
+    };
+    format!("JSONDecodeError: {message} at {site}")
+}
+
+fn python_type_name(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "NoneType",
+        Value::Bool(_) => "bool",
+        Value::Number(number) if number.is_i64() || number.is_u64() => "int",
+        Value::Number(_) => "float",
+        Value::String(_) => "str",
+        Value::Array(_) => "list",
+        Value::Object(_) => "dict",
+    }
+}
+
+fn entry_from_dict_refusal(entry: &Value) -> Option<String> {
+    for field in ["session_key", "session_id"] {
+        if !entry.get(field).is_some_and(Value::is_string) {
+            return Some(format!("KeyError: '{field}' at from_dict:620"));
+        }
+    }
+    for (field, line) in [("created_at", 636), ("updated_at", 637)] {
+        let Some(value) = entry.get(field) else {
+            return Some(format!("KeyError: '{field}' at from_dict:{line}"));
+        };
+        let Some(text) = value.as_str() else {
+            return Some(format!(
+                "TypeError: fromisoformat: argument must be str at from_dict:{line}"
+            ));
+        };
+        if !is_iso_datetime(text) {
+            return Some(format!(
+                "ValueError: Invalid isoformat string: '{text}' at from_dict:{line}"
+            ));
+        }
+    }
+    None
+}
+
+fn is_iso_datetime(text: &str) -> bool {
+    chrono::NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S%.f").is_ok()
+        || chrono::DateTime::parse_from_rfc3339(text).is_ok()
+        || chrono::NaiveDateTime::parse_from_str(text, "%Y-%m-%d %H:%M:%S%.f").is_ok()
+}
+
+/// The chat id the receipt must be, or `None` when it is not this chat.
+fn identity_chat<'a>(sid: &'a str, receipt: &'a Value) -> Option<&'a str> {
+    let session_id = receipt.get("session_id").and_then(Value::as_str)?;
+    if session_id != sid {
+        return None;
+    }
+    if receipt.get("legacy_session_id").is_some() {
+        let legacy = receipt.get("legacy_session_id").and_then(Value::as_str)?;
+        return (sid == legacy).then_some(legacy);
+    }
+    let profile = receipt.get("profile_id").and_then(Value::as_str)?;
+    let principal = receipt.get("principal_id").and_then(Value::as_str)?;
+    let request = receipt.get("request_id").and_then(Value::as_str)?;
+    (sid == rpc::local_session_id(profile, principal, request)).then_some(sid)
+}
+
+/// Whether `origin` matches the launch profile's local `SessionSource` after `from_dict` and `to_dict`.
+/// Hermes converts only `chat_id` with `str(...)`, keeps the other seven fixed fields as stored, and
+/// refuses any set optional field (including `profile`, which is `None` for the launch profile).
+fn origin_matches(origin: &Value, chat_id: &str, principal: &str) -> bool {
+    const OPTIONALS: &[&str] = &[
+        "user_id_alt",
+        "chat_id_alt",
+        "scope_id",
+        "guild_id",
+        "parent_chat_id",
+        "message_id",
+        "profile",
+        "auto_thread_created",
+        "auto_thread_initial_name",
+        "prospective_thread_id",
+        "shared_session",
+    ];
+    let Some(map) = origin.as_object() else {
+        return false;
+    };
+    let chat_matches = match map.get("chat_id") {
+        Some(Value::String(text)) => text == chat_id,
+        Some(Value::Number(number)) => number.to_string() == chat_id,
+        Some(Value::Bool(flag)) => flag.to_string() == chat_id,
+        _ => false,
+    };
+    let fixed = map.get("platform").and_then(Value::as_str) == Some("local")
+        && chat_matches
+        && map
+            .get("chat_type")
+            .is_none_or(|value| value.as_str() == Some("dm"))
+        && map.get("user_id").and_then(Value::as_str) == Some(principal)
+        && ["chat_name", "user_name", "thread_id", "chat_topic"]
+            .into_iter()
+            .all(|name| map.get(name).is_none_or(Value::is_null));
+    fixed
+        && OPTIONALS
+            .iter()
+            .all(|name| !map.get(*name).is_some_and(is_python_truthy))
+}
+
+fn is_python_truthy(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(flag) => *flag,
+        Value::Number(number) => number.as_f64().is_some_and(|n| n != 0.0),
+        Value::String(text) => !text.is_empty(),
+        Value::Array(items) => !items.is_empty(),
+        Value::Object(map) => !map.is_empty(),
+    }
+}
+
+fn missing_binding(receipt: &Value) -> Option<String> {
+    if receipt.get("session_id").and_then(Value::as_str).is_none() {
+        return Some(
+            "storage_unavailable at binding_record:158, caused by KeyError: 'session_id' at binding_record:151"
+                .to_owned(),
+        );
+    }
+    for (field, line) in [
+        ("profile_id", 153),
+        ("principal_id", 153),
+        ("request_id", 153),
+        ("route", 154),
+        ("entry", 154),
+        ("policy", 155),
+    ] {
+        if receipt.get(field).is_none() {
+            return Some(format!(
+                "storage_unavailable at binding_record:158, caused by KeyError: '{field}' at binding_record:{line}"
+            ));
+        }
+    }
+    None
+}
+
+/// Marker stored in `policy` for local chats created by ferrmes (one-way migration,
+/// `ferrmes-mma.30`). ferrmes still validates owner, origin, route, and lineage on open, and still
+/// enforces every Hermes `restore_policy` check on receipts created by Hermes v1.0.8.
+pub(super) const UNFROZEN_POLICY_KEY: &str = "ferrmes_unfrozen";
+
+/// Checks `policy` in the exact order and wording of Hermes `restore_policy` (`gateway/session_policy.py:1184`).
+fn policy_refusal(policy: Option<&Value>) -> Option<String> {
+    const REQUIRED: &[&str] = &[
+        "config_json",
+        "cwd",
+        "model",
+        "platform",
+        "request_json",
+        "source",
+        "terminal_json",
+        "toolsets",
+    ];
+    let Some(policy) = policy.and_then(Value::as_object) else {
+        return Some(
+            "storage_unavailable[policy]: the stored policy is not an object at _stored_policy:1187"
+                .to_owned(),
+        );
+    };
+    if policy.len() == 1 && policy.get(UNFROZEN_POLICY_KEY) == Some(&Value::Bool(true)) {
+        return None;
+    }
+    for name in REQUIRED {
+        if !policy.contains_key(*name) {
+            return Some(format!(
+                "storage_unavailable[{name}]: the stored policy has no value for this required field at _stored_policy:1191"
+            ));
+        }
+    }
+    let (Some(source), Some(platform)) = (
+        policy.get("source").and_then(Value::as_str),
+        policy.get("platform").and_then(Value::as_str),
+    ) else {
+        return Some(
+            "storage_unavailable[source]: the stored source/platform is not a pair of names at _check_stored_surface:1200"
+                .to_owned(),
+        );
+    };
+    if platform_of(source) != Some(platform) && !local_surface(source, platform) {
+        return Some(format!(
+            "storage_unavailable[source]: stored source/platform {source}/{platform} is not a known surface pair at _check_stored_surface:1208"
+        ));
+    }
+    let Some(cwd) = policy
+        .get("cwd")
+        .and_then(Value::as_str)
+        .filter(|cwd| is_absolute(cwd))
+    else {
+        return Some(
+            "storage_unavailable[cwd]: the stored working directory is missing or not absolute at restore_policy:1225"
+                .to_owned(),
+        );
+    };
+    if !model_name(policy.get("model")) {
+        return Some(
+            "storage_unavailable[model]: the stored model is not a model name at restore_policy:1231"
+                .to_owned(),
+        );
+    }
+    let Some(toolsets) = policy.get("toolsets").and_then(Value::as_array) else {
+        return Some(
+            "storage_unavailable[toolsets]: the stored toolsets are not a list of names at restore_policy:1234"
+                .to_owned(),
+        );
+    };
+    if toolsets.iter().any(|name| name.as_str().is_none()) {
+        return Some(
+            "storage_unavailable[toolsets]: the stored toolsets are not a list of names at restore_policy:1234"
+                .to_owned(),
+        );
+    }
+    if let Some(reason) = policy_flags_refusal(policy, source, platform) {
+        return Some(reason);
+    }
+    policy_json_refusal(policy, cwd)
+}
+
+fn policy_flags_refusal(
+    policy: &serde_json::Map<String, Value>,
+    source: &str,
+    platform: &str,
+) -> Option<String> {
+    let safe_mode = match policy.get("safe_mode") {
+        None => false,
+        Some(Value::Bool(flag)) => *flag,
+        Some(_) => {
+            return Some(
+                "storage_unavailable[safe_mode]: the stored flag is not a boolean at restore_policy:1236"
+                    .to_owned(),
+            );
+        }
+    };
+    let ignore_user_config = match policy.get("ignore_user_config") {
+        None => false,
+        Some(Value::Bool(flag)) => *flag,
+        Some(_) => {
+            return Some(
+                "storage_unavailable[ignore_user_config]: the stored flag is not a boolean at restore_policy:1236"
+                    .to_owned(),
+            );
+        }
+    };
+    if policy
+        .get("skills_prompt")
+        .is_some_and(|value| !value.is_null() && !value.is_string())
+    {
+        return Some(
+            "storage_unavailable[skills_prompt]: the stored skills prompt is not a string at restore_policy:1239"
+                .to_owned(),
+        );
+    }
+    if policy
+        .get("coding_posture")
+        .is_some_and(|value| !value.is_boolean())
+    {
+        return Some(
+            "storage_unavailable[coding_posture]: the stored flag is not a boolean at restore_policy:1241"
+                .to_owned(),
+        );
+    }
+    if !valid_client_env(policy.get("client_env_json"), false) {
+        return Some(
+            "storage_unavailable[client_env_json]: the stored client environment map is malformed at restore_policy:1243"
+                .to_owned(),
+        );
+    }
+    if policy
+        .get("client_env_remote")
+        .is_some_and(|value| !value.is_boolean())
+    {
+        return Some(
+            "storage_unavailable[client_env_remote]: the stored flag is not a boolean at restore_policy:1245"
+                .to_owned(),
+        );
+    }
+    if !valid_client_env(policy.get("client_env_rules_json"), true) {
+        return Some(
+            "storage_unavailable[client_env_rules_json]: the stored client environment rules are malformed at restore_policy:1247"
+                .to_owned(),
+        );
+    }
+    let edit_policy = match policy.get("edit_approval_policy") {
+        None => "ask",
+        Some(Value::String(text))
+            if matches!(text.as_str(), "ask" | "workspace_session" | "session") =>
+        {
+            text.as_str()
+        }
+        Some(_) => {
+            return Some(
+                "storage_unavailable[edit_approval_policy]: the stored edit approval policy is unknown at restore_policy:1251"
+                    .to_owned(),
+            );
+        }
+    };
+    if edit_policy != "ask" && !matches!((source, platform), ("acp" | "local", "acp")) {
+        return Some(
+            "storage_unavailable[edit_approval_policy]: only an acp receipt may store a non-ask edit approval policy at restore_policy:1254"
+                .to_owned(),
+        );
+    }
+    if safe_mode && !ignore_user_config {
+        return Some(
+            "storage_unavailable[safe_mode]: safe mode requires ignore_user_config at restore_policy:1257"
+                .to_owned(),
+        );
+    }
+    None
+}
+
+fn policy_json_refusal(policy: &serde_json::Map<String, Value>, cwd: &str) -> Option<String> {
+    let mut terminal = None;
+    for name in ["config_json", "request_json", "terminal_json"] {
+        let Some(raw_val) = policy.get(name) else {
+            return Some(format!(
+                "storage_unavailable[{name}]: the stored policy object is not valid JSON at restore_policy:1263"
+            ));
+        };
+        let Some(text) = raw_val.as_str() else {
+            let py_type = python_type_name(raw_val);
+            return Some(format!(
+                "storage_unavailable[{name}]: the stored policy object is not valid JSON at restore_policy:1263, caused by TypeError: the JSON object must be str, bytes or bytearray, not {py_type} at loads:345"
+            ));
+        };
+        if let Err(error) = ferrmes_types::Json::parse(text) {
+            return Some(format!(
+                "storage_unavailable[{name}]: the stored policy object is not valid JSON at restore_policy:1263, caused by {}",
+                json_decode_cause(&error.to_string())
+            ));
+        }
+        let Ok(parsed) = serde_json::from_str::<Value>(text) else {
+            return Some(format!(
+                "storage_unavailable[{name}]: the stored policy object is not valid JSON at restore_policy:1263"
+            ));
+        };
+        if !parsed.is_object() {
+            return Some(format!(
+                "storage_unavailable[{name}]: the stored policy object is not a JSON object at restore_policy:1265"
+            ));
+        }
+        if name == "terminal_json" {
+            terminal = Some(parsed);
+        }
+    }
+    let terminal = terminal?;
+    let backend = terminal
+        .get("TERMINAL_ENV")
+        .and_then(Value::as_str)
+        .map_or("local", str::trim);
+    let mounts = terminal
+        .get("TERMINAL_DOCKER_MOUNT_CWD_TO_WORKSPACE")
+        .and_then(Value::as_str)
+        .is_some_and(|val| {
+            matches!(
+                val.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            )
+        });
+    let uses_host_cwd =
+        backend.eq_ignore_ascii_case("local") || (backend.eq_ignore_ascii_case("docker") && mounts);
+    if uses_host_cwd && terminal.get("TERMINAL_CWD").and_then(Value::as_str) != Some(cwd) {
+        return Some(
+            "storage_unavailable[terminal_json]: TERMINAL_CWD does not match the stored cwd at restore_policy:1268"
+                .to_owned(),
+        );
+    }
+    None
+}
+
+fn valid_client_env(value: Option<&Value>, rules: bool) -> bool {
+    let Some(value) = value else {
+        return true;
+    };
+    if value.is_null() {
+        return true;
+    }
+    let Some(text) = value.as_str() else {
+        return false;
+    };
+    let Ok(Value::Object(map)) = serde_json::from_str::<Value>(text) else {
+        return false;
+    };
+    if rules {
+        map.values().all(|entry| {
+            entry
+                .as_array()
+                .is_some_and(|items| items.iter().all(Value::is_string))
+        })
+    } else {
+        map.values().all(Value::is_string)
+    }
+}
+
+fn platform_of(source: &str) -> Option<&'static str> {
+    match source {
+        "cli" | "tool" | "oneshot" | "kanban" => Some("cli"),
+        "tui" => Some("tui"),
+        "gui" => Some("desktop"),
+        "acp" => Some("acp"),
+        "cron" => Some("cron"),
+        "bot_room" => Some("bot_room"),
+        _ => None,
+    }
+}
+
+fn local_surface(source: &str, platform: &str) -> bool {
+    source == "local" && matches!(platform, "cli" | "tui" | "desktop" | "acp")
+}
+
+fn is_absolute(path: &str) -> bool {
+    path.starts_with('/') || path.as_bytes().get(1) == Some(&b':')
+}
+
+fn model_name(model: Option<&Value>) -> bool {
+    match model {
+        Some(Value::Null) => true,
+        Some(Value::String(text)) => text.is_empty() || !text.trim().is_empty(),
+        _ => false,
+    }
+}
+
+/// Returns the saved owner (`principal_id`) when it belongs to `subject` under Hermes
+/// `same_owner` (`session_rules/legacy_local.py`).
+fn authorized_owner(receipt: &str, subject: &str, host: &str) -> Option<String> {
+    let value: Value = serde_json::from_str(receipt).ok()?;
+    let stored = value.get("principal_id").and_then(Value::as_str)?;
+    owners_match(stored, subject, host).then(|| stored.to_owned())
+}
+
+fn owners_match(stored: &str, subject: &str, host: &str) -> bool {
+    if stored == subject {
+        return true;
+    }
+    if stored.is_empty() || subject.is_empty() || subject != host {
+        return false;
+    }
+    login_subject(stored, host) || login_stamp(stored, host)
+}
+
+fn owner_login(provider: &str, user: &str, host: &str) -> bool {
+    if provider == "local" {
+        return user.trim() == host;
+    }
+    matches!(
+        provider,
+        "basic" | "nous" | "self-hosted" | "session-token" | "server-internal"
+    )
+}
+
+fn login_subject(stored: &str, host: &str) -> bool {
+    auth_subject(stored).is_some_and(|(provider, _, user)| {
+        !user.trim().is_empty() && owner_login(&provider, &user, host)
+    })
+}
+
+fn login_stamp(stored: &str, host: &str) -> bool {
+    let Some((provider, user)) = stored.split_once(':') else {
+        return false;
+    };
+    !user.trim().is_empty() && provider != "nous" && owner_login(provider, user, host)
+}
+
+fn auth_subject(subject: &str) -> Option<(String, String, String)> {
+    let rest = subject.strip_prefix("auth:v1:")?;
+    let parts = serde_json::from_str::<Vec<String>>(rest).ok()?;
+    let [provider, issuer, user] = parts.try_into().ok()?;
+    Some((provider, issuer, user))
+}
+
 fn unix_seconds() -> f64 {
     SystemTime::UNIX_EPOCH
         .elapsed()
         .map_or(0.0, |since_1970| since_1970.as_secs_f64())
+}
+
+#[cfg(test)]
+mod receipt_tests {
+    use std::collections::BTreeMap;
+
+    use ferrmes_types::{
+        JsonObject, ModelConfig, Route, SessionDetails, SessionId as SavedId, SessionUsage,
+        Timestamp,
+    };
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    type Mutator = fn(&mut Value);
+
+    fn sample_part(id: &str, user: &str) -> SavedSession {
+        let sid = SavedId::new(id).unwrap();
+        SavedSession {
+            id: sid.clone(),
+            source: Some(Source::new("local").unwrap()),
+            created_source: Some(Source::new("cli").unwrap()),
+            started_at: Timestamp::from_secs_f64(1000.0),
+            ended_at: None,
+            end_reason: None,
+            details: SessionDetails {
+                route: Route::local(&sid, user),
+                cwd: Some("/".to_owned()),
+                model: Some("small".to_owned()),
+                ..SessionDetails::default()
+            },
+            model_config: ModelConfig::Known(JsonObject::default()),
+            usage: SessionUsage::default(),
+            message_count: Some(0),
+            tool_call_count: Some(0),
+            generation: 0,
+            revision: 0,
+            unusual: BTreeMap::new(),
+        }
+    }
+
+    fn receipt_fixtures() -> (Value, Value, Value, [SavedSession; 1]) {
+        let fixture: Value =
+            serde_json::from_str(include_str!("../../tests/gateway/hermes/receipt.json")).unwrap();
+        let expected: Value = serde_json::from_str(include_str!(
+            "../../tests/gateway/hermes/receipt_refusals.json"
+        ))
+        .unwrap();
+        let sid = fixture["session_id"].as_str().unwrap();
+        let user = fixture["principal_id"].as_str().unwrap();
+        let base: Value =
+            serde_json::from_str(fixture["create_state_meta"].as_str().unwrap()).unwrap();
+        let parts = [sample_part(sid, user)];
+        (fixture, expected, base, parts)
+    }
+
+    /// Binding and entry refusal lines match the recorded Hermes v1.0.8 lines.
+    #[test]
+    fn refused_receipt_matches_hermes_binding_and_entry_refusals() {
+        let (_fixture, expected, base, parts) = receipt_fixtures();
+        assert_eq!(refused_receipt(&parts, Some(&base.to_string()), None), None);
+        assert_eq!(
+            refused_receipt(&parts, None, None).as_deref(),
+            expected["missing_receipt"].as_str()
+        );
+        for (key, raw) in [
+            ("damaged_brace", "{"),
+            ("damaged_cut", r#"{"a":"#),
+            ("damaged_empty", ""),
+            ("damaged_extra", "{}{}"),
+            ("not_object", "123"),
+        ] {
+            assert_eq!(
+                refused_receipt(&parts, Some(raw), None).as_deref(),
+                expected[key].as_str(),
+                "{key}"
+            );
+        }
+        for (key, field) in [
+            ("missing_session_id", "session_id"),
+            ("missing_profile_id", "profile_id"),
+            ("missing_principal_id", "principal_id"),
+            ("missing_request_id", "request_id"),
+            ("missing_route", "route"),
+            ("missing_entry", "entry"),
+            ("missing_policy", "policy"),
+        ] {
+            let mut rec = base.clone();
+            rec.as_object_mut().unwrap().remove(field);
+            assert_eq!(
+                refused_receipt(&parts, Some(&rec.to_string()), None).as_deref(),
+                expected[key].as_str(),
+                "{key}"
+            );
+        }
+        let entry_cases: [(&str, Mutator); 6] = [
+            ("entry_missing_session_key", |e| {
+                e.as_object_mut().unwrap().remove("session_key");
+            }),
+            ("entry_missing_session_id", |e| {
+                e.as_object_mut().unwrap().remove("session_id");
+            }),
+            ("entry_missing_created_at", |e| {
+                e.as_object_mut().unwrap().remove("created_at");
+            }),
+            ("entry_missing_updated_at", |e| {
+                e.as_object_mut().unwrap().remove("updated_at");
+            }),
+            ("entry_bad_created_at", |e| e["created_at"] = json!("bad")),
+            ("entry_bad_updated_at", |e| e["updated_at"] = json!("bad")),
+        ];
+        for (key, mutate) in entry_cases {
+            let mut rec = base.clone();
+            mutate(&mut rec["entry"]);
+            assert_eq!(
+                refused_receipt(&parts, Some(&rec.to_string()), None).as_deref(),
+                expected[key].as_str(),
+                "{key}"
+            );
+        }
+    }
+
+    /// Every `restore_policy` refusal line matches the recorded Hermes v1.0.8 lines.
+    #[test]
+    fn refused_receipt_matches_hermes_policy_refusals() {
+        let (_fixture, expected, base, parts) = receipt_fixtures();
+        let policy_cases: [(&str, Mutator); 22] = [
+            ("policy_not_dict", |p| *p = json!("x")),
+            ("policy_missing_config_json", |p| {
+                p.as_object_mut().unwrap().remove("config_json");
+            }),
+            ("policy_missing_cwd", |p| {
+                p.as_object_mut().unwrap().remove("cwd");
+            }),
+            ("policy_bad_source_type", |p| p["source"] = json!(1)),
+            ("policy_bad_surface", |p| {
+                p["source"] = json!("cli");
+                p["platform"] = json!("tui");
+            }),
+            ("policy_rel_cwd", |p| p["cwd"] = json!("rel")),
+            ("policy_bad_model", |p| p["model"] = json!("   ")),
+            ("policy_bad_toolsets", |p| p["toolsets"] = json!([1])),
+            ("policy_bad_safe_mode", |p| p["safe_mode"] = json!(1)),
+            ("policy_bad_ignore_user_config", |p| {
+                p["ignore_user_config"] = json!("no");
+            }),
+            ("policy_bad_skills_prompt", |p| {
+                p["skills_prompt"] = json!(123);
+            }),
+            ("policy_bad_coding_posture", |p| {
+                p["coding_posture"] = json!(0);
+            }),
+            ("policy_bad_client_env_json", |p| {
+                p["client_env_json"] = json!("{");
+            }),
+            ("policy_bad_client_env_remote", |p| {
+                p["client_env_remote"] = json!(0);
+            }),
+            ("policy_bad_client_env_rules_json", |p| {
+                p["client_env_rules_json"] = json!(r#"{"A": 1}"#);
+            }),
+            ("policy_unknown_edit_policy", |p| {
+                p["edit_approval_policy"] = json!("bogus");
+            }),
+            ("policy_non_ask_non_acp", |p| {
+                p["edit_approval_policy"] = json!("session");
+            }),
+            ("policy_safe_without_ignore", |p| {
+                p["safe_mode"] = json!(true);
+                p["ignore_user_config"] = json!(false);
+            }),
+            ("policy_bad_config_json", |p| p["config_json"] = json!("{")),
+            ("policy_non_str_config_json", |p| {
+                p["config_json"] = json!(123);
+            }),
+            ("policy_non_obj_request_json", |p| {
+                p["request_json"] = json!("[]");
+            }),
+            ("policy_cwd_mismatch", |p| {
+                p["terminal_json"] = json!(r#"{"TERMINAL_ENV": "local", "TERMINAL_CWD": "/tmp"}"#);
+            }),
+        ];
+        for (key, mutate) in policy_cases {
+            let mut rec = base.clone();
+            mutate(&mut rec["policy"]);
+            assert_eq!(
+                refused_receipt(&parts, Some(&rec.to_string()), None).as_deref(),
+                expected[key].as_str(),
+                "{key}"
+            );
+        }
+        // Only the exact single-key unfrozen marker is exempt from Hermes restore_policy checks.
+        for bad_policy in [
+            json!({"other": true}),
+            json!({UNFROZEN_POLICY_KEY: true, "extra": 1}),
+        ] {
+            let mut rec = base.clone();
+            rec["policy"] = bad_policy;
+            assert_eq!(
+                refused_receipt(&parts, Some(&rec.to_string()), None).as_deref(),
+                expected["policy_missing_config_json"].as_str(),
+            );
+        }
+    }
+
+    /// Valid receipts from other Hermes surfaces (tui, gui/desktop, acp, cron, `bot_room`),
+    /// keyless/null-model chats, non-mounted Docker sandboxes, and legacy adopted receipts open;
+    /// a legacy receipt under another session id is refused.
+    #[test]
+    fn accepted_hermes_surfaces_null_model_docker_and_legacy_receipts_open() {
+        let (_fixture, _expected, base, parts) = receipt_fixtures();
+
+        for (source, platform) in [
+            ("tui", "tui"),
+            ("gui", "desktop"),
+            ("acp", "acp"),
+            ("cron", "cron"),
+            ("bot_room", "bot_room"),
+        ] {
+            let mut rec = base.clone();
+            rec["policy"]["source"] = json!(source);
+            rec["policy"]["platform"] = json!(platform);
+            assert_eq!(
+                refused_receipt(&parts, Some(&rec.to_string()), None),
+                None,
+                "{source}/{platform}"
+            );
+        }
+
+        let mut null_model = base.clone();
+        null_model["policy"]["model"] = Value::Null;
+        assert_eq!(
+            refused_receipt(&parts, Some(&null_model.to_string()), None),
+            None
+        );
+
+        let mut docker = base.clone();
+        docker["policy"]["terminal_json"] = json!(
+            r#"{"TERMINAL_ENV": "docker", "TERMINAL_DOCKER_MOUNT_CWD_TO_WORKSPACE": "False", "TERMINAL_CWD": "/workspace"}"#
+        );
+        assert_eq!(
+            refused_receipt(&parts, Some(&docker.to_string()), None),
+            None
+        );
+
+        let mut legacy = base.clone();
+        legacy["legacy_session_id"] = json!(parts[0].id.as_str());
+        assert_eq!(
+            refused_receipt(&parts, Some(&legacy.to_string()), None),
+            None
+        );
+
+        let mut wrong_legacy = base;
+        wrong_legacy["legacy_session_id"] = json!("other-chat");
+        assert_eq!(
+            refused_receipt(&parts, Some(&wrong_legacy.to_string()), None).as_deref(),
+            Some("ValueError: identity mismatch at owned_receipt:175")
+        );
+    }
+
+    /// The ten contract cases of Hermes `test_owner_rule_contract.py` (lines 32 to 41), tested
+    /// for both the host owner and another caller.
+    #[test]
+    fn owner_rule_matches_hermes_contract_cases() {
+        const OWNER: &str = "uid:501";
+        const STRANGER: &str = "uid:999999";
+        let cases = [
+            ("basic:admin", true),
+            ("local:uid:501", true),
+            (r#"auth:v1:["self-hosted","https://idp","sub"]"#, true),
+            (r#"auth:v1:["local","","uid:501"]"#, true),
+            ("local:uid:999999", false),
+            (r#"auth:v1:["local","","uid:999999"]"#, false),
+            ("telegram:42", false),
+            ("uid:999999", false),
+            ("nous:account", false),
+            (r#"auth:v1:["","","x"]"#, false),
+        ];
+        for (stamp, owned) in cases {
+            assert_eq!(owners_match(stamp, OWNER, OWNER), owned, "owner: {stamp}");
+            assert_eq!(
+                owners_match(stamp, STRANGER, OWNER),
+                stamp == STRANGER,
+                "stranger: {stamp}"
+            );
+        }
+    }
+
+    /// `origin_matches` follows Hermes `SessionSource.from_dict` for the launch profile.
+    #[test]
+    fn origin_matches_follows_hermes_session_source_from_dict() {
+        let base = json!({
+            "platform": "local",
+            "chat_id": "42",
+            "chat_name": null,
+            "chat_type": "dm",
+            "user_id": "uid:1",
+            "user_name": null,
+            "thread_id": null,
+            "chat_topic": null,
+        });
+        assert!(origin_matches(&base, "42", "uid:1"));
+
+        // Numeric chat_id is stringified by Hermes `str(data["chat_id"])`.
+        let mut numeric_chat = base.clone();
+        numeric_chat["chat_id"] = json!(42);
+        assert!(origin_matches(&numeric_chat, "42", "uid:1"));
+
+        // Absent optional/nullable fields such as chat_topic are accepted.
+        let mut absent_topic = base.clone();
+        absent_topic.as_object_mut().unwrap().remove("chat_topic");
+        assert!(origin_matches(&absent_topic, "42", "uid:1"));
+
+        // Empty string is NOT null and is refused.
+        let mut empty_topic = base.clone();
+        empty_topic["chat_topic"] = json!("");
+        assert!(!origin_matches(&empty_topic, "42", "uid:1"));
+
+        // Numeric user_id is NOT stringified and is refused.
+        let mut numeric_user = base.clone();
+        numeric_user["user_id"] = json!(1);
+        assert!(!origin_matches(&numeric_user, "42", "1"));
+
+        // Stored profile name is refused for the launch profile (whose source has profile=None).
+        let mut with_profile = base.clone();
+        with_profile["profile"] = json!("work");
+        assert!(!origin_matches(&with_profile, "42", "uid:1"));
+
+        // Extra set optional fields are refused.
+        let mut with_scope = base.clone();
+        with_scope["scope_id"] = json!("guild-1");
+        assert!(!origin_matches(&with_scope, "42", "uid:1"));
+    }
 }

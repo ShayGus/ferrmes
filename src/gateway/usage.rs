@@ -213,15 +213,15 @@ impl<'a> From<&SessionUsage<'a>> for StatusBar<'a> {
         Self {
             model: stats.model,
             input: match tokens.input_tokens {
-                0 => tokens.prompt_tokens,
-                input => input,
+                0 => wide(tokens.prompt_tokens),
+                input => wide(input),
             },
-            output: tokens.output_tokens,
-            reasoning: tokens.reasoning_tokens,
-            prompt: tokens.prompt_tokens,
-            completion: tokens.completion_tokens,
-            total: tokens.total_tokens,
-            calls: stats.api_calls,
+            output: wide(tokens.output_tokens),
+            reasoning: wide(tokens.reasoning_tokens),
+            prompt: wide(tokens.prompt_tokens),
+            completion: wide(tokens.completion_tokens),
+            total: wide(tokens.total_tokens),
+            calls: wide(stats.api_calls),
             context,
             compressions: stats.context_source.map(|_| stats.compression_count),
             cache_hit_pct: (tokens.cache_read_tokens > 0 && tokens.prompt_tokens > 0)
@@ -237,34 +237,33 @@ impl<'a> From<&SessionUsage<'a>> for StatusBar<'a> {
 /// The numbers of a chat from the file, for a chat whose model did not answer since the start of the gateway.
 pub(super) fn saved(chat: &Session) -> StatusBar<'_> {
     let usage = &chat.usage;
-    let [input, output, cache_read, cache_write, reasoning, calls] = [
-        usage.input,
-        usage.output,
-        usage.cache_read,
-        usage.cache_write,
-        usage.reasoning,
-        usage.calls,
-    ]
-    .map(|number| u64::try_from(number).unwrap_or_default());
+    let input = usage.input;
+    let output = usage.output;
+    let cache_read = usage.cache_read;
+    let cache_write = usage.cache_write;
     let prompt = input.saturating_add(cache_read).saturating_add(cache_write);
     StatusBar {
         model: chat.details.model.as_deref().unwrap_or_default(),
         input: if input == 0 { prompt } else { input },
         output,
-        reasoning,
+        reasoning: usage.reasoning,
         prompt,
         completion: output,
         total: input.saturating_add(output),
-        calls,
+        calls: usage.calls,
         context: None,
         compressions: None,
-        cache_hit_pct: (cache_read > 0)
-            .then(|| percent(cache_read, prompt))
+        cache_hit_pct: (cache_read > 0 && prompt > 0)
+            .then(|| percent(cache_read.unsigned_abs(), prompt.unsigned_abs()))
             .flatten(),
         avg_latency_s: None,
         avg_tps: None,
         active_subagents: None,
     }
+}
+
+fn wide(number: u64) -> i64 {
+    i64::try_from(number).unwrap_or(i64::MAX)
 }
 
 fn percent(part: u64, whole: u64) -> Option<u64> {
@@ -375,8 +374,42 @@ mod tests {
             let stats = usage.stats(Some(&route));
             assert_eq!(stats.tokens.total_tokens, u64::MAX);
             assert_eq!(stats.last_turn_tokens, u64::MAX);
-            assert_eq!(StatusBar::from(&stats).total, u64::MAX);
+            assert_eq!(StatusBar::from(&stats).total, i64::MAX);
         }
+    }
+
+    /// Point 5 of ferrmes-7th.28. The status line shows the stored number, including one below zero.
+    #[test]
+    fn a_status_line_shows_a_token_number_below_zero() {
+        use ferrmes_types::{ModelConfig, SessionDetails, SessionId, SessionUsage, Timestamp};
+        let chat = Session {
+            id: SessionId::new("s").unwrap(),
+            source: None,
+            created_source: None,
+            details: SessionDetails {
+                model: Some("small".to_owned()),
+                ..SessionDetails::default()
+            },
+            model_config: ModelConfig::Known(ferrmes_types::JsonObject::default()),
+            started_at: Timestamp::from_secs_f64(1.0),
+            ended_at: None,
+            end_reason: None,
+            message_count: None,
+            tool_call_count: None,
+            revision: 0,
+            generation: 0,
+            usage: SessionUsage {
+                input: -3,
+                output: 1,
+                ..SessionUsage::default()
+            },
+            unusual: ferrmes_types::UnusualValues::default(),
+        };
+        let bar = saved(&chat);
+        assert_eq!(
+            (bar.input, bar.output, bar.total, bar.calls),
+            (-3, 1, -2, 0)
+        );
     }
 
     #[test]
