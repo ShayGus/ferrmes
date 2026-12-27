@@ -141,18 +141,17 @@ def run(hermes, user, home, step):
     text, interrupt = step.get('stdin', '').encode(), step.get('interrupt', '').encode()
     # The end of the input must not come before Ctrl-C.
     stays_open = step.get('terminal') or interrupt
+    gives_input = bool(text or not stays_open)
     found = {screen: b'', problems: b''}
     still_open = {screen, problems}
     limit = time.monotonic() + TIME_LIMIT
     # All reads and writes are in one loop, because a program can wait for any of them.
     try:
-        while still_open:
-            if not (text or stays_open or keys is None):
-                os.close(keys)
-                keys = None
+        # A program can close its outputs and still read.
+        while still_open or gives_input:
             if (left := limit - time.monotonic()) <= 0:
                 raise subprocess.TimeoutExpired(process.args, TIME_LIMIT)
-            readable, writable, _ = select.select(still_open, [keys] if text else [], [], min(left, 0.01) if interrupt else left)
+            readable, writable, _ = select.select(still_open, [keys] if gives_input else [], [], min(left, 0.01) if interrupt else left)
             for end in readable:
                 try:
                     part = os.read(end, 4096)
@@ -168,6 +167,11 @@ def run(hermes, user, home, step):
                 except OSError:
                     # A command that asks nothing can end before it reads.
                     text = b''
+                if not text:
+                    gives_input = False
+                    if not stays_open:
+                        os.close(keys)
+                        keys = None
             # Python does not see a signal that comes just before it starts to read, so wait until it reads.
             if interrupt and interrupt in found[screen] and reads_input(process):
                 process.send_signal(signal.SIGINT)
