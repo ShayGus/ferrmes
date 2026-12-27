@@ -163,6 +163,12 @@ oracle read HOME ID    # what Hermes reads from a Rust-created HOME/state.db
 test-kit/venv/bin/python -B test-kit/sessions_cli_oracle.py test-kit/hermes tests/sessions/core_cases.json > tests/sessions/core_answers.json
 ```
 
+`optimize_space_oracle.py` records what `hermes sessions optimize-storage` says about the free disk. The sizes of the file and of the free disk are numbers in the script, so the answers do not depend on the disk of the computer. A Rust test in `src/cli/sessions/optimize.rs` compares with them. From the repository root:
+
+```sh
+test-kit/venv/bin/python -B test-kit/optimize_space_oracle.py test-kit/hermes > tests/sessions/optimize_space.json
+```
+
 `backup_oracle.py` records the `state.db` backup interface on temporary files: the copied rows, emergency retention, archive checks, refusals, and restored epoch. The Rust test `crates/storage/tests/backup.rs` compares with `crates/storage/tests/hermes/backup_answers.json`. From the repository root:
 
 ```sh

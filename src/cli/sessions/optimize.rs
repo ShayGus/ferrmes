@@ -124,47 +124,52 @@ pub(super) fn run_storage(home: &CommandHome, arguments: &Arguments, terminal: &
     })
 }
 
+fn check_space(path: &Path, size: u64, makes_smaller: bool) -> Result<(), u8> {
+    let space = path
+        .parent()
+        .and_then(|folder| rustix::fs::statvfs(folder).ok());
+    let free = space.map(|space| space.f_bavail * space.f_frsize);
+    let (text, is_enough) = space_text(path, size, free, makes_smaller);
+    print!("{text}");
+    if is_enough { Ok(()) } else { Err(1) }
+}
+
+/// What the person sees about the size, and if the work can go on. `free` is empty when nobody can say it.
+///
 /// The new index is there before the old one goes away, and the smaller file is a second copy.
 #[expect(
     clippy::cast_precision_loss,
     reason = "the text shows one digit after the point"
 )]
-fn check_space(path: &Path, size: u64, makes_smaller: bool) -> Result<(), u8> {
-    println!(
-        "Search-index optimization for {}\n  Current database size: {:.1} MB",
+fn space_text(path: &Path, size: u64, free: Option<u64>, makes_smaller: bool) -> (String, bool) {
+    let mut text = format!(
+        "Search-index optimization for {}\n  Current database size: {:.1} MB\n",
         path.display(),
         size as f64 / MB
     );
-    let space = path
-        .parent()
-        .and_then(|folder| rustix::fs::statvfs(folder).ok());
-    if let Some(space) = space {
-        let free = (space.f_bavail * space.f_frsize) as f64;
+    if let Some(free) = free {
+        let free = free as f64;
         let (needed, with) = if makes_smaller {
             (size as f64, " incl. VACUUM")
         } else {
             ((size as f64 * 0.3).trunc(), "")
         };
-        println!(
-            "  Free disk: {:.0} MB (need ~{:.0} MB to complete{with})",
+        text = format!(
+            "{text}  Free disk: {:.0} MB (need ~{:.0} MB to complete{with})\n",
             free / MB,
             needed / MB
         );
         if free < needed {
-            println!(
-                "\n⚠ Not enough free disk to complete safely. Free up space, or run with --no-vacuum (rebuilds the \
-                 index but doesn't reclaim space until a later VACUUM)."
-            );
-            return Err(1);
+            text += "\n⚠ Not enough free disk to complete safely. Free up space, or run with --no-vacuum (rebuilds the \
+                     index but doesn't reclaim space until a later VACUUM).\n";
+            return (text, false);
         }
     }
     if size as f64 / MB > 500.0 {
-        println!(
-            "  This may take a while on a large database. It runs in the foreground with progress below; safe to \
-             Ctrl-C and re-run (it resumes)."
-        );
+        text += "  This may take a while on a large database. It runs in the foreground with progress below; safe to \
+                 Ctrl-C and re-run (it resumes).\n";
     }
-    Ok(())
+    (text, true)
 }
 
 fn file_size(path: &Path) -> u64 {
@@ -333,8 +338,33 @@ fn megabytes(bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     use ferrmes_storage::StoreOptions;
+    use serde::Deserialize;
 
     use super::*;
+
+    #[derive(Deserialize)]
+    struct Space {
+        size: u64,
+        free: Option<u64>,
+        makes_smaller: bool,
+        text: String,
+        goes_on: bool,
+    }
+
+    /// The answers are from `test-kit/optimize_space_oracle.py`.
+    #[test]
+    fn the_free_disk_decides_as_in_hermes() {
+        let answers = include_str!("../../../tests/sessions/optimize_space.json");
+        let answers: Vec<Space> = serde_json::from_str(answers).unwrap();
+        assert!(!answers.is_empty());
+        let path = Path::new("/home/user/.hermes/state.db");
+        for answer in answers {
+            assert_eq!(
+                space_text(path, answer.size, answer.free, answer.makes_smaller),
+                (answer.text, answer.goes_on)
+            );
+        }
+    }
 
     /// `_cmd_optimize_storage` of Hermes ends with `no such table: state_meta` here.
     #[test]
