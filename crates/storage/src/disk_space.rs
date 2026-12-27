@@ -147,13 +147,18 @@ pub fn disk_notice(home: &Path, consequence: &str, path: Option<&Path>) -> Strin
         .filter(|parent| parent.ends_with("profiles"))
         .and_then(|_| home.file_name()?.to_str())
         .unwrap_or("default");
-    let shown = env::home_dir()
+    Notices::new(profile, home, &shown_home(home)).disk_full(consequence, path)
+}
+
+/// The path of a home in a text for the person, with `~` for the folder of the user.
+#[must_use]
+pub fn shown_home(home: &Path) -> String {
+    env::home_dir()
         .and_then(|user| home.strip_prefix(user).ok())
         .map_or_else(
             || home.display().to_string(),
             |relative| format!("~/{}", relative.display()),
-        );
-    Notices::new(profile, home, &shown).disk_full(consequence, path)
+        )
 }
 
 fn write_reserve(mut file: fs::File, megabytes: u64) -> io::Result<()> {

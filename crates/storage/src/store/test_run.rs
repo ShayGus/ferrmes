@@ -96,7 +96,7 @@ fn parent(pid: u32) -> Option<u32> {
 fn arguments(pid: u32) -> Option<Vec<String>> {
     #[cfg(target_os = "macos")]
     {
-        macos::arguments(pid)
+        crate::holders::arguments(pid)
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -111,7 +111,6 @@ mod macos {
         proc_pid::pidinfo,
         processes::{ProcFilter, pids_by_type},
     };
-    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
     /// The system says nothing about a program of another user, such as `login` or `sudo`. But it lists the children of
     /// each program.
@@ -127,19 +126,6 @@ mod macos {
                 }),
         };
         parent.filter(|parent| *parent != 0)
-    }
-
-    pub(super) fn arguments(pid: u32) -> Option<Vec<String>> {
-        let pid = Pid::from_u32(pid);
-        let mut system = System::new().ok()?;
-        system.refresh_processes_specifics(
-            ProcessesToUpdate::Some(&[pid]),
-            false,
-            ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always),
-        );
-        let arguments = system.process(pid)?.cmd().iter();
-        let arguments = arguments.map(|argument| argument.to_string_lossy().into_owned());
-        Some(arguments.collect())
     }
 }
 

@@ -1,5 +1,9 @@
 //! The command line. It uses the names of the `hermes` commands and options.
 
+mod argparse;
+mod doctor;
+mod sessions;
+mod terminal;
 mod webhook;
 mod whatsapp;
 
@@ -43,6 +47,12 @@ enum Command {
     /// Manage dynamic webhook subscriptions
     #[command(name = "webhook", disable_help_flag = true)]
     Webhook(webhook::Options),
+    /// Check, repair and shrink the session store
+    #[command(name = "sessions", disable_help_flag = true)]
+    Sessions(sessions::Options),
+    /// Check the session store
+    #[command(name = "doctor", disable_help_flag = true)]
+    Doctor(doctor::Options),
 }
 
 #[derive(Debug, Subcommand)]
@@ -113,6 +123,8 @@ impl Cli {
         let home = HomeSources::from_env(self.profile);
         let result = match self.command {
             Command::Gateway(Gateway::Run(options)) => return run_gateway(home, options).await,
+            Command::Sessions(options) => return Ok(options.run(home).await),
+            Command::Doctor(options) => return Ok(options.run(home).await),
             Command::WhatsApp(options) => match home.setup_path().await {
                 Ok(path) => return Ok(options.run(path).await),
                 Err(error) => error,

@@ -228,7 +228,7 @@ fn compact(sql: &str) -> String {
 pub(super) const OLD_TABLE: &str = "fts_v22_trash_";
 
 /// Whether tables of an older form wait for their end.
-pub(super) fn has_old_tables(conn: &Connection) -> rusqlite::Result<bool> {
+pub(crate) fn has_old_tables(conn: &Connection) -> rusqlite::Result<bool> {
     Ok(!old_tables(conn)?.is_empty())
 }
 

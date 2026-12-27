@@ -8,7 +8,9 @@ mod attempts;
 mod backup;
 mod copy;
 mod health;
+mod reconcile;
 mod steps;
+mod structure;
 
 use std::{
     collections::HashSet,
@@ -22,7 +24,7 @@ use rusqlite::{Connection, ErrorCode};
 use tracing::{error, warn};
 
 use crate::{
-    StoreOptions,
+    StoreError, StoreOptions,
     error::{is_lock, sqlite_message},
     files::{
         beside,
@@ -39,6 +41,8 @@ pub(crate) use attempts::fingerprint;
 #[cfg(test)]
 pub(crate) use backup::{save as save_backup, space_problems};
 pub(crate) use health::{Health, check};
+pub(crate) use reconcile::{add_missing_parts, missing_part};
+pub(crate) use structure::is_damaged as has_structural_damage;
 
 /// The files that `SQLite` puts beside a database.
 const SIDE_FILES: [&str; 3] = ["-wal", "-shm", "-journal"];
@@ -55,70 +59,106 @@ pub(crate) fn is_first_try(path: &Path) -> bool {
         .insert(path.to_owned())
 }
 
-/// Returns `true` if the file works now. The log says why it does not.
-pub(crate) fn repair(path: &Path, options: &StoreOptions) -> bool {
-    repair_for(WAIT_FOR_REPAIR, path, options)
+/// What a repair did.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Report {
+    /// How the file came to work. `None` if it does not.
+    pub(crate) strategy: Option<&'static str>,
+    pub(crate) backup: Option<PathBuf>,
+    /// Why the file does not work.
+    pub(crate) error: Option<String>,
 }
 
-pub(crate) fn repair_for(wait: Duration, path: &Path, options: &StoreOptions) -> bool {
+/// Returns `true` if the file works now. The log says why it does not.
+pub(crate) fn repair(path: &Path, options: &StoreOptions) -> bool {
+    repair_for(WAIT_FOR_REPAIR, path, options, true)
+        .strategy
+        .is_some()
+}
+
+/// A repair that the person asked for.
+pub(crate) fn repair_now(path: &Path, options: &StoreOptions, with_backup: bool) -> Report {
+    repair_for(WAIT_FOR_REPAIR, path, options, with_backup)
+}
+
+pub(crate) fn repair_for(
+    wait: Duration,
+    path: &Path,
+    options: &StoreOptions,
+    with_backup: bool,
+) -> Report {
     crate::startup_progress::report(Duration::from_mins(15), "state_db_repair");
+    let mut report = Report::default();
+    match try_repair(wait, path, options, with_backup, &mut report.backup) {
+        Ok(strategy) => report.strategy = Some(strategy),
+        Err(stopped) => report.error = Some(stopped.reason),
+    }
+    report
+}
+
+fn try_repair(
+    wait: Duration,
+    path: &Path,
+    options: &StoreOptions,
+    with_backup: bool,
+    backup: &mut Option<PathBuf>,
+) -> Result<&'static str, Stopped> {
     if !path.exists() {
-        return false;
+        let reason = format!("{} does not exist", show_path(path));
+        return Err(Stopped::by(reason, None));
     }
     let Some(_lock) = lock(path, wait) else {
         // The other program can have repaired the file.
-        return check(path) == Health::Works;
+        if check(path) == Health::Works {
+            return Ok("repaired_by_other_process");
+        }
+        let reason = "could not obtain the state.db repair lock (held by another process, or the lock file was \
+                      unopenable); skipped schema surgery to avoid racing a concurrent repairer";
+        return Err(Stopped::by(reason.to_owned(), None));
     };
     if attempts::are_used_up(path) {
-        let text = attempts::used_up_text(path, options);
-        error!(target: LOG, "state.db repair skipped: {text}");
-        return false;
+        let reason = attempts::used_up_text(path, options);
+        return Err(Stopped::new("skipped", reason, None));
     }
     if is_in_use(path, options) {
-        error!(
-            target: LOG,
-            "state.db repair skipped: a live writer still holds state.db; skipped schema surgery to avoid tearing b-tree \
-             pages under a concurrent writer. Stop the gateway (hermes gateway stop) and retry.",
-        );
-        return false;
+        let reason = "a live writer still holds state.db; skipped schema surgery to avoid tearing b-tree pages under a \
+                      concurrent writer. Stop the gateway (hermes gateway stop) and retry.";
+        return Err(Stopped::new("skipped", reason.to_owned(), None));
     }
     let journal = connect(path, BUSY_TIMEOUT)
         .ok()
         .and_then(|conn| journal::present_mode(&conn).ok().flatten());
-    match repair_locked(path, options, journal.as_ref()) {
-        Ok(()) => {
-            attempts::forget(path);
-            true
-        }
-        Err(Stopped::Untried) => false,
-        Err(Stopped::Failed) => {
-            attempts::count(path);
-            false
-        }
+    let repaired = repair_locked(path, options, journal.as_ref(), with_backup, backup);
+    match &repaired {
+        Ok(_) => attempts::forget(path),
+        Err(stopped) if stopped.is_a_try => attempts::count(path),
+        Err(_) => {}
     }
+    repaired
 }
 
 /// Why the file is as it was before.
 #[derive(Debug, PartialEq, Eq)]
-enum Stopped {
-    /// Something else is wrong, for example a full disk. A later try can work.
-    Untried,
-    /// The damage is too large. After some tries, there is no reason to try again.
-    Failed,
+struct Stopped {
+    reason: String,
+    /// The damage is too large. After some tries, there is no reason to try again. Without this, something else is wrong,
+    /// for example a full disk, and a later try can work.
+    is_a_try: bool,
 }
 
 impl Stopped {
     /// Writes the reason into the log. Only damage counts as a try.
-    fn new(verb: &str, reason: &str, cause: Option<&rusqlite::Error>) -> Self {
+    fn new(verb: &str, reason: String, cause: Option<&rusqlite::Error>) -> Self {
         error!(target: LOG, "state.db repair {verb}: {reason}");
-        Self::by(cause)
+        Self::by(reason, cause)
     }
 
-    fn by(cause: Option<&rusqlite::Error>) -> Self {
-        match cause.and_then(rusqlite::Error::sqlite_error_code) {
-            Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) => Self::Failed,
-            _ => Self::Untried,
-        }
+    fn by(reason: String, cause: Option<&rusqlite::Error>) -> Self {
+        let is_a_try = matches!(
+            cause.and_then(rusqlite::Error::sqlite_error_code),
+            Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase)
+        );
+        Self { reason, is_a_try }
     }
 }
 
@@ -146,7 +186,7 @@ fn lock(path: &Path, wait: Duration) -> Option<FileLock> {
 }
 
 /// `SQLite` cannot see a program that only reads, and it cannot ask a damaged file. So the open files count first.
-fn is_in_use(path: &Path, options: &StoreOptions) -> bool {
+pub(crate) fn is_in_use(path: &Path, options: &StoreOptions) -> bool {
     if !foreign_holders(path, options.home.as_deref()).is_empty() {
         return true;
     }
@@ -176,7 +216,7 @@ fn sync_completely(conn: &Connection) -> rusqlite::Result<()> {
 }
 
 /// While the connection is open, no other program can use the file.
-fn connect_alone(path: &Path, begin: &str) -> rusqlite::Result<LiveConnection> {
+pub(crate) fn connect_alone(path: &Path, begin: &str) -> rusqlite::Result<LiveConnection> {
     let conn = connect(path, Duration::ZERO)?;
     for statement in ["PRAGMA locking_mode=EXCLUSIVE", begin, "ROLLBACK"] {
         conn.execute_batch(statement)?;
@@ -184,33 +224,47 @@ fn connect_alone(path: &Path, begin: &str) -> rusqlite::Result<LiveConnection> {
     Ok(conn)
 }
 
+/// Copies a file that another program can use.
+pub(crate) fn copy_to(path: &Path, from: &Connection, to: &Path) -> Result<(), StoreError> {
+    let mut to = connect(to, BUSY_TIMEOUT)?;
+    copy::copy(path, from, &mut to).map_err(|error| match error {
+        copy::Error::Sqlite(error) => error.into(),
+        error => StoreError::Backup(error.to_string()),
+    })
+}
+
 fn repair_locked(
     path: &Path,
     options: &StoreOptions,
     journal: Option<&JournalMode>,
-) -> Result<(), Stopped> {
+    with_backup: bool,
+    backup: &mut Option<PathBuf>,
+) -> Result<&'static str, Stopped> {
     let scratch = beside(path, ".repair-scratch");
     remove_database(&scratch).map_err(|failures| {
         let reason =
             format!("could not remove a stale repair snapshot before probing state.db: {failures}");
-        Stopped::new("aborted", &reason, None)
+        Stopped::new("aborted", reason, None)
     })?;
     // Another program can have repaired the file while this one waited for the lock.
     match check(path) {
-        Health::Works => return Ok(()),
+        Health::Works => return Ok("already_healthy"),
         Health::Damaged { .. } => {}
         Health::Unknown(reason) => {
             let reason = format!("could not check state.db before repair: {reason}");
-            return Err(Stopped::new("aborted", &reason, None));
+            return Err(Stopped::new("aborted", reason, None));
         }
     }
-    let backup = backup::save(path).map_err(|reason| {
-        let reason = format!(
-            "pre-repair backup refused; aborting schema repair to avoid mutating the only copy of the damaged DB: \
-             {reason}"
-        );
-        Stopped::new("aborted", &reason, None)
-    })?;
+    if with_backup {
+        let saved = backup::save(path).map_err(|reason| {
+            let reason = format!(
+                "pre-repair backup refused; aborting schema repair to avoid mutating the only copy of the damaged DB: \
+                 {reason}"
+            );
+            Stopped::new("aborted", reason, None)
+        })?;
+        *backup = Some(saved);
+    }
     // The backup is complete, so nothing opens the file without `SQLite` from here on.
     let mut guard = connect_alone(path, "BEGIN EXCLUSIVE").map_err(|error| {
         let reason = format!(
@@ -218,12 +272,12 @@ fn repair_locked(
              concurrent writer. Stop the gateway and retry: {}",
             sqlite_message(&error)
         );
-        Stopped::new("skipped", &reason, Some(&error))
+        Stopped::new("skipped", reason, Some(&error))
     })?;
     if let Some(reason) = backup::no_space_for_repair(path) {
-        return Err(Stopped::new("aborted", &reason, None));
+        return Err(Stopped::new("aborted", reason, None));
     }
-    let result = repair_copy(path, &scratch, &mut guard, &backup);
+    let result = repair_copy(path, &scratch, &mut guard, backup.as_deref());
     if result.is_ok() {
         restore_journal(path, options, journal, &guard);
     }
@@ -237,8 +291,8 @@ fn repair_copy(
     path: &Path,
     scratch: &Path,
     guard: &mut LiveConnection,
-    backup: &Path,
-) -> Result<(), Stopped> {
+    backup: Option<&Path>,
+) -> Result<&'static str, Stopped> {
     let shown = show_path(path);
     let staged = connect(scratch, BUSY_TIMEOUT)
         .map_err(copy::Error::from)
@@ -246,7 +300,7 @@ fn repair_copy(
     staged.map_err(|error| {
         let reason =
             format!("could not stage a complete SQLite repair snapshot of {shown}: {error}");
-        Stopped::new("aborted", &reason, error.of_sqlite())
+        Stopped::new("aborted", reason, error.of_sqlite())
     })?;
     let repaired = steps::run(scratch).and_then(|step| {
         // The file itself stays, because other programs could still have the old one open after an exchange.
@@ -255,20 +309,22 @@ fn repair_copy(
             .and_then(|from| copy::copy(scratch, &from, guard))
             .map_err(|error| {
                 error!(target: LOG, "state.db repair promotion failed: {error}");
-                Stopped::by(error.of_sqlite())
+                let reason =
+                    format!("repaired snapshot could not be promoted transactionally: {error}");
+                Stopped::by(reason, error.of_sqlite())
             })?;
         warn!(
             target: LOG,
             "state.db repaired via '{step}' and promoted transactionally: {shown}",
         );
-        Ok(())
+        Ok(step)
     });
     if repaired.is_err() {
+        let backup = backup.map_or_else(|| "None".to_owned(), |path| show_path(path).to_string());
         error!(
             target: LOG,
             "state.db schema repair could not recover {shown} automatically (no committed canonical data was modified or \
-             lost; backup: {}); manual restore from backup may be required.",
-            show_path(&backup),
+             lost; backup: {backup}); manual restore from backup may be required.",
         );
     }
     repaired
@@ -426,8 +482,12 @@ mod tests {
         let mut guard = LiveConnection::open(&path)?;
         *guard = Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         assert_eq!(
-            repair_copy(&path, &scratch, &mut guard, &backup),
-            Err(Stopped::Untried)
+            repair_copy(&path, &scratch, &mut guard, Some(&backup)),
+            Err(Stopped {
+                reason: "repaired snapshot could not be promoted transactionally: attempt to write a readonly database"
+                    .to_owned(),
+                is_a_try: false,
+            })
         );
         drop(guard);
         assert_eq!(check(&scratch), Health::Works);
@@ -439,17 +499,18 @@ mod tests {
     fn only_damage_counts_as_a_try() {
         let error = |code| rusqlite::Error::SqliteFailure(ffi::Error::new(code), None);
         for (cause, expected) in [
-            (Some(error(ffi::SQLITE_CORRUPT)), Stopped::Failed),
-            (Some(error(ffi::SQLITE_NOTADB)), Stopped::Failed),
-            (Some(error(ffi::SQLITE_FULL)), Stopped::Untried),
-            (Some(error(ffi::SQLITE_BUSY)), Stopped::Untried),
-            (Some(error(ffi::SQLITE_IOERR)), Stopped::Untried),
-            (None, Stopped::Untried),
+            (Some(error(ffi::SQLITE_CORRUPT)), true),
+            (Some(error(ffi::SQLITE_NOTADB)), true),
+            (Some(error(ffi::SQLITE_FULL)), false),
+            (Some(error(ffi::SQLITE_BUSY)), false),
+            (Some(error(ffi::SQLITE_IOERR)), false),
+            (None, false),
         ] {
-            assert_eq!(Stopped::by(cause.as_ref()), expected, "{cause:?}");
+            let stopped = Stopped::by("the reason".to_owned(), cause.as_ref());
+            assert_eq!(stopped.is_a_try, expected, "{cause:?}");
         }
         let damaged = copy::Error::from(error(ffi::SQLITE_CORRUPT));
-        assert_eq!(Stopped::by(damaged.of_sqlite()), Stopped::Failed);
+        assert!(Stopped::by(String::new(), damaged.of_sqlite()).is_a_try);
     }
 
     #[test]

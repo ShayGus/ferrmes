@@ -2,7 +2,6 @@
 //! Behavior and diagnostics from Hermes v1.0.8 (MIT, see test-kit/HERMES-LICENSE).
 
 mod copy;
-mod maintenance;
 mod restore;
 mod verify;
 

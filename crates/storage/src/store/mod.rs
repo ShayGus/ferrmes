@@ -1,5 +1,6 @@
 //! The open file.
 
+mod compact;
 #[cfg(test)]
 mod file_cases;
 mod guard;

@@ -52,20 +52,33 @@ pub(crate) fn uses_deleted_log(_database: &Path) -> bool {
     false
 }
 
-/// The same for this program only. Hermes looks for it only on Linux.
+/// The programs with such a log, each of them one time.
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+pub(crate) fn deleted_log_holders(_database: &Path) -> Vec<u32> {
+    Vec::new()
+}
+
+/// How many programs have the database itself open, with this one. `None` if nobody can say it.
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+pub(crate) fn count(_database: &Path) -> Option<usize> {
+    None
+}
+
+/// The same as [`uses_deleted_log`] for this program only. Hermes looks for it only on Linux.
 #[cfg(not(target_os = "linux"))]
 pub(crate) fn holds_deleted_log(_database: &Path) -> bool {
     false
 }
 
 #[cfg(target_os = "linux")]
-pub(crate) use linux::{foreign_holders, holds_deleted_log, uses_deleted_log};
+pub(crate) use linux::{
+    count, deleted_log_holders, foreign_holders, holds_deleted_log, uses_deleted_log,
+};
 #[cfg(target_os = "macos")]
-pub(crate) use macos::{foreign_holders, uses_deleted_log};
+pub(crate) use macos::{count, deleted_log_holders, foreign_holders, uses_deleted_log};
 
 /// Linux writes this after the name of a file that somebody removed. `None` for another name.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-pub(super) fn deleted_path(name: &Path) -> Option<&Path> {
+pub(crate) fn deleted_path(name: &Path) -> Option<&Path> {
     use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
     let bytes = name.as_os_str().as_bytes().strip_suffix(b" (deleted)")?;
     Some(Path::new(OsStr::from_bytes(bytes)))
@@ -289,10 +302,32 @@ mod linux {
     }
 
     pub(crate) fn uses_deleted_log(database: &Path) -> bool {
+        with_deleted_log(database, |pids| pids.next().is_some())
+    }
+
+    pub(crate) fn deleted_log_holders(database: &Path) -> Vec<u32> {
+        with_deleted_log(database, |pids| pids.collect())
+    }
+
+    pub(crate) fn count(database: &Path) -> Option<usize> {
+        let database = resolved(database);
+        let has_it = |pid: &u32| {
+            let open_files = open_files(*pid).unwrap_or_default();
+            open_files
+                .iter()
+                .any(|file| fs::read_link(file).is_ok_and(|name| name == database))
+        };
+        Some(processes().ok()?.iter().filter(|pid| has_it(pid)).count())
+    }
+
+    fn with_deleted_log<T: Default>(
+        database: &Path,
+        judge: impl FnOnce(&mut dyn Iterator<Item = u32>) -> T,
+    ) -> T {
         match processes() {
             Ok(pids) => {
                 let files = log_files(database);
-                pids.into_iter().any(|pid| has_deleted(pid, &files))
+                judge(&mut pids.into_iter().filter(|pid| has_deleted(*pid, &files)))
             }
             Err(error) => {
                 debug!(
@@ -301,7 +336,7 @@ mod linux {
                     show_path(database),
                     os_error(&error, &[Path::new("/proc")]),
                 );
-                false
+                T::default()
             }
         }
     }

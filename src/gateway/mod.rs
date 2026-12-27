@@ -5,6 +5,7 @@
 
 #[cfg(test)]
 mod bridge;
+mod command;
 mod config;
 mod control;
 mod disk;
@@ -56,8 +57,10 @@ use tracing::level_filters::LevelFilter;
 
 use crate::logging::Log;
 
+pub(crate) use command::CommandHome;
 pub(crate) use home::{HomeSources, root_of};
 pub(crate) use host::Manner;
+pub(crate) use host::describe_gateway;
 pub(crate) use ownership::replace_lifecycle_file;
 
 use config::{Config, ConfigError, Environment};

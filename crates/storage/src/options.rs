@@ -157,6 +157,15 @@ impl DatabaseSettings {
         }
     }
 
+    /// The journal that `config.yaml` asks for: `delete` or `wal`.
+    #[must_use]
+    pub fn configured_journal(&self) -> &'static str {
+        match self.now().journal {
+            ConfiguredJournal::Delete => "delete",
+            ConfiguredJournal::Unset | ConfiguredJournal::WriteAheadLog => "wal",
+        }
+    }
+
     /// The settings for a connection that opens now.
     pub(crate) fn now(&self) -> Cow<'_, Self> {
         let Some(Source(file)) = &self.source else {

@@ -11,6 +11,7 @@ use std::{
     fmt::{self, Write as _},
     fs::{self, DirBuilder, File, OpenOptions, Permissions},
     io::{self, IsTerminal as _, Write as _},
+    iter,
     os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
     thread,
@@ -18,6 +19,7 @@ use std::{
 };
 
 use chrono::Utc;
+use ferrmes_storage::profile_lock::read_record;
 use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::{
@@ -562,6 +564,46 @@ impl HostRecord {
             updated_at: String::new(),
         }
     }
+}
+
+/// The gateway of the user in a text for the person, if one runs and has this home or another one of its install.
+///
+/// The words are those of `gateway/host_topology.py` of Hermes.
+pub(crate) fn describe_gateway(home: &Path) -> Option<String> {
+    let host = Host {
+        folder: folder(|name| env::var(name).ok()),
+        root: home::root_of(home),
+        is_supervised: false,
+        is_standalone: false,
+        service: None,
+    };
+    let owner = host
+        .owner()
+        .filter(|owner| owner.create_time.is_some() && owner.is_alive(&host.lock_path()))
+        .filter(|owner| !is_of_another_install(&owner.home, home));
+    let (pid, profiles) = if let Some(owner) = owner {
+        (owner.pid, owner.profiles)
+    } else {
+        // A gateway of an older Hermes has no record for the user.
+        let root = ProfileHome::existing(&host.root)?;
+        let pid = RunningGateway::find(&root)?.pid;
+        let state = read_record(&root.path().join("gateway_state.json"));
+        let served = state.map(|state| texts(&state["served_profiles"]));
+        let others = served
+            .into_iter()
+            .flatten()
+            .filter(|name| name.trim().to_lowercase() != home::DEFAULT_PROFILE);
+        let first = home::DEFAULT_PROFILE.to_owned();
+        (pid, iter::once(first).chain(others).collect())
+    };
+    let profiles = if profiles.is_empty() {
+        "an unknown profile set".to_owned()
+    } else {
+        profiles.join(", ")
+    };
+    Some(format!(
+        "the host gateway (PID {pid}) serving profiles {profiles}"
+    ))
 }
 
 /// The gateway that a record names. It can have ended.

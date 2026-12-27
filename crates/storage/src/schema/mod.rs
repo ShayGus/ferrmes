@@ -94,6 +94,15 @@ pub(crate) fn complete(conn: &Connection, database: &Path) -> Result<(), StoreEr
     Ok(())
 }
 
+/// Only the tables, columns and indexes that are missing. The rows stay as they are, and so does the version of the file.
+pub(crate) fn add_declared(conn: &Connection, folder: &Path) -> Result<(), StoreError> {
+    // An index can need a column that an old table does not have.
+    columns::add_missing(conn, folder)?;
+    conn.execute_batch(DECLARED)?;
+    columns::add_missing(conn, folder)?;
+    Ok(conn.execute_batch(META_INDEXES)?)
+}
+
 /// An older Hermes saved messages without the mark that they are visible, and then nobody saw them.
 fn show_hidden_messages(conn: &Connection) -> rusqlite::Result<()> {
     // First a read: also a write that changes nothing waits for other programs.

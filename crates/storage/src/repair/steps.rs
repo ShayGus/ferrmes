@@ -53,11 +53,13 @@ const STEPS: [Step; 4] = [
 
 /// Changes the copy until it works. Returns the name of the step that did it.
 pub(super) fn run(copy: &Path) -> Result<&'static str, Stopped> {
+    let mut last_reason = String::new();
     for step in STEPS {
         let done = connect(copy, BUSY_TIMEOUT).and_then(|conn| (step.run)(&conn));
         if let Err(error) = done {
+            last_reason = sqlite_message(&error);
             if let Some(failure) = step.failure {
-                warn!(target: LOG, "{failure}: {}", sqlite_message(&error));
+                warn!(target: LOG, "{failure}: {last_reason}");
             }
             continue;
         }
@@ -66,14 +68,17 @@ pub(super) fn run(copy: &Path) -> Result<&'static str, Stopped> {
                 warn!(target: LOG, "{}: {}", step.success, show_path(&copy));
                 return Ok(step.name);
             }
-            Health::Damaged { .. } => {}
+            Health::Damaged { reason, .. } => last_reason = reason,
             Health::Unknown(reason) => {
                 let reason = format!("could not check repaired snapshot: {reason}");
-                return Err(Stopped::new("aborted", &reason, None));
+                return Err(Stopped::new("aborted", reason, None));
             }
         }
     }
-    Err(Stopped::Failed)
+    Err(Stopped {
+        reason: last_reason,
+        is_a_try: true,
+    })
 }
 
 fn fill_search_indexes(conn: &Connection) -> rusqlite::Result<()> {

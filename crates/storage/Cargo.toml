@@ -38,7 +38,7 @@ procfs = { version = "0.18.0", default-features = false }
 caseless = "0.2.2"
 ferrmes-open-file-lock.workspace = true
 libproc = "0.14.11"
-# Only for the parents of this program: a command line of macOS needs `unsafe` code otherwise.
+# A command line of macOS needs `unsafe` code otherwise.
 sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 
 [dev-dependencies]

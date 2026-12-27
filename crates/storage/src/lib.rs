@@ -18,6 +18,7 @@
 //! # Ok::<_, Box<dyn std::error::Error>>(())
 //! ```
 
+mod admin;
 pub mod backup;
 mod columns;
 pub mod disk_space;
@@ -26,6 +27,7 @@ mod files;
 mod hermes_format;
 mod holders;
 mod journal;
+mod maintenance;
 mod messages;
 mod notices;
 mod options;
@@ -41,6 +43,7 @@ mod store;
 #[cfg(test)]
 mod testing;
 
+pub use admin::{Health, Journal, Repair, Statistics, StoreAdmin, WaitingRebuild};
 pub use error::{SqliteProblem, StoreError, says_disk_full};
 pub use files::folder::make as make_profile_dir;
 pub use hermes_format::repr::str_repr;
@@ -52,7 +55,7 @@ pub use messages::{
 pub use notices::{Notices, RECOVERY_GUIDE, StorageFailure, cause_in, failure_details};
 pub use options::{DatabaseSettings, StoreOptions, expand_variables, profile_option};
 pub use search::{MessageSearch, SearchContext, SearchHit, SearchOrder};
-pub use search_index::renewal::{FileSize, Renewal, Unfinished};
+pub use search_index::renewal::{FileSize, Renewal, RenewalStep, RenewalWatch, Unfinished};
 pub use sessions::local::{LocalChat, NewReceipt, NextPart, TurnUsage, iso_local, iso_local_in};
 pub use store::{
     SmallValue, StorageProbe, Store,

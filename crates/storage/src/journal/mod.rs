@@ -9,7 +9,7 @@ mod disk;
 mod once;
 mod settings;
 
-use std::{fmt, thread, time::Duration};
+use std::{fmt, path::Path, thread, time::Duration};
 
 use rusqlite::{Connection, ErrorCode, OptionalExtension, types::ValueRef};
 use tracing::debug;
@@ -96,6 +96,11 @@ pub(crate) fn choose(
         configured: settings.journal,
     };
     choice.make()
+}
+
+/// Whether the file is in a folder of the computer around a virtual machine.
+pub(crate) fn is_shared_with_host(file: &Path) -> bool {
+    Disk::of(file) == Disk::SharedWithHost
 }
 
 /// The mode in the header of the file, or `None` if nobody can read it now. A damaged file gives an error.
