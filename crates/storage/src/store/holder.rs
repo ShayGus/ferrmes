@@ -84,8 +84,9 @@ impl Holder {
         creator: Creator,
     ) -> Result<Self, StoreError> {
         test_run::check(path)?;
-        let (opened, number) =
-            open_file(wait, path, &options).inspect_err(last_open_error::note)?;
+        let (opened, number) = open_file(wait, path, &options)
+            .inspect_err(|error| super::release_on_full(error, options.home.as_deref()))
+            .inspect_err(last_open_error::note)?;
         let Opened {
             conn,
             index,
@@ -177,6 +178,7 @@ impl Holder {
     ) -> Result<T, StoreError> {
         let turn = self.turns.wait(None);
         self.with_writer(&turn, reopens_for, work)
+            .inspect_err(|error| super::release_on_full(error, self.options.home.as_deref()))
     }
 
     /// Does work with the connection that writes, if it is open.
@@ -250,6 +252,7 @@ impl Holder {
     ) -> Result<T, StoreError> {
         let site = Site::of(&work);
         with_retries(&self.path, || self.try_read(wait, site, &mut work))
+            .inspect_err(|error| super::release_on_full(error, self.options.home.as_deref()))
     }
 
     /// See [`Store::read_once`](super::Store::read_once).
@@ -259,6 +262,7 @@ impl Holder {
         mut work: impl FnMut(&Connection) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
         self.try_read(wait, Site::of(&work), &mut work)
+            .inspect_err(|error| super::release_on_full(error, self.options.home.as_deref()))
     }
 
     fn try_read<T>(

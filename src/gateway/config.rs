@@ -354,13 +354,7 @@ impl Config {
             Some(number @ (Yaml::Float(_) | Yaml::Integer(_))) => number.to_float() != Some(0.0),
             _ => true,
         };
-        let timeout = self
-            .setting("gateway", "startup_watchdog_timeout_seconds")
-            .and_then(|value| match value {
-                Yaml::Null => None,
-                Yaml::Text(text) => Some(env.expand(text)),
-                other => Some(other.to_string()),
-            });
+        let timeout = self.watchdog_timeout(env);
         let explicit = |name| {
             std::env::var_os(name)
                 .map(|value| value.to_string_lossy().into_owned())
@@ -374,6 +368,15 @@ impl Config {
             enabled,
             timeout.as_deref(),
         );
+    }
+
+    fn watchdog_timeout(&self, env: &Environment) -> Option<String> {
+        match self.setting("gateway", "startup_watchdog_timeout_seconds") {
+            None => Some(crate::startup_watchdog::DEFAULT_TIMEOUT.to_string()),
+            Some(Yaml::Null) => None,
+            Some(Yaml::Text(text)) => Some(env.expand(text)),
+            Some(other) => Some(other.to_string()),
+        }
     }
 
     fn number(&self, section: &str, name: &str) -> Option<f64> {
@@ -972,6 +975,21 @@ unknown_section: {a: [1, 2]}
             refused("model: {default: m, base_url: 'example.com/v1'}"),
             RouteError::BaseUrl("example.com/v1".to_owned())
         );
+    }
+
+    #[test]
+    fn disk_watchdog_rearms_with_the_hermes_default_but_not_explicit_null() {
+        for (yaml, expected) in [
+            ("gateway: {}", Some("300")),
+            ("gateway: {startup_watchdog_timeout_seconds: null}", None),
+            (
+                "gateway: {startup_watchdog_timeout_seconds: 45}",
+                Some("45"),
+            ),
+        ] {
+            let config = config(yaml, "");
+            assert_eq!(config.watchdog_timeout(&config.env).as_deref(), expected);
+        }
     }
 
     #[test]

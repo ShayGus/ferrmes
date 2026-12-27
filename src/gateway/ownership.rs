@@ -596,6 +596,21 @@ pub(super) fn replace_file(
     persist(NamedTempFile::new_in(folder_of(path)?)?, path, write)
 }
 
+pub(crate) fn replace_lifecycle_file(
+    path: &Path,
+    write: impl FnOnce(&mut NamedTempFile) -> io::Result<()>,
+) -> io::Result<()> {
+    let destination = behind(path)?;
+    let old = fs::metadata(&destination).ok();
+    let file = tempfile::Builder::new()
+        .permissions(Permissions::from_mode(0o666))
+        .tempfile_in(folder_of(&destination)?)?;
+    if let Some(old) = old {
+        file.as_file().set_permissions(old.permissions())?;
+    }
+    persist(file, &destination, write)
+}
+
 /// The file that a link leads to, also through other links and when it does not exist yet. Another path stays
 /// the same.
 fn behind(path: &Path) -> io::Result<PathBuf> {

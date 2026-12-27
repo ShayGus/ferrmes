@@ -13,7 +13,8 @@ use std::{
 use rustix::time::{ClockId, DynamicClockId, clock_gettime_dynamic};
 use serde_json::{Value, json};
 
-const DEFAULT: f64 = 300.0;
+pub(crate) const DEFAULT_TIMEOUT: u16 = 300;
+const DEFAULT: f64 = DEFAULT_TIMEOUT as f64;
 const FLOOR: f64 = 30.0;
 const MAX_CPU_EXTENSIONS: u8 = 3;
 const MAX_LEASE: Duration = Duration::from_mins(15);
@@ -82,10 +83,7 @@ fn timeout(raw: &str) -> f64 {
         Ok(n) if n <= 0.0 => DEFAULT,
         Ok(n) if n.is_nan() => n,
         Ok(n) => n.max(FLOOR),
-        Err(_) => {
-            tracing::warn!(target: TARGET, "Ignoring non-numeric {TIMEOUT_ENV}={raw:?}; using default {DEFAULT:.0}s");
-            DEFAULT
-        }
+        Err(_) => DEFAULT,
     }
 }
 
@@ -111,11 +109,16 @@ pub(crate) fn configure(
     if env_timeout.is_none() && config_timeout.is_some() {
         disarm();
     }
-    arm_at(
-        home,
-        exit_code,
-        env_timeout.or(config_timeout).unwrap_or_default(),
-    );
+    let raw = env_timeout.or(config_timeout).unwrap_or_default().trim();
+    if !raw.is_empty() && raw.parse::<f64>().is_err() {
+        let shown = if raw.contains('\'') && !raw.contains('"') {
+            format!("{raw:?}")
+        } else {
+            format!("'{}'", raw.escape_debug().to_string().replace("\\\"", "\""))
+        };
+        tracing::warn!(target: TARGET, "Ignoring non-numeric {TIMEOUT_ENV}={shown}; using default {DEFAULT:.0}s");
+    }
+    arm_at(home, exit_code, raw);
 }
 
 fn arm_at(home: PathBuf, exit_code: u8, raw: &str) -> bool {
@@ -297,7 +300,7 @@ impl Watchdog {
                 }
                 Step::Leased { phase, left } => {
                     drop(state);
-                    tracing::warn!(target: TARGET, "Gateway startup exceeded {:.0}s but phase {phase:?} holds a progress lease for another {:.0}s — honoring it.", self.timeout, left.as_secs_f64());
+                    tracing::warn!(target: TARGET, "Gateway startup exceeded {:.0}s but phase '{phase}' holds a progress lease for another {:.0}s — honoring it.", self.timeout, left.as_secs_f64());
                     last_cpu = cpu();
                 }
                 Step::Extended { count, delta } => {
@@ -316,29 +319,26 @@ impl Watchdog {
     fn fire(&self, fire: &Fire) -> ! {
         let (done, finished) = mpsc::channel::<()>();
         let exit_code = self.exit_code;
-        let escort = thread::Builder::new()
+        let _escort = thread::Builder::new()
             .name("gateway-startup-watchdog-exit-escort".into())
             .spawn(move || {
                 if finished.recv_timeout(FORENSICS_BOUND).is_err() {
                     ferrmes_watchdog_sys::exit(exit_code);
                 }
             });
-        if escort.is_err() {
-            ferrmes_watchdog_sys::exit(exit_code);
-        }
         let elapsed = self.started.elapsed().as_secs_f64();
         let reason = format!(
             "Gateway startup did not reach a live event loop within {:.0}s (elapsed {elapsed:.0}s, {} extension(s)), holds no progress lease and shows no CPU progress; dumping all thread stacks and exiting with code {} so the service supervisor can restart it (OOF-298).",
             self.timeout, fire.extensions, self.exit_code
         );
-        tracing::error!(target: TARGET, "{reason}");
+        tracing::event!(name: "startup_watchdog.fired", target: TARGET, tracing::Level::ERROR, "{reason}");
         let record = json!({
             "ts": timestamp(), "tag": "startup_watchdog.fired", "pid": std::process::id(),
             "timeout_s": self.timeout, "elapsed_s": (elapsed * 1000.0).round() / 1000.0,
             "extensions": fire.extensions, "lease_count": fire.leases,
             "last_lease_phase": fire.last_phase, "exit_code": self.exit_code,
         });
-        let mut dump = open_dump(&self.home, &record).map_err(|error| {
+        let mut dump = open_dump(&self.home, &record, self.timeout).map_err(|error| {
             tracing::debug!(target: TARGET, "Failed to write startup watchdog dump record: {error}");
             error
         }).ok();
@@ -353,7 +353,7 @@ impl Watchdog {
         {
             tracing::debug!(target: TARGET, "Startup watchdog file-based stack dump failed: {error}");
         }
-        let _stderr = writeln!(io::stderr().lock(), "{reason}\n{stack}");
+        let _stderr = writeln!(io::stderr().lock(), "{stack}");
         let (saved, ledger) = mpsc::channel();
         let home = self.home.clone();
         let _thread = thread::Builder::new().name("gateway-startup-watchdog-ledger".into()).spawn(move || {
@@ -368,13 +368,22 @@ impl Watchdog {
     }
 }
 
-fn open_dump(home: &Path, record: &Value) -> io::Result<fs::File> {
+fn open_dump(home: &Path, record: &Value, timeout: f64) -> io::Result<fs::File> {
     let folder = home.join("logs");
-    fs::create_dir_all(&folder)?;
+    ferrmes_storage::make_profile_dir(&folder, Some(home)).map_err(io::Error::other)?;
     let mut dump = fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(folder.join("gateway-startup-watchdog.log"))?;
+    let record = record.to_string();
+    // Python JSON writes a non-finite timeout as a bare token; serde_json encodes it as null.
+    let record = if timeout.is_nan() {
+        record.replacen("\"timeout_s\":null", "\"timeout_s\":NaN", 1)
+    } else if timeout.is_infinite() {
+        record.replacen("\"timeout_s\":null", "\"timeout_s\":Infinity", 1)
+    } else {
+        record
+    };
     writeln!(dump, "{record}")?;
     Ok(dump)
 }
@@ -389,7 +398,8 @@ fn write_ledger(home: &Path, code: u8) -> io::Result<()> {
     let pid = std::process::id();
     let previous = fs::read(&path)
         .ok()
-        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .filter(Value::is_object);
     if let Some(previous) = &previous
         && previous["pid"].as_u64() != Some(u64::from(pid))
     {
@@ -404,11 +414,8 @@ fn write_ledger(home: &Path, code: u8) -> io::Result<()> {
             }
         }
     }
-    fs::create_dir_all(&folder)?;
-    let mut file = tempfile::NamedTempFile::new_in(folder)?;
-    writeln!(file, "{exited}")?;
-    file.persist(path)?;
-    Ok(())
+    ferrmes_storage::make_profile_dir(&folder, Some(home)).map_err(io::Error::other)?;
+    crate::gateway::replace_lifecycle_file(&path, |file| write!(file, "{exited}"))
 }
 
 fn cpu() -> Option<Duration> {
@@ -530,6 +537,100 @@ mod tests {
                 last_phase: Some("brief_phase")
             })
         ));
+    }
+
+    // WD-005: a logging lock held by the stuck thread cannot stop the watchdog from exiting.
+    #[tokio::test]
+    async fn disk_watchdog_exits_even_if_logging_is_locked() {
+        const CHILD_HOME: &str = "FERRMES_TEST_WATCHDOG_LOG_LOCK_HOME";
+        if let Some(home) = env::var_os(CHILD_HOME) {
+            struct LockedLog(PathBuf, Arc<Mutex<()>>);
+
+            impl Write for LockedLog {
+                fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                    fs::write(self.0.join("logging-attempted"), bytes)?;
+                    let _lock = self.1.lock().unwrap();
+                    Ok(bytes.len())
+                }
+
+                fn flush(&mut self) -> io::Result<()> {
+                    Ok(())
+                }
+            }
+
+            let home = PathBuf::from(home);
+            let lock = Arc::new(Mutex::new(()));
+            let held = Arc::clone(&lock);
+            let log_home = home.clone();
+            tracing::subscriber::set_global_default(
+                tracing_subscriber::fmt()
+                    .with_ansi(false)
+                    .with_writer(move || LockedLog(log_home.clone(), Arc::clone(&held)))
+                    .finish(),
+            )
+            .unwrap();
+            let _lock = lock.lock().unwrap();
+            assert!(arm_at(home, 75, "nan"));
+            loop {
+                thread::park();
+            }
+        }
+
+        let home = tempfile::tempdir().unwrap();
+        let mut child = tokio::process::Command::new(env::current_exe().unwrap());
+        child
+            .args([
+                "--exact",
+                "startup_watchdog::tests::disk_watchdog_exits_even_if_logging_is_locked",
+            ])
+            .env(CHILD_HOME, home.path())
+            .kill_on_drop(true);
+        let ended = tokio::time::timeout(Duration::from_secs(15), child.output())
+            .await
+            .expect("the held log lock prevented the watchdog from ending startup")
+            .unwrap();
+        assert_eq!(
+            i64::from(ended.status.code().unwrap()),
+            answers()["watchdog"]["exit"]
+        );
+        let attempted = fs::read_to_string(home.path().join("logging-attempted")).unwrap();
+        assert!(attempted.contains("Gateway startup did not reach a live event loop"));
+    }
+
+    // WD-005: a replacement gateway keeps its own ledger, and an owned ledger keeps its file and start identity.
+    #[test]
+    fn disk_watchdog_ledger_respects_ownership_and_retains_file_metadata() {
+        use std::os::unix::fs::{PermissionsExt as _, symlink};
+
+        let home = tempfile::tempdir().unwrap();
+        let state = home.path().join("state");
+        fs::create_dir(&state).unwrap();
+        let link = state.join("gateway.lifecycle.json");
+        let record = home.path().join("service-lifecycle.json");
+        symlink(&record, &link).unwrap();
+        let foreign = json!({"pid": 0, "phase": "running"});
+        fs::write(&record, foreign.to_string()).unwrap();
+        fs::set_permissions(&record, fs::Permissions::from_mode(0o640)).unwrap();
+        write_ledger(home.path(), 75).unwrap();
+        assert_eq!(fs::read_to_string(&record).unwrap(), foreign.to_string());
+
+        let owned = json!({"pid": std::process::id(), "phase": "running", "start_time": 1798353126.5,
+                           "create_time": 1798353126.25});
+        fs::write(&record, owned.to_string()).unwrap();
+        write_ledger(home.path(), 75).unwrap();
+        let ended: Value = serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();
+        let oracle = answers();
+        for name in ["exit_code", "exit_reason", "phase"] {
+            assert_eq!(ended[name], oracle["watchdog"]["ledger"][name]);
+        }
+        for name in ["pid", "start_time", "create_time"] {
+            assert_eq!(ended[name], owned[name]);
+        }
+        assert!(link.is_symlink());
+        assert_eq!(
+            fs::metadata(record).unwrap().permissions().mode() & 0o777,
+            0o640
+        );
     }
 
     // WD-003: a failed process CPU reading does not grant extra startup time.

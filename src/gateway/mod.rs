@@ -56,8 +56,9 @@ use tracing::level_filters::LevelFilter;
 
 use crate::logging::Log;
 
-pub(crate) use home::HomeSources;
+pub(crate) use home::{HomeSources, root_of};
 pub(crate) use host::Manner;
+pub(crate) use ownership::replace_lifecycle_file;
 
 use config::{Config, ConfigError, Environment};
 use control::{ControlError, ControlSocket};
@@ -465,7 +466,10 @@ impl Gateway {
         });
         crate::startup_watchdog::disarm();
         let state = tokio::spawn(Arc::clone(&self).keep_the_state());
-        tokio::spawn(disk::keep_reserve(self.hang_up.clone()));
+        tokio::spawn(disk::keep_reserve(
+            self.home.path().to_owned(),
+            self.hang_up.clone(),
+        ));
         if self.is_only_for_chats {
             tracing::info!(
                 target: "gateway.run_sessions_only",

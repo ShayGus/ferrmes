@@ -34,6 +34,14 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"HERMES
     config.write_text("runtime:\n  disk_reserve_mb: 0\n", encoding="utf-8")
     tend_reserve()
     answer["reserve"]["disabled_exists"] = reserve.exists()
+    managed = root / "admin"
+    managed.mkdir()
+    (managed / "config.yaml").write_text("runtime: {disk_reserve_mb: 0}\n", encoding="utf-8")
+    config.write_text("runtime: {disk_reserve_mb: 1}\n", encoding="utf-8")
+    with patch.dict(os.environ, {"HERMES_MANAGED_DIR": str(managed)}):
+        storage_space.ensure_reserve(1)
+        tend_reserve()
+        answer["reserve"]["managed_off_exists"] = reserve.exists()
     storage_space.ensure_reserve(1)
     with contextlib.closing(sqlite3.connect(root / "state.db")) as db:
         db.execute("PRAGMA max_page_count = 2")
@@ -83,6 +91,18 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"HERMES
         holder = _registry.acquire(old)
         _registry.release(holder)
     answer["schema_phases"] = [[call.kwargs["phase"], call.args[0]] for call in progress.call_args_list]
+    from persistence.sqlite._state import repair
+
+    repair_home = root / "repair"
+    repair_home.mkdir()
+    repair_db = repair_home / "state.db"
+    holder = _registry.acquire(repair_db)
+    _registry.release(holder)
+    with patch.object(repair, "report_startup_progress") as phases:
+        with patch.object(watchdog, "report_startup_progress", phases):
+            repaired = repair.repair_state_db_schema(repair_db)
+    assert repaired["repaired"], repaired
+    answer["repair_phases"] = [[call.kwargs["phase"], call.args[0]] for call in phases.call_args_list]
     answer["timeouts"] = {}
     for raw in ("", "120", "5", "soon", "-1", "NaN", "Infinity"):
         with patch.dict(os.environ, {watchdog.ENV_STARTUP_WATCHDOG_TIMEOUT_S: raw}):

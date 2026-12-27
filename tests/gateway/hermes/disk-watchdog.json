@@ -22,9 +22,20 @@
       "room": "storage_unavailable"
     }
   },
+  "repair_phases": [
+    [
+      "state_db_repair",
+      900.0
+    ],
+    [
+      "state_db_repair_integrity_check",
+      900.0
+    ]
+  ],
   "reserve": {
     "bytes": 1048576,
     "disabled_exists": false,
+    "managed_off_exists": false,
     "released_notice": "The disk holding <home> is full. Hermes deleted its emergency reserve so it can keep working for now. Free some disk space: `hermes worktree prune --emergency` reclaims what old Hermes worktrees hold.",
     "varied": true
   },

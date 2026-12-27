@@ -80,19 +80,24 @@ pub fn process_home() -> Option<PathBuf> {
 #[must_use]
 pub fn process_paths() -> Option<(PathBuf, PathBuf)> {
     let home = process_home()?;
+    Some((root_of(&home), home))
+}
+
+/// Root that owns the reserve for an already selected profile home.
+#[must_use]
+pub fn root_of(home: &Path) -> PathBuf {
     let native = env::home_dir().as_deref().map(native_home);
-    let root = native
-        .filter(|native| resolved(&home).starts_with(resolved(native)))
+    native
+        .filter(|native| resolved(home).starts_with(resolved(native)))
         .unwrap_or_else(|| {
-            let layout = collapse_parents(&home);
+            let layout = collapse_parents(home);
             layout
                 .parent()
                 .filter(|parent| parent.ends_with("profiles"))
                 .and_then(Path::parent)
-                .unwrap_or(&home)
+                .unwrap_or(home)
                 .to_owned()
-        });
-    Some((root, home))
+        })
 }
 
 fn collapse_parents(path: &Path) -> PathBuf {

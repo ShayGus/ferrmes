@@ -53,7 +53,43 @@ fn with_heartbeat<T>(
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+
     use super::*;
+    use crate::{Store, StoreOptions, repair};
+
+    thread_local! {
+        static PHASES: RefCell<Option<Vec<(&'static str, f64)>>> = const { RefCell::new(None) };
+    }
+
+    // START-006: repair checks a real state.db under its lock and reports both leases to the watchdog.
+    #[test]
+    fn disk_watchdog_repair_reports_the_repair_and_integrity_leases() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let options = StoreOptions::default();
+        let store = Store::open(&path, options.clone()).unwrap();
+        store.close().unwrap();
+        install(|length, phase| {
+            PHASES.with_borrow_mut(|capture| {
+                capture.as_mut().is_some_and(|phases| {
+                    phases.push((phase, length.as_secs_f64()));
+                    true
+                })
+            })
+        });
+        PHASES.with_borrow_mut(|capture| *capture = Some(Vec::new()));
+        assert!(repair::repair(&path, &options));
+        let actual = PHASES.with_borrow_mut(Option::take).unwrap();
+        let oracle: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../tests/gateway/hermes/disk-watchdog.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(actual).unwrap(),
+            oracle["repair_phases"]
+        );
+    }
 
     // START-006 in ferrmes-7th.12.1: the check may renew without any callback from SQLite, but must stop at return.
     #[test]

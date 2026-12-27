@@ -227,6 +227,7 @@ where
         event: &Event<'_>,
     ) -> fmt::Result {
         let level = match *event.metadata().level() {
+            Level::ERROR if event.metadata().name() == "startup_watchdog.fired" => "CRITICAL",
             Level::ERROR => "ERROR",
             Level::WARN => "WARNING",
             Level::INFO => "INFO",

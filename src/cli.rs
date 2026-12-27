@@ -86,28 +86,22 @@ impl Drop for ProcessGuard {
 }
 
 impl Cli {
-    /// Starts startup-only protection before building the runtime or processing arguments.
+    /// Starts startup-only protection before building the runtime or reading the gateway config.
     #[must_use]
-    pub fn prepare_process() -> impl Drop {
-        let args = std::env::args_os().skip(1).collect::<Vec<_>>();
-        let is_gateway = args
-            .windows(2)
-            .any(|pair| pair[0] == "gateway" && pair[1] == "run");
-        if is_gateway && let Some(home) = ferrmes_storage::disk_space::process_home() {
-            crate::startup_watchdog::arm(home, gateway::RESTART_ME);
-        }
-        Self::release_reserve_before_start();
-        ProcessGuard
-    }
-
-    fn release_reserve_before_start() {
-        use ferrmes_storage::disk_space::{Reserve, process_paths};
-        if let Some((root, home)) = process_paths() {
-            let reserve = Reserve::at(&root);
+    pub fn prepare_process(parsed: Option<&Self>) -> impl Drop + use<> {
+        let is_gateway = parsed.is_some_and(|cli| matches!(cli.command, Command::Gateway(_)));
+        let sources = HomeSources::from_env(parsed.and_then(|cli| cli.profile.clone()));
+        if let Some(home) = sources.early_path(is_gateway) {
+            if is_gateway {
+                crate::startup_watchdog::arm(home.clone(), gateway::RESTART_ME);
+            }
+            let root = gateway::root_of(&home);
+            let reserve = ferrmes_storage::disk_space::Reserve::at(&root);
             if reserve.release_if_full() {
                 eprintln!("Warning: {}", reserve.release_notice(&home));
             }
         }
+        ProcessGuard
     }
 
     /// Runs the command. It returns the exit code when the command has ended.

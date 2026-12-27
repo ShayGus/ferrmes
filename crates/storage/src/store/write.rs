@@ -6,8 +6,7 @@ use rusqlite::{Connection, Transaction, TransactionBehavior};
 use tracing::{debug, error, warn};
 
 use crate::{
-    SqliteProblem, Store, StoreError,
-    disk_space::{Reserve, process_paths},
+    Store, StoreError,
     error::{
         is_disk_error, is_file_damage, is_index_damage, is_lock, is_out_of_rows, sqlite_message,
     },
@@ -98,20 +97,10 @@ impl Store {
         wait: Duration,
         work: impl FnMut(&Transaction<'_>) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
-        let result = self
-            .lease()
-            .and_then(|lease| lease.holder.write(wait, work));
-        if result
-            .as_ref()
-            .is_err_and(|error| error.sqlite_problem() == Some(SqliteProblem::DiskFull))
-            && let Some((root, home)) = process_paths()
-        {
-            let reserve = Reserve::at(&root);
-            if reserve.release() {
-                warn!(target: LOG, "{}", reserve.release_notice(&home));
-            }
-        }
-        result
+        self.lease()?
+            .holder
+            .write(wait, work)
+            .inspect_err(|error| super::release_on_full(error, self.options.home.as_deref()))
     }
 }
 
@@ -280,7 +269,9 @@ mod tests {
 
     use rusqlite::{Connection, ffi};
 
-    use crate::{StoreOptions, schema::meta, store::health::mark_damaged};
+    use crate::{
+        SqliteProblem, StoreOptions, disk_space::Reserve, schema::meta, store::health::mark_damaged,
+    };
 
     use super::*;
 

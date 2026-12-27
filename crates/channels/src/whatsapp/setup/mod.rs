@@ -35,10 +35,22 @@ impl WhatsAppChannel {
             eprintln!("{NEED_TTY}");
             return ExitCode::FAILURE;
         }
-        if let Err(error) = interactive(home, passkey_browser).await {
-            println!("\n✗ {error}");
+        match interactive(home.clone(), passkey_browser).await {
+            Err(SetupError::Full) => {
+                let notice = ferrmes_storage::disk_space::disk_notice(
+                    &home,
+                    "This command could not finish.",
+                    None,
+                );
+                eprintln!("Error: {notice}");
+                ExitCode::FAILURE
+            }
+            Err(SetupError::Connection(error)) => {
+                println!("\n✗ {error}");
+                ExitCode::SUCCESS
+            }
+            Ok(()) => ExitCode::SUCCESS,
         }
-        ExitCode::SUCCESS
     }
 }
 
@@ -84,20 +96,42 @@ impl WhatsAppSettings {
     }
 }
 
+#[derive(Debug)]
+enum SetupError {
+    Full,
+    Connection(ConnectError),
+}
+
+impl From<ConnectError> for SetupError {
+    fn from(error: ConnectError) -> Self {
+        Self::Connection(error)
+    }
+}
+
+impl From<io::Error> for SetupError {
+    fn from(error: io::Error) -> Self {
+        if ferrmes_storage::disk_space::no_space_error(&error) {
+            Self::Full
+        } else {
+            Self::Connection(storage_error(error))
+        }
+    }
+}
+
 struct Plan {
     config: Environment,
     settings: WhatsAppSettings,
     mode: Mode,
 }
 
-fn configure(home: PathBuf) -> Result<Option<Plan>, ConnectError> {
-    let mut config = Environment::load(home.clone()).map_err(storage_error)?;
+fn configure(home: PathBuf) -> Result<Option<Plan>, SetupError> {
+    let mut config = Environment::load(home.clone())?;
     let mut terminal = Terminal {
         input: &mut io::stdin().lock(),
         output: &mut io::stdout().lock(),
     };
-    writeln!(terminal.output, "\n☤ WhatsApp Setup\n{}", "=".repeat(50)).map_err(storage_error)?;
-    let Some(mode) = terminal.configure(&mut config).map_err(storage_error)? else {
+    writeln!(terminal.output, "\n☤ WhatsApp Setup\n{}", "=".repeat(50))?;
+    let Some(mode) = terminal.configure(&mut config)? else {
         return Ok(None);
     };
     // The CLI uses the historical location. The gateway honors a populated
@@ -207,7 +241,7 @@ async fn enable(
     settings: &WhatsAppSettings,
     fresh: bool,
     success: bool,
-) -> Result<bool, ConnectError> {
+) -> Result<bool, SetupError> {
     if !success || !complete(settings).await? {
         return Ok(false);
     }
@@ -218,8 +252,7 @@ async fn enable(
     {
         spawn_blocking(move || config.save("WHATSAPP_ENABLED", "true"))
             .await
-            .map_err(storage_error)?
-            .map_err(storage_error)?;
+            .map_err(storage_error)??;
     }
     Ok(true)
 }
@@ -236,7 +269,7 @@ async fn prepare_pairing(
     Ok(lease)
 }
 
-async fn interactive(home: PathBuf, browser: Option<PathBuf>) -> Result<(), ConnectError> {
+async fn interactive(home: PathBuf, browser: Option<PathBuf>) -> Result<(), SetupError> {
     let Some(plan) = spawn_blocking(move || configure(home))
         .await
         .map_err(storage_error)??
@@ -261,8 +294,7 @@ async fn interactive(home: PathBuf, browser: Option<PathBuf>) -> Result<(), Conn
         Ok::<_, io::Error>((choice, lease))
     })
     .await
-    .map_err(storage_error)?
-    .map_err(storage_error)?;
+    .map_err(storage_error)??;
     let fresh = matches!(action, Choice::Pair);
     let success = if fresh {
         wizard::instructions(mode);

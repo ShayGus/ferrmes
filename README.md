@@ -97,7 +97,6 @@ The library can send SMS without starting the web hook. Sending SMS from timed j
 
 The other functions of the Hermes storage are not ported: titles and lists of chats, the search commands and screens, general message repair and removal, shorter copies of long chats, routes, tasks and most locks. These parts of the functions above are not ported yet either:
 
-- Hermes tells its start-up watchdog about long work in the file.
 - No command shows `Store::last_open_error` yet. Hermes shows it in chats and in the terminal.
 - Hermes can lease a turn. ferrmes does not expose this storage operation yet.
 - ferrmes searches for other programs with the open file on Linux, including systems without IPv6, and on macOS. On another system it does not repair a damaged table list or a damaged search index, because it cannot know if somebody uses the file.
@@ -198,7 +197,7 @@ python3.14 crates/plugin-library/copy_library.py test-kit/hermes --check  # chan
 | 0 | A planned stop (Ctrl-C, `hermes gateway stop`, takeover or idle exit) writes `stopped` to `gateway_state.json`. An unsupervised launch also exits successfully if the existing gateway confirms it serves the profile |
 | 1 | Startup failed, or the gateway received an unplanned SIGTERM (such as a plain `kill`). In the latter case it writes `running` so a supervisor can restart it |
 | 2 | The arguments are wrong, or the command is not ported |
-| 75 | Somebody asked for a restart with SIGUSR1. Or another gateway holds the lock or could not confirm whether it serves the profile. A supervised launch also returns 75 when the existing gateway already serves the profile. A supervisor can start it again |
+| 75 | The startup watchdog found a hung start, somebody asked for a restart with SIGUSR1, or another gateway holds the lock or could not confirm whether it serves the profile. A supervised launch also returns 75 when the existing gateway already serves the profile. A supervisor can start it again |
 | 78 | Another gateway has the place and will not serve this home. A supervisor must not try again |
 
 The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The path can have a `~` or a `$NAME`. The gateway uses these settings from `config.yaml`, and takes keys from `.env` and the environment:
@@ -248,7 +247,7 @@ The key comes from `model.api_key`, then the variable named by `model.key_env`, 
 
 The gateway saves a new chat in `state.db` at once, a message before it asks the model, and the answer at the end of the turn. When the file does not open at the start, the gateway ends with code 1, and `gateway_state.json` has `unavailable` as the status of `session_store`. One connection writes, and up to four reads run at the same time. With a write-ahead log, one chat can open while another waits for a writer.
 
-The gateway keeps one `.disk_reserve` file in the Hermes root, shared by its profiles. `runtime.disk_reserve_mb` in the root's `config.yaml` sets the size, 16 MiB by default or 0 to turn it off. The reserve is released when a store write reports a full disk or when a command or housekeeping tick finds that the root refuses a write. A quota refusal counts as a full disk. The reserve is not a backup of `state.db`.
+The gateway keeps one `.disk_reserve` file in the Hermes root, shared by its profiles. `runtime.disk_reserve_mb` in the root's `config.yaml` sets the size, 16 MiB by default or 0 to turn it off. The administrator's `config.yaml` in `/etc/hermes` or `HERMES_MANAGED_DIR` can override it. The gateway releases the reserve when opening, reading or writing the live store reports a full disk. A command or housekeeping tick also releases it when the root refuses a write. A quota refusal counts as a full disk. The reserve is not a backup of `state.db`.
 
 The gateway arms a startup watchdog before it reads its settings. Set `HERMES_STARTUP_WATCHDOG=0` to disable it, or set `HERMES_STARTUP_WATCHDOG_TIMEOUT_S` to change its 300-second deadline (minimum 30 seconds). In `config.yaml`, `gateway.startup_watchdog` and `gateway.startup_watchdog_timeout_seconds` set these values when the environment does not. During startup, schema changes and repairs can report progress, and long integrity checks renew that report. A hung startup exits with code 75, appends a record and native thread stacks to `logs/gateway-startup-watchdog.log`, and records the exit in `state/gateway.lifecycle.json`. The watchdog stands down once the gateway starts serving.
 

@@ -50,8 +50,14 @@ pub(super) enum Source {
     Alone {
         // The order counts: the place of a long read gets free after the close.
         alone: Alone,
-        _place: Option<LongRead>,
+        live: Option<LiveRead>,
     },
+}
+
+#[derive(Debug)]
+pub(super) struct LiveRead {
+    _place: LongRead,
+    home: Option<PathBuf>,
 }
 
 /// A connection that nobody else uses. It cannot change the file.
@@ -126,7 +132,10 @@ impl Store {
             return Ok(Reader {
                 source: Source::Alone {
                     alone,
-                    _place: Some(place),
+                    live: Some(LiveRead {
+                        _place: place,
+                        home: self.options.home.clone(),
+                    }),
                 },
             });
         }
@@ -152,6 +161,7 @@ impl Store {
                 None
             }
             Err(error) => {
+                super::release_on_full(&error, self.options.home.as_deref());
                 debug!(
                     target: LOG,
                     "long-read handle for {shown} unavailable, reading the shared store: {error}",
@@ -250,10 +260,7 @@ impl Reader {
             }
         })?;
         Ok(Self {
-            source: Source::Alone {
-                alone,
-                _place: None,
-            },
+            source: Source::Alone { alone, live: None },
         })
     }
 
@@ -263,7 +270,7 @@ impl Reader {
     ) -> Result<T, StoreError> {
         match &self.source {
             Source::Store { store, wait } => store.lease()?.holder.read(*wait, work),
-            Source::Alone { alone, .. } => alone.read(work),
+            Source::Alone { alone, live } => watch_live(alone.read(work), live.as_ref()),
         }
     }
 
@@ -274,7 +281,7 @@ impl Reader {
     ) -> Result<T, StoreError> {
         match &self.source {
             Source::Store { store, wait } => store.lease()?.holder.read_once(*wait, work),
-            Source::Alone { alone, .. } => work(&alone.conn),
+            Source::Alone { alone, live } => watch_live(work(&alone.conn), live.as_ref()),
         }
     }
 
@@ -306,6 +313,14 @@ impl Reader {
         let id = ids.into_iter().next().filter(|_| is_clear);
         Ok(id.and_then(|id| SessionId::new(id).ok()))
     }
+}
+
+fn watch_live<T>(result: Result<T, StoreError>, live: Option<&LiveRead>) -> Result<T, StoreError> {
+    result.inspect_err(|error| {
+        if let Some(live) = live {
+            super::release_on_full(error, live.home.as_deref());
+        }
+    })
 }
 
 #[cfg(test)]

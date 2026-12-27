@@ -24,11 +24,38 @@ ssize_t write(int fd, const void *bytes, size_t count) {
                 errno = EDQUOT;
                 return -1;
             }
-            if (mode && !strcmp(mode, "publish") && !strncmp(name, ".tmp", 4)) {
+            if (mode && ((!strcmp(mode, "publish") && !strncmp(name, ".tmp", 4)) ||
+                (!strcmp(mode, "gateway-pid") && !strcmp(name, "gateway.pid")))) {
                 errno = ENOSPC;
                 return -1;
             }
         }
     }
     return real_write(fd, bytes, count);
+}
+
+static int sqlite_journal_full(int fd) {
+    const char *home = getenv("HERMES_HOME");
+    const char *mode = getenv("FERRMES_TEST_DISK_MODE");
+    if (!home || !mode || strcmp(mode, "sqlite-journal")) return 0;
+    char entry[64], path[PATH_MAX];
+    snprintf(entry, sizeof(entry), "/proc/self/fd/%d", fd);
+    ssize_t len = readlink(entry, path, sizeof(path) - 1);
+    if (len < 0) return 0;
+    path[len] = 0;
+    size_t prefix = strlen(home);
+    return !strncmp(path, home, prefix) &&
+        (!strcmp(path + prefix, "/state.db-journal") || !strcmp(path + prefix, "/state.db-wal"));
+}
+
+ssize_t pwrite(int fd, const void *bytes, size_t count, off_t offset) {
+    ssize_t (*real_pwrite)(int, const void *, size_t, off_t) = dlsym(RTLD_NEXT, "pwrite");
+    if (sqlite_journal_full(fd)) { errno = ENOSPC; return -1; }
+    return real_pwrite(fd, bytes, count, offset);
+}
+
+ssize_t pwrite64(int fd, const void *bytes, size_t count, off64_t offset) {
+    ssize_t (*real_pwrite64)(int, const void *, size_t, off64_t) = dlsym(RTLD_NEXT, "pwrite64");
+    if (sqlite_journal_full(fd)) { errno = ENOSPC; return -1; }
+    return real_pwrite64(fd, bytes, count, offset);
 }
