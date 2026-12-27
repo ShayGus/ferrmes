@@ -3,7 +3,8 @@ use std::{fmt::Write as _, io, path::Path};
 use super::{path::path_text, repr::str_repr};
 
 /// The text that Python has for an error of the system. `names` are the files that the call got.
-pub(crate) fn os_error(error: &io::Error, names: &[&Path]) -> String {
+#[must_use]
+pub fn os_error(error: &io::Error, names: &[&Path]) -> String {
     let text = error.to_string();
     let Some(number) = error.raw_os_error() else {
         return text;

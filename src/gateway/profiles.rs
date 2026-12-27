@@ -6,7 +6,7 @@ use std::{
 };
 
 use ferrmes_channels::{is_live_profile, live_profiles};
-use ferrmes_storage::profiles::Profile;
+use ferrmes_storage::{os_error, profiles::Profile};
 use ferrmes_types::str_repr;
 use ferrmes_yaml::Yaml;
 
@@ -26,7 +26,7 @@ pub(crate) struct Profiles {
 
 impl Profiles {
     /// Finds the profiles that exist. The options of a profile without settings are those of `home`.
-    pub(crate) async fn find(home: &CommandHome) -> io::Result<Self> {
+    pub(crate) async fn find(home: &CommandHome) -> Result<Self, String> {
         let root = root_of(&home.given);
         let named = named_homes(&root, &home.given)?;
         let env = Environment::read(&home.given).await.unwrap_or_default();
@@ -63,7 +63,7 @@ fn gateway_of(home: &Path) -> Option<RunningGateway> {
     RunningGateway::find(&ProfileHome::existing(home)?)
 }
 
-fn named_homes(root: &Path, given: &Path) -> io::Result<Vec<(String, PathBuf)>> {
+fn named_homes(root: &Path, given: &Path) -> Result<Vec<(String, PathBuf)>, String> {
     let profiles = root.join("profiles");
     let names = match live_profiles(&profiles) {
         // A plugin can run a profile that sees no other one.
@@ -72,12 +72,12 @@ fn named_homes(root: &Path, given: &Path) -> io::Result<Vec<(String, PathBuf)>> 
                 fs::canonicalize(own_root).ok() == fs::canonicalize(root).ok()
             });
             let Some((_, name)) = own else {
-                return Err(error);
+                return Err(os_error(&error, &[&profiles]));
             };
             let is_live = is_live_profile(&profiles, name);
             is_live.then(|| name.to_owned()).into_iter().collect()
         }
-        names => names?,
+        names => names.map_err(|error| os_error(&error, &[&profiles]))?,
     };
     let home = |name: String| (name.clone(), profiles.join(name));
     Ok(names.into_iter().map(home).collect())
@@ -122,4 +122,36 @@ fn has_own_gateway(home: &Path) -> bool {
             );
         })
         .is_ok_and(|settings| is_standalone(&settings))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::*;
+
+    /// `own_profile_dir_when_unlistable` in `hermes_cli/profiles_run_elsewhere.py` of Hermes. The answers are those of
+    /// `hermes sessions repair-profiles` from both homes.
+    #[test]
+    fn a_profile_that_sees_no_other_one_finds_itself() -> io::Result<()> {
+        let folder = tempfile::tempdir()?;
+        let root = folder.path();
+        let profiles = root.join("profiles");
+        for name in ["acme", "beta"] {
+            fs::create_dir_all(profiles.join(name))?;
+            fs::write(profiles.join(name).join("SOUL.md"), "x")?;
+        }
+        fs::create_dir(profiles.join("empty"))?;
+        let acme = ("acme".to_owned(), profiles.join("acme"));
+        let beta = ("beta".to_owned(), profiles.join("beta"));
+        assert_eq!(named_homes(root, root), Ok(vec![acme.clone(), beta]));
+
+        fs::set_permissions(&profiles, fs::Permissions::from_mode(0o111))?;
+        let from = |home: &Path| named_homes(root, home);
+        let found = [&acme.1, &profiles.join("empty"), root].map(from);
+        fs::set_permissions(&profiles, fs::Permissions::from_mode(0o755))?;
+        let refusal = format!("[Errno 13] Permission denied: '{}'", profiles.display());
+        assert_eq!(found, [Ok(vec![acme]), Ok(vec![]), Err(refusal)]);
+        Ok(())
+    }
 }

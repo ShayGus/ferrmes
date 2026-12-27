@@ -19,7 +19,8 @@ pub(crate) use links::StoredLinks;
 pub(crate) use number::{
     cell_to_f64, cell_to_int, check_integer, for_sqlite, parse_hex, parse_integer,
 };
-pub(crate) use os_error::{os_error, os_error_with};
+pub use os_error::os_error;
+pub(crate) use os_error::os_error_with;
 pub(crate) use path::{abspath, normpath, path_text, show_path};
 pub(crate) use provider_json::provider_json_to_text;
 pub(crate) use python_json::{python_json, python_json_in_lines};
