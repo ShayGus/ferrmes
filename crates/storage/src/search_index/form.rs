@@ -30,7 +30,7 @@ const OLD_SUBSTRING_FORMS: [&str; 2] = [
 ];
 
 /// In `state_meta`: the version of the indexes, and the version that Hermes v1.0.8 makes.
-pub(super) const VERSION_KEY: &str = "fts_storage_version";
+pub(crate) const VERSION_KEY: &str = "fts_storage_version";
 pub(crate) const VERSION: &str = "3";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

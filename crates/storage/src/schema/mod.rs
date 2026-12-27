@@ -33,7 +33,7 @@ const META_INDEXES: &str = include_str!("meta_indexes.sql");
 const LATER_OBJECTS: &str = include_str!("later_objects.sql");
 const LIST_REVISION: &str = include_str!("list_revision.sql");
 /// The version of the tables that Hermes v1.0.8 makes.
-const VERSION: i64 = 35;
+pub(crate) const VERSION: i64 = 35;
 /// The name of the file. A copy of the file has the same name.
 const GENERATION: &str = "db_file_generation";
 
@@ -43,7 +43,7 @@ pub(crate) fn exists(conn: &Connection) -> rusqlite::Result<bool> {
         .exists([])
 }
 
-fn version(conn: &Connection) -> rusqlite::Result<Option<i64>> {
+pub(crate) fn version(conn: &Connection) -> rusqlite::Result<Option<i64>> {
     conn.prepare("SELECT version FROM schema_version LIMIT 1")?
         .query_row([], |row| row.get(0))
         .optional()

@@ -32,6 +32,7 @@ mod messages;
 mod notices;
 mod options;
 pub mod profile_lock;
+mod recovery;
 mod refusals;
 mod repair;
 mod schema;
@@ -54,6 +55,10 @@ pub use messages::{
 };
 pub use notices::{Notices, RECOVERY_GUIDE, StorageFailure, cause_in, failure_details};
 pub use options::{DatabaseSettings, StoreOptions, expand_variables, profile_option};
+pub use recovery::{
+    CopyProgress, Recovery, RecoveryError, RecoveryReport, inspect_for_recovery, recover,
+    with_user_home,
+};
 pub use search::{MessageSearch, SearchContext, SearchHit, SearchOrder};
 pub use search_index::renewal::{FileSize, Renewal, RenewalStep, RenewalWatch, Unfinished};
 pub use sessions::local::{LocalChat, NewReceipt, NextPart, TurnUsage, iso_local, iso_local_in};

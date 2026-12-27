@@ -37,7 +37,7 @@ use crate::{
     schema::{marks, meta},
 };
 
-pub(crate) use form::{VERSION as INDEX_VERSION, has_old_tables, waits_for_user};
+pub(crate) use form::{VERSION as INDEX_VERSION, VERSION_KEY, has_old_tables, waits_for_user};
 pub(crate) use retired::{has_retired, remove_retired};
 
 use form::Form;

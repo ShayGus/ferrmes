@@ -5,6 +5,7 @@
 
 mod journal;
 mod optimize;
+mod recover;
 mod repair;
 
 use std::{
@@ -138,6 +139,7 @@ impl Action {
         let arguments = &self.arguments;
         match self.name {
             "repair" => repair::run(home, arguments),
+            "recover" => recover::run(home, arguments, terminal),
             "optimize" => optimize::run(home, arguments),
             "optimize-storage" => optimize::run_storage(home, arguments, terminal),
             "set-journal-mode" => journal::run(home, arguments),

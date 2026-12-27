@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import signal
 import sqlite3
 import subprocess
@@ -33,6 +34,8 @@ MOVING = [
     (r'\d+m \d\ds elapsed', '<elapsed>'),
     (r'(PID|pid) \d+ (\(|— ).*?(\)|)(: |$|\)?,)', r'\1 <pid>\4'),
     (r'/tmp/[A-Za-z0-9_.-]+', '<temp>'),
+    (r'"mtime_ns": \d+', '"mtime_ns": "<time>"'),
+    (r'_free_bytes": \d+', '_free_bytes": "<free>"'),
 ]
 
 
@@ -56,12 +59,36 @@ def make(home, step):
         with open(home / value[0], 'r+b') as file:
             file.seek(value[1])
             file.write(bytes.fromhex(value[2]) * (value[3] if len(value) > 3 else 1))
+    elif name == 'log':
+        with tempfile.TemporaryDirectory() as folder, closing(sqlite3.connect(Path(folder) / 'log.db')) as db:
+            db.execute('PRAGMA journal_mode = WAL')
+            db.executescript(value[1])
+            for suffix in ['', '-wal']:
+                shutil.copy(f'{folder}/log.db{suffix}', home / (value[0] + suffix))
+    elif name == 'page':
+        path, table, leaf, place, new = value
+        with closing(sqlite3.connect(home / path)) as db:
+            page, = db.execute('SELECT rootpage FROM sqlite_schema WHERE name = ?', [table]).fetchone()
+        with open(home / path, 'r+b') as file:
+            size = int.from_bytes(file.read(18)[16:], 'big')
+            if leaf is not None:
+                file.seek((page - 1) * size)
+                page = leaves(file.read(size))[leaf]
+            file.seek((page - 1) * size + place)
+            file.write(bytes.fromhex(new))
     elif name == 'folder':
         (home / value).mkdir(parents=True)
     elif name == 'mode':
         (home / value[0]).chmod(int(value[1], 8))
     else:
         raise ValueError(name)
+
+
+def leaves(page):
+    """The pages under the root of a table, if there is no page between them."""
+    assert page[0] == 5
+    cells = [int.from_bytes(page[at:at + 2], 'big') for at in range(12, 12 + 2 * int.from_bytes(page[3:5], 'big'), 2)]
+    return [int.from_bytes(page[at:at + 4], 'big') for at in [*cells, 8]]
 
 
 def shown(text, user):
@@ -74,7 +101,7 @@ def shown(text, user):
 def run(hermes, user, home, step):
     arguments = [word.replace('<home>', str(home)) for word in step['args']]
     environment = {'HOME': str(user), 'HERMES_HOME': str(home), 'PATH': os.environ['PATH'], 'LANG': 'C.UTF-8',
-                   'COLUMNS': '80', 'PYTHONPATH': str(hermes), **step.get('env', {})}
+                   'COLUMNS': '80', 'PYTHONPATH': str(hermes), **{name: value.replace('<home>', str(home)) for name, value in step.get('env', {}).items()}}
     process = subprocess.Popen(
         [sys.executable, '-c', ENTRY, *arguments], cwd=home, env=environment,
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -132,6 +159,10 @@ def answer(hermes, case):
             if holder:
                 holder.communicate(b'')
         return {'name': case['name'], 'runs': runs, 'files': files(home),
+                'texts': [
+                shown(file.read_text(), user).splitlines() if (file := home / name).exists() else None
+                for name in case.get('texts', [])
+            ],
                 'rows': [query(home, *question) for question in case.get('queries', [])]}
 
 

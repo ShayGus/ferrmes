@@ -105,7 +105,7 @@ impl Arguments {
         self.value(name)?.to_str()
     }
 
-    #[expect(dead_code, reason = "the commands that need it come next")]
+    /// A number that is too large for the type gets the last one that fits.
     pub(super) fn integer(&self, name: &str) -> Option<i64> {
         integer(self.text(name)?)
     }

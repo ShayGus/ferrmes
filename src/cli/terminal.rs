@@ -19,7 +19,7 @@ const ASKS: u8 = 1;
 const LISTENS: u8 = 2;
 const STOPS: u8 = 3;
 /// The exit code of a command that Ctrl-C ended.
-const INTERRUPTED: u8 = 130;
+pub(super) const INTERRUPTED: u8 = 130;
 
 /// A question or a long work that Ctrl-C can stop.
 #[derive(Clone, Default)]

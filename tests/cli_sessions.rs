@@ -37,6 +37,9 @@ struct Case {
     runs: Vec<Run>,
     #[serde(default)]
     queries: Vec<(String, String)>,
+    /// Files with a text to compare.
+    #[serde(default)]
+    texts: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -49,6 +52,10 @@ enum Step {
     Old(Vec<String>),
     Write(String, String),
     Bytes(Vec<Value>),
+    /// A new file with a write-ahead log that holds all rows.
+    Log(String, String),
+    /// Bytes in a page of a table: the file, the table, the leaf (-1 is the last) or nothing for the root, the place and the bytes.
+    Page(String, String, Option<i64>, u64, String),
     Folder(String),
     Mode(String, String),
 }
@@ -91,6 +98,8 @@ impl Moving {
                 "$1 <pid>$4",
             ),
             (r"/tmp/[A-Za-z0-9_.-]+", "<temp>"),
+            (r#""mtime_ns": \d+"#, r#""mtime_ns": "<time>""#),
+            (r#"_free_bytes": \d+"#, r#"_free_bytes": "<free>""#),
         ];
         Self(
             rules
@@ -144,6 +153,10 @@ impl Home {
                     file.write_all(&bytes.repeat(count.try_into().unwrap()))
                         .unwrap();
                 }
+                Step::Log(path, text) => make_log(&folder.join(path), text),
+                Step::Page(path, table, leaf, place, bytes) => {
+                    write_in_page(&folder.join(path), table, *leaf, *place, &from_hex(bytes));
+                }
                 Step::Folder(path) => fs::create_dir_all(folder.join(path)).unwrap(),
                 Step::Mode(path, mode) => {
                     let mode = u32::from_str_radix(mode, 8).unwrap();
@@ -161,6 +174,10 @@ impl Home {
             .args
             .iter()
             .map(|word| word.replace("<home>", shown_home));
+        let environment = step
+            .env
+            .iter()
+            .map(|(name, value)| (name, value.replace("<home>", shown_home)));
         let mut program = Command::new(env!("CARGO_BIN_EXE_ferrmes"))
             .args(arguments)
             .current_dir(&home)
@@ -168,7 +185,7 @@ impl Home {
             .env("HOME", home.parent().unwrap())
             .env("HERMES_HOME", &home)
             .env("PATH", std::env::var_os("PATH").unwrap())
-            .envs(&step.env)
+            .envs(environment)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -191,16 +208,18 @@ impl Home {
         }
         let end = program.wait_with_output().unwrap();
         start.extend(end.stdout);
-        let lines = |text: Vec<u8>| {
-            let text = String::from_utf8(text).unwrap();
-            let text = text.replace(home.parent().unwrap().to_str().unwrap(), "<user>");
-            split_lines(&moving.hide(&text))
-        };
+        let lines = |text: Vec<u8>| self.shown(&String::from_utf8(text).unwrap(), moving);
         Ended {
             code: end.status.code().unwrap_or(-1),
             stdout: lines(start),
             stderr: lines(end.stderr),
         }
+    }
+
+    fn shown(&self, text: &str, moving: &Moving) -> Vec<String> {
+        let home = self.path();
+        let text = text.replace(home.parent().unwrap().to_str().unwrap(), "<user>");
+        split_lines(&moving.hide(&text))
     }
 
     fn files(&self, moving: &Moving) -> BTreeMap<String, String> {
@@ -279,9 +298,65 @@ fn split_lines(text: &str) -> Vec<String> {
     lines
 }
 
-fn sql(path: &Path, text: &str) {
+/// The SQLite of the recorded answers does not check foreign keys unless a case asks for it.
+fn open(path: &Path) -> Connection {
     let conn = Connection::open(path).unwrap();
+    conn.pragma_update(None, "foreign_keys", false).unwrap();
+    conn
+}
+
+fn sql(path: &Path, text: &str) {
+    let conn = open(path);
     conn.execute_batch(text).unwrap();
+}
+
+fn make_log(path: &Path, text: &str) {
+    let folder = tempfile::tempdir().unwrap();
+    let source = folder.path().join("log.db");
+    let conn = open(&source);
+    conn.pragma_update(None, "journal_mode", "WAL").unwrap();
+    conn.execute_batch(text).unwrap();
+    for suffix in ["", "-wal"] {
+        let with_suffix = |path: &Path| format!("{}{suffix}", path.display());
+        fs::copy(with_suffix(&source), with_suffix(path)).unwrap();
+    }
+}
+
+fn write_in_page(path: &Path, table: &str, leaf: Option<i64>, place: u64, bytes: &[u8]) {
+    let root: u64 = Connection::open(path)
+        .unwrap()
+        .query_row(
+            "SELECT rootpage FROM sqlite_schema WHERE name = ?",
+            [table],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let file = fs::read(path).unwrap();
+    let number = |bytes: &[u8]| {
+        bytes
+            .iter()
+            .fold(0, |sum, byte| sum << 8 | u64::from(*byte))
+    };
+    let size = number(&file[16..18]);
+    let page = leaf.map_or(root, |leaf| {
+        let page = &file[usize::try_from((root - 1) * size).unwrap()..];
+        assert_eq!(page[0], 5, "each page under the root must be a leaf");
+        let cells = page[12..]
+            .chunks(2)
+            .take(number(&page[3..5]).try_into().unwrap());
+        let places: Vec<_> = cells
+            .map(|cell| usize::try_from(number(cell)).unwrap())
+            .chain([8])
+            .collect();
+        let last = i64::try_from(places.len()).unwrap();
+        assert!(leaf < last, "the table has only {last} leaves");
+        let child = places[usize::try_from(leaf.rem_euclid(last)).unwrap()];
+        number(&page[child..child + 4])
+    });
+    let mut file = OpenOptions::new().write(true).open(path).unwrap();
+    file.seek(SeekFrom::Start((page - 1) * size + place))
+        .unwrap();
+    file.write_all(bytes).unwrap();
 }
 
 fn from_hex(text: &str) -> Vec<u8> {
@@ -327,7 +402,16 @@ fn answer(case: &Case, moving: &Moving) -> Value {
         .iter()
         .map(|(path, text)| home.query(path, text))
         .collect();
-    json!({"name": case.name, "runs": runs, "files": files, "rows": rows})
+    let texts: Vec<_> = case
+        .texts
+        .iter()
+        .map(|name| {
+            let file = home.path().join(name);
+            file.exists()
+                .then(|| home.shown(&fs::read_to_string(file).unwrap(), moving))
+        })
+        .collect();
+    json!({"name": case.name, "runs": runs, "files": files, "texts": texts, "rows": rows})
 }
 
 fn compare(cases: &str, answers: &str) {
@@ -376,3 +460,4 @@ macro_rules! compare {
 }
 
 compare!(repair_optimize_journal_and_doctor_work_as_in_hermes, "core");
+compare!(recover_works_as_in_hermes, "recover");
