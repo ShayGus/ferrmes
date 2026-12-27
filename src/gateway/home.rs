@@ -258,12 +258,11 @@ fn locate_profile(
         (Some(name), _) if name != DEFAULT_PROFILE => Err(HomeError::NamedProfile(name)),
         (Some(_), Some((root, _))) => Ok((root.to_owned(), default)),
         (None, Some((_, name))) => Ok((home.clone(), name.to_owned())),
-        (Some(_), None) => Ok((home, default)),
         (None, None) if check_sticky => match active_profile(&home)? {
             Some(name) => Err(HomeError::NamedProfile(name)),
             None => Ok((home, default)),
         },
-        (None, None) => Ok((home, default)),
+        (_, None) => Ok((home, default)),
     }
 }
 

@@ -155,7 +155,7 @@ fn arm_at(home: PathBuf, exit_code: u8, raw: &str) -> bool {
         let worker = Arc::clone(&watchdog);
         if let Err(error) = thread::Builder::new()
             .name("gateway-startup-watchdog".into())
-            .spawn(move || worker.run())
+            .spawn(move || worker.run(Instant::now))
         {
             tracing::debug!(target: TARGET, "Failed to start gateway startup watchdog: {error}");
             return false;
@@ -277,7 +277,7 @@ impl State {
 }
 
 impl Watchdog {
-    fn run(&self) {
+    fn run(&self, mut now: impl FnMut() -> Instant) {
         let mut last_cpu = cpu();
         loop {
             let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
@@ -288,7 +288,7 @@ impl Watchdog {
                     .zip(last_cpu)
                     .and_then(|(now, then)| now.checked_sub(then))
             };
-            let step = state.advance(Instant::now(), self.interval, cpu_delta);
+            let step = state.advance(now(), self.interval, cpu_delta);
             match step {
                 Step::Stop => return,
                 Step::Wait(left) => {
@@ -300,7 +300,7 @@ impl Watchdog {
                 }
                 Step::Leased { phase, left } => {
                     drop(state);
-                    self.warn_lease(phase, left);
+                    tracing::warn!(target: TARGET, "Gateway startup exceeded {:.0}s but phase '{phase}' holds a progress lease for another {:.0}s — honoring it.", self.timeout, left.as_secs_f64());
                     last_cpu = cpu();
                 }
                 Step::Extended { count, delta } => {
@@ -314,10 +314,6 @@ impl Watchdog {
                 }
             }
         }
-    }
-
-    fn warn_lease(&self, phase: &str, left: Duration) {
-        tracing::warn!(target: TARGET, "Gateway startup exceeded {:.0}s but phase '{phase}' holds a progress lease for another {:.0}s — honoring it.", self.timeout, left.as_secs_f64());
     }
 
     fn fire(&self, fire: &Fire) -> ! {
@@ -599,23 +595,22 @@ mod tests {
             log.add_gateway().unwrap();
             configure(home.clone(), 75, None, Some("soon"), true, None);
             disarm();
-            let started = Instant::now() - Duration::from_secs(2);
+            let started = Instant::now();
             let interval = Duration::from_millis(100);
-            let watchdog = Watchdog {
+            let mut leased = state(started, interval);
+            assert!(leased.lease(started, Duration::from_millis(150), "brief_phase"));
+            let mut readings = [started + interval, started + interval * 2].into_iter();
+            Watchdog {
                 started,
                 timeout: 0.1,
                 interval,
                 home,
                 exit_code: 75,
-                state: Mutex::new(state(started, interval)),
+                state: Mutex::new(leased),
                 changed: Condvar::new(),
-            };
-            watchdog.warn_lease("brief_phase", Duration::from_millis(150));
-            watchdog.fire(&Fire {
-                extensions: 0,
-                leases: 1,
-                last_phase: Some("brief_phase"),
-            });
+            }
+            .run(|| readings.next().unwrap());
+            panic!("the armed watchdog returned");
         }
 
         let home = tempfile::tempdir().unwrap();
@@ -721,8 +716,8 @@ mod tests {
         write_ledger(home.path(), 75).unwrap();
         assert_eq!(fs::read_to_string(&record).unwrap(), foreign.to_string());
 
-        let owned = json!({"pid": std::process::id(), "phase": "running", "start_time": 1798353126.5,
-                           "create_time": 1798353126.25});
+        let owned = json!({"pid": std::process::id(), "phase": "running", "start_time": 1_798_353_126.5,
+                           "create_time": 1_798_353_126.25});
         fs::write(&record, owned.to_string()).unwrap();
         write_ledger(home.path(), 75).unwrap();
         let ended: Value = serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();

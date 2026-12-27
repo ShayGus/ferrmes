@@ -323,16 +323,9 @@ async fn serve(
             return Ok(decline(&declined));
         }
     };
-    let managed = tokio::task::spawn_blocking(|| {
-        let backend = env::var("HERMES_CONFIG_BACKEND").unwrap_or_default();
-        if backend.trim().is_empty() || backend.trim().eq_ignore_ascii_case("file") {
-            disk::managed_config(disk::managed_dir().as_deref())
-        } else {
-            None
-        }
-    })
-    .await
-    .map_err(Problem::WatchdogConfigTask)?;
+    let managed = tokio::task::spawn_blocking(disk::read_managed_config)
+        .await
+        .map_err(Problem::WatchdogConfigTask)?;
     config.configure_watchdog(home.path(), &env, managed.as_ref());
     open_gateway_log(&home, &ownership, &mut log)?;
     if let Some(mistake) = mistake {

@@ -55,8 +55,7 @@ fn tend(
         tracing::warn!(target: "gateway.run_housekeeping_disk", "{}", reserve.release_notice(home));
         return;
     }
-    let backend = backend.trim();
-    if !backend.is_empty() && !backend.eq_ignore_ascii_case("file") {
+    if !file_backend(backend) {
         tracing::debug!(target: "gateway.run_housekeeping_disk", "Disk reserve: config backend unavailable");
         return;
     }
@@ -65,7 +64,20 @@ fn tend(
     reserve.ensure(size);
 }
 
-pub(super) fn managed_dir() -> Option<PathBuf> {
+pub(super) fn read_managed_config() -> Option<Yaml> {
+    let backend = std::env::var("HERMES_CONFIG_BACKEND").unwrap_or_default();
+    if !file_backend(&backend) {
+        return None;
+    }
+    managed_config(managed_dir().as_deref())
+}
+
+fn file_backend(backend: &str) -> bool {
+    let backend = backend.trim();
+    backend.is_empty() || backend.eq_ignore_ascii_case("file")
+}
+
+fn managed_dir() -> Option<PathBuf> {
     let override_dir = std::env::var("HERMES_MANAGED_DIR").unwrap_or_default();
     let path = if !override_dir.trim().is_empty() {
         override_dir.trim().into()
@@ -155,8 +167,9 @@ pub(super) fn merged_section(base: Option<&Yaml>, managed: Option<&Yaml>) -> Opt
             let mut merged = base.clone();
             for (key, value) in managed {
                 if let Some((_, old)) = merged.iter_mut().find(|(current, _)| current == key) {
-                    *old =
-                        merged_section(Some(old), Some(value)).expect("a managed value is present");
+                    if let Some(merged) = merged_section(Some(old), Some(value)) {
+                        *old = merged;
+                    }
                 } else {
                     merged.push((key.clone(), value.clone()));
                 }
