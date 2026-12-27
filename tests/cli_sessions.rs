@@ -36,10 +36,13 @@ struct Case {
     /// These files go away when the other program has its file.
     #[serde(default)]
     removed: Vec<String>,
+    /// Folders with a gateway that runs, and more members of its state file.
+    #[serde(default)]
+    gateways: BTreeMap<String, Value>,
     runs: Vec<Run>,
     #[serde(default)]
     queries: Vec<(String, String)>,
-    /// Files with a text to compare.
+    /// Files whose text the answer has. A name can have `*`.
     #[serde(default)]
     texts: Vec<String>,
 }
@@ -104,6 +107,8 @@ impl Moving {
             (r"/tmp/[A-Za-z0-9_.-]+", "<temp>"),
             (r#""mtime_ns": \d+"#, r#""mtime_ns": "<time>""#),
             (r#"_free_bytes": \d+"#, r#"_free_bytes": "<free>""#),
+            (r"\(pid \d+\)", "(pid <pid>)"),
+            (r#"(total_size"|\.db"): \d+"#, "$1: <size>"),
         ];
         Self(
             rules
@@ -254,21 +259,67 @@ impl Home {
         found
     }
 
+    /// `Path.glob` of Python, with one `*` in each part.
+    fn find(&self, pattern: &str) -> Vec<PathBuf> {
+        let mut found = vec![self.path()];
+        for part in pattern.split('/') {
+            let Some((start, end)) = part.split_once('*') else {
+                found = found.iter().map(|path| path.join(part)).collect();
+                continue;
+            };
+            let entries = found.iter().filter_map(|path| fs::read_dir(path).ok());
+            let paths = entries.flatten().map(|entry| entry.unwrap().path());
+            found = paths
+                .filter(|path| {
+                    let name = path.file_name().unwrap().to_str().unwrap();
+                    name.starts_with(start) && name.ends_with(end)
+                })
+                .collect();
+        }
+        found.retain(|path| path.exists());
+        found.sort();
+        found
+    }
+
+    fn text(&self, path: &Path, moving: &Moving) -> String {
+        let user = self.user.path().canonicalize().unwrap();
+        let text = fs::read_to_string(path).unwrap();
+        moving.hide(&text.replace(user.to_str().unwrap(), "<user>"))
+    }
+
+    /// A process that looks like the gateway of the home in this folder, until its input ends.
+    fn start_gateway(&self, name: &str, more: &Value) -> Child {
+        let folder = self.path().join(name);
+        let program = self.user.path().canonicalize().unwrap().join("hermes");
+        fs::write(&program, "read -r end\nexit 0\n").unwrap();
+        let mut words = vec![program.to_str().unwrap()];
+        if let Some((_, profile)) = name.rsplit_once('/') {
+            words.extend(["--profile", profile]);
+        }
+        words.extend(["gateway", "run"]);
+        let process = Command::new("sh")
+            .args(&words)
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stat = fs::read_to_string(format!("/proc/{}/stat", process.id())).unwrap();
+        let started_at = stat.rsplit_once(')').unwrap().1.split_whitespace().nth(19);
+        let started_at: u64 = started_at.unwrap().parse().unwrap();
+        let mut record = json!({
+            "pid": process.id(), "start_time": started_at, "kind": "hermes-gateway", "argv": words,
+            "hermes_home": folder, "gateway_state": "running",
+        });
+        let members = record.as_object_mut().unwrap();
+        members.extend(more.as_object().unwrap().clone());
+        fs::write(folder.join("gateway_state.json"), record.to_string()).unwrap();
+        process
+    }
+
     fn query(&self, name: &str, text: &str) -> Value {
-        let home = self.path();
-        let path = name.split_once('*').map_or_else(
-            || home.join(name),
-            |(start, end)| {
-                let mut files = fs::read_dir(&home).unwrap().filter_map(|file| {
-                    let path = file.unwrap().path();
-                    let found = path.file_name()?.to_str()?;
-                    (found.starts_with(start) && found.ends_with(end)).then_some(path)
-                });
-                let path = files.next().unwrap();
-                assert_eq!(files.next(), None);
-                path
-            },
-        );
+        let files = self.find(name);
+        let [path] = files.as_slice() else {
+            panic!("{name}: {files:?}")
+        };
         let read = || {
             let conn = Connection::open(path)?;
             let mut query = conn.prepare(text)?;
@@ -396,6 +447,10 @@ fn answer(case: &Case, moving: &Moving) -> Value {
         conn.execute_batch("BEGIN EXCLUSIVE").unwrap();
         conn
     });
+    let gateways = case.gateways.iter();
+    let gateways: Vec<_> = gateways
+        .map(|(name, more)| home.start_gateway(name, more))
+        .collect();
     let holder = case.held.as_ref().map(|name| hold(&home.path().join(name)));
     for name in &case.removed {
         fs::remove_file(home.path().join(name)).unwrap();
@@ -405,7 +460,7 @@ fn answer(case: &Case, moving: &Moving) -> Value {
         .iter()
         .map(|step| home.run(step, moving))
         .collect();
-    if let Some(mut holder) = holder {
+    for mut holder in holder.into_iter().chain(gateways) {
         drop(holder.stdin.take());
         holder.wait().unwrap();
     }
@@ -416,13 +471,12 @@ fn answer(case: &Case, moving: &Moving) -> Value {
         .iter()
         .map(|(path, text)| home.query(path, text))
         .collect();
-    let texts: Vec<_> = case
+    let texts: Vec<Vec<_>> = case
         .texts
         .iter()
         .map(|name| {
-            let file = home.path().join(name);
-            file.exists()
-                .then(|| home.shown(&fs::read_to_string(file).unwrap(), moving))
+            let files = home.find(name).into_iter();
+            files.map(|path| home.text(&path, moving)).collect()
         })
         .collect();
     json!({"name": case.name, "runs": runs, "files": files, "texts": texts, "rows": rows})
@@ -477,3 +531,7 @@ compare!(repair_optimize_journal_and_doctor_work_as_in_hermes, "core");
 compare!(recover_works_as_in_hermes, "recover");
 
 compare!(rare_states_of_the_file_work_as_in_hermes, "rare");
+compare!(
+    chats_find_their_profile_their_place_and_their_text_as_in_hermes,
+    "profiles"
+);

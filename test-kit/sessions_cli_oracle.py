@@ -36,6 +36,8 @@ MOVING = [
     (r'/tmp/[A-Za-z0-9_.-]+', '<temp>'),
     (r'"mtime_ns": \d+', '"mtime_ns": "<time>"'),
     (r'_free_bytes": \d+', '_free_bytes": "<free>"'),
+    (r'\(pid \d+\)', '(pid <pid>)'),
+    (r'(total_size"|\.db"): \d+', r'\1: <size>'),
 ]
 
 
@@ -138,6 +140,19 @@ def files(home):
     return found
 
 
+def gateway(home, name, state):
+    """A process that looks like the gateway of the home in this folder, until its input ends."""
+    program = home.parent / 'hermes'
+    program.write_text('read -r end\nexit 0\n')
+    words = [str(program), *(['--profile', Path(name).name] if name else []), 'gateway', 'run']
+    process = subprocess.Popen(['sh', *words], stdin=subprocess.PIPE)
+    start = Path(f'/proc/{process.pid}/stat').read_text().rpartition(')')[2].split()[19]
+    record = {'pid': process.pid, 'start_time': int(start), 'kind': 'hermes-gateway', 'argv': words,
+              'hermes_home': str(home / name), 'gateway_state': 'running'}
+    (home / name / 'gateway_state.json').write_text(json.dumps(record | state))
+    return process
+
+
 def query(home, path, sql):
     found, = [path for path in home.glob(path)]
     with closing(sqlite3.connect(found)) as db:
@@ -160,6 +175,7 @@ def answer(hermes, case):
         if name := case.get('locked'):
             lock = sqlite3.connect(home / name, isolation_level=None)
             lock.execute('BEGIN EXCLUSIVE')
+        gateways = [gateway(home, *item) for item in case.get('gateways', {}).items()]
         holder = None
         if name := case.get('held'):
             with open(home / name, 'rb') as file:
@@ -169,15 +185,12 @@ def answer(hermes, case):
         try:
             runs = [run(hermes, user, home, step) for step in case['runs']]
         finally:
-            if holder:
-                holder.communicate(b'')
+            for process in filter(None, [holder, *gateways]):
+                process.communicate(b'')
             if lock:
                 lock.close()
-        return {'name': case['name'], 'runs': runs, 'files': files(home),
-                'texts': [
-                shown(file.read_text(), user).splitlines() if (file := home / name).exists() else None
-                for name in case.get('texts', [])
-            ],
+        texts = [[shown(path.read_text(), user) for path in sorted(home.glob(name))] for name in case.get('texts', [])]
+        return {'name': case['name'], 'runs': runs, 'files': files(home), 'texts': texts,
                 'rows': [query(home, *question) for question in case.get('queries', [])]}
 
 
