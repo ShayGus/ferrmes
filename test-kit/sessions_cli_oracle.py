@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import shutil
 import signal
 import sqlite3
@@ -144,30 +145,42 @@ def run(hermes, user, home, step):
         # A program that fills one of its outputs waits until somebody reads it, so both are read at the same time.
         reader = Thread(target=read_terminal, args=(screen, shown_text))
         reader.start()
+    end = time.monotonic() + TIME_LIMIT
+
+    def left():
+        if (seconds := end - time.monotonic()) <= 0:
+            raise subprocess.TimeoutExpired(process.args, TIME_LIMIT)
+        return seconds
+
     try:
         if ours is not None:
             os.write(ours, step['stdin'].encode())
-            output, errors = process.communicate(timeout=TIME_LIMIT)
+            output, errors = process.communicate(timeout=left())
             os.close(ours)
             os.close(theirs)
         elif at := step.get('interrupt'):
             start = b''
             while at.encode() not in start:
-                byte = process.stdout.read(1)
-                assert byte, start
-                start += byte
+                if select.select([process.stdout], [], [], left())[0]:
+                    # `process.stdout.read` can take more into its buffer, and `select` does not see that.
+                    byte = os.read(process.stdout.fileno(), 1)
+                    assert byte, start
+                    start += byte
             # Python does not see a signal that comes just before it starts to read, so wait until it reads.
             # The file of the kernel has the number of the call, and then the file that the call reads: 0 is the input.
             while Path(f'/proc/{process.pid}/syscall').read_text().split()[1:2] != ['0x0']:
-                time.sleep(0.01)
+                time.sleep(min(0.01, left()))
             process.send_signal(signal.SIGINT)
-            process.wait(60)
-            output, errors = start + process.stdout.read(), process.stderr.read()
+            # `communicate` closes the input, and the end of the input must not come before the signal.
+            process.wait(left())
+            output, errors = process.communicate(timeout=left())
+            output = start + output
         else:
-            output, errors = process.communicate(step.get('stdin', '').encode(), timeout=TIME_LIMIT)
+            output, errors = process.communicate(step.get('stdin', '').encode(), timeout=left())
     finally:
         # After the time limit the program still runs, and the reader waits for its end.
         process.kill()
+        process.wait()
         if reader:
             reader.join()
             os.close(screen)
