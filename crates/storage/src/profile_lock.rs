@@ -14,7 +14,7 @@ use std::{
     io::{self, Read, Seek},
     os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Child, Command, ExitStatus, Stdio},
     thread,
     time::{Duration, Instant},
 };
@@ -298,32 +298,43 @@ pub fn command_of(pid: i64) -> Option<String> {
 /// What a program says until it ends. `None` when it fails or needs more time than `limit`, and then it is killed. As in
 /// Hermes, it needs no file, so it also works where nobody can make one.
 fn answer_of(program: &mut Command, limit: Duration) -> Option<String> {
-    const LOOK_AGAIN: Duration = Duration::from_millis(5);
-    let (mut answer, input) = io::pipe().ok()?;
+    let (answer, input) = io::pipe().ok()?;
     fcntl_setfl(&answer, OFlags::NONBLOCK).ok()?;
-    let start = Instant::now();
     let mut child = program.stdout(input).stderr(Stdio::null()).spawn().ok()?;
-    let mut text = Vec::new();
-    let status = loop {
-        // This look comes before the read, so the read after the end of the program gets the last words too.
-        let end = child.try_wait();
-        // Each round makes the pipe empty, because a program that writes into a full pipe never ends.
-        let is_read = match answer.read_to_end(&mut text) {
-            Ok(_) => true,
-            Err(error) => error.kind() == io::ErrorKind::WouldBlock,
-        };
-        match end {
-            Ok(Some(status)) if is_read => break status,
-            Ok(None) if is_read && start.elapsed() < limit => thread::sleep(LOOK_AGAIN),
-            _ => {
-                child.kill().ok();
-                child.wait().ok();
-                return None;
-            }
-        }
-    };
+    let ended = read_until_the_end(&mut child, answer, limit);
+    if ended.is_none() {
+        child.kill().ok();
+        child.wait().ok();
+    }
+    let (status, text) = ended?;
     let text = String::from_utf8_lossy(&text).trim().to_owned();
     status.success().then_some(text)
+}
+
+/// `answer` must not block. `None` when the program does not end in time.
+fn read_until_the_end(
+    child: &mut Child,
+    mut answer: impl Read,
+    limit: Duration,
+) -> Option<(ExitStatus, Vec<u8>)> {
+    const LOOK_AGAIN: Duration = Duration::from_millis(5);
+    let start = Instant::now();
+    let mut text = Vec::new();
+    let mut part = [0; 8192];
+    // One read for each look at the clock, because a program that always writes never leaves the pipe empty.
+    while start.elapsed() < limit {
+        // This look comes before the read, so an empty pipe after the end of the program means that all words are here.
+        let end = child.try_wait().ok()?;
+        match answer.read(&mut part) {
+            Ok(length @ 1..) => text.extend_from_slice(&part[..length]),
+            Err(error) if error.kind() != io::ErrorKind::WouldBlock => return None,
+            _ => match end {
+                Some(status) => return Some((status, text)),
+                None => thread::sleep(LOOK_AGAIN),
+            },
+        }
+    }
+    None
 }
 
 /// The number of the process in a record. Old versions of Hermes wrote only the number.
@@ -411,6 +422,32 @@ mod tests {
         };
         assert_eq!(says("echo ' a command '"), Some("a command".to_owned()));
         assert_eq!(says("echo a command; exit 1"), None);
+    }
+
+    /// `subprocess.run(..., timeout=5)` in `_read_process_cmdline` of Hermes looks at the clock after each part that it reads.
+    #[test]
+    fn a_program_that_always_writes_is_not_waited_for() {
+        const LIMIT: Duration = Duration::from_millis(50);
+        /// Long enough for a computer with much work.
+        const MUCH_TOO_LATE: Duration = Duration::from_secs(10);
+        /// Has the next word each time. A real pipe is empty for a moment now and then, so it hides a read without an end.
+        struct AlwaysWrites(Instant);
+        impl Read for AlwaysWrites {
+            fn read(&mut self, part: &mut [u8]) -> io::Result<usize> {
+                assert!(
+                    self.0.elapsed() < MUCH_TOO_LATE,
+                    "nobody looks at the clock"
+                );
+                thread::sleep(Duration::from_millis(1));
+                part[0] = b'x';
+                Ok(1)
+            }
+        }
+        let mut child = Command::new("sleep").arg("60").spawn().unwrap();
+        let ended = read_until_the_end(&mut child, AlwaysWrites(Instant::now()), LIMIT);
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert_eq!(ended, None);
     }
 
     /// `subprocess.run(..., capture_output=True)` in `_read_process_cmdline` of Hermes reads from a pipe. So it needs no
