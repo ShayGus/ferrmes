@@ -46,7 +46,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use ferrmes_storage::{LocalChat, StoreOptions};
+use ferrmes_storage::{LocalChat, Store, StoreOptions};
 use ferrmes_types::{Session as SavedSession, Source};
 use serde_json::Value;
 use tokio::{net::TcpListener, sync::Notify};

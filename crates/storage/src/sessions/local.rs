@@ -280,7 +280,7 @@ impl Store {
         next: &NextPart,
     ) -> Result<(i64, i64), StoreError> {
         let config = JsonObject::from_iter([(RESET_FROM.into(), Json::from(part.as_str()))]);
-        let store_profile = self.profile.clone();
+        let store_profile = self.options.profile.clone();
         self.write_for(WAIT, |tx| {
             check_open(tx, part)?;
             let (created, profile): (Option<String>, Option<String>) = tx
