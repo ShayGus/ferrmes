@@ -3,7 +3,9 @@
 //! `SQLite` can have a value of each type in each column, and Hermes takes it as it is. A Rust field has one type, so a
 //! value of another type goes to the unusual values of the row.
 
-use ferrmes_types::{EmptyIdError, MessageId, StoredMessageId, StoredValue, UnusualValues};
+use ferrmes_types::{
+    EmptyIdError, MessageId, StoredMessageId, StoredValue, Timestamp, UnusualValues,
+};
 use rusqlite::{Error, Row, ffi, types::ValueRef};
 
 use crate::{
@@ -107,6 +109,15 @@ impl<'row> Cells<'row> {
         }
         if let ValueRef::Real(number) = cell {
             return Ok(python_int(number));
+        }
+        self.keep_cell(column, cell);
+        Ok(None)
+    }
+
+    pub(crate) fn time(&mut self, column: &'static str) -> rusqlite::Result<Option<Timestamp>> {
+        let cell = self.get(column)?;
+        if let Ok(seconds) = cell.as_f64_or_null() {
+            return Ok(seconds.map(Timestamp::from_secs_f64));
         }
         self.keep_cell(column, cell);
         Ok(None)

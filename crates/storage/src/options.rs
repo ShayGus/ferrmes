@@ -13,7 +13,7 @@ use ferrmes_yaml::{Yaml, safe_load};
 use crate::{
     StoreError,
     files::folder_of,
-    hermes_format::{is_whitespace, parse_integer},
+    hermes_format::{cell_to_f64, is_whitespace, parse_integer},
 };
 
 /// How to open a `state.db`.
@@ -63,7 +63,8 @@ pub fn profile_option(profile: &str, home: Option<&Path>) -> String {
     }
 }
 
-/// The `database` section of `config.yaml`, and the provider of the `persistence` section.
+/// The `database` section of `config.yaml`, the provider of the `persistence` section, and `search_slow_ms` of the
+/// `sessions` section.
 ///
 /// ```
 /// use ferrmes_storage::{DatabaseSettings, StoreOptions};
@@ -83,6 +84,8 @@ pub struct DatabaseSettings {
     pub(crate) synchronous: Option<Yaml>,
     /// `persistence.provider`, if it has a value.
     provider: Option<String>,
+    /// `sessions.search_slow_ms`, if it is a number.
+    search_slow_ms: Option<f64>,
     source: Option<Source>,
 }
 
@@ -181,11 +184,17 @@ impl DatabaseSettings {
         Cow::Owned(last_good.clone())
     }
 
+    /// The log names each search that takes at least so many milliseconds.
+    pub(crate) fn search_slow_ms(&self) -> f64 {
+        self.now().search_slow_ms.unwrap_or(1000.0)
+    }
+
     /// `None` if this is no `config.yaml`.
     fn parse(yaml: &str, expand: impl Fn(String) -> String) -> Option<Self> {
         match safe_load(yaml) {
             Ok(file @ Yaml::Map(_)) => Some(Self {
                 provider: provider_in(&file, &expand),
+                search_slow_ms: search_slow_ms_in(&file, &expand),
                 ..Self::from_section(&file, &expand)
             }),
             Ok(Yaml::Null) => Some(Self::default()),
@@ -223,6 +232,7 @@ impl DatabaseSettings {
             sizes: sizes.collect(),
             synchronous: setting("synchronous"),
             provider: None,
+            search_slow_ms: None,
             source: None,
         }
     }
@@ -269,6 +279,17 @@ fn is_source(name: &str) -> bool {
 fn provider_in(file: &Yaml, expand: &impl Fn(String) -> String) -> Option<String> {
     let provider = expanded(file.get("persistence")?.get("provider")?, expand);
     is_true(&provider).then(|| provider.to_text())
+}
+
+/// `float(value)` of Python, as `_search_slow_ms` of Hermes takes it.
+fn search_slow_ms_in(file: &Yaml, expand: &impl Fn(String) -> String) -> Option<f64> {
+    match expanded(file.get("sessions")?.get("search_slow_ms")?, expand) {
+        Yaml::Bool(value) => Some(f64::from(u8::from(value))),
+        Yaml::Integer(digits) => digits.parse().ok(),
+        Yaml::Float(number) => Some(number),
+        Yaml::Text(text) => cell_to_f64(text.as_str().into()),
+        _ => None,
+    }
 }
 
 /// `bool(value)` of Python.

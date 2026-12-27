@@ -57,7 +57,11 @@ impl Store {
             self.write(renewal::put_aside)?;
         }
         if must_put_aside || self.on_writer(renewal::can_lack_tables)? {
-            self.on_writer(renewal::make_tables)?;
+            self.with_writer(|writer| {
+                renewal::make_tables(writer.conn)?;
+                writer.state.index.note_new_tables();
+                Ok(())
+            })?;
         }
 
         self.drive(|store, rows| {

@@ -2,7 +2,7 @@
 
 use ferrmes_types::{
     Content, Effect, Json, JsonError, JsonObject, MessageDetails, MessageLinks, OtherMessage,
-    ProviderJson, Reasoning, StoredMessage, StoredValue, Timestamp, ToolCall, ToolCallId,
+    ProviderJson, Reasoning, StoredMessage, StoredValue, ToolCall, ToolCallId,
 };
 use rusqlite::types::ValueRef;
 
@@ -58,7 +58,7 @@ fn decode(
         effect: cells.text("effect_disposition")?.map(Effect::from),
         reasoning: Reasoning::default(),
     };
-    let timestamp = timestamp(&mut cells)?;
+    let timestamp = cells.time("timestamp")?;
     let uid = cells.id("message_uid")?;
     let details = MessageDetails {
         platform_message_id: cells.id("platform_message_id")?,
@@ -171,15 +171,6 @@ fn provider_json(
     column: &'static str,
 ) -> rusqlite::Result<Option<ProviderJson>> {
     Ok(cells.text(column)?.map(ProviderJson::Text))
-}
-
-fn timestamp(cells: &mut Cells<'_>) -> rusqlite::Result<Option<Timestamp>> {
-    let cell = cells.get("timestamp")?;
-    if let Ok(seconds) = cell.as_f64_or_null() {
-        return Ok(seconds.map(Timestamp::from_secs_f64));
-    }
-    cells.keep_cell("timestamp", cell);
-    Ok(None)
 }
 
 /// The ids, if Hermes would write the same text for them: it gives the text of the cell to a reader.

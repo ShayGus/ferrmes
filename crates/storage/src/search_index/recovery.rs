@@ -8,7 +8,7 @@ use tracing::{error, warn};
 use crate::{error::sqlite_message, hermes_format::LOG, schema::meta};
 
 use super::{
-    DEFERRAL, Place, STALE, SUBSTRINGS, SearchIndex, WORDS, drop_triggers,
+    DEFERRAL, Place, STALE, SUBSTRINGS, SearchIndex, Usable, WORDS, drop_triggers,
     form::{Form, delete_notes, delete_rebuild_notes},
     lock_rebuild,
 };
@@ -24,7 +24,7 @@ impl SearchIndex {
 
     /// The same for this store, after [`leave_out`](Self::leave_out) did it for the file.
     pub(crate) fn mark_out_of_use(&mut self, reason: &rusqlite::Error) {
-        self.is_in_use = false;
+        self.usable.set(Usable::OutOfUse);
         error!(
             target: LOG,
             "state.db FTS indexes remain corrupt ({}); disabled FTS sync and retrying the canonical write. Search \
@@ -35,7 +35,7 @@ impl SearchIndex {
 
     /// Tries the repair again, if it is time for it. Returns `true` if the indexes are in use again now.
     pub(crate) fn retry(&mut self, conn: &Connection, place: Place<'_>, is_safe: bool) -> bool {
-        if self.is_in_use {
+        if self.is_in_use() {
             return false;
         }
         if !is_safe {
@@ -88,7 +88,7 @@ impl SearchIndex {
             );
             return Ok(false);
         }
-        self.is_in_use = true;
+        self.usable.set(Usable::with_substrings(has_substrings));
         self.retries.start_pauses_again();
         warn!(
             target: LOG,

@@ -39,6 +39,7 @@
 "two disk errors": {"name": "two disk errors", "result": "wal", "statements": ["PRAGMA journal_mode", "PRAGMA page_count", "PRAGMA journal_mode=WAL", "PRAGMA journal_mode=WAL", "PRAGMA journal_mode=WAL", "PRAGMA journal_size_limit=67108864", "PRAGMA checkpoint_fullfsync=1", "PRAGMA synchronous=FULL"], "log": ["WARNING hermes_state: two disk errors: on-disk journal_mode was delete and has been switched to WAL. This rewrites the database header and persists after this process exits. If delete was a deliberate choice (for example the mitigation for the SQLite WAL-reset bug, or a WAL-unsafe filesystem), setting it with PRAGMA on the file will not survive -- every open re-applies the configured mode. Set `database.journal_mode: delete` in config.yaml to make it stick. This message fires once per process per database."]},
 "the page count of a damaged file": {"name": "the page count of a damaged file", "result": "wal", "statements": ["PRAGMA journal_mode", "PRAGMA page_count", "PRAGMA journal_mode=WAL", "PRAGMA journal_size_limit=67108864", "PRAGMA checkpoint_fullfsync=1", "PRAGMA synchronous=FULL"], "log": []}
 },
+"search": {},
 "holder": {
 "the open file state.db, then replace": {"foreign": ["ROOT/outer/inner/state.db"], "deleted": []},
 "the open file state.db-wal, then remove": {"foreign": [], "deleted": ["ROOT/outer/inner/state.db-wal"]},

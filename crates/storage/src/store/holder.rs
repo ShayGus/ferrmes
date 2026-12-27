@@ -20,7 +20,7 @@ use crate::{
     error::sqlite_message,
     files::live::LiveConnection,
     hermes_format::{LOG, show_path},
-    search_index::SearchIndex,
+    search_index::{SearchIndex, SharedUsable},
 };
 
 use super::{
@@ -66,6 +66,7 @@ pub(crate) struct Holder {
     /// Only the one that has the turn looks into it, so nobody waits here.
     slot: Mutex<Slot>,
     pub(super) writes: AtomicU64,
+    usable_index: SharedUsable,
     pool: Arc<Pool>,
     /// The registry lends it. After that, the next use of a store takes another holder.
     is_shared: AtomicBool,
@@ -98,6 +99,7 @@ impl Holder {
             options,
             number: guard.number(),
             turns: Turns::new(path),
+            usable_index: index.usable(),
             slot: Mutex::new(Slot {
                 conn: Some(conn),
                 state: State { guard, index },
@@ -125,6 +127,15 @@ impl Holder {
     /// Whether the file has a write-ahead log, so that readers have connections of their own.
     pub(super) fn uses_log(&self) -> bool {
         self.pool.is_in_use()
+    }
+
+    /// Which search indexes a read can use. It does not wait for a write.
+    pub(super) fn usable_index(&self) -> &SharedUsable {
+        &self.usable_index
+    }
+
+    pub(super) fn pool(&self) -> &Pool {
+        &self.pool
     }
 
     pub(super) fn number(&self) -> Option<u32> {

@@ -36,6 +36,8 @@ use super::{open::LABEL, turn::Creator};
 /// How long a read waits for the commit of another program.
 pub(super) const WAIT_TO_READ: Duration = Duration::from_secs(5);
 const MOST_IN_FILE: usize = 8;
+/// A search can take long. So other reads always find a reader.
+const MOST_SEARCHES: usize = MOST_IN_FILE / 2;
 /// A gateway has one file for each profile, so a limit for each file is not enough.
 const MOST_IN_PROGRAM: usize = 24;
 /// Short, because all the connections can hang on a slow disk. Long enough for the end of a usual read.
@@ -351,6 +353,9 @@ pub(super) struct Budget {
     members: Mutex<Members>,
     numbers: Mutex<Numbers>,
     long_reads: AtomicUsize,
+    /// How many more searches can start.
+    searches: Mutex<usize>,
+    search_ended: Condvar,
 }
 
 #[derive(Debug, Default)]
@@ -396,6 +401,8 @@ impl Budget {
             members: Mutex::default(),
             numbers: Mutex::new(Numbers::new(Instant::now())),
             long_reads: AtomicUsize::new(0),
+            searches: Mutex::new(MOST_SEARCHES),
+            search_ended: Condvar::new(),
         });
         budgets.insert(path, Arc::downgrade(&budget));
         budget
@@ -464,6 +471,15 @@ impl Budget {
         }
     }
 
+    /// Waits until fewer than [`MOST_SEARCHES`] others search in the file.
+    pub(super) fn search_permit(&self) -> SearchPermit<'_> {
+        let waited = self
+            .search_ended
+            .wait_while(lock(&self.searches), |left| *left == 0);
+        *waited.unwrap_or_else(PoisonError::into_inner) -= 1;
+        SearchPermit(self)
+    }
+
     /// Takes a place for a reader with a connection of its own for one long read. `None` if there are too many, or if the
     /// program has too many open files.
     pub(super) fn long_read(self: &Arc<Self>) -> Option<LongRead> {
@@ -484,6 +500,17 @@ impl Budget {
             budget: Arc::clone(self),
             is_opening: true,
         })
+    }
+}
+
+/// The place of one search. Its drop gives it to the next one.
+#[derive(Debug)]
+pub(crate) struct SearchPermit<'a>(&'a Budget);
+
+impl Drop for SearchPermit<'_> {
+    fn drop(&mut self) {
+        *lock(&self.0.searches) += 1;
+        self.0.search_ended.notify_one();
     }
 }
 

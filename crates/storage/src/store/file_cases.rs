@@ -1,4 +1,4 @@
-//! Does the cases of `tests/hermes/file_cases.json` and `upgrade_cases.json`, and compares them with what Hermes did:
+//! Does the cases of `file_cases.json`, `upgrade_cases.json` and `search_cases.json` in `tests/hermes`, and compares them with what Hermes did:
 //! `test-kit/store_oracle.py` has the other side.
 //!
 //! Some lines and some repairs happen one time for each program. So each case runs in a program of its own: this test
@@ -6,6 +6,7 @@
 
 mod dump;
 mod random;
+mod search;
 
 use std::{
     collections::HashMap,
@@ -37,7 +38,7 @@ use serde_json::{Map, Value, json};
 use super::{holder::Writer, open::WAIT_TO_OPEN, write::WAIT_TO_WRITE};
 
 use crate::{
-    DatabaseSettings, FileSize, Renewal, Store, StoreError, StoreOptions, Unfinished,
+    DatabaseSettings, FileSize, Reader, Renewal, Store, StoreError, StoreOptions, Unfinished,
     error::{
         SqliteProblem, is_file_damage, is_index_damage, is_lock, is_schema_damage, sqlite_problem,
     },
@@ -70,6 +71,12 @@ const UPGRADES: SavedList = SavedList {
     cases: include_str!("../../tests/hermes/upgrade_cases.json"),
     answers: include_str!("../../tests/hermes/upgrade_answers.json"),
     name: "upgrade",
+};
+/// `search_messages` of Hermes.
+const SEARCHES: SavedList = SavedList {
+    cases: include_str!("../../tests/hermes/search_cases.json"),
+    answers: include_str!("../../tests/hermes/search_answers.json"),
+    name: "search",
 };
 /// The file with the case for the new program.
 const CASE: &str = "FERRMES_FILE_CASE";
@@ -163,6 +170,21 @@ fn each_file_of_an_older_hermes_gets_the_new_form_as_in_hermes() {
         "each_file_of_an_older_hermes_gets_the_new_form_as_in_hermes",
         &UPGRADES,
     );
+}
+
+/// The rules, with the cases that check them:
+///
+/// - SIDX-006: "a new store has the newest index".
+/// - SIDX-008: "the indexes fit the messages after each change", "the indexes made again have the same rows".
+/// - SRCH-017: "Chinese text in the result of a tool".
+/// - SRCH-018: "long results of tools are in the index only with their start", "the indexes made again have the same
+///   rows", "the search indexes of an old file".
+/// - SRCH-019: "the index for parts of words leaves out timed jobs and helper chats", "the indexes made again have the
+///   same rows", both cases with "the older index for parts of words gets the present form".
+/// - SRCH-STORE-001: all cases.
+#[test]
+fn each_search_finds_the_same_as_in_hermes() {
+    compare_with_hermes("each_search_finds_the_same_as_in_hermes", &SEARCHES);
 }
 
 /// The last user of a shared store gets the error of the close, and can try again: `release_or_close` in
@@ -298,6 +320,8 @@ fn one_case() {
     let mut run = Run {
         home,
         stores: HashMap::new(),
+        readers: HashMap::new(),
+        clock: 1.7e9,
         connections: HashMap::new(),
         locks: HashMap::new(),
         programs: HashMap::new(),
@@ -342,6 +366,9 @@ fn home_of(case: &Value, folder: &Path) -> PathBuf {
 struct Run {
     home: PathBuf,
     stores: HashMap<String, Store>,
+    readers: HashMap<String, Reader>,
+    /// The time of the last message that a case wrote by itself.
+    clock: f64,
     connections: HashMap<String, Connection>,
     locks: HashMap<String, File>,
     programs: HashMap<String, Child>,
@@ -379,7 +406,7 @@ impl Run {
 
     #[expect(clippy::too_many_lines, reason = "one short arm for each kind of step")]
     fn step(&mut self, verb: &str, value: &Value) -> Result<Value, StoreError> {
-        const FOR_AN_OPEN_STORE: [&str; 10] = [
+        const FOR_AN_OPEN_STORE: [&str; 11] = [
             "close",
             "create",
             "append",
@@ -390,10 +417,11 @@ impl Run {
             "write_for",
             "optimize",
             "optimize_available",
+            "search",
         ];
         if FOR_AN_OPEN_STORE.contains(&verb) {
             let name = text(value.get(0).unwrap_or(value));
-            if !self.stores.contains_key(name) {
+            if !self.stores.contains_key(name) && !self.readers.contains_key(name) {
                 return Ok(json!({"error": "KeyError", "text": format!("'{name}'")}));
             }
         }
@@ -423,6 +451,8 @@ impl Run {
                 let store = Store::open_alone_for(wait, &self.path("state.db"), self.options())?;
                 self.stores.insert(text(&value[0]).to_owned(), store);
             }
+            "open_read" => self.open_read(value)?,
+            "close" if self.readers.remove(text(value)).is_some() => {}
             "close" => {
                 let store = self.stores.remove(text(value)).unwrap();
                 if let Err((store, error)) = store.close() {
@@ -435,6 +465,8 @@ impl Run {
                 let session = NewSession::new(id, Source::new("cli").unwrap());
                 self.store(&value[0]).create_session(&session)?;
             }
+            "chat" => self.chat(value)?,
+            "search" => return Ok(self.search(value)),
             "append" => {
                 let id = SessionId::new(text(&value[1])).unwrap();
                 let message = UserMessage::new(text(&value[2])).into();
@@ -911,6 +943,7 @@ impl SameInEachRun {
             (r"\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b", "RANDOM"),
             (r"^[0-9a-f]{32}$", "RANDOM"),
             (r"hermes-cjk-probe-\w+", "hermes-cjk-probe-RANDOM"),
+            (r"\b(elapsed|admission_wait)=\d+ms", "$1=Nms"),
         ];
         Self {
             folder: folder.to_owned(),

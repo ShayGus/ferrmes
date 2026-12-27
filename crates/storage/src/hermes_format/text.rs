@@ -3,6 +3,7 @@
 use std::str::Utf8Error;
 
 use ferrmes_types::Wtf8;
+use unicode_general_category::{GeneralCategory, get_general_category};
 
 /// `text.strip()`. Unlike Rust, Python counts the four separators of ASCII as white space.
 pub(crate) fn strip(text: &Wtf8) -> &Wtf8 {
@@ -11,6 +12,26 @@ pub(crate) fn strip(text: &Wtf8) -> &Wtf8 {
 
 pub(crate) fn is_whitespace(ch: char) -> bool {
     ch.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&ch)
+}
+
+/// If `\w` of `re` takes the character. The one of Rust has more, for example accents that stand alone.
+pub(crate) fn is_word(ch: char) -> bool {
+    use GeneralCategory::{
+        DecimalNumber, LetterNumber, LowercaseLetter, ModifierLetter, OtherLetter, OtherNumber,
+        TitlecaseLetter, UppercaseLetter,
+    };
+    ch == '_'
+        || matches!(
+            get_general_category(ch),
+            DecimalNumber
+                | LetterNumber
+                | LowercaseLetter
+                | ModifierLetter
+                | OtherLetter
+                | OtherNumber
+                | TitlecaseLetter
+                | UppercaseLetter
+        )
 }
 
 pub(crate) fn is_blank(text: &(impl AsRef<Wtf8> + ?Sized)) -> bool {
