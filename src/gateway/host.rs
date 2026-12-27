@@ -159,6 +159,17 @@ impl Host {
         self.folder.join(format!("host-{ROLE}.lock"))
     }
 
+    /// For a program that starts no gateway.
+    fn to_look_at(home: &Path) -> Self {
+        Self {
+            folder: folder(|name| env::var(name).ok()),
+            root: home::root_of(home),
+            is_supervised: false,
+            is_standalone: false,
+            service: None,
+        }
+    }
+
     /// The gateway that the record names, also when it has ended.
     fn owner(&self) -> Option<Owner> {
         Owner::read_from(&self.record_path(), &self.root)
@@ -566,17 +577,20 @@ impl HostRecord {
     }
 }
 
+/// Whether this process is the gateway of the user, and it says that it serves the profile of this home.
+pub(super) fn serves(pid: i64, home: &ProfileHome) -> bool {
+    let owner = Host::to_look_at(home.path()).owner();
+    // The answer must have this number too, so an old record proves nothing.
+    owner.is_some_and(|owner| {
+        owner.pid == pid && FirstGateway::of_home(pid, &owner.home).serves(home.name())
+    })
+}
+
 /// The gateway of the user in a text for the person, if one runs and has this home or another one of its install.
 ///
 /// The words are those of `gateway/host_topology.py` of Hermes.
 pub(crate) fn describe_gateway(home: &Path) -> Option<String> {
-    let host = Host {
-        folder: folder(|name| env::var(name).ok()),
-        root: home::root_of(home),
-        is_supervised: false,
-        is_standalone: false,
-        service: None,
-    };
+    let host = Host::to_look_at(home);
     let owner = host
         .owner()
         .filter(|owner| owner.create_time.is_some() && owner.is_alive(&host.lock_path()))

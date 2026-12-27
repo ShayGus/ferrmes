@@ -158,18 +158,26 @@ impl RecoveryReport {
 }
 
 /// Looks which tables of a damaged file can be read. Without a `work_folder`, the private copy is beside the file.
+/// `must_go_on` can end the work, and the private copy goes away then too.
 ///
 /// # Errors
 ///
-/// If nobody can copy the file or open the copy.
+/// If nobody can copy the file or open the copy, or if the settings name another program for the chats.
 pub fn inspect_for_recovery(
     source: &Path,
     work_folder: Option<&Path>,
+    options: &StoreOptions,
+    must_go_on: &dyn Fn() -> ControlFlow<()>,
 ) -> Result<RecoveryReport, RecoveryError> {
+    options.check_provider(source)?;
+    let watch = Watch {
+        chunk: 1,
+        show: &|_| must_go_on(),
+    };
     let paths = Paths::check(source, None, work_folder)?;
     let before = Fingerprint::of(&paths.source)?;
     let space = check_space(&paths, &before)?;
-    let (snapshot, found) = Snapshot::take(&paths, &before).and_then(inspect)?;
+    let (snapshot, found) = inspect(Snapshot::take(&paths, &before, &watch)?, &watch)?;
     let mut report = found.report();
     report.extend(facts(&json!({
         "operation": "inspect",
@@ -188,12 +196,14 @@ pub fn inspect_for_recovery(
 ///
 /// # Errors
 ///
-/// If a path is wrong, the damaged file does not have what the work needs, or the new file does not take the rows.
+/// If a path is wrong, the damaged file does not have what the work needs, the new file does not take the rows, or the
+/// settings name another program for the chats.
 pub fn recover(
     recovery: &Recovery<'_>,
     options: &StoreOptions,
     show: &dyn Fn(Option<CopyProgress>) -> ControlFlow<()>,
 ) -> Result<RecoveryReport, RecoveryError> {
+    options.check_provider(recovery.source)?;
     let output = Paths::check(recovery.source, Some(recovery.output), recovery.work_folder)?.output;
     // Only this name can be the store of a profile, and then no program may use the profile during the work.
     let _reserved = output
@@ -245,8 +255,7 @@ impl<'a> Work<'a> {
         let paths = Paths::check(recovery.source, Some(recovery.output), recovery.work_folder)?;
         let before = Fingerprint::of(&paths.source)?;
         let space = check_space(&paths, &before)?;
-        let (snapshot, found) = Snapshot::take(&paths, &before).and_then(inspect)?;
-        watch.show(None)?;
+        let (snapshot, found) = inspect(Snapshot::take(&paths, &before, &watch)?, &watch)?;
         Ok(Self {
             source: paths.source,
             output: paths.output.unwrap_or_default(),
@@ -388,8 +397,8 @@ fn open_copy(path: &Path) -> rusqlite::Result<LiveConnection> {
     Ok(conn)
 }
 
-fn inspect(snapshot: Snapshot) -> Result<(Snapshot, Inspection), RecoveryError> {
-    let found = Inspection::of(&*open_copy(&snapshot.path)?)?;
+fn inspect(snapshot: Snapshot, watch: &Watch<'_>) -> Result<(Snapshot, Inspection), RecoveryError> {
+    let found = Inspection::of(&*open_copy(&snapshot.path)?, watch)?;
     Ok((snapshot, found))
 }
 
@@ -402,7 +411,7 @@ fn report_of(copies: &[(&'static str, TableCopy)]) -> Map<String, Value> {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
+    use std::{cell::Cell, fs};
 
     use super::*;
 
@@ -442,7 +451,13 @@ mod tests {
         let paths = Paths::check(&source, None, None).unwrap();
         let before = Fingerprint::of(&source).unwrap();
         fs::write(folder.path().join("damaged.db-journal"), "new").unwrap();
-        let error = Snapshot::take(&paths, &before).unwrap_err().to_string();
+        let watch = Watch {
+            chunk: 1,
+            show: &|_| ControlFlow::Continue(()),
+        };
+        let error = Snapshot::take(&paths, &before, &watch)
+            .unwrap_err()
+            .to_string();
         for words in [
             "Stop every Hermes process",
             "CLI session",
@@ -459,8 +474,10 @@ mod tests {
     fn a_change_during_the_work_fails_the_check() {
         let folder = tempfile::tempdir().unwrap();
         let source = source(folder.path());
-        let report = save(&source, &|_| {
-            fs::write(folder.path().join("damaged.db-journal"), "new").unwrap();
+        let report = save(&source, &|progress| {
+            if progress.is_some() {
+                fs::write(folder.path().join("damaged.db-journal"), "new").unwrap();
+            }
             ControlFlow::Continue(())
         })
         .unwrap();
@@ -480,7 +497,10 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let source = source(folder.path());
         let _open = LiveConnection::open(&source).unwrap();
-        let error = inspect_for_recovery(&source, None).unwrap_err().to_string();
+        let go_on = || ControlFlow::Continue(());
+        let error = inspect_for_recovery(&source, None, &StoreOptions::default(), &go_on)
+            .unwrap_err()
+            .to_string();
         assert!(
             error.contains("a connection to it is still open in this process"),
             "{error}"
@@ -508,5 +528,41 @@ mod tests {
         names.sort();
         // The store keeps the columns of its tables in `cache`.
         assert_eq!(names, ["cache", "damaged.db"]);
+    }
+
+    /// `inspect_session_database` of Hermes: `KeyboardInterrupt` ends a look at each moment, and the private copy goes away.
+    #[test]
+    fn the_caller_can_end_a_look() {
+        let folder = tempfile::tempdir().unwrap();
+        let source = source(folder.path());
+        fs::write(folder.path().join("damaged.db-journal"), "old").unwrap();
+        let look = |last: usize| {
+            let asked = Cell::new(0);
+            let go_on = || {
+                asked.set(asked.get() + 1);
+                if asked.get() < last {
+                    ControlFlow::Continue(())
+                } else {
+                    ControlFlow::Break(())
+                }
+            };
+            let result = inspect_for_recovery(&source, None, &StoreOptions::default(), &go_on);
+            (result, asked.get())
+        };
+        let (all, moments) = look(usize::MAX);
+        assert!(all.unwrap().is_recoverable());
+        // Before and after the copy of each of the two files, and after each of the 15 tables of `_INVENTORY_TABLES`.
+        assert_eq!(moments, 2 * 2 + 15);
+        for last in 1..=moments {
+            let (result, asked) = look(last);
+            assert!(matches!(result, Err(RecoveryError::Stopped)), "{last}");
+            assert_eq!(asked, last);
+            let mut names: Vec<_> = fs::read_dir(folder.path())
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .collect();
+            names.sort();
+            assert_eq!(names, ["damaged.db", "damaged.db-journal"]);
+        }
     }
 }

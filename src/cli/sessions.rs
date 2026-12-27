@@ -182,15 +182,15 @@ fn with_store(
             return 1;
         }
     };
-    let refusal = (!is_forced)
-        .then(|| {
-            let shown = home.given.join("state.db");
-            home.admin().refusal(command, &shown)
-        })
-        .flatten();
-    if let Some(refusal) = refusal {
-        println!("{refusal}");
-        return 1;
+    if !is_forced {
+        let admin = match home.admin() {
+            Ok(admin) => admin,
+            Err(error) => return fail(&error),
+        };
+        if let Some(refusal) = admin.refusal(command, &home.given.join("state.db")) {
+            println!("{refusal}");
+            return 1;
+        }
     }
     work(store)
 }

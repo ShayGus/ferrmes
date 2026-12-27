@@ -1,7 +1,7 @@
 //! The profile lock held by the gateway or exclusive storage maintenance.
 //! Behavior and diagnostics from Hermes v1.0.8 (MIT, see test-kit/HERMES-LICENSE).
 
-use crate::hermes_format::show_path;
+use crate::{hermes_format::show_path, holders};
 use rustix::{fs::OFlags, io::Errno, process::Pid};
 use serde::Serialize;
 use serde_json::Value;
@@ -191,6 +191,12 @@ pub fn is_record_of_a_running_process(record: &Value) -> bool {
         && record["start_time"]
             .as_u64()
             .is_none_or(|recorded| recorded == stat.start_time)
+}
+
+/// The words that started a process. `None` when nobody can read them.
+#[must_use]
+pub fn command_of(pid: i64) -> Option<Vec<String>> {
+    holders::words(pid.try_into().ok()?)
 }
 
 /// The number of the process in a record. Old versions of Hermes wrote only the number.

@@ -19,6 +19,15 @@ pub(crate) fn command_line(pid: u32) -> Option<Vec<String>> {
     (!bytes.is_empty()).then(|| text.split('\0').map(str::to_owned).collect())
 }
 
+/// The same on each system.
+pub(crate) fn words(pid: u32) -> Option<Vec<String>> {
+    #[cfg(target_os = "macos")]
+    let words = arguments(pid);
+    #[cfg(not(target_os = "macos"))]
+    let words = command_line(pid);
+    words.filter(|words| !words.is_empty())
+}
+
 /// The system gives nothing for a program of another user.
 #[cfg(target_os = "macos")]
 pub(crate) fn arguments(pid: u32) -> Option<Vec<String>> {
@@ -38,11 +47,7 @@ pub(crate) fn arguments(pid: u32) -> Option<Vec<String>> {
 
 /// `PID 123 (hermes gateway run)`.
 pub(crate) fn describe(pid: u32) -> String {
-    #[cfg(target_os = "macos")]
-    let arguments = arguments(pid);
-    #[cfg(not(target_os = "macos"))]
-    let arguments = command_line(pid);
-    describe_arguments(pid, arguments.unwrap_or_default())
+    describe_arguments(pid, words(pid).unwrap_or_default())
 }
 
 fn describe_arguments(pid: u32, mut arguments: Vec<String>) -> String {

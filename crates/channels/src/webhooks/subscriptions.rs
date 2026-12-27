@@ -6,8 +6,8 @@ mod display;
 mod post;
 pub(super) mod profile;
 pub use profile::{
-    default_channel_home, is_live_profile, live_profiles, normalize_profile, profile_layout,
-    select_profile,
+    default_channel_home, is_live_profile, is_profile_name, live_profiles, normalize_profile,
+    profile_layout, select_profile,
 };
 mod transport;
 

@@ -154,7 +154,7 @@ pub(super) struct Inspection {
 }
 
 impl Inspection {
-    pub(super) fn of(conn: &Connection) -> rusqlite::Result<Self> {
+    pub(super) fn of(conn: &Connection, watch: &Watch<'_>) -> Result<Self, RecoveryError> {
         conn.execute_batch("PRAGMA writable_schema=ON")?;
         let mut warnings = Vec::new();
         let journal = journal(conn).unwrap_or_else(|error| {
@@ -162,8 +162,11 @@ impl Inspection {
             None
         });
         let tables: Vec<_> = all()
-            .map(|table| (table, Inventory::of(conn, table)))
-            .collect();
+            .map(|table| {
+                let found = Inventory::of(conn, table);
+                watch.show(None).map(|()| (table, found))
+            })
+            .collect::<Result<_, _>>()?;
         let mut found = Self {
             journal,
             tables,

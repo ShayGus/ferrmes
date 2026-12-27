@@ -49,7 +49,7 @@ pub use settings::WebhookSettings;
 use signature::Identity;
 pub use subscriptions::{
     WebhookSubscription, WebhookSubscriptions, default_channel_home, is_live_profile,
-    live_profiles, normalize_profile, profile_layout, select_profile,
+    is_profile_name, live_profiles, normalize_profile, profile_layout, select_profile,
 };
 
 const LOG: &str = "gateway.platforms.webhook";

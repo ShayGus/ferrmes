@@ -2,7 +2,8 @@
 
 use std::{
     ffi::OsStr,
-    fs, io,
+    fs::{self, File},
+    io::{self, Read as _},
     os::unix::fs::MetadataExt,
     path::{Component, Path, PathBuf},
 };
@@ -16,12 +17,14 @@ use crate::{
     hermes_format::{path_text, show_path},
 };
 
-use super::RecoveryError;
+use super::{RecoveryError, Watch};
 
 /// The database, and the files that `SQLite` can have beside it.
 const SUFFIXES: [&str; 4] = ["", "-wal", "-shm", "-journal"];
 const LEAST_HEADROOM: u64 = 256 * 1024 * 1024;
 const LINKS: usize = 40;
+/// The person waits for the copy of so many bytes after a wish to stop.
+const COPIED_AT_ONCE: u64 = 64 * 1024 * 1024;
 
 /// Where the work happens. No path has a link, and the output does not exist.
 #[derive(Debug)]
@@ -316,9 +319,28 @@ pub(super) struct Snapshot {
     pub(super) files: Vec<String>,
 }
 
+/// As `fs::copy`, but the caller can end it. The outer error is one of a file.
+fn copy(from: &Path, to: &Path, watch: &Watch<'_>) -> io::Result<Result<(), RecoveryError>> {
+    let source = File::open(from)?;
+    let mut target = File::create_new(to)?;
+    loop {
+        if let Err(stopped) = watch.show(None) {
+            return Ok(Err(stopped));
+        }
+        if io::copy(&mut (&source).take(COPIED_AT_ONCE), &mut target)? == 0 {
+            target.set_permissions(source.metadata()?.permissions())?;
+            return Ok(Ok(()));
+        }
+    }
+}
+
 impl Snapshot {
     /// `SQLite` never opens the source itself, because even a read can change it.
-    pub(super) fn take(paths: &Paths, before: &Fingerprint) -> Result<Self, RecoveryError> {
+    pub(super) fn take(
+        paths: &Paths,
+        before: &Fingerprint,
+        watch: &Watch<'_>,
+    ) -> Result<Self, RecoveryError> {
         let source = &paths.source;
         let folder = tempfile::Builder::new()
             .prefix("hermes-session-recovery-")
@@ -333,17 +355,19 @@ impl Snapshot {
             for suffix in SUFFIXES {
                 let (from, to) = (beside(source, suffix), beside(&path, suffix));
                 if from.exists() {
-                    fs::copy(&from, &to)?;
+                    if let Err(stopped) = copy(&from, &to, watch)? {
+                        return Ok(Err(stopped));
+                    }
                     files.push(text(Path::new(to.file_name().unwrap_or_default())));
                 }
             }
-            Ok(())
+            Ok(Ok(()))
         });
         match copied {
             Some(copied) => copied.map_err(|error| RecoveryError::File {
                 path: source.clone(),
                 source: error,
-            })?,
+            })??,
             None => {
                 return Err(refused(format!(
                     "Refusing to snapshot {}: a connection to it is still open in this process, and raw file access \

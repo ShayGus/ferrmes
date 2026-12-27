@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use ferrmes_channels::{is_live_profile, live_profiles};
+use ferrmes_channels::{is_live_profile, is_profile_name, live_profiles};
 use ferrmes_storage::{os_error, profiles::Profile};
 use ferrmes_types::str_repr;
 use ferrmes_yaml::Yaml;
@@ -28,7 +28,8 @@ impl Profiles {
     /// Finds the profiles that exist. The options of a profile without settings are those of `home`.
     pub(crate) async fn find(home: &CommandHome) -> Result<Self, String> {
         let root = root_of(&home.given);
-        let named = named_homes(&root, &home.given)?;
+        let profiles = root.join("profiles");
+        let named = named_homes(&profiles, &home.given, live_profiles(&profiles))?;
         let env = Environment::read(&home.given).await.unwrap_or_default();
         let is_shared = is_shared(&root, &env);
         let mut all = Vec::with_capacity(named.len() + 1);
@@ -63,21 +64,27 @@ fn gateway_of(home: &Path) -> Option<RunningGateway> {
     RunningGateway::find(&ProfileHome::existing(home)?)
 }
 
-fn named_homes(root: &Path, given: &Path) -> Result<Vec<(String, PathBuf)>, String> {
-    let profiles = root.join("profiles");
-    let names = match live_profiles(&profiles) {
+/// The homes in the folder `profiles`. `found` is what a look into it gave.
+fn named_homes(
+    profiles: &Path,
+    given: &Path,
+    found: io::Result<Vec<String>>,
+) -> Result<Vec<(String, PathBuf)>, String> {
+    let names = match found {
         // A plugin can run a profile that sees no other one.
         Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
-            let own = named_profile(given).filter(|(own_root, _)| {
-                fs::canonicalize(own_root).ok() == fs::canonicalize(root).ok()
+            let own = named_profile(given).filter(|(own_root, name)| {
+                is_profile_name(name)
+                    && fs::canonicalize(own_root).ok()
+                        == profiles.parent().and_then(|root| root.canonicalize().ok())
             });
             let Some((_, name)) = own else {
-                return Err(os_error(&error, &[&profiles]));
+                return Err(os_error(&error, &[profiles]));
             };
-            let is_live = is_live_profile(&profiles, name);
+            let is_live = is_live_profile(profiles, name);
             is_live.then(|| name.to_owned()).into_iter().collect()
         }
-        names => names.map_err(|error| os_error(&error, &[&profiles]))?,
+        names => names.map_err(|error| os_error(&error, &[profiles]))?,
     };
     let home = |name: String| (name.clone(), profiles.join(name));
     Ok(names.into_iter().map(home).collect())
@@ -126,32 +133,31 @@ fn has_own_gateway(home: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt;
+    use rustix::io::Errno;
 
     use super::*;
 
     /// `own_profile_dir_when_unlistable` in `hermes_cli/profiles_run_elsewhere.py` of Hermes. The answers are those of
-    /// `hermes sessions repair-profiles` from both homes.
+    /// `hermes sessions repair-profiles` from each of these homes, with a folder `profiles` that nobody may list. The
+    /// refusal is an argument here, because `root` can list each folder.
     #[test]
     fn a_profile_that_sees_no_other_one_finds_itself() -> io::Result<()> {
         let folder = tempfile::tempdir()?;
         let root = folder.path();
         let profiles = root.join("profiles");
-        for name in ["acme", "beta"] {
+        for name in ["acme", "beta", "Bad.name"] {
             fs::create_dir_all(profiles.join(name))?;
             fs::write(profiles.join(name).join("SOUL.md"), "x")?;
         }
         fs::create_dir(profiles.join("empty"))?;
-        let acme = ("acme".to_owned(), profiles.join("acme"));
-        let beta = ("beta".to_owned(), profiles.join("beta"));
-        assert_eq!(named_homes(root, root), Ok(vec![acme.clone(), beta]));
-
-        fs::set_permissions(&profiles, fs::Permissions::from_mode(0o111))?;
-        let from = |home: &Path| named_homes(root, home);
-        let found = [&acme.1, &profiles.join("empty"), root].map(from);
-        fs::set_permissions(&profiles, fs::Permissions::from_mode(0o755))?;
+        let from = |home: &Path| named_homes(&profiles, home, Err(Errno::ACCESS.into()));
+        let acme = profiles.join("acme");
+        assert_eq!(from(&acme), Ok(vec![("acme".to_owned(), acme)]));
+        assert_eq!(from(&profiles.join("empty")), Ok(vec![]));
         let refusal = format!("[Errno 13] Permission denied: '{}'", profiles.display());
-        assert_eq!(found, [Ok(vec![acme]), Ok(vec![]), Err(refusal)]);
+        for home in [root, &profiles.join("Bad.name")] {
+            assert_eq!(from(home), Err(refusal.clone()), "{}", home.display());
+        }
         Ok(())
     }
 }

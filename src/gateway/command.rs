@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use ferrmes_storage::{StoreAdmin, StoreOptions};
+use ferrmes_storage::{StoreAdmin, StoreError, StoreOptions};
 use tracing::level_filters::LevelFilter;
 
 use super::{
@@ -48,7 +48,7 @@ impl CommandHome {
         self.path.join("state.db")
     }
 
-    pub(crate) fn admin(&self) -> StoreAdmin {
+    pub(crate) fn admin(&self) -> Result<StoreAdmin, StoreError> {
         StoreAdmin::new(self.store_path(), self.options.clone())
     }
 }

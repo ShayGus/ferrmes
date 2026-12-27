@@ -29,13 +29,23 @@ pub(super) fn run(home: &CommandHome, arguments: &Arguments) -> u8 {
     })
 }
 
+/// The exit code when there is nothing to do, or when nobody can say it.
+fn end_without_work(store: &Store) -> Option<u8> {
+    match store.can_renew_search_index() {
+        Ok(true) => None,
+        Ok(false) => {
+            println!("Search index is already on the compact layout — nothing to do.");
+            Some(0)
+        }
+        Err(error) => Some(super::fail(&error)),
+    }
+}
+
 pub(super) fn run_storage(home: &CommandHome, arguments: &Arguments, terminal: &Terminal) -> u8 {
     let command = "optimize-storage";
     super::with_store(home, command, arguments.has("--force"), |mut store| {
-        // Nobody can say it for a file that does not answer, so there is nothing to do.
-        if !store.can_renew_search_index().unwrap_or(false) {
-            println!("Search index is already on the compact layout — nothing to do.");
-            return 0;
+        if let Some(code) = end_without_work(&store) {
+            return code;
         }
         let path = home.store_path();
         let before = file_size(&path);
@@ -318,4 +328,23 @@ fn megabytes(bytes: u64) -> String {
     let (whole, part) = text.split_once('.').unwrap_or((&text, "0"));
     let whole = whole.parse().map_or_else(|_| whole.to_owned(), with_commas);
     format!("{whole}.{part}")
+}
+
+#[cfg(test)]
+mod tests {
+    use ferrmes_storage::StoreOptions;
+
+    use super::*;
+
+    /// `_cmd_optimize_storage` of Hermes ends with `no such table: state_meta` here.
+    #[test]
+    fn a_file_that_does_not_answer_is_no_success() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("state.db");
+        let store = Store::open(&path, StoreOptions::default()).unwrap();
+        assert_eq!(end_without_work(&store), Some(0));
+        let other = rusqlite::Connection::open(&path).unwrap();
+        other.execute_batch("DROP TABLE state_meta").unwrap();
+        assert_eq!(end_without_work(&store), Some(1));
+    }
 }

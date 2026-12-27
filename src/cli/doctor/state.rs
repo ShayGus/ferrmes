@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use ferrmes_storage::{Health, Statistics, StoreAdmin, disk_space::shown_home};
+use ferrmes_storage::{Health, Statistics, StoreAdmin, StoreError, disk_space::shown_home};
 
 use super::report::{Report, Screen};
 use crate::cli::terminal::with_commas;
@@ -47,18 +47,24 @@ const SCHEMA: Damage = Damage {
              sessions",
 };
 
-pub(super) fn check(home: &CommandHome, screen: &Screen, must_fix: bool, report: &mut Report) {
+/// The error is about the settings: another program has the chats.
+pub(super) fn check(
+    home: &CommandHome,
+    screen: &Screen,
+    must_fix: bool,
+    report: &mut Report,
+) -> Result<(), StoreError> {
     let mut check = Check {
         screen,
         must_fix,
         report,
-        admin: home.admin(),
+        admin: home.admin()?,
         shown: format!("{}/state.db", shown_home(&home.given)),
         home: &home.given,
     };
     // To look at the new log is to open the file one more time, so nothing else may run then.
     if check.finds_deleted_log() {
-        return;
+        return Ok(());
     }
     if check.admin.path().exists() {
         check.look_at_health();
@@ -71,6 +77,7 @@ pub(super) fn check(home: &CommandHome, screen: &Screen, must_fix: bool, report:
         screen.tell(&text);
     }
     check.look_at_log();
+    Ok(())
 }
 
 impl Check<'_> {

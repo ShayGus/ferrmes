@@ -11,17 +11,19 @@ pub(super) fn run(home: &CommandHome, arguments: &Arguments) -> u8 {
     } else {
         Journal::WriteAheadLog
     };
-    let admin = match arguments.path("--db") {
-        Some(path) if !path.as_os_str().is_empty() => {
-            StoreAdmin::new(super::python_path(&path), home.options.clone())
-        }
-        _ => home.admin(),
+    let path = match arguments.path("--db") {
+        Some(path) if !path.as_os_str().is_empty() => super::python_path(&path),
+        _ => home.store_path(),
     };
-    let path = admin.path().display();
-    if !admin.path().exists() {
-        println!("No database at {path} (nothing to convert).");
+    if !path.exists() {
+        println!("No database at {} (nothing to convert).", path.display());
         return 1;
     }
+    let admin = match StoreAdmin::new(path.clone(), home.options.clone()) {
+        Ok(admin) => admin,
+        Err(error) => return super::fail(&error),
+    };
+    let path = path.display();
     match admin.set_journal(target, arguments.has("--force")) {
         Err(JournalError::Refused(reason)) => {
             println!("✗ {reason}");

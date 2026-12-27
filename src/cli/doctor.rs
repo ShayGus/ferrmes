@@ -51,7 +51,10 @@ impl Options {
             let screen = Screen::of_stdout();
             screen.show_title();
             let mut report = Report::default();
-            state::check(&home, &screen, must_fix, &mut report);
+            if let Err(error) = state::check(&home, &screen, must_fix, &mut report) {
+                eprintln!("Error: {error}");
+                return 1;
+            }
             screen.show_summary(must_fix, &report);
             u8::from(report.has_issues())
         })

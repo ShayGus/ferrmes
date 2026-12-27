@@ -3,7 +3,13 @@
 //! `clap` has other rules for abbreviations, for numbers with a minus and for a word that nobody knows, and it writes
 //! other errors.
 
-use std::{ffi::OsString, iter::Peekable, path::PathBuf, process::ExitCode};
+use std::{
+    ffi::{OsStr, OsString},
+    iter::Peekable,
+    os::unix::ffi::{OsStrExt as _, OsStringExt as _},
+    path::PathBuf,
+    process::ExitCode,
+};
 
 use ferrmes_storage::str_repr;
 
@@ -127,7 +133,7 @@ pub(super) enum Stop {
 /// An option at the start of a word, with the value that the same word has.
 struct Found<'a> {
     option: &'a Flag,
-    value: Option<String>,
+    value: Option<OsString>,
     /// The value comes after `=`, and not directly behind a short name.
     is_after_equals: bool,
 }
@@ -149,7 +155,7 @@ impl Command {
                 }
                 continue;
             }
-            if only_words || self.is_value(&text)? {
+            if only_words || self.is_value(&word)? {
                 match self.word {
                     Some((name, values)) if arguments.word.is_none() => {
                         self.check_choice(name, values, &text)?;
@@ -159,7 +165,7 @@ impl Command {
                 }
                 continue;
             }
-            match self.find(&text)? {
+            match self.find(&word)? {
                 None => arguments.unknown.push(word),
                 Some(found) => self.take(found, &mut words, &mut arguments)?,
             }
@@ -178,7 +184,7 @@ impl Command {
             let option = found.option;
             if option.takes != Takes::Nothing {
                 let value = match found.value {
-                    Some(value) => value.into(),
+                    Some(value) => value,
                     None => self.next_value(option, words)?,
                 };
                 self.check_value(option, &value.to_string_lossy())?;
@@ -193,24 +199,33 @@ impl Command {
                 return Ok(());
             };
             // `-yy` is two options in one word.
-            if found.is_after_equals || more.is_empty() || more.starts_with('-') {
-                let problem = format!("ignored explicit argument {}", str_repr(more.as_str()));
+            let letters = match more.as_bytes() {
+                [] | [b'-', ..] => None,
+                letters => letters.split_first(),
+            };
+            let Some((letter, rest)) = letters.filter(|_| !found.is_after_equals) else {
+                let problem = format!(
+                    "ignored explicit argument {}",
+                    str_repr(&*more.to_string_lossy())
+                );
                 return Err(self.mistake_of(option, &problem));
-            }
+            };
             if option.name == HELP.name {
                 return Err(Stop::Help(self.help));
             }
             arguments.options.push((option.name, None));
-            let mut letters = more.chars();
-            let short = format!("-{}", letters.next().unwrap_or_default());
-            let rest = letters.as_str();
-            let Some(next) = self.options().find(|option| option.short == Some(&short)) else {
-                arguments.unknown.push(format!("-{more}").into());
+            let short = [b'-', *letter];
+            let is_next =
+                |option: &&Flag| option.short.is_some_and(|name| name.as_bytes() == short);
+            let Some(next) = self.options().find(is_next) else {
+                arguments
+                    .unknown
+                    .push(OsString::from_vec([b"-", more.as_bytes()].concat()));
                 return Ok(());
             };
             found = Found {
                 option: next,
-                value: (!rest.is_empty()).then(|| rest.to_owned()),
+                value: (!rest.is_empty()).then(|| OsStr::from_bytes(rest).to_owned()),
                 is_after_equals: false,
             };
         }
@@ -223,10 +238,7 @@ impl Command {
     ) -> Result<OsString, Stop> {
         let is_value = match words.peek() {
             None => false,
-            Some(next) => {
-                let next = next.to_string_lossy();
-                next != "--" && self.is_value(&next)?
-            }
+            Some(next) => next != "--" && self.is_value(next)?,
         };
         words
             .next_if(|_| is_value)
@@ -238,18 +250,22 @@ impl Command {
     }
 
     /// Whether the word is no option, also not one that nobody knows.
-    fn is_value(&self, word: &str) -> Result<bool, Stop> {
-        Ok(!word.starts_with('-')
-            || word == "-"
-            || self.find(word)?.is_none() && (is_negative_number(word) || word.contains(' ')))
+    fn is_value(&self, word: &OsStr) -> Result<bool, Stop> {
+        let text = word.to_string_lossy();
+        Ok(!text.starts_with('-')
+            || text == "-"
+            || self.find(word)?.is_none() && (is_negative_number(&text) || text.contains(' ')))
     }
 
     /// Looks for the option by its name, or by the start of its name if only one option begins with it.
-    fn find(&self, word: &str) -> Result<Option<Found<'_>>, Stop> {
-        let (name, value) = match word.split_once('=') {
-            Some((name, value)) => (name, Some(value.to_owned())),
-            None => (word, None),
-        };
+    /// A value can be a path, so it keeps its bytes.
+    fn find(&self, word: &OsStr) -> Result<Option<Found<'_>>, Stop> {
+        let mut parts = word.as_bytes().splitn(2, |byte| *byte == b'=');
+        let name = String::from_utf8_lossy(parts.next().unwrap_or_default());
+        let name = &*name;
+        let value = parts
+            .next()
+            .map(|value| OsStr::from_bytes(value).to_owned());
         let is_named = |option: &&Flag| option.name == name || option.short == Some(name);
         if let Some(option) = self.options().find(is_named) {
             return Ok(Some(Found {
@@ -259,16 +275,13 @@ impl Command {
             }));
         }
         if !name.starts_with("--") {
-            let mut letters = word.chars();
-            letters.next();
-            letters.next();
-            let rest = letters.as_str();
-            let short = &word[..word.len() - rest.len()];
-            let option = self.options().find(|option| option.short == Some(short));
-            return Ok(option.map(|option| Found {
-                option,
-                value: Some(rest.to_owned()),
-                is_after_equals: false,
+            return Ok(self.options().find_map(|option| {
+                let rest = word.as_bytes().strip_prefix(option.short?.as_bytes())?;
+                Some(Found {
+                    option,
+                    value: Some(OsStr::from_bytes(rest).to_owned()),
+                    is_after_equals: false,
+                })
             }));
         }
         let mut fitting = self
@@ -286,7 +299,8 @@ impl Command {
             }));
         }
         Err(self.mistake(&format!(
-            "ambiguous option: {word} could match {}, {}",
+            "ambiguous option: {} could match {}, {}",
+            word.display(),
             option.name,
             others.join(", ")
         )))
@@ -419,5 +433,35 @@ impl Stop {
                 ExitCode::from(2)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const COMMAND: Command = Command {
+        name: "hermes sessions recover",
+        help: "",
+        options: &[
+            Flag::with("--source", Takes::Text).short("-s"),
+            Flag::plain("--yes").short("-y"),
+        ],
+        word: None,
+    };
+
+    /// `argparse` of Python gives the words of the system to Hermes, also when they are no text.
+    #[test]
+    fn a_path_keeps_its_bytes() {
+        let path = PathBuf::from(OsString::from_vec(b"old/caf\xe9=1.db".to_vec()));
+        for before in ["--source=", "--so=", "-s=", "-s", "-ys"] {
+            let mut word = OsString::from(before);
+            word.push(&path);
+            let arguments = COMMAND.parse([word]).unwrap();
+            assert_eq!(arguments.path("--source"), Some(path.clone()), "{before}");
+        }
+        let unknown = OsString::from_vec(b"-y\xe9".to_vec());
+        let arguments = COMMAND.parse([unknown.clone()]).unwrap();
+        assert_eq!(arguments.unknown, [OsString::from_vec(b"-\xe9".to_vec())]);
     }
 }

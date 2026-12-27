@@ -9,8 +9,8 @@ use std::{
 };
 
 use ferrmes_storage::{
-    CopyProgress, Recovery, RecoveryError, RecoveryReport, inspect_for_recovery, recover,
-    with_user_home,
+    CopyProgress, Recovery, RecoveryError, RecoveryReport, StoreError, inspect_for_recovery,
+    recover, with_user_home,
 };
 
 use super::{Arguments, python_path};
@@ -52,7 +52,9 @@ pub(super) fn run(home: &CommandHome, arguments: &Arguments, terminal: &Terminal
     // Ctrl-C ends the work at a moment when the private copy of the file can go away.
     terminal.listen();
     let result = match &output {
-        None => inspect_for_recovery(&source, work_folder.as_deref()),
+        None => inspect_for_recovery(&source, work_folder.as_deref(), &home.options, &|| {
+            go_on(terminal)
+        }),
         Some(output) => {
             println!("Recovering canonical session data into a new database…");
             let recovery = Recovery {
@@ -68,6 +70,9 @@ pub(super) fn run(home: &CommandHome, arguments: &Arguments, terminal: &Terminal
     let report = match result {
         Ok(report) => report,
         Err(RecoveryError::Stopped) => return INTERRUPTED,
+        Err(RecoveryError::Store(error @ StoreError::UnknownProvider { .. })) => {
+            return super::fail(&error);
+        }
         Err(error) => {
             println!(
                 "Error: session recovery failed: {error}\nThe supplied source database was not replaced or deleted."
@@ -89,6 +94,14 @@ pub(super) fn run(home: &CommandHome, arguments: &Arguments, terminal: &Terminal
     }
 }
 
+fn go_on(terminal: &Terminal) -> ControlFlow<()> {
+    if terminal.must_stop() {
+        ControlFlow::Break(())
+    } else {
+        ControlFlow::Continue(())
+    }
+}
+
 fn save(
     recovery: &Recovery<'_>,
     home: &CommandHome,
@@ -99,11 +112,7 @@ fn save(
         if let Some(step) = step {
             progress.borrow_mut().show(step);
         }
-        if terminal.must_stop() {
-            ControlFlow::Break(())
-        } else {
-            ControlFlow::Continue(())
-        }
+        go_on(terminal)
     })?;
     progress.borrow().end_line();
     Ok(report)

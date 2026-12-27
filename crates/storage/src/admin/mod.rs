@@ -61,9 +61,12 @@ pub struct StoreAdmin {
 }
 
 impl StoreAdmin {
-    #[must_use]
-    pub fn new(path: PathBuf, options: StoreOptions) -> Self {
-        Self { path, options }
+    /// # Errors
+    ///
+    /// If the settings name another program for the chats. Then nothing may touch the file.
+    pub fn new(path: PathBuf, options: StoreOptions) -> Result<Self, StoreError> {
+        options.check_provider(&path)?;
+        Ok(Self { path, options })
     }
 
     #[must_use]

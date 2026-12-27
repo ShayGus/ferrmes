@@ -196,7 +196,7 @@ These commands check, repair and shrink `state.db`. Their output, questions, exi
 | Command | What it does |
 | --- | --- |
 | `sessions repair` | Repairs a damaged table list or search index. First it makes a backup |
-| `sessions recover --source FILE` | Copies the chats of a damaged file into a new file, and reports what is lost. The source does not change |
+| `sessions recover --source FILE --output NEW` | Copies the chats of a damaged file into a new file, and reports what is lost. The source does not change |
 | `sessions repair-profiles` | Finds chats and routes in the file of the wrong profile, and moves them with `--apply` |
 | `sessions repair-routing` | Finds chats that lost their place in a chat app, and gives it back with `--apply` |
 | `sessions clean-markers` | Clears the marks that an older version saved as the text of an answer |

@@ -6,12 +6,19 @@ use super::Arguments;
 use crate::gateway::CommandHome;
 
 pub(super) fn run(home: &CommandHome, arguments: &Arguments) -> u8 {
-    let admin = home.admin();
-    let path = admin.path().display();
-    if !admin.path().exists() {
-        println!("No session database at {path} (nothing to repair).");
+    let path = home.store_path();
+    if !path.exists() {
+        println!(
+            "No session database at {} (nothing to repair).",
+            path.display()
+        );
         return 0;
     }
+    let path = path.display();
+    let admin = match home.admin() {
+        Ok(admin) => admin,
+        Err(error) => return super::fail(&error),
+    };
     let damage = match admin.health() {
         Ok(Health::Damaged(reason)) => Some(reason),
         Ok(Health::Unknown(reason)) => {
@@ -19,10 +26,7 @@ pub(super) fn run(home: &CommandHome, arguments: &Arguments) -> u8 {
             return 1;
         }
         Ok(Health::Works | Health::Skipped) => None,
-        Err(error) => {
-            eprintln!("Error: {error}");
-            return 1;
-        }
+        Err(error) => return super::fail(&error),
     };
     let is_damaged = damage.is_some();
     let missing = match damage {

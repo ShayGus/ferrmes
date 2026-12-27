@@ -201,7 +201,13 @@ pub fn live_profiles(profiles: &Path) -> io::Result<Vec<String>> {
 /// Whether the folder `profiles` has a profile with this name that was not deleted.
 #[must_use]
 pub fn is_live_profile(profiles: &Path, name: &str) -> bool {
-    valid_name(name) && name.len() <= 64 && live(profiles, name)
+    is_profile_name(name) && live(profiles, name)
+}
+
+/// Whether a profile can have this name.
+#[must_use]
+pub fn is_profile_name(name: &str) -> bool {
+    valid_name(name) && name.len() <= 64
 }
 
 fn live(profiles: &Path, name: &str) -> bool {

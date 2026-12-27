@@ -75,7 +75,7 @@ pub use url_safety::UrlPolicy;
 pub use webhooks::{
     WebhookChannel, WebhookDelivery, WebhookProfile, WebhookRuntime, WebhookSettings,
     WebhookSubscription, WebhookSubscriptions, default_channel_home, is_live_profile,
-    live_profiles, normalize_profile, profile_layout, select_profile,
+    is_profile_name, live_profiles, normalize_profile, profile_layout, select_profile,
 };
 pub use whatsapp::{WhatsAppChannel, WhatsAppSettings, WhatsAppTranscriber};
 
