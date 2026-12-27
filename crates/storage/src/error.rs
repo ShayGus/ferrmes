@@ -2,6 +2,7 @@ use std::{io, path::PathBuf, time::Duration};
 
 use ferrmes_types::{JsonError, SessionId};
 use rusqlite::{ErrorCode, ffi};
+use rustix::io::Errno;
 
 /// Why the database did not do its work. After an error of a write, the file is as it was before.
 ///
@@ -78,6 +79,36 @@ pub enum StoreError {
         .waited.as_secs()
     )]
     WriteLocked { waited: Duration },
+    #[error("database is locked (in-process state.db writer mutex exceeded write patience)")]
+    WriterInUse,
+    #[error(
+        "database is locked (writer mutex unavailable for a read of {file} after {}s)",
+        .waited.as_secs()
+    )]
+    WriterInUseForRead { file: String, waited: Duration },
+    /// A read-only open found a table or a column missing. Only an open that writes can add it.
+    #[error("{0}")]
+    MissingParts(String),
+    #[error("{0}{DAMAGED} (cause: {1})")]
+    ReopenRefused(String, String),
+    #[error(
+        "state.db connection was closed while a {work} was still in flight (a session-teardown path called close() \
+         before this worker finished — #94736) and the automatic reopen failed: {reason}"
+    )]
+    ReopenFailed {
+        work: &'static str,
+        #[source]
+        reason: Box<Self>,
+    },
+    /// `persistence.provider` of `config.yaml` names storage that nobody made.
+    #[error(
+        "unknown persistence provider {} for {} (known: sqlite)",
+        crate::hermes_format::repr::str_repr(.provider.as_str()),
+        crate::hermes_format::show_path(.home)
+    )]
+    UnknownProvider { provider: String, home: PathBuf },
+    #[error("state_meta {0} must be non-empty")]
+    EmptyKey(&'static str),
     #[error("{}", sqlite_message(.0))]
     Sqlite(#[source] rusqlite::Error),
     #[error("state.db has JSON that Hermes cannot read either")]
@@ -131,13 +162,76 @@ pub enum SqliteProblem {
 }
 
 impl StoreError {
-    /// The problem behind [`StoreError::Sqlite`]. Each other error says what is wrong by itself.
+    /// The problem behind [`StoreError::Sqlite`]. If another user keeps the file or its connection busy, this is
+    /// [`SqliteProblem::Busy`]. A failed open after a close has the problem of its reason, or [`SqliteProblem::Permanent`]
+    /// if the reason has none. Each other error says what is wrong by itself, and gives `None`.
     #[must_use]
     pub fn sqlite_problem(&self) -> Option<SqliteProblem> {
         match self {
             Self::Sqlite(error) => Some(sqlite_problem(error)),
+            Self::Locked
+            | Self::WriteLocked { .. }
+            | Self::WriterInUse
+            | Self::WriterInUseForRead { .. } => Some(SqliteProblem::Busy),
+            // Its text has the text of the reason, and the text decides.
+            Self::ReopenFailed { reason, .. } => {
+                Some(reason.sqlite_problem().unwrap_or(SqliteProblem::Permanent))
+            }
             _ => None,
         }
+    }
+
+    /// The name of the exception that Hermes raises here. Some texts for the user start with it.
+    pub(crate) fn name_in_python(&self) -> &'static str {
+        match self {
+            Self::Sqlite(error) => match error.sqlite_error_code() {
+                Some(ErrorCode::ConstraintViolation | ErrorCode::TypeMismatch) => "IntegrityError",
+                _ if is_operational(error) => "OperationalError",
+                _ => "DatabaseError",
+            },
+            Self::NoSession(_) => "IntegrityError",
+            Self::File { source, .. } => os_error_name(source),
+            Self::InvalidGeneration(_)
+            | Self::InvalidNumber(_)
+            | Self::UnknownProvider { .. }
+            | Self::EmptyKey(_)
+            | Self::Json(_) => "ValueError",
+            Self::WrongType(_) => "TypeError",
+            Self::TooLarge => "OverflowError",
+            Self::NoProfileHome(_) => "FileNotFoundError",
+            Self::NoDatabase(_) => "DatabaseError",
+            Self::Locked
+            | Self::WriteLocked { .. }
+            | Self::NotWritable(_)
+            | Self::JournalUnknown
+            | Self::JournalNotSet(_)
+            | Self::ReopenFailed { .. } => "OperationalError",
+            Self::WriterInUse => "WriterMutexTimeout",
+            Self::WriterInUseForRead { .. } => "StoreContention",
+            Self::MissingParts(_) => "DeclarativeDrift",
+            Self::TestRun { .. } => "RuntimeError",
+            Self::Replaced => "StateDbReplacedError",
+            Self::LogLost => "DeletedWalGenerationError",
+            Self::Damaged(_) | Self::ReopenRefused(..) => "StateDbCorruptError",
+            Self::LogNotSaved(_) => "RetiredGenerationCaptureError",
+            _ => "RuntimeStoreError",
+        }
+    }
+}
+
+/// Python makes a class of its own from some numbers of the system (PEP 3151).
+fn os_error_name(error: &io::Error) -> &'static str {
+    let number = error.raw_os_error().map(Errno::from_raw_os_error);
+    match number {
+        Some(Errno::EXIST) => "FileExistsError",
+        Some(Errno::NOENT) => "FileNotFoundError",
+        Some(Errno::ACCESS | Errno::PERM) => "PermissionError",
+        Some(Errno::NOTDIR) => "NotADirectoryError",
+        Some(Errno::ISDIR) => "IsADirectoryError",
+        Some(Errno::AGAIN | Errno::ALREADY | Errno::INPROGRESS) => "BlockingIOError",
+        Some(Errno::INTR) => "InterruptedError",
+        Some(Errno::TIMEDOUT) => "TimeoutError",
+        _ => "OSError",
     }
 }
 
@@ -157,10 +251,14 @@ pub fn says_disk_full(text: &str) -> bool {
     DISK_FULL.iter().any(|part| text.contains(part))
 }
 
+/// Whether an error with this text, in small letters, is about damage of the file.
+pub(crate) fn says_damage(text: &str) -> bool {
+    const DAMAGE: [&str; 3] = ["malformed", "not a database", "database corruption"];
+    DAMAGE.iter().any(|part| text.contains(part))
+}
+
 /// Hermes looks into the text for most kinds, so JSON that is "malformed" is damage too, and a trigger can give each text.
 pub(crate) fn sqlite_problem(error: &rusqlite::Error) -> SqliteProblem {
-    const DAMAGED: [&str; 3] = ["malformed", "not a database", "database corruption"];
-
     let text = sqlite_message(error).to_lowercase();
     let has = |part: &&str| text.contains(*part);
     if says_disk_full(&text) {
@@ -173,7 +271,7 @@ pub(crate) fn sqlite_problem(error: &rusqlite::Error) -> SqliteProblem {
         SqliteProblem::DamagedIndex
     } else if is_schema_damage(error) {
         SqliteProblem::DamagedSchema
-    } else if DAMAGED.iter().any(has) {
+    } else if says_damage(&text) {
         SqliteProblem::Damaged
     } else if has(&"unable to open database file") {
         SqliteProblem::CannotOpen
@@ -299,6 +397,31 @@ mod tests {
         ] {
             let error = rusqlite::Error::SqliteFailure(ffi::Error::new(code), None);
             assert_eq!(sqlite_message(&error), text);
+        }
+    }
+
+    /// Hermes keeps the class of the error of a failed open. Python 3.14 gave these names for the numbers.
+    #[test]
+    fn an_error_of_the_system_has_the_class_that_python_gives_it() {
+        for (number, class) in [
+            (Errno::EXIST, "FileExistsError"),
+            (Errno::NOENT, "FileNotFoundError"),
+            (Errno::ACCESS, "PermissionError"),
+            (Errno::PERM, "PermissionError"),
+            (Errno::NOTDIR, "NotADirectoryError"),
+            (Errno::ISDIR, "IsADirectoryError"),
+            (Errno::AGAIN, "BlockingIOError"),
+            (Errno::ALREADY, "BlockingIOError"),
+            (Errno::INPROGRESS, "BlockingIOError"),
+            (Errno::INTR, "InterruptedError"),
+            (Errno::TIMEDOUT, "TimeoutError"),
+            (Errno::NOSPC, "OSError"),
+        ] {
+            let error = StoreError::File {
+                path: "state.db".into(),
+                source: number.into(),
+            };
+            assert_eq!(error.name_in_python(), class);
         }
     }
 }

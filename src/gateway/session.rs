@@ -14,9 +14,7 @@ use std::{
 
 use axum::extract::ws::Utf8Bytes;
 use chrono::Local;
-use ferrmes_storage::{
-    Appended, NextPart, Store, StoreError, TurnQuestion, TurnUsage, profile_option,
-};
+use ferrmes_storage::{Appended, NextPart, Notices, Store, StoreError, TurnQuestion, TurnUsage};
 use ferrmes_types::{
     BatchMessage, MessageId, MessageUid, Route as SavedRoute, Session as SavedSession,
     SessionId as SavedId, Timestamp,
@@ -1550,25 +1548,14 @@ impl Session {
         }
     }
 
-    /// Tells the person that the answer is not in the file. The text is from Hermes (MIT, see test-kit/HERMES-LICENSE).
-    async fn warn_unsaved(&self, cause: &str) -> String {
+    /// Tells the person that the answer is not in the file.
+    async fn warn_unsaved(&self, cause: &'static str) -> String {
         let gateway = Arc::clone(&self.about.gateway);
-        let option = move || profile_option(&gateway.profile_name, Some(&gateway.home));
-        let profile = spawn_blocking(option).await.unwrap_or_default();
-        let home = &self.about.gateway.shown_home;
-        let why = if cause == "disk" {
-            format!(
-                "The disk holding {home} is probably full: free some space (`hermes {profile}worktree prune \
-                 --emergency` reclaims what old Hermes worktrees hold) or fix the permissions on {home}/state.db."
-            )
-        } else {
-            format!(
-                "Hermes could not write to the session history ({cause}). Run `hermes {profile}doctor`."
-            )
+        let notice = move || {
+            Notices::new(&gateway.profile_name, &gateway.home, &gateway.shown_home)
+                .unsaved_reply(cause)
         };
-        format!(
-            "This reply was not saved, so resuming this session later would not bring it back. {why}"
-        )
+        spawn_blocking(notice).await.unwrap_or_default()
     }
 
     fn log_end(&self, end: &TurnEnd, text: &str, time: Duration) {

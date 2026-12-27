@@ -14,18 +14,21 @@ mod retired;
 mod retries;
 mod triggers;
 
-use std::{path::Path, time::Duration};
+use std::{collections::HashMap, path::Path, time::Duration};
 
-use rusqlite::{Connection, OptionalExtension, params_from_iter, types::Value};
+use rusqlite::{
+    Connection, OptionalExtension, params_from_iter,
+    types::{Value, ValueRef},
+};
 use tracing::{info, warn};
 
 use crate::{
-    error::{if_it_works, sqlite_message},
+    error::{if_it_works, is_operational, sqlite_message},
     files::{
         beside,
         lock_file::{FileLock, NoLock, try_as_owner},
     },
-    hermes_format::{LOG, show_path},
+    hermes_format::{LOG, show_path, utf8_error},
     schema::{marks, meta},
 };
 
@@ -258,15 +261,155 @@ pub(crate) fn index_shown_chats(conn: &Connection, chats: &[Value]) -> rusqlite:
     Ok(())
 }
 
+/// Looks at the indexes of a file that somebody only reads. A file without them is fine, but not one with a damaged list
+/// of tables.
+///
+/// The first index that does not work ends the look. The order of the questions is that of `_fts_table_probe` in Hermes,
+/// because one text can fit more than one of them.
+pub(crate) fn check(conn: &Connection, database: &Path) -> rusqlite::Result<()> {
+    for table in [WORDS, SUBSTRINGS] {
+        let Err(error) = probe(conn, table) else {
+            continue;
+        };
+        let message = sqlite_message(&error);
+        let text = message.to_lowercase();
+        // Python has an error of its own for a text with other bytes, and then Hermes opens the file without the search.
+        let problem = match problem_of_bytes(conn, table, &message)? {
+            Some(problem) => problem,
+            None if !is_operational(&error) => return Err(error),
+            None if text.contains("no such tokenizer: trigram") => {
+                info!(
+                    target: LOG,
+                    "SQLite trigram tokenizer unavailable for {} (requires SQLite >= 3.34, this build is {}); \
+                     CJK/substring search will fall back to LIKE: {message}",
+                    show_path(database),
+                    rusqlite::version(),
+                );
+                return Ok(());
+            }
+            None if text.contains("no such module") && text.contains("fts5") => {
+                warn!(
+                    target: LOG,
+                    "SQLite FTS5 unavailable for {}; full-text session search disabled. Run `hermes update` to rebuild the \
+                     venv with a current Python (managed uv guarantees FTS5). (underlying error: {message})",
+                    show_path(database),
+                );
+                return Ok(());
+            }
+            None if is_missing(&error) => return Ok(()),
+            None if text.contains("decode to utf-8") => message,
+            None => return Err(error),
+        };
+        warn!(
+            target: LOG,
+            "{table} probe encountered invalid UTF-8 in FTS content; search may return incomplete results until FTS is \
+             rebuilt: {problem}",
+        );
+        return Ok(());
+    }
+    Ok(())
+}
+
+/// What Python says about the text of this error if its bytes are no UTF-8. `rusqlite` puts U+FFFD in their place, but a
+/// name can also have this sign itself.
+fn problem_of_bytes(
+    conn: &Connection,
+    table: &str,
+    message: &str,
+) -> rusqlite::Result<Option<String>> {
+    if !message.contains(char::REPLACEMENT_CHARACTER) {
+        return Ok(None);
+    }
+    // With this setting, `SQLite` reads the rows of a damaged list too. It changes nothing in the file.
+    conn.pragma_update(None, "writable_schema", true)?;
+    let bytes = bytes_of_message(conn, table);
+    conn.pragma_update(None, "writable_schema", false)?;
+    let bytes = bytes?.filter(|bytes| String::from_utf8_lossy(bytes) == message);
+    Ok(bytes.and_then(|bytes| Some(utf8_error(&bytes, str::from_utf8(&bytes).err()?))))
+}
+
+/// The bytes of the text that `SQLite` has for a look at this table. A copy of the list of tables gives the same text, and
+/// there each broken byte has a sign of its own. The same bytes always have the same signs, so equal names stay equal. A
+/// name can have such a sign itself, and then its bytes count as broken too.
+fn bytes_of_message(conn: &Connection, table: &str) -> rusqlite::Result<Option<Vec<u8>>> {
+    // The sign for the byte 0. These signs have no meaning of their own. As all signs outside of ASCII, they are a part of
+    // a name for `SQLite`.
+    const FIRST: u32 = 0x10_0000;
+    let byte_of = |sign: char| u8::try_from(u32::from(sign).checked_sub(FIRST)?).ok();
+    let signs_of = |bytes: &[u8]| -> String {
+        let signs = bytes.iter().map(|byte| FIRST + u32::from(*byte));
+        signs.filter_map(char::from_u32).collect()
+    };
+    let marked = |bytes: &[u8]| {
+        let mut text = String::new();
+        for chunk in bytes.utf8_chunks() {
+            for sign in chunk.valid().chars() {
+                match byte_of(sign) {
+                    Some(_) => text += &signs_of(sign.encode_utf8(&mut [0; 4]).as_bytes()),
+                    None => text.push(sign),
+                }
+            }
+            text += &signs_of(chunk.invalid());
+        }
+        Value::Text(text)
+    };
+    let pages: i64 = conn.pragma_query_value(None, "page_count", |row| row.get(0))?;
+    let mut copied = Vec::new();
+    let mut page_of_copy = HashMap::new();
+    let mut statement = conn.prepare("SELECT * FROM sqlite_master")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let mut values = [const { Value::Null }; 5];
+        for (index, value) in values.iter_mut().enumerate() {
+            *value = match row.get_ref(index)? {
+                ValueRef::Text(bytes) | ValueRef::Blob(bytes) => marked(bytes),
+                other => other.try_into()?,
+            };
+        }
+        if let Value::Integer(page @ 2..) = &mut values[3]
+            && *page <= pages
+        {
+            let next = page_of_copy.len() + 2;
+            *page = i64::try_from(*page_of_copy.entry(*page).or_insert(next)).unwrap_or(i64::MAX);
+        }
+        copied.push(values);
+    }
+    let copy = Connection::open_in_memory()?;
+    // `SQLite` refuses a table whose page is not there, so the copy has as many pages. Each empty table makes one.
+    for page in page_of_copy.values() {
+        copy.execute_batch(&format!("CREATE TABLE page_{page}(x)"))?;
+    }
+    copy.pragma_update(None, "writable_schema", true)?;
+    copy.execute("DELETE FROM sqlite_master", [])?;
+    for values in copied {
+        copy.execute("INSERT INTO sqlite_master VALUES (?, ?, ?, ?, ?)", values)?;
+    }
+    // `SQLite` reads the list again after this.
+    copy.execute_batch("PRAGMA writable_schema = RESET")?;
+    let Err(error) = probe(&copy, table) else {
+        return Ok(None);
+    };
+    let mut bytes = Vec::new();
+    for sign in sqlite_message(&error).chars() {
+        match byte_of(sign) {
+            Some(byte) => bytes.push(byte),
+            None => bytes.extend_from_slice(sign.encode_utf8(&mut [0; 4]).as_bytes()),
+        }
+    }
+    Ok(Some(bytes))
+}
+
 /// Whether somebody can read the table now.
 fn probe(conn: &Connection, table: &str) -> rusqlite::Result<()> {
     conn.execute_batch(&format!("SELECT * FROM {table} LIMIT 0"))
 }
 
+/// The text about a damaged list of tables has a name from the file, which can be anything.
 fn is_missing(error: &rusqlite::Error) -> bool {
-    sqlite_message(error)
-        .to_lowercase()
-        .contains("no such table")
+    is_operational(error)
+        && sqlite_message(error)
+            .to_lowercase()
+            .contains("no such table")
 }
 
 fn has_triggers(conn: &Connection, names: [&str; 3]) -> rusqlite::Result<bool> {
@@ -362,7 +505,11 @@ fn stored_sql(conn: &Connection, name: &str) -> rusqlite::Result<Option<String>>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Store, StoreError, StoreOptions, error::is_operational, testing::is_alone};
+    use crate::{
+        ReadOptions, Reader, Store, StoreError, StoreOptions,
+        error::is_operational,
+        testing::{Log, is_alone},
+    };
 
     #[test]
     fn opening_rejects_an_invalid_fts_format() -> Result<(), Box<dyn std::error::Error>> {
@@ -372,7 +519,7 @@ mod tests {
         for table in [WORDS, SUBSTRINGS] {
             let home = tempfile::tempdir()?;
             let path = home.path().join("state.db");
-            let open = || Store::open(&path, StoreOptions::default());
+            let open = || Store::open_alone(&path, StoreOptions::default());
             drop(open()?);
             let conn = Connection::open(&path)?;
             assert_eq!(
@@ -392,6 +539,294 @@ mod tests {
             assert!(matches!(error, StoreError::Sqlite(ref cause) if is_operational(cause)));
         }
         Ok(())
+    }
+
+    /// The old name of an entry, its new name and text, and what Hermes says: the broken byte, or the error.
+    type DamagedList<'a> = (&'a str, &'a [u8], &'a [u8], Result<&'a str, &'a str>);
+
+    const DAMAGED_LISTS: &[DamagedList<'_>] = &[
+        (
+            SUBSTRINGS,
+            b"tbl_\x81\x82",
+            b"CREATE GARBAGE \x81\x82",
+            Ok("byte 0x81 in position 31: invalid start byte"),
+        ),
+        (
+            SUBSTRINGS,
+            b"no such table \x81",
+            b"CREATE GARBAGE x",
+            Ok("byte 0x81 in position 41: invalid start byte"),
+        ),
+        (
+            SUBSTRINGS,
+            b"tbl",
+            b"CREATE \x81\x82 x",
+            Ok("byte 0x81 in position 40: invalid start byte"),
+        ),
+        (
+            SUBSTRINGS,
+            b"tbl",
+            b"CREATE \xef\xbf\xbd\xe2\x82 x",
+            Ok("bytes in position 43-44: invalid continuation byte"),
+        ),
+        (
+            SUBSTRINGS,
+            b"tbl_\xef\xbf\xbd",
+            b"CREATE GARBAGE x",
+            Err("malformed database schema (tbl_\u{fffd}) - near \"GARBAGE\": syntax error"),
+        ),
+        (
+            SUBSTRINGS,
+            b"tbl_\xef\xbf\xbd",
+            b"CREATE GARBAGE \x81",
+            Err("malformed database schema (tbl_\u{fffd}) - near \"GARBAGE\": syntax error"),
+        ),
+        (
+            SUBSTRINGS,
+            b"tbl",
+            b"CREATE GARBAGE \x81",
+            Err("malformed database schema (tbl) - near \"GARBAGE\": syntax error"),
+        ),
+        (
+            SUBSTRINGS,
+            b"tbl",
+            b"CREATE \xef\xbf\xbd x \x81",
+            Err("malformed database schema (tbl) - near \"\u{fffd}\": syntax error"),
+        ),
+        (
+            SUBSTRINGS,
+            b"no such table",
+            b"CREATE GARBAGE x",
+            Err("malformed database schema (no such table) - near \"GARBAGE\": syntax error"),
+        ),
+        // `SQLite` compares the names, and looks for them in the other tables.
+        (
+            "state_meta",
+            b"state_meta",
+            b"CREATE TABLE state_meta(x\x81,x\x81)",
+            Ok("byte 0x81 in position 65: invalid start byte"),
+        ),
+        (
+            "state_meta",
+            b"state_meta",
+            b"CREATE TABLE state_meta(x\xef\xbf\xbd,x\xef\xbf\xbd,y\x81)",
+            Err("malformed database schema (state_meta) - duplicate column name: x\u{fffd}"),
+        ),
+        (
+            "idx_sessions_source",
+            b"idx_sessions_source",
+            b"CREATE INDEX idx_sessions_source ON sessions(source\x81)",
+            Ok("byte 0x81 in position 72: invalid start byte"),
+        ),
+        (
+            "idx_sessions_source",
+            b"idx_sessions_source",
+            b"CREATE INDEX idx_sessions_source ON sessions\x81(source)",
+            Ok("byte 0x81 in position 78: invalid start byte"),
+        ),
+        (
+            WORDS,
+            b"messages_fts",
+            b"CREATE VIRTUAL TABLE messages_fts USING a\x81(content)",
+            Ok("byte 0x81 in position 17: invalid start byte"),
+        ),
+        // The sign U+100000 is no broken part.
+        (
+            WORDS,
+            b"messages_fts",
+            b"CREATE VIRTUAL TABLE messages_fts USING a\xf4\x80\x80\x80\x81(content)",
+            Ok("byte 0x81 in position 21: invalid start byte"),
+        ),
+        (
+            WORDS,
+            b"messages_fts",
+            b"CREATE VIRTUAL TABLE messages_fts USING a\xf4\x80\x80\x80\xef\xbf\xbd(content) -- \x81",
+            Err("no such module: a\u{100000}\u{fffd}"),
+        ),
+    ];
+
+    /// Puts another name and text into the list of tables.
+    fn change_entry(path: &Path, old: &str, name: &[u8], sql: &[u8]) {
+        let conn = Connection::open(path).unwrap();
+        conn.pragma_update(None, "writable_schema", true).unwrap();
+        let changed = conn.execute(
+            "UPDATE sqlite_master SET name = CAST(?1 AS TEXT), sql = CAST(?2 AS TEXT),
+                 type = CASE WHEN CAST(?2 AS TEXT) LIKE 'CREATE VIEW%' THEN 'view' ELSE type END,
+                 tbl_name = CASE tbl_name WHEN name THEN CAST(?1 AS TEXT) ELSE tbl_name END
+             WHERE name = ?3",
+            (name, sql, old),
+        );
+        assert_eq!(changed.unwrap(), 1);
+        // The next connection must read the list again.
+        let version: i64 = conn
+            .pragma_query_value(None, "schema_version", |row| row.get(0))
+            .unwrap();
+        conn.pragma_update(None, "schema_version", version + 1)
+            .unwrap();
+    }
+
+    /// DAM-006: `_fts_table_probe` in `persistence/sqlite/_schema.py` of Hermes. Python cannot decode a text about damage
+    /// with other bytes than UTF-8, and then the file opens with a warning. A name can also have the sign U+FFFD itself.
+    /// Hermes gave these answers. The first one is for the file of `TestSchemaBytesDecodeError`.
+    #[test]
+    fn only_a_text_with_broken_bytes_opens_a_damaged_list_of_tables() {
+        if !is_alone(
+            "search_index::tests::only_a_text_with_broken_bytes_opens_a_damaged_list_of_tables",
+        ) {
+            return;
+        }
+        let log = Log::start();
+        let mut expected = Vec::new();
+        // A private sign for each broken part would need more signs than there are.
+        let signs: String = ('\u{100000}'..='\u{10fffd}').collect();
+        let start = b"CREATE VIRTUAL TABLE messages_fts /*";
+        let sql = [start, signs.as_bytes(), b"*/ USING a\x81(content)"].concat();
+        let answer = Ok("byte 0x81 in position 17: invalid start byte");
+        let all_signs: DamagedList<'_> = (WORDS, b"messages_fts", &sql, answer);
+        for (old, name, sql, answer) in DAMAGED_LISTS.iter().chain([&all_signs]) {
+            let home = tempfile::tempdir().unwrap();
+            let path = home.path().join("state.db");
+            drop(Store::open_alone(&path, StoreOptions::default()).unwrap());
+            change_entry(&path, old, name, sql);
+            let opened = Reader::open(&path, &StoreOptions::default(), ReadOptions::default());
+            let found = opened.err().map(|error| error.to_string());
+            assert_eq!(found.as_deref(), answer.err(), "{}", sql.escape_ascii());
+            expected.extend(answer.ok().map(|problem| {
+                format!(
+                    "WARNING hermes_state: messages_fts probe encountered invalid UTF-8 in FTS content; search may return \
+                     incomplete results until FTS is rebuilt: 'utf-8' codec can't decode {problem}",
+                )
+            }));
+        }
+        let mut lines = log.lines();
+        lines.retain(|line| line.starts_with("WARNING"));
+        assert_eq!(lines, expected);
+    }
+
+    /// The indexes with another text, that text, and what Hermes says: the lines of the log, or the error.
+    type OtherIndex = (
+        &'static [&'static str],
+        &'static [u8],
+        Result<&'static [&'static str], &'static str>,
+    );
+
+    /// Hermes gave these answers for a file that somebody only reads. The names of some modules fit more than one question.
+    const OTHER_INDEXES: &[OtherIndex] = &[
+        (
+            &[WORDS],
+            b"CREATE VIRTUAL TABLE NAME USING fts5_alt(content)",
+            Ok(&[
+                "WARNING hermes_state: SQLite FTS5 unavailable for PATH; full-text session search disabled. Run `hermes \
+                 update` to rebuild the venv with a current Python (managed uv guarantees FTS5). (underlying error: no such \
+                 module: fts5_alt)",
+            ]),
+        ),
+        (
+            &[WORDS, SUBSTRINGS],
+            b"CREATE VIRTUAL TABLE NAME USING FTS5_ALT(content)",
+            Ok(&[
+                "WARNING hermes_state: SQLite FTS5 unavailable for PATH; full-text session search disabled. Run `hermes \
+                 update` to rebuild the venv with a current Python (managed uv guarantees FTS5). (underlying error: no such \
+                 module: FTS5_ALT)",
+            ]),
+        ),
+        (
+            &[SUBSTRINGS],
+            b"CREATE VIRTUAL TABLE NAME USING \"no such table fts5\"(content)",
+            Ok(&[
+                "WARNING hermes_state: SQLite FTS5 unavailable for PATH; full-text session search disabled. Run `hermes \
+                 update` to rebuild the venv with a current Python (managed uv guarantees FTS5). (underlying error: no such \
+                 module: no such table fts5)",
+            ]),
+        ),
+        (
+            &[WORDS],
+            b"CREATE VIRTUAL TABLE NAME USING \"NO SUCH TOKENIZER: TRIGRAM2 fts5\"(content)",
+            Ok(&[
+                "INFO hermes_state: SQLite trigram tokenizer unavailable for PATH (requires SQLite >= 3.34, this build is \
+                 VERSION); CJK/substring search will fall back to LIKE: no such module: NO SUCH TOKENIZER: TRIGRAM2 fts5",
+            ]),
+        ),
+        // `SQLite` looks for a tokenizer only when it needs one.
+        (
+            &[SUBSTRINGS],
+            b"CREATE VIRTUAL TABLE NAME USING fts5(content, tokenize='trigram2')",
+            Ok(&[]),
+        ),
+        (
+            &[WORDS],
+            b"CREATE VIRTUAL TABLE NAME USING \"decode to utf-8 no such table\"(content)",
+            Ok(&[]),
+        ),
+        (
+            &[WORDS],
+            b"CREATE VIRTUAL TABLE NAME USING \"could not decode to utf-8 \"(content)",
+            Ok(&[
+                "WARNING hermes_state: messages_fts probe encountered invalid UTF-8 in FTS content; search may return \
+                 incomplete results until FTS is rebuilt: no such module: could not decode to utf-8 ",
+            ]),
+        ),
+        (
+            &[WORDS],
+            b"CREATE VIRTUAL TABLE NAME USING fts5_alt\x81(content)",
+            Ok(&[
+                "WARNING hermes_state: messages_fts probe encountered invalid UTF-8 in FTS content; search may return \
+                 incomplete results until FTS is rebuilt: 'utf-8' codec can't decode byte 0x81 in position 24: invalid start \
+                 byte",
+            ]),
+        ),
+        (
+            &[WORDS],
+            b"CREATE VIEW NAME AS SELECT * FROM gone\x81",
+            Ok(&[
+                "WARNING hermes_state: messages_fts probe encountered invalid UTF-8 in FTS content; search may return \
+                 incomplete results until FTS is rebuilt: 'utf-8' codec can't decode byte 0x81 in position 24: invalid start \
+                 byte",
+            ]),
+        ),
+        (
+            &[WORDS],
+            b"CREATE VIRTUAL TABLE NAME USING other(content)",
+            Err("no such module: other"),
+        ),
+        (
+            &[SUBSTRINGS],
+            b"CREATE VIRTUAL TABLE NAME USING other(content)",
+            Err("no such module: other"),
+        ),
+    ];
+
+    /// `_fts_table_probe` in `persistence/sqlite/_schema.py` of Hermes (ferrmes-2yf, ferrmes-3fk).
+    #[test]
+    fn an_index_that_this_sqlite_does_not_have_stops_no_reader() {
+        if !is_alone("search_index::tests::an_index_that_this_sqlite_does_not_have_stops_no_reader")
+        {
+            return;
+        }
+        let log = Log::start();
+        let mut expected = Vec::new();
+        for (tables, sql, answer) in OTHER_INDEXES {
+            let home = tempfile::tempdir().unwrap();
+            let path = home.path().join("state.db");
+            drop(Store::open_alone(&path, StoreOptions::default()).unwrap());
+            let name = b"NAME";
+            let place = sql.windows(name.len()).position(|part| part == name);
+            let (start, end) = sql.split_at(place.unwrap());
+            for table in *tables {
+                let sql = [start, table.as_bytes(), &end[name.len()..]].concat();
+                change_entry(&path, table, table.as_bytes(), &sql);
+            }
+            let opened = Reader::open(&path, &StoreOptions::default(), ReadOptions::default());
+            let found = opened.err().map(|error| error.to_string());
+            assert_eq!(found.as_deref(), answer.err(), "{}", sql.escape_ascii());
+            expected.extend(answer.unwrap_or_default().iter().map(|line| {
+                line.replace("PATH", &path.display().to_string())
+                    .replace("VERSION", rusqlite::version())
+            }));
+        }
+        let mut lines = log.lines();
+        lines.retain(|line| line.contains("SQLite") || line.contains("probe"));
+        assert_eq!(lines, expected);
     }
 
     #[test]

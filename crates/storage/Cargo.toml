@@ -16,7 +16,7 @@ fastrand = "2.5.0"
 ferrmes-types.workspace = true
 ferrmes-yaml.workspace = true
 indexmap = { workspace = true, features = ["serde"] }
-# From version 0.30, a lock on a part of a file needs `unsafe` code.
+# From version 0.30, a lock on a part of a file and a look at an open file by its number need `unsafe` code.
 nix = { version = "0.29.0", default-features = false, features = ["fs"] }
 regex.workspace = true
 rusqlite = { workspace = true, features = ["backup", "fallible_uint"] }

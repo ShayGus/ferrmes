@@ -34,7 +34,7 @@ impl Store {
     pub fn create_session(&mut self, session: &NewSession) -> Result<(), StoreError> {
         let details = &session.details;
         let route = &details.route;
-        let own_profile = self.profile.clone();
+        let own_profile = self.options.profile.clone();
         let profile = details.profile_name.as_deref();
         let profile = profile
             .filter(|name| !is_blank(name))

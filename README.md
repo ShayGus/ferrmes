@@ -84,7 +84,7 @@ The library can send SMS without starting the web hook. Sending SMS from timed j
 
 ## The database today
 
-`crates/storage` reads and writes `state.db`, the database of Hermes v1.0.8. Python Hermes and ferrmes can each read a database created by the other. [Gateway compatibility](#the-gateway-today) also depends on the settings saved for each chat. The library makes a new file, saves a chat, adds messages to it one by one or as a group, and reads back the chat and its active messages in the order of the stored `messages.id` column. For the gateway it also counts the turns, saves the tokens they used, and starts a chat new. `Store::reader` opens a separate read connection. In older files that store IDs as text, `11022` comes before `5078`.
+`crates/storage` reads and writes `state.db`, the database of Hermes v1.0.8. Python Hermes and ferrmes can each read a database created by the other. [Gateway compatibility](#the-gateway-today) also depends on the settings saved for each chat. The library makes a new file, saves a chat, adds messages to it one by one or as a group, and reads back the chat and its active messages in the order of the stored `messages.id` column. For the gateway it also counts the turns, saves the tokens they used, and starts a chat new. It also saves small values, each under its own key, and tells a person why the file does not open. In older files that store IDs as text, `11022` comes before `5078`.
 
 - Saving a chat again fills missing details and can replace an unknown source. A deleted chat does not come back.
 - Messages and assistant tool calls with a provider ID get stable IDs. Within a batch, the store links tool results to matching earlier calls since the last user message. It does not look up calls from earlier writes.
@@ -95,8 +95,8 @@ The library can send SMS without starting the web hook. Sending SMS from timed j
 
 The other functions of the Hermes storage are not ported: titles and lists of chats, search queries, general message repair and removal, shorter copies of long chats, routes, tasks and most locks. These parts of the functions above are not ported yet either:
 
-- Hermes logs the statistics of its connections every minute. It warns when one program opens the same file more than four times. All long-lived parts of a Hermes program share one open store for each file, and a write after a close opens the file again. In ferrmes each open makes a store of its own.
-- Hermes shows the reason of the last failed open in other places too, and it tells its start-up watchdog about long work in the file.
+- Hermes tells its start-up watchdog about long work in the file.
+- No command shows `Store::last_open_error` yet. Hermes shows it in chats and in the terminal.
 - Hermes finds the profile name from the file path. ferrmes takes it from the caller.
 - Hermes can create a chat with a parent for a branch, compression or a task.
 - Hermes can lease a turn, repair or adopt the row of a repeated message, and save a large group in chunks.
@@ -104,9 +104,22 @@ The other functions of the Hermes storage are not ported: titles and lists of ch
 - ferrmes searches for other programs with the open file on Linux, including systems without IPv6, and on macOS. On another system it does not repair a damaged table list or a damaged search index, because it cannot know if somebody uses the file.
 - `Store::renew_search_index` shows no progress while it works. In Hermes the command `hermes sessions optimize-storage` does.
 
+### One open file for all parts of a program
+
+`Store::open` gives each part of a program its own `Store`, but all of them use one open file. The rules, limits and log lines are those of Hermes.
+
+- The file closes with its last user. If this close cannot save a deleted log, `Store::close` gives the last user the store back for another try. Until then, a new `Store::open` shares it.
+- `Store::close_all` closes all files at the end of the program, and `Store::close_all_in` closes those in a folder that somebody deletes or replaces. A store that works after that opens the file again. After `close_all`, the log gets one warning for each closed file. After `close_all_in`, it gets none.
+- Work that still runs on the closed file itself opens it again with a warning, after both calls. If somebody replaced the file in the meantime, this work gets an error.
+- A store for a file that somebody replaced gives an error at the next write. A new `Store::open` works with the new file.
+- With a write-ahead log, a read does not wait for the writes. Up to 8 connections read one file, and up to 24 in the whole program. When none is free, a read waits half a second, and then it uses the connection that writes.
+- `Store::reader_with_wait` gives a read its own wait time for other programs. `Store::long_reader` gives a long read its own connection, for up to four of them at a time.
+- `Reader::open` reads a file without a store. It never makes or upgrades a file. `ReadOptions::needs_all_parts` refuses a file that lacks a table or a column, and names it. The first such check of a program can save its list of columns in `cache/schema_columns.json` of that home.
+- The log gets the numbers of the readers each minute, a warning when all of them are busy, and a warning when more than four stores with their own connection use one file. The warning names the functions that opened them, from `StoreOptions::opened_by`.
+
 ### How the file stays safe
 
-The caller passes the profile, Hermes home and database settings to `Store::open` in `StoreOptions`. `DatabaseSettings::from_config` reads the `database` section of `config.yaml`, including `journal_mode`, `cache_size`, `mmap_size`, `temp_store`, `wal_autocheckpoint`, `journal_size_limit` and `synchronous`.
+The caller passes the profile, Hermes home and database settings to `Store::open` in `StoreOptions`. `DatabaseSettings::from_config` reads the `database` section of `config.yaml`, including `journal_mode`, `cache_size`, `mmap_size`, `temp_store`, `wal_autocheckpoint`, `journal_size_limit` and `synchronous`. With `DatabaseSettings::following`, each new connection reads this file again, so a change counts without a new start. The first store of a file and each `Reader::open` also look at `persistence.provider` again. While nobody can read the file, or the variables that it names, the last settings stay.
 
 - On local disks the store normally uses a write-ahead log (WAL) for recent changes. On network disks it keeps the current mode by default, but `journal_mode: wal` can enable WAL. On disks shared between a virtual machine and its host, such as a Windows disk in WSL, it refuses to enable WAL. Both kinds of shared storage can lack the shared memory WAL needs to prevent corruption. The store keeps an existing WAL even with `journal_mode: delete` because switching modes could lose another writer's changes.
 - An open makes the folder, but never the home of a deleted profile. The store can restore the owner's write access inside the supplied Hermes home. It refuses read-only files elsewhere. An empty file or a file that is no database moves aside to a name ending in `.bak`.
@@ -115,9 +128,9 @@ The caller passes the profile, Hermes home and database settings to `Store::open
 - Opening the file removes the retired CJK index but leaves some older search indexes in use. Check `Store::can_renew_search_index` and call `Store::renew_search_index` to convert them to the more compact layout. Call it again to resume after an interruption. Pass `true` to also try to shrink the file once the indexes are ready.
 - An open adds missing tables, columns, indexes and triggers. For a malformed schema the store backs up the file before attempting repair. If SQLite still cannot read the schema after the last repair step edits it, the store stops before running `VACUUM` on the copy. It tries once per path per process and stops after three recorded failures for the same file fingerprint.
 - The store stops writes if it detects file replacement, a deleted WAL or database damage. A deleted WAL can contain the only copy of recent messages. The store tries to save it beside the database. If that fails on `Store::close`, the caller gets the store back with the error and can retry before dropping it.
-- The store allows 60 seconds for a write lock and 20 seconds for a competing writer during open. A separate repair lock can take up to two minutes. After a disk error, a write that did not start yet is tried one time again, and a read three times.
-- `StoreError::sqlite_problem()` returns a [`SqliteProblem`](crates/storage/src/error.rs) for SQLite errors and `None` for other errors. For example, saving a chat again with model settings returns an error classified as `SqliteProblem::Damaged` if SQLite reports malformed JSON in the stored settings.
-- When SQLite reports malformed JSON during a read, every store in the process refuses further writes to that database path until the process exits.
+- `Store::create_session`, a message, `Store::fill_editor_folders`, `Store::mark_board_chats` and each change of the search index in `Store::renew_search_index` wait up to 60 seconds for a write lock. Other changes, such as `Store::create_local_session`, and an open wait up to 20 seconds. A separate repair lock can take up to two minutes. After a disk error, a write that did not start yet is tried one time again, and a read of chats, messages or a list of small values three times. `Reader::parts` and the looks at the search index in `Store::can_renew_search_index` and `Store::renew_search_index` have no second try of their own. `Store::renew_search_index` tries a whole step up to three times when another program needs the file or SQLite cannot do its work for a moment.
+- `StoreError::sqlite_problem()` returns a [`SqliteProblem`](crates/storage/src/error.rs) for SQLite errors and `None` for most other errors. When another user keeps the file or its connection busy, it returns `SqliteProblem::Busy`. When a closed file does not open again, it returns the problem of that open, or `SqliteProblem::Permanent` if the open has none. For example, saving a chat again with model settings returns an error classified as `SqliteProblem::Damaged` if SQLite reports malformed JSON in the stored settings.
+- When a read of chats, messages or a list of small values finds damage, such as malformed JSON, every store in the process refuses further writes to that database path until the process exits. A damaged list of tables does not count, because the next open can repair it. `Reader::parts`, a small value and the looks at the search index only return the error.
 - If the store can detach a damaged search index, it retries the write without it. The next open or a call to `Store::retry_search_index` can rebuild the index when no other program holds the file.
 - Every 50 successful writes the store tries to copy WAL pages into the database without waiting for other users. Every 1,000 successful writes it also tries to merge parts of the search index.
 
@@ -225,7 +238,7 @@ The server URL is the first non-empty value in this order: `model.base_url`, top
 
 The key comes from `model.api_key`, then the variable named by `model.key_env`, then the variable that belongs to the host of the server. For example, `api.deepseek.com` gets `DEEPSEEK_API_KEY`. Without one, the server gets no real key.
 
-The gateway saves a new chat in `state.db` at once, a message before it asks the model, and the answer at the end of the turn. When the file does not open at the start, the gateway ends with code 1, and `gateway_state.json` has `unavailable` as the status of `session_store`. One connection writes and four others read. With a write-ahead log, one chat can open while another waits for a writer.
+The gateway saves a new chat in `state.db` at once, a message before it asks the model, and the answer at the end of the turn. When the file does not open at the start, the gateway ends with code 1, and `gateway_state.json` has `unavailable` as the status of `session_store`. One connection writes, and up to four reads run at the same time. With a write-ahead log, one chat can open while another waits for a writer.
 
 If the gateway cannot save a reply, it warns the person and keeps the turn in memory for the next question. After the next successfully saved turn, the model gets the history from `state.db` again, without the lost reply.
 
@@ -341,4 +354,4 @@ Follow the [verification requirements](AGENTS.md#verification) and [pull request
 
 ## License
 
-The recorded sessions in the test kit, some messages in `src/`, the notices and log texts in `crates/channels/`, the log lines and errors of `crates/storage`, the patterns and log texts in `crates/redact/src/`, the texts in `crates/redact/tests/hermes/`, the [internal message texts](crates/storage/src/messages/internal_texts.json), the scripts in `crates/storage/src/schema/` and `crates/storage/src/search_index/`, `create.sql`, `create_local.sql` and `usage.sql` in `crates/storage/src/sessions/`, the answers in `crates/storage/tests/hermes/`, `crates/yaml/tests/hermes/` and `crates/plugin-library/tests/hermes/`, and the Python code in `crates/plugin-library/library/` are from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
+The recorded sessions in the test kit, some messages in `src/`, the notices and log texts in `crates/channels/`, the log lines, errors and [notices](crates/storage/src/notices.rs) of `crates/storage`, the patterns and log texts in `crates/redact/src/`, the texts in `crates/redact/tests/hermes/`, the [internal message texts](crates/storage/src/messages/internal_texts.json), the scripts in `crates/storage/src/schema/` and `crates/storage/src/search_index/`, `create.sql`, `create_local.sql` and `usage.sql` in `crates/storage/src/sessions/`, the answers in `crates/storage/tests/hermes/`, `crates/yaml/tests/hermes/` and `crates/plugin-library/tests/hermes/`, and the Python code in `crates/plugin-library/library/` are from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).

@@ -1,7 +1,7 @@
 //! `state.db` for the tasks of the gateway.
 //!
-//! One connection writes, one change after the other. A few more connections read, so that a chat opens while another
-//! one waits for the disk.
+//! One change is written after the other. A few readers work at the same time, so that a chat opens while another one
+//! waits for the disk.
 
 use std::{
     mem,
@@ -9,7 +9,7 @@ use std::{
     sync::{Arc, PoisonError},
 };
 
-use ferrmes_storage::{Reader, SqliteProblem, Store, StoreError, StoreOptions, str_repr};
+use ferrmes_storage::{Reader, SqliteProblem, Store, StoreError, StoreOptions, cause_in, str_repr};
 use tokio::{
     sync::{Mutex, Semaphore},
     task::spawn_blocking,
@@ -69,8 +69,7 @@ impl StorageError {
             Self::Task(_) => return None,
         };
         let name = match error {
-            StoreError::Locked | StoreError::WriteLocked { .. } => "StoreContention",
-            StoreError::Damaged(_) => "StoreQuarantined",
+            StoreError::Damaged(_) | StoreError::ReopenRefused(..) => "StoreQuarantined",
             StoreError::Replaced => "StoreReplaced",
             StoreError::LogLost => "DeletedWalGeneration",
             error => match error.sqlite_problem()? {
@@ -93,8 +92,7 @@ impl StorageError {
             return "unknown";
         };
         match error {
-            StoreError::Locked | StoreError::WriteLocked { .. } => "locked",
-            StoreError::Damaged(_) => "corrupt",
+            StoreError::Damaged(_) | StoreError::ReopenRefused(..) => "corrupt",
             StoreError::Replaced => "replaced",
             StoreError::LogLost => "deleted_wal",
             StoreError::NoSession(_) => "session_row_missing",
@@ -113,33 +111,10 @@ impl StorageError {
     }
 }
 
-/// The reason that the text of an error names. The first phrase in this order counts. The phrases are from Hermes (MIT,
-/// see test-kit/HERMES-LICENSE).
-fn cause_in(text: &str) -> &'static str {
-    const PHRASES: [(&str, &str); 13] = [
-        ("turn lease", "turn_lease"),
-        ("closed by compression", "compression_closed"),
-        ("being compressed", "compression"),
-        ("compression lease", "compression"),
-        ("deleted state.db-wal", "deleted_wal"),
-        ("deleted state.db-shm", "deleted_wal"),
-        ("was replaced underneath", "replaced"),
-        ("locked", "locked"),
-        ("busy", "locked"),
-        ("foreign key constraint failed", "session_row_missing"),
-        ("disk", "disk"),
-        ("readonly", "disk"),
-        ("read-only", "disk"),
-    ];
-    let text = text.to_lowercase();
-    let found = PHRASES.iter().find(|(phrase, _)| text.contains(phrase));
-    found.map_or("unknown", |(_, cause)| cause)
-}
-
 pub(super) struct Storage {
     /// `None` after the close.
     writer: Arc<Mutex<Option<Store>>>,
-    /// The connections that nobody uses now. Each one has a permit in `free`.
+    /// The readers that nobody uses now. Each one has a permit in `free`.
     readers: Arc<std::sync::Mutex<Vec<Reader>>>,
     free: Arc<Semaphore>,
 }
@@ -184,7 +159,7 @@ impl Storage {
             let reader = readers().pop().ok_or(StorageError::Closed)?;
             let result = work(&reader);
             readers().push(reader);
-            // The next one takes the connection that is there now.
+            // The next one takes the reader that is there now.
             drop(permit);
             Ok(result?)
         })
@@ -340,17 +315,18 @@ mod tests {
         assert!(!error.can_pass());
     }
 
-    /// As in Hermes, a read does not wait for one certain connection.
+    /// As in Hermes, a read does not wait for one certain reader.
     #[tokio::test]
-    async fn a_read_takes_the_first_connection_that_is_free() {
+    async fn a_read_takes_the_first_reader_that_is_free() {
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");
         let storage = Storage::open(path, StoreOptions::default()).await.unwrap();
         let storage = Arc::new(storage);
+        // The gateway has four readers (ferrmes-mma.19).
         for first in 0..4 {
             let (began, mut begins) = mpsc::unbounded_channel();
             let mut slow = Vec::new();
-            for _ in 0..READERS {
+            for _ in 0..4 {
                 let (end, ends) = oneshot::channel::<()>();
                 let (storage, began) = (Arc::clone(&storage), began.clone());
                 slow.push(end);
@@ -362,7 +338,8 @@ mod tests {
                     });
                     read.await.unwrap();
                 });
-                begins.recv().await.unwrap();
+                let start = timeout(Duration::from_secs(20), begins.recv());
+                start.await.unwrap().unwrap();
             }
             let next = timeout(Duration::from_millis(20), storage.read(|_| Ok(())));
             assert!(next.await.is_err());

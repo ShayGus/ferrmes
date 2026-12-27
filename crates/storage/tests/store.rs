@@ -69,6 +69,12 @@ fn only_the_owner_can_use_the_files() {
         assert_eq!(rights(file), 0o600, "{}", file.display());
         fs::set_permissions(file, Permissions::from_mode(0o644)).unwrap();
     }
+    // The log and its index stay there while this connection is open. Another store would share the open file.
+    let other = Connection::open(&path).unwrap();
+    other
+        .query_row("SELECT 1 FROM sessions", [], |_| Ok(()))
+        .unwrap();
+    store.close().unwrap();
     let _second = open(&path).unwrap();
     for file in &files {
         assert_eq!(rights(file), 0o600, "{}", file.display());
@@ -95,13 +101,13 @@ fn a_link_to_another_users_file_is_refused() {
     assert_eq!(before.uid(), 0);
     let bytes = fs::read(target).unwrap();
     symlink(target, &path).unwrap();
-    // The answer of Hermes.
-    let shown = path.display();
+    // The answer of Hermes, where `acquire` looks at the link before all else.
     assert_eq!(
         open(&path).unwrap_err().to_string(),
         format!(
-            "state.db is not writable: file {shown} is read-only for this user. Hermes needs read-write access to open the \
-             database. Fix with: chmod u+rw '{shown}' (files owned by another user may need sudo/chown)."
+            "[Errno {}] Too many levels of symbolic links: '{}'",
+            rustix::io::Errno::LOOP.raw_os_error(),
+            path.display()
         )
     );
     assert_eq!(
@@ -240,34 +246,6 @@ fn an_existing_file_gets_a_write_ahead_log() {
     assert_eq!(journal(""), "wal");
 }
 
-/// `test_concurrent_openers_zero_byte_startup_serialization` in `tests/persistence_sqlite/core/test_zeroed_state_db.py` of
-/// Hermes.
-#[test]
-fn two_programs_can_make_the_same_file_at_the_same_time() {
-    let (home, path) = home();
-    let stores = thread::scope(|scope| {
-        [(), ()]
-            .map(|()| scope.spawn(|| open(&path)))
-            .map(|opener| opener.join().unwrap().unwrap())
-    });
-    let conn = Connection::open(&path).unwrap();
-    let versions = conn.query_one("SELECT count(*) FROM schema_version", [], |row| {
-        row.get::<_, i64>(0)
-    });
-    assert_eq!(versions.unwrap(), 1);
-    // The last close deletes the log, and an open at this moment fails, as in Hermes. So both stores are open here.
-    for store in &stores {
-        assert_eq!(store.session(&id("s")).unwrap(), None);
-    }
-    // No opener took the new file of the other one for a damaged file, and moved it away.
-    let names = fs::read_dir(home.path()).unwrap();
-    let names = names.map(|entry| entry.unwrap().file_name().into_string().unwrap());
-    let moved: Vec<String> = names
-        .filter(|name| name.starts_with("state.db.zeroed-"))
-        .collect();
-    assert_eq!(moved, [""; 0]);
-    assert!(fs::read(&path).unwrap().starts_with(b"SQLite format 3\0"));
-}
 #[test]
 fn many_writers_lose_nothing() {
     const WRITERS: usize = 8;

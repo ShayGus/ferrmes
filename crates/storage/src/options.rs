@@ -1,13 +1,20 @@
 //! What the store needs to know beside the place of the file.
 
 use std::{
-    fs,
+    borrow::Cow,
+    cell::OnceCell,
+    fmt, fs, io,
     path::{Path, PathBuf},
+    sync::{Arc, Mutex, PoisonError},
 };
 
 use ferrmes_yaml::{Yaml, safe_load};
 
-use crate::hermes_format::{is_whitespace, parse_integer};
+use crate::{
+    StoreError,
+    files::folder_of,
+    hermes_format::{is_whitespace, parse_integer},
+};
 
 /// How to open a `state.db`.
 #[derive(Clone, Debug, Default)]
@@ -17,6 +24,24 @@ pub struct StoreOptions {
     /// The Hermes home. Inside it, the store repairs the rights of files that nobody can write to.
     pub home: Option<PathBuf>,
     pub database: DatabaseSettings,
+    /// The function that opens the file. The log names it when too many stores have the file open.
+    pub opened_by: Option<&'static str>,
+}
+
+impl StoreOptions {
+    /// Hermes looks for the program that keeps the chats by its name, and it has only one.
+    pub(crate) fn check_provider(&self, path: &Path) -> Result<(), StoreError> {
+        match &self.database.now().provider {
+            Some(provider) if provider != "sqlite" => Err(StoreError::UnknownProvider {
+                provider: provider.clone(),
+                home: self
+                    .home
+                    .clone()
+                    .unwrap_or_else(|| folder_of(path).to_owned()),
+            }),
+            _ => Ok(()),
+        }
+    }
 }
 
 /// The option for the profile in a command of Hermes, with a space after it. It is empty if the command uses this
@@ -38,7 +63,7 @@ pub fn profile_option(profile: &str, home: Option<&Path>) -> String {
     }
 }
 
-/// The `database` section of `config.yaml`.
+/// The `database` section of `config.yaml`, and the provider of the `persistence` section.
 ///
 /// ```
 /// use ferrmes_storage::{DatabaseSettings, StoreOptions};
@@ -56,6 +81,28 @@ pub struct DatabaseSettings {
     /// The settings with a number, in the order in which Hermes uses them.
     pub(crate) sizes: Vec<(&'static str, Yaml)>,
     pub(crate) synchronous: Option<Yaml>,
+    /// `persistence.provider`, if it has a value.
+    provider: Option<String>,
+    source: Option<Source>,
+}
+
+/// Where a new connection finds the present settings.
+#[derive(Clone)]
+struct Source(Arc<SettingsFile>);
+
+type Variable = dyn Fn(&str) -> Option<String>;
+
+struct SettingsFile {
+    path: PathBuf,
+    variables: Box<dyn Fn() -> Option<Box<Variable>> + Send + Sync>,
+    /// What was in the file when somebody could read it.
+    last_good: Mutex<DatabaseSettings>,
+}
+
+impl fmt::Debug for Source {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("Source").field(&self.0.path).finish()
+    }
 }
 
 /// The value of `database.journal_mode`.
@@ -83,10 +130,66 @@ impl DatabaseSettings {
     /// Only the store says that a value is wrong, at each open, as Hermes does.
     #[must_use]
     pub fn from_config(yaml: &str, expand: impl Fn(String) -> String) -> Self {
+        Self::parse(yaml, expand).unwrap_or_else(Self::unreadable)
+    }
+
+    /// Reads the settings again from this `config.yaml` for each new connection, as Hermes does. While nobody can read
+    /// the file, the last settings stay. `variables` gives what looks up a `${NAME}` in the file. It runs at most one time
+    /// for each look at the file, and only if the file has such a name. `None` means that nobody can read the variables now, and
+    /// then the last settings stay too.
+    #[must_use]
+    pub fn following<V: Fn(&str) -> Option<String> + 'static>(
+        self,
+        config: PathBuf,
+        variables: impl Fn() -> Option<V> + Send + Sync + 'static,
+    ) -> Self {
+        let source = Source(Arc::new(SettingsFile {
+            path: config,
+            variables: Box::new(move || Some(Box::new(variables()?))),
+            last_good: Mutex::new(self.clone()),
+        }));
+        Self {
+            source: Some(source),
+            ..self
+        }
+    }
+
+    /// The settings for a connection that opens now.
+    pub(crate) fn now(&self) -> Cow<'_, Self> {
+        let Some(Source(file)) = &self.source else {
+            return Cow::Borrowed(self);
+        };
+        let text = match fs::read_to_string(&file.path) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Some(String::new()),
+            text => text.ok(),
+        };
+        let variables = OnceCell::new();
+        let variable = |name: &str| {
+            let variables = variables.get_or_init(|| (file.variables)());
+            variables.as_ref().and_then(|variable| variable(name))
+        };
+        let read = text
+            .and_then(|text| Self::parse(&text, |text| expand_variables(&text, variable)))
+            .filter(|_| !matches!(variables.get(), Some(None)));
+        let mut last_good = file
+            .last_good
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(read) = read {
+            *last_good = read;
+        }
+        Cow::Owned(last_good.clone())
+    }
+
+    /// `None` if this is no `config.yaml`.
+    fn parse(yaml: &str, expand: impl Fn(String) -> String) -> Option<Self> {
         match safe_load(yaml) {
-            Ok(file @ Yaml::Map(_)) => Self::from_file(&file, expand),
-            Ok(Yaml::Null) => Self::default(),
-            Ok(_) | Err(_) => Self::unreadable(),
+            Ok(file @ Yaml::Map(_)) => Some(Self {
+                provider: provider_in(&file, &expand),
+                ..Self::from_section(&file, &expand)
+            }),
+            Ok(Yaml::Null) => Some(Self::default()),
+            Ok(_) | Err(_) => None,
         }
     }
 
@@ -99,13 +202,13 @@ impl DatabaseSettings {
         }
     }
 
-    fn from_file(file: &Yaml, expand: impl Fn(String) -> String) -> Self {
+    fn from_section(file: &Yaml, expand: &impl Fn(String) -> String) -> Self {
         let Some(section) = file.get("database") else {
             return Self::default();
         };
         let setting = |name| {
             let value = section.get(name).filter(|value| **value != Yaml::Null)?;
-            Some(expanded(value, &expand))
+            Some(expanded(value, expand))
         };
         let journal = match setting("journal_mode") {
             Some(Yaml::Text(mode)) if is_delete(&mode) => ConfiguredJournal::Delete,
@@ -119,7 +222,66 @@ impl DatabaseSettings {
             journal,
             sizes: sizes.collect(),
             synchronous: setting("synchronous"),
+            provider: None,
+            source: None,
         }
+    }
+}
+
+/// Replaces `${NAME}` and `${env:NAME}` with the value as it is, also an empty one. A name that has no value stays, and so
+/// does a name from another source, such as `${vault:NAME}`.
+///
+/// The rules are those of `_env_expand_match` in `hermes_cli/config.py` of Hermes.
+#[must_use]
+pub fn expand_variables(text: &str, variable: impl Fn(&str) -> Option<String>) -> String {
+    let mut expanded = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once("${") {
+        let Some((name, after)) = after.split_once('}') else {
+            break;
+        };
+        expanded.push_str(before);
+        match name_of_variable(name).and_then(&variable) {
+            Some(value) => expanded.push_str(&value),
+            None => expanded.extend(["${", name, "}"]),
+        }
+        rest = after;
+    }
+    expanded + rest
+}
+
+fn name_of_variable(name: &str) -> Option<&str> {
+    let name = name.trim_matches(is_whitespace);
+    let name = match name.split_once(':') {
+        Some(("env", name)) => name.trim_matches(is_whitespace),
+        Some((source, _)) if is_source(source) => return None,
+        _ => name,
+    };
+    (!name.is_empty()).then_some(name)
+}
+
+/// The form of a name for a store of secrets.
+fn is_source(name: &str) -> bool {
+    let is_part = |sign: char| matches!(sign, 'a'..='z' | '0'..='9' | '_' | '-');
+    name.starts_with(|sign: char| sign.is_ascii_lowercase()) && name.chars().all(is_part)
+}
+
+fn provider_in(file: &Yaml, expand: &impl Fn(String) -> String) -> Option<String> {
+    let provider = expanded(file.get("persistence")?.get("provider")?, expand);
+    is_true(&provider).then(|| provider.to_text())
+}
+
+/// `bool(value)` of Python.
+fn is_true(value: &Yaml) -> bool {
+    match value {
+        Yaml::Null => false,
+        Yaml::Bool(value) => *value,
+        Yaml::Integer(digits) => digits != "0",
+        Yaml::Float(number) => *number != 0.0,
+        Yaml::Text(text) => !text.is_empty(),
+        Yaml::List(values) => !values.is_empty(),
+        Yaml::Map(pairs) => !pairs.is_empty(),
+        Yaml::Date(_) | Yaml::Time(_) | Yaml::ListAgain | Yaml::MapAgain => true,
     }
 }
 
@@ -153,6 +315,8 @@ fn expanded(value: &Yaml, expand: &impl Fn(String) -> String) -> Yaml {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use super::*;
 
     /// The rules are those of `profile_cli_selector` in Hermes.
@@ -173,6 +337,113 @@ mod tests {
             let home = Some(home.path());
             assert_eq!(profile_option("default", home), of_default, "{chosen:?}");
             assert_eq!(profile_option("coder", home), "-p coder ");
+        }
+    }
+
+    /// `_expand_env_vars` in `hermes_cli/config.py` of Hermes gave these answers.
+    #[test]
+    fn a_name_gets_its_value_as_in_hermes() {
+        let variable = |name: &str| {
+            let value = match name {
+                "DB" => "sqlite",
+                "EMPTY" => "",
+                "PADDED" => " sqlite ",
+                "env:DB" => "twice",
+                "file:DB" => "file",
+                "A:B" => "ab",
+                "aB:C" => "mixed",
+                "1a:B" => "digit",
+                _ => return None,
+            };
+            Some(value.to_owned())
+        };
+        for (text, expected) in [
+            ("${DB}", "sqlite"),
+            ("${env:DB}", "sqlite"),
+            ("${env: DB}", "sqlite"),
+            ("${ env:DB }", "sqlite"),
+            ("${ DB }", "sqlite"),
+            ("${env:env:DB}", "twice"),
+            ("a${EMPTY}b", "ab"),
+            ("${env:EMPTY}", ""),
+            ("${PADDED}", " sqlite "),
+            ("${A:B}", "ab"),
+            ("${aB:C}", "mixed"),
+            ("${1a:B}", "digit"),
+            ("${DB}$${DB}", "sqlite$sqlite"),
+        ] {
+            assert_eq!(expand_variables(text, variable), expected, "{text}");
+        }
+        for text in [
+            "${}",
+            "${ }",
+            "${env:}",
+            "${env: }",
+            "${NONE}",
+            "${env:NONE}",
+            "${file:DB}",
+            "${vault:DB}",
+            "${1a:DB}",
+            "${x${DB}}",
+            "${DB",
+        ] {
+            assert_eq!(expand_variables(text, variable), text);
+        }
+    }
+
+    /// `one_override_scope_per_read` in `hermes_cli/config_env_refs.py` of Hermes: all names of one read have their values
+    /// from the same time.
+    #[test]
+    fn one_read_of_the_settings_reads_the_variables_one_time() {
+        let home = tempfile::tempdir().unwrap();
+        let config = home.path().join("config.yaml");
+        fs::write(
+            &config,
+            "database: {synchronous: '${A}', cache_size: '${B}'}",
+        )
+        .unwrap();
+        let reads = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&reads);
+        let settings = DatabaseSettings::default().following(config, move || {
+            count.fetch_add(1, Ordering::Relaxed);
+            Some(|_: &str| None)
+        });
+        for read in 1..3 {
+            settings.now();
+            assert_eq!(reads.load(Ordering::Relaxed), read);
+        }
+    }
+
+    /// The rules are those of `_provider_for_home` in `persistence_assembly.py` of Hermes, and the names are its answers.
+    #[test]
+    fn a_provider_without_a_name_is_sqlite_and_each_other_one_is_refused() {
+        for (value, refused) in [
+            ("sqlite", None),
+            ("''", None),
+            ("null", None),
+            ("false", None),
+            ("0", None),
+            ("0.0", None),
+            ("[]", None),
+            ("{}", None),
+            ("true", Some("'True'")),
+            ("5", Some("'5'")),
+            ("1.5", Some("'1.5'")),
+            ("[a]", Some("\"['a']\"")),
+            ("{a: 1}", Some("\"{'a': 1}\"")),
+            ("SQLite", Some("'SQLite'")),
+        ] {
+            let config = format!("persistence: {{provider: {value}}}");
+            let options = StoreOptions {
+                home: Some("/home".into()),
+                database: DatabaseSettings::from_config(&config, |text| text),
+                ..StoreOptions::default()
+            };
+            let error = options.check_provider(Path::new("/home/state.db")).err();
+            let expected = refused.map(|name| {
+                format!("unknown persistence provider {name} for /home (known: sqlite)")
+            });
+            assert_eq!(error.map(|error| error.to_string()), expected, "{value}");
         }
     }
 }

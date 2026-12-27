@@ -269,7 +269,7 @@ mod tests {
     fn opening_replaces_a_blob_version_with_text() -> Result<(), Box<dyn std::error::Error>> {
         let home = tempfile::tempdir()?;
         let path = home.path().join("state.db");
-        let _first = Store::open(&path, StoreOptions::default())?;
+        let _first = Store::open_alone(&path, StoreOptions::default())?;
         let conn = Connection::open(&path)?;
         assert_eq!(
             conn.execute(
@@ -278,7 +278,7 @@ mod tests {
             )?,
             1
         );
-        let _second = Store::open(&path, StoreOptions::default())?;
+        let _second = Store::open_alone(&path, StoreOptions::default())?;
         let version: String = conn.query_one(
             "SELECT value FROM state_meta WHERE key = 'fts_storage_version'",
             [],
@@ -293,7 +293,7 @@ mod tests {
     fn an_index_with_another_source_is_not_the_current_form() {
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");
-        let _store = Store::open(&path, StoreOptions::default()).unwrap();
+        let _store = Store::open_alone(&path, StoreOptions::default()).unwrap();
         let conn = Connection::open(&path).unwrap();
         assert!(is_current(&conn).unwrap());
         for change in [

@@ -2,7 +2,7 @@
 
 use std::{
     collections::HashMap,
-    env, fmt, io,
+    env, fmt, fs, io,
     num::NonZeroU32,
     path::{Path, PathBuf},
     time::Duration,
@@ -347,9 +347,19 @@ impl Config {
         self.setting(section, name)?.to_float()
     }
 
-    /// How to open `state.db`.
-    pub(super) fn database(&self) -> DatabaseSettings {
-        self.database.clone()
+    /// How to open the `state.db` of this home. A connection that opens later takes the settings of that time.
+    pub(super) fn database(&self, home: &Path) -> DatabaseSettings {
+        let file = home.join(".env");
+        self.database
+            .clone()
+            .following(home.join("config.yaml"), move || {
+                let text = match fs::read(&file) {
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
+                    text => text.ok()?,
+                };
+                let env = Environment::from_bytes(text);
+                Some(move |name: &str| env.value(name))
+            })
     }
 
     /// The settings for `agent.log`. A value that means nothing counts as no value, and so does a zero.
@@ -562,14 +572,18 @@ pub(super) struct Environment {
 impl Environment {
     pub(super) async fn read(home: &Path) -> Result<Self, ConfigError> {
         let text = read_if_present(&home.join(".env")).await?;
-        Ok(match String::from_utf8(text.unwrap_or_default()) {
+        Ok(Self::from_bytes(text.unwrap_or_default()))
+    }
+
+    fn from_bytes(text: Vec<u8>) -> Self {
+        match String::from_utf8(text) {
             Ok(text) => Self::parse(&text),
             // Hermes reads it as Latin-1 then, where each byte is one letter.
             Err(error) => {
                 let bytes = error.into_bytes().into_iter();
                 Self::parse(&bytes.map(char::from).collect::<String>())
             }
-        })
+        }
     }
 
     fn parse(text: &str) -> Self {
@@ -595,30 +609,18 @@ impl Environment {
     }
 
     pub(super) fn get(&self, name: &str) -> Option<String> {
-        let value = self
-            .file
-            .get(name)
-            .cloned()
-            .or_else(|| env::var(name).ok())?;
-        Some(value.trim().to_owned()).filter(|value| !value.is_empty())
+        Some(self.value(name)?.trim().to_owned()).filter(|value| !value.is_empty())
+    }
+
+    /// The value as it is, also an empty one.
+    fn value(&self, name: &str) -> Option<String> {
+        let value = self.file.get(name).cloned();
+        value.or_else(|| env::var(name).ok())
     }
 
     /// Replaces `${NAME}` and `${env:NAME}`. A name that has no value stays as it is.
     fn expand(&self, text: &str) -> String {
-        let mut expanded = String::with_capacity(text.len());
-        let mut rest = text;
-        while let Some((before, after)) = rest.split_once("${") {
-            let Some((name, after)) = after.split_once('}') else {
-                break;
-            };
-            expanded.push_str(before);
-            match self.get(name.trim().trim_start_matches("env:")) {
-                Some(value) => expanded.push_str(&value),
-                None => expanded.extend(["${", name, "}"]),
-            }
-            rest = after;
-        }
-        expanded + rest
+        ferrmes_storage::expand_variables(text, |name| self.value(name))
     }
 
     /// A key that belongs to the host of the address. A key never goes to another host.
@@ -669,6 +671,8 @@ fn vendor_key(host: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use ferrmes_storage::{Store, StoreOptions};
+
     use super::*;
 
     fn config(yaml: &str, env: &str) -> Config {
@@ -1098,6 +1102,43 @@ unknown_section: {a: [1, 2]}
                 }
             };
             assert_eq!(config.log().limit.map(|limit| limit.size), size, "{value}");
+        }
+    }
+
+    /// DBF-004: a store that opens later takes the present settings. While nobody can read `.env`, the last ones stay.
+    #[tokio::test]
+    async fn a_store_takes_the_present_variables() {
+        let home = tempfile::tempdir().unwrap();
+        let env = home.path().join(".env");
+        let provider = "persistence: {provider: '${PROVIDER_OF_THE_TEST}'}";
+        fs::write(home.path().join("config.yaml"), provider).unwrap();
+        fs::write(&env, "PROVIDER_OF_THE_TEST=sqlite").unwrap();
+        let config = Config::read(home.path()).await.unwrap();
+        let options = StoreOptions {
+            database: config.database(home.path()),
+            ..StoreOptions::default()
+        };
+        // Another test can start a program at any time. It has the log of a closed store for a moment, and then nobody can
+        // open the same file.
+        let open = |name| Store::open(&home.path().join(name), options.clone());
+        drop(open("first.db").unwrap());
+        fs::remove_file(&env).unwrap();
+        fs::create_dir(&env).unwrap();
+        drop(open("second.db").unwrap());
+        fs::remove_dir(&env).unwrap();
+        fs::write(&env, "PROVIDER_OF_THE_TEST=").unwrap();
+        drop(open("third.db").unwrap());
+        // Hermes takes the value as it is, at the start and later.
+        fs::write(&env, "PROVIDER_OF_THE_TEST=' sqlite '").unwrap();
+        let config = Config::read(home.path()).await.unwrap();
+        let at_start = StoreOptions {
+            database: config.database,
+            ..StoreOptions::default()
+        };
+        let path = home.path().join("at the start.db");
+        for refused in [open("later.db"), Store::open(&path, at_start)] {
+            let refused = refused.unwrap_err().to_string();
+            assert!(refused.contains("provider ' sqlite '"), "{refused}");
         }
     }
 

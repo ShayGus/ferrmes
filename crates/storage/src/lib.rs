@@ -25,6 +25,7 @@ mod hermes_format;
 mod holders;
 mod journal;
 mod messages;
+mod notices;
 mod options;
 mod refusals;
 mod repair;
@@ -43,7 +44,11 @@ pub use messages::{
     turn::TurnQuestion,
     view::{ShownMessage, has_notes},
 };
-pub use options::{DatabaseSettings, StoreOptions, profile_option};
+pub use notices::{Notices, RECOVERY_GUIDE, StorageFailure, cause_in, failure_details};
+pub use options::{DatabaseSettings, StoreOptions, expand_variables, profile_option};
 pub use search_index::renewal::{FileSize, Renewal, Unfinished};
 pub use sessions::local::{NextPart, TurnUsage};
-pub use store::{StorageProbe, Store, reader::Reader};
+pub use store::{
+    SmallValue, StorageProbe, Store,
+    reader::{ReadOptions, Reader},
+};

@@ -282,7 +282,10 @@ pub(crate) fn restore_journal(
     conn: &Connection,
 ) {
     let label = path.file_name().unwrap_or_default().to_string_lossy();
-    match (journal::choose(conn, &label, &options.database), before) {
+    match (
+        journal::choose(conn, &label, &options.database.now()),
+        before,
+    ) {
         (Ok(after), Some(before)) if after != *before => {
             let before = str_repr(before.to_string().as_str());
             warn!(
@@ -350,7 +353,7 @@ mod tests {
         }
         let home = tempfile::tempdir()?;
         let path = home.path().join("state.db");
-        let open = || crate::Store::open(&path, StoreOptions::default());
+        let open = || crate::Store::open_alone(&path, StoreOptions::default());
         drop(open()?);
         Connection::open(&path)?.execute_batch(
             "PRAGMA journal_mode=DELETE; PRAGMA writable_schema=ON;
@@ -382,7 +385,7 @@ mod tests {
         }
         let home = tempfile::tempdir()?;
         let path = home.path().join("state.db");
-        let open = || crate::Store::open(&path, StoreOptions::default());
+        let open = || crate::Store::open_alone(&path, StoreOptions::default());
         drop(open()?);
         let conn = Connection::open(&path)?;
         conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
@@ -413,7 +416,7 @@ mod tests {
         let path = home.path().join("state.db");
         let scratch = beside(&path, ".repair-scratch");
         let backup = home.path().join("backup");
-        drop(crate::Store::open(&path, StoreOptions::default())?);
+        drop(crate::Store::open_alone(&path, StoreOptions::default())?);
         Connection::open(&path)?.execute_batch(
             "PRAGMA journal_mode=DELETE; PRAGMA writable_schema=ON;
              INSERT INTO sqlite_master SELECT * FROM sqlite_master WHERE name = 'messages_fts'",

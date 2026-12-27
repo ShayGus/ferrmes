@@ -128,7 +128,8 @@ mod tests {
     #[test]
     fn a_lock_error_names_the_lock_file() {
         let home = tempfile::tempdir().unwrap();
-        let path = home.path().join("state.db");
+        // A store uses the folder behind a link.
+        let path = home.path().canonicalize().unwrap().join("state.db");
         let lock = beside(&path, ".quarantine.lock");
         fs::create_dir(&lock).unwrap();
         let error = crate::Store::open(&path, crate::StoreOptions::default()).unwrap_err();

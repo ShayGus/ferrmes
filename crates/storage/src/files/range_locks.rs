@@ -9,9 +9,7 @@
 //! a close of the file in another place does not touch them. They are on the open files of `SQLite` itself, so they end
 //! with them.
 
-use std::{fs, os::fd::RawFd, path::Path};
-
-use nix::sys::stat::fstat;
+use std::path::Path;
 
 use super::FileId;
 
@@ -50,26 +48,6 @@ impl RangeLocks {
     }
 }
 
-/// Where the system shows the open files of this program.
-const OWN_FILES: &str = if cfg!(target_os = "linux") {
-    "/proc/self/fd"
-} else {
-    "/dev/fd"
-};
-
-/// The files that this program has open.
-pub(crate) fn own_files() -> Vec<(RawFd, FileId)> {
-    let Ok(entries) = fs::read_dir(OWN_FILES) else {
-        return Vec::new();
-    };
-    // On macOS the path of an open file has the numbers of `/dev`, so this asks for those of the file itself.
-    let files = entries.filter_map(|entry| {
-        let number = entry.ok()?.file_name().to_str()?.parse().ok()?;
-        Some((number, (&fstat(number).ok()?).into()))
-    });
-    files.collect()
-}
-
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod system {
     use std::{
@@ -88,8 +66,7 @@ mod system {
 
     use crate::hermes_format::{LOG, os_error, show_path};
 
-    use super::super::{SHARED_MEMORY, beside};
-    use super::{FileId, own_files};
+    use super::super::{FileId, SHARED_MEMORY, beside, own::own_files};
 
     /// A part of a file: its first byte, and its length.
     pub(super) type Part = (i64, i64);
@@ -157,7 +134,7 @@ mod system {
         if parts.is_empty() {
             return Ok(());
         }
-        for (file, id) in own_files() {
+        for (file, id) in own_files().into_iter().flatten() {
             if let Some((_, part)) = parts.iter().find(|(known, _)| *known == id) {
                 work(file, id, *part)?;
             }

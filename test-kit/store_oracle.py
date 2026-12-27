@@ -7,6 +7,7 @@
                                                answers. The random tests use it.
     store_oracle.py HERMES read HOME ID        prints a chat from HOME/state.db
     store_oracle.py HERMES journal CASES       lets Hermes choose the journal on disks that fail, and prints the choices
+    store_oracle.py HERMES notices CASES       prints what a person reads when state.db does not work
     store_oracle.py HERMES files CASES         does the cases of a JSON file, each in its own process, and prints the
                                                results, the log and the files. Some cases wait for a time limit.
     store_oracle.py HERMES holders CASES       looks for the programs that have a database open, and prints whom Hermes finds
@@ -308,6 +309,29 @@ def journal_case(case):
     except sqlite3.Error as error:
         result = {"error": type(error).__name__, "text": str(error)}
     return {"name": case["name"], "result": result, "statements": conn.statements, "log": log.lines}
+
+
+def notice_case(case):
+    import storage_user_copy as copy
+    error, start, file = case["error"], case["start"], case["file"]
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder).resolve() / ".hermes"
+        home = root if case["profile"] == "default" else root / "profiles" / case["profile"]
+        home.mkdir(parents=True)
+        if case["active_profile"]:
+            (root / "active_profile").write_text(case["active_profile"])
+        os.environ.update(HOME=folder, HERMES_HOME=str(home))
+        copy.set_last_init_error(error)
+        failure = copy.describe_storage_failure(error)
+        return {
+            "failure": [failure.cause, failure.code, failure.gloss, failure.action],
+            "unavailable": copy.format_session_db_unavailable(**({"prefix": start} if start else {})),
+            "with_details": copy.format_session_db_unavailable(details=True),
+            "disk_full": copy.disk_full_notice("Nothing was saved.", path=file),
+            "unsaved_reply": copy.unsaved_reply_notice(failure.cause),
+            "unsaved_at_exit": copy.unsaved_exit_notice(failure.cause),
+            "out_of_space": copy.out_of_space(error),
+        }
 
 
 class FileCase:
@@ -681,6 +705,12 @@ class FileCase:
             file.seek(place, os.SEEK_SET if place >= 0 else os.SEEK_END)
             file.write(bytes.fromhex(digits))
 
+    def flip_at(self, value):
+        """Changes some bits of one byte. A byte after the end counts as 0."""
+        file, place, bits = value
+        byte = self.path(file).read_bytes()[place:place + 1] or b"\0"
+        self.write_at([file, place, f"{byte[0] ^ int(bits, 16):02x}"])
+
     def damage(self, value):
         """Destroys the first or the last page of a table, as a bad disk does."""
         table, place = value
@@ -984,6 +1014,9 @@ elif WORK == "holders":
     cases = json.loads(Path(ARGUMENTS[0]).read_text())
     answers = [json.dumps(holder_case(case)) if case.get("only", sys.platform) == sys.platform else "null" for case in cases]
     print("[", ",\n".join(answers), "]", sep="\n")
+elif WORK == "notices":
+    cases = json.loads(Path(ARGUMENTS[0]).read_text())
+    print("[", ",\n".join(json.dumps(notice_case(case)) for case in cases), "]", sep="\n")
 elif WORK == "files":
     file_cases(ARGUMENTS[0])
 elif WORK == "file":

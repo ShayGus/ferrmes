@@ -1,44 +1,69 @@
 //! The start of the file, where `SQLite` writes what the file is.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::File,
     io, mem,
-    os::unix::fs::FileExt,
+    os::{
+        fd::{AsRawFd, RawFd},
+        unix::fs::FileExt,
+    },
     path::{Path, PathBuf},
-    sync::{LazyLock, Mutex, PoisonError},
+    sync::{LazyLock, Mutex, MutexGuard, PoisonError},
 };
 
-use super::{FileId, live::read_start};
+use super::{
+    FileId,
+    live::{read_start, with_closed_file},
+    own::own_files,
+    resolved,
+};
 
 const MAGIC: &[u8; 16] = b"SQLite format 3\0";
 pub(crate) const HEADER_LENGTH: usize = 100;
 /// Where the number is that Hermes gives to each new file.
 const FILE_NUMBER: usize = 68;
 
-/// The databases that this program looks into while it has a connection to them. It opens each one time and never closes
-/// it, because a close would drop the locks of `SQLite`.
-static OPEN: LazyLock<Mutex<HashMap<PathBuf, (File, FileId)>>> = LazyLock::new(Mutex::default);
+/// The databases that this program looks into while it has a connection to them. It opens each one time and leaves it open,
+/// because a close would drop the locks of `SQLite`. Only [`release_open_files_in`] closes those that nobody else has open.
+static OPEN: LazyLock<Mutex<OpenFiles>> = LazyLock::new(Mutex::default);
+
+#[derive(Default)]
+struct OpenFiles {
+    files: HashMap<PathBuf, (File, FileId)>,
+    /// These stay open until the end of the program: a connection can still have the file that was here before.
+    kept: HashSet<RawFd>,
+}
+
+impl OpenFiles {
+    fn keep(&mut self, file: File) {
+        self.kept.insert(file.as_raw_fd());
+        mem::forget(file);
+    }
+}
+
+fn open_files() -> MutexGuard<'static, OpenFiles> {
+    OPEN.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// Reads a part of a database that can be open. It gives fewer bytes at the end of the file.
 pub(crate) fn read_open_file(path: &Path, start: u64, length: usize) -> io::Result<Vec<u8>> {
     let id = FileId::read(path)?;
-    let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    if open.get(path).is_none_or(|(_, known)| *known != id) {
+    let mut open = open_files();
+    if open.files.get(path).is_none_or(|(_, known)| *known != id) {
         let file = File::open(path)?;
         let id = match file.metadata() {
             Ok(metadata) => (&metadata).into(),
             Err(error) => {
-                mem::forget(file);
+                open.keep(file);
                 return Err(error);
             }
         };
-        if let Some((replaced, _)) = open.insert(path.to_owned(), (file, id)) {
-            // A connection can still have the file that was here before.
-            mem::forget(replaced);
+        if let Some((replaced, _)) = open.files.insert(path.to_owned(), (file, id)) {
+            open.keep(replaced);
         }
     }
-    let Some((file, _)) = open.get(path) else {
+    let Some((file, _)) = open.files.get(path) else {
         return Err(io::ErrorKind::NotFound.into());
     };
     let mut bytes = vec![0; length];
@@ -54,6 +79,48 @@ pub(crate) fn read_open_file(path: &Path, start: u64, length: usize) -> io::Resu
     }
     bytes.truncate(read);
     Ok(bytes)
+}
+
+/// Closes the files in this folder that [`read_open_file`] keeps open, so that somebody can delete the folder.
+///
+/// A file stays open while other code of this program has it open too, because the close would drop the locks of that
+/// code. `alone` gets the paths and does the work while nobody opens a store of them.
+pub(crate) fn release_open_files_in(folder: &Path, alone: impl FnOnce(&[PathBuf], &dyn Fn())) {
+    let is_inside = |path: &Path| resolved(path).starts_with(folder);
+    let open = open_files();
+    let files = open.files.iter().filter(|(path, _)| is_inside(path));
+    let files: Vec<_> = files.map(|(path, (_, id))| (path.clone(), *id)).collect();
+    drop(open);
+    if files.is_empty() {
+        return;
+    }
+    let paths: Vec<_> = files.iter().map(|(path, _)| resolved(path)).collect();
+    alone(&paths, &|| {
+        for (path, id) in &files {
+            // A store can have the file under another name.
+            with_closed_file(path, || {
+                if !is_in_use_elsewhere(*id) {
+                    let mut open = open_files();
+                    if open.files.get(path).is_some_and(|(_, now)| now == id) {
+                        open.files.remove(path);
+                    }
+                }
+                Ok(())
+            });
+        }
+    });
+}
+
+/// `true` also if nobody knows, because a close is not safe then.
+fn is_in_use_elsewhere(id: FileId) -> bool {
+    let open = open_files();
+    let own = open.files.values().map(|(file, _)| file.as_raw_fd());
+    let own: HashSet<_> = own.chain(open.kept.iter().copied()).collect();
+    drop(open);
+    own_files().is_none_or(|all| {
+        all.iter()
+            .any(|(file, other)| *other == id && !own.contains(file))
+    })
 }
 
 /// The number of the file in its header, or nothing while it is only in the write-ahead log.
@@ -168,6 +235,23 @@ mod tests {
             .unwrap();
         assert!(can_write_in_other_program(&path));
         assert_eq!(file_number(&path), None);
+    }
+
+    /// `SQLite` loses its locks on a file when any part of the program closes it, also a file that another one replaced.
+    #[test]
+    fn a_replaced_file_keeps_its_locks() {
+        let home = tempfile::tempdir().unwrap();
+        let [path, replaced] = ["state.db", "replaced.db"].map(|name| home.path().join(name));
+        let conn = LiveConnection::open(&path).unwrap();
+        conn.execute_batch("PRAGMA application_id=7; BEGIN IMMEDIATE")
+            .unwrap();
+        assert_eq!(file_number(&path), Some(7));
+        fs::rename(&path, &replaced).unwrap();
+        fs::write(&path, "new").unwrap();
+        assert_eq!(read_open_file(&path, 0, 3).unwrap(), b"new");
+        assert!(!can_write_in_other_program(&replaced));
+        drop(conn);
+        assert!(can_write_in_other_program(&replaced));
     }
 
     #[test]

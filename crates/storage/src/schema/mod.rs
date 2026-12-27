@@ -2,7 +2,7 @@
 //!
 //! The scripts are those of Hermes (MIT, see `test-kit/HERMES-LICENSE`): `test-kit/store_oracle.py` writes them.
 
-mod columns;
+pub(crate) mod columns;
 pub(crate) mod meta;
 mod older;
 

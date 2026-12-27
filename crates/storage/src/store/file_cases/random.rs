@@ -93,7 +93,12 @@ const QUERIES: [&str; 7] = [
 #[ignore = "needs Hermes, see test-kit/README.md"]
 fn random_steps_leave_the_same_file_as_in_hermes() {
     let steps = vec(steps(), 1..=8).prop_map(|steps| steps.concat());
-    assert_same_as_in_hermes(steps, whole_case, run_in_new_program, |_| {});
+    assert_same_as_in_hermes(
+        steps,
+        whole_case,
+        |case| run_in_new_program(case, false),
+        |_| {},
+    );
 }
 
 /// The steps between a start that most of them need, and a look at what they left.
@@ -105,13 +110,10 @@ fn whole_case(steps: Vec<Value>) -> Value {
         json!({"files": ""}),
     ];
     end.extend(QUERIES.map(|query| json!({"query": [FILE, query]})));
-    let steps = close_before_open(leave_out_effects_of_log_size(leave_out_late_reads(steps)));
+    let steps = close_before_open(leave_out_effects_of_log_size(steps));
     let steps = [&start, &*steps, &end].concat();
     json!({"name": "random", "steps": steps})
 }
-
-/// The steps that use a connection for readers in Hermes.
-const READS: [&str; 3] = ["read", "optimize", "optimize_available"];
 
 /// A change that `SQLite` itself does not make in this way.
 fn is_file_change(step: &Value) -> bool {
@@ -122,16 +124,6 @@ fn is_file_change(step: &Value) -> bool {
     }
 }
 
-/// Until ferrmes-7th.8, a read does not open the file again, so it does not see what happened to it.
-fn leave_out_late_reads(mut steps: Vec<Value>) -> Vec<Value> {
-    if let Some(change) = steps.iter().position(is_file_change) {
-        let later = steps.split_off(change);
-        let is_read = |step: &Value| READS.iter().any(|verb| step.get(verb).is_some());
-        steps.extend(later.into_iter().filter(|step| !is_read(step)));
-    }
-    steps
-}
-
 /// The `SQLite` of Hermes writes some more pages into the log than the newer one of this package, for example for a value
 /// that stays the same. Nobody sees that in a file that works. But damage can go away with a new start of the log, and
 /// that can come one write earlier or later then.
@@ -140,8 +132,17 @@ fn leave_out_effects_of_log_size(mut steps: Vec<Value>) -> Vec<Value> {
         let later = steps.split_off(start);
         steps.extend(later.into_iter().filter(|step| !is_file_change(step)));
     }
-    let is_log_damage = |step: &Value| step["can_fail"]["write_at"][0] == "state.db-wal";
-    if steps.iter().any(is_log_damage) {
+    let is_log_damage = |step: &Value| step["can_fail"]["flip_at"][0] == "state.db-wal";
+    // ferrmes-7th.32 is open: many messages put the new number from the log into the file one message earlier in Hermes,
+    // and only a number in the file stops the writes.
+    let is_new_number = |step: &Value| {
+        let change = step["can_fail"]["sql"][1].as_str();
+        change.is_some_and(|change| change.contains("application_id"))
+    };
+    if steps
+        .iter()
+        .any(|step| is_log_damage(step) || is_new_number(step))
+    {
         for step in &mut steps {
             if let Some(count) = step.pointer_mut("/append/3") {
                 *count = json!(1);
@@ -263,10 +264,12 @@ fn of_others() -> impl Strategy<Value = Value> {
     // Not place 18 of the file: a strange value there makes it read-only, and then the SQLite of this package, which is
     // newer than that of Hermes, also refuses to make a trigger that is there already.
     let place_in_file = prop_oneof![0..18, 19..100];
-    let place = prop_oneof![
-        (Just("state.db"), place_in_file),
-        (Just("state.db-wal"), 0..32)
-    ];
+    let in_file = (place_in_file, any::<u8>())
+        .prop_map(|(place, byte)| json!({"write_at": [FILE, place, format!("{byte:02x}")]}));
+    // The salt and the checksum of the log are random, so a fixed byte can be there already in one of the two programs.
+    let in_log = (0..32, 1..=u8::MAX).prop_map(
+        |(place, bits)| json!({"flip_at": ["state.db-wal", place, format!("{bits:02x}")]}),
+    );
     let change = prop_oneof![
         8 => select(CHANGES.to_vec()).prop_map(|change| json!({"sql": [FILE, change]})),
         4 => select(OLDER.to_vec()).prop_map(|change| json!({"sql": [FILE, change]})),
@@ -275,7 +278,7 @@ fn of_others() -> impl Strategy<Value = Value> {
         2 => select(moves).prop_map(|(from, to)| json!({"rename": [from, to]})),
         1 => select(copies).prop_map(|(from, to)| json!({"copy": [from, to]})),
         1 => (new_content, select(vec!["", "no database"])).prop_map(|(file, text)| json!({"write": [file, text]})),
-        2 => (place, any::<u8>()).prop_map(|((file, place), byte)| json!({"write_at": [file, place, format!("{byte:02x}")]})),
+        2 => prop_oneof![in_file, in_log],
         1 => (table, select(vec!["first", "last"])).prop_map(|(table, page)| json!({"damage": [table, page]})),
     ];
     change.prop_map(|change| json!({"can_fail": change}))

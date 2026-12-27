@@ -1,8 +1,8 @@
 //! The transactions that change the file.
 
-use std::{path::Path, time::Duration};
+use std::{sync::atomic::Ordering, time::Duration};
 
-use rusqlite::{Transaction, TransactionBehavior};
+use rusqlite::{Connection, Transaction, TransactionBehavior};
 use tracing::{debug, error, warn};
 
 use crate::{
@@ -16,12 +16,19 @@ use crate::{
     search_index::SearchIndex,
 };
 
-use super::{open::copy_log, patience::Patience};
+use super::{
+    holder::{Holder, Writer},
+    open::copy_log,
+    patience::Patience,
+    turn::Site,
+};
 
 /// How long a new chat and a new message wait for another program, as in Hermes.
 pub(super) const WAIT_TO_WRITE: Duration = Duration::from_mins(1);
 /// How long `SQLite` waits. The pauses of [`Patience`] do the rest.
 pub(super) const BUSY_TIMEOUT: Duration = Duration::from_secs(1);
+/// If a write takes longer, the next checkpoint does the work.
+const WAIT_FOR_CHECKPOINT: Duration = Duration::from_secs(1);
 const WRITES_PER_CHECKPOINT: u64 = 50;
 const WRITES_PER_MERGE: u64 = 1000;
 
@@ -79,23 +86,44 @@ impl Retries {
 impl Store {
     /// Does work that changes the file. All of its changes stay, or none of them. The work can run more than one time.
     pub(crate) fn write<T>(
-        &mut self,
+        &self,
         work: impl FnMut(&Transaction<'_>) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
         self.write_for(WAIT_TO_WRITE, work)
     }
 
     pub(crate) fn write_for<T>(
-        &mut self,
+        &self,
+        wait: Duration,
+        work: impl FnMut(&Transaction<'_>) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
+        self.lease()?.holder.write(wait, work)
+    }
+}
+
+impl Holder {
+    /// See [`Store::write`].
+    pub(super) fn write<T>(
+        &self,
         wait: Duration,
         mut work: impl FnMut(&Transaction<'_>) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
-        self.conn.busy_timeout(BUSY_TIMEOUT)?;
+        let site = Site::of(&work);
+        self.say_notice("write");
         let patience = Patience::new(wait);
         let mut retries = Retries::new(patience);
         loop {
-            self.guard.check(&self.conn)?;
-            let failure = match self.try_write(&mut work) {
+            // The turn ends with each try, so that others can work during a pause.
+            let Some(turn) = self.turns().wait_for(patience.left(), Some(site)) else {
+                self.turns().log_owner(site);
+                return Err(StoreError::WriterInUse);
+            };
+            self.check(&turn)?;
+            let tried = self.with_writer(&turn, "write", |Writer { conn, .. }| {
+                Ok(try_write(conn, &mut work))
+            })?;
+            drop(turn);
+            let failure = match tried {
                 Ok(result) => {
                     self.after_write();
                     return Ok(result);
@@ -115,89 +143,90 @@ impl Store {
             };
             if is_file_damage(&error) || is_index_damage(&error) {
                 // Another file in this place gives the same error.
-                self.guard.check_file(&self.conn)?;
+                self.check_file()?;
             }
             if self.take_index_out_of_use(&error, patience)? {
                 continue;
             }
             if is_file_damage(&error) {
-                let cause = sqlite_message(&error);
-                return Err(self.guard.stop_for_damage(&self.conn, cause));
+                return Err(self.stop_for_damage(sqlite_message(&error)));
             }
             return Err(error.into());
         }
     }
 
-    fn try_write<T>(
-        &mut self,
-        work: &mut impl FnMut(&Transaction<'_>) -> Result<T, StoreError>,
-    ) -> Result<T, Failure> {
-        let tx = self
-            .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(Failure::Begin)?;
-        let result = work(&tx).map_err(Failure::Work)?;
-        tx.commit().map_err(|error| Failure::Work(error.into()))?;
-        Ok(result)
-    }
-
     /// The change is in the file already. So a problem in this work is only a line in the log.
-    fn after_write(&mut self) {
-        self.writes += 1;
-        if self.writes.is_multiple_of(WRITES_PER_CHECKPOINT) {
+    fn after_write(&self) {
+        let writes = self.writes.fetch_add(1, Ordering::AcqRel) + 1;
+        if writes.is_multiple_of(WRITES_PER_CHECKPOINT) {
             self.copy_log_into_file();
         }
-        if self.writes.is_multiple_of(WRITES_PER_MERGE) {
-            self.index.merge(&self.conn);
+        if writes.is_multiple_of(WRITES_PER_MERGE) {
+            self.with_open_writer(|Writer { conn, state }| state.index.merge(conn));
         }
     }
 
     /// Copies what it can without a wait for others. `SQLite` can also wait for all others and empty the log, but that
     /// damaged large files of Hermes.
-    pub(super) fn copy_log_into_file(&mut self) {
-        if self.guard.problem().is_some() {
+    pub(super) fn copy_log_into_file(&self) {
+        let Some(turn) = self.turns().wait_for(WAIT_FOR_CHECKPOINT, None) else {
+            debug!(target: LOG, "WAL checkpoint (PASSIVE) skipped: the writer mutex stayed busy");
             return;
-        }
-        self.guard.renew_locks();
-        if let Some(damage) = log_header::damage(self.path()) {
-            let path = show_path(self.path());
-            warn!(target: LOG, "WAL checkpoint (PASSIVE) skipped for {path}: {damage}");
-            return;
-        }
-        match copy_log(&self.conn) {
-            Ok((in_log, copied)) if in_log > 0 => {
-                debug!(target: LOG, "WAL checkpoint: {copied}/{in_log} pages checkpointed");
+        };
+        self.with_open_writer_of(&turn, |Writer { conn, state }| {
+            if state.guard.problem().is_some() {
+                return;
             }
-            Ok(_) => {}
-            Err(error) => {
-                let error = sqlite_message(&error);
-                warn!(target: LOG, "WAL checkpoint (PASSIVE) failed: {error}");
+            state.guard.renew_locks();
+            if let Some(damage) = log_header::damage(self.path()) {
+                let path = show_path(self.path());
+                warn!(target: LOG, "WAL checkpoint (PASSIVE) skipped for {path}: {damage}");
+                return;
             }
-        }
-    }
-
-    pub(super) fn copy_log_at_close(&self) {
-        if let Err(error) = copy_log(&self.conn) {
-            let error = sqlite_message(&error);
-            debug!(target: LOG, "WAL checkpoint (PASSIVE) at close failed: {error}");
-        }
+            match copy_log(conn) {
+                Ok((in_log, copied)) if in_log > 0 => {
+                    debug!(target: LOG, "WAL checkpoint: {copied}/{in_log} pages checkpointed");
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    let error = sqlite_message(&error);
+                    warn!(target: LOG, "WAL checkpoint (PASSIVE) failed: {error}");
+                }
+            }
+        });
     }
 
     /// Saves the messages without the search indexes, if the error is about one of these. Returns `true` if the write can
     /// try again.
     fn take_index_out_of_use(
-        &mut self,
+        &self,
         reason: &rusqlite::Error,
         patience: Patience,
     ) -> Result<bool, StoreError> {
-        if !self.index.is_in_use() || !is_index_damage(reason) {
+        if !is_index_damage(reason) {
             return Ok(false);
         }
         loop {
             // Another store can find damage in the file while this one waits.
-            self.guard.check(&self.conn)?;
-            let Err(error) = SearchIndex::leave_out(&self.conn) else {
-                break;
+            let turn = self.turns().wait(None);
+            self.check(&turn)?;
+            let left_out = self.with_writer(&turn, "write", |Writer { conn, state }| {
+                if !state.index.is_in_use() {
+                    return Ok(LeftOut::Before);
+                }
+                Ok(match SearchIndex::leave_out(conn) {
+                    Ok(()) => {
+                        state.index.mark_out_of_use(reason);
+                        LeftOut::Now
+                    }
+                    Err(error) => LeftOut::Failed(error),
+                })
+            })?;
+            drop(turn);
+            let error = match left_out {
+                LeftOut::Now => return Ok(true),
+                LeftOut::Before => return Ok(false),
+                LeftOut::Failed(error) => error,
             };
             let message = sqlite_message(&error);
             if is_lock(&error) && patience.pause() {
@@ -209,18 +238,31 @@ impl Store {
             );
             return Ok(false);
         }
-        self.index.mark_out_of_use(reason);
-        Ok(true)
     }
+}
 
-    pub(super) fn path(&self) -> &Path {
-        self.guard.path()
-    }
+enum LeftOut {
+    Now,
+    /// The error is about something else then.
+    Before,
+    Failed(rusqlite::Error),
+}
+
+fn try_write<T>(
+    conn: &mut Connection,
+    work: &mut impl FnMut(&Transaction<'_>) -> Result<T, StoreError>,
+) -> Result<T, Failure> {
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(Failure::Begin)?;
+    let result = work(&tx).map_err(Failure::Work)?;
+    tx.commit().map_err(|error| Failure::Work(error.into()))?;
+    Ok(result)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::thread;
+    use std::{path::Path, thread};
 
     use rusqlite::{Connection, ffi};
 
@@ -287,36 +329,56 @@ mod tests {
 
     /// A store, and another connection that holds the file until it goes away.
     fn busy_store(path: &Path) -> (Store, Connection) {
-        let store = Store::open(path, StoreOptions::default()).unwrap();
-        store.conn.busy_timeout(Duration::ZERO).unwrap();
+        let store = Store::open_alone(path, StoreOptions::default()).unwrap();
+        store
+            .with_conn(|conn| conn.busy_timeout(Duration::ZERO))
+            .unwrap();
         let other = Connection::open(path).unwrap();
         other.execute_batch("BEGIN IMMEDIATE").unwrap();
         (store, other)
     }
 
     fn is_index_out_of_use(store: &Store) -> bool {
-        meta::has(&store.conn, "fts_stale").unwrap()
+        store
+            .with_conn(|conn| meta::has(conn, "fts_stale"))
+            .unwrap()
+    }
+
+    fn is_index_in_use(store: &Store) -> bool {
+        let state = store.with_writer(|writer| Ok(writer.state.index.is_in_use()));
+        state.unwrap()
+    }
+
+    fn take_index_out_of_use(
+        store: &Store,
+        reason: &rusqlite::Error,
+        patience: Patience,
+    ) -> Result<bool, StoreError> {
+        store
+            .lease()?
+            .holder
+            .take_index_out_of_use(reason, patience)
     }
 
     #[test]
     fn the_search_index_goes_out_of_use_after_a_wait() {
         let home = tempfile::tempdir().unwrap();
-        let (mut store, other) = busy_store(&home.path().join("state.db"));
+        let (store, other) = busy_store(&home.path().join("state.db"));
         let damage = error(ffi::SQLITE_CORRUPT_VTAB, "malformed");
         let no_time = Patience::new(Duration::ZERO);
-        assert!(!store.take_index_out_of_use(&damage, no_time).unwrap());
-        assert!(store.index.is_in_use() && !is_index_out_of_use(&store));
+        assert!(!take_index_out_of_use(&store, &damage, no_time).unwrap());
+        assert!(is_index_in_use(&store) && !is_index_out_of_use(&store));
         thread::scope(|scope| {
             scope.spawn(move || {
                 thread::sleep(Duration::from_millis(300));
                 drop(other);
             });
             let patience = Patience::new(Duration::from_mins(1));
-            assert!(store.take_index_out_of_use(&damage, patience).unwrap());
+            assert!(take_index_out_of_use(&store, &damage, patience).unwrap());
         });
-        assert!(!store.index.is_in_use() && is_index_out_of_use(&store));
+        assert!(!is_index_in_use(&store) && is_index_out_of_use(&store));
         // The same error cannot be about the index any more, so the write must not try again.
-        assert!(!store.take_index_out_of_use(&damage, no_time).unwrap());
+        assert!(!take_index_out_of_use(&store, &damage, no_time).unwrap());
         assert!(matches!(
             store.write(|_| Err::<(), _>(error(ffi::SQLITE_CORRUPT_VTAB, "malformed").into())),
             Err(StoreError::Sqlite(_))
@@ -327,7 +389,7 @@ mod tests {
     fn a_damaged_file_stops_the_wait_for_the_search_index() {
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");
-        let (mut store, _other) = busy_store(&path);
+        let (store, _other) = busy_store(&path);
         let damage = error(ffi::SQLITE_CORRUPT_VTAB, "malformed");
         thread::scope(|scope| {
             scope.spawn(|| {
@@ -336,10 +398,10 @@ mod tests {
             });
             let patience = Patience::new(Duration::from_mins(1));
             assert!(matches!(
-                store.take_index_out_of_use(&damage, patience),
+                take_index_out_of_use(&store, &damage, patience),
                 Err(StoreError::Damaged(_))
             ));
         });
-        assert!(store.index.is_in_use() && !is_index_out_of_use(&store));
+        assert!(is_index_in_use(&store) && !is_index_out_of_use(&store));
     }
 }

@@ -119,7 +119,7 @@ mod tests {
     fn a_program_that_waited_does_not_fill_the_index_again() {
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");
-        let open = || Store::open(&path, StoreOptions::default()).unwrap();
+        let open = || Store::open_alone(&path, StoreOptions::default()).unwrap();
         drop(open());
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch(

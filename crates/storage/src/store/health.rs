@@ -13,7 +13,7 @@ use tracing::error;
 use crate::{
     StoreError,
     error::{SqliteProblem, sqlite_message, sqlite_problem},
-    files::resolved,
+    files::{live::LiveConnection, resolved},
     hermes_format::show_path,
 };
 
@@ -96,7 +96,7 @@ impl super::Store {
 }
 
 fn read_schema(path: &Path) -> rusqlite::Result<()> {
-    let connection = super::LiveConnection::read_only(path)?;
+    let connection = LiveConnection::read_only(path)?;
     connection.busy_timeout(std::time::Duration::from_secs(1))?;
     connection.pragma_update(None, "query_only", true)?;
     let mut statement = connection.prepare("SELECT name FROM sqlite_master LIMIT 1")?;
