@@ -114,10 +114,9 @@ fn disk_watchdog_a_search_with_missing_context_keeps_the_reserve() {
         with_inactive: true,
         ..MessageSearch::new("ready")
     };
-    assert!(
-        !store.search_messages(&search).unwrap()[0]
-            .context
-            .is_empty()
+    assert_ne!(
+        store.search_messages(&search).unwrap()[0].context,
+        [] as [crate::SearchContext; 0],
     );
     store.with_conn(refuse_message_content);
     let hits = store.search_messages(&search).unwrap();
