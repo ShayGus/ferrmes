@@ -331,7 +331,11 @@ mod tests {
             .finish();
         let _log = tracing::subscriber::set_default(log);
         let root = std::path::PathBuf::from(std::env::var_os("HERMES_HOME").unwrap());
-        let store = Store::open_alone(&root.join("state.db"), StoreOptions::default()).unwrap();
+        let options = StoreOptions {
+            home: Some(root.clone()),
+            ..StoreOptions::default()
+        };
+        let store = Store::open_alone(&root.join("state.db"), options).unwrap();
         store.with_conn(|conn| {
             conn.execute("CREATE TABLE fixture (data BLOB)", [])
                 .unwrap();

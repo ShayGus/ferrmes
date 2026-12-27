@@ -337,6 +337,47 @@ mod tests {
         Reader::open(path, &StoreOptions::default(), read)
     }
 
+    // DISK-002: a live read translates SQLITE_FULL, but an inspection of a different file does not free its reserve.
+    #[test]
+    fn disk_watchdog_only_a_live_read_releases_the_reserve() {
+        use crate::disk_space::{RESERVE_NAME, Reserve};
+
+        fn full() -> Result<(), StoreError> {
+            let scratch = Connection::open_in_memory()?;
+            scratch.execute_batch("CREATE TABLE pages (body BLOB); PRAGMA max_page_count=2;")?;
+            scratch.execute("INSERT INTO pages VALUES (zeroblob(1048576))", [])?;
+            Ok(())
+        }
+
+        let home = tempfile::tempdir().unwrap();
+        let options = StoreOptions {
+            home: Some(home.path().to_owned()),
+            ..StoreOptions::default()
+        };
+        let store = Store::open(&home.path().join("state.db"), options.clone()).unwrap();
+        let other = tempfile::tempdir().unwrap();
+        let other_path = other.path().join("state.db");
+        Store::open(&other_path, StoreOptions::default())
+            .unwrap()
+            .close()
+            .unwrap();
+        let inspection = Reader::open(&other_path, &options, ReadOptions::default()).unwrap();
+        let shared = store.reader().unwrap();
+        let long = store.long_reader().unwrap();
+        assert!(matches!(
+            long.source,
+            super::Source::Alone { live: Some(_), .. }
+        ));
+        let reserve = home.path().join(RESERVE_NAME);
+        for (reader, remains) in [(&inspection, true), (&shared, false), (&long, false)] {
+            Reserve::at(home.path()).ensure(1);
+            assert!(reserve.exists());
+            let error = reader.read_once(|_| full()).unwrap_err();
+            assert_eq!(error.sqlite_problem(), Some(SqliteProblem::DiskFull));
+            assert_eq!(reserve.exists(), remains);
+        }
+    }
+
     const ALL_PARTS: ReadOptions = ReadOptions {
         wait: None,
         needs_all_parts: true,

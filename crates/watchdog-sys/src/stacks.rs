@@ -25,6 +25,7 @@ static STACK: [AtomicUsize; FRAMES] = [const { AtomicUsize::new(0) }; FRAMES];
 /// Returns an OS error if thread enumeration or installing the stack sampling handler fails.
 pub fn before_exit() -> io::Result<String> {
     let threads = platform::threads()?;
+    prime_unwinder();
     install()?;
     let mut dump = String::new();
     let until = Instant::now() + Duration::from_secs(3);
@@ -41,6 +42,16 @@ pub fn before_exit() -> io::Result<String> {
         }
     }
     Ok(dump)
+}
+
+#[expect(
+    unsafe_code,
+    reason = "backtrace writes at most one pointer into the provided slot"
+)]
+fn prime_unwinder() {
+    let mut address = ptr::null_mut::<c_void>();
+    // Load the unwinder before it can interrupt another thread that holds the loader lock.
+    unsafe { libc::backtrace(&raw mut address, 1) };
 }
 
 fn capture(thread: &platform::Thread) -> Option<Vec<usize>> {

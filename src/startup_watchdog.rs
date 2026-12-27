@@ -331,7 +331,11 @@ impl Watchdog {
             "Gateway startup did not reach a live event loop within {:.0}s (elapsed {elapsed:.0}s, {} extension(s)), holds no progress lease and shows no CPU progress; dumping all thread stacks and exiting with code {} so the service supervisor can restart it (OOF-298).",
             self.timeout, fire.extensions, self.exit_code
         );
-        tracing::event!(name: "startup_watchdog.fired", target: TARGET, tracing::Level::ERROR, "{reason}");
+        if tracing::dispatcher::has_been_set() {
+            tracing::event!(name: "startup_watchdog.fired", target: TARGET, tracing::Level::ERROR, "{reason}");
+        } else {
+            let _stderr = writeln!(io::stderr().lock(), "{reason}");
+        }
         let record = json!({
             "ts": timestamp(), "tag": "startup_watchdog.fired", "pid": std::process::id(),
             "timeout_s": self.timeout, "elapsed_s": (elapsed * 1000.0).round() / 1000.0,
@@ -370,7 +374,7 @@ impl Watchdog {
 
 fn open_dump(home: &Path, record: &Value, timeout: f64) -> io::Result<fs::File> {
     let folder = home.join("logs");
-    ferrmes_storage::make_profile_dir(&folder, Some(home)).map_err(io::Error::other)?;
+    fs::create_dir_all(&folder)?;
     let mut dump = fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -469,6 +473,33 @@ mod tests {
         }
     }
 
+    // WD-002: a process started with the environment switch off does not arm before config is loaded.
+    #[test]
+    fn disk_watchdog_environment_turns_off_the_early_arm() {
+        const CHILD_HOME: &str = "FERRMES_TEST_WATCHDOG_DISABLED_HOME";
+        if let Some(home) = env::var_os(CHILD_HOME) {
+            assert!(!arm(PathBuf::from(home), 75));
+            assert!(current().is_none());
+            return;
+        }
+        let home = tempfile::tempdir().unwrap();
+        let child = std::process::Command::new(env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "startup_watchdog::tests::disk_watchdog_environment_turns_off_the_early_arm",
+            ])
+            .env(CHILD_HOME, home.path())
+            .env(ENABLE_ENV, "0")
+            .env_remove(TIMEOUT_ENV)
+            .output()
+            .unwrap();
+        assert!(
+            child.status.success(),
+            "{}",
+            String::from_utf8_lossy(&child.stdout)
+        );
+    }
+
     // WD-002: a disarm that gets the lock first wins, even after the deadline passed.
     #[test]
     fn disk_watchdog_disarm_wins_before_the_fire_transition() {
@@ -502,6 +533,16 @@ mod tests {
         configure(home.path().to_owned(), 42, None, None, true, Some("54"));
         assert_eq!(current().unwrap().interval, Duration::from_secs(54));
         configure(home.path().to_owned(), 42, None, None, false, None);
+        assert!(current().is_none());
+        assert!(arm_at(home.path().to_owned(), 42, "83"));
+        configure(
+            home.path().to_owned(),
+            42,
+            Some("0"),
+            None,
+            true,
+            Some("54"),
+        );
         assert!(current().is_none());
         kick(Duration::from_secs(90));
         assert!(!report(Duration::from_secs(60), "unarmed"));
@@ -537,6 +578,63 @@ mod tests {
                 last_phase: Some("brief_phase")
             })
         ));
+    }
+
+    // ferrmes-3fk: the watchdog sends the same warning and critical lines as Hermes.
+    #[tokio::test]
+    async fn disk_watchdog_logs_the_hermes_warning_and_critical_lines() {
+        const CHILD_HOME: &str = "FERRMES_TEST_WATCHDOG_LOG_HOME";
+        if let Some(home) = env::var_os(CHILD_HOME) {
+            let home = PathBuf::from(home);
+            let mut log = crate::logging::Log::start(
+                &home,
+                false,
+                crate::logging::LogSettings::default(),
+                tracing::level_filters::LevelFilter::WARN,
+            );
+            log.add_gateway().unwrap();
+            configure(home.clone(), 75, None, Some("soon"), true, None);
+            disarm();
+            let started = Instant::now();
+            let interval = Duration::from_millis(100);
+            let mut leased = state(started, interval);
+            assert!(leased.lease(started, Duration::from_millis(150), "brief_phase"));
+            Watchdog {
+                started,
+                timeout: 0.1,
+                interval,
+                home,
+                exit_code: 75,
+                state: Mutex::new(leased),
+                changed: Condvar::new(),
+            }
+            .run();
+            panic!("the armed watchdog returned");
+        }
+
+        let home = tempfile::tempdir().unwrap();
+        let mut child = tokio::process::Command::new(env::current_exe().unwrap());
+        child
+            .args([
+                "--exact",
+                "startup_watchdog::tests::disk_watchdog_logs_the_hermes_warning_and_critical_lines",
+            ])
+            .env(CHILD_HOME, home.path())
+            .kill_on_drop(true);
+        let ended = tokio::time::timeout(Duration::from_secs(13), child.output())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            i64::from(ended.status.code().unwrap()),
+            answers()["watchdog"]["exit"]
+        );
+        let text = String::from_utf8_lossy(&ended.stderr);
+        let oracle = answers();
+        for key in ["bad_timeout", "lease", "hang"] {
+            let expected = oracle["watchdog_log"][key].as_str().unwrap();
+            assert_eq!(text.matches(expected).count(), 1, "{key}: {text}");
+        }
     }
 
     // WD-005: a logging lock held by the stuck thread cannot stop the watchdog from exiting.

@@ -343,18 +343,14 @@ impl Config {
         self.file.get(section)?.get(name)
     }
 
-    pub(super) fn configure_watchdog(&self, home: &Path, env: &Environment) {
+    pub(super) fn configure_watchdog(
+        &self,
+        home: &Path,
+        env: &Environment,
+        managed: Option<&Yaml>,
+    ) {
         use crate::startup_watchdog::{ENABLE_ENV, TIMEOUT_ENV, configure};
-        let value = self.setting("gateway", "startup_watchdog");
-        let enabled = match value {
-            Some(Yaml::Null | Yaml::Bool(false)) => false,
-            Some(Yaml::Text(text)) => !env.expand(text).is_empty(),
-            Some(Yaml::List(items)) => !items.is_empty(),
-            Some(Yaml::Map(items)) => !items.is_empty(),
-            Some(number @ (Yaml::Float(_) | Yaml::Integer(_))) => number.to_float() != Some(0.0),
-            _ => true,
-        };
-        let timeout = self.watchdog_timeout(env);
+        let (enabled, timeout) = self.watchdog_settings(env, managed);
         let explicit = |name| {
             std::env::var_os(name)
                 .map(|value| value.to_string_lossy().into_owned())
@@ -370,13 +366,41 @@ impl Config {
         );
     }
 
-    fn watchdog_timeout(&self, env: &Environment) -> Option<String> {
-        match self.setting("gateway", "startup_watchdog_timeout_seconds") {
+    fn watchdog_settings(
+        &self,
+        env: &Environment,
+        managed: Option<&Yaml>,
+    ) -> (bool, Option<String>) {
+        const ENABLE: &str = "startup_watchdog";
+        const TIMEOUT: &str = "startup_watchdog_timeout_seconds";
+        let managed = managed.and_then(|config| config.get("gateway"));
+        let section = super::disk::merged_section(self.file.get("gateway"), managed);
+        let setting = |key| section.as_ref().and_then(|section| section.get(key));
+        let expand = |key, text: &str| {
+            if matches!(
+                managed.and_then(|section| section.get(key)),
+                Some(Yaml::Text(_))
+            ) {
+                ferrmes_storage::expand_variables(text, |name| std::env::var(name).ok())
+            } else {
+                env.expand(text)
+            }
+        };
+        let enabled = match setting(ENABLE) {
+            Some(Yaml::Null | Yaml::Bool(false)) => false,
+            Some(Yaml::Text(text)) => !expand(ENABLE, text).is_empty(),
+            Some(Yaml::List(items)) => !items.is_empty(),
+            Some(Yaml::Map(items)) => !items.is_empty(),
+            Some(number @ (Yaml::Float(_) | Yaml::Integer(_))) => number.to_float() != Some(0.0),
+            _ => true,
+        };
+        let time = match setting(TIMEOUT) {
             None => Some(crate::startup_watchdog::DEFAULT_TIMEOUT.to_string()),
             Some(Yaml::Null) => None,
-            Some(Yaml::Text(text)) => Some(env.expand(text)),
+            Some(Yaml::Text(text)) => Some(expand(TIMEOUT, text)),
             Some(other) => Some(other.to_string()),
-        }
+        };
+        (enabled, time)
     }
 
     fn number(&self, section: &str, name: &str) -> Option<f64> {
@@ -988,8 +1012,46 @@ unknown_section: {a: [1, 2]}
             ),
         ] {
             let config = config(yaml, "");
-            assert_eq!(config.watchdog_timeout(&config.env).as_deref(), expected);
+            assert_eq!(
+                config.watchdog_settings(&config.env, None).1.as_deref(),
+                expected
+            );
         }
+    }
+
+    // WD-002: a managed off switch overrides the profile without discarding its timeout.
+    #[test]
+    fn disk_watchdog_reads_the_managed_switch_and_timeout() {
+        let local = config(
+            "gateway: {startup_watchdog: true, startup_watchdog_timeout_seconds: 42}",
+            "",
+        );
+        let off = safe_load("gateway: {startup_watchdog: false}").unwrap();
+        assert_eq!(
+            local.watchdog_settings(&local.env, Some(&off)),
+            (false, Some("42".into()))
+        );
+        let timeout = safe_load("gateway: {startup_watchdog_timeout_seconds: 65}").unwrap();
+        assert_eq!(
+            local.watchdog_settings(&local.env, Some(&timeout)),
+            (true, Some("65".into()))
+        );
+        let profile = config(
+            "gateway: {startup_watchdog: false}",
+            "FERRMES_TEST_ADMIN_DEADLINE=65\n",
+        );
+        assert!(!profile.watchdog_settings(&profile.env, None).0);
+        let pinned = safe_load(
+            "gateway: {startup_watchdog_timeout_seconds: '${FERRMES_TEST_ADMIN_DEADLINE}'}",
+        )
+        .unwrap();
+        assert_eq!(
+            profile
+                .watchdog_settings(&profile.env, Some(&pinned))
+                .1
+                .as_deref(),
+            Some("${FERRMES_TEST_ADMIN_DEADLINE}")
+        );
     }
 
     #[test]

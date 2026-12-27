@@ -11,6 +11,7 @@ use super::{ids::ProfileId, privacy};
 pub(super) const DEFAULT_PROFILE: &str = "default";
 
 /// Where the command line and the environment say that the profile is.
+#[derive(Clone)]
 pub(crate) struct HomeSources {
     /// The value of `--profile`.
     pub(super) profile: Option<String>,
@@ -62,10 +63,16 @@ impl HomeSources {
 
     pub(crate) fn early_path(self, gateway: bool) -> Option<PathBuf> {
         if gateway {
-            locate(self).ok().map(|(path, _)| path)
+            self.gateway_path()
         } else {
             self.setup_path_sync().ok()
         }
+    }
+
+    pub(super) fn gateway_path(&self) -> Option<PathBuf> {
+        locate_profile(self.clone(), false)
+            .ok()
+            .map(|(path, _)| path)
     }
 
     /// Reads the environment. A `HERMES_HOME` with only space in it is the same as none.
@@ -234,6 +241,13 @@ impl ProfileHome {
 
 /// Returns the path of the home and the name of its profile.
 fn locate(sources: HomeSources) -> Result<(PathBuf, String), HomeError> {
+    locate_profile(sources, true)
+}
+
+fn locate_profile(
+    sources: HomeSources,
+    check_sticky: bool,
+) -> Result<(PathBuf, String), HomeError> {
     let home = match (sources.hermes_home, sources.user_home) {
         (Some(home), _) => home,
         (None, Some(user)) => ferrmes_channels::default_channel_home(user),
@@ -245,10 +259,11 @@ fn locate(sources: HomeSources) -> Result<(PathBuf, String), HomeError> {
         (Some(_), Some((root, _))) => Ok((root.to_owned(), default)),
         (None, Some((_, name))) => Ok((home.clone(), name.to_owned())),
         (Some(_), None) => Ok((home, default)),
-        (None, None) => match active_profile(&home)? {
+        (None, None) if check_sticky => match active_profile(&home)? {
             Some(name) => Err(HomeError::NamedProfile(name)),
             None => Ok((home, default)),
         },
+        (None, None) => Ok((home, default)),
     }
 }
 

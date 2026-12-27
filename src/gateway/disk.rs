@@ -61,7 +61,7 @@ fn tend(
     reserve.ensure(size);
 }
 
-fn managed_dir() -> Option<PathBuf> {
+pub(super) fn managed_dir() -> Option<PathBuf> {
     let override_dir = std::env::var("HERMES_MANAGED_DIR").unwrap_or_default();
     let path = if !override_dir.trim().is_empty() {
         override_dir.trim().into()
@@ -74,20 +74,49 @@ fn managed_dir() -> Option<PathBuf> {
 }
 
 fn configured_size(root: &Path, managed: Option<&Path>) -> Option<u64> {
-    let managed = managed.and_then(|dir| read_layer(dir).ok());
+    let managed = managed_config(managed);
     let pinned = managed.as_ref().and_then(|layer| layer.get("runtime"));
-    if let Some(value) = pinned.and_then(reserve_size) {
-        return Some(value);
-    }
-    let config = read_layer(root).ok()?;
-    let user = config.get("runtime");
-    // A managed mapping replaces a non-mapping user section, but otherwise keeps its unpinned fields.
-    let effective = if pinned.is_some() && !matches!(user, Some(Yaml::Map(_))) {
-        pinned
-    } else {
-        user
+    let Ok(config) = read_layer(root) else {
+        return pinned.and_then(reserve_size);
     };
-    Some(effective.and_then(reserve_size).unwrap_or(DEFAULT_MB))
+    let runtime = merged_section(config.get("runtime"), pinned);
+    Some(
+        runtime
+            .as_ref()
+            .and_then(reserve_size)
+            .unwrap_or(DEFAULT_MB),
+    )
+}
+
+pub(super) fn managed_config(folder: Option<&Path>) -> Option<Yaml> {
+    let folder = folder?;
+    match read_layer(folder) {
+        Ok(layer @ Yaml::Map(_)) => Some(layer),
+        Ok(_) => None,
+        Err(error) => {
+            tracing::warn!(target: "hermes_cli.managed_scope", "managed scope: failed to parse {}: {error} — IGNORING this managed file. Admin policy from this file is NOT being applied. Fix and restart.", folder.join("config.yaml").display());
+            None
+        }
+    }
+}
+
+pub(super) fn merged_section(base: Option<&Yaml>, managed: Option<&Yaml>) -> Option<Yaml> {
+    match (base, managed) {
+        (base, None) | (base @ Some(Yaml::Map(_)), Some(Yaml::Null)) => base.cloned(),
+        (Some(Yaml::Map(base)), Some(Yaml::Map(managed))) => {
+            let mut merged = base.clone();
+            for (key, value) in managed {
+                if let Some((_, old)) = merged.iter_mut().find(|(current, _)| current == key) {
+                    *old =
+                        merged_section(Some(old), Some(value)).expect("a managed value is present");
+                } else {
+                    merged.push((key.clone(), value.clone()));
+                }
+            }
+            Some(Yaml::Map(merged))
+        }
+        (_, managed) => managed.cloned(),
+    }
 }
 
 fn read_layer(folder: &Path) -> io::Result<Yaml> {
@@ -111,6 +140,62 @@ fn reserve_size(runtime: &Yaml) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // DISK-003: a null managed section cannot replace a mapping in the root's config.
+    #[test]
+    fn disk_watchdog_empty_admin_section_keeps_the_root_reserve() {
+        let root = tempfile::tempdir().unwrap();
+        let managed = tempfile::tempdir().unwrap();
+        fs::write(
+            root.path().join("config.yaml"),
+            "runtime: {disk_reserve_mb: 1}\n",
+        )
+        .unwrap();
+        fs::write(managed.path().join("config.yaml"), "runtime:\n").unwrap();
+        tend(
+            root.path(),
+            root.path(),
+            "file",
+            Some(managed.path()),
+            &mut None,
+        );
+        let oracle: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/gateway/hermes/disk-watchdog.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            root.path()
+                .join(ferrmes_storage::disk_space::RESERVE_NAME)
+                .exists(),
+            oracle["reserve"]["managed_empty_exists"]
+        );
+    }
+
+    // ferrmes-3fk: a broken administrator file must not silently drop the administrator's policy.
+    #[test]
+    fn disk_watchdog_reports_a_broken_managed_config() {
+        let managed = tempfile::tempdir().unwrap();
+        let config = managed.path().join("config.yaml");
+        fs::write(&config, "runtime: [\n").unwrap();
+        let output = managed.path().join("captured.log");
+        let writer = fs::File::create(&output).unwrap();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(writer)
+            .finish();
+        tracing::subscriber::with_default(subscriber, || {
+            assert!(managed_config(Some(managed.path())).is_none())
+        });
+        let text = fs::read_to_string(output).unwrap();
+        assert!(
+            text.contains(&format!(
+                "WARN hermes_cli.managed_scope: managed scope: failed to parse {}:",
+                config.display()
+            )),
+            "{text}"
+        );
+        assert!(text.contains("IGNORING this managed file. Admin policy from this file is NOT being applied. Fix and restart."), "{text}");
+    }
 
     // DISK-003: an unavailable backend must not strand the loop or replace the existing reserve.
     #[test]

@@ -11,9 +11,8 @@ use std::{
 use rustix::fs::statvfs;
 
 use crate::{
-    Notices, expand_variables,
+    Notices,
     files::{folder::without_parent_steps, resolved},
-    hermes_format::is_whitespace,
 };
 
 /// The reserve is runtime data, not part of a backup or profile clone.
@@ -47,40 +46,6 @@ fn native_home(user: &Path) -> PathBuf {
     let mut name = std::ffi::OsString::from(".hermes");
     name.push(env::var_os("HERMES_DATA_DIR_SUFFIX").unwrap_or_default());
     user.join(name)
-}
-
-/// Get the process home without probing the filesystem, before the startup watchdog arms.
-#[must_use]
-pub fn process_home() -> Option<PathBuf> {
-    let user = env::home_dir();
-    env::var_os("HERMES_HOME")
-        .and_then(|raw| {
-            let Some(raw) = raw.to_str() else {
-                return Some(PathBuf::from(raw));
-            };
-            let text = raw.trim_matches(is_whitespace);
-            if text.is_empty() {
-                return None;
-            }
-            let home = expand_variables(text, |key| env::var(key).ok());
-            if let Some(user) = &user {
-                if home == "~" {
-                    return Some(user.clone());
-                }
-                if let Some(suffix) = home.strip_prefix("~/") {
-                    return Some(user.join(suffix.trim_start_matches('/')));
-                }
-            }
-            Some(home.into())
-        })
-        .or_else(|| user.as_deref().map(native_home))
-}
-
-/// Root and active home as seen before command or gateway setup.
-#[must_use]
-pub fn process_paths() -> Option<(PathBuf, PathBuf)> {
-    let home = process_home()?;
-    Some((root_of(&home), home))
 }
 
 /// Root that owns the reserve for an already selected profile home.

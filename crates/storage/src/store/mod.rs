@@ -29,7 +29,7 @@ use rusqlite::Connection;
 
 use crate::{
     SqliteProblem, StoreError, StoreOptions,
-    disk_space::{Reserve, process_paths, root_of},
+    disk_space::{Reserve, root_of},
     files::resolved,
     hermes_format::LOG,
     search_index::Place,
@@ -39,13 +39,11 @@ fn release_on_full(error: &StoreError, home: Option<&Path>) {
     if error.sqlite_problem() != Some(SqliteProblem::DiskFull) {
         return;
     }
-    let paths = home
-        .map(|home| (root_of(home), home.to_owned()))
-        .or_else(process_paths);
-    if let Some((root, home)) = paths {
+    if let Some(home) = home {
+        let root = root_of(home);
         let reserve = Reserve::at(&root);
         if reserve.release() {
-            tracing::warn!(target: LOG, "{}", reserve.release_notice(&home));
+            tracing::warn!(target: LOG, "{}", reserve.release_notice(home));
         }
     }
 }

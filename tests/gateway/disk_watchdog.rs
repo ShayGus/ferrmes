@@ -147,6 +147,32 @@ async fn disk_watchdog_releases_the_reserve_when_opening_state_db_fills_the_disk
     assert_eq!(reserve.exists(), answers()["store"]["reserve_exists"]);
 }
 
+// WD-001: the sticky-profile read can block before a configuration file is opened.
+#[tokio::test]
+async fn disk_watchdog_arms_before_reading_the_active_profile() {
+    let folder = tempfile::tempdir().unwrap();
+    let home = folder.path().join("home");
+    fs::create_dir(&home).unwrap();
+    mkfifoat(CWD, home.join("active_profile"), Mode::RUSR | Mode::WUSR).unwrap();
+    // The kit names the default explicitly; this invocation must follow the sticky-profile path.
+    let process = std::process::Command::new(env!("CARGO_BIN_EXE_ferrmes"))
+        .args(["gateway", "run", "--quiet"])
+        .env_clear()
+        .env("HOME", folder.path())
+        .env("HERMES_HOME", &home)
+        .env("HERMES_STARTUP_WATCHDOG_TIMEOUT_S", "nan")
+        .spawn()
+        .unwrap();
+    let mut gateway = Gateway::of(folder, home, process);
+    let ended = tokio::time::timeout(Duration::from_secs(13), gateway.wait())
+        .await
+        .expect("a sticky-profile read blocked the watchdog from arming");
+    assert_eq!(
+        i64::from(ended.code().unwrap()),
+        answers()["watchdog"]["exit"]
+    );
+}
+
 // WD-001 and WD-005 in ferrmes-7th.12.2.1: the real CLI must arm before it reads its config.
 #[tokio::test]
 async fn disk_watchdog_parked_start_exits_and_records_the_reason() {
@@ -154,8 +180,10 @@ async fn disk_watchdog_parked_start_exits_and_records_the_reason() {
     let home = folder.path().join("home");
     fs::create_dir(&home).unwrap();
     mkfifoat(CWD, home.join("config.yaml"), Mode::RUSR | Mode::WUSR).unwrap();
+    let stderr = folder.path().join("stderr");
     let process = command(&home)
         .env("HERMES_STARTUP_WATCHDOG_TIMEOUT_S", "5")
+        .stderr(fs::File::create(&stderr).unwrap())
         .spawn()
         .unwrap();
     let mut gateway = Gateway::of(folder, home, process);
@@ -167,6 +195,17 @@ async fn disk_watchdog_parked_start_exits_and_records_the_reason() {
         i64::from(exited.code().unwrap()),
         expected["watchdog"]["exit"]
     );
+    let early = fs::read_to_string(stderr).unwrap();
+    let reason = expected["watchdog_log"]["hang"]
+        .as_str()
+        .unwrap()
+        .split_once(": ")
+        .unwrap()
+        .1
+        .split_once("within ")
+        .unwrap()
+        .0;
+    assert_eq!(early.matches(reason).count(), 1, "{early}");
     let dump =
         fs::read_to_string(gateway.home().join("logs/gateway-startup-watchdog.log")).unwrap();
     let record: Value = serde_json::from_str(dump.lines().next().unwrap()).unwrap();

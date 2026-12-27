@@ -102,9 +102,23 @@ fn shown_path(path: &Path) -> String {
 }
 
 /// The gateway could not start.
-#[derive(Debug, thiserror::Error)]
-#[error(transparent)]
-pub struct GatewayError(#[from] Problem);
+#[derive(Debug)]
+pub struct GatewayError {
+    problem: Problem,
+    home: Option<PathBuf>,
+}
+
+impl std::fmt::Display for GatewayError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.problem.fmt(f)
+    }
+}
+
+impl std::error::Error for GatewayError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.problem.source()
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
 enum Problem {
@@ -112,6 +126,8 @@ enum Problem {
     Home(#[from] HomeError),
     #[error("cannot finish checking the Hermes home")]
     HomeTask(#[source] tokio::task::JoinError),
+    #[error("cannot finish reading administrator watchdog settings")]
+    WatchdogConfigTask(#[source] tokio::task::JoinError),
     #[error("cannot finish looking for another gateway")]
     HostTask(#[source] tokio::task::JoinError),
     #[error(transparent)]
@@ -136,8 +152,8 @@ impl GatewayError {
     /// Use the CLI's one-line full-disk diagnostic for an unhandled operating system write refusal.
     #[must_use]
     pub fn command_disk_notice(&self) -> Option<String> {
-        use ferrmes_storage::disk_space::{disk_notice, no_space_error, process_paths};
-        let (folder, error) = match &self.0 {
+        use ferrmes_storage::disk_space::{disk_notice, no_space_error};
+        let (folder, error) = match &self.problem {
             Problem::Home(HomeError::Unusable { path, source })
             | Problem::Config(ConfigError::Read { path, source })
             | Problem::Ownership(OwnershipError::Write { path, source })
@@ -148,9 +164,9 @@ impl GatewayError {
         if !no_space_error(error) {
             return None;
         }
-        let (_, home) = process_paths()?;
+        let home = self.home.as_deref()?;
         Some(disk_notice(
-            &home,
+            home,
             "This command could not finish.",
             folder.filter(|path| !path.as_os_str().is_empty()),
         ))
@@ -253,7 +269,10 @@ pub(crate) async fn run(
     idle_exit: bool,
     manner: Manner,
 ) -> Result<ExitCode, GatewayError> {
-    Ok(serve(sources, level_of_stderr, idle_exit, manner).await?)
+    let home = sources.gateway_path();
+    serve(sources, level_of_stderr, idle_exit, manner)
+        .await
+        .map_err(|problem| GatewayError { problem, home })
 }
 
 async fn serve(
@@ -304,7 +323,17 @@ async fn serve(
             return Ok(decline(&declined));
         }
     };
-    config.configure_watchdog(home.path(), &env);
+    let managed = tokio::task::spawn_blocking(|| {
+        let backend = env::var("HERMES_CONFIG_BACKEND").unwrap_or_default();
+        if backend.trim().is_empty() || backend.trim().eq_ignore_ascii_case("file") {
+            disk::managed_config(disk::managed_dir().as_deref())
+        } else {
+            None
+        }
+    })
+    .await
+    .map_err(Problem::WatchdogConfigTask)?;
+    config.configure_watchdog(home.path(), &env, managed.as_ref());
     open_gateway_log(&home, &ownership, &mut log)?;
     if let Some(mistake) = mistake {
         warn_of_mistake(&home, &mistake);

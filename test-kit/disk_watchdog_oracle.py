@@ -42,6 +42,9 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"HERMES
         storage_space.ensure_reserve(1)
         tend_reserve()
         answer["reserve"]["managed_off_exists"] = reserve.exists()
+        (managed / "config.yaml").write_text("runtime:\n", encoding="utf-8")
+        tend_reserve()
+        answer["reserve"]["managed_empty_exists"] = reserve.exists()
     storage_space.ensure_reserve(1)
     with contextlib.closing(sqlite3.connect(root / "state.db")) as db:
         db.execute("PRAGMA max_page_count = 2")
@@ -110,7 +113,9 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"HERMES
             answer["timeouts"][raw] = value if value < float("inf") else str(value)
     child = subprocess.run([
         sys.executable, "-c",
-        "import threading; import hermes_startup_watchdog as w; "
+        "import logging, os, threading; import hermes_startup_watchdog as w; "
+        "logging.basicConfig(level=logging.WARNING, format='%(levelname)s %(name)s: %(message)s'); "
+        "os.environ[w.ENV_STARTUP_WATCHDOG_TIMEOUT_S] = 'soon'; w.resolve_startup_watchdog_timeout(); "
         "w.arm_startup_watchdog(0.1); w.report_startup_progress(0.15, 'brief_phase'); threading.Event().wait()",
     ], env={**os.environ, "PYTHONPATH": sys.path[0], watchdog.ENV_STARTUP_WATCHDOG: "1"},
         capture_output=True, timeout=15)
@@ -121,6 +126,12 @@ with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"HERMES
     ledger = json.loads((root / "state/gateway.lifecycle.json").read_text(encoding="utf-8"))
     for variable in ("pid", "exited_at"):
         del ledger[variable]
+    log = child.stderr.decode().splitlines()
+    answer["watchdog_log"] = {
+        "bad_timeout": next(line for line in log if "Ignoring non-numeric" in line),
+        "lease": next(line for line in log if "holds a progress lease" in line),
+        "hang": next(line for line in log if line.startswith("CRITICAL hermes_startup_watchdog:")),
+    }
     answer["watchdog"] = {"exit": child.returncode, "record": record, "ledger": ledger,
                           "stack_dump": any(line.startswith(("Thread ", "Current thread ")) for line in dump[1:])}
     print(json.dumps(answer, indent=2, sort_keys=True))
