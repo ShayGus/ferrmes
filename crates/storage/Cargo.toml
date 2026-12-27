@@ -44,6 +44,7 @@ sysinfo = { version = "0.40.5", default-features = false, features = ["system"] 
 [dev-dependencies]
 assert-json-diff.workspace = true
 proptest.workspace = true
+rusqlite = { workspace = true, features = ["functions"] }
 # Without the feature, a number can change in its last digit.
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 tracing-subscriber.workspace = true

@@ -248,10 +248,9 @@ impl Holder {
     pub(super) fn read<T>(
         &self,
         wait: Option<Duration>,
-        mut work: impl FnMut(&Connection) -> Result<T, StoreError>,
+        work: impl FnMut(&Connection) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
-        let site = Site::of(&work);
-        with_retries(&self.path, || self.try_read(wait, site, &mut work))
+        self.read_untranslated(wait, work)
             .inspect_err(|error| super::release_on_full(error, self.options.home.as_deref()))
     }
 
@@ -259,10 +258,28 @@ impl Holder {
     pub(super) fn read_once<T>(
         &self,
         wait: Option<Duration>,
+        work: impl FnMut(&Connection) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
+        self.read_once_untranslated(wait, work)
+            .inspect_err(|error| super::release_on_full(error, self.options.home.as_deref()))
+    }
+
+    /// Search can handle a failed read and only gives back the reserve if the whole search fails.
+    pub(super) fn read_untranslated<T>(
+        &self,
+        wait: Option<Duration>,
+        mut work: impl FnMut(&Connection) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
+        let site = Site::of(&work);
+        with_retries(&self.path, || self.try_read(wait, site, &mut work))
+    }
+
+    pub(super) fn read_once_untranslated<T>(
+        &self,
+        wait: Option<Duration>,
         mut work: impl FnMut(&Connection) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
         self.try_read(wait, Site::of(&work), &mut work)
-            .inspect_err(|error| super::release_on_full(error, self.options.home.as_deref()))
     }
 
     fn try_read<T>(

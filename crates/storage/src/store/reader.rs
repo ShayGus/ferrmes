@@ -315,7 +315,10 @@ impl Reader {
     }
 }
 
-fn watch_live<T>(result: Result<T, StoreError>, live: Option<&LiveRead>) -> Result<T, StoreError> {
+pub(super) fn watch_live<T>(
+    result: Result<T, StoreError>,
+    live: Option<&LiveRead>,
+) -> Result<T, StoreError> {
     result.inspect_err(|error| {
         if let Some(live) = live {
             super::release_on_full(error, live.home.as_deref());
