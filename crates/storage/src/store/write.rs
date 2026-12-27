@@ -198,7 +198,7 @@ impl Holder {
 
     /// Saves the messages without the search indexes, if the error is about one of these. Returns `true` if the write can
     /// try again.
-    fn take_index_out_of_use(
+    pub(super) fn take_index_out_of_use(
         &self,
         reason: &rusqlite::Error,
         patience: Patience,

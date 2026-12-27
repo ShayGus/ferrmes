@@ -190,6 +190,11 @@ impl StoreError {
         }
     }
 
+    /// Whether Hermes gets an `OperationalError` here. A search goes on after it.
+    pub(crate) fn is_operational(&self) -> bool {
+        self.name_in_python() == "OperationalError"
+    }
+
     /// The name of the exception that Hermes raises here. Some texts for the user start with it.
     pub(crate) fn name_in_python(&self) -> &'static str {
         match self {

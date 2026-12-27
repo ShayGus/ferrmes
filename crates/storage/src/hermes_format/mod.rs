@@ -23,7 +23,7 @@ pub(crate) use os_error::{os_error, os_error_with};
 pub(crate) use path::{abspath, normpath, path_text, show_path};
 pub(crate) use provider_json::provider_json_to_text;
 pub(crate) use python_json::python_json;
-pub(crate) use text::{is_blank, is_whitespace, strip, utf8_error};
+pub(crate) use text::{is_blank, is_whitespace, is_word, strip, utf8_error};
 
 /// The place of most log lines that Hermes writes about the database.
 pub(crate) const LOG: &str = "hermes_state";

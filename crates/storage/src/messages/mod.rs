@@ -218,7 +218,7 @@ impl Store {
     }
 }
 
-fn warn_all(warnings: Vec<&'static str>) {
+pub(crate) fn warn_all(warnings: Vec<&'static str>) {
     for warning in warnings {
         warn!(target: crate::hermes_format::LOG, "{warning}");
     }

@@ -17,7 +17,9 @@ use crate::{
     files::{FileId, folder_of, live::LiveConnection},
     hermes_format::{LOG, show_path},
     journal::apply_settings,
-    schema, search_index, sessions,
+    schema,
+    search_index::{self, SharedUsable},
+    sessions,
 };
 
 use super::{
@@ -55,8 +57,10 @@ pub(super) enum Source {
 /// A connection that nobody else uses. It cannot change the file.
 #[derive(Debug)]
 pub(super) struct Alone {
-    conn: LiveConnection,
-    path: PathBuf,
+    pub(super) conn: LiveConnection,
+    pub(super) path: PathBuf,
+    pub(super) usable_index: SharedUsable,
+    pub(super) settings: DatabaseSettings,
 }
 
 /// How to open a file only for reads.
@@ -191,14 +195,16 @@ impl Alone {
         if options.needs_all_parts {
             schema::columns::check(&conn, folder_of(path))?;
         }
-        search_index::check(&conn, path)?;
+        let usable_index = search_index::check(&conn, path)?;
         Ok(Self {
             conn,
             path: path.to_owned(),
+            usable_index: SharedUsable::new(usable_index),
+            settings: settings.clone(),
         })
     }
 
-    fn read<T>(
+    pub(super) fn read<T>(
         &self,
         mut work: impl FnMut(&Connection) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {

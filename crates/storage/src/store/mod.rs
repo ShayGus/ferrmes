@@ -12,6 +12,7 @@ mod pool;
 pub(crate) mod reader;
 mod registry;
 mod renewal;
+mod search;
 mod small_values;
 pub(crate) mod test_run;
 mod turn;
@@ -29,6 +30,7 @@ use rusqlite::Connection;
 use crate::{StoreError, StoreOptions, files::resolved, search_index::Place};
 
 pub use health::StorageProbe;
+pub(crate) use search::SearchPlace;
 pub use small_values::SmallValue;
 
 use holder::{Holder, Writer};

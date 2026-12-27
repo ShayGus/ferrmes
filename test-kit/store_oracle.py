@@ -394,6 +394,7 @@ class FileCase:
 
     def __init__(self, home):
         self.home, self.stores, self.others, self.pids, self.last_backup = home, {}, {}, {}, None
+        self.clock = 1.7e9
 
     def path(self, name):
         """A name in the home, or `outside/...` for a folder beside it."""
@@ -414,6 +415,53 @@ class FileCase:
         from persistence.sqlite.conversation._store.sessions import create_session
         store, chat = value
         create_session(self.stores[store], chat, "cli")
+
+    def open_read(self, name):
+        """Only for reads, as the commands of Hermes do it that show something."""
+        self.stores[name] = StoreHolder(self.path("state.db"), read_only=True)
+
+    def chat(self, value):
+        """Rows from another connection, so that a case can have each value in each column. The time of a message is one
+        second after the one before it. A content can be a list of texts, each with the number of its repeats."""
+        name, columns, messages = value
+        base = sqlite3.connect(self.path("state.db"), isolation_level=None)
+
+        def insert(table, row):
+            names, places = ", ".join(row), ", ".join("?" * len(row))
+            base.execute(f"INSERT OR IGNORE INTO {table} ({names}) VALUES ({places})", [given(cell) for cell in row.values()])
+
+        try:
+            insert("sessions", {"id": name, "source": "cli", "started_at": 1.7e9, **columns})
+            for message in messages:
+                self.clock += 1
+                if isinstance(content := message.get("content"), list):
+                    message = {**message, "content": "".join(text * count for text, count in content)}
+                insert("messages", {"session_id": name, "role": "user", "timestamp": self.clock, **message})
+        finally:
+            base.close()
+
+    def search(self, value):
+        """The number and the snippet of each message that a query finds, or everything about it if the case says `full`."""
+        from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+        from persistence.sqlite.conversation._store.search import search_messages
+        store, queries, *options = value
+        options = dict(*options)
+        is_full = options.pop("full", False)
+        fields = None if is_full else ["id", "snippet"]
+
+        def found(query):
+            try:
+                rows = search_messages(self.stores[store], query, fields=fields, **options)
+            except Exception as error:
+                return {"error": type(error).__name__, "text": str(error)}
+            return [{name: shown(cell) for name, cell in row.items()} if is_full else [shown(cell) for cell in row.values()] for row in rows]
+
+        # With this, a profile of a gateway reads the time for a slow search from its own config.yaml.
+        token = set_hermes_home_override(self.home)
+        try:
+            return [found(query) for query in queries]
+        finally:
+            reset_hermes_home_override(token)
 
     def append(self, value):
         from persistence.sqlite.conversation._store.messages import append_message
@@ -899,6 +947,7 @@ CHANGES = [
     (r"\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b", "RANDOM"),
     (r"^[0-9a-f]{32}$", "RANDOM"),
     (r"hermes-cjk-probe-\w+", "hermes-cjk-probe-RANDOM"),
+    (r"\b(elapsed|admission_wait)=\d+ms", r"\1=Nms"),
 ]
 
 

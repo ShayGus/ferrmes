@@ -14,7 +14,12 @@ mod retired;
 mod retries;
 mod triggers;
 
-use std::{collections::HashMap, path::Path, time::Duration};
+use std::{
+    collections::HashMap,
+    path::Path,
+    sync::{Arc, Mutex, PoisonError},
+    time::Duration,
+};
 
 use rusqlite::{
     Connection, OptionalExtension, params_from_iter,
@@ -38,8 +43,8 @@ pub(crate) use retired::{has_retired, remove_retired};
 use form::Form;
 use retries::Retries;
 
-const WORDS: &str = "messages_fts";
-const SUBSTRINGS: &str = "messages_fts_trigram";
+pub(crate) const WORDS: &str = "messages_fts";
+pub(crate) const SUBSTRINGS: &str = "messages_fts_trigram";
 const WORD_TRIGGERS: [&str; 3] = [
     "messages_fts_insert",
     "messages_fts_delete",
@@ -52,12 +57,12 @@ const SUBSTRING_TRIGGERS: [&str; 3] = [
 ];
 
 /// In `state_meta`: the indexes have a gap, so nobody uses them until somebody makes them again.
-const STALE: &str = "fts_stale";
+pub(crate) const STALE: &str = "fts_stale";
 /// In `state_meta`: how long other programs stopped the repair.
 const DEFERRAL: &str = "fts_rebuild_deferral";
 /// In `state_meta`: how far a program of Hermes is with a new index.
-const HIGH_WATER: &str = "fts_rebuild_high_water";
-const PROGRESS: &str = "fts_rebuild_progress";
+pub(crate) const HIGH_WATER: &str = "fts_rebuild_high_water";
+pub(crate) const PROGRESS: &str = "fts_rebuild_progress";
 /// An older Hermes used it to index only the start of long texts.
 const OLD_HIGH_WATER: &str = "fts_tool_full_content_high_water";
 
@@ -74,11 +79,54 @@ pub(crate) struct Place<'a> {
     pub(crate) hermes_home: Option<&'a Path>,
 }
 
+/// Which indexes a search can use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Usable {
+    /// The file has no indexes, and nobody makes them for a store that only reads.
+    Nothing,
+    Words,
+    WordsAndSubstrings,
+    /// The indexes have a gap, so a search reads the messages.
+    OutOfUse,
+}
+
+impl Usable {
+    fn with_substrings(has_substrings: bool) -> Self {
+        if has_substrings {
+            Self::WordsAndSubstrings
+        } else {
+            Self::Words
+        }
+    }
+
+    pub(crate) fn has_words(self) -> bool {
+        matches!(self, Self::Words | Self::WordsAndSubstrings)
+    }
+}
+
+/// The searches of a store look at it while another thread writes.
+#[derive(Clone, Debug)]
+pub(crate) struct SharedUsable(Arc<Mutex<Usable>>);
+
+impl SharedUsable {
+    pub(crate) fn new(usable: Usable) -> Self {
+        Self(Arc::new(Mutex::new(usable)))
+    }
+
+    pub(crate) fn get(&self) -> Usable {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn set(&self, usable: Usable) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = usable;
+    }
+}
+
 /// If the indexes of an open database are in use.
 #[derive(Debug)]
 pub(crate) struct SearchIndex {
     /// Indexes that are not in use have a gap, and only new ones can take their place.
-    is_in_use: bool,
+    usable: SharedUsable,
     retries: Retries,
     /// [`merge`](Self::merge) did its first step already.
     joins_small_parts: bool,
@@ -91,8 +139,13 @@ impl SearchIndex {
         if is_stale {
             drop_triggers(conn)?;
         }
+        let usable = if is_stale {
+            Usable::OutOfUse
+        } else {
+            Usable::WordsAndSubstrings
+        };
         Ok(Self {
-            is_in_use: !is_stale,
+            usable: SharedUsable::new(usable),
             retries: Retries::default(),
             joins_small_parts: false,
         })
@@ -102,15 +155,15 @@ impl SearchIndex {
     pub(crate) fn prepare(&mut self, conn: &Connection, place: Place<'_>) -> rusqlite::Result<()> {
         let form = Form::of(conn)?;
         let repaired = drop_orphan_tables(conn)?;
-        if self.is_in_use && form == Form::Current {
+        if self.is_in_use() && form == Form::Current {
             self.realign(conn, place)?;
         }
-        if self.is_in_use {
+        if self.is_in_use() {
             self.complete(conn, place, form, &repaired)?;
         } else {
             self.recover(conn, place, form, WAIT_FOR_REBUILD)?;
         }
-        if self.is_in_use {
+        if self.is_in_use() {
             triggers::narrow(conn)?;
         }
         Ok(())
@@ -185,12 +238,23 @@ impl SearchIndex {
         );
         meta::set(conn, STALE, "1")?;
         drop_triggers(conn)?;
-        self.is_in_use = false;
+        self.usable.set(Usable::OutOfUse);
         Ok(())
     }
 
     pub(crate) fn is_in_use(&self) -> bool {
-        self.is_in_use
+        self.usable.get().has_words()
+    }
+
+    pub(crate) fn usable(&self) -> SharedUsable {
+        self.usable.clone()
+    }
+
+    /// The new form always has both indexes.
+    pub(crate) fn note_new_tables(&self) {
+        if self.is_in_use() {
+            self.usable.set(Usable::WordsAndSubstrings);
+        }
     }
 
     /// Joins parts of the indexes. Each write adds a small part, and many of them make the search slow. `SQLite` can also
@@ -198,7 +262,7 @@ impl SearchIndex {
     pub(crate) fn merge(&mut self, conn: &Connection) {
         const PAGES: u32 = 500;
         const STEPS: usize = 4;
-        if !self.is_in_use {
+        if !self.is_in_use() {
             return;
         }
         let mut join = || {
@@ -266,8 +330,8 @@ pub(crate) fn index_shown_chats(conn: &Connection, chats: &[Value]) -> rusqlite:
 ///
 /// The first index that does not work ends the look. The order of the questions is that of `_fts_table_probe` in Hermes,
 /// because one text can fit more than one of them.
-pub(crate) fn check(conn: &Connection, database: &Path) -> rusqlite::Result<()> {
-    for table in [WORDS, SUBSTRINGS] {
+pub(crate) fn check(conn: &Connection, database: &Path) -> rusqlite::Result<Usable> {
+    for (table, without) in [(WORDS, Usable::Nothing), (SUBSTRINGS, Usable::Words)] {
         let Err(error) = probe(conn, table) else {
             continue;
         };
@@ -285,7 +349,7 @@ pub(crate) fn check(conn: &Connection, database: &Path) -> rusqlite::Result<()> 
                     show_path(database),
                     rusqlite::version(),
                 );
-                return Ok(());
+                return Ok(without);
             }
             None if text.contains("no such module") && text.contains("fts5") => {
                 warn!(
@@ -294,9 +358,9 @@ pub(crate) fn check(conn: &Connection, database: &Path) -> rusqlite::Result<()> 
                      venv with a current Python (managed uv guarantees FTS5). (underlying error: {message})",
                     show_path(database),
                 );
-                return Ok(());
+                return Ok(without);
             }
-            None if is_missing(&error) => return Ok(()),
+            None if is_missing(&error) => return Ok(without),
             None if text.contains("decode to utf-8") => message,
             None => return Err(error),
         };
@@ -305,9 +369,9 @@ pub(crate) fn check(conn: &Connection, database: &Path) -> rusqlite::Result<()> 
             "{table} probe encountered invalid UTF-8 in FTS content; search may return incomplete results until FTS is \
              rebuilt: {problem}",
         );
-        return Ok(());
+        return Ok(without);
     }
-    Ok(())
+    Ok(Usable::WordsAndSubstrings)
 }
 
 /// What Python says about the text of this error if its bytes are no UTF-8. `rusqlite` puts U+FFFD in their place, but a
