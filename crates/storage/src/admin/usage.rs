@@ -8,7 +8,7 @@ use std::{
 use crate::{
     RECOVERY_GUIDE,
     hermes_format::{path_text, show_path},
-    holders::{self, deleted_path, describe, foreign_holders},
+    holders::{self, Holder, deleted_path, describe, foreign_holders},
     options::profile_option,
     repair,
 };
@@ -47,9 +47,10 @@ impl StoreAdmin {
     #[must_use]
     pub fn refusal(&self, command: &str, shown: &Path) -> Option<String> {
         let holders = foreign_holders(&self.path, self.options.home.as_deref());
-        if holders.is_empty() {
-            return None;
-        }
+        (!holders.is_empty()).then(|| self.refusal_for(holders, command, shown))
+    }
+
+    fn refusal_for(&self, holders: Vec<Holder>, command: &str, shown: &Path) -> String {
         let mut files: BTreeMap<u32, BTreeSet<String>> = BTreeMap::new();
         let mut unknown = None;
         for holder in holders {
@@ -92,6 +93,42 @@ impl StoreAdmin {
         ));
         lines.push("Override with --force if you accept the risk.".to_owned());
         lines.push(format!("Recovery guide: {RECOVERY_GUIDE}"));
-        Some(lines.join("\n"))
+        lines.join("\n")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::StoreOptions;
+
+    /// The lines are those of `held_store_refusal` in `holders.py` of Hermes. A program that does not show its files is no
+    /// line of its own, because nobody knows that it uses the file.
+    #[test]
+    fn a_program_that_hides_its_files_is_no_proof() {
+        // No program has this number, so its command line is not there.
+        const PID: u32 = u32::MAX;
+        let holder = |pid, file: &str| Holder {
+            pid,
+            file: file.into(),
+        };
+        let admin = StoreAdmin::new("/x/state.db".into(), StoreOptions::default()).unwrap();
+        let holders = vec![
+            holder(Some(PID), "uninspectable holder: hermes serve"),
+            holder(Some(PID), "/x/state.db-wal (deleted)"),
+            holder(Some(PID), "/x/state.db"),
+            holder(None, "open-file scan failed: no"),
+        ];
+        let text = admin.refusal_for(holders, "optimize", Path::new("/x/state.db"));
+        let lines: Vec<_> = text.lines().take(4).collect();
+        assert_eq!(
+            lines[..3],
+            [
+                "Refusing `hermes sessions optimize`: another process is using /x/state.db.",
+                "  PID 4294967295 (command line unavailable): state.db, state.db-wal",
+                "  cannot prove the database is quiet (holder scan incomplete: uninspectable holder: hermes serve)",
+            ]
+        );
+        assert!(lines[3].starts_with("Rewriting the database under a live writer"));
     }
 }

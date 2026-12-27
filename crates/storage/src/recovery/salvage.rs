@@ -481,7 +481,7 @@ fn id(cell: &Cell) -> Option<i64> {
 /// leads there only for some places of the rows, so these tests ask for the row directly.
 #[cfg(test)]
 mod tests {
-    use std::ops::ControlFlow;
+    use std::{fs::File, ops::ControlFlow, os::unix::fs::FileExt as _};
 
     use super::*;
 
@@ -543,6 +543,66 @@ mod tests {
             salvage.copied = copied;
             salvage.skip(1, 9, "database disk image is malformed".to_owned());
             assert_eq!(salvage.end_of_ranges().status, status);
+        }
+    }
+
+    /// The answers are those of `_probe_populated_edge` of Hermes.
+    #[test]
+    fn the_search_for_the_last_row_takes_larger_steps() {
+        const LAST: i64 = i64::MAX;
+        for (rows, edge, anchor, probes, is_capped, bound) in [
+            ("(1), (2), (3), (10), (100)", Edge::High, 1, 4, true, 108),
+            ("(1), (2), (3), (10), (100)", Edge::High, 100, 1, true, 101),
+            ("(1), (2), (3), (10), (100)", Edge::Low, 100, 3, true, -1),
+            ("(1), (2), (3), (10), (100)", Edge::Low, 1, 1, true, 0),
+            ("(9223372036854775806)", Edge::High, 0, 1, false, LAST),
+            ("(-9223372036854775807)", Edge::Low, 0, 1, false, i64::MIN),
+        ] {
+            let conn = Connection::open_in_memory().unwrap();
+            conn.execute_batch(&format!(
+                "CREATE TABLE notes (id INTEGER PRIMARY KEY); INSERT INTO notes VALUES {rows}"
+            ))
+            .unwrap();
+            let mut bounds = Bounds::default();
+            assert_eq!(bounds.probe(&conn, "notes", edge, anchor), bound);
+            let probe =
+                json!({"edge": edge.name(), "probes": probes, "capped": is_capped, "bound": bound});
+            assert_eq!(bounds.probes, [probe], "{rows} {edge:?} {anchor}");
+        }
+    }
+
+    /// The answers are those of `_salvage_rowid_bounds` of Hermes for the same file. The tables of Hermes have an index that
+    /// can answer, and this one has none.
+    #[test]
+    fn a_damaged_end_of_a_table_without_an_index_is_guessed() {
+        const PAGE: u64 = 4096;
+        let folder = tempfile::tempdir().unwrap();
+        for (page, edge, low, high, probes) in
+            [(11, "high", 1, i64::MAX, 63), (3, "low", i64::MIN, 9, 64)]
+        {
+            let path = folder.path().join(edge);
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "PRAGMA page_size = 4096; CREATE TABLE notes (id INTEGER PRIMARY KEY, text); WITH RECURSIVE n(i) AS \
+                 (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 9) INSERT INTO notes SELECT i, zeroblob(3000) FROM n;",
+            )
+            .unwrap();
+            drop(conn);
+            let file = File::options().write(true).open(&path).unwrap();
+            file.write_all_at(b"\xff", (page - 1) * PAGE).unwrap();
+            let conn = Connection::open(&path).unwrap();
+            let bound = if edge == "low" { low } else { high };
+            let expected = json!({
+                "errors": [
+                    format!("{edge} rowid: database disk image is malformed"),
+                    "aggregate rowid bounds: database disk image is malformed",
+                ],
+                "fallback_edges": [edge],
+                "low": low,
+                "high": high,
+                "edge_probes": [{"edge": edge, "probes": probes, "capped": false, "bound": bound}],
+            });
+            assert_eq!(Bounds::of(&conn, "notes").report(), expected);
         }
     }
 }

@@ -410,4 +410,13 @@ mod tests {
             );
         }
     }
+
+    /// The answer is that of `describe_holder_pid` in `holders.py` of Hermes.
+    #[test]
+    fn a_program_is_shown_by_its_name_and_the_start_of_its_words() {
+        let long = "x".repeat(90);
+        let line = words(&["/opt/bin/hermes", "gateway", " run\n", &long]);
+        let expected = format!("PID 7 (hermes gateway run {})", "x".repeat(61));
+        assert_eq!(describe_arguments(7, line), expected);
+    }
 }

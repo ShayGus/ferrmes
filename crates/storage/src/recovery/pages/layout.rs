@@ -439,4 +439,74 @@ mod tests {
             assert_eq!(*declared(kind).last().unwrap(), columns, "{}", kind.table());
         }
     }
+
+    /// The answers are those of `_cell_fits` in `_lost_and_found.py` of Hermes. A wrong order of the columns puts such a
+    /// value into the wrong column.
+    #[test]
+    fn a_value_fits_its_column_as_in_hermes() {
+        let text = |text: &str| Cell::Text(text.to_owned());
+        let types = HashMap::from(
+            [
+                ("id", "TEXT"),
+                ("source", "TEXT"),
+                ("started_at", "REAL"),
+                ("ended_at", "REAL"),
+                ("message_count", "INTEGER"),
+                ("title", "TEXT"),
+                ("role", "TEXT"),
+                ("session_id", "TEXT"),
+            ]
+            .map(|(name, declared)| (name.to_owned(), declared.to_owned())),
+        );
+        let blob = Cell::Blob(b"x".to_vec());
+        for (kind, name, cell, fits) in [
+            (Kind::Sessions, "id", text("20260810_101110_ab12c0"), true),
+            (Kind::Sessions, "id", text("Chat 1"), false),
+            (Kind::Sessions, "source", text("telegram"), true),
+            (Kind::Sessions, "source", text("api_server-2"), true),
+            (Kind::Sessions, "source", text(&"a".repeat(32)), true),
+            (Kind::Sessions, "source", text(&"a".repeat(33)), false),
+            (Kind::Sessions, "source", text("2fast"), false),
+            (Kind::Sessions, "source", text("Telegram"), false),
+            (Kind::Sessions, "source", text("my source"), false),
+            (Kind::Sessions, "source", text(""), false),
+            (Kind::Sessions, "source", Cell::Integer(5), false),
+            (
+                Kind::Sessions,
+                "started_at",
+                Cell::Real(1_786_300_000.5),
+                true,
+            ),
+            (Kind::Sessions, "started_at", Cell::Real(5.0), false),
+            (
+                Kind::Sessions,
+                "started_at",
+                Cell::Integer(1_786_300_000),
+                false,
+            ),
+            (Kind::Sessions, "ended_at", text("soon"), false),
+            (Kind::Sessions, "ended_at", Cell::Integer(5), false),
+            (Kind::Sessions, "message_count", Cell::Integer(3), true),
+            (Kind::Sessions, "message_count", text("3"), false),
+            (Kind::Sessions, "message_count", Cell::Real(3.5), false),
+            (Kind::Sessions, "title", blob.clone(), false),
+            (Kind::Sessions, "old_column", blob, true),
+            (Kind::Messages, "role", text("user"), true),
+            (Kind::Messages, "role", text("robot"), false),
+            (Kind::Messages, "session_id", text("any"), true),
+            (Kind::Messages, "session_id", text(""), false),
+        ] {
+            assert_eq!(
+                cell_fits(kind, name, &cell, &types),
+                fits,
+                "{name} {cell:?}"
+            );
+        }
+        // A column that this release does not have takes a whole number as a time too.
+        for (number, fits) in [(1_786_300_000, true), (5, false)] {
+            let cell = Cell::Integer(number);
+            let types = HashMap::new();
+            assert_eq!(cell_fits(Kind::Sessions, "started_at", &cell, &types), fits);
+        }
+    }
 }
