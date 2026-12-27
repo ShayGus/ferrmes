@@ -11,7 +11,10 @@ use std::{
     },
 };
 
-use tokio::sync::Notify;
+use tokio::{
+    signal::unix::{SignalKind, signal},
+    sync::Notify,
+};
 
 const WORKS: u8 = 0;
 const ASKS: u8 = 1;
@@ -44,6 +47,13 @@ impl Terminal {
     /// Runs the work of a command on a thread of its own, because it waits for the disk and for the person. Ctrl-C ends the
     /// command at once, but a work that listens ends itself at its next good moment.
     pub(super) async fn run(work: impl FnOnce(&Self) -> u8 + Send + 'static) -> ExitCode {
+        let mut interrupts = match signal(SignalKind::interrupt()) {
+            Ok(interrupts) => interrupts,
+            Err(error) => {
+                eprintln!("ferrmes: {error}");
+                return ExitCode::FAILURE;
+            }
+        };
         let terminal = Self::default();
         let mut work = tokio::task::spawn_blocking({
             let terminal = terminal.clone();
@@ -60,7 +70,7 @@ impl Terminal {
                         }
                     };
                 }
-                Ok(()) = tokio::signal::ctrl_c() => {
+                Some(()) = interrupts.recv() => {
                     match terminal.0.work.swap(STOPS, Ordering::SeqCst) {
                         LISTENS => {}
                         // The work closes its file and ends.
@@ -84,9 +94,10 @@ impl Terminal {
 
     /// Asks the person. The error is the exit code of the command.
     pub(super) fn ask(&self, question: Question<'_>) -> Result<(), u8> {
+        // First this: Ctrl-C can come as soon as the person sees the question.
+        self.0.work.store(ASKS, Ordering::SeqCst);
         print!("{}", question.text);
         io::stdout().flush().ok();
-        self.0.work.store(ASKS, Ordering::SeqCst);
         // Nobody can stop a read of the terminal, so it has a thread of its own.
         let read = tokio::task::spawn_blocking(|| {
             let mut answer = Vec::new();
