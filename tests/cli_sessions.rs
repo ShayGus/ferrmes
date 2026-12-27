@@ -586,6 +586,8 @@ fn compare(cases: &str, answers: &str) {
     let answers: Vec<Value> = serde_json::from_str(answers).unwrap();
     assert_eq!(cases.len(), answers.len());
     let only = std::env::var("FERRMES_CASE").unwrap_or_default();
+    // The saved answers have the rights of new files. This is the value in the script for Hermes.
+    rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o002));
     let moving = Moving::new();
     let next = AtomicUsize::new(0);
     let differences = Mutex::new(Vec::new());

@@ -251,6 +251,8 @@ def answer(hermes, case):
 
 
 def main():
+    # The answers have the rights of new files. With this value they differ from the rights that Hermes sets itself.
+    os.umask(0o002)
     hermes, cases = Path(sys.argv[1]).resolve(), json.loads(Path(sys.argv[2]).read_text())
     if len(sys.argv) > 3:
         cases = [case for case in cases if sys.argv[3] in case['name']]
