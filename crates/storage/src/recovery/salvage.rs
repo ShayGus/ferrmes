@@ -476,3 +476,58 @@ fn id(cell: &Cell) -> Option<i64> {
         _ => None,
     }
 }
+
+/// The expected values are those of `recover_exact_rowid` in `persistence/sqlite/admin/_recovery.py` of Hermes. A damaged file
+/// leads there only for some places of the rows, so these tests ask for the row directly.
+#[cfg(test)]
+mod tests {
+    use std::ops::ControlFlow;
+
+    use super::*;
+
+    const NOTES: &str = "CREATE TABLE state_meta (key TEXT PRIMARY KEY, value TEXT)";
+
+    fn notes(more: &str) -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(&format!("{NOTES};{more}")).unwrap();
+        conn
+    }
+
+    fn copy_first(from: &Connection, to: &Connection) -> (Result<bool, RecoveryError>, [u64; 4]) {
+        let watch = Watch {
+            chunk: 1,
+            show: &|_| ControlFlow::Continue(()),
+        };
+        let columns = ["key", "value"].map(str::to_owned).to_vec();
+        let mut salvage = Salvage::new(from, to, META, columns, None, &watch);
+        let done = salvage.copy_one(1);
+        let Salvage {
+            copied,
+            excluded,
+            rejected,
+            recovered_alone,
+            ..
+        } = salvage;
+        (done, [copied, excluded, rejected, recovered_alone])
+    }
+
+    #[test]
+    fn a_row_that_is_read_alone_is_counted() {
+        for (key, counts) in [("a_note", [1, 0, 0, 1]), ("fts_cjk_stale", [0, 1, 0, 0])] {
+            let from = notes(&format!("INSERT INTO state_meta VALUES ('{key}', '1')"));
+            let (done, found) = copy_first(&from, &notes(""));
+            assert!(done.unwrap(), "{key}");
+            assert_eq!(found, counts, "{key}");
+        }
+    }
+
+    #[test]
+    fn a_full_disk_is_no_row_that_the_new_file_refuses() {
+        let from = notes("INSERT INTO state_meta VALUES ('a_note', hex(zeroblob(99999)))");
+        let (done, counts) = copy_first(&from, &notes("PRAGMA max_page_count = 4"));
+        // SQLite has ended the transaction, and Python shows the error of the last statement.
+        let error = done.unwrap_err().to_string();
+        assert_eq!(error, "cannot rollback - no transaction is active");
+        assert_eq!(counts, [0; 4]);
+    }
+}
