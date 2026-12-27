@@ -203,7 +203,7 @@ pub fn has_notes(text: &str) -> bool {
 }
 
 /// `sanitize_context(text).strip()` of Hermes.
-fn without_notes(text: &str) -> String {
+pub(super) fn without_notes(text: &str) -> String {
     let mut text = text.to_owned();
     for note in &*NOTES {
         if let Cow::Owned(shorter) = note.replace_all(&text, "") {

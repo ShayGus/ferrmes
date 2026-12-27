@@ -227,7 +227,7 @@ impl Store {
         part: &SessionId,
         route: &Route,
     ) -> Result<(), StoreError> {
-        let profile = self.options.profile.clone();
+        let profile = self.store_owner();
         self.write_for(WAIT, |tx| {
             tx.prepare_cached(SET_ROUTE)?.execute(named_params! {
                 ":chat": chat.as_str(),
@@ -945,18 +945,14 @@ mod tests {
         store.reset_local_session(&parent, &parent, &next).unwrap();
     }
 
-    /// Point 7 of ferrmes-7th.28. An empty profile takes the store's profile. `unknown` is not a surface,
-    /// so the next part uses the source of the new start. A good pair is copied.
+    /// Point 7 of ferrmes-7th.28 and OWN-025: reset copies a known profile, but an unrelated file has no owner.
     #[test]
     fn a_new_start_after_a_closed_chat_keeps_a_known_profile_and_origin() {
         let (home, mut store) = opened("desk");
         let path = home.path().join("state.db");
         add_parent(&path, Some("unknown"), Some(""));
         reset(&mut store);
-        assert_eq!(
-            child_fields(&path),
-            (Some("cli".to_owned()), Some("desk".to_owned()))
-        );
+        assert_eq!(child_fields(&path), (Some("cli".to_owned()), None));
 
         let (home, mut store) = opened("desk");
         let path = home.path().join("state.db");
@@ -971,10 +967,7 @@ mod tests {
         let path = home.path().join("state.db");
         add_parent(&path, Some("gui"), None);
         reset(&mut store);
-        assert_eq!(
-            child_fields(&path),
-            (Some("desktop".to_owned()), Some("desk".to_owned()))
-        );
+        assert_eq!(child_fields(&path), (Some("desktop".to_owned()), None));
     }
 
     /// Point 12 of ferrmes-7th.28. Continuing an ended chat marks later chats of that version and leaves the rest.

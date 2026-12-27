@@ -37,11 +37,6 @@ impl Store {
     fn profile_for_new_chat(&self, requested: Option<&str>) -> Option<String> {
         requested
             .filter(|name| !is_blank(name))
-            .or(self
-                .options
-                .profile
-                .as_deref()
-                .filter(|name| !is_blank(name)))
             .map(str::to_owned)
             .or_else(|| self.store_owner())
     }

@@ -15,7 +15,7 @@ use rusqlite::{
 
 use super::{
     Appended, CanonicalRow, Fields, RowDisposition, checkpoints, insert::NewRow, links, read,
-    uid_or_random,
+    uid_or_random, view::without_notes,
 };
 use crate::{
     StoreError,
@@ -187,7 +187,7 @@ pub(super) fn existing(
     }
 }
 
-fn restored(
+pub(super) fn restored(
     tx: &Transaction<'_>,
     session: &SessionId,
     item: &BatchMessage,
@@ -202,8 +202,8 @@ fn restored(
         .as_wtf8()
         .as_str()
         .map_err(|_| StoreError::HalfCharacter)?;
-    let mut query = tx.prepare_cached("SELECT * FROM messages WHERE session_id = ? AND active = 1 AND role = ? AND message_uid = ? ORDER BY id DESC")?;
-    let mut rows = query.query((session.as_str(), fields.role.as_str(), uid_text))?;
+    let mut query = tx.prepare_cached("SELECT * FROM messages WHERE session_id = ? AND active = 1 AND message_uid = ? ORDER BY id DESC")?;
+    let mut rows = query.query((session.as_str(), uid_text))?;
     let mut newest = None;
     while let Some(row) = rows.next()? {
         let time = Timestamp::from_secs_f64(row.get("timestamp")?);
@@ -217,14 +217,16 @@ fn restored(
             links: &item.links,
         }
         .values()?;
-        if newest.is_none() {
+        if newest.is_none()
+            && row.get_ref("role")? == ValueRef::Text(fields.role.as_str().as_bytes())
+        {
             let id = MessageId::new(row.get("id")?);
-            let stored = read::message(Cells::new(row)?, warnings)?;
-            let links = restored_links(&item.links, &stored.links);
+            let mut cells = Cells::new(row)?;
+            let links = restored_links(&item.links, &read::message_links(&mut cells)?);
             newest = Some(Appended {
                 id,
                 timestamp: time,
-                uid: stored.uid,
+                uid: cells.id("message_uid")?,
                 links,
                 disposition: RowDisposition::Repaired,
                 snapshot: Some(snapshot(row)?),
@@ -262,13 +264,16 @@ fn restored(
             {
                 continue;
             }
-            if *column == "content"
-                && matches!(*fields.role, Role::User | Role::Assistant)
-                && let Content::Text(text) = read::content(raw, warnings)?
-                && ValueRef::from(value)
-                    == ValueRef::Text(strip(Wtf8::new(sanitize_context(&text).as_str())).as_bytes())
-            {
-                continue;
+            if *column == "content" {
+                let mut loaded = read::content(raw, warnings)?;
+                if matches!(row.get_ref("role")?, ValueRef::Text(b"user" | b"assistant"))
+                    && let Content::Text(text) = &mut loaded
+                {
+                    *text = without_notes(text);
+                }
+                if *value == content_to_cell(&loaded)? {
+                    continue;
+                }
             }
             same = false;
             break;
@@ -278,25 +283,6 @@ fn restored(
         }
     }
     Ok(None)
-}
-
-fn sanitize_context(text: &str) -> String {
-    use regex::Regex;
-    use std::sync::LazyLock;
-    #[expect(
-        clippy::unwrap_used,
-        reason = "the fixed Hermes transcript patterns compile"
-    )]
-    static PATTERNS: LazyLock<[Regex; 3]> = LazyLock::new(|| {
-        [
-        r"(?is)<\s*memory-context\s*>.*?</\s*memory-context\s*>",
-        r"(?i)\[System note:\s*The following is recalled memory context,\s*NOT new user input\.\s*Treat as (?:informational background data|authoritative reference data[^\]]*)\.\]\s*",
-        r"(?i)</?\s*memory-context\s*>",
-    ].map(|pattern| Regex::new(pattern).unwrap())
-    });
-    PATTERNS.iter().fold(text.to_owned(), |text, pattern| {
-        pattern.replace_all(&text, "").into_owned()
-    })
 }
 
 fn restored_links(
@@ -394,27 +380,27 @@ fn repair(
     let mut query = tx.prepare_cached(BY_ID)?;
     let mut rows = query.query((session.as_str(), id.get()))?;
     let final_row = rows.next()?.ok_or(rusqlite::Error::QueryReturnedNoRows)?;
-    let stored = read::message(Cells::new(final_row)?, warnings)?;
-    let links = restored_links(&item.links, &stored.links);
-    let uid = stored.uid.clone().or_else(|| item.message.uid.clone());
+    let mut cells = Cells::new(final_row)?;
+    let links = restored_links(&item.links, &read::message_links(&mut cells)?);
+    let uid = cells
+        .id("message_uid")?
+        .or_else(|| item.message.uid.clone());
     if adopted {
+        let stored = read::repaired_message(cells, warnings)?;
         canonical = Some(CanonicalRow::Version(Box::new(stored)));
     } else if expected.is_some() {
-        let kind = item
-            .message
-            .details
-            .display_kind
-            .is_none()
-            .then_some(stored.details.display_kind)
-            .flatten();
-        let missing_metadata = item.message.details.display_metadata.is_empty()
-            && final_row.get_ref("display_metadata")? != ValueRef::Null;
-        let values = if missing_metadata {
-            read::metadata(final_row.get_ref("display_metadata")?, &mut Vec::new())?
-        } else {
-            None
-        };
-        if kind.is_some() || missing_metadata {
+        let wants_kind = item.message.details.display_kind.is_none();
+        let wants_metadata = item.message.details.display_metadata.is_empty();
+        if (wants_kind && final_row.get_ref("display_kind")? != ValueRef::Null)
+            || (wants_metadata && final_row.get_ref("display_metadata")? != ValueRef::Null)
+        {
+            let stored = read::repaired_message(cells, warnings)?;
+            let kind = wants_kind.then_some(stored.details.display_kind).flatten();
+            let values = if wants_metadata {
+                read::metadata(final_row.get_ref("display_metadata")?, &mut Vec::new())?
+            } else {
+                None
+            };
             canonical = Some(CanonicalRow::Metadata { kind, values });
         }
     }
@@ -446,11 +432,11 @@ fn rewrite_owned(
     warnings: &mut Vec<&'static str>,
 ) -> Result<(), StoreError> {
     let fields = Fields::from(&item.message.body).in_batch();
-    let stored = read::message(Cells::new(row)?, warnings)?;
+    let stored = read::message_links(&mut Cells::new(row)?)?;
     let mut links = item.links.clone();
     for call in fields.tool_calls.iter().filter_map(links::call_id) {
         let key = call.into();
-        if let Some(uids) = stored.links.tool_calls.get(&key) {
+        if let Some(uids) = stored.tool_calls.get(&key) {
             links.tool_calls.entry(key).or_insert_with(|| uids.clone());
         }
     }

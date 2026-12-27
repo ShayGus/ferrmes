@@ -374,12 +374,22 @@ fn a_new_chat_gets_its_stores_profile() {
             let home = Path::new(&folder).join(&stamp.home);
             fs::create_dir_all(&home).unwrap();
             let path = home.join("state.db");
-            let mut store = Store::open(&path, StoreOptions::default()).unwrap();
+            let options = StoreOptions {
+                profile: Some("launcher".to_owned()),
+                ..StoreOptions::default()
+            };
+            let mut store = Store::open(&path, options).unwrap();
             let id = session_id(format!("profile-{index}"));
             let mut chat = NewSession::new(id.clone(), Source::new("cli").unwrap());
             chat.details.profile_name = stamp.requested;
             store.create_session(&chat).unwrap();
             let saved = store.session(&id).unwrap().unwrap().details.profile_name;
+            store.set_route(&id, &id, &Route::default()).unwrap();
+            let routed = store.session(&id).unwrap().unwrap().details.profile_name;
+            assert_eq!(
+                routed, saved,
+                "saving the route must preserve the chat owner"
+            );
             if saved != stamp.stored {
                 differences.push(format!(
                     "{}: Rust {saved:?}; Hermes {:?}",
@@ -488,6 +498,7 @@ fn name_in_hermes(error: &StoreError) -> &'static str {
         | StoreError::TooLarge => "OverflowError",
         StoreError::HalfCharacter => "UnicodeEncodeError",
         StoreError::WrongType(_) => "TypeError",
+        StoreError::MissingBatchAddress => "KeyError",
         StoreError::NoRole
         | StoreError::InvalidInteger
         | StoreError::InvalidNumber(_)
@@ -633,6 +644,23 @@ fn batch_row(row: &Appended) -> Value {
                         | "message_uid"
                 )
             });
+            if let Message::Assistant(assistant) = &row.body {
+                for (name, sidecar) in [
+                    ("reasoning_details", &assistant.reasoning.details),
+                    (
+                        "codex_reasoning_items",
+                        &assistant.reasoning.codex_reasoning_items,
+                    ),
+                    (
+                        "codex_message_items",
+                        &assistant.reasoning.codex_message_items,
+                    ),
+                ] {
+                    if let Some(ProviderJson::Value(json)) = sidecar {
+                        fields.insert(name.to_owned(), shown(json));
+                    }
+                }
+            }
             canonical
         }
     });
@@ -794,7 +822,7 @@ fn shown_message(stored: &StoredMessage) -> Value {
     let provider_json = |json: Option<ProviderJson>| {
         json.map(|json| match json {
             ProviderJson::Text(text) => text,
-            ProviderJson::Value(_) => panic!("a transcript returns provider text"),
+            ProviderJson::Value(json) => json.as_str().to_owned(),
         })
     };
     let of_role = json!({

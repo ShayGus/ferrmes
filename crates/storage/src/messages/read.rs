@@ -20,25 +20,49 @@ pub(super) fn message(
 }
 
 pub(super) fn decoded_message(
-    mut cells: Cells<'_>,
+    cells: Cells<'_>,
     warnings: &mut Vec<&'static str>,
 ) -> Result<Result<StoredMessage, StoreError>, StoreError> {
-    let body = OtherMessage {
-        role: cells.text("role")?.unwrap_or_default().into(),
-        content: content(cells.get("content")?, warnings)?,
-        tool_calls: tool_calls(&mut cells, warnings)?,
-        reasoning: Reasoning {
-            text: cells.text("reasoning")?,
-            content: cells.text("reasoning_content")?,
-            details: provider_json(&mut cells, "reasoning_details")?,
-            codex_reasoning_items: provider_json(&mut cells, "codex_reasoning_items")?,
-            codex_message_items: provider_json(&mut cells, "codex_message_items")?,
-        },
+    decode(cells, warnings, false)
+}
+
+pub(super) fn repaired_message(
+    cells: Cells<'_>,
+    warnings: &mut Vec<&'static str>,
+) -> Result<StoredMessage, StoreError> {
+    decode(cells, warnings, true)?
+}
+
+fn decode(
+    mut cells: Cells<'_>,
+    warnings: &mut Vec<&'static str>,
+    repairing: bool,
+) -> Result<Result<StoredMessage, StoreError>, StoreError> {
+    let role = cells.text("role")?.unwrap_or_default();
+    let content = content(cells.get("content")?, warnings)?;
+    let tool_calls_warning = if repairing {
+        "Failed to deserialize repaired tool_calls, falling back to []"
+    } else {
+        NO_TOOL_CALLS
+    };
+    let tool_calls = tool_calls(&mut cells, warnings, tool_calls_warning)?;
+    if repairing && tool_calls.is_empty() && is_truthy(cells.get("tool_calls")?) {
+        cells.keep(
+            "tool_calls",
+            StoredValue::Json(Json::from_iter::<[Json; 0]>([])),
+        );
+    }
+    let is_assistant = role == "assistant";
+    let mut body = OtherMessage {
+        role: role.into(),
+        content,
+        tool_calls,
         finish_reason: cells.text("finish_reason")?,
         token_count: cells.integer("token_count")?,
         call_id: cells.text("tool_call_id")?.map(ToolCallId::from),
         tool_name: cells.text("tool_name")?,
         effect: cells.text("effect_disposition")?.map(Effect::from),
+        reasoning: Reasoning::default(),
     };
     let timestamp = timestamp(&mut cells)?;
     let uid = cells.id("message_uid")?;
@@ -50,11 +74,42 @@ pub(super) fn decoded_message(
         display_kind: cells.text("display_kind")?,
         display_metadata: display_metadata(&mut cells, warnings)?,
     };
-    let links = MessageLinks {
-        absorbed: links(&mut cells, "absorbed_message_uids")?,
-        tool_calls: links(&mut cells, "tool_call_uids")?,
-        answered_call: cells.id("tool_call_uid")?,
-    };
+    if !repairing || is_assistant {
+        let mut sidecar = |cells: &mut Cells<'_>, column, warning| {
+            if repairing {
+                let cell = cells.get(column)?;
+                if !is_truthy(cell) {
+                    return Ok::<_, StoreError>(None);
+                }
+                let json = json::or_warn(json::from_cell(cell), || warnings.push(warning))?;
+                Ok(Some(ProviderJson::Value(
+                    json.unwrap_or_else(|| Json::from(serde_json::Value::Null)),
+                )))
+            } else {
+                Ok(provider_json(cells, column)?)
+            }
+        };
+        body.reasoning = Reasoning {
+            text: cells.text("reasoning")?,
+            content: cells.text("reasoning_content")?,
+            details: sidecar(
+                &mut cells,
+                "reasoning_details",
+                "Failed to deserialize repaired reasoning_details, falling back to None",
+            )?,
+            codex_reasoning_items: sidecar(
+                &mut cells,
+                "codex_reasoning_items",
+                "Failed to deserialize repaired codex_reasoning_items, falling back to None",
+            )?,
+            codex_message_items: sidecar(
+                &mut cells,
+                "codex_message_items",
+                "Failed to deserialize repaired codex_message_items, falling back to None",
+            )?,
+        };
+    }
+    let links = message_links(&mut cells)?;
     Ok(cells.row_id().map(|id| StoredMessage {
         id,
         body: body.into_role_type(),
@@ -64,6 +119,14 @@ pub(super) fn decoded_message(
         links,
         unusual: cells.into_unusual(),
     }))
+}
+
+pub(super) fn message_links(cells: &mut Cells<'_>) -> rusqlite::Result<MessageLinks> {
+    Ok(MessageLinks {
+        absorbed: links(cells, "absorbed_message_uids")?,
+        tool_calls: links(cells, "tool_call_uids")?,
+        answered_call: cells.id("tool_call_uid")?,
+    })
 }
 
 /// The content in its cell. A damaged one adds a line for the log.
@@ -90,6 +153,7 @@ pub(super) const NO_TOOL_CALLS: &str =
 fn tool_calls(
     cells: &mut Cells<'_>,
     warnings: &mut Vec<&'static str>,
+    warning: &'static str,
 ) -> Result<Vec<ToolCall>, StoreError> {
     let column = "tool_calls";
     let cell = cells.get(column)?;
@@ -98,7 +162,7 @@ fn tool_calls(
         return Ok(Vec::new());
     }
     let json = json::or_warn(json::from_cell(cell), || {
-        warnings.push(NO_TOOL_CALLS);
+        warnings.push(warning);
     })?;
     let json = json.unwrap_or_else(|| Json::from_iter::<[Json; 0]>([]));
     let items = json.to_items().unwrap_or_default();

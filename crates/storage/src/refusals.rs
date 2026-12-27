@@ -233,9 +233,10 @@ fn unique(chats: impl IntoIterator<Item = Json>) -> IndexMap<String, Json> {
             "true" => "1".to_owned(),
             key => match chat.to_f64() {
                 Some(0.0) => "0".to_owned(),
+                // A float may print a shorter decimal than the exact integer Python compares it with.
                 Some(value) if value.is_finite() && value.fract() == 0.0 => format!("{value:.0}"),
-                Some(value) if !value.is_nan() => value.to_string(),
-                _ => key.to_owned(),
+                Some(value) => value.to_string(),
+                None => key.to_owned(),
             },
         };
         queue.entry(key).or_insert(chat);
@@ -572,6 +573,18 @@ mod tests {
     use crate::{Store, StoreOptions};
 
     use super::*;
+
+    #[test]
+    fn pending_repair_ids_keep_the_first_python_numeric_key() -> Result<(), JsonError> {
+        let pending = Json::parse(
+            "[-0.0, false, 0, 1000000000000000100, 1000000000000000128, 1000000000000000100.0]",
+        )?;
+        let queue = unique(pending.to_items().unwrap_or_default());
+        // META-001: dict.fromkeys in legacy_refusal.py keeps three keys for this queue.
+        let kept: Vec<_> = queue.values().map(Json::as_str).collect();
+        assert_eq!(kept, ["-0.0", "1000000000000000100", "1000000000000000128"]);
+        Ok(())
+    }
 
     /// The other program looked at more chats, and one of its chats waits.
     #[test]

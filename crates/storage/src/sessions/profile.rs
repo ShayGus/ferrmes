@@ -95,5 +95,14 @@ fn configured_home(path: PathBuf, home: Option<&Path>) -> Option<PathBuf> {
             return Some(home.join(tail.trim_start_matches('/')));
         }
     }
+    #[cfg(unix)]
+    if let Some(named) = text.strip_prefix('~') {
+        let (name, tail) = named.split_once('/').unwrap_or((named, ""));
+        if !name.is_empty()
+            && let Ok(Some(user)) = nix::unistd::User::from_name(name)
+        {
+            return Some(user.dir.join(tail.trim_start_matches('/')));
+        }
+    }
     Some(PathBuf::from(&*text))
 }

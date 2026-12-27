@@ -35,14 +35,6 @@ fn open(path: &Path) -> Result<Store, StoreError> {
     Store::open(path, StoreOptions::default())
 }
 
-fn open_profile(path: &Path, profile: &str) -> Result<Store, StoreError> {
-    let options = StoreOptions {
-        profile: Some(profile.to_owned()),
-        ..StoreOptions::default()
-    };
-    Store::open(path, options)
-}
-
 fn id(name: &'static str) -> SessionId {
     SessionId::new(name).unwrap()
 }
@@ -461,10 +453,15 @@ fn an_unusual_value_comes_beside_the_usual_ones() {
 fn the_same_chat_in_two_homes_is_two_chats() {
     let (_home, path) = home();
     let (_other_home, other_path) = home();
-    let mut store = open_profile(&path, "default").unwrap();
-    let mut other = open_profile(&other_path, "writer").unwrap();
-    for (store, text) in [(&mut store, "one"), (&mut other, "two")] {
-        store.create_session(&session("s")).unwrap();
+    let mut store = open(&path).unwrap();
+    let mut other = open(&other_path).unwrap();
+    for (store, profile, text) in [
+        (&mut store, "default", "one"),
+        (&mut other, "writer", "two"),
+    ] {
+        let mut chat = session("s");
+        chat.details.profile_name = Some(profile.to_owned());
+        store.create_session(&chat).unwrap();
         store.append(&id("s"), &user(text)).unwrap();
     }
     for (store, profile, text) in [(&store, "default", "one"), (&other, "writer", "two")] {
