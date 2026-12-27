@@ -217,7 +217,7 @@ mod platform {
 
     pub(super) struct Thread {
         port: libc::thread_act_t,
-        thread: libc::pthread_t,
+        pthread: libc::pthread_t,
         id: usize,
     }
 
@@ -232,7 +232,7 @@ mod platform {
         )]
         pub(super) fn request(&self) -> bool {
             // A Mach send right can outlive the pthread. Darwin validates the pthread against its live list.
-            unsafe { libc::pthread_kill(self.thread, super::SIGNAL) == 0 }
+            unsafe { libc::pthread_kill(self.pthread, super::SIGNAL) == 0 }
         }
     }
 
@@ -272,13 +272,13 @@ mod platform {
         let mut threads = Vec::with_capacity(count);
         if !list.is_null() {
             for &port in unsafe { std::slice::from_raw_parts(list, count) } {
-                let thread = unsafe { libc::pthread_from_mach_thread_np(port) };
+                let pthread = unsafe { libc::pthread_from_mach_thread_np(port) };
                 let mut id = 0;
-                if thread != 0
-                    && unsafe { libc::pthread_threadid_np(thread, &raw mut id) } == 0
+                if pthread != 0
+                    && unsafe { libc::pthread_threadid_np(pthread, &raw mut id) } == 0
                     && let Ok(id) = usize::try_from(id)
                 {
-                    threads.push(Thread { port, thread, id });
+                    threads.push(Thread { port, pthread, id });
                 } else {
                     unsafe { mach_port_deallocate(task, port) };
                 }
