@@ -1,0 +1,231 @@
+{
+  "bad_epoch": [
+    false,
+    true
+  ],
+  "bad_snapshot": [
+    false,
+    [
+      [
+        [
+          "before snapshot"
+        ]
+      ],
+      [
+        [
+          1,
+          5,
+          "owner"
+        ]
+      ]
+    ]
+  ],
+  "copy": [
+    true,
+    [
+      [
+        [
+          "after snapshot"
+        ],
+        [
+          "in WAL"
+        ]
+      ],
+      [
+        [
+          1,
+          3,
+          "owner"
+        ]
+      ]
+    ],
+    384
+  ],
+  "counts": [
+    [
+      1,
+      1
+    ],
+    null
+  ],
+  "damage": [
+    false,
+    false
+  ],
+  "error_classes": [
+    "PermanentStoreError",
+    "OSError",
+    "RuntimeError"
+  ],
+  "fallback_callback": [
+    true,
+    2,
+    "saved"
+  ],
+  "higher": [
+    true,
+    [
+      [
+        [
+          "before snapshot"
+        ]
+      ],
+      [
+        [
+          1,
+          5,
+          "owner"
+        ]
+      ]
+    ]
+  ],
+  "ledger": [
+    true,
+    false,
+    true
+  ],
+  "local_holder": [
+    false,
+    true
+  ],
+  "logs": {
+    "bad_epoch": [
+      "ERROR hermes_cli.backup_restore: Cannot read the canonical runtime epoch at <home>/damaged/state.db; refusing in-place restore. Use `hermes sessions recover --source <snapshot> --output <separate-path>` to salvage transcripts into a separate output."
+    ],
+    "bad_snapshot": [
+      "ERROR hermes_cli.backup_restore: Refusing SQLite restore from <home>/zeroed.db: missing SQLite header magic (got '00000000000000000000000000000000')"
+    ],
+    "failed_copy": [
+      "WARNING hermes_cli.backup_sqlite: SQLite safe copy failed for <home>/damaged/state.db: database disk image is malformed"
+    ],
+    "local_holder": [
+      "WARNING hermes_cli.backup_restore: SQLite safe restore failed for <home>/snapshot.db -> <home>/damaged/open-here.db: file is not a database",
+      "ERROR hermes_cli.backup_restore: Refusing unlink+move restore of <home>/damaged/open-here.db: Refusing to unlink+move restore of <home>/damaged/open-here.db: a connection to it is still open in this process, and raw file access would cancel that connection's POSIX advisory locks. Close all database handles (stop the gateway/dashboard) and retry. Close the in-process database handles (or restart Hermes) and retry."
+    ],
+    "reserved": [
+      "ERROR hermes_cli.backup_restore: Exclusive maintenance refused: Gateway runtime already owns profile <home>. Drain and stop the gateway, then retry."
+    ]
+  },
+  "missing_preflight": "state.db not found (fresh install?)",
+  "preflight": [
+    [
+      [
+        [
+          "after snapshot"
+        ],
+        [
+          "in WAL"
+        ]
+      ],
+      [
+        [
+          1,
+          3,
+          "owner"
+        ]
+      ]
+    ],
+    [
+      false,
+      false,
+      true
+    ]
+  ],
+  "preflight_cap": {
+    "above_cap": true,
+    "at_cap": "SQLite snapshot integrity check failed: [('CHECK constraint failed in runtime_epoch',)]",
+    "default": 2147483648
+  },
+  "reserved": [
+    false,
+    [
+      [
+        [
+          "after snapshot"
+        ],
+        [
+          "in WAL"
+        ]
+      ],
+      [
+        [
+          1,
+          3,
+          "owner"
+        ]
+      ]
+    ]
+  ],
+  "restore": [
+    true,
+    [
+      [
+        [
+          "before snapshot"
+        ]
+      ],
+      [
+        [
+          1,
+          3,
+          "offline-restore"
+        ]
+      ]
+    ],
+    [
+      [
+        [
+          "before snapshot"
+        ]
+      ],
+      [
+        [
+          1,
+          1,
+          "owner"
+        ]
+      ]
+    ],
+    3
+  ],
+  "rollback_between_steps": [
+    [
+      true,
+      true,
+      "ok"
+    ],
+    [
+      false,
+      false,
+      null
+    ]
+  ],
+  "verify": {
+    "capped": {
+      "message": "size <bytes> bytes exceeds max_bytes 1; skipped PRAGMA integrity_check (header + schema probe passed)",
+      "size": null,
+      "valid": true
+    },
+    "copy": {
+      "message": "integrity check passed",
+      "size": null,
+      "valid": true
+    },
+    "empty": {
+      "message": "too small (0 bytes) to be a valid SQLite database",
+      "size": 0,
+      "valid": false
+    },
+    "short": {
+      "message": "too small (6 bytes) to be a valid SQLite database",
+      "size": 6,
+      "valid": false
+    },
+    "zeroed": {
+      "message": "missing SQLite header magic (got '00000000000000000000000000000000')",
+      "size": 4096,
+      "valid": false
+    }
+  },
+  "zero_preflight": "SQLite safe copy failed; previous emergency snapshots were retained"
+}

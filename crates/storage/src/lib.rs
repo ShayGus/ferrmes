@@ -18,6 +18,7 @@
 //! # Ok::<_, Box<dyn std::error::Error>>(())
 //! ```
 
+pub mod backup;
 mod columns;
 mod error;
 mod files;
@@ -27,6 +28,7 @@ mod journal;
 mod messages;
 mod notices;
 mod options;
+pub mod profile_lock;
 mod refusals;
 mod repair;
 mod schema;

@@ -155,6 +155,13 @@ oracle scripts "$SCRIPTS"  # compare with the files of the same names in crates/
 oracle read HOME ID    # what Hermes reads from a Rust-created HOME/state.db
 ```
 
+`backup_oracle.py` records the `state.db` backup interface on temporary files: the copied rows, emergency retention, archive checks, refusals, and restored epoch. The Rust test `crates/storage/tests/backup.rs` compares with `crates/storage/tests/hermes/backup_answers.json`. From the repository root:
+
+```sh
+test-kit/venv/bin/python -B test-kit/backup_oracle.py test-kit/hermes
+cargo test --locked -p ferrmes-storage --test backup
+```
+
 ### Random steps
 
 Two ignored tests use Proptest to run random steps on Rust and Hermes and compare the results. The generators in the table below document which steps and log entries they exclude for open tasks. Run the tests by hand from the repository root with the [test environment](#make-the-test-environment-one-time).

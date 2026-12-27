@@ -117,12 +117,20 @@ fn is_live(entries: &HashMap<PathBuf, usize>, path: &Path) -> bool {
 
 /// Does work that opens and closes the file. Gives nothing if the program has a connection to it, or if the work fails.
 pub(crate) fn with_closed_file<T>(path: &Path, work: impl FnOnce() -> io::Result<T>) -> Option<T> {
+    try_with_closed_file(path, work)?.ok()
+}
+
+/// `None` means a connection is live; a failed operation keeps its I/O error.
+pub(crate) fn try_with_closed_file<T>(
+    path: &Path,
+    work: impl FnOnce() -> io::Result<T>,
+) -> Option<io::Result<T>> {
     let path = resolved(path);
     let live = live();
     if is_live(&live, &path) {
         return None;
     }
-    work().ok()
+    Some(work())
 }
 
 /// The first bytes of a file. A pipe or a device could stop the program, so only a normal file is read.
