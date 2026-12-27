@@ -530,4 +530,19 @@ mod tests {
         assert_eq!(error, "cannot rollback - no transaction is active");
         assert_eq!(counts, [0; 4]);
     }
+
+    #[test]
+    fn a_table_without_any_row_is_no_part_of_a_table() {
+        let (from, to) = (notes(""), notes(""));
+        let watch = Watch {
+            chunk: 1,
+            show: &|_| ControlFlow::Continue(()),
+        };
+        for (copied, status) in [(0, Status::Failed), (1, Status::Partial)] {
+            let mut salvage = Salvage::new(&from, &to, META, Vec::new(), None, &watch);
+            salvage.copied = copied;
+            salvage.skip(1, 9, "database disk image is malformed".to_owned());
+            assert_eq!(salvage.end_of_ranges().status, status);
+        }
+    }
 }
