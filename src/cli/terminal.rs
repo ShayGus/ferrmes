@@ -11,15 +11,25 @@ use std::{
     },
 };
 
+use tokio::sync::Notify;
+
 const WORKS: u8 = 0;
 const ASKS: u8 = 1;
 /// The work looks at the wish of the person itself.
 const LISTENS: u8 = 2;
 const STOPS: u8 = 3;
+/// The exit code of a command that Ctrl-C ended.
+const INTERRUPTED: u8 = 130;
 
 /// A question or a long work that Ctrl-C can stop.
 #[derive(Clone, Default)]
-pub(super) struct Terminal(Arc<AtomicU8>);
+pub(super) struct Terminal(Arc<State>);
+
+#[derive(Default)]
+struct State {
+    work: AtomicU8,
+    stop: Notify,
+}
 
 /// How a command goes on after a question without a yes.
 #[derive(Clone, Copy)]
@@ -50,16 +60,13 @@ impl Terminal {
                         }
                     };
                 }
-                pressed = tokio::signal::ctrl_c() => {
-                    if pressed.is_err() {
-                        continue;
+                Ok(()) = tokio::signal::ctrl_c() => {
+                    match terminal.0.work.swap(STOPS, Ordering::SeqCst) {
+                        LISTENS => {}
+                        // The work closes its file and ends.
+                        ASKS => terminal.0.stop.notify_one(),
+                        _ => return INTERRUPTED.into(),
                     }
-                    match terminal.0.swap(STOPS, Ordering::SeqCst) {
-                        LISTENS => continue,
-                        ASKS => println!("\nInterrupted; nothing was changed."),
-                        _ => {}
-                    }
-                    return ExitCode::from(130);
                 }
             }
         }
@@ -67,23 +74,40 @@ impl Terminal {
 
     /// From now on, the work asks [`must_stop`](Self::must_stop) again and again.
     pub(super) fn listen(&self) {
-        self.0.store(LISTENS, Ordering::SeqCst);
+        self.0.work.store(LISTENS, Ordering::SeqCst);
     }
 
     /// Whether the person pressed Ctrl-C.
     pub(super) fn must_stop(&self) -> bool {
-        self.0.load(Ordering::SeqCst) == STOPS
+        self.0.work.load(Ordering::SeqCst) == STOPS
     }
 
     /// Asks the person. The error is the exit code of the command.
     pub(super) fn ask(&self, question: Question) -> Result<(), u8> {
         print!("{}", question.text);
         io::stdout().flush().ok();
-        self.0.store(ASKS, Ordering::SeqCst);
-        let mut answer = Vec::new();
-        let read = io::BufRead::read_until(&mut io::stdin().lock(), b'\n', &mut answer);
-        self.0.store(WORKS, Ordering::SeqCst);
-        if read.is_err() || answer.is_empty() {
+        self.0.work.store(ASKS, Ordering::SeqCst);
+        // Nobody can stop a read of the terminal, so it has a thread of its own.
+        let read = tokio::task::spawn_blocking(|| {
+            let mut answer = Vec::new();
+            io::BufRead::read_until(&mut io::stdin().lock(), b'\n', &mut answer).map(|_| answer)
+        });
+        let answer = tokio::runtime::Handle::current().block_on(async {
+            tokio::select! {
+                answer = read => Some(answer),
+                () = self.0.stop.notified() => None,
+            }
+        });
+        let was_stopped = self.0.work.swap(WORKS, Ordering::SeqCst) == STOPS;
+        let Some(answer) = answer.filter(|_| !was_stopped) else {
+            println!("\nInterrupted; nothing was changed.");
+            return Err(INTERRUPTED);
+        };
+        let answer = answer
+            .map_err(io::Error::other)
+            .flatten()
+            .unwrap_or_default();
+        if answer.is_empty() {
             println!();
             if !io::stdin().is_terminal() {
                 let hint = question.unattended.map_or_else(

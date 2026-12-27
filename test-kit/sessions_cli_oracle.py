@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Record what the commands of Hermes v1.0.8 that check, repair and shrink state.db do with the files of the cases.
+
+Each case makes a home of its own in a temporary folder and runs the real command line there. tests/cli_sessions.rs does the
+same with ferrmes.
+"""
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import sqlite3
+import subprocess
+import sys
+import tempfile
+
+TABLES = Path(__file__).parent.parent / 'crates/storage/tests/hermes/tables.sql'
+# A new home of Hermes gets tools and plugins from the network first, and `doctor` looks at much more than the store.
+ENTRY = '''
+from hermes_cli import boot_bootstrap, doctor, main
+boot_bootstrap.maybe_run_boot_bootstrap = lambda *_: None
+main._recover_update_debts_on_startup = lambda: None
+doctor.DOCTOR_CHECKS = ((None, doctor._check_state_db),)
+main.main()
+'''
+MOVING = [
+    (r'\d{8}[_-]\d{6}([_-]\d+)?', '<time>'),
+    (r'\d{8}T\d{6}(\.\d+)?Z?', '<time>'),
+    (r'\d{4}-\d\d-\d\dT[\d:.]+(\+00:00|Z)?', '<time>'),
+    (r'Free disk: \d+ MB', 'Free disk: <free> MB'),
+    (r'\d+m \d\ds elapsed', '<elapsed>'),
+    (r'(PID|pid) \d+ (\(|— ).*?(\)|)(: |$|\)?,)', r'\1 <pid>\4'),
+    (r'/tmp/[A-Za-z0-9_.-]+', '<temp>'),
+]
+
+
+def make(home, step):
+    (name, value), = step.items()
+    if name == 'tables':
+        with closing(sqlite3.connect(home / value)) as db:
+            db.executescript(TABLES.read_text())
+    elif name == 'sql':
+        with closing(sqlite3.connect(home / value[0])) as db:
+            db.executescript(value[1])
+    elif name == 'old':
+        with closing(sqlite3.connect(home / 'state.db')) as db:
+            for part in value:
+                db.executescript((TABLES.parent / 'old_files' / f'{part}.sql').read_text())
+    elif name == 'write':
+        path = home / value[0]
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(value[1])
+    elif name == 'bytes':
+        with open(home / value[0], 'r+b') as file:
+            file.seek(value[1])
+            file.write(bytes.fromhex(value[2]) * (value[3] if len(value) > 3 else 1))
+    elif name == 'folder':
+        (home / value).mkdir(parents=True)
+    elif name == 'mode':
+        (home / value[0]).chmod(int(value[1], 8))
+    else:
+        raise ValueError(name)
+
+
+def shown(text, user):
+    text = text.replace(str(user), '<user>')
+    for pattern, new in MOVING:
+        text = re.sub(pattern, new, text, flags=re.M)
+    return text
+
+
+def run(hermes, user, home, step):
+    arguments = [word.replace('<home>', str(home)) for word in step['args']]
+    environment = {'HOME': str(user), 'HERMES_HOME': str(home), 'PATH': os.environ['PATH'], 'LANG': 'C.UTF-8',
+                   'COLUMNS': '80', 'PYTHONPATH': str(hermes), **step.get('env', {})}
+    process = subprocess.Popen(
+        [sys.executable, '-c', ENTRY, *arguments], cwd=home, env=environment,
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if at := step.get('interrupt'):
+        start = b''
+        while at.encode() not in start:
+            byte = process.stdout.read(1)
+            assert byte, start
+            start += byte
+        process.send_signal(signal.SIGINT)
+        process.wait(60)
+        output, errors = start + process.stdout.read(), process.stderr.read()
+    else:
+        output, errors = process.communicate(step.get('stdin', '').encode(), timeout=120)
+    return {'code': process.returncode, 'stdout': shown(output.decode(), user).splitlines(),
+            'stderr': shown(errors.decode(), user).splitlines()}
+
+
+def files(home):
+    found = {}
+    for path in sorted(home.rglob('*')):
+        name = str(path.relative_to(home))
+        if path.is_file() and ('.db' in name or 'recovered' in name) and not name.startswith('logs/'):
+            found[re.sub(MOVING[0][0], '<time>', name)] = oct(path.stat().st_mode & 0o777)[2:]
+    return found
+
+
+def query(home, path, sql):
+    found, = [path for path in home.glob(path)]
+    with closing(sqlite3.connect(found)) as db:
+        db.text_factory = lambda raw: raw.decode('utf-8', 'surrogateescape')
+        try:
+            rows = db.execute(sql).fetchall()
+        except sqlite3.Error as error:
+            return str(error)
+        return [[cell.hex() if isinstance(cell, bytes) else cell for cell in row] for row in rows]
+
+
+def answer(hermes, case):
+    with tempfile.TemporaryDirectory(prefix='ferrmes-', dir=os.environ.get('ORACLE_TEMP')) as folder:
+        user = Path(folder).resolve()
+        home = user / '.hermes'
+        home.mkdir()
+        for step in case['setup']:
+            make(home, step)
+        holder = None
+        if name := case.get('held'):
+            with open(home / name, 'rb') as file:
+                holder = subprocess.Popen(['cat'], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=file)
+            for name in case.get('removed', []):
+                (home / name).unlink()
+        try:
+            runs = [run(hermes, user, home, step) for step in case['runs']]
+        finally:
+            if holder:
+                holder.communicate(b'')
+        return {'name': case['name'], 'runs': runs, 'files': files(home),
+                'rows': [query(home, *question) for question in case.get('queries', [])]}
+
+
+def main():
+    hermes, cases = Path(sys.argv[1]).resolve(), json.loads(Path(sys.argv[2]).read_text())
+    if len(sys.argv) > 3:
+        cases = [case for case in cases if sys.argv[3] in case['name']]
+    with ThreadPoolExecutor(8) as pool:
+        answers = list(pool.map(lambda case: answer(hermes, case), cases))
+    print('[\n' + ',\n'.join(json.dumps(answer, ensure_ascii=False) for answer in answers) + '\n]')
+
+
+if __name__ == '__main__':
+    main()

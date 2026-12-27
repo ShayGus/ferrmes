@@ -223,8 +223,10 @@ impl Check<'_> {
 
     fn show_statistics(&mut self) {
         let statistics = self.admin.statistics();
-        let holders = self.admin.holder_count().filter(|count| *count > 0);
-        let holders = holders.map(|count| (count, self.gateway_note()));
+        let holders = self
+            .admin
+            .holder_count()
+            .map(|count| (count, self.gateway_note()));
         for row in facts(&statistics, holders.as_ref()) {
             self.screen.tell(&row);
         }

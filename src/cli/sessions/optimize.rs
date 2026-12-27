@@ -105,10 +105,10 @@ pub(super) fn run_storage(home: &CommandHome, arguments: &Arguments, terminal: &
                 "  (VACUUM skipped: another process is using the database. Re-run `hermes sessions optimize` with it \
                  closed to reclaim freed space.)"
             ),
-            FileSize::Same | FileSize::Failed => println!(
+            FileSize::Failed => println!(
                 "  (VACUUM was skipped or failed — run `hermes sessions optimize` later to reclaim freed space.)"
             ),
-            FileSize::Smaller => {}
+            FileSize::Same | FileSize::Smaller => {}
         }
         0
     })
