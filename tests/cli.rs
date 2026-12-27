@@ -341,3 +341,28 @@ fn disk_watchdog_cli_reports_failed_writes() {
     );
     assert!(!home.join(".env").exists());
 }
+
+/// Decision ferrmes-iwu: an option of Hermes that is not ported is refused, and never without effect.
+#[test]
+fn doctor_refuses_the_options_that_it_does_not_have_yet() {
+    for (arguments, option) in [
+        (&["--live"] as &[_], "--live"),
+        (&["--fix", "--ack", "a-warning"], "--ack"),
+    ] {
+        let home = tempfile::tempdir().unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_ferrmes"))
+            .arg("doctor")
+            .args(arguments)
+            .env("HERMES_HOME", home.path())
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        assert!(output.stdout.is_empty());
+        let text = String::from_utf8(output.stderr).unwrap();
+        assert!(
+            text.contains(&format!("ferrmes cannot do `doctor {option}` yet.")),
+            "{text}"
+        );
+        assert_eq!(home.path().read_dir().unwrap().count(), 0);
+    }
+}

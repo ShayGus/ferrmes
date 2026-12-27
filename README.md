@@ -93,14 +93,13 @@ The library can send SMS without starting the web hook. Sending SMS from timed j
 - JSON supports lone surrogate halves, `NaN` and thousands of nested levels. An integer with more than 4,300 digits stops the read when decoding JSON in model settings, message content, tool calls or display metadata. An integer used as the entire message content must fit in a signed 64-bit SQLite integer.
 - The [storage comparison](test-kit/README.md#answers-for-the-database-in-rust) checks log messages, levels and logger names against Hermes.
 
-`BackupAdmin` in `ferrmes_storage::backup` copies `state.db`, including committed pages in its write-ahead log. It checks archived copies, reports failed captures, and keeps two checked emergency copies. Restore refuses while the gateway owns the profile or when the snapshot or destination epoch cannot be checked. It keeps the destination's last gateway epoch if the snapshot is older. This is a library interface for repair commands; it does not add the full `hermes backup` command.
+`BackupAdmin` in `ferrmes_storage::backup` copies `state.db`, including committed pages in its write-ahead log. It checks archived copies, reports failed captures, and keeps two checked emergency copies. Restore refuses while the gateway owns the profile or when the snapshot or destination epoch cannot be checked. It keeps the destination's last gateway epoch if the snapshot is older. `ferrmes sessions repair-profiles` uses it. It does not add the full `hermes backup` command.
 
-The other functions of the Hermes storage are not ported: titles and lists of chats, the search commands and screens, general message repair and removal, shorter copies of long chats, routes, tasks and most locks. These parts of the functions above are not ported yet either:
+The other functions of the Hermes storage are not ported: titles and lists of chats, the search commands and screens, general message repair and removal, shorter copies of long chats, routes (except for their repair), tasks and most locks. These parts of the functions above are not ported yet either:
 
 - No command shows `Store::last_open_error` yet. Hermes shows it in chats and in the terminal.
 - Hermes can lease a turn. ferrmes does not expose this storage operation yet.
 - ferrmes searches for other programs with the open file on Linux, including systems without IPv6, and on macOS. On another system it does not repair a damaged table list or a damaged search index, because it cannot know if somebody uses the file.
-- `Store::renew_search_index` shows no progress while it works. In Hermes the command `hermes sessions optimize-storage` does.
 
 ### One open file for all parts of a program
 
@@ -191,6 +190,27 @@ python3.14 crates/plugin-library/copy_library.py test-kit/hermes --check  # chan
 ## Contract of the program today
 
 `ferrmes --version` prints the name and the version. `ferrmes [--profile default] gateway run [--quiet] [--verbose] [--replace] [--force]` starts the gateway. Ctrl-C and SIGTERM stop it. The startup banner goes to stdout even with `--quiet`. It names messaging platforms and the cron scheduler, which ferrmes does not run. The options `--idle-exit` and `--sessions-only` are those that the `hermes` command adds when it starts a gateway. The test kit starts ferrmes in this way.
+
+These commands check, repair and shrink `state.db`. Their output, questions, exit codes and files are those of Hermes v1.0.8. The texts name the command `hermes`, as in Hermes; the same words work after `ferrmes`.
+
+| Command | What it does |
+| --- | --- |
+| `sessions repair` | Repairs a damaged table list or search index. First it makes a backup |
+| `sessions recover --source FILE` | Copies the chats of a damaged file into a new file, and reports what is lost. The source does not change |
+| `sessions repair-profiles` | Finds chats and routes in the file of the wrong profile, and moves them with `--apply` |
+| `sessions repair-routing` | Finds chats that lost their place in a chat app, and gives it back with `--apply` |
+| `sessions clean-markers` | Clears the marks that an older version saved as the text of an answer |
+| `sessions optimize` | Makes the search index and the file smaller |
+| `sessions optimize-storage` | Changes the search index to its present form, which needs less space |
+| `sessions set-journal-mode {delete,wal}` | Changes the journal of a file that nobody uses |
+| `doctor [--fix]` | Checks `state.db`, and repairs it with `--fix` |
+
+- `optimize`, `optimize-storage` and `set-journal-mode` refuse while another program uses the file. `--force` starts the first two in spite of that.
+- For some damage, `sessions recover` needs a safe `sqlite3` program in the `PATH`, as Hermes does.
+- `doctor` checks only `state.db`. The other checks of `hermes doctor`, `--live` and `--ack` are not ported.
+- Where Hermes ends with a traceback of Python, ferrmes prints one line with the same error.
+
+The exit codes of the gateway:
 
 | Exit code | Meaning |
 | --- | --- |
