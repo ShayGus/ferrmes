@@ -46,12 +46,6 @@ fn decode(
         NO_TOOL_CALLS
     };
     let tool_calls = tool_calls(&mut cells, warnings, tool_calls_warning)?;
-    if repairing && tool_calls.is_empty() && is_truthy(cells.get("tool_calls")?) {
-        cells.keep(
-            "tool_calls",
-            StoredValue::Json(Json::from_iter::<[Json; 0]>([])),
-        );
-    }
     let is_assistant = role == "assistant";
     let mut body = OtherMessage {
         role: role.into(),

@@ -266,68 +266,18 @@ fn write_chunk(
         checked_fields(&item.message)?;
     }
     check_open(tx, session)?;
-    let mut rows = Vec::with_capacity(messages.len());
-    let limits = repair::later_checkpoints(tx, session, messages)?;
-    let restored_uids: HashSet<_> = messages
-        .iter()
-        .filter(|item| matches!(item.replay, BatchReplay::Restored { .. }))
-        .filter_map(|item| item.message.uid.clone())
-        .collect();
-    let mut missing_address = false;
-    for (item, limit) in messages.iter_mut().zip(limits) {
-        let mut row = repair::existing(tx, session, item, limit, warnings)?;
-        let mut insert = row.is_none();
-        if insert
-            && !matches!(item.replay, BatchReplay::Restored { .. })
-            && item
-                .message
-                .uid
-                .as_ref()
-                .is_some_and(|uid| restored_uids.contains(uid))
-            && repair::restored(
-                tx,
-                session,
-                item,
-                Fields::from(&item.message.body).in_batch(),
-                0,
-                warnings,
-            )?
-            .is_some()
-        {
-            insert = false;
-            if let BatchReplay::Addressed {
-                target,
-                ref snapshot,
-            } = item.replay
-                && let Some(timestamp) = item.message.timestamp
-            {
-                row = Some(Appended {
-                    id: target,
-                    timestamp,
-                    uid: item.message.uid.clone(),
-                    links: item.links.clone(),
-                    disposition: RowDisposition::Repaired,
-                    snapshot: Some(snapshot.clone().unwrap_or_default()),
-                    canonical: None,
-                });
-            } else {
-                missing_address = true;
-            }
-        }
-        if let Some(row) = &row {
-            item.message.uid.clone_from(&row.uid);
-            item.links.clone_from(&row.links);
-        }
-        rows.push((row, insert));
-    }
+    let ResolvedChunk {
+        mut pending,
+        missing_address,
+    } = resolve_chunk(tx, session, messages, warnings)?;
     let mut clock = Timestamp::now();
     let mut open_calls = OpenCalls::default();
     let mut counts = (0, 0);
     let mut newest_checkpoint = None;
     for (item, row) in messages
         .iter_mut()
-        .zip(&mut rows)
-        .filter_map(|(item, (row, insert))| insert.then_some((item, row)))
+        .zip(&mut pending)
+        .filter_map(|(item, pending)| pending.insert.then_some((item, &mut pending.row)))
     {
         let fields = Fields::from(&item.message.body).in_batch();
         item.links = open_calls.complete(fields, std::mem::take(&mut item.links));
@@ -367,8 +317,8 @@ fn write_chunk(
     }
     for (item, row) in messages
         .iter_mut()
-        .zip(&mut rows)
-        .filter_map(|(item, (row, _))| row.as_mut().map(|row| (item, row)))
+        .zip(&mut pending)
+        .filter_map(|(item, pending)| pending.row.as_mut().map(|row| (item, row)))
     {
         if row.disposition == RowDisposition::Appended {
             row.snapshot = Some(repair::inserted_snapshot(tx, row.id)?);
@@ -377,7 +327,87 @@ fn write_chunk(
         item.links.clone_from(&row.links);
     }
     Ok(Chunk {
-        rows: rows.into_iter().filter_map(|(row, _)| row).collect(),
+        rows: pending
+            .into_iter()
+            .filter_map(|pending| pending.row)
+            .collect(),
+        missing_address,
+    })
+}
+
+struct PendingRow {
+    row: Option<Appended>,
+    insert: bool,
+}
+
+struct ResolvedChunk {
+    pending: Vec<PendingRow>,
+    missing_address: bool,
+}
+
+fn resolve_chunk(
+    tx: &Transaction<'_>,
+    session: &SessionId,
+    messages: &mut [BatchMessage],
+    warnings: &mut Vec<&'static str>,
+) -> Result<ResolvedChunk, StoreError> {
+    let mut pending = Vec::with_capacity(messages.len());
+    let limits = repair::later_checkpoints(tx, session, messages)?;
+    let restored_uids: HashSet<_> = messages
+        .iter()
+        .filter(|item| matches!(item.replay, BatchReplay::Restored { .. }))
+        .filter_map(|item| item.message.uid.clone())
+        .collect();
+    let mut missing_address = false;
+    for (item, limit) in messages.iter_mut().zip(limits) {
+        let mut row = repair::existing(tx, session, item, warnings)?;
+        let mut insert = row.is_none();
+        if insert
+            && item
+                .message
+                .uid
+                .as_ref()
+                .is_some_and(|uid| restored_uids.contains(uid))
+            && let Some(stored) = repair::restored(
+                tx,
+                session,
+                item,
+                Fields::from(&item.message.body).in_batch(),
+                limit,
+                warnings,
+            )?
+        {
+            insert = false;
+            if matches!(item.replay, BatchReplay::Restored { .. }) {
+                row = stored.newest_same_role;
+                missing_address |= row.is_none();
+            } else if let BatchReplay::Addressed {
+                target,
+                ref snapshot,
+            } = item.replay
+                && let Some(timestamp) = item.message.timestamp
+            {
+                row = Some(Appended {
+                    id: target,
+                    timestamp,
+                    uid: item.message.uid.clone(),
+                    links: item.links.clone(),
+                    disposition: RowDisposition::Repaired,
+                    snapshot: Some(snapshot.clone().unwrap_or_default()),
+                    canonical: None,
+                });
+            } else {
+                missing_address = true;
+            }
+        }
+        if let Some(row) = &row {
+            item.message.uid.clone_from(&row.uid);
+            item.links.clone_from(&row.links);
+        }
+        pending.push(PendingRow { row, insert });
+    }
+    Ok(ResolvedChunk {
+        pending,
         missing_address,
     })
 }

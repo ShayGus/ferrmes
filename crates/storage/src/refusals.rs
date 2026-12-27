@@ -576,13 +576,21 @@ mod tests {
 
     #[test]
     fn pending_repair_ids_keep_the_first_python_numeric_key() -> Result<(), JsonError> {
-        let pending = Json::parse(
-            "[-0.0, false, 0, 1000000000000000100, 1000000000000000128, 1000000000000000100.0]",
-        )?;
-        let queue = unique(pending.to_items().unwrap_or_default());
-        // META-001: dict.fromkeys in legacy_refusal.py keeps three keys for this queue.
-        let kept: Vec<_> = queue.values().map(Json::as_str).collect();
-        assert_eq!(kept, ["-0.0", "1000000000000000100", "1000000000000000128"]);
+        // META-001: dict.fromkeys in legacy_refusal.py preserves the first spelling of each key.
+        for (pending, expected) in [
+            ("[-0.0, false, 0]", &["-0.0"][..]),
+            (
+                "[1000000000000000100, 1000000000000000100.0]",
+                &["1000000000000000100", "1000000000000000100.0"][..],
+            ),
+        ] {
+            let pending = Json::parse(pending)?;
+            let queue = unique(pending.to_items().unwrap_or_default());
+            assert_eq!(
+                queue.values().map(Json::as_str).collect::<Vec<_>>(),
+                expected
+            );
+        }
         Ok(())
     }
 

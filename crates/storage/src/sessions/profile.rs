@@ -106,3 +106,19 @@ fn configured_home(path: PathBuf, home: Option<&Path>) -> Option<PathBuf> {
     }
     Some(PathBuf::from(&*text))
 }
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_named_home_expands_before_profile_lookup() -> Result<(), std::io::Error> {
+        // OWN-025: Hermes calls expanduser on HERMES_HOME before looking for the owner.
+        let user = nix::unistd::User::from_uid(nix::unistd::getuid())?
+            .ok_or_else(|| std::io::Error::other("test account has no home record"))?;
+        let configured = format!("~{}/.hermes/profiles/work", user.name);
+        let expanded = configured_home(configured.into(), None);
+        assert!(expanded.is_some_and(|path| path == user.dir.join(".hermes/profiles/work")));
+        Ok(())
+    }
+}

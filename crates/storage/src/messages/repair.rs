@@ -122,7 +122,6 @@ pub(super) fn existing(
     tx: &Transaction<'_>,
     session: &SessionId,
     item: &BatchMessage,
-    checkpoint_limit: i64,
     warnings: &mut Vec<&'static str>,
 ) -> Result<Option<Appended>, StoreError> {
     let fields = Fields::from(&item.message.body).in_batch();
@@ -180,11 +179,12 @@ pub(super) fn existing(
                 .map(|row| repair(tx, session, item, fields, row, Some(snapshot), warnings))
                 .transpose()
         }
-        BatchReplay::Restored { .. } => {
-            restored(tx, session, item, fields, checkpoint_limit, warnings)
-        }
-        BatchReplay::Fresh => Ok(None),
+        BatchReplay::Restored { .. } | BatchReplay::Fresh => Ok(None),
     }
+}
+
+pub(super) struct RestoredRow {
+    pub(super) newest_same_role: Option<Appended>,
 }
 
 pub(super) fn restored(
@@ -194,7 +194,7 @@ pub(super) fn restored(
     fields: Fields<'_>,
     checkpoint_limit: i64,
     warnings: &mut Vec<&'static str>,
-) -> Result<Option<Appended>, StoreError> {
+) -> Result<Option<RestoredRow>, StoreError> {
     let Some(uid) = &item.message.uid else {
         return Ok(None);
     };
@@ -202,8 +202,8 @@ pub(super) fn restored(
         .as_wtf8()
         .as_str()
         .map_err(|_| StoreError::HalfCharacter)?;
-    let mut query = tx.prepare_cached("SELECT * FROM messages WHERE session_id = ? AND active = 1 AND message_uid = ? ORDER BY id DESC")?;
-    let mut rows = query.query((session.as_str(), uid_text))?;
+    let mut query = tx.prepare_cached("SELECT * FROM messages WHERE session_id = ? AND active = 1 AND message_uid = ? ORDER BY (role IS ?) DESC, id DESC")?;
+    let mut rows = query.query((session.as_str(), uid_text, fields.role.as_str()))?;
     let mut newest = None;
     while let Some(row) = rows.next()? {
         let time = Timestamp::from_secs_f64(row.get("timestamp")?);
@@ -252,6 +252,7 @@ pub(super) fn restored(
                 continue;
             }
             if *column == "codex_reasoning_items"
+                && row.get_ref("role")? == ValueRef::Text(b"assistant")
                 && row.get::<_, i64>("id")? < checkpoint_limit
                 && let Some(ProviderJson::Value(items)) = fields
                     .reasoning
@@ -279,7 +280,9 @@ pub(super) fn restored(
             break;
         }
         if same {
-            return Ok(newest);
+            return Ok(Some(RestoredRow {
+                newest_same_role: newest,
+            }));
         }
     }
     Ok(None)
@@ -374,7 +377,8 @@ fn repair(
                 ),
             )?;
         } else {
-            canonical = Some(CanonicalRow::Content(content));
+            // Hermes decodes again when returning the canonical content to the caller.
+            canonical = Some(CanonicalRow::Content(read::content(old, warnings)?));
         }
     }
     let mut query = tx.prepare_cached(BY_ID)?;
