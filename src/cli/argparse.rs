@@ -110,7 +110,6 @@ impl Arguments {
         integer(self.text(name)?)
     }
 
-    #[expect(dead_code, reason = "the commands that need it come next")]
     pub(super) fn number(&self, name: &str) -> Option<f64> {
         number(self.text(name)?)
     }

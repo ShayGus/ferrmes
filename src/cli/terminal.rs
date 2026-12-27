@@ -33,8 +33,8 @@ struct State {
 
 /// How a command goes on after a question without a yes.
 #[derive(Clone, Copy)]
-pub(super) struct Question {
-    pub(super) text: &'static str,
+pub(super) struct Question<'a> {
+    pub(super) text: &'a str,
     pub(super) declined: &'static str,
     /// The option that runs the command without a question. Without one, only a person can answer.
     pub(super) unattended: Option<&'static str>,
@@ -83,7 +83,7 @@ impl Terminal {
     }
 
     /// Asks the person. The error is the exit code of the command.
-    pub(super) fn ask(&self, question: Question) -> Result<(), u8> {
+    pub(super) fn ask(&self, question: Question<'_>) -> Result<(), u8> {
         print!("{}", question.text);
         io::stdout().flush().ok();
         self.0.work.store(ASKS, Ordering::SeqCst);

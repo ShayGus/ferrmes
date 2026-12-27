@@ -4,9 +4,12 @@
 //! of Hermes v1.0.8 (MIT, see test-kit/HERMES-LICENSE). The other actions are not ported.
 
 mod journal;
+mod markers;
 mod optimize;
+mod profiles;
 mod recover;
 mod repair;
+mod routing;
 
 use std::{
     ffi::OsString,
@@ -16,7 +19,7 @@ use std::{
 
 use clap::Args;
 use ferrmes_storage::{
-    Store,
+    Store, StoreError,
     disk_space::{disk_notice, no_space_at},
     says_disk_full,
 };
@@ -139,6 +142,9 @@ impl Action {
         let arguments = &self.arguments;
         match self.name {
             "repair" => repair::run(home, arguments),
+            "repair-profiles" => profiles::run(home, arguments, terminal),
+            "repair-routing" => routing::run(home, arguments, terminal),
+            "clean-markers" => markers::run(home, arguments),
             "recover" => recover::run(home, arguments, terminal),
             "optimize" => optimize::run(home, arguments),
             "optimize-storage" => optimize::run_storage(home, arguments, terminal),
@@ -187,6 +193,12 @@ fn with_store(
         return 1;
     }
     work(store)
+}
+
+/// The end of a command that the store stopped. Hermes shows a traceback of Python here.
+fn fail(error: &StoreError) -> u8 {
+    eprintln!("Error: {error}");
+    1
 }
 
 /// The path as `pathlib` of Python prints it: without `.` and without a second slash.

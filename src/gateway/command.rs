@@ -53,6 +53,19 @@ impl CommandHome {
     }
 }
 
+/// The options of another profile. A profile without settings uses those of the one in `ours`.
+pub(super) async fn options_for(home: &Path, ours: &StoreOptions) -> StoreOptions {
+    if !home.join("config.yaml").exists() {
+        return StoreOptions {
+            profile: Some(profile_name(home).to_owned()),
+            home: Some(home.to_owned()),
+            ..ours.clone()
+        };
+    }
+    let config = Config::read(home).await;
+    options(home, &config.unwrap_or_else(|_| Config::without_files()))
+}
+
 fn options(home: &Path, config: &Config) -> StoreOptions {
     StoreOptions {
         profile: Some(profile_name(home).to_owned()),

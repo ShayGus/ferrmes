@@ -475,10 +475,15 @@ fn names_another_home(words: &[&str], home: &ProfileHome) -> bool {
         .is_some_and(|named| Path::new(named).components().ne(home.path().components()))
 }
 
+/// The state file of the last gateway of a home.
+pub(super) fn read_state(home: &Path) -> Option<Value> {
+    read_record(&home.join("gateway_state.json"))
+}
+
 /// The state file of a gateway that runs, if the gateway wrote it a moment ago.
 pub(super) fn fresh_state(home: &ProfileHome) -> Option<Value> {
     const LONGEST_AGE: TimeDelta = TimeDelta::seconds(120);
-    let state = read_record(&home.path().join("gateway_state.json"))?;
+    let state = read_state(home.path())?;
     let written = DateTime::parse_from_rfc3339(state["updated_at"].as_str()?).ok()?;
     let is_fresh = Utc::now().signed_duration_since(written) <= LONGEST_AGE;
     (is_fresh && is_record_of_a_running_process(&state)).then_some(state)
