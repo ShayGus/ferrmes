@@ -533,7 +533,7 @@ impl Numbers {
         Some(format!(
             "read pool stats for {}: reads={} peak_in_use={}/{MOST_IN_FILE} waits={} wait_total={:.3}s wait_max={:.3}s \
              waits_unserved={} writer_reads={}",
-            path.display(),
+            show_path(path),
             self.reads,
             self.most_in_use,
             self.waits,
@@ -568,7 +568,7 @@ impl Saturation {
             "read pool at capacity ({MOST_IN_FILE}) for {}; serving this read from the locked writer connection, so it \
              waits behind every in-flight write{}. Sustained, this means long writes or slow storage (a network \
              filesystem) are holding readers too. Logged at most once per {}s per database.",
-            path.display(),
+            show_path(path),
             more.unwrap_or_default(),
             BETWEEN_LINES.as_secs(),
         ))
@@ -644,6 +644,8 @@ fn has_room_for(needed: usize, is_new_count: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use std::{
+        ffi::OsStr,
+        os::unix::ffi::OsStrExt,
         sync::{Barrier, mpsc},
         thread::{self, Scope},
     };
@@ -698,12 +700,12 @@ mod tests {
     #[test]
     fn the_warning_about_full_pools_comes_once_each_minute() {
         let start = Instant::now();
-        let path = Path::new("/home/me/.hermes/state.db");
+        let path = Path::new(OsStr::from_bytes(b"/home/m\xff/.hermes/state.db"));
         let mut saturation = Saturation::default();
         let mut line = |seconds| saturation.line(path, start + Duration::from_secs(seconds));
         let expected = |more: &str| {
             format!(
-                "read pool at capacity (8) for /home/me/.hermes/state.db; serving this read from the locked writer \
+                "read pool at capacity (8) for /home/m\\udcff/.hermes/state.db; serving this read from the locked writer \
                  connection, so it waits behind every in-flight write{more}. Sustained, this means long writes or slow \
                  storage (a network filesystem) are holding readers too. Logged at most once per 60s per database."
             )
@@ -725,7 +727,7 @@ mod tests {
     #[test]
     fn the_line_with_the_numbers_comes_once_each_minute() {
         let start = Instant::now();
-        let path = Path::new("/home/me/.hermes/state.db");
+        let path = Path::new(OsStr::from_bytes(b"/home/m\xff/.hermes/state.db"));
         let mut numbers = Numbers {
             reads: 31,
             most_in_use: 8,
@@ -737,7 +739,7 @@ mod tests {
             ..Numbers::new(start)
         };
         let mut line = |seconds| numbers.line(path, start + Duration::from_secs(seconds));
-        let expected = "read pool stats for /home/me/.hermes/state.db: reads=31 peak_in_use=8/8 waits=3 \
+        let expected = "read pool stats for /home/m\\udcff/.hermes/state.db: reads=31 peak_in_use=8/8 waits=3 \
                         wait_total=1.250s wait_max=0.500s waits_unserved=2 writer_reads=4";
         assert_eq!(line(0), None);
         assert_eq!(line(59), None);
@@ -819,7 +821,14 @@ mod tests {
         }
         let log = Log::start();
         let home = tempfile::tempdir().unwrap();
-        let path = home.path().join("state.db");
+        let root = home.path().canonicalize().unwrap();
+        // The disk of a Mac refuses a name with an unknown byte.
+        let (name, shown): (&[u8], _) = if cfg!(target_os = "macos") {
+            (b"state.db", "state.db")
+        } else {
+            (b"\xff.db", r"\udcff.db")
+        };
+        let path = root.join(OsStr::from_bytes(name));
         let store = stored(&path);
         thread::scope(|scope| {
             let busy = Busy::start(scope, &store);
@@ -855,14 +864,16 @@ mod tests {
             panic!("{warnings:#?}");
         };
         let full_starts = format!(
-            "WARNING hermes_state: read pool at capacity (8) for {};",
-            path.display()
+            "WARNING hermes_state: read pool at capacity (8) for {}/{shown};",
+            root.display()
         );
         assert!(full.starts_with(&full_starts), "{full}");
-        let owner_starts = "WARNING hermes_state: state.db: in-process writer mutex unavailable within write patience for \
+        let owner_starts = format!(
+            "WARNING hermes_state: {shown}: in-process writer mutex unavailable within write patience for \
              tests:short_save on thread 'store::pool::tests::a_read_without_a_reader_uses_the_writer_and_the_log_names_it'; \
-             held by thread 'slow' in tests:slow_search (held for ";
-        assert!(owner.starts_with(owner_starts), "{owner}");
+             held by thread 'slow' in tests:slow_search (held for "
+        );
+        assert!(owner.starts_with(&owner_starts), "{owner}");
     }
 
     fn writer_reads(path: &Path) -> u64 {

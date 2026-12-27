@@ -15,7 +15,7 @@ use std::{
 
 use tracing::warn;
 
-use crate::hermes_format::{LOG, repr::str_repr};
+use crate::hermes_format::{LOG, repr::str_repr, show_path};
 
 /// If a write stops for a long time, all that wait for it give up at the same moment.
 const BETWEEN_LINES: Duration = Duration::from_secs(30);
@@ -210,7 +210,7 @@ impl Turns {
             "{}: in-process writer mutex unavailable within write patience for {waiter} on thread {}; held by {owner}. \
              Not a foreign SQLite writer; the refused write is retried or deferred by its caller. Logged at most once per \
              {}s per database.",
-            self.path.file_name().unwrap_or_default().display(),
+            show_path(self.path.file_name().unwrap_or_default()),
             str_repr(this_thread().as_str()),
             BETWEEN_LINES.as_secs(),
         );
