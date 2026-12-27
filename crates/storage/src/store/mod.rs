@@ -7,6 +7,7 @@ mod guard;
 mod health;
 mod holder;
 mod last_open_error;
+mod marks;
 pub(crate) mod open;
 mod patience;
 mod pool;
@@ -50,6 +51,7 @@ fn release_on_full(error: &StoreError, home: Option<&Path>) {
 }
 
 pub use health::StorageProbe;
+pub use marks::ClearedMarks;
 pub(crate) use search::SearchPlace;
 pub use small_values::SmallValue;
 
@@ -224,7 +226,7 @@ impl Store {
 
     /// The same for a read that Hermes does with `_read_ctx`: no second try, and a damaged file is only the error of
     /// this read.
-    fn read_once<T>(
+    pub(crate) fn read_once<T>(
         &self,
         work: impl FnMut(&Connection) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {

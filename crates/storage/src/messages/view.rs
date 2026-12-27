@@ -149,7 +149,7 @@ fn clear_marks(messages: &mut [ShownMessage]) {
         if let Message::Assistant(message) = &mut shown.message.body
             && !message.tool_calls.is_empty()
             && let Content::Text(text) = &mut message.content
-            && MARK.is_match(text)
+            && is_mark(text)
         {
             text.clear();
             cleared += 1;
@@ -161,6 +161,11 @@ fn clear_marks(messages: &mut [ShownMessage]) {
             "Cleared {cleared} stale tool-call marker message(s) while restoring session (#78148)"
         );
     }
+}
+
+/// Whether the text is only a mark. The text has no white space around it.
+pub(crate) fn is_mark(text: &str) -> bool {
+    MARK.is_match(text)
 }
 
 fn clean(message: &mut Message) {

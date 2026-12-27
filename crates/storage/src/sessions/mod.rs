@@ -4,6 +4,7 @@ pub(crate) mod compression;
 pub(crate) mod leases;
 pub(crate) mod local;
 pub(crate) mod older;
+pub(crate) mod orphans;
 mod profile;
 mod read;
 
@@ -188,7 +189,7 @@ pub(crate) fn save_prompt(conn: &Connection, prompt: &str) -> rusqlite::Result<S
     Ok(hash)
 }
 
-fn delete_unused_prompts(tx: &Transaction<'_>) -> rusqlite::Result<()> {
+pub(crate) fn delete_unused_prompts(tx: &Transaction<'_>) -> rusqlite::Result<()> {
     tx.prepare_cached(
         "DELETE FROM system_prompts
          WHERE NOT EXISTS (SELECT 1 FROM sessions WHERE sessions.system_prompt_hash = system_prompts.hash)

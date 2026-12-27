@@ -65,6 +65,9 @@ pub enum StoreError {
     Retired(SessionId),
     #[error("the chat `{session}` ended when Hermes made it shorter. The continuation is `{tip}`")]
     ClosedByCompression { session: SessionId, tip: SessionId },
+    /// The gateway has a record of work for the chat, so the chat cannot go to another file.
+    #[error("{0} has gateway admission/worker history; not moved")]
+    Ledgered(String),
     #[error("another program works on the chat `{0}`")]
     InUse(SessionId),
     #[error("a whole number as content must fit into 64 bits with a sign")]
@@ -193,6 +196,11 @@ impl StoreError {
     /// Whether Hermes gets an `OperationalError` here. A search goes on after it.
     pub(crate) fn is_operational(&self) -> bool {
         self.name_in_python() == "OperationalError"
+    }
+
+    /// The name of the exception and its text, as Hermes writes them.
+    pub(crate) fn in_python(&self) -> String {
+        format!("{}: {self}", self.name_in_python())
     }
 
     /// The name of the exception that Hermes raises here. Some texts for the user start with it.

@@ -2,6 +2,7 @@
 //! Behavior and diagnostics from Hermes v1.0.8 (MIT, see test-kit/HERMES-LICENSE).
 
 mod copy;
+mod quick;
 mod restore;
 mod verify;
 
@@ -18,6 +19,8 @@ use crate::{
     files::{beside, folder_of, live::LiveConnection},
     store::test_run,
 };
+
+pub use quick::{QuickSnapshot, quick_snapshot};
 
 use self::{
     copy::{BACKUP_LOG, safe_copy},

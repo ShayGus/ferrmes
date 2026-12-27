@@ -32,6 +32,7 @@ mod messages;
 mod notices;
 mod options;
 pub mod profile_lock;
+pub mod profiles;
 mod recovery;
 mod refusals;
 mod repair;
@@ -62,7 +63,8 @@ pub use recovery::{
 pub use search::{MessageSearch, SearchContext, SearchHit, SearchOrder};
 pub use search_index::renewal::{FileSize, Renewal, RenewalStep, RenewalWatch, Unfinished};
 pub use sessions::local::{LocalChat, NewReceipt, NextPart, TurnUsage, iso_local, iso_local_in};
+pub use sessions::orphans::{Donor, Orphan};
 pub use store::{
-    SmallValue, StorageProbe, Store,
+    ClearedMarks, SmallValue, StorageProbe, Store,
     reader::{ReadOptions, Reader},
 };

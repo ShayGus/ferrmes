@@ -5,7 +5,10 @@ mod config;
 mod display;
 mod post;
 pub(super) mod profile;
-pub use profile::{default_channel_home, normalize_profile, profile_layout, select_profile};
+pub use profile::{
+    default_channel_home, is_live_profile, live_profiles, normalize_profile, profile_layout,
+    select_profile,
+};
 mod transport;
 
 use super::{routes::FILE, settings::builtin_platform, store};

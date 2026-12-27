@@ -7,6 +7,7 @@
 mod bytes;
 mod object;
 mod parse;
+mod pretty;
 mod write;
 
 use std::{borrow::Borrow, fmt};
