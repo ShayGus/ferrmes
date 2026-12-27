@@ -612,3 +612,69 @@ compare!(
     chats_find_their_profile_their_place_and_their_text_as_in_hermes,
     "profiles"
 );
+
+/// A new home with a file of many messages, so that its work takes some time.
+fn home_with_many_messages(name: &str) -> Vec<Step> {
+    let rows = "INSERT INTO sessions (id, source, started_at) VALUES ('s', 'cli', 1);
+        WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
+        INSERT INTO messages (session_id, role, content, timestamp)
+        SELECT 's', 'user', 'word' || i || ' and more words of a chat', i FROM n;";
+    vec![
+        Step::Tables(name.to_owned()),
+        Step::Sql(name.to_owned(), rows.to_owned()),
+    ]
+}
+
+/// The exit code and the text of a command. Ctrl-C comes after the text in `interrupt`.
+fn end_of(home: &Home, args: &[&str], interrupt: Option<&str>) -> (i32, String) {
+    let step = Run {
+        args: args.iter().map(ToString::to_string).collect(),
+        stdin: String::new(),
+        terminal: false,
+        env: BTreeMap::new(),
+        interrupt: interrupt.map(str::to_owned),
+    };
+    let end = home.run(&step, &Moving::new());
+    (end.code, end.stdout.join("\n"))
+}
+
+/// `_cmd_optimize_storage` of Hermes catches `KeyboardInterrupt` and says how to go on. Hermes sometimes loses a Ctrl-C at
+/// this moment, so there is no saved answer.
+#[test]
+fn ctrl_c_ends_the_new_search_index_and_another_run_goes_on() {
+    let mut steps = home_with_many_messages("state.db");
+    steps.push(Step::Old(vec![
+        "no_index".to_owned(),
+        "inline_index".to_owned(),
+    ]));
+    let version = "INSERT INTO schema_version VALUES (22)";
+    steps.push(Step::Sql("state.db".to_owned(), version.to_owned()));
+    let home = Home::make(&steps);
+    let command = ["sessions", "optimize-storage", "-y", "--no-vacuum"];
+    let (code, text) = end_of(&home, &command, Some("Optimizing search-index storage…"));
+    assert_eq!(code, 130, "{text}");
+    let last = text.lines().last();
+    assert_eq!(
+        last,
+        Some("Interrupted — no data was lost; re-run to resume.")
+    );
+    let (code, text) = end_of(&home, &command, None);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("✓ Search index optimized."), "{text}");
+}
+
+/// `recover_session_database` of Hermes makes its private copy in a `TemporaryDirectory`, which also goes away after a
+/// `KeyboardInterrupt`.
+#[test]
+fn ctrl_c_ends_a_recovery_and_its_private_copy_goes_away() {
+    let mut steps = home_with_many_messages("damaged.db");
+    steps.push(Step::Folder("work".to_owned()));
+    let home = Home::make(&steps);
+    let command = "sessions recover --source <home>/damaged.db --output <home>/recovered.db --work-dir <home>/work \
+                   --chunk-size 100";
+    let command: Vec<_> = command.split(' ').collect();
+    let (code, text) = end_of(&home, &command, Some("  messages: "));
+    assert_eq!(code, 130, "{text}");
+    let left: Vec<_> = fs::read_dir(home.path().join("work")).unwrap().collect();
+    assert!(left.is_empty(), "{left:?}");
+}
