@@ -4,7 +4,7 @@
 //! how far the work is. So other programs can write in between, and the work goes on after a stop. The statements are those
 //! of `_maintenance.py` of Hermes (MIT, see `test-kit/HERMES-LICENSE`).
 
-use std::time::Duration;
+use std::{ops::ControlFlow, time::Duration};
 
 use rusqlite::{Connection, OptionalExtension, Transaction, types::ValueRef};
 use tracing::info;
@@ -47,6 +47,36 @@ pub enum FileSize {
     Failed,
 }
 
+/// How far the work on the search indexes is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RenewalStep<'a> {
+    Messages {
+        done: u64,
+        total: u64,
+        /// Another program uses the file, so the work makes pauses.
+        is_slow: bool,
+    },
+    /// The end of a table of the old form.
+    OldTable {
+        name: &'a str,
+        /// Its place among all of them. The first one has the number 1.
+        number: usize,
+        count: usize,
+        done: u64,
+        total: u64,
+        is_slow: bool,
+    },
+    /// The file gets smaller. Nobody can say how far this is.
+    Smaller {
+        elapsed: Duration,
+        size: u64,
+        expected_size: u64,
+    },
+}
+
+/// Sees each step of the work. The work stops when the answer is [`ControlFlow::Break`].
+pub type RenewalWatch<'a> = &'a (dyn Fn(RenewalStep<'_>) -> ControlFlow<()> + Sync);
+
 /// Why the work on the search indexes is not complete. Another call goes on with it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unfinished {
@@ -58,6 +88,8 @@ pub enum Unfinished {
     OldTables,
     /// Another program brought the old form back.
     OldForm,
+    /// The one that watches the work stopped it.
+    Stopped,
 }
 
 /// Whether there is something to do.
@@ -275,17 +307,48 @@ pub(crate) fn check_place(conn: &Connection, table: &str) -> Result<(), StoreErr
     meta::integer(conn, &place_note(table)).map(|_| ())
 }
 
-/// Deletes the next rows of a table of the old form, and an empty table itself.
+/// The place of the next table among those that are left, and the number of its rows that are left.
+pub(crate) fn count_old_rows(conn: &Connection, table: &str) -> Result<(usize, u64), StoreError> {
+    let tables = old_tables(conn)?.len();
+    let rows: i64 = match meta::integer(conn, &place_note(table))? {
+        Some(place) => conn.query_one(
+            &format!("SELECT COUNT(*) FROM \"{table}\" WHERE rowid > ?"),
+            [for_sqlite(place)?],
+            |row| row.get(0),
+        )?,
+        None => conn.query_one(&format!("SELECT COUNT(*) FROM \"{table}\""), [], |row| {
+            row.get(0)
+        })?,
+    };
+    Ok((tables, rows.unsigned_abs()))
+}
+
+/// How many messages must go into the indexes, and how many of them are in there.
+pub(crate) fn count_messages(conn: &Connection) -> Result<Option<(u64, u64)>, StoreError> {
+    let Some(last) = last_message(conn)?.filter(|last| *last > 0) else {
+        return Ok(None);
+    };
+    let place = meta::integer(conn, PROGRESS)?.unwrap_or_default();
+    // The plus keeps `SQLite` from the table itself, which has many more pages than an index.
+    let (total, done): (i64, i64) = conn.query_one(
+        "SELECT COUNT(*), COALESCE(SUM(id <= ?), 0) FROM messages WHERE +id <= ?",
+        (for_sqlite(place)?, for_sqlite(last)?),
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    Ok(Some((done.unsigned_abs(), total.unsigned_abs())))
+}
+
+/// Deletes the next rows of a table of the old form, and an empty table itself. Returns the number of deleted rows.
 pub(crate) fn remove_old_rows(
     tx: &Transaction<'_>,
     table: &str,
     rows: i64,
-) -> Result<(), StoreError> {
+) -> Result<usize, StoreError> {
     let keys: Vec<(String, String)> = tx
         .prepare("SELECT name, type FROM pragma_table_info(?) WHERE pk > 0 ORDER BY cid")?
         .query_map([table], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<Result<_, _>>()?;
-    let is_empty = if let [(key, kind)] = keys.as_slice()
+    let (deleted, is_empty) = if let [(key, kind)] = keys.as_slice()
         && kind.eq_ignore_ascii_case("INTEGER")
     {
         remove_in_order(tx, table, key, rows)?
@@ -303,27 +366,27 @@ pub(crate) fn remove_old_rows(
             ),
             [rows],
         )?;
-        deleted == 0
+        (deleted, deleted == 0)
     };
     if is_empty {
         tx.execute_batch(&format!("DROP TABLE IF EXISTS \"{table}\""))?;
         info!(target: LOG, "Old FTS shadow table {table} torn down.");
     }
-    Ok(())
+    Ok(deleted)
 }
 
 fn place_note(table: &str) -> String {
     format!("fts_teardown_{table}_progress")
 }
 
-/// A note says where the last step ended. So a step does not read the empty start of the table again. Returns `true` if
-/// nothing is left.
+/// A note says where the last step ended. So a step does not read the empty start of the table again. Also returns
+/// whether nothing is left.
 fn remove_in_order(
     tx: &Transaction<'_>,
     table: &str,
     key: &str,
     rows: i64,
-) -> Result<bool, StoreError> {
+) -> Result<(usize, bool), StoreError> {
     let note = place_note(table);
     let start = for_sqlite(meta::integer(tx, &note)?.unwrap_or_default())?;
     let end = tx
@@ -345,14 +408,14 @@ fn remove_in_order(
     };
     let Some(end) = end else {
         meta::delete(tx, &note)?;
-        return Ok(true);
+        return Ok((0, true));
     };
-    tx.execute(
+    let deleted = tx.execute(
         &format!("DELETE FROM \"{table}\" WHERE \"{key}\" > ? AND \"{key}\" <= ?"),
         (start, end),
     )?;
     meta::set(tx, &note, &end.to_string())?;
-    Ok(false)
+    Ok((deleted, false))
 }
 
 /// Writes that the indexes have the present form, if this is true. The index of a newer Hermes keeps its version.

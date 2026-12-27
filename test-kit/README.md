@@ -157,6 +157,18 @@ oracle scripts "$SCRIPTS"  # compare with the files of the same names in crates/
 oracle read HOME ID    # what Hermes reads from a Rust-created HOME/state.db
 ```
 
+`sessions_cli_oracle.py` runs the command line of Hermes on homes that it makes itself: `hermes sessions repair` and the other commands that check, repair and shrink `state.db`. The steps are in `tests/sessions/*_cases.json`, and the answers in the `*_answers.json` file beside each: the output, the exit code, the files with their permissions, and rows of the files. The Rust test `tests/cli_sessions.rs` does the same steps with ferrmes. A part of a name as a third argument records only those cases. A case also compares the report files that it names in `texts`. In `recover_cases.json`, a small script stands in for the `sqlite3` program: it answers with rows that `sqlite3` 3.55.0 once found in the same damaged file with `.recover`, or with rows that the case makes. From the repository root:
+
+```sh
+test-kit/venv/bin/python -B test-kit/sessions_cli_oracle.py test-kit/hermes tests/sessions/core_cases.json > tests/sessions/core_answers.json
+```
+
+`optimize_space_oracle.py` records what `hermes sessions optimize-storage` says about the free disk. The sizes of the file and of the free disk are numbers in the script, so the answers do not depend on the disk of the computer. A Rust test in `src/cli/sessions/optimize.rs` compares with them. From the repository root:
+
+```sh
+test-kit/venv/bin/python -B test-kit/optimize_space_oracle.py test-kit/hermes > tests/sessions/optimize_space.json
+```
+
 `backup_oracle.py` records the `state.db` backup interface on temporary files: the copied rows, emergency retention, archive checks, refusals, and restored epoch. The Rust test `crates/storage/tests/backup.rs` compares with `crates/storage/tests/hermes/backup_answers.json`. From the repository root:
 
 ```sh

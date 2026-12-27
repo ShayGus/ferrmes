@@ -10,7 +10,9 @@ fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
     if let (Some(flag), Some(raw), Some(command)) = (args.next(), args.next(), args.next())
         && (flag == "-p" || flag == "--profile")
-        && (command == "webhook" || command == "whatsapp")
+        && ["webhook", "whatsapp", "sessions", "doctor"]
+            .iter()
+            .any(|known| command == *known)
         && let Some(raw) = raw.to_str()
         && !raw.starts_with('-')
         && !raw.contains(':')

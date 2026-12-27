@@ -30,7 +30,7 @@ const OLD_SUBSTRING_FORMS: [&str; 2] = [
 ];
 
 /// In `state_meta`: the version of the indexes, and the version that Hermes v1.0.8 makes.
-pub(super) const VERSION_KEY: &str = "fts_storage_version";
+pub(crate) const VERSION_KEY: &str = "fts_storage_version";
 pub(crate) const VERSION: &str = "3";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -228,7 +228,7 @@ fn compact(sql: &str) -> String {
 pub(super) const OLD_TABLE: &str = "fts_v22_trash_";
 
 /// Whether tables of an older form wait for their end.
-pub(super) fn has_old_tables(conn: &Connection) -> rusqlite::Result<bool> {
+pub(crate) fn has_old_tables(conn: &Connection) -> rusqlite::Result<bool> {
     Ok(!old_tables(conn)?.is_empty())
 }
 

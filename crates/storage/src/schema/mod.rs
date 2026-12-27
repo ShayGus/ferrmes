@@ -10,7 +10,9 @@ use std::{collections::HashMap, path::Path};
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use rusqlite::{
-    Batch, Connection, OptionalExtension, fallible_iterator::FallibleIterator, types::ValueRef,
+    Batch, Connection, OptionalExtension,
+    fallible_iterator::FallibleIterator,
+    types::{Value, ValueRef},
 };
 use tracing::{debug, warn};
 use uuid::Uuid;
@@ -33,7 +35,7 @@ const META_INDEXES: &str = include_str!("meta_indexes.sql");
 const LATER_OBJECTS: &str = include_str!("later_objects.sql");
 const LIST_REVISION: &str = include_str!("list_revision.sql");
 /// The version of the tables that Hermes v1.0.8 makes.
-const VERSION: i64 = 35;
+pub(crate) const VERSION: i64 = 35;
 /// The name of the file. A copy of the file has the same name.
 const GENERATION: &str = "db_file_generation";
 
@@ -43,10 +45,34 @@ pub(crate) fn exists(conn: &Connection) -> rusqlite::Result<bool> {
         .exists([])
 }
 
-fn version(conn: &Connection) -> rusqlite::Result<Option<i64>> {
+pub(crate) fn version(conn: &Connection) -> rusqlite::Result<Option<i64>> {
     conn.prepare("SELECT version FROM schema_version LIMIT 1")?
         .query_row([], |row| row.get(0))
         .optional()
+}
+
+/// `SQLite` keeps any type in the column. Python compares each number with the steps, and stops at all else.
+fn version_to_compare(conn: &Connection) -> Result<Option<i64>, StoreError> {
+    let value = conn
+        .prepare("SELECT version FROM schema_version LIMIT 1")?
+        .query_row([], |row| row.get(0))
+        .optional()?;
+    let type_name = match value {
+        None => return Ok(None),
+        Some(Value::Integer(version)) => return Ok(Some(version)),
+        // Each step is a whole number, so the part behind the point changes no comparison.
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a number outside of i64 becomes the nearest one, which is on the same side of each step"
+        )]
+        Some(Value::Real(version)) => return Ok(Some(version.floor() as i64)),
+        Some(Value::Null) => "NoneType",
+        Some(Value::Text(_)) => "str",
+        Some(Value::Blob(_)) => "bytes",
+    };
+    Err(StoreError::WrongType(format!(
+        "'<' not supported between instances of '{type_name}' and 'int'"
+    )))
 }
 
 /// Makes what is missing, without the search indexes. A complete file stays as it is, and this does not wait for a
@@ -94,6 +120,15 @@ pub(crate) fn complete(conn: &Connection, database: &Path) -> Result<(), StoreEr
     Ok(())
 }
 
+/// Only the tables, columns and indexes that are missing. The rows stay as they are, and so does the version of the file.
+pub(crate) fn add_declared(conn: &Connection, folder: &Path) -> Result<(), StoreError> {
+    // An index can need a column that an old table does not have.
+    columns::add_missing(conn, folder)?;
+    conn.execute_batch(DECLARED)?;
+    columns::add_missing(conn, folder)?;
+    Ok(conn.execute_batch(META_INDEXES)?)
+}
+
 /// An older Hermes saved messages without the mark that they are visible, and then nobody saw them.
 fn show_hidden_messages(conn: &Connection) -> rusqlite::Result<()> {
     // First a read: also a write that changes nothing waits for other programs.
@@ -116,7 +151,7 @@ pub(crate) fn settle_version(
         std::time::Duration::from_mins(10),
         "state_db_data_migrations",
     );
-    match version(conn)? {
+    match version_to_compare(conn)? {
         Some(version) => older::change_rows(conn, place, index, version),
         None => Ok(mark_new(conn)?),
     }

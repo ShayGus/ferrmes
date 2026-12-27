@@ -510,7 +510,10 @@ impl Run {
             "repair_for" => {
                 let wait = Duration::from_secs(value.as_u64().unwrap());
                 return Ok(
-                    repair::repair_for(wait, &self.path("state.db"), &self.options()).into(),
+                    repair::repair_for(wait, &self.path("state.db"), &self.options(), true)
+                        .strategy
+                        .is_some()
+                        .into(),
                 );
             }
             "backup" => {

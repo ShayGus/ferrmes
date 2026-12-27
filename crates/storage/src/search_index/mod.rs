@@ -37,7 +37,7 @@ use crate::{
     schema::{marks, meta},
 };
 
-pub(crate) use form::{VERSION as INDEX_VERSION, waits_for_user};
+pub(crate) use form::{VERSION as INDEX_VERSION, VERSION_KEY, has_old_tables, waits_for_user};
 pub(crate) use retired::{has_retired, remove_retired};
 
 use form::Form;
@@ -59,7 +59,7 @@ const SUBSTRING_TRIGGERS: [&str; 3] = [
 /// In `state_meta`: the indexes have a gap, so nobody uses them until somebody makes them again.
 pub(crate) const STALE: &str = "fts_stale";
 /// In `state_meta`: how long other programs stopped the repair.
-const DEFERRAL: &str = "fts_rebuild_deferral";
+pub(crate) const DEFERRAL: &str = "fts_rebuild_deferral";
 /// In `state_meta`: how far a program of Hermes is with a new index.
 pub(crate) const HIGH_WATER: &str = "fts_rebuild_high_water";
 pub(crate) const PROGRESS: &str = "fts_rebuild_progress";
@@ -464,7 +464,7 @@ fn bytes_of_message(conn: &Connection, table: &str) -> rusqlite::Result<Option<V
 }
 
 /// Whether somebody can read the table now.
-fn probe(conn: &Connection, table: &str) -> rusqlite::Result<()> {
+pub(crate) fn probe(conn: &Connection, table: &str) -> rusqlite::Result<()> {
     conn.execute_batch(&format!("SELECT * FROM {table} LIMIT 0"))
 }
 

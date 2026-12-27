@@ -455,13 +455,7 @@ impl Config {
 
     /// Whether this profile runs its own gateway beside the one of the user.
     pub(super) fn is_standalone(&self) -> bool {
-        match self.setting("gateway", "standalone") {
-            None | Some(Yaml::Null) => false,
-            Some(Yaml::Text(text)) => is_yes(text),
-            Some(Yaml::List(list)) => !list.is_empty(),
-            Some(Yaml::Map(map)) => !map.is_empty(),
-            Some(value) => value.to_float() != Some(0.0),
-        }
+        is_standalone(&self.file)
     }
 
     /// How long a stop waits for the turns that run.
@@ -574,9 +568,45 @@ impl Config {
     }
 }
 
+/// The settings in `config.yaml`, also if other parts of them have a mistake. A missing file has none. The error is the
+/// kind of the problem, as the log of Hermes names it.
+pub(super) fn settings_alone(home: &Path) -> Result<Yaml, &'static str> {
+    let text = match fs::read(home.join("config.yaml")) {
+        Ok(text) => String::from_utf8(text).map_err(|_| "UnicodeDecodeError")?,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Yaml::Null),
+        Err(error) => {
+            return Err(match error.kind() {
+                io::ErrorKind::PermissionDenied => "PermissionError",
+                io::ErrorKind::IsADirectory => "IsADirectoryError",
+                _ => "OSError",
+            });
+        }
+    };
+    safe_load(&text).map_err(|_| "YAMLError")
+}
+
+/// See [`Config::is_standalone`].
+pub(super) fn is_standalone(file: &Yaml) -> bool {
+    match file
+        .get("gateway")
+        .and_then(|section| section.get("standalone"))
+    {
+        None | Some(Yaml::Null) => false,
+        Some(Yaml::Text(text)) => is_yes(text),
+        Some(Yaml::List(list)) => !list.is_empty(),
+        Some(Yaml::Map(map)) => !map.is_empty(),
+        Some(value) => value.to_float() != Some(0.0),
+    }
+}
+
 /// Whether Hermes takes the text for a yes.
 pub(super) fn is_yes(text: &str) -> bool {
     ["1", "true", "yes", "on"].contains(&text.trim().to_lowercase().as_str())
+}
+
+/// Whether Hermes takes the text for a no. Other texts are none of both.
+pub(super) fn is_no(text: &str) -> bool {
+    ["0", "false", "no", "off"].contains(&text.trim().to_lowercase().as_str())
 }
 
 /// A time below zero is zero.
@@ -615,6 +645,7 @@ fn chat_completions(base_url: &str) -> Option<Url> {
 }
 
 /// The variables from `.env`, and then those of the process. Hermes uses the same order.
+#[derive(Default)]
 pub(super) struct Environment {
     file: HashMap<String, String>,
 }

@@ -1,4 +1,4 @@
-//! Keep the gateway profile lock through restore publication.
+//! Keep the gateway profile lock while a file of the profile changes.
 
 use std::{
     cell::RefCell,
@@ -23,12 +23,12 @@ thread_local! {
     static HELD: RefCell<BTreeMap<PathBuf, File>> = const { RefCell::new(BTreeMap::new()) };
 }
 
-pub(super) struct Maintenance(Vec<PathBuf>);
+pub(crate) struct Maintenance(Vec<PathBuf>);
 
 impl Maintenance {
-    pub(super) fn reserve(homes: [&Path; 2]) -> Result<Self, StoreError> {
+    pub(crate) fn reserve(homes: &[&Path]) -> Result<Self, StoreError> {
         let mut new = Self(Vec::new());
-        let mut homes = homes.map(resolved);
+        let mut homes: Vec<_> = homes.iter().map(|home| resolved(home)).collect();
         homes.sort();
         for home in homes {
             if HELD.with_borrow(|held| held.contains_key(&home)) {

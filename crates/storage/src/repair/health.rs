@@ -26,9 +26,10 @@ const INDEXES: [&str; 2] = ["messages_fts", "messages_fts_trigram"];
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Health {
     Works,
-    /// With the text of `SQLite`, if the disk did not take or give the data.
     Damaged {
-        disk_fault: Option<String>,
+        reason: String,
+        /// The disk did not take or give the data.
+        is_disk_fault: bool,
     },
     /// The check itself did not work, and this is the reason.
     Unknown(String),
@@ -47,7 +48,8 @@ impl Health {
             )
         );
         Self::Damaged {
-            disk_fault: is_disk_fault.then(|| format!("{step}{}", sqlite_message(error))),
+            reason: format!("{step}{}", sqlite_message(error)),
+            is_disk_fault,
         }
     }
 }
@@ -75,12 +77,15 @@ pub(crate) fn check(path: &Path) -> Health {
 }
 
 fn check_reads(conn: &Connection) -> rusqlite::Result<Health> {
-    let damaged = crate::startup_progress::during_check(|| {
+    let problems = crate::startup_progress::during_check(|| {
         let mut check = conn.prepare("PRAGMA integrity_check")?;
-        has_problems(check.query_map([], |row| row.get(0))?)
+        problems(check.query_map([], |row| row.get(0))?)
     })?;
-    if damaged {
-        return Ok(Health::Damaged { disk_fault: None });
+    if let Some(reason) = problems {
+        return Ok(Health::Damaged {
+            reason,
+            is_disk_fault: false,
+        });
     }
     conn.query_row("SELECT COUNT(*) FROM sessions", [], |_| Ok(()))?;
     for index in INDEXES {
@@ -99,10 +104,16 @@ fn check_reads(conn: &Connection) -> rusqlite::Result<Health> {
     Ok(Health::Works)
 }
 
-/// Whether a line of the check is not "ok". An error stops the check itself, for example a fault of the disk.
-fn has_problems(lines: impl Iterator<Item = rusqlite::Result<String>>) -> rusqlite::Result<bool> {
-    let lines = lines.collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(lines.iter().any(|line| !line.eq_ignore_ascii_case("ok")))
+/// The first lines of the check that are not "ok". An error stops the check itself, for example a fault of the disk.
+fn problems(
+    lines: impl Iterator<Item = rusqlite::Result<String>>,
+) -> rusqlite::Result<Option<String>> {
+    const SHOWN: usize = 3;
+
+    let mut lines = lines.collect::<rusqlite::Result<Vec<_>>>()?;
+    lines.retain(|line| !line.eq_ignore_ascii_case("ok"));
+    lines.truncate(SHOWN);
+    Ok((!lines.is_empty()).then(|| lines.join("; ")))
 }
 
 /// Each index keeps new words in memory first. The last statements write them, as a commit does.
@@ -190,7 +201,10 @@ fn health_without_copy(error: &copy::Error) -> Health {
         [ffi::SQLITE_CORRUPT, ffi::SQLITE_NOTADB].contains(&code.extended_code.get())
     });
     if is_damage {
-        Health::Damaged { disk_fault: None }
+        Health::Damaged {
+            reason: error.to_string(),
+            is_disk_fault: false,
+        }
     } else {
         Health::Unknown(format!("could not make the probe copy ({error})"))
     }
@@ -199,8 +213,9 @@ fn health_without_copy(error: &copy::Error) -> Health {
 fn health_of_copy(copy: Health) -> Health {
     match copy {
         Health::Damaged {
-            disk_fault: Some(fault),
-        } => Health::Unknown(format!("the probe copy failed ({fault})")),
+            reason,
+            is_disk_fault: true,
+        } => Health::Unknown(format!("the probe copy failed ({reason})")),
         health => health,
     }
 }
@@ -278,7 +293,10 @@ mod tests {
     #[test]
     fn a_fault_of_the_copy_is_no_damage_of_the_file() {
         let unknown = |reason: &str| Health::Unknown(reason.to_owned());
-        let damaged = || Health::Damaged { disk_fault: None };
+        let damaged = |reason: &str| Health::Damaged {
+            reason: reason.to_owned(),
+            is_disk_fault: false,
+        };
         for (code, text) in [
             (ffi::SQLITE_FULL, Some("database or disk is full")),
             (ffi::SQLITE_IOERR_WRITE, Some("disk I/O error")),
@@ -294,33 +312,45 @@ mod tests {
                 text.map(|text| unknown(&format!("could not make the probe copy ({text})")));
             assert_eq!(
                 health_without_copy(&error(code).into()),
-                without_copy.unwrap_or_else(damaged),
+                without_copy.unwrap_or_else(|| damaged(&sqlite_message(&error(code)))),
             );
             let of_copy =
                 text.map(|text| unknown(&format!("the probe copy failed (a step: {text})")));
             assert_eq!(
                 health_of_copy(Health::damaged("a step: ", &error(code))),
-                of_copy.unwrap_or_else(damaged),
+                of_copy.unwrap_or_else(|| damaged(&format!(
+                    "a step: {}",
+                    sqlite_message(&error(code))
+                ))),
             );
         }
         assert_eq!(
             health_without_copy(&copy::Error::File("no space".to_owned())),
             unknown("could not make the probe copy (no space)")
         );
-        assert_eq!(health_of_copy(damaged()), damaged());
+        assert_eq!(health_of_copy(damaged("x")), damaged("x"));
         assert_eq!(health_of_copy(Health::Works), Health::Works);
     }
 
     #[test]
     fn a_check_that_stops_is_no_line_of_the_check() {
         let line = |line: &str| Ok(line.to_owned());
-        assert_eq!(has_problems([line("ok")].into_iter()), Ok(false));
+        assert_eq!(problems([line("ok")].into_iter()), Ok(None));
         assert_eq!(
-            has_problems([line("OK"), line("row 1 missing")].into_iter()),
-            Ok(true)
+            problems(
+                [
+                    line("OK"),
+                    line("row 1 missing"),
+                    line("2"),
+                    line("3"),
+                    line("4")
+                ]
+                .into_iter()
+            ),
+            Ok(Some("row 1 missing; 2; 3".to_owned()))
         );
         let fault = || error(ffi::SQLITE_IOERR_READ);
-        let end = has_problems([line("row 1 missing"), Err(fault())].into_iter());
+        let end = problems([line("row 1 missing"), Err(fault())].into_iter());
         assert_eq!(end, Err(fault()));
         assert_eq!(
             health_of_copy(Health::damaged("", &end.unwrap_err())),
@@ -333,10 +363,16 @@ mod tests {
     fn a_fault_of_the_disk_under_the_file_is_damage() {
         let health = Health::damaged("", &error(ffi::SQLITE_IOERR));
         assert!(
-            matches!(health, Health::Damaged { disk_fault: Some(fault) } if fault == "disk I/O error")
+            matches!(health, Health::Damaged { reason, is_disk_fault: true } if reason == "disk I/O error")
         );
         let health = Health::damaged("", &error(ffi::SQLITE_ERROR));
-        assert_eq!(health, Health::Damaged { disk_fault: None });
+        assert!(matches!(
+            health,
+            Health::Damaged {
+                is_disk_fault: false,
+                ..
+            }
+        ));
     }
 
     #[test]

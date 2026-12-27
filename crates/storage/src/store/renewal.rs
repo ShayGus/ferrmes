@@ -1,6 +1,9 @@
 //! Drives the change of the search indexes to their present form.
 
 use std::{
+    cell::{Cell, RefCell},
+    ops::ControlFlow,
+    sync::mpsc::{self, RecvTimeoutError},
     thread,
     time::{Duration, Instant},
 };
@@ -15,7 +18,7 @@ use crate::{
     holders::foreign_holders,
     search_index::{
         INDEX_VERSION,
-        renewal::{self, Leftover, RowsPerStep, Step},
+        renewal::{self, Leftover, RenewalStep, RenewalWatch, RowsPerStep, Step},
     },
 };
 
@@ -37,6 +40,15 @@ impl Store {
         self.read_once(|conn| Ok(renewal::is_available(conn)?))
     }
 
+    /// The same as [`renew_search_index_with`](Self::renew_search_index_with), without a watch.
+    ///
+    /// # Errors
+    ///
+    /// If the file does not work, or if another program writes to it all the time.
+    pub fn renew_search_index(&mut self, make_file_smaller: bool) -> Result<Renewal, StoreError> {
+        self.renew_search_index_with(make_file_smaller, None)
+    }
+
     /// Gives the search indexes their present form. An older Hermes stored each message three times, and the present form
     /// needs much less space.
     ///
@@ -46,7 +58,11 @@ impl Store {
     /// # Errors
     ///
     /// If the file does not work, or if another program writes to it all the time.
-    pub fn renew_search_index(&mut self, make_file_smaller: bool) -> Result<Renewal, StoreError> {
+    pub fn renew_search_index_with(
+        &mut self,
+        make_file_smaller: bool,
+        watch: Option<RenewalWatch<'_>>,
+    ) -> Result<Renewal, StoreError> {
         let ended = |unfinished, file| Ok(Renewal { unfinished, file });
         if !self.has_index()? {
             return ended(Some(Unfinished::OutOfUse), FileSize::Same);
@@ -64,30 +80,9 @@ impl Store {
             })?;
         }
 
-        self.drive(|store, rows| {
-            let Some(last) = store.on_writer(renewal::last_message)? else {
-                return Ok(Step::Done);
-            };
-            let step = store.write(|tx| renewal::add_messages(tx, last, rows))?;
-            if step == Step::Done && store.on_writer(renewal::has_all_messages)? {
-                store.write(renewal::finish_messages)?;
-                info!(target: LOG, "Deferred FTS rebuild complete — all messages indexed.");
-            }
-            Ok(step)
-        })?;
-        let mut last_table = None;
-        self.drive(|store, rows| {
-            let Some(table) = store.read_once(|conn| Ok(renewal::next_old_table(conn)?))? else {
-                return Ok(Step::Done);
-            };
-            if last_table.as_ref() != Some(&table) {
-                store.read_once(|conn| renewal::check_place(conn, &table))?;
-                last_table = Some(table);
-                return Ok(Step::NewTable);
-            }
-            store.write(|tx| renewal::remove_old_rows(tx, &table, rows))?;
-            Ok(Step::More)
-        })?;
+        if self.add_all_messages(watch)?.is_break() || self.remove_old_tables(watch)?.is_break() {
+            return ended(Some(Unfinished::Stopped), FileSize::Same);
+        }
         let left = self.read_once(|conn| Ok(Leftover::find(conn)?))?;
         if let Some(unfinished) = left.unfinished() {
             let in_python = |is_true| if is_true { "True" } else { "False" };
@@ -112,7 +107,10 @@ impl Store {
             );
             FileSize::InUse
         } else {
-            self.make_file_smaller()?
+            match self.make_file_smaller_with(watch)? {
+                ControlFlow::Continue(file) => file,
+                ControlFlow::Break(file) => return ended(Some(Unfinished::Stopped), file),
+            }
         };
         let unfinished = self.write(|tx| Ok(renewal::settle(tx)?))?;
         if let Some(unfinished) = unfinished {
@@ -123,12 +121,105 @@ impl Store {
         ended(unfinished, file)
     }
 
+    /// Adds the messages that the present indexes do not have yet.
+    fn add_all_messages(
+        &mut self,
+        watch: Option<RenewalWatch<'_>>,
+    ) -> Result<ControlFlow<()>, StoreError> {
+        let show =
+            |step: RenewalStep<'_>| watch.map_or(ControlFlow::Continue(()), |watch| watch(step));
+        let messages = match watch {
+            Some(_) => self.read_once(renewal::count_messages)?,
+            None => None,
+        };
+        let done = Cell::new(messages.map_or(0, |(done, _)| done));
+        let show_messages = |is_slow| match messages {
+            Some((_, total)) => show(RenewalStep::Messages {
+                done: done.get().min(total),
+                total,
+                is_slow,
+            }),
+            None => ControlFlow::Continue(()),
+        };
+        if messages.is_some() && show_messages(self.has_other_programs()).is_break() {
+            return Ok(ControlFlow::Break(()));
+        }
+        self.drive(
+            |store, rows| {
+                let Some(last) = store.on_writer(renewal::last_message)? else {
+                    return Ok(Step::Done);
+                };
+                let step = store.write(|tx| renewal::add_messages(tx, last, rows))?;
+                if step == Step::More {
+                    done.set(done.get() + rows.unsigned_abs());
+                }
+                if step == Step::Done && store.on_writer(renewal::has_all_messages)? {
+                    store.write(renewal::finish_messages)?;
+                    info!(target: LOG, "Deferred FTS rebuild complete — all messages indexed.");
+                }
+                Ok(step)
+            },
+            show_messages,
+        )
+    }
+
+    /// Empties and removes the tables of the old form.
+    fn remove_old_tables(
+        &mut self,
+        watch: Option<RenewalWatch<'_>>,
+    ) -> Result<ControlFlow<()>, StoreError> {
+        let show =
+            |step: RenewalStep<'_>| watch.map_or(ControlFlow::Continue(()), |watch| watch(step));
+        let table = RefCell::new(OldTable::default());
+        self.drive(
+            |store, rows| {
+                let Some(name) = store.read_once(|conn| Ok(renewal::next_old_table(conn)?))? else {
+                    return Ok(Step::Done);
+                };
+                let mut table = table.borrow_mut();
+                if table.name != name {
+                    let (left, total) = store.read_once(|conn| {
+                        if watch.is_some() {
+                            renewal::count_old_rows(conn, &name)
+                        } else {
+                            renewal::check_place(conn, &name).map(|()| (0, 0))
+                        }
+                    })?;
+                    let count = if table.count == 0 { left } else { table.count };
+                    *table = OldTable {
+                        name,
+                        number: (count + 1).saturating_sub(left).max(1),
+                        count,
+                        done: 0,
+                        total,
+                    };
+                    return Ok(Step::NewTable);
+                }
+                let deleted = store.write(|tx| renewal::remove_old_rows(tx, &name, rows))?;
+                table.done += deleted as u64;
+                Ok(Step::More)
+            },
+            |is_slow| {
+                let table = table.borrow();
+                show(RenewalStep::OldTable {
+                    name: &table.name,
+                    number: table.number,
+                    count: table.count,
+                    done: table.done,
+                    total: table.total,
+                    is_slow,
+                })
+            },
+        )
+    }
+
     /// Repeats a step until nothing is left. While another program has the file open, the steps are short, with pauses in
-    /// between.
+    /// between. `show` gets whether this is so, after each step that is not the last one.
     fn drive(
         &mut self,
         mut step: impl FnMut(&mut Self, i64) -> Result<Step, StoreError>,
-    ) -> Result<(), StoreError> {
+        show: impl Fn(bool) -> ControlFlow<()>,
+    ) -> Result<ControlFlow<()>, StoreError> {
         const SHORTEST_PAUSE: Duration = Duration::from_millis(200);
         const PAUSE_FACTOR: u32 = 4;
 
@@ -139,7 +230,7 @@ impl Store {
         loop {
             let start = Instant::now();
             match step(self, rows.count()) {
-                Ok(Step::Done) => return Ok(()),
+                Ok(Step::Done) => return Ok(ControlFlow::Continue(())),
                 Ok(Step::NewTable) => rows = RowsPerStep::start(),
                 Ok(Step::More) => {}
                 Err(error) if can_pass(&error) && failures + 1 < TRIES => {
@@ -155,6 +246,9 @@ impl Store {
             if last_look.elapsed() >= LOOK_AGAIN {
                 is_shared = self.has_other_programs();
                 last_look = Instant::now();
+            }
+            if show(is_shared).is_break() {
+                return Ok(ControlFlow::Break(()));
             }
             let wanted = if is_shared {
                 RowsPerStep::SHARED
@@ -183,6 +277,54 @@ impl Store {
         self.with_writer(|writer| work(writer.conn).map_err(Into::into))
     }
 
+    /// `SQLite` says nothing while it works, so the watch gets the time each second.
+    fn make_file_smaller_with(
+        &self,
+        watch: Option<RenewalWatch<'_>>,
+    ) -> Result<ControlFlow<FileSize, FileSize>, StoreError> {
+        const TICK: Duration = Duration::from_secs(1);
+        let Some(watch) = watch else {
+            return self.make_file_smaller().map(ControlFlow::Continue);
+        };
+        let [page, pages, free] = self.read_once(|conn| {
+            let number = |name| {
+                conn.query_row(&format!("PRAGMA {name}"), [], |row| row.get::<_, i64>(0))
+                    .map(i64::unsigned_abs)
+            };
+            Ok([
+                number("page_size")?,
+                number("page_count")?,
+                number("freelist_count")?,
+            ])
+        })?;
+        let start = Instant::now();
+        let show = || {
+            watch(RenewalStep::Smaller {
+                elapsed: start.elapsed(),
+                size: pages * page,
+                expected_size: pages.saturating_sub(free) * page,
+            })
+        };
+        let (end, ended) = mpsc::channel::<()>();
+        thread::scope(|scope| {
+            let show = &show;
+            let ticks = scope.spawn(move || {
+                let mut wish = show();
+                while ended.recv_timeout(TICK) == Err(RecvTimeoutError::Timeout) {
+                    wish = show();
+                }
+                wish
+            });
+            let file = self.make_file_smaller();
+            drop(end);
+            let wish = ticks.join().unwrap_or(ControlFlow::Continue(()));
+            Ok(match wish {
+                ControlFlow::Continue(()) => ControlFlow::Continue(file?),
+                ControlFlow::Break(()) => ControlFlow::Break(file?),
+            })
+        })
+    }
+
     /// `SQLite` writes the complete file again, without the empty pages.
     fn make_file_smaller(&self) -> Result<FileSize, StoreError> {
         self.on_writer(|conn| {
@@ -206,6 +348,16 @@ impl Store {
     }
 }
 
+/// The table of the old form that the work is on.
+#[derive(Default)]
+struct OldTable {
+    name: String,
+    number: usize,
+    count: usize,
+    done: u64,
+    total: u64,
+}
+
 /// Whether another try can work: another program can need the file for a moment. A damaged file stays damaged.
 fn can_pass(error: &StoreError) -> bool {
     match error {
@@ -217,12 +369,14 @@ fn can_pass(error: &StoreError) -> bool {
 
 impl Unfinished {
     /// The name that Hermes has for it.
-    pub(crate) fn name(self) -> &'static str {
+    #[must_use]
+    pub fn name(self) -> &'static str {
         match self {
             Self::OutOfUse => "fts5_unavailable",
             Self::Messages => "backfill_incomplete",
             Self::OldTables => "teardown_incomplete",
             Self::OldForm => "layout_drift",
+            Self::Stopped => "stopped",
         }
     }
 }
@@ -238,7 +392,7 @@ mod tests {
     use super::*;
 
     struct Driven {
-        end: Result<(), StoreError>,
+        end: Result<ControlFlow<()>, StoreError>,
         /// The wanted number of rows for each step.
         rows: Vec<i64>,
         time: Duration,
@@ -251,10 +405,13 @@ mod tests {
         let mut steps = steps.into_iter();
         let mut rows = Vec::new();
         let start = Instant::now();
-        let end = store.drive(|_, count| {
-            rows.push(count);
-            steps.next().unwrap()
-        });
+        let end = store.drive(
+            |_, count| {
+                rows.push(count);
+                steps.next().unwrap()
+            },
+            |_| ControlFlow::Continue(()),
+        );
         let time = start.elapsed();
         assert_eq!(steps.count(), 0);
         Driven { end, rows, time }
@@ -277,7 +434,7 @@ mod tests {
             locked(),
             Ok(Step::Done),
         ]);
-        two_times.end.unwrap();
+        assert_eq!(two_times.end.unwrap(), ControlFlow::Continue(()));
         let three_times = drive(vec![locked(), locked(), locked()]);
         assert!(three_times.time >= Duration::from_millis(250 + 500));
         assert!(matches!(
@@ -341,20 +498,23 @@ mod tests {
         let mut other = None;
         let mut rows = Vec::new();
         let start = Instant::now();
-        let end = store.drive(|_, count| {
-            assert!(start.elapsed() < LOOK_AGAIN * 10, "{rows:?}");
-            rows.push(count);
-            if other.is_none() {
-                other = open_in_other_program(&path, "SELECT 1");
-                return Ok(Step::NewTable);
-            }
-            thread::sleep(STEP);
-            Ok(match rows[1..] {
-                [.., before, now] if now < before => Step::Done,
-                _ => Step::More,
-            })
-        });
-        end.unwrap();
+        let end = store.drive(
+            |_, count| {
+                assert!(start.elapsed() < LOOK_AGAIN * 10, "{rows:?}");
+                rows.push(count);
+                if other.is_none() {
+                    other = open_in_other_program(&path, "SELECT 1");
+                    return Ok(Step::NewTable);
+                }
+                thread::sleep(STEP);
+                Ok(match rows[1..] {
+                    [.., before, now] if now < before => Step::Done,
+                    _ => Step::More,
+                })
+            },
+            |_| ControlFlow::Continue(()),
+        );
+        assert_eq!(end.unwrap(), ControlFlow::Continue(()));
         assert!(start.elapsed() >= LOOK_AGAIN, "{rows:?}");
         let mut other = other.unwrap();
         drop(other.stdin.take());
@@ -372,7 +532,7 @@ mod tests {
             Step::Done,
         ];
         let Driven { end, rows, .. } = drive(steps.map(Ok).into());
-        end.unwrap();
+        assert_eq!(end.unwrap(), ControlFlow::Continue(()));
         let start = RowsPerStep::start().count();
         assert_eq!(rows[0], start);
         assert_ne!(rows[1], start);

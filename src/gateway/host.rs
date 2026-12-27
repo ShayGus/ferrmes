@@ -11,6 +11,7 @@ use std::{
     fmt::{self, Write as _},
     fs::{self, DirBuilder, File, OpenOptions, Permissions},
     io::{self, IsTerminal as _, Write as _},
+    iter,
     os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
     thread,
@@ -18,6 +19,7 @@ use std::{
 };
 
 use chrono::Utc;
+use ferrmes_storage::profile_lock::{boot_time, read_record};
 use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::{
@@ -30,9 +32,7 @@ use super::{
     config::is_yes,
     control,
     home::{self, ProfileHome},
-    ownership::{
-        self, Ownership, ProcessRecord, ProcessStat, RunningGateway, is_locked, replace_file,
-    },
+    ownership::{self, Ownership, ProcessRecord, RunningGateway, is_locked, replace_file},
     service::Service,
     stopping::whole_number,
     takeover,
@@ -157,6 +157,27 @@ impl Host {
         self.folder.join(format!("host-{ROLE}.lock"))
     }
 
+    /// For a program that starts no gateway.
+    fn to_look_at(home: &Path) -> Self {
+        Self {
+            folder: folder(|name| env::var(name).ok()),
+            root: home::root_of(home),
+            is_supervised: false,
+            is_standalone: false,
+            service: None,
+        }
+    }
+
+    /// The gateway of the user, if it is the process with this number and says that it serves the profile of this home.
+    ///
+    /// The number comes before the question, because the answer of another gateway proves nothing and can take seconds. Hermes
+    /// asks first, but it keeps the answer, so it waits only once for all profiles.
+    fn served_by(&self, pid: i64, home: &ProfileHome) -> Option<FirstGateway> {
+        let owner = self.owner().filter(|owner| owner.pid == pid)?;
+        FirstGateway::of_owner(owner, self, Duration::ZERO)
+            .filter(|first| first.serves(home.name()))
+    }
+
     /// The gateway that the record names, also when it has ended.
     fn owner(&self) -> Option<Owner> {
         Owner::read_from(&self.record_path(), &self.root)
@@ -245,8 +266,7 @@ impl Host {
     /// Ends another gateway, if something proves that it is the one of this profile.
     fn replace(&self, old: &RunningGateway, home: &ProfileHome) -> Result<(), Declined> {
         let pid = old.pid;
-        let first = FirstGateway::find(self, Duration::ZERO);
-        if let Some(first) = first.filter(|first| first.pid == pid && first.serves(home.name())) {
+        if let Some(first) = self.served_by(pid, home) {
             let profiles = first.profiles.unwrap_or_default();
             tracing::warn!(
                 target: "gateway.run",
@@ -315,7 +335,7 @@ impl Host {
         let profile = home.name();
         let this = i64::from(std::process::id());
         let others = homes_in(&self.root).into_iter().filter_map(|home| {
-            let pid = RunningGateway::find(&home)?.pid;
+            let pid = RunningGateway::find_of(&home)?.pid;
             let is_new = pid != this && first.is_none_or(|first| first.pid != pid);
             is_new.then(|| FirstGateway::of_home(pid, home.path()))
         });
@@ -551,7 +571,7 @@ impl HostRecord {
             role: ROLE,
             home: home.path().display().to_string(),
             pid: this.pid,
-            create_time: this.start_time.and_then(seconds_from_1970),
+            create_time: ownership::process_stat("self").and_then(|stat| stat.created()),
             start_time: this.start_time,
             boot_epoch: boot_epoch(),
             host: "",
@@ -562,6 +582,45 @@ impl HostRecord {
             updated_at: String::new(),
         }
     }
+}
+
+/// Whether this process is the gateway of the user, and it says that it serves the profile of this home.
+pub(super) fn serves(pid: i64, home: &ProfileHome) -> bool {
+    Host::to_look_at(home.path()).served_by(pid, home).is_some()
+}
+
+/// The gateway of the user in a text for the person, if one runs and has this home or another one of its install.
+///
+/// The words are those of `gateway/host_topology.py` of Hermes.
+pub(crate) fn describe_gateway(home: &Path) -> Option<String> {
+    let host = Host::to_look_at(home);
+    let owner = host
+        .owner()
+        .filter(|owner| owner.create_time.is_some() && owner.is_alive(&host.lock_path()))
+        .filter(|owner| !is_of_another_install(&owner.home, home));
+    let (pid, profiles) = if let Some(owner) = owner {
+        (owner.pid, owner.profiles)
+    } else {
+        // A gateway of an older Hermes has no record for the user.
+        let root = ProfileHome::existing(&host.root)?;
+        let pid = RunningGateway::find_of(&root)?.pid;
+        let state = read_record(&root.path().join("gateway_state.json"));
+        let served = state.map(|state| texts(&state["served_profiles"]));
+        let others = served
+            .into_iter()
+            .flatten()
+            .filter(|name| name.trim().to_lowercase() != home::DEFAULT_PROFILE);
+        let first = home::DEFAULT_PROFILE.to_owned();
+        (pid, iter::once(first).chain(others).collect())
+    };
+    let profiles = if profiles.is_empty() {
+        "an unknown profile set".to_owned()
+    } else {
+        profiles.join(", ")
+    };
+    Some(format!(
+        "the host gateway (PID {pid}) serving profiles {profiles}"
+    ))
 }
 
 /// The gateway that a record names. It can have ended.
@@ -637,15 +696,13 @@ impl Owner {
         {
             return false;
         }
-        let Some(ProcessStat {
-            state, start_time, ..
-        }) = ownership::process_stat(&self.pid.to_string())
-        else {
+        let Some(process) = ownership::process_stat(&self.pid.to_string()) else {
             return false;
         };
         let is_same = match (self.start_time, self.create_time) {
-            (Some(recorded), _) => recorded.abs_diff(start_time) <= CLOCK_DRIFT_TICKS,
-            (None, Some(recorded)) => seconds_from_1970(start_time)
+            (Some(recorded), _) => recorded.abs_diff(process.start_time) <= CLOCK_DRIFT_TICKS,
+            (None, Some(recorded)) => process
+                .created()
                 .is_some_and(|created| (created - recorded).abs() < CLOCK_DRIFT),
             (None, None) => false,
         };
@@ -656,7 +713,7 @@ impl Owner {
                 .zip(boot_time())
                 .is_some_and(|(created, boot)| created < boot - BOOT_SLACK);
         let is_locked = is_locked(lock);
-        state != "Z"
+        process.state != "Z"
             && is_same
             && is_locked != Some(false)
             && (!is_from_before_the_boot || is_locked == Some(true))
@@ -682,7 +739,10 @@ enum Answer {
 impl FirstGateway {
     /// Finds the gateway of the user, and waits for its answer for this time.
     fn find(host: &Host, patience: Duration) -> Option<Self> {
-        let owner = host.owner()?;
+        Self::of_owner(host.owner()?, host, patience)
+    }
+
+    fn of_owner(owner: Owner, host: &Host, patience: Duration) -> Option<Self> {
         if !owner.is_alive(&host.lock_path()) {
             return None;
         }
@@ -935,32 +995,14 @@ fn make(folder: &Path) -> io::Result<()> {
 /// The name of this run of the computer, or of the container.
 fn boot_epoch() -> String {
     let boot = fs::read_to_string("/proc/sys/kernel/random/boot_id").unwrap_or_default();
-    let first_process = ownership::process_stat("1").map(|stat| stat.start_time);
+    // Without `/proc`, Hermes has no name for the run.
+    let first_process = ownership::process_stat("1").filter(|_| cfg!(target_os = "linux"));
+    let first_process = first_process.map(|stat| stat.start_time);
     match (boot.trim(), first_process) {
         ("", None) => String::new(),
         (boot, None) => format!("{boot}:"),
         (boot, Some(start_time)) => format!("{boot}:{start_time}"),
     }
-}
-
-/// When the computer started, in seconds from 1970.
-fn boot_time() -> Option<f64> {
-    let stat = fs::read_to_string("/proc/stat").ok()?;
-    stat.lines()
-        .find_map(|line| line.strip_prefix("btime "))?
-        .trim()
-        .parse()
-        .ok()
-}
-
-/// Turns clock ticks from the start of the computer into seconds from 1970.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "the ticks of thousands of years fit in the 53 bits"
-)]
-fn seconds_from_1970(ticks: u64) -> Option<f64> {
-    let ticks_per_second = rustix::param::clock_ticks_per_second();
-    Some(ticks as f64 / ticks_per_second as f64 + boot_time()?)
 }
 
 /// The texts in a JSON list.
@@ -991,6 +1033,11 @@ impl fmt::Display for PythonError<'_> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
     use serde::Deserialize;
 
     use super::*;
@@ -1018,8 +1065,8 @@ mod tests {
     fn a_record_names_a_gateway_that_runs_as_in_hermes() {
         let folder = tempfile::tempdir().unwrap();
         let (path, lock) = (folder.path().join("record"), folder.path().join("lock"));
-        let start = ownership::process_stat("self").unwrap().start_time;
-        let created = seconds_from_1970(start).unwrap();
+        let this = ownership::process_stat("self").unwrap();
+        let (start, created) = (this.start_time, this.created().unwrap());
         let answers: Vec<Answer> =
             serde_json::from_str(include_str!("../../tests/gateway/hermes/records.json")).unwrap();
         assert!(!answers.is_empty());
@@ -1050,5 +1097,59 @@ mod tests {
             );
             drop(holder);
         }
+    }
+
+    /// `_host_gateway_serves_home` of Hermes: `record_names_live_owner` comes before the question to the control socket, so
+    /// the answer of a gateway proves nothing while its record is old or nobody holds the lock of the user. And nobody waits
+    /// for the answer of a gateway with another number: Hermes asks it only once for all profiles (`HOST_GATEWAY_CACHE_TTL_S`).
+    #[tokio::test(flavor = "multi_thread")]
+    async fn only_the_live_gateway_of_the_user_says_which_profiles_it_serves() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().join("home");
+        let named = root.join("profiles/ops");
+        fs::create_dir_all(&named).unwrap();
+        let pid = i64::from(std::process::id());
+        let identity = json!({"pid": pid, "served_profiles": ["default", "ops"]});
+        let socket = tokio::net::UnixListener::bind(root.join("gateway.sock")).unwrap();
+        fs::set_permissions(root.join("gateway.sock"), Permissions::from_mode(0o600)).unwrap();
+        let questions = Arc::new(AtomicUsize::new(0));
+        let asked = Arc::clone(&questions);
+        tokio::spawn(async move {
+            while let Ok((mut client, _)) = socket.accept().await {
+                asked.fetch_add(1, Ordering::Relaxed);
+                let mut question = String::new();
+                let mut reader = BufReader::new(&mut client);
+                reader.read_line(&mut question).await.ok();
+                let answer = json!({"ok": true, "result": identity});
+                client
+                    .write_all(format!("{answer}\n").as_bytes())
+                    .await
+                    .ok();
+            }
+        });
+        let host = Host {
+            folder: folder.path().to_owned(),
+            ..Host::to_look_at(&root)
+        };
+        let start = ownership::process_stat("self").unwrap().start_time;
+        let record = |start: u64| {
+            let record = json!({
+                "role": ROLE, "home": root, "pid": pid, "startTime": start, "bootEpoch": boot_epoch(),
+                "protocolVersion": PROTOCOL,
+            });
+            fs::write(host.record_path(), record.to_string()).unwrap();
+        };
+        let lock = File::create(host.lock_path()).unwrap();
+        let home = ProfileHome::existing(&named).unwrap();
+        let serves = |pid| tokio::task::block_in_place(|| host.served_by(pid, &home).is_some());
+        record(start);
+        assert!(!serves(pid));
+        lock.lock().unwrap();
+        assert!(!serves(pid + 1));
+        assert_eq!(questions.load(Ordering::Relaxed), 0);
+        assert!(serves(pid));
+        record(start + 250);
+        assert!(!serves(pid));
+        assert_eq!(questions.load(Ordering::Relaxed), 1);
     }
 }

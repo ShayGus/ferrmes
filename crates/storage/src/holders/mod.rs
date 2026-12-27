@@ -12,9 +12,14 @@ mod foreign;
 mod locks;
 mod orphans;
 
+#[cfg(target_os = "macos")]
+pub(crate) use commands::arguments;
 #[cfg(test)]
 pub(crate) use commands::can_be_hermes_on;
-pub(crate) use commands::command_line;
-pub(crate) use foreign::{Holder, foreign_holders, holds_deleted_log, uses_deleted_log};
+pub(crate) use commands::{command_line, describe, words};
+pub(crate) use foreign::{
+    Holder, count, deleted_log_holders, deleted_path, foreign_holders, holds_deleted_log,
+    uses_deleted_log,
+};
 pub(crate) use locks::log_write_lock_holders;
 pub(crate) use orphans::end_orphans;

@@ -58,7 +58,7 @@ pub use event::{
 pub use file_cache::{CacheError, CachedFile, CloseFolder, FileCache, FileHint, FileKind};
 pub use listener::ListenError;
 pub use notices::Notices;
-pub use platform_lock::ScopedLockOwner;
+pub use platform_lock::{ScopedLockOwner, own_command};
 pub use proxies::Proxies;
 pub use relay::{
     RelayChannel, RelayDescriptor, RelayIdentity, RelayIdentityProvider, RelayLinkError,
@@ -74,8 +74,8 @@ pub use text::{TextUnit, split, without_markdown};
 pub use url_safety::UrlPolicy;
 pub use webhooks::{
     WebhookChannel, WebhookDelivery, WebhookProfile, WebhookRuntime, WebhookSettings,
-    WebhookSubscription, WebhookSubscriptions, default_channel_home, normalize_profile,
-    profile_layout, select_profile,
+    WebhookSubscription, WebhookSubscriptions, default_channel_home, is_live_profile,
+    is_profile_name, live_profiles, normalize_profile, profile_layout, select_profile,
 };
 pub use whatsapp::{WhatsAppChannel, WhatsAppSettings, WhatsAppTranscriber};
 

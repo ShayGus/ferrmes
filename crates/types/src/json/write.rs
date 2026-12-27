@@ -31,6 +31,14 @@ pub(super) fn push_unit(json: &mut String, unit: u16) {
     }
 }
 
+/// One character of a string for a file in UTF-8. Only the characters that JSON does not allow have an escape.
+pub(super) fn push_control(json: &mut String, ch: char) {
+    match u16::try_from(u32::from(ch)) {
+        Ok(unit) if ch < ' ' || matches!(ch, '"' | '\\') => push_unit(json, unit),
+        _ => json.push(ch),
+    }
+}
+
 /// Python writes `1e-05` and `1e+16`, where Rust writes `1e-5` and `1e16`.
 #[must_use]
 pub fn float(number: f64) -> String {

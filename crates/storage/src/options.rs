@@ -31,7 +31,13 @@ pub struct StoreOptions {
 impl StoreOptions {
     /// Hermes looks for the program that keeps the chats by its name, and it has only one.
     pub(crate) fn check_provider(&self, path: &Path) -> Result<(), StoreError> {
-        match &self.database.now().provider {
+        let settings = self.database.now();
+        let provider = match self.database.provider_from {
+            ProviderFrom::Variables => &settings.provider,
+            ProviderFrom::Literal => &settings.literal_provider,
+            ProviderFrom::Nothing => &None,
+        };
+        match provider {
             Some(provider) if provider != "sqlite" => Err(StoreError::UnknownProvider {
                 provider: provider.clone(),
                 home: self
@@ -84,9 +90,24 @@ pub struct DatabaseSettings {
     pub(crate) synchronous: Option<Yaml>,
     /// `persistence.provider`, if it has a value.
     provider: Option<String>,
+    /// The same before the names of variables were replaced.
+    literal_provider: Option<String>,
+    provider_from: ProviderFrom,
     /// `sessions.search_slow_ms`, if it is a number.
     search_slow_ms: Option<f64>,
     source: Option<Source>,
+}
+
+/// Which provider counts. The rules are those of `_provider_for_home` in `persistence_assembly.py` of Hermes.
+#[derive(Clone, Copy, Debug, Default)]
+enum ProviderFrom {
+    /// The home of the program: names of variables have their values.
+    #[default]
+    Variables,
+    /// Another home: its `config.yaml` as it is.
+    Literal,
+    /// Another home without `config.yaml`: these settings are borrowed, and it has `sqlite`.
+    Nothing,
 }
 
 /// Where a new connection finds the present settings.
@@ -157,6 +178,35 @@ impl DatabaseSettings {
         }
     }
 
+    /// The settings for a home that has no `config.yaml`. Hermes takes all of them from the home of the program, but not the
+    /// provider: without a file of its own, a home has `sqlite`.
+    #[must_use]
+    pub fn for_a_home_without_settings(self) -> Self {
+        Self {
+            provider_from: ProviderFrom::Nothing,
+            ..self
+        }
+    }
+
+    /// The settings of a home that is not the one of the program. Hermes does not replace the names of variables in its
+    /// provider.
+    #[must_use]
+    pub fn for_another_home(self) -> Self {
+        Self {
+            provider_from: ProviderFrom::Literal,
+            ..self
+        }
+    }
+
+    /// The journal that `config.yaml` asks for: `delete` or `wal`.
+    #[must_use]
+    pub fn configured_journal(&self) -> &'static str {
+        match self.now().journal {
+            ConfiguredJournal::Delete => "delete",
+            ConfiguredJournal::Unset | ConfiguredJournal::WriteAheadLog => "wal",
+        }
+    }
+
     /// The settings for a connection that opens now.
     pub(crate) fn now(&self) -> Cow<'_, Self> {
         let Some(Source(file)) = &self.source else {
@@ -171,9 +221,11 @@ impl DatabaseSettings {
             let variables = variables.get_or_init(|| (file.variables)());
             variables.as_ref().and_then(|variable| variable(name))
         };
-        let read = text
-            .and_then(|text| Self::parse(&text, |text| expand_variables(&text, variable)))
-            .filter(|_| !matches!(variables.get(), Some(None)));
+        let read =
+            text.and_then(|text| Self::parse(&text, |text| expand_variables(&text, variable)));
+        // Hermes keeps no older one: when nobody can read the file of another home, it has `sqlite`.
+        let literal_provider = read.as_ref().and_then(|read| read.literal_provider.clone());
+        let read = read.filter(|_| !matches!(variables.get(), Some(None)));
         let mut last_good = file
             .last_good
             .lock()
@@ -181,7 +233,10 @@ impl DatabaseSettings {
         if let Some(read) = read {
             *last_good = read;
         }
-        Cow::Owned(last_good.clone())
+        Cow::Owned(Self {
+            literal_provider,
+            ..last_good.clone()
+        })
     }
 
     /// The log names each search that takes at least so many milliseconds.
@@ -194,6 +249,7 @@ impl DatabaseSettings {
         match safe_load(yaml) {
             Ok(file @ Yaml::Map(_)) => Some(Self {
                 provider: provider_in(&file, &expand),
+                literal_provider: provider_in(&file, &|text| text),
                 search_slow_ms: search_slow_ms_in(&file, &expand),
                 ..Self::from_section(&file, &expand)
             }),
@@ -232,6 +288,8 @@ impl DatabaseSettings {
             sizes: sizes.collect(),
             synchronous: setting("synchronous"),
             provider: None,
+            literal_provider: None,
+            provider_from: ProviderFrom::default(),
             search_slow_ms: None,
             source: None,
         }

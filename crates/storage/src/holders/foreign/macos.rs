@@ -1,6 +1,7 @@
 //! The open files of all programs on macOS, from the library `libproc` of the system.
 
 use std::{
+    collections::BTreeSet,
     ffi::OsStr,
     fs, io,
     os::unix::ffi::OsStrExt,
@@ -152,7 +153,23 @@ fn is_zombie(pid: u32) -> bool {
         .is_some_and(|info| info.pbi_status == ZOMBIE)
 }
 
+/// The number of the file counts here, because the system shows the name as the program wrote it.
+pub(crate) fn count(database: &Path) -> Option<usize> {
+    let id = FileId::read(&resolved(database)).ok()?;
+    let mut pids = BTreeSet::new();
+    walk(&mut |file| {
+        if file.id == id {
+            pids.insert(file.pid);
+        }
+    });
+    Some(pids.len())
+}
+
 pub(crate) fn uses_deleted_log(database: &Path) -> bool {
+    !deleted_log_holders(database).is_empty()
+}
+
+pub(crate) fn deleted_log_holders(database: &Path) -> Vec<u32> {
     static SCAN: LazyLock<Scan> = LazyLock::new(|| {
         Scan::new(|show| {
             walk(show);
@@ -170,14 +187,19 @@ pub(crate) fn uses_deleted_log(database: &Path) -> bool {
     // second name, such as one in a backup.
     let is_lost = |id, path: &Path| FileId::read(path).ok() != Some(id);
     match SCAN.holders(database, watched, is_lost) {
-        Ok(found) => !found.is_empty(),
+        Ok(found) => {
+            let mut pids: Vec<_> = found.iter().map(|file| file.pid).collect();
+            let mut known = BTreeSet::new();
+            pids.retain(|pid| known.insert(*pid));
+            pids
+        }
         Err(error) => {
             debug!(
                 target: HERMES_LOG,
                 "deleted-WAL holder scan failed for {}: {error}",
                 show_path(database),
             );
-            false
+            Vec::new()
         }
     }
 }

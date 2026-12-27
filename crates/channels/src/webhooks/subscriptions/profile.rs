@@ -175,6 +175,41 @@ fn checked_name(name: String) -> Result<String, String> {
     Ok(name)
 }
 
+/// The names of the profiles in the folder `profiles` of a Hermes home, without the default one. A folder is a profile
+/// only if it has one of its files.
+///
+/// # Errors
+///
+/// If nobody can list the folder. A missing one has no profiles.
+pub fn live_profiles(profiles: &Path) -> io::Result<Vec<String>> {
+    if !profiles.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut names = Vec::new();
+    for entry in fs::read_dir(profiles)? {
+        if let Ok(name) = entry?.file_name().into_string()
+            && name != "default"
+            && is_live_profile(profiles, &name)
+        {
+            names.push(name);
+        }
+    }
+    names.sort_unstable();
+    Ok(names)
+}
+
+/// Whether the folder `profiles` has a profile with this name that was not deleted.
+#[must_use]
+pub fn is_live_profile(profiles: &Path, name: &str) -> bool {
+    is_profile_name(name) && live(profiles, name)
+}
+
+/// Whether a profile can have this name.
+#[must_use]
+pub fn is_profile_name(name: &str) -> bool {
+    valid_name(name) && name.len() <= 64
+}
+
 fn live(profiles: &Path, name: &str) -> bool {
     let path = profiles.join(name);
     let markers = [

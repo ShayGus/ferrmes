@@ -4,7 +4,7 @@ use std::{fs, os::unix::ffi::OsStrExt, path::Path};
 
 use crate::{
     files::{LOG, SHARED_MEMORY, beside, folder::profile_home},
-    hermes_format::{abspath, normpath},
+    hermes_format::{abspath, is_whitespace, normpath},
 };
 
 const PROGRAMS: [&str; 3] = ["hermes", "hermes-agent", "hermes-acp"];
@@ -17,6 +17,54 @@ pub(crate) fn command_line(pid: u32) -> Option<Vec<String>> {
     let text = String::from_utf8_lossy(&bytes);
     let text = text.strip_suffix('\0').unwrap_or(&text);
     (!bytes.is_empty()).then(|| text.split('\0').map(str::to_owned).collect())
+}
+
+/// The same on each system.
+pub(crate) fn words(pid: u32) -> Option<Vec<String>> {
+    #[cfg(target_os = "macos")]
+    let words = arguments(pid);
+    #[cfg(not(target_os = "macos"))]
+    let words = command_line(pid);
+    words.filter(|words| !words.is_empty())
+}
+
+/// The system gives nothing for a program of another user.
+#[cfg(target_os = "macos")]
+pub(crate) fn arguments(pid: u32) -> Option<Vec<String>> {
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+
+    let pid = Pid::from_u32(pid);
+    let mut system = System::new().ok()?;
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&[pid]),
+        false,
+        ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always),
+    );
+    let arguments = system.process(pid)?.cmd().iter();
+    let arguments = arguments.map(|argument| argument.to_string_lossy().into_owned());
+    Some(arguments.collect())
+}
+
+/// `PID 123 (hermes gateway run)`.
+pub(crate) fn describe(pid: u32) -> String {
+    describe_arguments(pid, words(pid).unwrap_or_default())
+}
+
+fn describe_arguments(pid: u32, mut arguments: Vec<String>) -> String {
+    const SHOWN: usize = 80;
+    let Some(program) = arguments.first_mut() else {
+        return format!("PID {pid} (command line unavailable)");
+    };
+    if let Some((_, name)) = program.rsplit_once('/') {
+        *program = name.to_owned();
+    }
+    let line = arguments.join(" ");
+    let words: Vec<_> = line
+        .split(is_whitespace)
+        .filter(|word| !word.is_empty())
+        .collect();
+    let line: String = words.join(" ").chars().take(SHOWN).collect();
+    format!("PID {pid} ({line})")
 }
 
 /// Whether the program is a Hermes that can have this database open.
@@ -361,5 +409,14 @@ mod tests {
                 Some(Target::Script("/opt/run_agent.py"))
             );
         }
+    }
+
+    /// The answer is that of `describe_holder_pid` in `holders.py` of Hermes.
+    #[test]
+    fn a_program_is_shown_by_its_name_and_the_start_of_its_words() {
+        let long = "x".repeat(90);
+        let line = words(&["/opt/bin/hermes", "gateway", " run\n", &long]);
+        let expected = format!("PID 7 (hermes gateway run {})", "x".repeat(61));
+        assert_eq!(describe_arguments(7, line), expected);
     }
 }

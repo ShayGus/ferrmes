@@ -5,6 +5,7 @@
 
 #[cfg(test)]
 mod bridge;
+mod command;
 mod config;
 mod control;
 mod disk;
@@ -19,6 +20,7 @@ mod outages;
 mod outbox;
 mod ownership;
 mod privacy;
+mod profiles;
 mod recovery;
 mod repetition;
 mod rpc;
@@ -56,9 +58,12 @@ use tracing::level_filters::LevelFilter;
 
 use crate::logging::Log;
 
+pub(crate) use command::CommandHome;
 pub(crate) use home::{HomeSources, root_of};
 pub(crate) use host::Manner;
+pub(crate) use host::describe_gateway;
 pub(crate) use ownership::replace_lifecycle_file;
+pub(crate) use profiles::Profiles;
 
 use config::{Config, ConfigError, Environment};
 use control::{ControlError, ControlSocket};

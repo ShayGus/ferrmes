@@ -24,11 +24,10 @@ use crate::{
     },
     hermes_format::show_path,
     holders::foreign_holders,
+    maintenance::Maintenance,
 };
 
-use super::{
-    DEFAULT_MAX_BYTES, Staging, WAIT, copy::safe_copy, maintenance::Maintenance, verify::verify,
-};
+use super::{DEFAULT_MAX_BYTES, Staging, WAIT, copy::safe_copy, verify::verify};
 
 pub(super) const RESTORE_LOG: &str = "hermes_cli.backup_restore";
 const WAIT_STEP: Duration = Duration::from_millis(250);
@@ -111,7 +110,7 @@ fn reserved_restore(
     before_publish: Option<&mut dyn FnMut() -> io::Result<()>>,
 ) -> Result<bool, StoreError> {
     let target = resolved(dst);
-    let _maintenance = Maintenance::reserve([folder_of(dst), folder_of(&target)])?;
+    let _maintenance = Maintenance::reserve(&[folder_of(dst), folder_of(&target)])?;
     let canonical = dst.file_name().is_some_and(|n| n == "state.db")
         || target.file_name().is_some_and(|n| n == "state.db");
     let floor = if canonical {
