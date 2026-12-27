@@ -39,7 +39,7 @@ pub struct Appended {
     pub canonical: Option<CanonicalRow>,
 }
 
-/// Whether an input made a fresh row, updated a row it owned, or took the current stored value.
+/// How Hermes labels a row outcome in a batch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RowDisposition {
     Appended,
@@ -312,7 +312,7 @@ fn write_chunk(
     if counts.0 > 0 {
         add_to_counts(tx, session, counts.0, counts.1)?;
     }
-    finish_chunk(tx, session, messages, pending)
+    finish_chunk(tx, session, messages, pending, counts.0)
 }
 
 // Hermes stamps a skipped restored message from the active row after all writes in its chunk.
@@ -332,17 +332,11 @@ fn finish_chunk(
     session: &SessionId,
     messages: &mut [BatchMessage],
     pending: Vec<PendingRow>,
+    inserted: usize,
 ) -> Result<Chunk, StoreError> {
-    let inserted: HashSet<_> = pending
-        .iter()
-        .filter_map(|row| match row {
-            PendingRow::Ready(row) if row.disposition == RowDisposition::Appended => Some(row.id),
-            _ => None,
-        })
-        .collect();
     let mut chunk = Chunk::default();
     for (item, pending) in messages.iter_mut().zip(pending) {
-        let mut row = match pending {
+        let row = match pending {
             PendingRow::Ready(mut row) => {
                 if row.disposition == RowDisposition::Appended {
                     row.snapshot = Some(repair::inserted_snapshot(tx, row.id)?);
@@ -352,16 +346,27 @@ fn finish_chunk(
             PendingRow::Restored => repair::restored_outcome(tx, session, item)?,
             PendingRow::MissingAddress | PendingRow::Insert => None,
         };
-        if let Some(row) = &mut row {
-            if inserted.contains(&row.id) {
-                row.disposition = RowDisposition::Appended;
-            }
+        if let Some(row) = &row {
             item.message.uid.clone_from(&row.uid);
             item.links.clone_from(&row.links);
         } else {
             chunk.missing_address = true;
         }
         chunk.rows.extend(row);
+    }
+    if !chunk.missing_address && inserted > 0 && inserted < chunk.rows.len() {
+        // Hermes labels the highest distinct outcome IDs as appended, even when an unresolved target outranks an insert.
+        let mut ids: Vec<_> = chunk.rows.iter().map(|row| row.id).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        let cutoff = ids[ids.len() - inserted];
+        for row in &mut chunk.rows {
+            if row.id >= cutoff {
+                row.disposition = RowDisposition::Appended;
+            } else if row.disposition == RowDisposition::Appended {
+                row.disposition = RowDisposition::Repaired;
+            }
+        }
     }
     Ok(chunk)
 }
