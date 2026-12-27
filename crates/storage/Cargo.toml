@@ -21,7 +21,7 @@ indexmap = { workspace = true, features = ["serde"] }
 nix = { version = "0.29.0", default-features = false, features = ["fs", "user"] }
 regex.workspace = true
 rusqlite = { workspace = true, features = ["backup", "fallible_uint"] }
-rustix = { workspace = true, features = ["process", "fs"] }
+rustix = { workspace = true, features = ["fs", "param", "process", "time"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

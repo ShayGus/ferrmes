@@ -53,7 +53,8 @@ impl CommandHome {
     }
 }
 
-/// The options of another profile. A profile without settings uses those of the one in `ours`, but not its provider.
+/// The options of a profile, which can be the one in `ours`. A profile without settings uses those of the one in `ours`, but
+/// not its provider.
 pub(super) async fn options_for(home: &Path, ours: &StoreOptions) -> StoreOptions {
     if !home.join("config.yaml").exists() {
         return StoreOptions {
@@ -64,7 +65,14 @@ pub(super) async fn options_for(home: &Path, ours: &StoreOptions) -> StoreOption
         };
     }
     let config = Config::read(home).await;
-    options(home, &config.unwrap_or_else(|_| Config::without_files()))
+    let options = options(home, &config.unwrap_or_else(|_| Config::without_files()));
+    if fs::canonicalize(home).ok() == ours.home {
+        return options;
+    }
+    StoreOptions {
+        database: options.database.for_another_home(),
+        ..options
+    }
 }
 
 fn options(home: &Path, config: &Config) -> StoreOptions {

@@ -310,17 +310,22 @@ impl Home {
     fn start_gateway(&self, name: &str, more: &Value) -> Child {
         let folder = self.path().join(name);
         let program = self.user.path().canonicalize().unwrap().join("hermes");
-        fs::write(&program, "read -r end\nexit 0\n").unwrap();
+        fs::write(&program, "echo\nread -r end\nexit 0\n").unwrap();
         let mut words = vec![program.to_str().unwrap()];
         if let Some((_, profile)) = name.rsplit_once('/') {
             words.extend(["--profile", profile]);
         }
         words.extend(["gateway", "run"]);
-        let process = Command::new("sh")
+        let mut process = Command::new("sh")
             .args(&words)
             .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
             .spawn()
             .unwrap();
+        // `spawn` can return a moment before the system knows the new command. The line comes after that.
+        let mut line = [0];
+        let output = process.stdout.as_mut().unwrap();
+        output.read_exact(&mut line).unwrap();
         let stat = fs::read_to_string(format!("/proc/{}/stat", process.id())).unwrap();
         let started_at = stat.rsplit_once(')').unwrap().1.split_whitespace().nth(19);
         let started_at: u64 = started_at.unwrap().parse().unwrap();

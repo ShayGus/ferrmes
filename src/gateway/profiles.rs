@@ -25,7 +25,7 @@ pub(crate) struct Profiles {
 }
 
 impl Profiles {
-    /// Finds the profiles that exist. The options of a profile without settings are those of `home`.
+    /// Finds the profiles that exist. A profile without settings has those of `home`, but not its provider.
     pub(crate) async fn find(home: &CommandHome) -> Result<Self, String> {
         let root = root_of(&home.given);
         let profiles = root.join("profiles");
@@ -61,7 +61,7 @@ impl Profiles {
 }
 
 fn gateway_of(home: &Path) -> Option<RunningGateway> {
-    RunningGateway::find(&ProfileHome::existing(home)?)
+    RunningGateway::find_of(&ProfileHome::existing(home)?)
 }
 
 /// The homes in the folder `profiles`. `found` is what a look into it gave.
