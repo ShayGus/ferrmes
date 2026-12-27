@@ -5,12 +5,12 @@ use std::{
     collections::BTreeMap,
     fmt::Write as _,
     fs::{self, File, OpenOptions, Permissions},
-    io::{Read as _, Seek as _, SeekFrom, Write as _},
+    io::{BufRead as _, BufReader, Read as _, Seek as _, SeekFrom, Write as _},
     os::{fd::OwnedFd, unix::fs::PermissionsExt as _},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
-        Mutex,
+        Mutex, RwLock,
         atomic::{AtomicUsize, Ordering},
     },
     thread,
@@ -27,6 +27,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 const TABLES: &str = include_str!("../crates/storage/tests/hermes/tables.sql");
+
+/// A new process has the open files of all threads of this test until it is the new program, and the commands count each
+/// process that has a store open. So no process starts while a thread makes the files of a case.
+static STARTS: RwLock<()> = RwLock::new(());
+
+const LOCKED_FILE: &str = "FERRMES_LOCKED_FILE";
 
 #[derive(Deserialize)]
 struct Case {
@@ -146,6 +152,7 @@ impl Home {
     }
 
     fn make(steps: &[Step]) -> Self {
+        let _no_start = STARTS.read().unwrap();
         let home = Self {
             user: tempfile::tempdir().unwrap(),
         };
@@ -207,7 +214,8 @@ impl Home {
             .iter()
             .map(|(name, value)| (name, value.replace("<home>", shown_home)));
         let terminal = step.terminal.then(open_terminal);
-        let mut program = Command::new(env!("CARGO_BIN_EXE_ferrmes"))
+        let mut program = Command::new(env!("CARGO_BIN_EXE_ferrmes"));
+        program
             .args(arguments)
             .current_dir(&home)
             .env_clear()
@@ -219,9 +227,8 @@ impl Home {
                 theirs.try_clone().unwrap().into()
             }))
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
+            .stderr(Stdio::piped());
+        let mut program = start(&mut program);
         let stdin = program.stdin.take();
         let mut start = Vec::new();
         if let Some(text) = &step.interrupt {
@@ -316,12 +323,12 @@ impl Home {
             words.extend(["--profile", profile]);
         }
         words.extend(["gateway", "run"]);
-        let mut process = Command::new("sh")
-            .args(&words)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
+        let mut process = start(
+            Command::new("sh")
+                .args(&words)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped()),
+        );
         // `spawn` can return a moment before the system knows the new command. The line comes after that.
         let mut line = [0];
         let output = process.stdout.as_mut().unwrap();
@@ -468,8 +475,14 @@ fn open_terminal() -> (OwnedFd, File) {
     (ours, theirs)
 }
 
+fn start(program: &mut Command) -> Child {
+    let _no_open_store = STARTS.write().unwrap();
+    program.spawn().unwrap()
+}
+
 /// A program that has the file open until its input ends.
 fn hold(path: &Path) -> Child {
+    let _no_open_store = STARTS.write().unwrap();
     Command::new("cat")
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -478,13 +491,40 @@ fn hold(path: &Path) -> Child {
         .unwrap()
 }
 
+/// A program that writes to the file until its input ends: this test program, with only `another_program_writes`.
+fn lock(path: &Path) -> Child {
+    let mut program = start(
+        Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "another_program_writes", "--ignored"])
+            .arg("--nocapture")
+            .env(LOCKED_FILE, path)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped()),
+    );
+    let output = BufReader::new(program.stdout.as_mut().unwrap());
+    let mut lines = output.lines().map(Result::unwrap);
+    assert!(lines.any(|line| line.ends_with("it has the lock")));
+    program
+}
+
+#[test]
+#[ignore = "the cases with `locked` start it as another program"]
+fn another_program_writes() {
+    let Some(path) = std::env::var_os(LOCKED_FILE) else {
+        return;
+    };
+    let conn = open(Path::new(&path));
+    conn.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    println!("it has the lock");
+    std::io::stdin().read_to_end(&mut Vec::new()).unwrap();
+}
+
 fn answer(case: &Case, moving: &Moving) -> Value {
     let home = Home::make(&case.setup);
-    let lock = case.locked.as_ref().map(|name| {
-        let conn = open(&home.path().join(name));
-        conn.execute_batch("BEGIN EXCLUSIVE").unwrap();
-        conn
-    });
+    let writer = case
+        .locked
+        .as_ref()
+        .map(|name| lock(&home.path().join(name)));
     let gateways = case.gateways.iter();
     let gateways: Vec<_> = gateways
         .map(|(name, more)| home.start_gateway(name, more))
@@ -498,11 +538,10 @@ fn answer(case: &Case, moving: &Moving) -> Value {
         .iter()
         .map(|step| home.run(step, moving))
         .collect();
-    for mut holder in holder.into_iter().chain(gateways) {
+    for mut holder in writer.into_iter().chain(holder).chain(gateways) {
         drop(holder.stdin.take());
         holder.wait().unwrap();
     }
-    drop(lock);
     let files = home.files(moving);
     let rows: Vec<_> = case
         .queries
