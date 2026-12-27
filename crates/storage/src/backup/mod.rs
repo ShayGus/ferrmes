@@ -145,6 +145,8 @@ impl<'a> BackupAdmin<'a> {
     /// the destination's epoch is unreadable, another gateway owns the profile, or publication is refused.
     /// The callback, when supplied, runs before publication with other `SQLite` writers held off on the page-copy route.
     ///
+    /// If the page copy fails after calling `before_publish`, the fallback can call it again.
+    ///
     /// # Errors
     /// Returns an error if the handle is read-only or the test guard rejects either path.
     pub fn restore_from(

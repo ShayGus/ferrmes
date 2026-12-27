@@ -33,7 +33,7 @@ const TARGET_STEP_SECONDS: f64 = 0.1;
 const MAX_HOLD_SECONDS: f64 = 0.25;
 
 pub(super) fn safe_copy(src: &Path, dst: &Path, wait: Duration) -> bool {
-    match copy(src, dst, wait) {
+    match copy(src, dst, wait, || {}) {
         Ok(()) => true,
         Err(error) => {
             tracing::warn!(target: BACKUP_LOG, "SQLite safe copy failed for {}: {error}", crate::hermes_format::show_path(src));
@@ -42,7 +42,12 @@ pub(super) fn safe_copy(src: &Path, dst: &Path, wait: Duration) -> bool {
     }
 }
 
-fn copy(src: &Path, dst: &Path, wait: Duration) -> Result<(), StoreError> {
+fn copy(
+    src: &Path,
+    dst: &Path,
+    wait: Duration,
+    between_rollback_steps: impl FnMut(),
+) -> Result<(), StoreError> {
     test_run::check(src)?;
     test_run::check(dst)?;
     let file_error = |source| StoreError::File {
@@ -72,14 +77,19 @@ fn copy(src: &Path, dst: &Path, wait: Duration) -> Result<(), StoreError> {
         }
         None => return Err(file_error(io::Error::other("snapshot destination is open"))),
     }
-    let result = copy_pages(src, dst, wait);
+    let result = copy_pages(src, dst, wait, between_rollback_steps);
     if result.is_err() {
         fs::remove_file(dst).ok();
     }
     result
 }
 
-fn copy_pages(src: &Path, dst: &Path, wait: Duration) -> Result<(), StoreError> {
+fn copy_pages(
+    src: &Path,
+    dst: &Path,
+    wait: Duration,
+    between_rollback_steps: impl FnMut(),
+) -> Result<(), StoreError> {
     let wal = read_start(src, 19)
         .or_else(|| {
             src.is_file()
@@ -95,7 +105,7 @@ fn copy_pages(src: &Path, dst: &Path, wait: Duration) -> Result<(), StoreError> 
         // A write by another connection restarts a stepped snapshot, but WAL readers do not block commits.
         whole(&source, &mut output, &mut busy, WAL_BUSY_PAUSE)
     } else {
-        rollback(&source, &mut output, &mut busy, || {})
+        rollback(&source, &mut output, &mut busy, between_rollback_steps)
     }
 }
 
@@ -204,6 +214,9 @@ fn rollback(
                 f64::from(if restarted { progress.pagecount } else { last } - progress.remaining);
             rate.total = progress.pagecount;
             rate.seconds += elapsed.as_secs_f64();
+            if !done {
+                between_steps();
+            }
             if restarted {
                 break;
             }
@@ -211,7 +224,6 @@ fn rollback(
                 return Ok(());
             }
             previous = Some(progress.remaining);
-            between_steps();
         }
         // Rate has units of pages/s; the time budget bounds how long each step holds up a writer.
         #[expect(
@@ -251,31 +263,45 @@ mod tests {
             )
             .unwrap();
         writer.busy_timeout(Duration::ZERO).unwrap();
-        let source = LiveConnection::read_only(&src).unwrap();
-        let mut destination = Connection::open(&dst).unwrap();
-        let mut committed = false;
-        rollback(
-            &source,
-            &mut destination,
-            &mut Busy::new(Duration::from_secs(1)),
-            || {
-                if !committed {
-                    writer
-                        .execute(
-                            "INSERT INTO messages VALUES ('committed between steps')",
-                            [],
-                        )
-                        .unwrap();
-                    committed = true;
-                }
-            },
-        )
-        .unwrap();
-        assert!(committed);
-        let found = destination.query_row("SELECT count(*), (SELECT body FROM messages ORDER BY rowid DESC LIMIT 1) FROM messages", [],
-            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))).unwrap();
+        let mut commits = 0;
+        let result = copy(&src, &dst, Duration::from_secs(1), || {
+            commits += 1;
+            assert!(
+                commits <= 2 * (MAX_RESTARTS + 1),
+                "the copy did not bound its restarts"
+            );
+            writer
+                .execute("INSERT INTO messages VALUES ('live turn')", [])
+                .unwrap();
+        });
+        assert!(
+            commits >= 2,
+            "the writer did not get in on successive steps"
+        );
+        let outcome = match result {
+            Ok(()) => {
+                let destination = Connection::open(&dst).unwrap();
+                let integrity: String = destination
+                    .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+                    .unwrap();
+                serde_json::json!([true, dst.exists(), integrity])
+            }
+            Err(error) => {
+                assert!(
+                    error.to_string().contains("written continuously"),
+                    "{error}"
+                );
+                serde_json::json!([false, dst.exists(), null])
+            }
+        };
         let answers: serde_json::Value =
             serde_json::from_str(include_str!("../../tests/hermes/backup_answers.json")).unwrap();
-        assert_eq!(serde_json::json!(found), answers["rollback_between_steps"]);
+        assert!(
+            answers["rollback_between_steps"]
+                .as_array()
+                .unwrap()
+                .contains(&outcome),
+            "{outcome}"
+        );
     }
 }

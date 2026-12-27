@@ -178,17 +178,17 @@ def record(home):
         writer.executescript("""PRAGMA journal_mode=DELETE; CREATE TABLE messages (body TEXT);
             WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i<1000)
             INSERT INTO messages SELECT hex(zeroblob(2048)) FROM seq;""")
-        committed = False
+        commits = 0
         real_connect = sqlite3.connect
 
         class ScheduledCopy(sqlite3.Connection):
             def backup(self, target, *, pages=-1, progress=None, **kwargs):
                 def step(status, remaining, total):
-                    nonlocal committed
+                    nonlocal commits
+                    if status == sqlite3.SQLITE_OK:
+                        writer.execute("INSERT INTO messages VALUES ('live turn')")
+                        commits += 1
                     progress(status, remaining, total)
-                    if status == sqlite3.SQLITE_OK and remaining and not committed:
-                        writer.execute("INSERT INTO messages VALUES ('committed between steps')")
-                        committed = True
                 return super().backup(target, pages=pages, progress=step, **kwargs)
 
         def connect(path, *args, **kwargs):
@@ -197,12 +197,34 @@ def record(home):
             return real_connect(path, *args, **kwargs)
 
         with patch.object(sqlite3, 'connect', connect):
-            assert Admin(rollback).backup_to(rollback_copy)
-        assert committed
-        with closing(sqlite3.connect(rollback_copy)) as copied_db:
-            answer['rollback_between_steps'] = copied_db.execute(
-                "SELECT count(*), (SELECT body FROM messages ORDER BY rowid DESC LIMIT 1) FROM messages"
-            ).fetchone()
+            copied = Admin(rollback).backup_to(rollback_copy)
+        assert commits >= 2
+        if copied:
+            with closing(sqlite3.connect(rollback_copy)) as copied_db:
+                assert copied_db.execute('PRAGMA integrity_check').fetchone() == ('ok',)
+        else:
+            assert not rollback_copy.exists()
+        # Hermes' upstream test allows both endings. The measured step rate picks one.
+        answer['rollback_between_steps'] = [[True, True, 'ok'], [False, False, None]]
+
+    dst, src = home / 'live.db', home / 'callback-snapshot.db'
+    with closing(sqlite3.connect(dst)) as conn:
+        conn.executescript("PRAGMA journal_mode=WAL; CREATE TABLE note(body); INSERT INTO note VALUES ('live')")
+    with closing(sqlite3.connect(src)) as conn:
+        conn.executescript("PRAGMA page_size=4096; CREATE TABLE note(body); INSERT INTO note VALUES ('saved')")
+    calls = 0
+
+    def before_publish():
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            with closing(sqlite3.connect(src)) as conn:
+                conn.executescript('PRAGMA page_size=8192; VACUUM')
+
+    restored = Admin(dst, read_only=False).restore_from(src, before_publish=before_publish)
+    with closing(sqlite3.connect(dst)) as conn:
+        answer['fallback_callback'] = [restored, calls, conn.execute('SELECT body FROM note').fetchone()[0]]
+    assert answer['fallback_callback'] == [True, 2, 'saved']
     answer['preflight_cap'] = {'default': default_cap, 'at_cap': refused,
                                'above_cap': Path(skipped['path']).is_file()}
     return answer

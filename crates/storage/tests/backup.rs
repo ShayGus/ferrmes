@@ -403,6 +403,45 @@ fn back_003_before_publish_can_stop_restore_without_changing_pages() {
 }
 
 #[test]
+fn back_003_fallback_calls_before_publish_again_after_a_page_copy_error() {
+    let home = tempfile::tempdir().unwrap();
+    let dst = home.path().join("live.db");
+    let snap = home.path().join("snapshot.db");
+    Connection::open(&dst)
+        .unwrap()
+        .execute_batch(
+            "PRAGMA journal_mode=WAL; CREATE TABLE note(body); INSERT INTO note VALUES ('live')",
+        )
+        .unwrap();
+    Connection::open(&snap)
+        .unwrap()
+        .execute_batch(
+            "PRAGMA page_size=4096; CREATE TABLE note(body); INSERT INTO note VALUES ('saved')",
+        )
+        .unwrap();
+    let mut calls = 0;
+    let mut before_publish = || {
+        calls += 1;
+        if calls == 1 {
+            // Changing page size after the first step makes SQLite restart and refuse the WAL destination.
+            Connection::open(&snap)
+                .unwrap()
+                .execute_batch("PRAGMA page_size=8192; VACUUM")
+                .unwrap();
+        }
+        Ok(())
+    };
+    let restored = BackupAdmin::new(&dst, true)
+        .restore_from(&snap, Some(&mut before_publish))
+        .unwrap();
+    let row: String = Connection::open(&dst)
+        .unwrap()
+        .query_row("SELECT body FROM note", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(json!([restored, calls, row]), answer("fallback_callback"));
+}
+
+#[test]
 fn back_003_fallback_never_replaces_an_inode_with_a_foreign_holder() {
     use std::os::unix::fs::MetadataExt;
     let home = tempfile::tempdir().unwrap();

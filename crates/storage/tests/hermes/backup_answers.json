@@ -57,6 +57,11 @@
     "OSError",
     "RuntimeError"
   ],
+  "fallback_callback": [
+    true,
+    2,
+    "saved"
+  ],
   "higher": [
     true,
     [
@@ -184,8 +189,16 @@
     3
   ],
   "rollback_between_steps": [
-    1001,
-    "committed between steps"
+    [
+      true,
+      true,
+      "ok"
+    ],
+    [
+      false,
+      false,
+      null
+    ]
   ],
   "verify": {
     "capped": {
