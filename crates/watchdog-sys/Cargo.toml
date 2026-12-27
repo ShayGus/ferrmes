@@ -1,0 +1,20 @@
+[package]
+name = "ferrmes-watchdog-sys"
+version.workspace = true
+edition.workspace = true
+description = "Native process termination and thread diagnostics for the gateway watchdog."
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+libc = "0.2.192"
+
+[lints.rust]
+unsafe_code = "deny"
+unused_must_use = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+unused = { level = "deny", priority = -1 }
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }

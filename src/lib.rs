@@ -7,6 +7,7 @@
 mod cli;
 mod gateway;
 mod logging;
+pub mod startup_watchdog;
 
 use std::error::Error;
 

@@ -14,6 +14,7 @@ use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::Utc;
 use serde_json::{Value, json};
 use std::{
+    io,
     path::{Path, PathBuf},
     process::ExitCode,
 };
@@ -39,6 +40,26 @@ pub struct WebhookSubscription {
     signature: Option<String>,
     batch_max: Option<String>,
     batch_window: Option<f64>,
+}
+
+#[derive(Debug, thiserror::Error)]
+enum CommandError {
+    #[error("{0}")]
+    Input(String),
+    #[error(transparent)]
+    Write(#[from] io::Error),
+}
+
+impl From<String> for CommandError {
+    fn from(text: String) -> Self {
+        Self::Input(text)
+    }
+}
+
+impl From<&str> for CommandError {
+    fn from(text: &str) -> Self {
+        Self::Input(text.to_owned())
+    }
 }
 
 fn values(items: &str) -> Vec<&str> {
@@ -164,14 +185,15 @@ impl WebhookSubscription {
         mut self,
         home: &Path,
         registered: &dyn Fn(&str) -> bool,
-    ) -> Result<(String, Value, bool), String> {
+    ) -> Result<(String, Value, bool), CommandError> {
         let batch = self.batch()?;
         self.name = strip(&self.name).to_lowercase().replace(' ', "-");
         if !profile::valid_name(&self.name) {
             return Err(format!(
                 "Invalid name '{}'. Use lowercase alphanumeric with hyphens/underscores.",
                 self.name
-            ));
+            )
+            .into());
         }
         if self.deliver.is_empty() {
             self.deliver = "log".into();
@@ -180,7 +202,7 @@ impl WebhookSubscription {
             return Err(format!(
                 "Unknown delivery target '{}'. Use a platform name such as 'telegram'; pass its chat ID separately with --deliver-chat-id.",
                 self.deliver
-            ));
+            ).into());
         }
         if self.description.is_empty() {
             self.description = format!("Agent-created subscription: {}", self.name);
@@ -244,15 +266,31 @@ impl WebhookSubscriptions {
         home: PathBuf,
         registered: impl Fn(&str) -> bool + Send + 'static,
     ) -> ExitCode {
+        let command_home = home.clone();
         let request = spawn_blocking(move || {
             let settings = config::settings(&home);
-            let base = config::base_url(&home, &settings)?;
+            let base = config::base_url(&home, &settings).map_err(CommandError::from)?;
             self.prepare(&home, &base, &registered)
         })
         .await;
         match request {
             Ok(Ok(None)) => ExitCode::SUCCESS,
             Ok(Ok(Some(post))) => post.send().await,
+            Ok(Err(CommandError::Write(error)))
+                if ferrmes_storage::disk_space::no_space_error(&error) =>
+            {
+                let notice = ferrmes_storage::disk_space::disk_notice(
+                    &command_home,
+                    "This command could not finish.",
+                    Some(&command_home),
+                );
+                eprintln!("Error: {notice}");
+                ExitCode::FAILURE
+            }
+            Ok(Err(CommandError::Write(error))) => {
+                println!("Error: {error}");
+                ExitCode::FAILURE
+            }
             Ok(Err(message)) => {
                 println!("{message}");
                 ExitCode::FAILURE
@@ -269,18 +307,24 @@ impl WebhookSubscriptions {
         home: &Path,
         base: &str,
         registered: &dyn Fn(&str) -> bool,
-    ) -> Result<Option<post::Post>, String> {
+    ) -> Result<Option<post::Post>, CommandError> {
         match self {
             Self::Subscribe(options) => {
-                let (name, route, updated) = options
-                    .save(home, registered)
-                    .map_err(|e| format!("Error: {e}"))?;
+                let (name, route, updated) =
+                    options
+                        .save(home, registered)
+                        .map_err(|error| match error {
+                            CommandError::Input(text) => {
+                                CommandError::Input(format!("Error: {text}"))
+                            }
+                            CommandError::Write(error) => CommandError::Write(error),
+                        })?;
                 display::saved(home, base, &name, &route, updated);
             }
             Self::List => display::list(base, &store::object(&home.join(FILE)), registered),
             Self::Remove(name) => {
                 let name = strip(&name).to_lowercase();
-                if store::remove(home, &name).map_err(|e| format!("Error: {e}"))? {
+                if store::remove(home, &name)? {
                     println!("  Removed webhook subscription: {name}");
                 } else {
                     println!("  No subscription named '{name}'.");
@@ -288,13 +332,16 @@ impl WebhookSubscriptions {
                 }
             }
             Self::Test { name, payload } => {
-                return post::Post::prepare(home, base, &name, post::Action::Test(payload));
+                return post::Post::prepare(home, base, &name, post::Action::Test(payload))
+                    .map_err(CommandError::from);
             }
             Self::Pending(name) => {
-                return post::Post::prepare(home, base, &name, post::Action::Pending);
+                return post::Post::prepare(home, base, &name, post::Action::Pending)
+                    .map_err(CommandError::from);
             }
             Self::Flush(name) => {
-                return post::Post::prepare(home, base, &name, post::Action::Flush);
+                return post::Post::prepare(home, base, &name, post::Action::Flush)
+                    .map_err(CommandError::from);
             }
         }
         Ok(None)

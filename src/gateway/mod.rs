@@ -7,6 +7,7 @@
 mod bridge;
 mod config;
 mod control;
+mod disk;
 mod home;
 mod host;
 mod ids;
@@ -73,7 +74,7 @@ use tickets::Tickets;
 
 use ferrmes_channels::HERMES_VERSION;
 /// The exit code that asks a supervisor to start the gateway again.
-const RESTART_ME: u8 = 75;
+pub(crate) const RESTART_ME: u8 = 75;
 /// How long the connections have to send their last events when the gateway stops.
 const TIME_TO_SAY_GOODBYE: Duration = Duration::from_secs(5);
 /// How long the gateway waits for a disk that does not answer when it stops, as in Hermes.
@@ -119,7 +120,7 @@ enum Problem {
     #[error(transparent)]
     Control(#[from] ControlError),
     #[error("cannot open the log files")]
-    Log(#[source] io::Error),
+    Log { folder: PathBuf, source: io::Error },
     #[error("{} did not open", path.display())]
     Storage { path: PathBuf, source: StorageError },
     #[error("cannot open a network port on this computer")]
@@ -128,6 +129,31 @@ enum Problem {
     Signals(#[source] io::Error),
     #[error("cannot prepare the connection to model servers")]
     Llm(#[from] reqwest::Error),
+}
+
+impl GatewayError {
+    /// Use the CLI's one-line full-disk diagnostic for an unhandled operating system write refusal.
+    #[must_use]
+    pub fn command_disk_notice(&self) -> Option<String> {
+        use ferrmes_storage::disk_space::{disk_notice, no_space_error, process_paths};
+        let (folder, error) = match &self.0 {
+            Problem::Home(HomeError::Unusable { path, source })
+            | Problem::Config(ConfigError::Read { path, source })
+            | Problem::Ownership(OwnershipError::Write { path, source })
+            | Problem::Control(ControlError { path, source }) => (path.parent(), source),
+            Problem::Log { folder, source } => (Some(folder.as_path()), source),
+            _ => return None,
+        };
+        if !no_space_error(error) {
+            return None;
+        }
+        let (_, home) = process_paths()?;
+        Some(disk_notice(
+            &home,
+            "This command could not finish.",
+            folder.filter(|path| !path.as_os_str().is_empty()),
+        ))
+    }
 }
 
 /// Who this gateway is. It does not change while it runs.
@@ -277,10 +303,8 @@ async fn serve(
             return Ok(decline(&declined));
         }
     };
-    if let Err(error) = log.add_gateway() {
-        ownership.remove_process();
-        return Err(Problem::Log(error));
-    }
+    config.configure_watchdog(home.path(), &env);
+    open_gateway_log(&home, &ownership, &mut log)?;
     if let Some(mistake) = mistake {
         warn_of_mistake(&home, &mistake);
     }
@@ -333,6 +357,20 @@ async fn serve(
     });
     let requests = StopRequests::new(signals, &gateway.home, gateway.ownership.process());
     gateway.run(listener, role, requests, window).await
+}
+
+fn open_gateway_log(
+    home: &ProfileHome,
+    ownership: &Ownership,
+    log: &mut Log,
+) -> Result<(), Problem> {
+    log.add_gateway().map_err(|source| {
+        ownership.remove_process();
+        Problem::Log {
+            folder: home.path().join("logs"),
+            source,
+        }
+    })
 }
 
 fn warn_of_mistake(home: &ProfileHome, mistake: &ConfigError) {
@@ -425,7 +463,9 @@ impl Gateway {
                 tracing::error!(target: "gateway.run", "The network port failed: {error}");
             }
         });
+        crate::startup_watchdog::disarm();
         let state = tokio::spawn(Arc::clone(&self).keep_the_state());
+        tokio::spawn(disk::keep_reserve(self.hang_up.clone()));
         if self.is_only_for_chats {
             tracing::info!(
                 target: "gateway.run_sessions_only",

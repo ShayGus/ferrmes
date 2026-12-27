@@ -54,6 +54,6 @@ jobs:
           persist-credentials: false
       - uses: actions-rust-lang/setup-rust-toolchain@v2
       - name: Check all targets
-        run: cargo clippy -p ferrmes-storage -p ferrmes-open-file-lock --all-targets --locked
+        run: cargo clippy -p ferrmes-storage -p ferrmes-open-file-lock -p ferrmes-watchdog-sys --all-targets --locked
       - name: Run tests
-        run: cargo test -p ferrmes-storage -p ferrmes-open-file-lock --locked
+        run: cargo test -p ferrmes-storage -p ferrmes-open-file-lock -p ferrmes-watchdog-sys --locked

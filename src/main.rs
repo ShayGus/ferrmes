@@ -5,6 +5,7 @@ use ferrmes::{Cli, with_causes};
 use tokio::runtime::Runtime;
 
 fn main() -> ExitCode {
+    let _startup = Cli::prepare_process();
     let mut args = std::env::args_os().skip(1);
     if let (Some(flag), Some(raw), Some(command)) = (args.next(), args.next(), args.next())
         && (flag == "-p" || flag == "--profile")
@@ -31,7 +32,11 @@ fn main() -> ExitCode {
     match ended {
         Ok(code) => code,
         Err(error) => {
-            eprintln!("ferrmes: {}", with_causes(&error));
+            if let Some(notice) = error.command_disk_notice() {
+                eprintln!("Error: {notice}");
+            } else {
+                eprintln!("ferrmes: {}", with_causes(&error));
+            }
             ExitCode::FAILURE
         }
     }

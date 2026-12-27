@@ -1,6 +1,7 @@
 //! Runs the program as the `hermes` command runs it, with a model server that follows a script.
 
 mod chats;
+mod disk_watchdog;
 mod hermes;
 mod kit;
 mod saved;

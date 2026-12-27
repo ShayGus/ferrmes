@@ -225,6 +225,10 @@ The `outages` part takes about 8 minutes, because Hermes waits up to one minute 
 
 When a full gateway replaces one with `--sessions-only`, it can exit with 75 while the old gateway still holds the lock. The script allows up to eight attempts for this case and saves only a run in which the new gateway stays.
 
+## Answers for the disk reserve and startup watchdog
+
+Run `test-kit/venv/bin/python test-kit/disk_watchdog_oracle.py test-kit/hermes` from the root of the repository. Compare its output with `tests/gateway/hermes/disk-watchdog.json`. It runs only in temporary homes, caps the pages in a test database to provoke `SQLITE_FULL`, and substitutes an operating system write refusal for a full filesystem. The watchdog record omits live times and process IDs. The Rust tests compare the recorded return values, notices and files without Python. The Linux CLI test uses `cc` to build a write-refusal shim for the tested child process only.
+
 ## Answers for JSON in Rust
 
 `json_oracle.py` writes what Python makes of each file of the public [JSONTestSuite](https://github.com/nst/JSONTestSuite) (commit `1ef36fa`, MIT licence). The files and the answers are in `crates/types/tests/json_test_suite`, and `cargo test` compares the JSON type of `crates/types` with them. Use the Python version of Hermes:

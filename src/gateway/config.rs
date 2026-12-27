@@ -343,6 +343,39 @@ impl Config {
         self.file.get(section)?.get(name)
     }
 
+    pub(super) fn configure_watchdog(&self, home: &Path, env: &Environment) {
+        use crate::startup_watchdog::{ENABLE_ENV, TIMEOUT_ENV, configure};
+        let value = self.setting("gateway", "startup_watchdog");
+        let enabled = match value {
+            Some(Yaml::Null | Yaml::Bool(false)) => false,
+            Some(Yaml::Text(text)) => !env.expand(text).is_empty(),
+            Some(Yaml::List(items)) => !items.is_empty(),
+            Some(Yaml::Map(items)) => !items.is_empty(),
+            Some(number @ (Yaml::Float(_) | Yaml::Integer(_))) => number.to_float() != Some(0.0),
+            _ => true,
+        };
+        let timeout = self
+            .setting("gateway", "startup_watchdog_timeout_seconds")
+            .and_then(|value| match value {
+                Yaml::Null => None,
+                Yaml::Text(text) => Some(env.expand(text)),
+                other => Some(other.to_string()),
+            });
+        let explicit = |name| {
+            std::env::var_os(name)
+                .map(|value| value.to_string_lossy().into_owned())
+                .or_else(|| env.value(name))
+        };
+        configure(
+            home.to_owned(),
+            super::RESTART_ME,
+            explicit(ENABLE_ENV).as_deref(),
+            explicit(TIMEOUT_ENV).as_deref(),
+            enabled,
+            timeout.as_deref(),
+        );
+    }
+
     fn number(&self, section: &str, name: &str) -> Option<f64> {
         self.setting(section, name)?.to_float()
     }

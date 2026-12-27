@@ -61,6 +61,7 @@ pub(crate) fn repair(path: &Path, options: &StoreOptions) -> bool {
 }
 
 pub(crate) fn repair_for(wait: Duration, path: &Path, options: &StoreOptions) -> bool {
+    crate::startup_progress::report(Duration::from_mins(15), "state_db_repair");
     if !path.exists() {
         return false;
     }

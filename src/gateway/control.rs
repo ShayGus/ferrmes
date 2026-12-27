@@ -52,8 +52,8 @@ const FOR_OTHERS: u32 = 0o077;
 #[derive(Debug, thiserror::Error)]
 #[error("cannot open the control socket {path}", path = .path.display())]
 pub(crate) struct ControlError {
-    path: PathBuf,
-    source: io::Error,
+    pub(super) path: PathBuf,
+    pub(super) source: io::Error,
 }
 
 /// The open socket and its files. The files are removed when this value is dropped.

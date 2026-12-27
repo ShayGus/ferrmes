@@ -77,7 +77,39 @@ struct Run {
     force: bool,
 }
 
+struct ProcessGuard;
+
+impl Drop for ProcessGuard {
+    fn drop(&mut self) {
+        crate::startup_watchdog::disarm();
+    }
+}
+
 impl Cli {
+    /// Starts startup-only protection before building the runtime or processing arguments.
+    #[must_use]
+    pub fn prepare_process() -> impl Drop {
+        let args = std::env::args_os().skip(1).collect::<Vec<_>>();
+        let is_gateway = args
+            .windows(2)
+            .any(|pair| pair[0] == "gateway" && pair[1] == "run");
+        if is_gateway && let Some(home) = ferrmes_storage::disk_space::process_home() {
+            crate::startup_watchdog::arm(home, gateway::RESTART_ME);
+        }
+        Self::release_reserve_before_start();
+        ProcessGuard
+    }
+
+    fn release_reserve_before_start() {
+        use ferrmes_storage::disk_space::{Reserve, process_paths};
+        if let Some((root, home)) = process_paths() {
+            let reserve = Reserve::at(&root);
+            if reserve.release_if_full() {
+                eprintln!("Warning: {}", reserve.release_notice(&home));
+            }
+        }
+    }
+
     /// Runs the command. It returns the exit code when the command has ended.
     ///
     /// # Errors

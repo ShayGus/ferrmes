@@ -75,8 +75,11 @@ pub(crate) fn check(path: &Path) -> Health {
 }
 
 fn check_reads(conn: &Connection) -> rusqlite::Result<Health> {
-    let mut check = conn.prepare("PRAGMA integrity_check")?;
-    if has_problems(check.query_map([], |row| row.get(0))?)? {
+    let damaged = crate::startup_progress::during_check(|| {
+        let mut check = conn.prepare("PRAGMA integrity_check")?;
+        has_problems(check.query_map([], |row| row.get(0))?)
+    })?;
+    if damaged {
         return Ok(Health::Damaged { disk_fault: None });
     }
     conn.query_row("SELECT COUNT(*) FROM sessions", [], |_| Ok(()))?;

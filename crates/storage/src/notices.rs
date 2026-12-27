@@ -3,13 +3,13 @@
 //! The texts and the rules are from `storage_user_copy.py`, `storage_errors.py` and `storage_space.py` of Hermes (MIT, see
 //! test-kit/HERMES-LICENSE).
 
-use std::{io::Write, path::Path, sync::LazyLock};
+use std::{path::Path, sync::LazyLock};
 
 use regex::Regex;
-use rustix::io::Errno;
 
 use crate::{
     Store,
+    disk_space::no_space_at,
     error::{says_damage, says_disk_full},
     hermes_format::{is_whitespace, show_path},
     options::profile_option,
@@ -59,13 +59,18 @@ impl<'a> Notices<'a> {
     /// Explains an error of the file. This writes a small file for a moment, to know if the disk is full.
     #[must_use]
     pub fn explain(&self, error: &str) -> StorageFailure {
+        self.explain_with_probe(error, no_space_at)
+    }
+
+    fn explain_with_probe(&self, error: &str, probe: impl FnOnce(&Path) -> bool) -> StorageFailure {
         let cause = if names_index_damage(error) {
             "fts_index"
         } else {
             cause_in(error)
         };
         // On a full disk, the first open can say "disk I/O error" or "unable to open database file".
-        let is_full = matches!(cause, "disk" | "unknown") && self.is_out_of_space(error);
+        let is_full =
+            matches!(cause, "disk" | "unknown") && (says_disk_full(error) || probe(self.home));
         let cause = if is_full { "disk" } else { cause };
         let option = &self.option;
         let doctor = || format!("Run `hermes {option}doctor --fix` to diagnose and repair.");
@@ -254,7 +259,7 @@ impl<'a> Notices<'a> {
     /// Whether the disk is full, by this error or by a try. Only for a failure that surely saved nothing.
     #[must_use]
     pub fn is_out_of_space(&self, error: &str) -> bool {
-        says_disk_full(error) || has_no_space(self.home)
+        says_disk_full(error) || no_space_at(self.home)
     }
 }
 
@@ -310,18 +315,6 @@ fn names_index_damage(error: &str) -> bool {
         && (says_damage(&text) || text.starts_with("fts5:") && text.contains("corrupt"))
 }
 
-/// Whether the disk has no space for a new file. The number of free bytes does not say it: a user can have a limit, and a
-/// full disk can show free space. A folder that is missing or read-only is another problem.
-fn has_no_space(folder: &Path) -> bool {
-    let probe = tempfile::Builder::new()
-        .prefix(".space-probe-")
-        .tempfile_in(folder)
-        // A full disk can still take an empty file.
-        .and_then(|mut file| file.write_all(&[0; 4096]));
-    let error = probe.err().and_then(|error| Errno::from_io_error(&error));
-    matches!(error, Some(Errno::NOSPC | Errno::DQUOT))
-}
-
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -330,6 +323,26 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+
+    // DISK-004: a full home explains ambiguous open failures, but cannot replace a known cause.
+    #[test]
+    fn disk_watchdog_ambiguous_open_failure_checks_for_a_full_home() {
+        let home = tempfile::tempdir().unwrap();
+        let notices = Notices::new("default", home.path(), "<home>");
+        let expected: Value = serde_json::from_str(include_str!(
+            "../../../tests/gateway/hermes/disk-watchdog.json"
+        ))
+        .unwrap();
+        for (error, pair) in expected["diagnosis"].as_object().unwrap() {
+            assert_eq!(notices.explain(error).code, pair["room"]);
+            assert_eq!(
+                notices
+                    .explain_with_probe(error, |path| path == home.path())
+                    .code,
+                pair["full"]
+            );
+        }
+    }
 
     #[derive(Deserialize)]
     struct Case {

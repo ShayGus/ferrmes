@@ -6,7 +6,8 @@ use rusqlite::{Connection, Transaction, TransactionBehavior};
 use tracing::{debug, error, warn};
 
 use crate::{
-    Store, StoreError,
+    SqliteProblem, Store, StoreError,
+    disk_space::{Reserve, process_paths},
     error::{
         is_disk_error, is_file_damage, is_index_damage, is_lock, is_out_of_rows, sqlite_message,
     },
@@ -97,7 +98,20 @@ impl Store {
         wait: Duration,
         work: impl FnMut(&Transaction<'_>) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
-        self.lease()?.holder.write(wait, work)
+        let result = self
+            .lease()
+            .and_then(|lease| lease.holder.write(wait, work));
+        if result
+            .as_ref()
+            .is_err_and(|error| error.sqlite_problem() == Some(SqliteProblem::DiskFull))
+            && let Some((root, home)) = process_paths()
+        {
+            let reserve = Reserve::at(&root);
+            if reserve.release() {
+                warn!(target: LOG, "{}", reserve.release_notice(&home));
+            }
+        }
+        result
     }
 }
 
@@ -272,6 +286,81 @@ mod tests {
 
     fn error(code: i32, text: &str) -> rusqlite::Error {
         rusqlite::Error::SqliteFailure(ffi::Error::new(code), Some(text.to_owned()))
+    }
+
+    // DISK-002: SQLITE_FULL during a real store transaction releases its process root's reserve.
+    #[test]
+    fn disk_watchdog_store_releases_the_reserve_on_sqlite_full() {
+        const CHILD: &str = "FERRMES_TEST_STORE_FULL_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            let folder = tempfile::tempdir().unwrap();
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "store::write::tests::disk_watchdog_store_releases_the_reserve_on_sqlite_full",
+                    "--nocapture",
+                ])
+                .env("HERMES_HOME", folder.path())
+                .env("HOME", folder.path().parent().unwrap())
+                .env(CHILD, "1")
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            let answer: serde_json::Value = serde_json::from_str(include_str!(
+                "../../../../tests/gateway/hermes/disk-watchdog.json"
+            ))
+            .unwrap();
+            assert_eq!(
+                folder.path().join(crate::disk_space::RESERVE_NAME).exists(),
+                answer["store"]["reserve_exists"]
+            );
+            let expected = answer["reserve"]["released_notice"]
+                .as_str()
+                .unwrap()
+                .replace(
+                    "<home>",
+                    &format!("~/{}", folder.path().file_name().unwrap().to_str().unwrap()),
+                );
+            assert_eq!(
+                String::from_utf8_lossy(&output.stderr)
+                    .matches(&expected)
+                    .count(),
+                1
+            );
+            return;
+        }
+        let log = tracing_subscriber::fmt()
+            .with_writer(std::io::stderr)
+            .with_ansi(false)
+            .finish();
+        let _log = tracing::subscriber::set_default(log);
+        let root = std::path::PathBuf::from(std::env::var_os("HERMES_HOME").unwrap());
+        let store = Store::open_alone(&root.join("state.db"), StoreOptions::default()).unwrap();
+        store.with_conn(|conn| {
+            conn.execute("CREATE TABLE fixture (data BLOB)", [])
+                .unwrap();
+            let pages: i64 = conn
+                .query_one("PRAGMA page_count", [], |row| row.get(0))
+                .unwrap();
+            conn.pragma_update(None, "max_page_count", pages).unwrap();
+        });
+        Reserve::at(&root).ensure(1);
+        assert!(root.join(crate::disk_space::RESERVE_NAME).exists());
+        for _ in 0..2 {
+            let result = store.write(|tx| {
+                tx.execute("INSERT INTO fixture VALUES (zeroblob(1048576))", [])?;
+                Ok(())
+            });
+            assert_eq!(
+                result.unwrap_err().sqlite_problem(),
+                Some(SqliteProblem::DiskFull)
+            );
+        }
     }
 
     /// The rules are those of `_execute_write` in Hermes.

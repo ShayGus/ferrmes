@@ -185,3 +185,75 @@ fn hermes_standalone_commands_use_suffix_and_resolve_parent_components() {
         );
     }
 }
+
+// DISK-002, DISK-004 and DISK-005: make just the child's probe or publication write fail, not its disk.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn disk_watchdog_cli_recovers_a_quota_refusal_and_reports_failed_writes() {
+    use std::fs;
+
+    let folder = tempfile::tempdir().unwrap();
+    let home = folder.path().join("hermes");
+    fs::create_dir(&home).unwrap();
+    let interposer = folder.path().join("disk_full.so");
+    let source = folder.path().join("disk_full.c");
+    fs::write(&source, include_bytes!("fixtures/disk_full.c")).unwrap();
+    let compile = Command::new("cc")
+        .args(["-Wall", "-Werror", "-shared", "-fPIC", "-o"])
+        .arg(&interposer)
+        .arg(source)
+        .arg("-ldl")
+        .output()
+        .unwrap();
+    assert!(
+        compile.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compile.stderr)
+    );
+    let run = |mode: &str, args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_ferrmes"))
+            .env_clear()
+            .env("HERMES_HOME", &home)
+            .env("HOME", folder.path())
+            .env("LD_PRELOAD", &interposer)
+            .env("FERRMES_TEST_DISK_MODE", mode)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let expected: serde_json::Value =
+        serde_json::from_str(include_str!("gateway/hermes/disk-watchdog.json")).unwrap();
+    let reserve = home.join(".disk_reserve");
+    ferrmes_storage::disk_space::Reserve::at(&home).ensure(1);
+    assert!(reserve.exists());
+    let first = run("probe", &["--version"]);
+    assert!(first.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&first.stderr),
+        expected["command"]["stderr"]
+            .as_str()
+            .unwrap()
+            .replace("<home>", "~/hermes")
+    );
+    assert!(!reserve.exists());
+    let second = run("probe", &["--version"]);
+    assert!(second.status.success() && second.stderr.is_empty());
+    assert_eq!(home.read_dir().unwrap().count(), 0);
+
+    fs::write(
+        home.join("config.yaml"),
+        "platforms: {webhook: {enabled: true}}\n",
+    )
+    .unwrap();
+    let write = run("publish", &["webhook", "subscribe", "status"]);
+    assert_eq!(write.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&write.stderr),
+        expected["command"]["write_error"]
+            .as_str()
+            .unwrap()
+            .replace("<home>", home.to_str().unwrap())
+    );
+    assert_eq!(write.stdout, b"" as &[u8]);
+    assert!(!home.join("webhook_subscriptions.json").exists());
+}
