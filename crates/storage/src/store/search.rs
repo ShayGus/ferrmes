@@ -217,6 +217,7 @@ mod tests {
 
         let (sender, found) = mpsc::channel();
         let reader = store.reader().unwrap();
+        let asked = Instant::now();
         let most = thread::scope(|scope| {
             scope.spawn(move || {
                 sender.send(count(reader.search_messages(&search))).unwrap();
@@ -228,18 +229,52 @@ mod tests {
             assert_eq!(found.recv_timeout(LONG), Ok(1));
             free.elapsed().as_millis()
         });
+        let all = asked.elapsed().as_millis();
         let lines = log.lines();
         let line = lines.last().unwrap();
         let number = |name: &str| -> u128 {
             let (_, number) = line.split_once(name).unwrap();
             number.split_once("ms").unwrap().0.parse().unwrap()
         };
-        assert!(number("admission_wait=") > 0, "{line}");
         // The log rounds to a whole number.
+        assert!((1..=all + 1).contains(&number("admission_wait=")), "{line}");
         assert!(number("elapsed=") <= most + 1, "{line}");
     }
 
-    /// The same Hermes tests: a store without a log has no readers of its own, so nobody waits for one.
+    /// `search_messages` in `search.py` of Hermes: "one log line per slow search", with its time in milliseconds.
+    #[test]
+    fn the_log_says_how_long_a_slow_search_took() {
+        if !is_alone("store::search::tests::the_log_says_how_long_a_slow_search_took") {
+            return;
+        }
+        let log = Log::start();
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let config = "database: {journal_mode: delete}\nsessions: {search_slow_ms: 100}";
+        let store = stored(&path, config);
+        let slow = || -> Vec<String> {
+            let lines = log.lines().into_iter();
+            lines
+                .filter(|line| line.contains("slow session search"))
+                .collect()
+        };
+        let other = rusqlite::Connection::open(&path).unwrap();
+        other.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        thread::scope(|scope| {
+            let search = scope.spawn(|| store.search_messages(&MessageSearch::new("deploy")));
+            thread::sleep(Duration::from_secs(1));
+            drop(other);
+            assert_eq!(count(search.join().unwrap()), 1);
+        });
+        let [line] = &slow()[..] else {
+            panic!("{:?}", slow());
+        };
+        let (_, elapsed) = line.split_once("elapsed=").unwrap();
+        let elapsed: u32 = elapsed.split_once("ms").unwrap().0.parse().unwrap();
+        assert!(elapsed >= 100, "{line}");
+    }
+
+    /// `_search_admission` in `search.py` of Hermes: a store without a log has no readers of its own, so nobody waits for one.
     #[test]
     fn a_store_without_a_log_has_no_places_for_searches() {
         let home = tempfile::tempdir().unwrap();
