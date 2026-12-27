@@ -99,6 +99,32 @@ fn disk_watchdog_a_live_long_search_releases_the_reserve() {
     );
 }
 
+// DISK-002, Hermes search_reserve_oracle.py: a full disk ending a shared store search frees the reserve and warns once.
+#[test]
+fn disk_watchdog_a_shared_store_search_releases_the_reserve() {
+    if !is_alone(
+        "store::search::reserve_tests::disk_watchdog_a_shared_store_search_releases_the_reserve",
+    ) {
+        return;
+    }
+    let log = Log::start();
+    let home = tempfile::tempdir().unwrap();
+    let store = stored(home.path(), "database: {journal_mode: delete}");
+    let search = MessageSearch {
+        roles: vec![Role::Tool],
+        with_inactive: true,
+        ..MessageSearch::new("deploy")
+    };
+    assert_eq!(store.search_messages(&search).unwrap().len(), 1);
+    store.with_conn(refuse_message_content);
+    let error = store.search_messages(&search).unwrap_err();
+    assert_eq!(
+        json!({"error": name_in_hermes(error.sqlite_problem().unwrap()),
+               "reserve_exists": home.path().join(RESERVE_NAME).exists(), "notices": notices(&log)}),
+        answer("escaping_full")
+    );
+}
+
 // DISK-002, Hermes search_reserve_oracle.py: missing optional context neither frees the reserve nor warns.
 #[test]
 fn disk_watchdog_a_search_with_missing_context_keeps_the_reserve() {
