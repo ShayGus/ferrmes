@@ -1346,11 +1346,16 @@ async fn a_signal_ends_the_turn_and_removes_the_files() {
 }
 
 /// `test_idle_auto_started_gateway_exits_and_publishes_why` in `tests/gateway/test_unmanaged_idle_exit.py` of Hermes.
+/// On a busy computer the gateway can end before a test sees its socket, so this test waits only for the end.
 #[tokio::test]
 async fn an_idle_gateway_that_a_client_started_ends_and_says_why() {
-    let model = Model::start([]).await;
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("home");
+    std::fs::create_dir(&home).unwrap();
     let config = "gateway: {unmanaged_idle_exit_seconds: 0.2}\n";
-    let mut gateway = Gateway::start_with(&model, "home", config, &["--idle-exit"]).await;
+    std::fs::write(home.join("config.yaml"), config).unwrap();
+    let process = command(&home).arg("--idle-exit").spawn().unwrap();
+    let mut gateway = Gateway::of(root, home, process);
     assert!(gateway.wait().await.success());
     let reason = "auto-started gateway idle for 0s (gateway.unmanaged_idle_exit_seconds)";
     assert_eq!(gateway.state()["exit_reason"], reason);
