@@ -500,6 +500,52 @@ def register(ctx):
     assert!(!gateway.home().join("ended").exists());
 }
 
+/// Intent: a plugin changes `os.environ` in Hermes at any time. Before glibc 2.41, `setenv` can free the text that `getenv` of
+/// another thread still reads, so Python waits for each reader in Rust. The gateway reads such a variable for a new chat.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_plugin_changes_no_variable_while_the_gateway_reads_one() {
+    let plugin = r#"
+import os, threading
+from pathlib import Path
+
+home = Path(os.environ["HERMES_HOME"])
+
+
+def work():
+    number = 0
+    while True:
+        number += 1
+        os.environ["COUNTER"] = str(number)
+        if number == 1000:
+            (home / "counts").touch()
+
+
+def register(ctx):
+    threading.Thread(target=work, daemon=True).start()
+"#;
+    let case = json!({
+        "config": format!("{CONFIG}plugins: {{enabled: [counter]}}\n"),
+        "files": {"plugins/counter/plugin.yaml": "name: counter\n", "plugins/counter/__init__.py": plugin},
+    });
+    let folder = tempfile::tempdir().unwrap();
+    let prepared = Case::prepare(&case, folder.path());
+    let library = crate::kit::compiled(folder.path(), "environment_reader.c");
+    let mut command = prepared.command(None, None);
+    let process = command.env("LD_PRELOAD", library).spawn().unwrap();
+    let mut gateway = Gateway::of(folder, prepared.home.clone(), process);
+    gateway.wait_for_the_start().await;
+    wait_for_the_file(&gateway.home().join("counts")).await;
+    fs::remove_file(gateway.home().join("was_read")).unwrap();
+    let mut client = gateway.connect().await;
+    client.new_chat().await;
+    client.close().await;
+    wait_for_the_file(&gateway.home().join("was_read")).await;
+    gateway.send_signal(Signal::TERM);
+    gateway.wait().await;
+    assert!(!gateway.home().join("changed_during_a_read").exists());
+}
+
 /// Decision ferrmes-mma.20: a gateway without its Python does not start, and says what is missing. The other commands
 /// need no Python.
 #[tokio::test]

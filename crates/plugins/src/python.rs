@@ -1,6 +1,8 @@
 use std::{
     ffi::{CStr, CString, OsStr, OsString},
-    fmt, panic,
+    fmt,
+    os::unix::ffi::OsStrExt,
+    panic,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, PoisonError,
@@ -153,8 +155,15 @@ impl Loader {
                 c"environment.py",
                 c"ferrmes_plugin_environment",
             )?;
+            let change = |arguments: &Bound<'_, PyTuple>, _: Option<&Bound<'_, PyDict>>| {
+                let (name, value): (Vec<u8>, Option<Vec<u8>>) = arguments.extract()?;
+                let value = value.as_deref().map(OsStr::from_bytes);
+                ferrmes_python_sys::set_variable(OsStr::from_bytes(&name), value);
+                Ok::<_, PyErr>(())
+            };
+            let change = PyCFunction::new_closure(python, None, None, change)?;
             // `os.environ` takes only text, and a `PathBuf` arrives as a `pathlib.Path`.
-            environment.call_method1("prepare", (home.map(PathBuf::into_os_string),))?;
+            environment.call_method1("prepare", (home.map(PathBuf::into_os_string), change))?;
             // Each one imports those before it.
             module(
                 include_str!("manifests.py"),

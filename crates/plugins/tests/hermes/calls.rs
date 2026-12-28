@@ -10,8 +10,8 @@ use pyo3::types::{PyCFunction, PyTuple};
 
 use super::*;
 
-/// The variables of the process that code in Python sees. `os.environ` itself would call `putenv`, and that is not safe
-/// while another thread of this process reads a variable.
+/// The variables that code in Python sees. `os.environ` itself would change them for the process, and another test starts
+/// programs at the same time.
 struct Variables {
     data: Py<PyDict>,
     before: Py<PyDict>,

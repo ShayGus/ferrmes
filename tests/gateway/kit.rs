@@ -479,6 +479,26 @@ pub fn program() -> &'static Path {
     &PROGRAM
 }
 
+/// A library for `LD_PRELOAD`, from a file in `tests/fixtures`. Its functions take the place of those of the C library.
+#[cfg(target_os = "linux")]
+pub fn compiled(folder: &Path, source: &str) -> PathBuf {
+    let library = folder.join(source).with_extension("so");
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let compiled = Command::new("cc")
+        .args(["-Wall", "-Werror", "-shared", "-fPIC", "-o"])
+        .arg(&library)
+        .arg(fixtures.join(source))
+        .arg("-ldl")
+        .output()
+        .unwrap();
+    assert!(
+        compiled.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compiled.stderr)
+    );
+    library
+}
+
 /// The command that starts a gateway for a home, without the settings of the person who runs the tests.
 pub fn command(home: &Path) -> Command {
     let mut command = for_home(home, Command::new(program()), true);

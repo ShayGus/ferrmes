@@ -8,6 +8,9 @@ modules read a variable at their import, and the warnings are on stderr only.
 
 import logging
 import os
+import posix
+import sys
+from collections.abc import Callable
 from pathlib import Path
 
 from hermes_cli.env_loader import (
@@ -24,11 +27,36 @@ OF_THE_HOME = frozenset("""
 """.split())
 
 
-def prepare(home: str | None) -> None:
-    """`home` is the new value of HERMES_HOME, when the command line names a profile."""
+# The name and the value of a variable. None removes it.
+Change = Callable[[bytes, bytes | None], None]
+
+
+def prepare(home: str | None, change: Change) -> None:
+    """`home` is the new value of HERMES_HOME, when the command line names a profile. `change` waits for the threads of Rust
+    that read a variable."""
+    # `os.environ` calls the functions in `os`.
+    os.putenv = posix.putenv = with_change(posix.putenv, 2, change)
+    os.unsetenv = posix.unsetenv = with_change(posix.unsetenv, 1, change)
     if home is not None:
         os.environ["HERMES_HOME"] = home
     load_dotenv()
+
+
+def with_change(in_python: Callable, count: int, change: Change) -> Callable:
+    """`in_python` with `change` in place of `setenv` or `unsetenv` of C."""
+
+    def function(*given: object) -> None:
+        try:
+            texts = [os.fsencode(one) for one in given]
+        except Exception:
+            texts = []
+        if len(texts) != count or not texts[0] or b"=" in texts[0] or b"\0" in b"".join(texts):
+            return in_python(*given)  # It changes nothing and raises the error.
+        sys.audit(f"os.{in_python.__name__}", *texts)
+        return change(texts[0], *texts[1:] or [None])
+
+    function.__name__ = in_python.__name__
+    return function
 
 
 def load_dotenv() -> None:

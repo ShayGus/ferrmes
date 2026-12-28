@@ -85,27 +85,6 @@ async fn disk_watchdog_managed_zero_disables_the_root_reserve() {
     assert!(log.contains(&warning), "{log}");
 }
 
-#[cfg(target_os = "linux")]
-fn disk_fault_library(folder: &std::path::Path) -> std::path::PathBuf {
-    let library = folder.join("disk_full.so");
-    let compiled = std::process::Command::new("cc")
-        .args(["-Wall", "-Werror", "-shared", "-fPIC", "-o"])
-        .arg(&library)
-        .arg(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/tests/fixtures/disk_full.c"
-        ))
-        .arg("-ldl")
-        .output()
-        .unwrap();
-    assert!(
-        compiled.status.success(),
-        "{}",
-        String::from_utf8_lossy(&compiled.stderr)
-    );
-    library
-}
-
 // DISK-002: a failed gateway publication must report the CLI disk notice, not a raw I/O error.
 #[cfg(target_os = "linux")]
 #[tokio::test]
@@ -113,7 +92,7 @@ async fn disk_watchdog_gateway_reports_a_full_disk_when_it_cannot_publish_its_pi
     let folder = tempfile::tempdir().unwrap();
     let home = folder.path().join("home");
     fs::create_dir(&home).unwrap();
-    let library = disk_fault_library(folder.path());
+    let library = super::kit::compiled(folder.path(), "disk_full.c");
     let stderr = folder.path().join("stderr");
     let process = command(&home)
         .env("LD_PRELOAD", &library)
@@ -138,7 +117,7 @@ async fn disk_watchdog_releases_the_reserve_when_opening_state_db_fills_the_disk
     let folder = tempfile::tempdir().unwrap();
     let home = folder.path().join("home");
     fs::create_dir(&home).unwrap();
-    let library = disk_fault_library(folder.path());
+    let library = super::kit::compiled(folder.path(), "disk_full.c");
     let reserve = home.join(".disk_reserve");
     ferrmes_storage::disk_space::Reserve::at(&home).ensure(1);
     assert!(reserve.exists());

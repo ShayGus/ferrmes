@@ -29179,6 +29179,89 @@
     "import hermes_plugins.c_home",
     "c_home"
    ]
+  },
+  "a plugin that changes the environment": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "settings",
+     "key": "settings",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": [],
+   "log": [
+    [
+     "DEBUG",
+     "Scanning bundled plugins: <place>/none"
+    ],
+    [
+     "DEBUG",
+     "  bundled (top-level): 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Scanning user plugins: <home>/plugins"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=settings name=settings kind=standalone source=user path=<home>/plugins/settings"
+    ],
+    [
+     "DEBUG",
+     "  user: 1 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Project plugins disabled (set HERMES_ENABLE_PROJECT_PLUGINS=1 to enable)"
+    ],
+    [
+     "DEBUG",
+     "  entrypoints: 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'settings' (source=user, kind=standalone, path=<home>/plugins/settings)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=settings capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "DEBUG",
+     "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 1 found, 1 enabled"
+    ]
+   ],
+   "ran": [
+    "['1', None, None]",
+    "1, 2, 3",
+    ", ,",
+    "putenv('', 'x'): OSError: [Errno 22] Invalid argument",
+    "putenv('A=B', 'x'): ValueError: illegal environment variable name",
+    "putenv('A\\x00B', 'x'): ValueError: embedded null byte",
+    "putenv('A', 'x\\x00y'): ValueError: embedded null byte",
+    "putenv(1, 'x'): TypeError: expected str, bytes or os.PathLike object, not int",
+    "putenv('A', None): TypeError: expected str, bytes or os.PathLike object, not NoneType",
+    "putenv('A',): TypeError: putenv expected 2 arguments, got 1",
+    "unsetenv('',): OSError: [Errno 22] Invalid argument",
+    "unsetenv('A=B',): OSError: [Errno 22] Invalid argument",
+    "unsetenv('A\\x00B',): ValueError: embedded null byte",
+    "unsetenv(1,): TypeError: expected str, bytes or os.PathLike object, not int"
+   ]
   }
  }
 }

@@ -7,7 +7,7 @@
 //! one that Python brings.
 
 use std::{
-    ffi::{CStr, CString, c_char, c_int},
+    ffi::{CStr, CString, OsStr, c_char, c_int},
     mem::MaybeUninit,
     os::unix::ffi::{OsStrExt, OsStringExt},
     path::Path,
@@ -102,6 +102,24 @@ pub fn exit_now(code: u8) -> ! {
     // SAFETY: it takes each number and does not return.
     unsafe {
         libc::_exit(code.into())
+    }
+}
+
+/// Changes a variable of this process, or removes it. It waits for each thread that reads one with `std::env`. Before glibc
+/// 2.41, `setenv` of C can free the text that such a thread still reads, and Python calls `setenv` without this lock.
+///
+/// # Panics
+///
+/// Panics when `name` is empty or has a `=`, and when a text has a zero byte.
+pub fn set_variable(name: &OsStr, value: Option<&OsStr>) {
+    #[expect(unsafe_code, reason = "C code can read a variable without the lock")]
+    // SAFETY: code in Rust reads variables only through `std::env`, with its lock. A library in C that calls `getenv` while
+    // Python changes a variable has the same risk in Hermes, and nothing in this process can take it away.
+    unsafe {
+        match value {
+            Some(value) => std::env::set_var(name, value),
+            None => std::env::remove_var(name),
+        }
     }
 }
 

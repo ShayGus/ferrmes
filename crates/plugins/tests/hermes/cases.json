@@ -1400,5 +1400,12 @@
    "platforms/chat/plugin.yaml": "name: chat-platform\nkind: platform\n",
    "platforms/chat/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
   }
+ },
+ "a plugin that changes the environment": {
+  "files": {
+   "config.yaml": "plugins: {enabled: [settings]}\n",
+   "plugins/settings/plugin.yaml": "name: settings\n",
+   "plugins/settings/__init__.py": "import os\nimport posix\nimport subprocess\n\nfrom hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\ndef tried(function, *values):\n    try:\n        say(function(*values))\n    except Exception as error:\n        say(f\"{function.__name__}{values}: {type(error).__name__}: {error}\")\n\n\ndef a_program_sees():\n    command = [\"sh\", \"-c\", 'echo \"$FERRMES_ONE, $FERRMES_TWO, $FERRMES_THREE\"']\n    say(subprocess.run(command, capture_output=True, text=True).stdout.strip())\n\n\ndef register(ctx):\n    os.environ[\"FERRMES_ONE\"] = \"1\"\n    os.putenv(\"FERRMES_TWO\", \"2\")\n    posix.putenv(b\"FERRMES_THREE\", b\"3\")\n    say([os.environ.get(f\"FERRMES_{name}\") for name in (\"ONE\", \"TWO\", \"THREE\")])\n    a_program_sees()\n    del os.environ[\"FERRMES_ONE\"]\n    os.unsetenv(\"FERRMES_TWO\")\n    posix.unsetenv(b\"FERRMES_THREE\")\n    a_program_sees()\n    for name, value in (\"\", \"x\"), (\"A=B\", \"x\"), (\"A\\0B\", \"x\"), (\"A\", \"x\\0y\"), (1, \"x\"), (\"A\", None):\n        tried(os.putenv, name, value)\n    tried(os.putenv, \"A\")\n    for name in \"\", \"A=B\", \"A\\0B\", 1:\n        tried(os.unsetenv, name)\n"
+  }
  }
 }
