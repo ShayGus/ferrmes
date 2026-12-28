@@ -298,9 +298,11 @@ fn a_profile_that_moved_loads_as_in_hermes() {
 #[test]
 fn a_hook_that_comes_while_the_time_ends_is_not_registered() {
     let code = "import time\nfrom hermes_constants import get_hermes_home\n\n\nclass Slow(str):\n    def \
-                __hash__(self):\n        while not (get_hermes_home() / 'go').exists():\n            \
-                time.sleep(0.01)\n        return super().__hash__()\n\n\ndef register(ctx):\n    \
-                ctx.register_hook(Slow('post_tool_call'), print)\n    (get_hermes_home() / 'done').touch()\n";
+                __hash__(self):\n        end = time.monotonic() + 30\n        while not self.go.exists() and \
+                time.monotonic() < end:\n            time.sleep(0.01)\n        return \
+                super().__hash__()\n\n\ndef register(ctx):\n    name = Slow('post_tool_call')\n    name.go = \
+                get_hermes_home() / 'go'\n    ctx.register_hook(name, print)\n    (get_hermes_home() / \
+                'done').touch()\n";
     let mut files: BTreeMap<_, _> = plugin("slow", code).into();
     files.insert(
         "config.yaml".into(),
