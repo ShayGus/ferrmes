@@ -102,11 +102,9 @@ def details(record: logging.LogRecord) -> str:
     return "\n".join(filter(None, (error, place)))
 
 
-def connect(command: list[str], home: str | None, level: int, write: Write) -> None:
-    """Gives this Python what a program of Hermes has at its start: the command line, the home and the log."""
+def connect(command: list[str], level: int, write: Write) -> None:
+    """Gives this Python what a program of Hermes has at its start: the command line and the log."""
     sys.argv = command
-    if home is not None:
-        os.environ["HERMES_HOME"] = home
     root = logging.getLogger()
     root.addHandler(LogHandler(write))
     root.setLevel(level)

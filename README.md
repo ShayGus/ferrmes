@@ -193,7 +193,7 @@ python3.14 crates/plugin-library/copy_library.py test-kit/hermes --check  # chan
 
 ### The loader for plugins
 
-`crates/plugins` finds the plugins of a home, reads what each one says about itself, decides which ones load and in which order, and calls their `register(ctx)`. The gateway does this at each start, at the moment when Hermes does and with the same lines in its log, and [again when a program asks for it](#loading-plugins-again). Tests compare it with saved answers of Hermes: [81 homes, 15 homes whose plugins come and go, a profile whose folder moves, and 29 rows of calls into plugins](test-kit/README.md#answers-for-the-loader-for-plugins), and [nineteen gateways](test-kit/README.md#answers-for-the-gateway-in-rust).
+`crates/plugins` finds the plugins of a home, reads what each one says about itself, decides which ones load and in which order, and calls their `register(ctx)`. The gateway does this at each start, at the moment when Hermes does and with the same lines in its log, and [again when a program asks for it](#loading-plugins-again). Tests compare it with saved answers of Hermes: [81 homes, 15 homes whose plugins come and go, a profile whose folder moves, and 29 rows of calls into plugins](test-kit/README.md#answers-for-the-loader-for-plugins), and [twenty-one gateways](test-kit/README.md#answers-for-the-gateway-in-rust).
 
 The loader looks in these places. When two plugins have the same key, the later place wins. Only a Python package never wins over a folder.
 
@@ -211,7 +211,7 @@ The loader looks in these places. When two plugins have the same key, the later 
 - Signals go to the gateway, and not to Python. As in Hermes, Ctrl-C ends a start only after the plugins are loaded, a second Ctrl-C ends it at once, and so does SIGTERM. A plugin that sets a handler for a signal gets the same error as in Hermes. [A hook](#the-hooks-of-the-gateway) can set one.
 - With `HERMES_SAFE_MODE=1` no plugin loads. The gateway reads this variable and `HERMES_BUNDLED_PLUGINS` when it starts.
 - A plugin that logs with `logging` writes into the logs of the gateway, under the name of its logger. [Keys](#keys-in-the-log) are hidden there too.
-- Values of `<home>/.env` are not in `os.environ` yet. A plugin finds only the variables with which the gateway started.
+- The variables of `<home>/.env` are in `os.environ` before the first plugin loads, as in Hermes. `.op.env` adds those that nothing else sets, and the `.env` of the administrator wins. Programs that a plugin starts get them too. The gateway reads these files for `os.environ` once, at its start. Those of the other profiles are not there, and the function of Hermes that reads them, `get_secret`, gives the error `MissingName`.
 - Each plugin runs with its home as its profile. Two homes can have a plugin of the same name. When no name of a profile leads to its folder any more, the next search gives the error of Hermes and loads nothing.
 - A plugin can give a text with half of a surrogate pair. The list of plugins, their errors and their hooks keep it. The log does not have such a line, as in Hermes: an error on stderr takes its place.
 - Python has a SQLite of its own. Two copies in one process are not safe: when a plugin closes `state.db`, the system drops the locks of Rust on that file, and another process can write in the middle of a write. So `crates/python-sys` builds the module `_sqlite3` of Python 3.14.6 again, with the SQLite of ferrmes. A test repeats the fault with two copies, and shows that one copy keeps the lock in both journal modes.

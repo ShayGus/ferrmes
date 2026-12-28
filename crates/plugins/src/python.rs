@@ -147,6 +147,18 @@ impl Loader {
                 let code = CString::new(code).map_err(StartError::from)?;
                 Ok::<_, PluginError>(PyModule::from_code(python, &code, file, name)?)
             };
+            let Surroundings {
+                command,
+                home,
+                log_level,
+            } = surroundings;
+            let environment = module(
+                include_str!("environment.py"),
+                c"environment.py",
+                c"ferrmes_plugin_environment",
+            )?;
+            // `os.environ` takes only text, and a `PathBuf` arrives as a `pathlib.Path`.
+            environment.call_method1("prepare", (home.map(PathBuf::into_os_string),))?;
             // Each one imports those before it.
             module(
                 include_str!("manifests.py"),
@@ -188,14 +200,7 @@ impl Loader {
                 Ok::<_, PyErr>(())
             };
             let write = PyCFunction::new_closure(python, None, None, write)?;
-            let Surroundings {
-                command,
-                home,
-                log_level,
-            } = surroundings;
-            // `os.environ` takes only text, and a `PathBuf` arrives as a `pathlib.Path`.
-            let home = home.map(PathBuf::into_os_string);
-            loader.call_method1("connect", (command, home, log_level, write))?;
+            loader.call_method1("connect", (command, log_level, write))?;
             let hooks = module(
                 include_str!("hooks.py"),
                 c"hooks.py",
