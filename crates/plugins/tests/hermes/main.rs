@@ -33,6 +33,9 @@ use pyo3::prelude::*;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
+/// Set in the second process of `a_stderr_that_fails_does_not_stop_the_loader`.
+const WITHOUT_STDERR: &str = "PLUGIN_LOADER_WITHOUT_STDERR";
+
 /// The Python of this process, with the packages for plugins. Each home of the tests uses it, as the profiles will do.
 /// One test at a time has it, because they share the log.
 static LOADER: LazyLock<Mutex<Loader>> = LazyLock::new(|| {
@@ -43,7 +46,12 @@ static LOADER: LazyLock<Mutex<Loader>> = LazyLock::new(|| {
         .with_writer(|| Log)
         .init();
     // Rust never drops a static, so a temporary folder would stay after each run. The next run replaces this one.
-    let name = env::var("PLUGIN_LOADER_FOLDER").unwrap_or_else(|_| "plugin-loader".into());
+    // The variable is never a path: this folder is deleted.
+    let name = if env::var_os(WITHOUT_STDERR).is_some() {
+        "plugin-loader-without-stderr"
+    } else {
+        "plugin-loader"
+    };
     let place = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     fs::create_dir_all(&place).unwrap();
     fs::remove_dir_all(&place).unwrap();
@@ -273,7 +281,7 @@ fn a_stderr_that_fails_does_not_stop_the_loader() {
     let output = Command::new(env::current_exe().unwrap())
         .args(["--exact", "plugins_load_as_in_hermes", "--nocapture"])
         // The other tests of this process use the usual folder now.
-        .env("PLUGIN_LOADER_FOLDER", "plugin-loader-without-stderr")
+        .env(WITHOUT_STDERR, "1")
         .stderr(stderr)
         .output()
         .unwrap();
