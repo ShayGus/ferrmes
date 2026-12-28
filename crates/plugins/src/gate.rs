@@ -1,5 +1,7 @@
 use std::collections::HashSet;
 
+use ferrmes_yaml::Yaml;
+
 use crate::{LOG, python::Manifest, settings::Settings};
 
 /// Hermes took these plugins into its own code.
@@ -21,11 +23,9 @@ pub(crate) fn decide(manifest: &Manifest, keys: &HashSet<String>, settings: &Set
         enabled: false,
         error: Some(error),
     };
-    let key = manifest.key.as_str();
-    let own_key = manifest.key_in_lists.as_deref();
-    let name = manifest.name_in_lists.as_deref();
-    let name = name.filter(|name| !keys.contains(*name));
-    let names = [own_key, name];
+    let key = manifest.key.to_text();
+    let name = name_in_lists(&manifest.name).filter(|name| !keys.contains(*name));
+    let names = [name_in_lists(&manifest.key), name];
     let is_in = |list: &HashSet<String>| names.iter().flatten().any(|name| list.contains(*name));
     let is_enabled = settings.enabled.as_ref().is_some_and(is_in);
 
@@ -69,6 +69,14 @@ pub(crate) fn decide(manifest: &Manifest, keys: &HashSet<String>, settings: &Set
         ));
     }
     Gate::Load
+}
+
+/// `plugin_identity`: a list in the settings can mean only a text.
+pub(crate) fn name_in_lists(name: &Yaml) -> Option<&str> {
+    match name {
+        Yaml::Text(text) if !text.trim().is_empty() => Some(text),
+        _ => None,
+    }
 }
 
 pub(crate) fn warn_about_relay(settings: &Settings) {

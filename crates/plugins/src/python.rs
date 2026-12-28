@@ -1,7 +1,7 @@
 use std::{
     collections::BTreeMap,
     ffi::CString,
-    fmt,
+    fmt, fs,
     path::{Path, PathBuf},
     sync::{
         Mutex, PoisonError,
@@ -13,6 +13,7 @@ use std::{
 
 use ferrmes_plugin_library::unpack;
 use ferrmes_python_sys::StartError;
+use ferrmes_yaml::{Yaml, safe_load};
 use pyo3::{
     exceptions::{PyException, PySystemExit},
     prelude::*,
@@ -48,16 +49,13 @@ pub struct Loader {
 
 /// A plugin that is not loaded yet, with its `PluginManifest` for Python.
 pub(crate) struct Manifest {
-    pub(crate) name: String,
-    pub(crate) key: String,
+    /// YAML can give a value that is no text, and then no list in the settings means it.
+    pub(crate) name: Yaml,
+    pub(crate) key: Yaml,
     pub(crate) kind: String,
     pub(crate) version: String,
-    pub(crate) description: String,
-    /// `plugin_identity`: the key and the name that the lists in the settings can mean. YAML can give a number for a name,
-    /// and then no list means it.
-    pub(crate) key_in_lists: Option<String>,
-    pub(crate) name_in_lists: Option<String>,
-    object: Py<PyAny>,
+    pub(crate) description: Yaml,
+    pub(crate) object: Py<PyAny>,
 }
 
 /// What the plugins of one home registered.
@@ -86,6 +84,16 @@ impl Registry {
             self.0
                 .call_method1(python, "turned_on", (&manifest.object,))?;
             Ok(())
+        })
+    }
+
+    /// The places of these manifests in the order of their keys.
+    pub(crate) fn sorted_by_key(&self, objects: &[&Py<PyAny>]) -> Result<Vec<usize>, PluginError> {
+        Python::attach(|python| {
+            Ok(self
+                .0
+                .call_method1(python, "sorted_by_key", (objects,))?
+                .extract(python)?)
         })
     }
 
@@ -164,24 +172,53 @@ impl Loader {
                 let value = object.bind(python).getattr(name)?;
                 Ok(value.str()?.to_string_lossy().into_owned())
             };
-            let in_lists = |name: &str| -> PyResult<Option<String>> {
-                let value = object.bind(python).getattr(name)?;
-                Ok(value
-                    .extract::<String>()
-                    .ok()
-                    .filter(|text| !text.trim().is_empty()))
+            let (kind, version) = (text("kind")?, text("version")?);
+            let data = match fs::read_to_string(file)
+                .map_err(|error| error.to_string())
+                .and_then(|text| {
+                    safe_load(text.strip_prefix('\u{feff}').unwrap_or(&text))
+                        .map_err(|error| error.to_string())
+                }) {
+                Ok(data) => data,
+                Err(error) => {
+                    tracing::warn!(target: LOG, "Failed to parse {}: {error}", file.display());
+                    return Ok(None);
+                }
             };
+            let folder = folder.file_name().unwrap_or_default().to_string_lossy();
+            let value = |name, default: &str| {
+                let value = data.get(name).cloned();
+                value.unwrap_or_else(|| Yaml::Text(default.into()))
+            };
+            let name = value("name", &folder);
             Ok(Some(Manifest {
-                key: text("key")?,
-                name: text("name")?,
-                key_in_lists: in_lists("key")?,
-                name_in_lists: in_lists("name")?,
-                kind: text("kind")?,
-                version: text("version")?,
-                description: text("description")?,
+                key: if category.is_empty() {
+                    name.clone()
+                } else {
+                    Yaml::Text(format!("{category}/{folder}"))
+                },
+                name,
+                kind,
+                version,
+                description: value("description", ""),
                 object,
             }))
         })
+    }
+
+    /// The manifests that count, in the order in which Hermes looks at them. A later one with the same key wins.
+    pub(crate) fn winners(&self, manifests: Vec<Manifest>) -> Result<Vec<Manifest>, PluginError> {
+        let order = Python::attach(|python| {
+            let objects: Vec<_> = manifests.iter().map(|manifest| &manifest.object).collect();
+            self.module
+                .call_method1(python, "winners", (objects,))?
+                .extract::<Vec<usize>>(python)
+        })?;
+        let mut manifests: Vec<_> = manifests.into_iter().map(Some).collect();
+        Ok(order
+            .into_iter()
+            .filter_map(|index| manifests.get_mut(index)?.take())
+            .collect())
     }
 
     /// The keys in the order in which the plugins load: first those that another one needs.
@@ -215,7 +252,7 @@ impl Loader {
                 .extract(python)
         })?;
         if let Some(reason) = refused {
-            tracing::warn!(target: LOG, "Plugin '{}' skipped: {reason}", manifest.key);
+            tracing::warn!(target: LOG, "Plugin '{}' skipped: {reason}", manifest.key.to_text());
             return Ok(Err(reason));
         }
         let context = Python::attach(|python| {
@@ -237,7 +274,7 @@ impl Loader {
                 return Ok(Ok(hooks));
             }
             Outcome::Returned(Ok(false)) => {
-                tracing::warn!(target: LOG, "Plugin '{}' has no register() function", manifest.name);
+                tracing::warn!(target: LOG, "Plugin '{}' has no register() function", manifest.name.to_text());
                 return Ok(Err("no register() function".into()));
             }
             Outcome::Returned(Err(error)) => Python::attach(|python| {
@@ -253,7 +290,7 @@ impl Loader {
             Outcome::TooLate(error) => error,
         };
         Python::attach(|python| context.call_method0(python, "dispose"))?;
-        tracing::warn!(target: LOG, "Failed to load plugin '{}': {error}", manifest.name);
+        tracing::warn!(target: LOG, "Failed to load plugin '{}': {error}", manifest.name.to_text());
         Ok(Err(error))
     }
 
@@ -292,7 +329,7 @@ impl Loader {
 
         let (sender, receiver) = mpsc::channel();
         let thread = thread::Builder::new()
-            .name(format!("plugin-load:{}", manifest.key))
+            .name(format!("plugin-load:{}", manifest.key.to_text()))
             // The receiver is gone when the plugin returns too late.
             .spawn(move || drop(sender.send(work())))
             .map_err(PluginError::Thread)?;

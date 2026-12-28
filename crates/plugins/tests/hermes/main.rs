@@ -23,7 +23,7 @@ use ferrmes_plugin_library::REQUIREMENTS;
 use ferrmes_plugins::{Loader, PluginError, Settings};
 use ferrmes_yaml::{Yaml, safe_load};
 use pretty_assertions::assert_eq;
-use pyo3::{exceptions::PyKeyboardInterrupt, prelude::*};
+use pyo3::prelude::*;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -156,28 +156,30 @@ fn answer(case: &Value) -> Value {
     let plugins = match result {
         Ok(plugins) => plugins,
         Err(PluginError::Python(error)) => {
-            let is_stop =
-                Python::attach(|python| error.is_instance_of::<PyKeyboardInterrupt>(python));
-            assert!(is_stop, "{error}");
-            return json!({"error": "KeyboardInterrupt", "log": log, "ran": ran.lines().collect::<Vec<_>>()});
+            let class = Python::attach(|python| error.get_type(python).name().unwrap().to_string());
+            return json!({"error": class, "log": log, "ran": ran.lines().collect::<Vec<_>>()});
         }
         Err(error) => unreachable!("{error}"),
     };
-    let list: Vec<_> = plugins
-        .list()
-        .map(|plugin| {
-            json!({
-                "name": plugin.name,
-                "key": plugin.key,
-                "kind": plugin.kind,
-                "version": plugin.version,
-                "description": plugin.description,
-                "enabled": plugin.enabled,
-                "hooks": plugin.hooks.len(),
-                "error": plugin.error,
+    let list = match plugins.list() {
+        Ok(list) => list
+            .into_iter()
+            .map(|plugin| {
+                json!({
+                    "name": plugin.name.to_json(),
+                    "key": plugin.key.to_json(),
+                    "kind": plugin.kind,
+                    "version": plugin.version,
+                    "description": plugin.description.to_json(),
+                    "enabled": plugin.enabled,
+                    "hooks": plugin.hooks.len(),
+                    "error": plugin.error,
+                })
             })
-        })
-        .collect();
+            .collect(),
+        Err(PluginError::Python(error)) => json!(error.to_string()),
+        Err(error) => unreachable!("{error}"),
+    };
     let answer = json!({
         "error": null,
         "plugins": list,
@@ -192,20 +194,14 @@ fn answer(case: &Value) -> Value {
 /// The answer of Hermes without the values that this part of the loader does not have. All fixtures leave them empty.
 fn of_hermes(answer: &Value) -> Value {
     let mut answer = answer.clone();
-    for plugin in answer["plugins"].as_array_mut().unwrap() {
+    for plugin in answer["plugins"].as_array_mut().into_iter().flatten() {
         let plugin = plugin.as_object_mut().unwrap();
         for name in ["tools", "middleware", "commands"] {
             assert_eq!(plugin.remove(name), Some(json!(0)));
         }
         assert_eq!(plugin.remove("source"), Some(json!("user")));
-        // ferrmes shows a number as its text.
-        for name in ["name", "key"] {
-            if plugin[name] == 7 {
-                plugin.insert(name.into(), json!("7"));
-            }
-        }
     }
-    if answer["error"] == "KeyboardInterrupt" {
+    if answer["error"] == "KeyboardInterrupt" || answer["error"] == "TypeError" {
         // The caller of ferrmes gets the error in place of the plugins.
         let answer = answer.as_object_mut().unwrap();
         answer.remove("plugins");
@@ -249,8 +245,9 @@ fn a_profile_that_moved_loads_as_in_hermes() {
         let result = LOADER.lock().unwrap().0.discover(home, &settings);
         let answer = match result {
             Ok(plugins) => {
-                let on = plugins.list().filter(|plugin| plugin.enabled);
-                json!(on.map(|plugin| &plugin.name).collect::<Vec<_>>())
+                let list = plugins.list().unwrap();
+                let on = list.iter().filter(|plugin| plugin.enabled);
+                json!(on.map(|plugin| plugin.name.to_text()).collect::<Vec<_>>())
             }
             Err(PluginError::Python(error)) => json!(error.to_string()),
             Err(error) => unreachable!("{error}"),
@@ -293,30 +290,45 @@ fn a_profile_that_moved_loads_as_in_hermes() {
     assert_eq!(answers, read("answers.json")["moves"]);
 }
 
-/// Intent: the plan for this part, "a failing plugin beside a good one". Python asks for the hash of the name while it
-/// registers the hook, so this plugin waits after the first look at the time.
+/// Intent: the plan for this part, "a failing plugin beside a good one". The name of a hook can have code of the plugin,
+/// which Python runs while it registers or removes the hook. Such code cannot stop the loader, and a hook that comes when
+/// the time is over is not kept.
 #[test]
-fn a_hook_that_comes_while_the_time_ends_is_not_registered() {
-    let code = "import time\nfrom hermes_constants import get_hermes_home\n\n\nclass Slow(str):\n    def \
-                __hash__(self):\n        end = time.monotonic() + 30\n        while not self.go.exists() and \
-                time.monotonic() < end:\n            time.sleep(0.01)\n        return \
-                super().__hash__()\n\n\ndef register(ctx):\n    name = Slow('post_tool_call')\n    name.go = \
-                get_hermes_home() / 'go'\n    ctx.register_hook(name, print)\n    (get_hermes_home() / \
-                'done').touch()\n";
-    let mut files: BTreeMap<_, _> = plugin("slow", code).into();
+fn the_name_of_a_hook_cannot_stop_the_loader() {
+    let code = |free_looks: u8, end: &str| {
+        format!(
+            "import time\nfrom hermes_constants import get_hermes_home\n\n\nclass Slow(str):\n    free_looks = \
+             {free_looks}\n\n    def __hash__(self):\n        self.free_looks -= 1\n        end = \
+             time.monotonic() + 30\n        while self.free_looks < 0 and not self.go.exists() and \
+             time.monotonic() < end:\n            time.sleep(0.01)\n        return \
+             super().__hash__()\n\n\ndef register(ctx):\n    name = Slow('post_tool_call')\n    name.go = \
+             get_hermes_home() / 'go'\n    ctx.register_hook(name, print)\n    {end}\n"
+        )
+    };
+    let late = code(0, "(get_hermes_home() / 'done').touch()");
+    let mut files: BTreeMap<_, _> = plugin("a_late", &late).into();
+    files.extend(plugin("b_registers", &code(1, "pass")));
+    files.extend(plugin("c_fails", &code(1, "raise ValueError('broken')")));
+    let good = "def register(ctx):\n    ctx.register_hook('post_tool_call', print)\n";
+    files.extend(plugin("d_good", good));
     files.insert(
         "config.yaml".into(),
-        "plugins: {enabled: [slow], load_timeout_seconds: 0.3}".into(),
+        "plugins: {enabled: [a_late, b_registers, c_fails, d_good], load_timeout_seconds: 2}"
+            .into(),
     );
     let (_place, home, settings) = home(&files, None);
     let loader = LOADER.lock().unwrap();
+    let start = Instant::now();
     let plugins = loader.0.discover(&home, &settings).unwrap();
-    let errors: Vec<_> = plugins.list().map(|plugin| plugin.error.clone()).collect();
-    let error = "load timed out after 0.3s (import + register() never returned)";
-    assert_eq!(errors, [Some(error.to_owned())]);
+    // A name that stops the loader does so for 30 seconds.
+    assert!(start.elapsed() < Duration::from_secs(20));
+    let list = plugins.list().unwrap();
+    let errors: Vec<_> = list.iter().map(|plugin| plugin.error.as_deref()).collect();
+    let late = "load timed out after 2s (import + register() never returned)";
+    assert_eq!(errors, [Some(late), None, Some("broken"), None]);
     let_go_on(&home);
-    drop(loader);
-    assert_eq!(plugins.hooks().unwrap(), BTreeMap::new());
+    let hooks = BTreeMap::from([("post_tool_call".to_owned(), 2)]);
+    assert_eq!(plugins.hooks().unwrap(), hooks);
 }
 
 fn plugin(name: &str, code: &str) -> [(String, String); 2] {
@@ -360,10 +372,9 @@ fn a_missing_part_of_hermes_stops_the_plugin_with_its_name() {
     let errors = |files: &BTreeMap<_, _>| {
         let (_place, home, settings) = home(files, None);
         let plugins = LOADER.lock().unwrap().0.discover(&home, &settings).unwrap();
-        plugins
-            .list()
-            .map(|plugin| plugin.error.clone().unwrap())
-            .collect::<Vec<_>>()
+        let list = plugins.list().unwrap();
+        let errors = list.iter().map(|plugin| plugin.error.clone().unwrap());
+        errors.collect::<Vec<_>>()
     };
     assert_eq!(
         errors(&files),

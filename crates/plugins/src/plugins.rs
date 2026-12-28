@@ -3,6 +3,9 @@ use std::{
     path::Path,
 };
 
+use ferrmes_yaml::Yaml;
+use pyo3::{Py, PyAny};
+
 use crate::{
     LOG, discovery,
     gate::{self, Gate},
@@ -11,14 +14,15 @@ use crate::{
 };
 
 /// One plugin that the loader found, with the values that `hermes plugins list` shows.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Plugin {
-    pub name: String,
+    /// A text, or another value that `plugin.yaml` gives.
+    pub name: Yaml,
     /// The name in the settings and in `ctx.plugin_id`: `category/folder`, or the name of the plugin.
-    pub key: String,
+    pub key: Yaml,
     pub kind: String,
     pub version: String,
-    pub description: String,
+    pub description: Yaml,
     pub enabled: bool,
     /// The hooks that it registered, in that order.
     pub hooks: Vec<String>,
@@ -26,20 +30,28 @@ pub struct Plugin {
     pub error: Option<String>,
 }
 
-/// The text of a key, and if it is a text in Hermes too: the names `7` and `"7"` are two plugins there.
-type Key = (String, bool);
-
 /// The plugins of one home, and what they registered.
 #[derive(Debug)]
 pub struct Plugins {
-    found: BTreeMap<Key, Plugin>,
+    /// With the manifest for Python, which knows the order of the keys.
+    found: Vec<(Py<PyAny>, Plugin)>,
     registry: Registry,
 }
 
 impl Plugins {
     /// The plugins in the order of their keys.
-    pub fn list(&self) -> impl Iterator<Item = &Plugin> {
-        self.found.values()
+    ///
+    /// # Errors
+    ///
+    /// Returns the `TypeError` of Hermes when one key is a number and another one a text.
+    pub fn list(&self) -> Result<Vec<&Plugin>, PluginError> {
+        let objects: Vec<_> = self.found.iter().map(|(object, _)| object).collect();
+        let order = self.registry.sorted_by_key(&objects)?;
+        Ok(order
+            .into_iter()
+            .filter_map(|place| self.found.get(place))
+            .map(|(_, plugin)| plugin)
+            .collect())
     }
 
     /// The registered hooks, and how many functions wait for each one.
@@ -62,33 +74,30 @@ impl Loader {
     pub fn discover(&self, home: &Path, settings: &Settings) -> Result<Plugins, PluginError> {
         let registry = self.registry(home)?;
         let home = registry.owner_home()?;
-        let mut found = BTreeMap::new();
+        let mut found = Vec::new();
         if settings.safe_mode {
             tracing::info!(target: LOG, "HERMES_SAFE_MODE=1 — plugin discovery skipped");
             return Ok(Plugins { found, registry });
         }
         let folder = registry.real_home()?.join("plugins");
-        // A later plugin with the same key wins.
-        let manifests: BTreeMap<_, _> = discovery::scan(self, &home, &folder, None)?
-            .into_iter()
-            .map(|manifest| (key(&manifest), manifest))
-            .collect();
+        let manifests = self.winners(discovery::scan(self, &home, &folder, None)?)?;
         gate::warn_about_relay(settings);
         let keys: HashSet<_> = manifests
-            .values()
-            .filter_map(|manifest| manifest.key_in_lists.clone())
+            .iter()
+            .filter_map(|manifest| gate::name_in_lists(&manifest.key).map(str::to_owned))
             .collect();
         let mut waiting = BTreeMap::new();
-        for (key, manifest) in manifests {
+        for manifest in manifests {
             match gate::decide(&manifest, &keys, settings) {
                 Gate::Load => {
-                    waiting.insert(manifest.key.clone(), manifest);
+                    waiting.insert(manifest.key.to_text(), manifest);
                 }
                 Gate::Skip { enabled, error } => {
                     if enabled {
                         registry.turned_on(&manifest)?;
                     }
-                    found.insert(key, plugin(&manifest, enabled, Vec::new(), error));
+                    let skipped = plugin(&manifest, enabled, Vec::new(), error);
+                    found.push((manifest.object, skipped));
                 }
             }
         }
@@ -100,10 +109,10 @@ impl Loader {
                 Ok(hooks) => plugin(&manifest, true, hooks, None),
                 Err(error) => plugin(&manifest, false, Vec::new(), Some(error)),
             };
-            found.insert(key(&manifest), loaded);
+            found.push((manifest.object, loaded));
         }
         if !found.is_empty() {
-            let enabled = found.values().filter(|plugin| plugin.enabled).count();
+            let enabled = found.iter().filter(|(_, plugin)| plugin.enabled).count();
             tracing::info!(
                 target: LOG,
                 "Plugin discovery complete: {} found, {enabled} enabled",
@@ -112,10 +121,6 @@ impl Loader {
         }
         Ok(Plugins { found, registry })
     }
-}
-
-fn key(manifest: &Manifest) -> Key {
-    (manifest.key.clone(), manifest.key_in_lists.is_some())
 }
 
 fn plugin(manifest: &Manifest, enabled: bool, hooks: Vec<String>, error: Option<String>) -> Plugin {

@@ -43,10 +43,14 @@ def record(home: Path, case: dict) -> dict:
             assert time.monotonic() < deadline, "the late plugin did not go on"
             time.sleep(0.01)
     ran = home / "ran"
+    try:
+        plugins = manager.list_plugins()
+    except TypeError as raised:
+        plugins = f"TypeError: {raised}"
     return {
         "error": error,
-        "plugins": manager.list_plugins(),
-        "hooks": {name: len(callbacks) for name, callbacks in sorted(manager._hooks.items())},
+        "plugins": plugins,
+        "hooks": {name: len(callbacks) for name, callbacks in manager._hooks.items()},
         "log": lines,
         "ran": ran.read_text().splitlines() if ran.exists() else [],
     }
@@ -149,7 +153,7 @@ def main() -> None:
 
 if sys.argv[1] == "case":
     # A plugin that hangs would keep the process.
-    print(json.dumps(record(Path(os.environ["HERMES_HOME"]), json.loads(sys.argv[2]))), flush=True)
+    print(json.dumps(record(Path(os.environ["HERMES_HOME"]), json.loads(sys.argv[2])), default=str), flush=True)
     os._exit(0)
 if sys.argv[1] == "moves":
     print(json.dumps(record_moves(Path(sys.argv[2]).resolve())), flush=True)

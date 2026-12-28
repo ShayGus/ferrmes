@@ -1242,6 +1242,182 @@
    ],
    "ran": []
   },
+  "other values for texts": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "2026-01-02",
+     "key": "group/date",
+     "kind": "standalone",
+     "version": "",
+     "description": [
+      "a",
+      1
+     ],
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "not enabled in config (run `hermes plugins enable group/date` to activate)"
+    },
+    {
+     "name": null,
+     "key": "group/nothing",
+     "kind": "standalone",
+     "version": "",
+     "description": null,
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "not enabled in config (run `hermes plugins enable group/nothing` to activate)"
+    },
+    {
+     "name": 7,
+     "key": "group/number",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": 1.5,
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "not enabled in config (run `hermes plugins enable group/number` to activate)"
+    }
+   ],
+   "hooks": {},
+   "log": [
+    [
+     "INFO",
+     "Plugin discovery complete: 3 found, 0 enabled"
+    ]
+   ],
+   "ran": []
+  },
+  "numbers in their own order": {
+   "error": null,
+   "plugins": [
+    {
+     "name": 9.0,
+     "key": 9.0,
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin nine_again",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "not enabled in config (run `hermes plugins enable 9.0` to activate)"
+    },
+    {
+     "name": 10,
+     "key": 10,
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin ten",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "not enabled in config (run `hermes plugins enable 10` to activate)"
+    }
+   ],
+   "hooks": {},
+   "log": [
+    [
+     "INFO",
+     "Plugin discovery complete: 2 found, 0 enabled"
+    ]
+   ],
+   "ran": []
+  },
+  "a number beside the same text": {
+   "error": null,
+   "plugins": "TypeError: '<' not supported between instances of 'str' and 'int'",
+   "hooks": {
+    "post_tool_call": 1
+   },
+   "log": [
+    [
+     "INFO",
+     "Plugin discovery complete: 2 found, 1 enabled"
+    ]
+   ],
+   "ran": [
+    "import text",
+    "text"
+   ]
+  },
+  "a list as a name": {
+   "error": "TypeError",
+   "plugins": [],
+   "hooks": {},
+   "log": [],
+   "ran": []
+  },
+  "a number as a hook": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "good",
+     "key": "good",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 1,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "number",
+     "key": "number",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin number",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 1,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": {
+    "post_tool_call": 1,
+    "5": 1
+   },
+   "log": [
+    [
+     "WARNING",
+     "Plugin 'number' registered unknown hook '5' (valid: agent_loop_stopped, api_request_error, gateway_platform_event, kanban_task_blocked, kanban_task_claimed, kanban_task_completed, on_human_input_request, on_human_input_resolved, on_interim_message, on_kanban_dispatch_tick, on_kanban_task_updated, on_kanban_worker_exited, on_kanban_worker_spawned, on_kanban_worker_stale_claim, on_room_member_activity, on_session_delete, on_session_end, on_session_finalize, on_session_open, on_session_prompt, on_session_prompt_settled, on_session_reset, on_session_start, on_skill_lifecycle, on_stream_delta, on_stream_end, on_stream_start, on_tool_start, post_api_request, post_approval_response, post_auxiliary_call, post_compaction, post_curator_run, post_gateway_admission, post_llm_call, post_tool_call, pre_api_request, pre_approval_request, pre_auxiliary_call, pre_background_review, pre_command, pre_gateway_dispatch, pre_llm_call, pre_tool_call, pre_transcription, pre_verify, subagent_start, subagent_stop, transform_api_error_classification, transform_llm_output, transform_terminal_output, transform_tool_result)"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 2 found, 2 enabled"
+    ]
+   ],
+   "ran": [
+    "import good",
+    "good",
+    "import number",
+    "number"
+   ]
+  },
   "version of hermes": {
    "error": null,
    "plugins": [
@@ -1539,8 +1715,8 @@
     }
    ],
    "hooks": {
-    "no_such_hook": 1,
     "post_tool_call": 3,
+    "no_such_hook": 1,
     "pre_llm_call": 1,
     "transform_llm_output": 1
    },
