@@ -273,7 +273,7 @@ impl DatabaseSettings {
         };
         let setting = |name| {
             let value = section.get(name).filter(|value| **value != Yaml::Null)?;
-            Some(expanded(value, expand))
+            Some(expand_texts(value, expand))
         };
         let journal = match setting("journal_mode") {
             Some(Yaml::Text(mode)) if is_delete(&mode) => ConfiguredJournal::Delete,
@@ -335,13 +335,13 @@ fn is_source(name: &str) -> bool {
 }
 
 fn provider_in(file: &Yaml, expand: &impl Fn(String) -> String) -> Option<String> {
-    let provider = expanded(file.get("persistence")?.get("provider")?, expand);
+    let provider = expand_texts(file.get("persistence")?.get("provider")?, expand);
     is_true(&provider).then(|| provider.to_text())
 }
 
 /// `float(value)` of Python, as `_search_slow_ms` of Hermes takes it.
 fn search_slow_ms_in(file: &Yaml, expand: &impl Fn(String) -> String) -> Option<f64> {
-    match expanded(file.get("sessions")?.get("search_slow_ms")?, expand) {
+    match expand_texts(file.get("sessions")?.get("search_slow_ms")?, expand) {
         Yaml::Bool(value) => Some(f64::from(u8::from(value))),
         Yaml::Integer(digits) => digits.parse().ok(),
         Yaml::Float(number) => Some(number),
@@ -377,15 +377,22 @@ pub(crate) fn to_integer(value: &Yaml) -> Option<String> {
     }
 }
 
-fn expanded(value: &Yaml, expand: &impl Fn(String) -> String) -> Yaml {
+/// Gives each text of a value to `expand`, but not the names in a map.
+///
+/// Hermes: `_expand_env_vars` in `hermes_cli/config.py`.
+#[must_use]
+pub fn expand_texts(value: &Yaml, expand: &impl Fn(String) -> String) -> Yaml {
     match value {
         Yaml::Text(text) => Yaml::Text(expand(text.clone())),
-        Yaml::List(values) => {
-            Yaml::List(values.iter().map(|value| expanded(value, expand)).collect())
-        }
+        Yaml::List(values) => Yaml::List(
+            values
+                .iter()
+                .map(|value| expand_texts(value, expand))
+                .collect(),
+        ),
         Yaml::Map(pairs) => {
             let pairs = pairs.iter();
-            let pairs = pairs.map(|(key, value)| (key.clone(), expanded(value, expand)));
+            let pairs = pairs.map(|(key, value)| (key.clone(), expand_texts(value, expand)));
             Yaml::Map(pairs.collect())
         }
         other => other.clone(),

@@ -381,6 +381,14 @@ def keys_note_for_this_home() -> str | None:
     return None if entry is None else entry.keys_note()
 
 
+def without_profiles_run_elsewhere(profiles: list[tuple[str, Path]]) -> list[tuple[str, Path]]:
+    """*profiles* (``(name, home)`` pairs of this process's root) minus the marked ones. Each is
+    asked by its home (:func:`home_runs_elsewhere`), not by its name, so a second name that leads
+    to a marked profile's home (a link among the profiles) is left out with it. An unreadable
+    marker folder leaves none: the host cannot tell which profiles it may run."""
+    return [(name, home) for name, home in profiles if not home_runs_elsewhere(home)]
+
+
 def _same_path(a: Path, b: Path) -> bool:
     try:
         return os.path.normcase(str(a.resolve(strict=False))) == os.path.normcase(str(b.resolve(strict=False)))

@@ -186,9 +186,10 @@ impl<'a> Case<'a> {
             command.env("PATH", path);
         }
         let env = [self.facts.get("env"), env].into_iter().flatten();
+        let folder = format!("{}/", self.home.display());
         command.envs(env.flat_map(|env| {
             let variables = env.as_object().unwrap().iter();
-            variables.map(|(name, value)| (name, as_str(value)))
+            variables.map(|(name, value)| (name, as_str(value).replace("HOME/", &folder)))
         }));
         command
     }

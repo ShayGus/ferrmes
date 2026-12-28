@@ -4,7 +4,22 @@
 """Configuration management for Hermes Agent: config.yaml / .env loading, saving,
 validation, migration, and the ``hermes config`` command."""
 
+# From here to the next line of dashes: the own version of ferrmes, from own/hermes_cli/config.py.
+# The function is from Hermes Agent v1.0.8, with small changes. Copyright (c) 2025 Nous Research. MIT License: see
+# HERMES-LICENSE.
+def require_readable_config_before_write(config_path=None):
+    """Refuse to replace an existing config.yaml that cannot be read or parsed; return the mapping. Fails closed.
+
+    Hermes: hermes_cli/config.py. There the settings can also be the frozen ones of a worker. ferrmes has no such worker.
+    """
+    from hermes_cli.config import get_config_path
+    from hermes_cli.config_strict_read import require_readable_strict_config
+
+    return require_readable_strict_config(config_path or get_config_path())
+# ----------------------------------------------------------------------------------------------------
+
 from hermes_cli.stale_modules import drop_stale_root_modules
+import copy
 import logging
 import os
 import re
@@ -25,17 +40,25 @@ from hermes_constants import _container_or_chmod_skipped, apply_secure_dir_polic
 from hermes_constants import LAUNCH_ONLY_ENV_KEYS, get_hermes_home, is_launch_only_env_key, get_process_hermes_home
 from utils import atomic_replace, fast_safe_load, file_cache_version, file_signature, mkstemp_beside
 from hermes_cli.config_issues import ConfigIssue
-from hermes_cli.config_env_refs import process_env_key
+from hermes_cli.config_env_refs import _env_ref_lookup, env_snapshot_current, process_env_key
+from hermes_cli.config_credential_values import refuse_redacted_config_credentials
 from hermes_cli.config_backend import (
-    ConfigWriteError,
-    file_mode_manager,
-    path_write_lock as _path_write_lock,
-    refuse_ignored_write,
-    user_config_ignored,
-    versioned_cache_entry,
-    versioned_cache_value,
+    ConfigWriteError, config_cache_version, config_destination, config_exists, file_mode_manager,
+    get_config_backend, path_write_lock as _path_write_lock, probe_config_readable, read_config_doc, refuse_ignored_write,
+    supports_file_tooling, user_config_ignored, versioned_cache_entry, versioned_cache_value,
+    write_config_document)
+from hermes_cli.config_read_errors import (
+    EmptyConfigRead,
+    FailedConfigRead,
+    _mark_empty_read_saved,
+    _refuse_empty_read_overwrite,
+    _refuse_failed_read,
+    _refuse_overwrite,
+    _warn_config_parse_failure,
+    _yaml_error_details,
+    _yaml_error_location,
+    section_mapping,
 )
-from hermes_cli.config_read_errors import EmptyConfigRead, FailedConfigRead, section_mapping
 from hermes_cli.config_store import ConfigLayer, OnReadError
 from hermes_cli.profile_env import invalidate_env_file_cache, load_env_file
 
@@ -69,6 +92,9 @@ class InvalidUserConfigError(RuntimeError):
 # read_user_config_raw() + save_config()). save_config itself no longer re-enters via
 # read_raw_config; it takes its raw mapping from require_readable_config_before_write.
 _CONFIG_LOCK = threading.RLock()
+# path -> last successfully loaded (expanded) config; served after a parse failure so a
+# mid-edit broken YAML never silently drops user overrides (e.g. approvals.deny rules).
+_LAST_EXPANDED_CONFIG_BY_PATH: dict[str, Any] = {}
 _NIX_MANAGED_SYSTEMS = {"nixos", "home-manager"}
 
 
@@ -167,6 +193,41 @@ def get_config_path() -> Path:
     return HomeLayout.for_home(get_hermes_home()).config_file
 
 
+def require_parseable_user_config(*, ignore_user_config: bool = False) -> None:
+    """Reject an existing invalid config before a non-interactive agent run.
+    Interactive surfaces keep ``load_config()``'s recovery behavior so the operator can repair
+    the file; a one-shot run has no such chance, and defaults there could silently pick a hosted
+    provider and spend against ``.env`` credentials. Missing/empty files stay valid first-run
+    states; ``--ignore-user-config`` / HERMES_IGNORE_USER_CONFIG=1 remain authoritative."""
+    if ignore_user_config or user_config_ignored():
+        return
+
+    config_path = get_config_path()
+    try:
+        data = read_config_doc(config_path)
+    except FileNotFoundError:
+        return
+    except Exception as exc:
+        parse_error = exc
+    else:
+        if data is None or isinstance(data, dict):
+            return
+        parse_error = TypeError(f"top-level YAML value must be a mapping, got {type(data).__name__}")
+
+    from hermes_cli.config_backups import backup_config
+    backup_path = backup_config(config_path, "corrupt")
+    where = _yaml_error_location(parse_error)
+    message = (
+        f"Hermes stopped because your settings file ({config_path}) has a formatting error"
+        f"{f' at {where}' if where else ''}. Fix it with `hermes config edit` and check with "
+        "`hermes config check`, or add --ignore-user-config to run once with default settings.")
+    if backup_path is not None:
+        message += f" A copy of the broken file is at {backup_path}."
+    message += f" Details: {_yaml_error_details(parse_error)}"
+    logger.error(message)
+    raise InvalidUserConfigError(message) from parse_error
+
+
 def get_env_path() -> Path:
     """Get the .env file path (for API keys)."""
     return HomeLayout.for_home(get_hermes_home()).env_file
@@ -247,6 +308,7 @@ def ensure_hermes_home():
 
 
 from hermes_cli.config_defaults import DEFAULT_CONFIG
+from hermes_cli.config_model_section import _normalize_root_model_keys  # re-exported: frozen compat name
 from hermes_cli.config_providers import (
     coerce_provider_id,
     find_provider_entry,
@@ -259,7 +321,7 @@ from hermes_cli.personality import (
     render_personality_prompt,
     resolve_ephemeral_system_prompt as resolve_ephemeral_system_prompt_from_config,
 )
-from hermes_cli.config_version_stamp import newer_stamp_message
+from hermes_cli.config_version_stamp import check_config_version, newer_stamp_message, read_config_version_stamp
 from hermes_cli.config_secret_display import redact_config_value
 
 # Env vars introduced per config version; migration only mentions vars new since the user's
@@ -274,6 +336,51 @@ ENV_VARS_BY_VERSION: dict[int, list[str]] = {
 # Intentionally empty: the LLM provider is required but handled by the setup wizard's provider
 # selection step, so no single env var is universally required.
 REQUIRED_ENV_VARS = {}
+
+
+def _split_key_path(key: str) -> list[str]:
+    """Split a dotted config-key path, honoring backslash-escaped dots (``a\\.b`` -> ``a.b``).
+    Backslashes before any other character are preserved verbatim.
+
+    ``hermes config set`` uses ``.`` as the nesting separator, so a key that itself contains a literal dot
+    (e.g. provider names like ``qwen3.5-397b-wafer``) was silently split into bogus nested segments
+    (#84064).
+    """
+    parts: list[str] = []
+    current: list[str] = []
+    i = 0
+    while i < len(key):
+        ch = key[i]
+        if ch == "\\" and key[i + 1:i + 2] == ".":
+            current.append(".")
+            i += 2
+            continue
+        if ch == ".":
+            parts.append("".join(current))
+            current = []
+        else:
+            current.append(ch)
+        i += 1
+    parts.append("".join(current))
+    return parts
+
+
+def _greedy_literal_match(container: dict, parts: list) -> Optional[tuple[str, int]]:
+    """Return ``(literal_key, n_consumed)`` for the longest dotted literal key present in
+    *container*, or None. With no multi-segment literal this is the historic plain-split walk.
+
+    Dots in config key names are the norm, not the exception — model IDs (``grok-4.6``, ``glm-5.3``), Matrix
+    room IDs (``!room:chat.example.cc``), and versioned provider names all embed dots. Users typing
+    ``providers.myprov.models.grok-4.6.context_length`` do not know the escape syntax exists, so when
+    navigating an EXISTING mapping we prefer an existing literal key equal to the dot-join of the next N
+    path segments (longest match wins) over blindly splitting. See #84064 / #80006 / 91095 / #91607 /
+    #99124.
+    """
+    if not isinstance(container, dict) or not parts:
+        return None
+    return next(
+        ((".".join(parts[:n]), n) for n in range(len(parts), 0, -1) if ".".join(parts[:n]) in container),
+        None)
 
 
 def clear_model_endpoint_credentials(
@@ -328,6 +435,188 @@ def _is_env_config_key(key: str) -> bool:
         or key_upper.startswith('TERMINAL_SSH'))
 
 
+def _deep_merge(base: dict, override: dict) -> dict:
+    """Recursively merge *override* into *base*: dict-over-dict recurses (so overriding one leaf
+    keeps sibling defaults), and ``None`` over a dict section is ignored.
+
+    An empty section key in config.yaml (``terminal:`` with no value) parses as YAML ``None``; treating that
+    as an override would replace the entire default dict with ``None`` and crash every downstream consumer
+    that expects a mapping (#58277).
+    """
+    result = base.copy()
+    for key, value in override.items():
+        over_dict = isinstance(result.get(key), dict)
+        if over_dict and isinstance(value, dict):
+            result[key] = _deep_merge(result[key], value)
+        elif not (over_dict and value is None):
+            result[key] = value
+    return result
+
+
+def _strip_dotted_keys(cfg: dict, dotted_keys: set) -> tuple[dict, set]:
+    """Remove dotted leaf keys from *cfg* in place -> ``(cfg, keys_actually_present)``.
+    ``save_config`` drops managed-scope leaves this way so a bulk write never persists a user
+    value that would lose to the managed layer on the next load."""
+    stripped: set = set()
+    for dotted in dotted_keys:
+        *parents, leaf = dotted.split(".")
+        node = cfg_get(cfg, *parents)
+        if isinstance(node, dict) and leaf in node:
+            del node[leaf]
+            stripped.add(dotted)
+    return cfg, stripped
+
+
+_ENV_REF_RE = re.compile(r"\${([^}]+)}")
+
+
+def _env_expand_match(m: re.Match) -> str:
+    """Expand one ``${VAR}`` (legacy bare name) or ``${env:VAR}`` (Cursor-style SecretRef).
+    Other SecretRef sources (``file:``, ``bitwarden:``, ``vault:``...) are NOT resolved here:
+    external backends inject their values into the environment at startup (the ``secrets:``
+    block), so a config ref only ever needs the env shape. Unresolved refs stay verbatim so
+    callers can detect them."""
+    raw = m.group(0)
+    inner = m.group(1).strip()
+    name = _env_ref_var_name(inner)
+    if name is None:
+        if not inner.startswith("env:") and _is_non_env_secret_ref(inner):
+            logger.warning(
+                "Config ref %r uses source %r which is not resolvable in "
+                "config.yaml — external secret sources inject env vars at "
+                "startup, so reference the variable as ${env:NAME} instead",
+                raw, inner.split(":", 1)[0])
+        return raw  # non-env source, or empty ``${env:}``
+    val = _env_ref_lookup(name)
+    if val is not None:
+        return val
+    if inner.startswith("env:"):
+        logger.warning(
+            "Config ref %r: %s is not set (check ~/.hermes/.env); "
+            "keeping the literal placeholder", raw, name)
+    return raw
+
+
+def _is_non_env_secret_ref(ref: str) -> bool:
+    """True for a SecretRef body with a non-``env`` source (``bitwarden:FOO``, ``vault:...``)."""
+    return ":" in ref and re.match(r"^[a-z][a-z0-9_-]*:", ref) is not None
+
+
+def _env_ref_var_name(ref: str) -> Optional[str]:
+    """Env-var name a ``${...}`` body reads, or None for a non-env source / empty ``env:``."""
+    ref = ref.strip()
+    if ref.startswith("env:"):
+        return ref[len("env:"):].strip() or None
+    if _is_non_env_secret_ref(ref):
+        return None
+    return ref
+
+
+def _expand_env_vars(obj):
+    """Recursively expand ``${VAR}`` / ``${env:VAR}`` in string values (keys/non-strings untouched)."""
+    if isinstance(obj, str):
+        return _ENV_REF_RE.sub(_env_expand_match, obj)
+    if isinstance(obj, dict):
+        return {k: _expand_env_vars(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_expand_env_vars(item) for item in obj]
+    return obj
+
+
+def _items_by_unique_name(items):
+    """Return a name-indexed dict only when all items have unique string names."""
+    if not isinstance(items, list):
+        return None
+    indexed = {}
+    for item in items:
+        if not isinstance(item, dict) or not isinstance(item.get("name"), str):
+            return None
+        name = item["name"]
+        if name in indexed:
+            return None
+        indexed[name] = item
+    return indexed
+
+
+def _preserve_env_ref_templates(current, raw, loaded_expanded=None):
+    """Restore raw ``${VAR}`` templates where the value is otherwise unchanged, so persisting a
+    loaded (expanded) config never writes the plaintext secret back to ``config.yaml``."""
+    if isinstance(current, str) and isinstance(raw, str) and _ENV_REF_RE.search(raw):
+        if current in (raw, loaded_expanded) or _expand_env_vars(raw) == current:
+            return raw
+        return current
+
+    if isinstance(current, dict) and isinstance(raw, dict):
+        return {
+            key: _preserve_env_ref_templates(
+                value, raw.get(key),
+                loaded_expanded.get(key) if isinstance(loaded_expanded, dict) else None)
+            for key, value in current.items()}
+
+    if isinstance(current, list) and isinstance(raw, list):
+        # Match named objects (e.g. custom_providers) by name so reordering keeps templates;
+        # with duplicate names fall back to positional matching rather than shadowing an entry.
+        current_by_name = _items_by_unique_name(current)
+        raw_by_name = _items_by_unique_name(raw)
+        loaded_by_name = _items_by_unique_name(loaded_expanded)
+        if current_by_name is not None and raw_by_name is not None:
+            return [
+                _preserve_env_ref_templates(
+                    item, raw_by_name.get(item.get("name")),
+                    loaded_by_name.get(item.get("name")) if loaded_by_name is not None else None)
+                for item in current]
+        return [
+            _preserve_env_ref_templates(
+                item,
+                raw[index] if index < len(raw) else None,
+                loaded_expanded[index]
+                if isinstance(loaded_expanded, list) and index < len(loaded_expanded)
+                else None)
+            for index, item in enumerate(current)]
+
+    return current
+
+
+def _explicit_config_paths(config: dict[str, Any]) -> set[tuple[str, ...]]:
+    """Leaf paths explicitly in a RAW config (never a value normalisation injected, nor a scalar where
+    the defaults hold settings, ``agent: fast``, that it replaced). Feeds ``_strip_default_values``."""
+    paths: set[tuple[str, ...]] = set()
+
+    def _walk(value: Any, path: tuple[str, ...]) -> None:
+        if isinstance(value, dict):
+            for key, child in value.items():
+                _walk(child, path + (key,))
+        elif path and not isinstance(cfg_get(DEFAULT_CONFIG, *path), dict):
+            paths.add(path)
+
+    _walk(config, ())
+    return paths
+
+
+def _strip_default_values(
+    config: dict[str, Any], defaults: dict[str, Any] = DEFAULT_CONFIG,
+    preserve_keys: Optional[set[tuple[str, ...]]] = None) -> dict[str, Any]:
+    """Return *config* without keys whose values match *defaults*.
+    Paths in *preserve_keys* (explicitly present in the user's raw config) are always kept even
+    when equal to the default. Dicts whose every child is stripped are removed entirely so
+    default-only subtrees never bloat ``config.yaml``."""
+    preserve_keys = {("_config_version",)} | set(preserve_keys or ())
+    # None is a valid authored value, not a signal to remove the node.
+    dropped = object()
+
+    def _strip(value: Any, default: Any, path: tuple[str, ...]) -> Any:
+        if path in preserve_keys:
+            return copy.deepcopy(value)
+        if isinstance(value, dict) and value:
+            default_dict = default if isinstance(default, dict) else {}
+            stripped = {k: _strip(v, default_dict.get(k), path + (k,)) for k, v in value.items()}
+            return {k: v for k, v in stripped.items() if v is not dropped} or dropped
+        return dropped if value == default else copy.deepcopy(value)
+
+    stripped = _strip(config, defaults, ())
+    return {} if stripped is dropped else stripped
+
+
 def split_model_config_default(raw_default: Any) -> tuple[str, str]:
     """Canonicalize ``model.default``/``model.model`` -> ``(model, provider)``; a dict value pairs
     the model string with the provider it must be routed through."""
@@ -336,6 +625,24 @@ def split_model_config_default(raw_default: Any) -> tuple[str, str]:
         model = raw_default.get("model") or raw_default.get("default")
         return (str(model or "").strip(), provider)
     return (str(raw_default or "").strip(), "")
+
+
+def _normalize_max_turns_config(config: dict[str, Any]) -> dict[str, Any]:
+    """Move legacy root-level ``max_turns`` under ``agent``; the schema default is injected only
+    when the user set max_turns somewhere (so save_config can otherwise omit it)."""
+    config = dict(config)
+    agent_config = section_mapping(config, "agent")
+    if "max_turns" in config and "max_turns" not in agent_config:
+        agent_config["max_turns"] = config["max_turns"]
+    if agent_config or "agent" in config:  # a sparse save must not grow an `agent: {}` section
+        config["agent"] = agent_config
+    config.pop("max_turns", None)
+    return config
+
+
+def _canonicalize_config(config: dict[str, Any]) -> dict[str, Any]:
+    """The load/save normalization pipeline: max_turns relocation, then model-section canon."""
+    return _normalize_root_model_keys(_normalize_max_turns_config(config))
 
 
 # Sentinel for an unlimited turn budget. ``sys.maxsize`` survives the str->int round-trip through
@@ -389,11 +696,161 @@ def cfg_get(cfg: Optional[dict[str, Any]], *keys: str, default: Any = None) -> A
     return node
 
 
+def read_user_config_raw(config_path: Optional[Path] = None) -> dict[str, Any]:
+    """Read a user ``config.yaml`` EXACTLY as written (no defaults/overlay/expansion, no cache).
+    ONLY legal for write-back round-trips and raw-file diagnostics — behavioral reads must use
+    load_config()/load_config_readonly()."""
+    if config_path is None:
+        config_path = get_config_path()
+    try:
+        data = read_config_doc(config_path) or {}
+    except FileNotFoundError:
+        return EmptyConfigRead()
+    return data if isinstance(data, dict) and data else EmptyConfigRead()
+
+
+def require_writable_config(config_path: Path) -> dict[str, Any]:
+    """:func:`require_readable_config_before_write` for a caller about to touch other files first:
+    it also refuses when ``--ignore-user-config`` will refuse the config write."""
+    refuse_ignored_write()
+    return require_readable_config_before_write(config_path)
+
+
+def _omitted_config_paths(
+    existing: dict[str, Any], proposed: dict[str, Any], prefix: tuple[str, ...] = (),
+) -> list[str]:
+    """Mapping paths that *proposed* would delete by omission from *existing*.
+
+    The round-trip writer recurses through mappings, so the completeness check must recurse too:
+    checking top-level key counts still lets a partial ``plugins: {...}`` payload erase sibling
+    settings inside that section. Replacing a non-empty mapping with a scalar/list is likewise a
+    deletion of that mapping's children and is reported at the mapping path.
+    """
+    omitted: list[str] = []
+    for key, old_value in existing.items():
+        path = (*prefix, str(key))
+        if key not in proposed:
+            omitted.append(".".join(path))
+            continue
+        new_value = proposed[key]
+        if isinstance(old_value, dict):
+            if isinstance(new_value, dict):
+                omitted.extend(_omitted_config_paths(old_value, new_value, path))
+            elif old_value:
+                omitted.append(".".join(path))
+    return omitted
+
+
+def _write_config_state(
+    config_path: Path, data: dict[str, Any], *, allow_omissions: bool,
+    extra_content_on_create: Optional[str] = None, create_only: bool = False,
+) -> None:
+    """Shared comment-preserving config writer; omission policy is selected by the public wrapper."""
+    _refuse_failed_read(config_path, data)
+    from hermes_cli.config_backend import create_config_if_absent, keeping_read_base
+    refuse_redacted_config_credentials(data, lambda: keeping_read_base(lambda: read_user_config_raw(config_path)))
+    if create_only:
+        if extra_content_on_create is not None:
+            raise ValueError("extra_content_on_create is not supported with create_only=True")
+        if not create_config_if_absent(config_path, data):
+            raise FileExistsError(config_path)
+        return
+    if not allow_omissions or (isinstance(data, EmptyConfigRead) and data._empty):
+        # Guard read only: keep the caller's read base intact for Remote Config diffs.
+        existing = keeping_read_base(lambda: require_readable_config_before_write(config_path))
+        _refuse_empty_read_overwrite(config_path, data, existing, data)
+        if not allow_omissions and (omitted := _omitted_config_paths(existing, data)):
+            shown = ", ".join(omitted[:12]) + (f", +{len(omitted) - 12} more" if len(omitted) > 12 else "")
+            exc = ValueError(f"omitted config paths: {shown}")
+            raise _refuse_overwrite(
+                config_path, "would lose settings omitted by this write", exc,
+                "Pass the complete current config, or use atomic_config_replace() only when deletion by omission is deliberate.",
+            ) from exc
+    write_config_document(config_path, data, extra_content_on_create=extra_content_on_create)
+    _mark_empty_read_saved(data)
+
+
+def atomic_config_write(
+    config_path: Path, data: dict[str, Any], *, extra_content_on_create: Optional[str] = None, create_only: bool = False,
+) -> None:
+    """Persist config without allowing an incomplete mapping to delete existing settings; ``create_only`` fails with ``FileExistsError`` if already present."""
+    _write_config_state(
+        config_path, data, allow_omissions=False, extra_content_on_create=extra_content_on_create, create_only=create_only)
+
+
+def atomic_config_replace(
+    config_path: Path, data: dict[str, Any], *, extra_content_on_create: Optional[str] = None,
+) -> None:
+    """Persist the complete desired config state; omitted mapping keys are deliberately deleted."""
+    _write_config_state(
+        config_path, data, allow_omissions=True, extra_content_on_create=extra_content_on_create)
+
+
 from hermes_cli.terminal_env import (
     TERMINAL_CONFIG_ENV_MAP,
     terminal_config_env_var_for_key,
     terminal_config_owned_env_vars,
 )
+
+_SECURITY_COMMENT = """
+# ── Security ──────────────────────────────────────────────────────────
+# Secret redaction is ON by default — strings that look like API keys,
+# tokens, and passwords are masked in tool output, logs, and chat
+# responses before the model or user ever sees them. Set redact_secrets
+# to false to disable (e.g. when developing the redactor itself).
+#
+# security:
+#   redact_secrets: true
+"""
+_FALLBACK_COMMENT = """
+# ── Fallback Model ────────────────────────────────────────────────────
+# Automatic provider failover when primary is unavailable.
+# Uncomment and configure to enable. Triggers on rate limits (429),
+# overload (529), service errors (503), or connection failures.
+#
+# Supported providers:
+#   openrouter   (OPENROUTER_API_KEY)  — routes to any model
+#   openai-codex (OAuth — hermes auth) — OpenAI Codex
+#   nous         (OAuth — hermes auth) — Nous Portal
+#   zai          (ZAI_API_KEY)         — Z.AI / GLM
+#   kimi-coding  (KIMI_API_KEY)        — Kimi / Moonshot
+#   kimi-coding-cn (KIMI_CN_API_KEY)   — Kimi / Moonshot (China)
+#   minimax      (MINIMAX_API_KEY)     — MiniMax
+#   minimax-cn   (MINIMAX_CN_API_KEY)  — MiniMax (China)
+#   bedrock      (AWS IAM / boto3)     — AWS Bedrock (Converse API)
+#
+# For custom OpenAI-compatible endpoints, add base_url and key_env.
+#
+# fallback_model:
+#   provider: openrouter
+#   model: anthropic/claude-sonnet-4
+"""
+
+
+def _strip_managed_keys_for_save(config: dict[str, Any]) -> dict[str, Any]:
+    """Drop every leaf the managed layer pins (bulk safety net; single-key ``config set``
+    hard-rejects) and tell the user what was not saved."""
+    managed_keys = managed_scope.managed_config_keys()
+    if not managed_keys:
+        return config
+    config, _stripped = _strip_dotted_keys(copy.deepcopy(config), managed_keys)
+    if _stripped:
+        print(
+            f"Note: {len(_stripped)} managed setting(s) were not saved "
+            f"(managed by your administrator): {', '.join(sorted(_stripped))}", file=sys.stderr)
+    return config
+
+
+def _commented_sections_for_save(normalized: dict[str, Any]) -> Optional[str]:
+    """Commented-out example blocks for features that are off/unconfigured."""
+    parts = []
+    if (normalized.get("security") or {}).get("redact_secrets") is None:
+        parts.append(_SECURITY_COMMENT)
+    fb = normalized.get("fallback_model", {})
+    fb_entries = fb if isinstance(fb, list) else [fb]
+    if not any(isinstance(e, dict) and e.get("provider") and e.get("model") for e in fb_entries):
+        parts.append(_FALLBACK_COMMENT)
+    return "".join(parts) or None
 
 
 def invalidate_env_cache() -> None:
@@ -431,6 +888,26 @@ def sanitize_env_file() -> int:
         _write_env_lines(env_path, sanitized, preserve_mode=False)
     invalidate_env_cache()
     return fixes
+
+
+@contextmanager
+def user_config_edit(config_path: Path):
+    """Serialize raw edits without blocking other profiles' readers on a busy file."""
+    if not supports_file_tooling():
+        yield require_readable_config_before_write(config_path)
+        return
+    # save_config and patch_keys take _CONFIG_LOCK first. Never wait for it with the file
+    # held: let that writer finish, then retry before reading anything or applying effects.
+    while True:
+        with _path_write_lock(config_path, "config"):
+            if _CONFIG_LOCK.acquire(blocking=False):
+                try:
+                    yield require_readable_config_before_write(config_path)
+                finally:
+                    _CONFIG_LOCK.release()
+                return
+        with _CONFIG_LOCK:
+            pass  # wait without holding the file lock
 
 
 @contextmanager

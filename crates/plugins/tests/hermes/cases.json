@@ -491,5 +491,914 @@
    "plugins/closed/plugin.yaml": "name: \"closed\"\nversion: \"0.1.0\"\ndescription: \"Test plugin closed\"\n",
    "plugins/closed/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(\"import closed\")\n\n\ndef register(ctx):\n    say(\"closed\")\n    pass\n"
   }
+ },
+ "built-in plugins": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"listed\", \"out\", \"listed-platform\", \"or-picker\", \"memory/inside\", \"group/memory\", \"model-providers/mine\"], \"disabled\": [\"out\", \"web/off\", \"off-platform\"]}\n",
+   "plugins/model-providers/mine/plugin.yaml": "name: mine\n",
+   "plugins/model-providers/mine/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/memory/mine/plugin.yaml": "name: mine\n",
+   "plugins/memory/mine/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  },
+  "bundled": {
+   "plain/plugin.yaml": "name: plain\n",
+   "plain/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "listed/plugin.yaml": "name: listed\n",
+   "listed/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    ctx.register_hook('post_tool_call', print)\n",
+   "out/plugin.yaml": "name: out\n",
+   "out/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "web/fast/plugin.yaml": "name: fast\nkind: backend\nrequires_plugins: [listed]\npython_dependencies: [not-installed-anywhere]\nconfig_schema: {size: {type: int, required: true}}\n",
+   "web/fast/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "web/off/plugin.yaml": "name: off\nkind: backend\n",
+   "web/off/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "web/broken/plugin.yaml": "name: broken\nkind: backend\n",
+   "web/broken/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    raise ValueError('no backend')\n",
+   "web/asks/plugin.yaml": "name: asks\nkind: backend\nrequires_hermes: \">=99\"\n",
+   "web/asks/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "web/silent/plugin.yaml": "name: silent\nkind: backend\n",
+   "web/silent/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n",
+   "platforms/chat/plugin.yaml": "name: chat-platform\nkind: platform\nrequires_hermes: \">=99\"\npython_dependencies: [not-installed-anywhere]\n",
+   "platforms/chat/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "platforms/off/plugin.yaml": "name: off-platform\nkind: platform\n",
+   "platforms/off/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "platforms/listed/plugin.yaml": "name: listed-platform\nkind: platform\n",
+   "platforms/listed/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "platforms/bare/plugin.yaml": "name: bare\nkind: platform\n",
+   "tools/one/plugin.yaml": "name: one\nkind: exclusive\n",
+   "tools/one/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "tools/two/plugin.yaml": "name: two\nkind: model-provider\n",
+   "tools/two/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "or-picker/plugin.yaml": "name: or-picker\n",
+   "or-picker/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "memory/inside/plugin.yaml": "name: inside\n",
+   "memory/inside/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "context_engine/inside/plugin.yaml": "name: inside\n",
+   "context_engine/inside/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "model-providers/inside/plugin.yaml": "name: inside\n",
+   "model-providers/inside/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "cron_providers/inside/plugin.yaml": "name: inside\n",
+   "cron_providers/inside/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "computer_use/inside/plugin.yaml": "name: inside\n",
+   "computer_use/inside/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "config_backends/inside/plugin.yaml": "name: inside\n",
+   "config_backends/inside/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "secret_store/inside/plugin.yaml": "name: inside\n",
+   "secret_store/inside/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "group/memory/plugin.yaml": "name: memory\n",
+   "group/memory/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "group/context_engine/plugin.yaml": "name: context_engine\n",
+   "group/context_engine/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "group/model-providers/plugin.yaml": "name: model-providers\n",
+   "group/model-providers/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "group/cron_providers/plugin.yaml": "name: cron_providers\n",
+   "group/cron_providers/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "group/computer_use/plugin.yaml": "name: computer_use\n",
+   "group/computer_use/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "group/config_backends/plugin.yaml": "name: config_backends\n",
+   "group/config_backends/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "group/secret_store/plugin.yaml": "name: secret_store\n",
+   "group/secret_store/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  }
+ },
+ "built-in plugins in safe mode": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"listed\"]}\n"
+  },
+  "safe_mode": "1",
+  "bundled": {
+   "listed/plugin.yaml": "name: listed\n",
+   "listed/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "web/fast/plugin.yaml": "name: fast\nkind: backend\n",
+   "web/fast/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  }
+ },
+ "built-in plugins without settings": {
+  "files": {},
+  "bundled": {
+   "plain/plugin.yaml": "name: plain\n",
+   "plain/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "web/fast/plugin.yaml": "name: fast\nkind: backend\n",
+   "web/fast/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "platforms/chat/plugin.yaml": "name: chat\nkind: platform\n",
+   "platforms/chat/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  }
+ },
+ "a built-in folder with a long path": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": []}\n"
+  },
+  "bundled": {
+   "web/fast/plugin.yaml": "name: fast\nkind: backend\n",
+   "web/fast/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    say(ctx.manifest.path)\n",
+   "broken/plugin.yaml": "- a list\n"
+  },
+  "environment": {
+   "HERMES_BUNDLED_PLUGINS": "<place>//bundled/./"
+  }
+ },
+ "tools of built-in platforms": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": []}\n"
+  },
+  "bundled": {
+   "platforms/a_none/plugin.yaml": "name: a_none\nkind: platform\nprovides_tools: [send, \"read it\"]\n",
+   "platforms/a_none/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "platforms/b_silent/plugin.yaml": "name: b_silent\nkind: platform\nprovides_tools: [send, \"read it\"]\n",
+   "platforms/b_silent/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "platforms/b_silent/tools.py": "from . import say\nsay(\"tools\")\n",
+   "platforms/c_broken/plugin.yaml": "name: c_broken\nkind: platform\nprovides_tools: [send, \"read it\"]\n",
+   "platforms/c_broken/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "platforms/c_broken/tools.py": "raise ValueError(\"no tools\")\n",
+   "platforms/d_exits/plugin.yaml": "name: d_exits\nkind: platform\nprovides_tools: [send, \"read it\"]\n",
+   "platforms/d_exits/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "platforms/d_exits/tools.py": "raise SystemExit(3)\n",
+   "platforms/e_fails/plugin.yaml": "name: e_fails\nkind: platform\nprovides_tools: [send, \"read it\"]\n",
+   "platforms/e_fails/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "platforms/e_fails/tools.py": "def register_tools(ctx):\n    raise KeyError(\"half\")\n",
+   "platforms/f_good/plugin.yaml": "name: f_good\nkind: platform\nprovides_tools: [send, \"read it\"]\n",
+   "platforms/f_good/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "platforms/f_good/tools.py": "from . import say\n\n\ndef register_tools(ctx):\n    say(ctx.plugin_id)\n    ctx.register_hook(\"post_tool_call\", print)\n",
+   "platforms/g_text/plugin.yaml": "name: g_text\nkind: platform\nprovides_tools: abc\n",
+   "platforms/g_text/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "platforms/h_undeclared/plugin.yaml": "name: h_undeclared\nkind: platform\n",
+   "platforms/h_undeclared/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "platforms/h_undeclared/tools.py": "raise ValueError(\"not asked\")\n",
+   "platforms/i_no_init/plugin.yaml": "name: i_no_init\nkind: platform\nprovides_tools: [send, \"read it\"]\n",
+   "platforms/i_no_init/tools.py": "def register_tools(ctx):\n    pass\n",
+   "platforms/j_not_callable/plugin.yaml": "name: j_not_callable\nkind: platform\nprovides_tools: [send, \"read it\"]\n",
+   "platforms/j_not_callable/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "platforms/j_not_callable/tools.py": "register_tools = 1\n"
+  }
+ },
+ "tools of a built-in platform are a number": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"later\"]}\n"
+  },
+  "bundled": {
+   "platforms/number/plugin.yaml": "name: number\nkind: platform\nprovides_tools: 7\n",
+   "platforms/number/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "later/plugin.yaml": "name: later\n",
+   "later/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  }
+ },
+ "copies of built-in plugins": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"both\", \"web/fast\", \"nemo_relay\", \"chat-platform\", \"web/other\"]}\n",
+   "plugins/both/plugin.yaml": "name: both\n",
+   "plugins/both/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    say(\"of the home\")\n",
+   "plugins/web/fast/plugin.yaml": "name: fast\nkind: backend\n",
+   "plugins/web/fast/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    say(\"of the home\")\n",
+   "plugins/web/quiet/plugin.yaml": "name: quiet\nkind: backend\n",
+   "plugins/web/quiet/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/platforms/chat/plugin.yaml": "name: chat-platform\nkind: platform\n",
+   "plugins/platforms/chat/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/platforms/quiet/plugin.yaml": "name: quiet-platform\nkind: platform\n",
+   "plugins/platforms/quiet/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/web/other/plugin.yaml": "name: fast\n",
+   "plugins/web/other/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/one-provider/plugin.yaml": "name: one-provider\nkind: exclusive\n",
+   "plugins/one-provider/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  },
+  "bundled": {
+   "both/plugin.yaml": "name: both\n",
+   "both/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "web/fast/plugin.yaml": "name: fast\nkind: backend\n",
+   "web/fast/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "web/quiet/plugin.yaml": "name: quiet\nkind: backend\n",
+   "web/quiet/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "platforms/chat/plugin.yaml": "name: chat-platform\nkind: platform\n",
+   "platforms/chat/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "platforms/quiet/plugin.yaml": "name: quiet-platform\nkind: platform\n",
+   "platforms/quiet/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  }
+ },
+ "folders that claim the name of a built-in plugin": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"kanban\", \"other\", \"web/fast\", \"mine\"]}\n",
+   "plugins/impostor_dir/plugin.yaml": "name: kanban\n",
+   "plugins/impostor_dir/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    say(\"impostor\")\n",
+   "plugins/other/plugin.yaml": "name: other\n",
+   "plugins/other/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    say(\"of the home\")\n",
+   "plugins/z_other/plugin.yaml": "name: other\n",
+   "plugins/z_other/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/web2/fast/plugin.yaml": "name: web/fast\n",
+   "plugins/web2/fast/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/flat/plugin.yaml": "name: web/fast\n",
+   "plugins/flat/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/a_mine/plugin.yaml": "name: mine\n",
+   "plugins/a_mine/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    say(\"first\")\n",
+   "plugins/b_mine/plugin.yaml": "name: mine\n",
+   "plugins/b_mine/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    say(\"second\")\n"
+  },
+  "bundled": {
+   "kanban/plugin.yaml": "name: kanban\n",
+   "kanban/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    say(\"built-in\")\n",
+   "other/plugin.yaml": "name: other\n",
+   "other/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "web/fast/plugin.yaml": "name: fast\n",
+   "web/fast/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  }
+ },
+ "copies of built-in plugins that fail": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"raises\", \"silent\", \"version\", \"no_init\", \"exits\", \"packages\", \"fine\", \"web/raises\", \"portable\", \"alone\"]}\n",
+   "plugins/raises/plugin.yaml": "name: raises\n",
+   "plugins/raises/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    raise ValueError('broken')\n",
+   "plugins/silent/plugin.yaml": "name: silent\n",
+   "plugins/silent/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n",
+   "plugins/version/plugin.yaml": "name: version\nrequires_hermes: \">=99\"\n",
+   "plugins/version/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/no_init/plugin.yaml": "name: no_init\n",
+   "plugins/exits/plugin.yaml": "name: exits\n",
+   "plugins/exits/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nraise SystemExit(2)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/packages/plugin.yaml": "name: packages\npython_dependencies: [\"hermes-agent>=99\"]\n",
+   "plugins/packages/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/fine/plugin.yaml": "name: fine\n",
+   "plugins/fine/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/web/raises/plugin.yaml": "name: raises\n",
+   "plugins/web/raises/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    raise ValueError('')\n",
+   "plugins/portable/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"portable\", \"extensions\": {\"com.nousresearch.hermes\": {\"servers\": {\"gone\": {}}}}}",
+   "plugins/alone/plugin.yaml": "name: alone\n",
+   "plugins/alone/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    raise ValueError('alone')\n"
+  },
+  "bundled": {
+   "raises/plugin.yaml": "name: raises\n",
+   "raises/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "silent/plugin.yaml": "name: silent\n",
+   "silent/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "version/plugin.yaml": "name: version\n",
+   "version/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "no_init/plugin.yaml": "name: no_init\n",
+   "no_init/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "exits/plugin.yaml": "name: exits\n",
+   "exits/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "packages/plugin.yaml": "name: packages\n",
+   "packages/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "fine/plugin.yaml": "name: fine\n",
+   "fine/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "web/raises/plugin.yaml": "name: raises\n",
+   "web/raises/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "portable/plugin.yaml": "name: portable\n",
+   "portable/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "wrong/plugin.yaml": "- a list\n"
+  }
+ },
+ "plugins of the project": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"mine\", \"built_in\", \"fails\", \"kanban\", \"renamed\", \"group/deep\", \"not_here\"]}\n",
+   "plugins/mine/plugin.yaml": "name: mine\n",
+   "plugins/mine/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    say(\"of the home\")\n"
+  },
+  "bundled": {
+   "built_in/plugin.yaml": "name: built_in\n",
+   "built_in/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "fails/plugin.yaml": "name: fails\n",
+   "fails/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "kanban/plugin.yaml": "name: kanban\n",
+   "kanban/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    say(\"built-in\")\n"
+  },
+  "project": {
+   ".hermes/plugins/mine/plugin.yaml": "name: mine\n",
+   ".hermes/plugins/mine/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    say(\"of the project\")\n",
+   ".hermes/plugins/built_in/plugin.yaml": "name: built_in\n",
+   ".hermes/plugins/built_in/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    say(\"of the project\")\n",
+   ".hermes/plugins/fails/plugin.yaml": "name: fails\n",
+   ".hermes/plugins/fails/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    raise ValueError(\"broken\")\n",
+   ".hermes/plugins/impostor/plugin.yaml": "name: kanban\n",
+   ".hermes/plugins/impostor/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   ".hermes/plugins/quiet/plugin.yaml": "name: quiet\n",
+   ".hermes/plugins/quiet/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   ".hermes/plugins/or-picker/plugin.yaml": "name: renamed\n",
+   ".hermes/plugins/or-picker/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   ".hermes/plugins/group/deep/plugin.yaml": "name: deep\n",
+   ".hermes/plugins/group/deep/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    say(ctx.manifest.source)\n",
+   ".hermes/plugins/wrong/plugin.yaml": "7\n",
+   "plugins/not_here/plugin.yaml": "name: not_here\n",
+   "plugins/not_here/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  },
+  "environment": {
+   "HERMES_ENABLE_PROJECT_PLUGINS": "true"
+  }
+ },
+ "plugins of the project stay off": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"mine\", \"built_in\", \"fails\", \"kanban\", \"renamed\", \"group/deep\", \"not_here\"]}\n",
+   "plugins/mine/plugin.yaml": "name: mine\n",
+   "plugins/mine/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    say(\"of the home\")\n"
+  },
+  "bundled": {
+   "built_in/plugin.yaml": "name: built_in\n",
+   "built_in/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "fails/plugin.yaml": "name: fails\n",
+   "fails/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "kanban/plugin.yaml": "name: kanban\n",
+   "kanban/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    say(\"built-in\")\n"
+  },
+  "project": {
+   ".hermes/plugins/mine/plugin.yaml": "name: mine\n",
+   ".hermes/plugins/mine/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    say(\"of the project\")\n",
+   ".hermes/plugins/built_in/plugin.yaml": "name: built_in\n",
+   ".hermes/plugins/built_in/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    say(\"of the project\")\n",
+   ".hermes/plugins/fails/plugin.yaml": "name: fails\n",
+   ".hermes/plugins/fails/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    raise ValueError(\"broken\")\n",
+   ".hermes/plugins/impostor/plugin.yaml": "name: kanban\n",
+   ".hermes/plugins/impostor/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   ".hermes/plugins/quiet/plugin.yaml": "name: quiet\n",
+   ".hermes/plugins/quiet/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   ".hermes/plugins/or-picker/plugin.yaml": "name: renamed\n",
+   ".hermes/plugins/or-picker/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   ".hermes/plugins/group/deep/plugin.yaml": "name: deep\n",
+   ".hermes/plugins/group/deep/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    say(ctx.manifest.source)\n",
+   ".hermes/plugins/wrong/plugin.yaml": "7\n",
+   "plugins/not_here/plugin.yaml": "name: not_here\n",
+   "plugins/not_here/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  },
+  "environment": {
+   "HERMES_ENABLE_PROJECT_PLUGINS": "no"
+  }
+ },
+ "packages with an entry point": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"function\", \"module\", \"dotted\", \"silent\", \"gone\", \"no_name\", \"broken\", \"value\", \"twice\", \"exits\", \"object\", \"or-picker\", \"slow-kind\"]}\n"
+  },
+  "packages": {
+   "points_one-2.5.dist-info/METADATA": "Metadata-Version: 2.1\nName: points_one\nVersion: 2.5\nSummary: Some plugins\n",
+   "points_one-2.5.dist-info/entry_points.txt": "[hermes_agent.plugins]\nfunction = points_function:register\nmodule = points_module\ndotted = points_parent.inner.plugin:start\nquiet = points_quiet\nsilent = points_silent\ngone = points_gone\nno_name = points_module:nothing\nbroken = points_broken\nvalue = points_module:VALUE\ntwice = points_module:first\ntwice = points_module:second\nexits = points_exits:register\nobject = points_object:plugin\nor-picker = points_module:first\n",
+   "points_function.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    say(ctx.manifest.source)\n    ctx.register_hook(\"post_tool_call\", print)\n",
+   "points_module.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n\n\nVALUE = 7\n\n\ndef first(ctx):\n    say(\"first\")\n\n\ndef second(ctx):\n    say(\"second\")\n",
+   "points_parent/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n",
+   "points_parent/inner/__init__.py": "",
+   "points_parent/inner/plugin.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\ndef start(ctx):\n    say(\"start\")\n",
+   "points_quiet.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "points_silent.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n",
+   "points_broken.py": "raise ValueError(\"broken module\")\n",
+   "points_exits.py": "def register(ctx):\n    raise SystemExit(\"bye\")\n",
+   "points_object.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nclass Plugin:\n    def register(self, ctx):\n        say(\"method\")\n\n    __call__ = None\n\n\nplugin = Plugin()\n"
+  }
+ },
+ "values of a package": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"dumps\", \"rights\", \"other-rights\"]}\n"
+  },
+  "packages": {
+   "points_values-0.1.0rc1.dist-info/METADATA": "Metadata-Version: 2.1\nName: points_values\nVersion: 0.1.0rc1\nSummary: A plugin: with \"values\" ü\n",
+   "points_values-0.1.0rc1.dist-info/entry_points.txt": "[hermes_agent.plugins]\ndumps = points_dumps:register\nrights = points_dumps:rights\nother-rights = points_dumps:others\n\n[hermes_agent.plugin_capabilities]\nrights.tools.override = points_dumps:rights\nrights.unknown.right = points_dumps:rights\nother-rights.tools.override = points_dumps:register\ndumps.nothing = points_dumps:register\n",
+   "points_dumps.py": "import dataclasses\nimport json\n\nfrom hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\ndef register(ctx):\n    say(json.dumps(dataclasses.asdict(ctx.manifest), default=str))\n\n\nrights = others = register\n"
+  }
+ },
+ "kinds of packages": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"memory\", \"cron\", \"models\", \"deep\", \"late-marker\", \"secrets\", \"computer\", \"plain-names\", \"no-source\", \"space\", \"only-half\"]}\n"
+  },
+  "packages": {
+   "points_kinds-1.dist-info/METADATA": "Metadata-Version: 2.1\nName: points_kinds\nVersion: 1\n",
+   "points_kinds-1.dist-info/entry_points.txt": "[hermes_agent.plugins]\nmemory = kinds_memory:register\ncron = kinds_cron\nmodels = kinds_models\ndeep = kinds_deep.inner.provider:register\nlate-marker = kinds_late\nsecrets = kinds_secrets\ncomputer = kinds_computer\nspace = kinds_space.provider\nonly-half = kinds_half\nno-source = kinds_gone\n",
+   "kinds_memory.py": "raise ValueError(\"never import this\")\n# MemoryProvider\n",
+   "kinds_cron.py": "raise ValueError(\"never import this\")\n# register_cron_scheduler\n",
+   "kinds_models.py": "raise ValueError(\"never import this\")\n# register_provider ProviderProfile\n",
+   "kinds_deep/__init__.py": "raise ValueError(\"never import this\")\n",
+   "kinds_deep/inner/__init__.py": "raise ValueError(\"never import this\")\n",
+   "kinds_deep/inner/provider.py": "raise ValueError(\"never import this\")\n# register_memory_provider\n",
+   "kinds_late.py": "################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################\n# MemoryProvider\ndef register(ctx):\n    pass\n",
+   "kinds_secrets.py": "raise ValueError(\"never import this\")\n# SecretStoreProvider\n",
+   "kinds_computer.py": "raise ValueError(\"never import this\")\n# ComputerUseProvider\n",
+   "kinds_space/provider.py": "# MemoryProvider\ndef register(ctx):\n    pass\n",
+   "kinds_half.py": "# register_provider\ndef register(ctx):\n    pass\n"
+  }
+ },
+ "packages beside folders with the same name": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"same\", \"built_in\", \"claimed\", \"leaf\"]}\n",
+   "plugins/same/plugin.yaml": "name: same\n",
+   "plugins/same/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    say(\"folder\")\n",
+   "plugins/quiet/plugin.yaml": "name: quiet\n",
+   "plugins/quiet/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/renamed/plugin.yaml": "name: claimed\n",
+   "plugins/renamed/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    say(\"folder\")\n",
+   "plugins/group/leaf/plugin.yaml": "name: leaf\n",
+   "plugins/group/leaf/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    say(\"folder\")\n",
+   "plugins/broken/plugin.yaml": "- a list\n"
+  },
+  "bundled": {
+   "built_in/plugin.yaml": "name: built_in\n",
+   "built_in/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n    say(\"folder\")\n"
+  },
+  "packages": {
+   "points_same-1.dist-info/METADATA": "Metadata-Version: 2.1\nName: points_same\nVersion: 1\n",
+   "points_same-1.dist-info/entry_points.txt": "[hermes_agent.plugins]\nsame = same_module:register\nbuilt_in = same_module:register\nquiet = same_module:register\nclaimed = same_module:register\nleaf = same_module:register\nbroken = same_module:register\n",
+   "same_module.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\ndef register(ctx):\n    say(f\"package {ctx.plugin_id}\")\n"
+  }
+ },
+ "values of a manifest": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"values_full\", \"values_two\", \"values_empty\", \"group/values_deep\", \"values_nulls\", \"values_hooks\", \"values_texts\"]}\n",
+   "plugins/values_full/plugin.yaml": "name: values_full\nversion: 1.10\ndescription: \"Everything: a plugin\"\nauthor: {name: Ada, email: ada@example.com, url: https://example.com}\nrequires_env: [A_KEY, {name: B_KEY, description: b}]\noptional_env: [C_KEY]\nprovides_tools: [one, two]\nprovides_hooks: [post_tool_call]\nmanifest_version: 2\napi_version: \"3\"\nrequires_plugins: [{id: values_two, version_range: 1.5}]\npython_dependencies: [\"pyyaml; python_version < '3'\"]\nconfig_schema: {size: {type: INT, default: 3}, 7: {description: a number}, day: {default: 2026-01-02}}\nlicense: MIT\nhomepage: https://example.com/full\ntags: [a, 1, true]\ncapabilities: [tools.override, \" tools.override \"]\nemits: [done]\nlistens: [other:done]\nrequires_hermes: \">=1.0\"\nconfig_keys: [\" memory.mem0 \"]\nlabel: A label\n",
+   "plugins/values_full/__init__.py": "import dataclasses\nimport json\n\nfrom hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\ndef register(ctx):\n    say(json.dumps(dataclasses.asdict(ctx.manifest), default=str))\n",
+   "plugins/values_two/plugin.yaml": "name: values_two\nmanifest_version: 1\nauthor: Ada\nversion: 2026-01-02\n",
+   "plugins/values_two/__init__.py": "import dataclasses\nimport json\n\nfrom hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\ndef register(ctx):\n    say(json.dumps(dataclasses.asdict(ctx.manifest), default=str))\n",
+   "plugins/values_empty/plugin.yaml": "",
+   "plugins/values_empty/__init__.py": "import dataclasses\nimport json\n\nfrom hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\ndef register(ctx):\n    say(json.dumps(dataclasses.asdict(ctx.manifest), default=str))\n",
+   "plugins/group/values_deep/plugin.yaml": "name: deep\n",
+   "plugins/group/values_deep/__init__.py": "import dataclasses\nimport json\n\nfrom hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\ndef register(ctx):\n    say(json.dumps(dataclasses.asdict(ctx.manifest), default=str))\n",
+   "plugins/values_nulls/plugin.yaml": "name: values_nulls\nversion:\nauthor:\nrequires_env:\noptional_env:\nrequires_plugins:\npython_dependencies:\nconfig_schema:\nlicense:\nhomepage:\ntags:\ncapabilities:\nemits:\nlistens:\nrequires_hermes:\nconfig_keys:\nprovides_locales:\n",
+   "plugins/values_nulls/__init__.py": "import dataclasses\nimport json\n\nfrom hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\ndef register(ctx):\n    say(json.dumps(dataclasses.asdict(ctx.manifest), default=str))\n",
+   "plugins/values_hooks/plugin.yaml": "name: values_hooks\nhooks: [pre_llm_call]\nauthor: {name: \"\", email: 7}\n",
+   "plugins/values_hooks/__init__.py": "import dataclasses\nimport json\n\nfrom hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\ndef register(ctx):\n    say(json.dumps(dataclasses.asdict(ctx.manifest), default=str))\n",
+   "plugins/values_texts/plugin.yaml": "name: values_texts\nrequires_env: A_KEY\noptional_env: 3\nemits: done\ntags: []\nmanifest_version: 0\napi_version: 2.9\nauthor: [Ada]\n",
+   "plugins/values_texts/__init__.py": "import dataclasses\nimport json\n\nfrom hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\ndef register(ctx):\n    say(json.dumps(dataclasses.asdict(ctx.manifest), default=str))\n"
+  }
+ },
+ "languages of a plugin": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": []}\n",
+   "plugins/word/plugin.yaml": "name: word\nprovides_locales: 7\n",
+   "plugins/word/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/one/plugin.yaml": "name: one\nprovides_locales: \"?\"\n",
+   "plugins/one/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  },
+  "bundled": {
+   "platforms/speaks/plugin.yaml": "name: speaks\nkind: platform\nprovides_tools: [x]\nprovides_locales: [pt_BR, {id: PL, endonym: \" Polski \", rtl: 0}, {id: ar, rtl: true}, de, DE, \"not a language!\", 7, {endonym: x}]\n",
+   "platforms/speaks/__init__.py": "\n",
+   "platforms/speaks/tools.py": "import dataclasses\nimport json\n\nfrom hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\ndef register_tools(ctx):\n    say(json.dumps(dataclasses.asdict(ctx.manifest), default=str))\n"
+  }
+ },
+ "wrong values in a manifest": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"wrong_v1\", \"wrong_v2\", \"wrong_v3\", \"wrong_lists\", \"good\"]}\n",
+   "plugins/wrong_v1/plugin.yaml": "name: wrong_v1\nmanifest_version: one\napi_version: newest\nrequires_plugins: [7, {id: \"\"}, {version_range: 1}, {id: good}, null]\npython_dependencies: [\"\", 7, \" good \", null]\nconfig_schema: {a: text, b: {type: colour}, c: {type: str}, 7: null}\ntags: a tag\nconfig_keys: [agent, \"a..b\", 7, a.b]\ncolour: blue\nother_field: 1\ncapabilities: [7, no.such.right, tools.override]\nkind: Something\n",
+   "plugins/wrong_v1/__init__.py": "import dataclasses\nimport json\n\nfrom hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\ndef register(ctx):\n    say(json.dumps(dataclasses.asdict(ctx.manifest), default=str))\n",
+   "plugins/wrong_v2/plugin.yaml": "name: wrong_v2\nmanifest_version: 2\napi_version: newest\nrequires_plugins: [7, {id: \"\"}, {version_range: 1}, {id: good}, null]\npython_dependencies: [\"\", 7, \" good \", null]\nconfig_schema: {a: text, b: {type: colour}, c: {type: str}, 7: null}\ntags: a tag\nconfig_keys: [agent, \"a..b\", 7, a.b]\ncolour: blue\nother_field: 1\ncapabilities: [7, no.such.right, tools.override]\nkind: Something\n",
+   "plugins/wrong_v2/__init__.py": "import dataclasses\nimport json\n\nfrom hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\ndef register(ctx):\n    say(json.dumps(dataclasses.asdict(ctx.manifest), default=str))\n",
+   "plugins/wrong_v3/plugin.yaml": "name: wrong_v3\nmanifest_version: 3.7\napi_version: newest\nrequires_plugins: [7, {id: \"\"}, {version_range: 1}, {id: good}, null]\npython_dependencies: [\"\", 7, \" good \", null]\nconfig_schema: {a: text, b: {type: colour}, c: {type: str}, 7: null}\ntags: a tag\nconfig_keys: [agent, \"a..b\", 7, a.b]\ncolour: blue\nother_field: 1\ncapabilities: [7, no.such.right, tools.override]\nkind: Something\n",
+   "plugins/wrong_v3/__init__.py": "import dataclasses\nimport json\n\nfrom hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\ndef register(ctx):\n    say(json.dumps(dataclasses.asdict(ctx.manifest), default=str))\n",
+   "plugins/good/plugin.yaml": "name: good\n",
+   "plugins/good/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/wrong_lists/plugin.yaml": "name: wrong_lists\nrequires_plugins: good\npython_dependencies: good\nconfig_schema: [a]\nconfig_keys: a.b\ncapabilities: tools.override\nkind: [backend]\ntags: {a: b}\nmanifest_version: null\n",
+   "plugins/wrong_lists/__init__.py": "import dataclasses\nimport json\n\nfrom hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\ndef register(ctx):\n    say(json.dumps(dataclasses.asdict(ctx.manifest), default=str))\n",
+   "plugins/number/plugin.yaml": "name: number\nmanifest_version: 2\n7: a number\n"
+  }
+ },
+ "kinds from the source of a plugin": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"cron\", \"secrets\", \"computer\", \"models\", \"half\", \"said\", \"late\", \"marked\", \"spelled\"]}\n",
+   "plugins/cron/plugin.yaml": "name: cron\n",
+   "plugins/cron/__init__.py": "raise ValueError(\"never import this\")\n# CronScheduler\n",
+   "plugins/secrets/plugin.yaml": "name: secrets\n",
+   "plugins/secrets/__init__.py": "raise ValueError(\"never import this\")\n# register_secret_store\n",
+   "plugins/computer/plugin.yaml": "name: computer\n",
+   "plugins/computer/__init__.py": "raise ValueError(\"never import this\")\n# register_computer_use_provider\n",
+   "plugins/models/plugin.yaml": "name: models\n",
+   "plugins/models/__init__.py": "﻿raise ValueError(\"never import this\")\n# register_provider(ProviderProfile())\n",
+   "plugins/half/plugin.yaml": "name: half\n",
+   "plugins/half/__init__.py": "# ProviderProfile\ndef register(ctx):\n    pass\n",
+   "plugins/said/plugin.yaml": "name: said\nkind: standalone\n",
+   "plugins/said/__init__.py": "# MemoryProvider\ndef register(ctx):\n    pass\n",
+   "plugins/late/plugin.yaml": "name: late\n",
+   "plugins/late/__init__.py": "################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################\n# MemoryProvider\ndef register(ctx):\n    pass\n",
+   "plugins/marked/plugin.yaml": "name: marked\n",
+   "plugins/marked/__init__.py": "##################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################################MemoryProvider\nraise ValueError\n",
+   "plugins/spelled/plugin.yaml": "name: spelled\nkind: \" Exclusive \"\n",
+   "plugins/spelled/__init__.py": "raise ValueError(\"never import this\")\n"
+  }
+ },
+ "python packages that are missing": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"none\", \"here\", \"old\", \"marker\", \"extra\", \"extra_here\", \"circle\", \"other_circle\", \"aliases\", \"both\", \"outside\", \"project\", \"tooling\", \"wrong_project\", \"odd\", \"web/fast\", \"built_in\", \"portable\", \"bare\"]}\n",
+   "plugins/none/plugin.yaml": "name: none\npython_dependencies: [\"nobody-has-this\", \"nobody-has-that>=2\"]\n",
+   "plugins/none/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/here/plugin.yaml": "name: here\npython_dependencies: [\"have-it\", \"have_it>=1.2\", \"HAVE.IT<2\"]\n",
+   "plugins/here/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/old/plugin.yaml": "name: old\npython_dependencies: [\"have-it>=1.3\", \"have-it==1.2\"]\n",
+   "plugins/old/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/marker/plugin.yaml": "name: marker\npython_dependencies: [\"nobody-has-this; python_version < '3'\", \"nobody-has-that; python_version >= '3'\", \"nobody ; nonsense\"]\n",
+   "plugins/marker/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/extra/plugin.yaml": "name: extra\npython_dependencies: [\"have-it[missing]\"]\n",
+   "plugins/extra/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/extra_here/plugin.yaml": "name: extra_here\npython_dependencies: [\"have-it[present,unknown]\"]\n",
+   "plugins/extra_here/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/circle/plugin.yaml": "name: circle\npython_dependencies: [\"circle-one[x]\"]\n",
+   "plugins/circle/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/other_circle/plugin.yaml": "name: other_circle\npython_dependencies: [\"circle-one[y]\"]\n",
+   "plugins/other_circle/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/aliases/plugin.yaml": "name: aliases\npip_dependencies: [nobody-has-pip]\n",
+   "plugins/aliases/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/both/plugin.yaml": "name: both\npython_dependencies: [\"nobody-has-this\"]\npip_dependencies: [nobody-has-pip, nobody-has-this]\n",
+   "plugins/both/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/outside/plugin.yaml": "name: outside\npython_dependencies: [\"nobody-has-this\"]\npython_runtime: external\n",
+   "plugins/outside/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/project/plugin.yaml": "name: project\npython_dependencies: [\"nobody-has-this\"]\n",
+   "plugins/project/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/project/pyproject.toml": "[project]\nname = \"x\"\nversion = \"1\"\ndependencies = [\"nobody-has-project\"]\n",
+   "plugins/tooling/plugin.yaml": "name: tooling\npython_dependencies: [\"nobody-has-this\"]\n",
+   "plugins/tooling/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/tooling/pyproject.toml": "[tool.ruff]\nline-length = 100\n",
+   "plugins/wrong_project/plugin.yaml": "name: wrong_project\npython_dependencies: [\"nobody-has-this\"]\n",
+   "plugins/wrong_project/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/wrong_project/pyproject.toml": "[project\n",
+   "plugins/odd/plugin.yaml": "name: odd\npython_dependencies: [\"\", \"   \", \"!!!\", \"nobody has this\", \"have-it whatever\", \"nobody @ https://example.com/x.whl\"]\n",
+   "plugins/odd/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/bare/plugin.yaml": "name: bare\nrequires_plugins: [none]\npython_dependencies: [\"nobody-has-this\"]\n",
+   "plugins/bare/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/portable/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"portable\"}",
+   "plugins/portable/pyproject.toml": "[project]\nname = \"x\"\nversion = \"1\"\ndependencies = [\"nobody-has-project\"]\n"
+  },
+  "bundled": {
+   "web/fast/plugin.yaml": "name: fast\nkind: backend\npython_dependencies: [\"nobody-has-this\"]\n",
+   "web/fast/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "built_in/plugin.yaml": "name: built_in\npython_dependencies: [\"nobody-has-this\"]\n",
+   "built_in/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  },
+  "packages": {
+   "have_it-1.2.dist-info/METADATA": "Metadata-Version: 2.1\nName: have_it\nVersion: 1.2\nProvides-Extra: missing\nProvides-Extra: present\nRequires-Dist: nobody-has-this; extra == \"missing\"\nRequires-Dist: circle-one; extra == \"present\"\nRequires-Dist: nobody-has-that\n",
+   "circle_one-1.dist-info/METADATA": "Metadata-Version: 2.1\nName: circle_one\nVersion: 1\nProvides-Extra: x\nProvides-Extra: y\nRequires-Dist: circle-two[x]; extra == \"x\"\nRequires-Dist: circle-two[y]; extra == \"y\"\n",
+   "circle_two-1.dist-info/METADATA": "Metadata-Version: 2.1\nName: circle_two\nVersion: 1\nProvides-Extra: x\nProvides-Extra: y\nRequires-Dist: circle-one[x]; extra == \"x\"\nRequires-Dist: circle-one[y]; extra == \"y\"\nRequires-Dist: nobody-has-this; extra == \"y\"\n"
+  }
+ },
+ "the version of hermes that packages need": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"core_new\", \"core_fits\", \"core_free\", \"core_marker\", \"core_extra\", \"core_optional\", \"core_project\", \"core_outside\", \"core_first\", \"core_both\", \"core_wrong\", \"core_name\", \"core_self\", \"core-portable\"]}\n",
+   "plugins/core_new/plugin.yaml": "name: core_new\npython_dependencies: [\"hermes-agent>=99\"]\n",
+   "plugins/core_new/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/core_fits/plugin.yaml": "name: core_fits\npython_dependencies: [\"hermes-agent>=1.0.8,<2\", \"hermes-agent==1.0.*\"]\n",
+   "plugins/core_fits/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/core_free/plugin.yaml": "name: core_free\npython_dependencies: [\"hermes-agent\"]\n",
+   "plugins/core_free/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/core_marker/plugin.yaml": "name: core_marker\npython_dependencies: [\"hermes-agent>=99; python_version < '3'\"]\n",
+   "plugins/core_marker/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/core_extra/plugin.yaml": "name: core_extra\npython_dependencies: [\"Hermes_Agent[web] >= 99\"]\n",
+   "plugins/core_extra/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/core_optional/plugin.yaml": "name: core_optional\n",
+   "plugins/core_optional/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/core_optional/pyproject.toml": "[project]\nname = \"x\"\nversion = \"1\"\n[project.optional-dependencies]\nmore = [\"hermes-agent>=99\"]\n",
+   "plugins/core_project/plugin.yaml": "name: core_project\npython_dependencies: [\"hermes-agent>=99\"]\n",
+   "plugins/core_project/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/core_project/pyproject.toml": "[project]\nname = \"x\"\nversion = \"1\"\ndependencies = [\"hermes-agent<1\", \"hermes-agent>98\"]\n",
+   "plugins/core_outside/plugin.yaml": "name: core_outside\npython_dependencies: [\"hermes-agent>=99\"]\npython_runtime: external\n",
+   "plugins/core_outside/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/core_first/plugin.yaml": "name: core_first\nrequires_hermes: \"<1\"\npython_dependencies: [\"hermes-agent>=99\"]\n",
+   "plugins/core_first/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/core_both/plugin.yaml": "name: core_both\nrequires_hermes: \">=1\"\npython_dependencies: [\"hermes-agent>=99\"]\n",
+   "plugins/core_both/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/core_wrong/plugin.yaml": "name: core_wrong\npython_dependencies: [\"hermes-agent>=99\", 7]\n",
+   "plugins/core_wrong/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/core_name/plugin.yaml": "name: core_name\npython_dependencies: [\"hermes-agents>=99\", \"hermes-agent @ https://example.com/h.whl\"]\n",
+   "plugins/core_name/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/core_self/plugin.yaml": "name: core_self\n",
+   "plugins/core_self/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/core_self/pyproject.toml": "[project]\nname = \"me\"\nversion = \"1\"\ndependencies = [\"me[all]\"]\n[project.optional-dependencies]\nall = [\"hermes-agent>=99\"]\n",
+   "plugins/core_portable/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"core-portable\"}",
+   "plugins/core_portable/pyproject.toml": "[project]\nname = \"x\"\nversion = \"1\"\ndependencies = [\"hermes-agent>=99\"]\n"
+  }
+ },
+ "settings of a plugin that do not fit": {
+  "files": {
+   "config.yaml": "plugins:\n  enabled: [\"set_good\", \"set_bad\", \"set_none\", \"set_word\", \"set_config\", \"group/set_deep\", \"set_both\", \"set_settings_word\", \"set_null\", \"set_dates\", \"set-json\"]\n  entries:\n    set_good: {\"settings\": {\"size\": 1, \"ratio\": 1, \"on\": true, \"name\": \"x\", \"list\": [], \"map\": {}, \"key\": \"x\", \"must\": \"x\", \"odd\": 1, \"free\": 1, \"extra\": 1}}\n    set_bad: {\"settings\": {\"size\": true, \"ratio\": \"x\", \"on\": 1, \"name\": 7, \"list\": {}, \"map\": [], \"key\": 1.5, \"odd\": [], \"free\": null}, \"config\": {\"size\": 1, \"ratio\": 1, \"on\": true, \"name\": \"x\", \"list\": [], \"map\": {}, \"key\": \"x\", \"must\": \"x\", \"odd\": 1, \"free\": 1, \"extra\": 1}}\n    set_word: \"word\"\n    set_config: {\"config\": {\"size\": true, \"ratio\": \"x\", \"on\": 1, \"name\": 7, \"list\": {}, \"map\": [], \"key\": 1.5, \"odd\": [], \"free\": null, \"must\": 3}}\n    group/set_deep: {\"settings\": {\"size\": \"x\", \"must\": \"x\"}}\n    set_deep: {\"settings\": {\"size\": 1, \"ratio\": 1, \"on\": true, \"name\": \"x\", \"list\": [], \"map\": {}, \"key\": \"x\", \"must\": \"x\", \"odd\": 1, \"free\": 1, \"extra\": 1}}\n    set_settings_word: {\"settings\": \"word\", \"config\": {\"must\": null}}\n    set_null: null\n    set_both: {\"settings\": {}, \"config\": {\"size\": 1, \"ratio\": 1, \"on\": true, \"name\": \"x\", \"list\": [], \"map\": {}, \"key\": \"x\", \"must\": \"x\", \"odd\": 1, \"free\": 1, \"extra\": 1}}\n    set-json: {\"settings\": {\"size\": \"x\"}}\n    quiet: {\"settings\": {\"size\": true, \"ratio\": \"x\", \"on\": 1, \"name\": 7, \"list\": {}, \"map\": [], \"key\": 1.5, \"odd\": [], \"free\": null}}\n    set_dates: {settings: {a: 2026-01-02, b: 2026-01-02T03:04:05Z, c: 2026-01-02 03:04:05, d: 1.0e+3, e: ~, f: 0x1F, g: 123456789012345678901234567890}}\n",
+   "plugins/set_good/plugin.yaml": "name: set_good\nconfig_schema: {size: {type: int}, ratio: {type: float}, on: {type: bool}, name: {type: str}, list: {type: list}, map: {type: dict}, key: {type: secret}, must: {type: str, required: true}, has: {required: true, default: 1}, odd: {type: colour}, free: {description: x}}\n",
+   "plugins/set_good/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/set_bad/plugin.yaml": "name: set_bad\nconfig_schema: {size: {type: int}, ratio: {type: float}, on: {type: bool}, name: {type: str}, list: {type: list}, map: {type: dict}, key: {type: secret}, must: {type: str, required: true}, has: {required: true, default: 1}, odd: {type: colour}, free: {description: x}}\n",
+   "plugins/set_bad/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/set_none/plugin.yaml": "name: set_none\nconfig_schema: {size: {type: int}, ratio: {type: float}, on: {type: bool}, name: {type: str}, list: {type: list}, map: {type: dict}, key: {type: secret}, must: {type: str, required: true}, has: {required: true, default: 1}, odd: {type: colour}, free: {description: x}}\n",
+   "plugins/set_none/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/set_word/plugin.yaml": "name: set_word\nconfig_schema: {size: {type: int}, ratio: {type: float}, on: {type: bool}, name: {type: str}, list: {type: list}, map: {type: dict}, key: {type: secret}, must: {type: str, required: true}, has: {required: true, default: 1}, odd: {type: colour}, free: {description: x}}\n",
+   "plugins/set_word/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/set_config/plugin.yaml": "name: set_config\nconfig_schema: {size: {type: int}, ratio: {type: float}, on: {type: bool}, name: {type: str}, list: {type: list}, map: {type: dict}, key: {type: secret}, must: {type: str, required: true}, has: {required: true, default: 1}, odd: {type: colour}, free: {description: x}}\n",
+   "plugins/set_config/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/group/set_deep/plugin.yaml": "name: set_deep\nconfig_schema: {size: {type: int}, ratio: {type: float}, on: {type: bool}, name: {type: str}, list: {type: list}, map: {type: dict}, key: {type: secret}, must: {type: str, required: true}, has: {required: true, default: 1}, odd: {type: colour}, free: {description: x}}\n",
+   "plugins/group/set_deep/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/set_both/plugin.yaml": "name: set_both\nconfig_schema: {size: {type: int}, ratio: {type: float}, on: {type: bool}, name: {type: str}, list: {type: list}, map: {type: dict}, key: {type: secret}, must: {type: str, required: true}, has: {required: true, default: 1}, odd: {type: colour}, free: {description: x}}\n",
+   "plugins/set_both/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/set_settings_word/plugin.yaml": "name: set_settings_word\nconfig_schema: {size: {type: int}, ratio: {type: float}, on: {type: bool}, name: {type: str}, list: {type: list}, map: {type: dict}, key: {type: secret}, must: {type: str, required: true}, has: {required: true, default: 1}, odd: {type: colour}, free: {description: x}}\n",
+   "plugins/set_settings_word/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/set_null/plugin.yaml": "name: set_null\nconfig_schema: {size: {type: int}, ratio: {type: float}, on: {type: bool}, name: {type: str}, list: {type: list}, map: {type: dict}, key: {type: secret}, must: {type: str, required: true}, has: {required: true, default: 1}, odd: {type: colour}, free: {description: x}}\n",
+   "plugins/set_null/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/quiet/plugin.yaml": "name: quiet\nconfig_schema: {size: {type: int}, ratio: {type: float}, on: {type: bool}, name: {type: str}, list: {type: list}, map: {type: dict}, key: {type: secret}, must: {type: str, required: true}, has: {required: true, default: 1}, odd: {type: colour}, free: {description: x}}\n",
+   "plugins/quiet/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/set_dates/plugin.yaml": "name: set_dates\nconfig_schema: {a: {type: int}, b: {type: str}, c: {type: dict}, d: {type: int}, e: {type: str}, f: {type: str}, g: {type: str}}\n",
+   "plugins/set_dates/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/set-json/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"set-json\", \"extensions\": {\"com.nousresearch.hermes\": {\"config_schema\": {\"size\": {\"type\": \"int\"}, \"wrong\": 1, \"odd\": {\"type\": \"colour\"}}, \"config_keys\": [\"agent\", \"a.b\"]}}}"
+  }
+ },
+ "packages with plugin.json": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"words-extension\", \"small\", \"full\", \"group/deep\", \"off\", \"yaml-wins\", \"unknown\", \"not-object\", \"servers\", \"broken-mcp\", \"odd-mcp\", \"skills-file\", \"bad-skill\", \"other-name\", \"skill-link\", \"link\", \"code\", \"author-empty\", \"namespace\", \"servers-word\"], \"disabled\": [\"off\"]}\n",
+   "plugins/small/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"small\"}",
+   "plugins/full/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"full\", \"version\": \"1.10\", \"description\": \"All: fields\", \"author\": {\"name\": \"Ada\", \"email\": \"ada@example.com\", \"url\": \"https://example.com\"}, \"homepage\": \"https://example.com\", \"repository\": \"https://example.com/r\", \"license\": \"MIT\", \"keywords\": [\"a\"], \"extensions\": {\"com.example\": {}}}",
+   "plugins/group/deep/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"deep-name\"}",
+   "plugins/off/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"off\"}",
+   "plugins/off/mcp.json": "broken",
+   "plugins/quiet/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"quiet\"}",
+   "plugins/quiet/mcp.json": "broken",
+   "plugins/yaml-wins/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"json-name\"}",
+   "plugins/yaml-wins/plugin.yaml": "name: yaml-wins\n",
+   "plugins/yaml-wins/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/unknown/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"unknown\", \"colour\": \"blue\", \"another\": 1}",
+   "plugins/not-object/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"not-object\", \"extensions\": [1]}",
+   "plugins/servers/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"servers\", \"extensions\": {\"com.nousresearch.hermes\": {\"servers\": {\"gone\": {}}}}}",
+   "plugins/servers-word/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"servers-word\", \"extensions\": {\"com.nousresearch.hermes\": {\"servers\": []}}}",
+   "plugins/broken-mcp/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"broken-mcp\"}",
+   "plugins/broken-mcp/mcp.json": "{broken",
+   "plugins/odd-mcp/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"odd-mcp\"}",
+   "plugins/odd-mcp/mcp.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/mcp.schema.json\", \"mcpServers\": {\"far\": {\"type\": \"streamable-http\", \"url\": \"http://example.com\"}, \"odd\": 7}}",
+   "plugins/skills-file/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"skills-file\"}",
+   "plugins/skills-file/skills": "a file",
+   "plugins/bad-skill/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"bad-skill\"}",
+   "plugins/bad-skill/skills/one/SKILL.md": "no frontmatter",
+   "plugins/bad-skill/skills/two/SKILL.md": "---\nname: other\ndescription: x\n---\n",
+   "plugins/bad-skill/skills/empty/notes.md": "x",
+   "plugins/folder-name/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"other-name\"}",
+   "plugins/code/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"code\"}",
+   "plugins/code/__init__.py": "raise ValueError(\"never import this\")\n",
+   "plugins/author-empty/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"author-empty\", \"author\": {}}",
+   "plugins/namespace/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"namespace\", \"extensions\": {\"com.nousresearch.hermes\": 7}}",
+   "plugins/no-schema/plugin.json": "{\"$schema\": \"https://example.com\", \"name\": \"no-schema\"}",
+   "plugins/bad-name/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"Bad Name\"}",
+   "plugins/bad-version/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"bad-version\", \"version\": 1}",
+   "plugins/bad-words/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"bad-words\", \"keywords\": \"a\"}",
+   "plugins/bad-word/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"bad-word\", \"keywords\": [1]}",
+   "plugins/two-dashes/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"a--b\"}",
+   "plugins/words-extension/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"words-extension\", \"extensions\": \"ignored\"}",
+   "plugins/schema-missing/plugin.json": "{\"name\": \"schema-missing\"}",
+   "plugins/name-missing/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\"}",
+   "plugins/bad-author/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"bad-author\", \"author\": \"Ada\"}",
+   "plugins/bad-author-field/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"bad-author-field\", \"author\": {\"phone\": \"1\"}}",
+   "plugins/no-json/plugin.json": "{broken",
+   "plugins/a-list/plugin.json": "[]",
+   "plugins/real/place.txt": "",
+   "plugins/.claude-plugin/plugin.json": "{}",
+   "plugins/with-inner/plugin.json": "{}",
+   "plugins/with-inner/inner/plugin.yaml": "name: never\n",
+   "plugins/a-folder/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"a-folder\"}",
+   "plugins/a-folder/notes.txt": ""
+  },
+  "links": {
+   "plugins/real/plugin.json": "nowhere.json",
+   "plugins/link": "small"
+  }
+ },
+ "plugins that the catalog removed": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"or-picker\", \"renamed\", \"by_source\", \"by_catalog\", \"by_repo\", \"evil\", \"silent\", \"by_odd\", \"by_short\", \"word\", \"catalog_word\", \"group/deep\", \"fine\", \"built/evil\", \"group/named\", \"leaving\", \"gone-json\", \"leaving-package\", \"flowcanvas\"]}\n",
+   "cache/plugin-catalog.json": "{\"entries\": [], \"removed\": [{\"name\": \"evil\", \"repo\": \"git@github.com:Evil/Bad.git\", \"reason\": \"It is bad\"}, {\"name\": \"silent\"}, {\"repo\": \"https://example.com/no-name\"}, 7, {\"name\": \"odd\", \"repo\": \"https://[bad\", \"reason\": 5}, {\"name\": \"short\", \"repo\": \"owner/short\"}]}",
+   "plugins/.install-metadata.json": "{\"by_source\": {\"source\": \"https://www.GitHub.com/evil/bad/#part\"}, \"by_catalog\": {\"catalog\": {\"name\": \"silent\"}}, \"by_repo\": {\"catalog\": {\"repo\": \"ssh://git@github.com/evil/bad.git\"}}, \"evil\": {\"allow_removed\": true}, \"silent\": {\"allow_removed\": \"yes\"}, \"by_odd\": {\"source\": \"https://[bad\"}, \"by_short\": {\"source\": \"owner/short/\"}, \"word\": \"word\", \"catalog_word\": {\"catalog\": \"silent\", \"source\": null}, \"deep\": {\"catalog\": {\"name\": \"evil\"}}, \"fine\": {\"source\": \"https://github.com/evil/good\"}}",
+   "plugins/by_source/plugin.yaml": "name: by_source\n",
+   "plugins/by_source/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/by_catalog/plugin.yaml": "name: by_catalog\n",
+   "plugins/by_catalog/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/by_repo/plugin.yaml": "name: by_repo\n",
+   "plugins/by_repo/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/evil/plugin.yaml": "name: evil\n",
+   "plugins/evil/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/silent/plugin.yaml": "name: silent\n",
+   "plugins/silent/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/by_odd/plugin.yaml": "name: by_odd\n",
+   "plugins/by_odd/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/by_short/plugin.yaml": "name: by_short\n",
+   "plugins/by_short/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/word/plugin.yaml": "name: word\n",
+   "plugins/word/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/catalog_word/plugin.yaml": "name: catalog_word\n",
+   "plugins/catalog_word/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/group/deep/plugin.yaml": "name: deep\n",
+   "plugins/group/deep/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/fine/plugin.yaml": "name: fine\n",
+   "plugins/fine/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/or-picker/plugin.yaml": "name: or-picker\n",
+   "plugins/or-picker/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/flowcanvas/plugin.yaml": "name: renamed\n",
+   "plugins/flowcanvas/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/group/named/plugin.yaml": "name: evil\n",
+   "plugins/group/named/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/odd/plugin.yaml": "name: odd\n",
+   "plugins/odd/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/gone-json/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"gone-json\"}",
+   "plugins/leaving/plugin.yaml": "name: leaving\nkind: exclusive\n",
+   "plugins/leaving/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  },
+  "bundled": {
+   "built/evil/plugin.yaml": "name: evil\n",
+   "built/evil/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  },
+  "packages": {
+   "points_removed-1.dist-info/METADATA": "Metadata-Version: 2.1\nName: points_removed\nVersion: 1\n",
+   "points_removed-1.dist-info/entry_points.txt": "[hermes_agent.plugins]\nleaving-package = removed_module\nflowcanvas = removed_module\n",
+   "removed_module.py": "raise ValueError(\"never import this\")\n"
+  }
+ },
+ "catalog files that are broken": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"or-picker\", \"evil\", \"by_source\", \"flowcanvas\"]}\n",
+   "cache/plugin-catalog.json": "[{\"name\": \"evil\"}]",
+   "plugins/.install-metadata.json": "{broken",
+   "plugins/or-picker/plugin.yaml": "name: or-picker\n",
+   "plugins/or-picker/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/evil/plugin.yaml": "name: evil\n",
+   "plugins/evil/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/by_source/plugin.yaml": "name: by_source\n",
+   "plugins/by_source/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/flowcanvas/plugin.yaml": "name: flowcanvas\n",
+   "plugins/flowcanvas/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  }
+ },
+ "a catalog without a list": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"evil\", \"or-picker\"]}\n",
+   "cache/plugin-catalog.json": "{\"removed\": {\"name\": \"evil\"}}",
+   "plugins/.install-metadata.json": "[]",
+   "plugins/evil/plugin.yaml": "name: evil\n",
+   "plugins/evil/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/or-picker/plugin.yaml": "name: or-picker\n",
+   "plugins/or-picker/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  }
+ },
+ "old names of plugins": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"observability/langfuse\", \"google_meet\", \"teams_pipeline\", \"model-providers/google\", \"platforms/yuanbao\", \"dingtalk-platform\", \"platforms/wecom\", \"weixin-platform\", \"platforms/qqbot\", \"feishu-platform\"]}\n",
+   "plugins/langfuse/plugin.yaml": "name: langfuse\n",
+   "plugins/langfuse/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/google-meet/plugin.yaml": "name: google-meet\n",
+   "plugins/google-meet/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/teams-pipeline/plugin.yaml": "name: teams-pipeline\n",
+   "plugins/teams-pipeline/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/google/plugin.yaml": "name: google\n",
+   "plugins/google/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/yuanbao/plugin.yaml": "name: yuanbao\n",
+   "plugins/yuanbao/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/dingtalk/plugin.yaml": "name: dingtalk\n",
+   "plugins/dingtalk/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/wecom/plugin.yaml": "name: wecom\n",
+   "plugins/wecom/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/weixin/plugin.yaml": "name: weixin\n",
+   "plugins/weixin/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/qqbot/plugin.yaml": "name: qqbot\n",
+   "plugins/qqbot/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/feishu/plugin.yaml": "name: feishu\n",
+   "plugins/feishu/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/team/qqbot/plugin.yaml": "name: qqbot\n",
+   "plugins/team/qqbot/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/fork/plugin.yaml": "name: langfuse-fork\n",
+   "plugins/fork/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  }
+ },
+ "old names of plugins that are off": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"yuanbao\", \"dingtalk\", \"wecom\", \"weixin\", \"google_meet\"], \"disabled\": [\"yuanbao-platform\", \"platforms/dingtalk\", \"wecom-platform\", \"platforms/weixin\", \"qqbot-platform\", \"platforms/feishu\", \"langfuse\", \"google\", \"Google-Meet\"]}\n",
+   "plugins/yuanbao/plugin.yaml": "name: yuanbao\n",
+   "plugins/yuanbao/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/dingtalk/plugin.yaml": "name: dingtalk\n",
+   "plugins/dingtalk/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/wecom/plugin.yaml": "name: wecom\n",
+   "plugins/wecom/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/weixin/plugin.yaml": "name: weixin\n",
+   "plugins/weixin/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/qqbot/plugin.yaml": "name: qqbot\n",
+   "plugins/qqbot/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/feishu/plugin.yaml": "name: feishu\n",
+   "plugins/feishu/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/langfuse/plugin.yaml": "name: langfuse\n",
+   "plugins/langfuse/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/google/plugin.yaml": "name: google\n",
+   "plugins/google/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/google-meet/plugin.yaml": "name: google-meet\n",
+   "plugins/google-meet/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/renamed/plugin.yaml": "name: qqbot-platform\n",
+   "plugins/renamed/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  }
+ },
+ "spellings of old names": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"platforms/qqbot\", \"PLATFORMS/FEISHU\", \"team/wecom\", \"weixin\", \"platforms/dingtalk\", \"google_meet\", \"langfuse\", \"teams_pipeline\"], \"disabled\": [\"qqbot-platform\", \"wecom-platform\", \"dingtalk\", \"\", \"  \", \" langfuse\", \"Langfuse\", \"team/teams-pipeline\"]}\n",
+   "plugins/platforms/qqbot/plugin.yaml": "name: my-qqbot\n",
+   "plugins/platforms/qqbot/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/feishu/plugin.yaml": "name: feishu\n",
+   "plugins/feishu/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/team/wecom/plugin.yaml": "name: wecom-team\n",
+   "plugins/team/wecom/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/weixin/plugin.yaml": "name: my-weixin\n",
+   "plugins/weixin/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/dingtalk/plugin.yaml": "name: dingtalk\n",
+   "plugins/dingtalk/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/platforms/dingtalk/plugin.yaml": "name: my-dingtalk\n",
+   "plugins/platforms/dingtalk/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/google-meet/plugin.yaml": "name: google-meet\n",
+   "plugins/google-meet/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/google_meet/__init__.py": "raise ValueError(\"never import this\")\n",
+   "plugins/langfuse/plugin.yaml": "name: langfuse\n",
+   "plugins/langfuse/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/teams-pipeline/plugin.yaml": "name: teams-pipeline\n",
+   "plugins/teams-pipeline/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/zz-broken/plugin.yaml": "name: zz-broken\n",
+   "plugins/zz-broken/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  },
+  "closed": "plugins/zz-broken"
+ },
+ "spellings of the version that a plugin needs": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"before\", \"after\", \"fruit\", \"same\", \"other\", \"near\", \"v\", \"blank\", \"space\", \"short\", \"local\"]}\n",
+   "plugins/before/plugin.yaml": "name: before\nrequires_hermes: \">=99.0.0rc1\"\n",
+   "plugins/before/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/after/plugin.yaml": "name: after\nrequires_hermes: \">=1.0.7.post1\"\n",
+   "plugins/after/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/fruit/plugin.yaml": "name: fruit\nrequires_hermes: \"banana\"\n",
+   "plugins/fruit/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/same/plugin.yaml": "name: same\nrequires_hermes: \"==1.0.8\"\n",
+   "plugins/same/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/other/plugin.yaml": "name: other\nrequires_hermes: \"!=1.0.8\"\n",
+   "plugins/other/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/near/plugin.yaml": "name: near\nrequires_hermes: \"~=1.0\"\n",
+   "plugins/near/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/v/plugin.yaml": "name: v\nrequires_hermes: \">=v1.0\"\n",
+   "plugins/v/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/blank/plugin.yaml": "name: blank\nrequires_hermes: \" \"\n",
+   "plugins/blank/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/space/plugin.yaml": "name: space\nrequires_hermes: \">= 1.0 ,, < 1.0.8\"\n",
+   "plugins/space/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/short/plugin.yaml": "name: short\nrequires_hermes: \"==1.0\"\n",
+   "plugins/short/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/local/plugin.yaml": "name: local\nrequires_hermes: \">1.0.8+local\"\n",
+   "plugins/local/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  }
+ },
+ "a name that is the key of another plugin": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"my-provider\", \"built_in\", \"package\", \"\", \" \", \"alone\"]}\n",
+   "plugins/my-provider/plugin.yaml": "name: my-provider\n",
+   "plugins/my-provider/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/repo/plugin/plugin.yaml": "name: my-provider\n",
+   "plugins/repo/plugin/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/repo/second/plugin.yaml": "name: built_in\n",
+   "plugins/repo/second/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/repo/third/plugin.yaml": "name: package\n",
+   "plugins/repo/third/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/repo/fourth/plugin.yaml": "name: alone\n",
+   "plugins/repo/fourth/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/repo/fifth/plugin.yaml": "name: alone\n",
+   "plugins/repo/fifth/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/repo/blank/plugin.yaml": "name: \" \"\n",
+   "plugins/repo/blank/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  },
+  "bundled": {
+   "built_in/plugin.yaml": "name: built_in\n",
+   "built_in/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  },
+  "packages": {
+   "points_key-1.dist-info/METADATA": "Metadata-Version: 2.1\nName: points_key\nVersion: 1\n",
+   "points_key-1.dist-info/entry_points.txt": "[hermes_agent.plugins]\npackage = key_module\n",
+   "key_module.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  }
+ },
+ "relay beside other lines": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"nemo_relay\", \"observability/nemo_relay\", \"both\"]}\n",
+   "plugins/both/plugin.yaml": "name: both\n",
+   "plugins/both/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/observability/nemo_relay/plugin.yaml": "name: nemo_relay\n",
+   "plugins/observability/nemo_relay/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  },
+  "bundled": {
+   "both/plugin.yaml": "name: both\n",
+   "both/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "observability/nemo_relay/plugin.yaml": "name: nemo_relay\n",
+   "observability/nemo_relay/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "nemo_relay/plugin.yaml": "name: nemo_relay\nkind: backend\n",
+   "nemo_relay/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  }
+ },
+ "a plugin inside a group that nobody can read": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"group/closed\", \"group/good\"]}\n",
+   "plugins/group/closed/plugin.yaml": "name: closed\n",
+   "plugins/group/closed/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "plugins/group/good/plugin.yaml": "name: good\n",
+   "plugins/group/good/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  },
+  "closed": "plugins/group/closed"
+ },
+ "isolation leaves built-in plugins here": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"built_in\"], \"isolation\": \"host\"}\n"
+  },
+  "bundled": {
+   "built_in/plugin.yaml": "name: built_in\n",
+   "built_in/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "web/fast/plugin.yaml": "name: fast\nkind: backend\n",
+   "web/fast/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  }
+ },
+ "built-in plugins in their order": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"b_last\", \"a_first\", \"c_home\"]}\n",
+   "plugins/c_home/plugin.yaml": "name: c_home\nrequires_plugins: [b_last, web/fast, chat-platform]\n",
+   "plugins/c_home/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  },
+  "bundled": {
+   "a_first/plugin.yaml": "name: a_first\nrequires_plugins: [b_last]\n",
+   "a_first/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "b_last/plugin.yaml": "name: b_last\nrequires_plugins: [c_gone]\n",
+   "b_last/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "web/fast/plugin.yaml": "name: fast\nkind: backend\nrequires_plugins: [nobody]\n",
+   "web/fast/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n",
+   "platforms/chat/plugin.yaml": "name: chat-platform\nkind: platform\n",
+   "platforms/chat/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(f\"import {__name__}\")\n\n\ndef register(ctx):\n    say(ctx.plugin_id)\n"
+  }
  }
 }

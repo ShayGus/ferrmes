@@ -6,4 +6,6 @@
 Facts use hardware sources without environment-variable input or subprocesses.
 """
 
+from hermes_platform.host.facts import machine_name
+
 __import__("ferrmes_library").watch(__name__)  # a name that is not here gives an error with its full name

@@ -25,15 +25,19 @@ const START_LINES: [&str; 3] = [
     "INFO gateway.run: Starting Hermes Gateway",
     "WARNING gateway.run: plugin discovery failed at gateway startup",
 ];
+/// Stands for half of a surrogate pair in an answer. The oracle writes it too.
+const HALF_OF_A_PAIR: &str = "<half of a pair>";
 /// How long the last search of the start can take after the gateway answers.
 const REST_OF_THE_START: Duration = Duration::from_secs(20);
 
-/// Ticket ferrmes-1ca.2: the gateway loads plugins at the moment when Hermes does, with the same lines in each log.
+/// Ticket ferrmes-1ca.2: the gateway loads plugins at the moment when Hermes does, with the same lines in each log. Ticket
+/// ferrmes-1ca.12: they get the settings that count for this gateway, and write them back as Hermes does.
 #[tokio::test]
 async fn the_gateway_starts_plugins_as_in_hermes() {
     let cases = cases("plugins", include_str!("hermes/plugins.json"));
     join_all(cases.iter().map(async |(case, expected)| {
-        assert_eq!(run(case, expected).await, *expected);
+        let expected = without_copies(expected);
+        assert_eq!(run(case, &expected).await, expected);
     }))
     .await;
 }
@@ -47,6 +51,50 @@ async fn the_gateway_loads_hooks_and_tells_them_of_its_start() {
         assert_eq!(run(case, expected).await, *expected);
     }))
     .await;
+}
+
+/// What the gateway of ferrmes writes about a mistake in `config.yaml`. It saves no copy of the file, and stderr gets no
+/// text beside the line of the log. That is ticket ferrmes-7th.19.13. The parser of ferrmes has words of its own for a
+/// mistake in YAML, and [`words_of_the_parser`] takes both away.
+fn without_copies(expected: &Value) -> Value {
+    let mut expected = expected.clone();
+    let lines = ["agent.log", "errors.log", "gateway.log"]
+        .map(|name| format!("/logs/{name}"))
+        .into_iter()
+        .chain(["/said/stderr".to_owned()]);
+    for pointer in lines {
+        let lines = expected.pointer_mut(&pointer).unwrap();
+        let lines = lines.as_array_mut().unwrap();
+        lines.retain(|line| {
+            let line = as_str(line);
+            ![
+                "⚠️  hermes config: ",
+                "    Details: ",
+                "Your settings file (",
+            ]
+            .iter()
+            .any(|start| line.starts_with(start))
+        });
+        for line in lines {
+            let text = as_str(line);
+            if let Some((before, after)) =
+                text.split_once(" A copy of the broken file was saved to ")
+            {
+                let (_, details) = after.split_once(" Details: ").unwrap();
+                *line = words_of_the_parser(&format!("{before} Details: {details}")).into();
+            } else {
+                *line = words_of_the_parser(text).into();
+            }
+        }
+    }
+    expected
+}
+
+fn words_of_the_parser(line: &str) -> String {
+    match line.split_once(" Details: ") {
+        Some((before, _)) if line.contains(" formatting error at line ") => before.to_owned(),
+        _ => line.to_owned(),
+    }
 }
 
 async fn run(case: &Value, expected: &Value) -> Value {
@@ -80,7 +128,10 @@ async fn run(case: &Value, expected: &Value) -> Value {
     ]
     .concat();
     let found = || {
-        let lines = |path: &Path, counts| lines_of_plugins(&read(path), &loggers, counts);
+        let lines = |path: &Path, counts| -> Vec<_> {
+            let lines = lines_of_plugins(&read(path), &loggers, counts);
+            lines.iter().map(|line| words_of_the_parser(line)).collect()
+        };
         let logs = ["agent.log", "errors.log", "gateway.log"];
         let logs = logs.map(|name| {
             let lines = lines(&prepared.home.join("logs").join(name), false);
@@ -102,6 +153,7 @@ async fn run(case: &Value, expected: &Value) -> Value {
         })
     };
     let mut gateway = Gateway::of(folder, prepared.home.clone(), process);
+    let mut answers = Vec::new();
     let signals = names("signals");
     if !signals.is_empty() {
         wait_for_the_file(&prepared.home.join("loading")).await;
@@ -112,18 +164,13 @@ async fn run(case: &Value, expected: &Value) -> Value {
             }
         })
         .await;
-        for name in signals {
-            gateway.send_signal(match &*name {
-                "SIGINT" => Signal::INT,
-                "SIGTERM" => Signal::TERM,
-                _ => unreachable!("{name}"),
-            });
-            // The system can make one signal of two that come at the same time. The script waits too.
-            tokio::time::sleep(A_MOMENT * 25).await;
-        }
+        send_signals(&gateway, &signals).await;
         fs::write(prepared.home.join("go"), "").unwrap();
     } else if case.get("ends").is_none() {
         gateway.wait_for_the_start().await;
+        for ask in case["asks"].as_array().into_iter().flatten() {
+            answers.push(answer_to(ask, &gateway).await);
+        }
         // The gateway serves its clients while the last search for plugins still runs. When something is missing after
         // the time for it, the comparison shows what.
         let end = Instant::now() + REST_OF_THE_START;
@@ -136,7 +183,9 @@ async fn run(case: &Value, expected: &Value) -> Value {
         while is_missing() && Instant::now() < end {
             tokio::time::sleep(A_MOMENT * 10).await;
         }
-        gateway.send_signal(Signal::TERM);
+        if case.get("ends_after_it").is_none() {
+            gateway.send_signal(Signal::TERM);
+        }
     }
     let ended = gateway.wait().await;
     // As Python gives it: a process that a signal ended has the negative number of the signal.
@@ -146,7 +195,22 @@ async fn run(case: &Value, expected: &Value) -> Value {
     if case.get("state").is_some() {
         found["state"] = state_at_the_end(&gateway);
     }
+    if case.get("asks").is_some() {
+        found["answers"] = answers.into();
+    }
     found
+}
+
+async fn send_signals(gateway: &Gateway, names: &[String]) {
+    for name in names {
+        gateway.send_signal(match &**name {
+            "SIGINT" => Signal::INT,
+            "SIGTERM" => Signal::TERM,
+            _ => unreachable!("{name}"),
+        });
+        // The system can make one signal of two that come at the same time. The script waits too.
+        tokio::time::sleep(A_MOMENT * 25).await;
+    }
 }
 
 fn state_at_the_end(gateway: &Gateway) -> Value {
@@ -156,6 +220,40 @@ fn state_at_the_end(gateway: &Gateway) -> Value {
         "exit_reason": state["exit_reason"],
         "has_pid_file": gateway.home().join("gateway.pid").exists(),
     })
+}
+
+/// Null when the gateway ends without an answer.
+async fn answer_to(ask: &Value, gateway: &Gateway) -> Value {
+    change_the_home(gateway.home(), ask);
+    let home = gateway.home().to_str().unwrap();
+    let request = ask["request"].to_string().replace("HOME", home);
+    let request = serde_json::from_str(&request).unwrap();
+    let answer = gateway.control_line(&request).await;
+    let answer = answer
+        .replace(home, "HOME")
+        .replace(r"\ud83d", HALF_OF_A_PAIR);
+    match &*answer {
+        "" => Value::Null,
+        answer => serde_json::from_str(answer).unwrap(),
+    }
+}
+
+/// What another program does before it asks for a reload.
+fn change_the_home(home: &Path, change: &Value) {
+    for name in change["remove"].as_array().into_iter().flatten() {
+        let path = home.join(as_str(name));
+        let removed = if path.is_dir() {
+            fs::remove_dir_all(path)
+        } else {
+            fs::remove_file(path)
+        };
+        removed.unwrap();
+    }
+    for (name, text) in change["files"].as_object().into_iter().flatten() {
+        let path = home.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, as_str(text)).unwrap();
+    }
 }
 
 async fn wait_for_the_file(path: &Path) {

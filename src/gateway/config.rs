@@ -5,11 +5,12 @@ use std::{
     env, fmt, fs, io,
     num::NonZeroU32,
     path::{Path, PathBuf},
+    string::FromUtf8Error,
     time::Duration,
 };
 
 use ferrmes_storage::DatabaseSettings;
-use ferrmes_yaml::{Yaml, safe_load};
+use ferrmes_yaml::{Yaml, YamlError, safe_load};
 use reqwest::Url;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
@@ -318,12 +319,6 @@ impl Config {
         Ok(Self { database, ..config })
     }
 
-    /// What the loader for plugins reads.
-    pub(super) fn plugins(&self, env: &Environment) -> ferrmes_plugins::Settings {
-        let safe_mode = env.get("HERMES_SAFE_MODE");
-        ferrmes_plugins::Settings::new(&self.file, safe_mode.as_deref())
-    }
-
     /// The settings of a gateway that starts with a mistake in `config.yaml`, as Hermes does.
     pub(super) fn without_files() -> Self {
         Self {
@@ -574,21 +569,48 @@ impl Config {
     }
 }
 
-/// The settings in `config.yaml`, also if other parts of them have a mistake. A missing file has none. The error is the
-/// kind of the problem, as the log of Hermes names it.
-pub(super) fn settings_alone(home: &Path) -> Result<Yaml, &'static str> {
-    let text = match fs::read(home.join("config.yaml")) {
-        Ok(text) => String::from_utf8(text).map_err(|_| "UnicodeDecodeError")?,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Yaml::Null),
-        Err(error) => {
-            return Err(match error.kind() {
+/// Why nobody can read the settings in `config.yaml`.
+#[derive(Debug, thiserror::Error)]
+pub(super) enum Mistake {
+    #[error(transparent)]
+    Read(#[from] io::Error),
+    #[error(transparent)]
+    Text(#[from] FromUtf8Error),
+    /// The line of the mistake, if it has one.
+    #[error("{0}")]
+    Yaml(#[source] YamlError, Option<usize>),
+}
+
+impl Mistake {
+    /// The kind of the problem, as the log of Hermes names it.
+    pub(super) fn class(&self) -> &'static str {
+        match self {
+            Self::Read(error) => match error.kind() {
                 io::ErrorKind::PermissionDenied => "PermissionError",
                 io::ErrorKind::IsADirectory => "IsADirectoryError",
                 _ => "OSError",
-            });
+            },
+            Self::Text(_) => "UnicodeDecodeError",
+            Self::Yaml(..) => "YAMLError",
         }
-    };
-    safe_load(&text).map_err(|_| "YAMLError")
+    }
+}
+
+/// The settings in `config.yaml`, also if other parts of them have a mistake. A missing file has none.
+pub(super) fn settings_alone(home: &Path) -> Result<Yaml, Mistake> {
+    match fs::read(home.join("config.yaml")) {
+        Ok(text) => settings_in(text),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Yaml::Null),
+        Err(error) => Err(error.into()),
+    }
+}
+
+pub(super) fn settings_in(text: Vec<u8>) -> Result<Yaml, Mistake> {
+    let text = String::from_utf8(text)?;
+    safe_load(&text).map_err(|error| {
+        let line = error.line(&text);
+        Mistake::Yaml(error, line)
+    })
 }
 
 /// See [`Config::is_standalone`].
@@ -662,7 +684,7 @@ impl Environment {
         Ok(Self::from_bytes(text.unwrap_or_default()))
     }
 
-    fn from_bytes(text: Vec<u8>) -> Self {
+    pub(super) fn from_bytes(text: Vec<u8>) -> Self {
         match String::from_utf8(text) {
             Ok(text) => Self::parse(&text),
             // Hermes reads it as Latin-1 then, where each byte is one letter.
@@ -706,7 +728,7 @@ impl Environment {
     }
 
     /// Replaces `${NAME}` and `${env:NAME}`. A name that has no value stays as it is.
-    fn expand(&self, text: &str) -> String {
+    pub(super) fn expand(&self, text: &str) -> String {
         ferrmes_storage::expand_variables(text, |name| self.value(name))
     }
 

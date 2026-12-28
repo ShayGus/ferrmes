@@ -342,6 +342,11 @@ impl Gateway {
 
     /// Sends one line to the control socket and returns the line that comes back.
     pub async fn control(&self, request: &Value) -> Value {
+        serde_json::from_str(&self.control_line(request).await).unwrap()
+    }
+
+    /// As [`Self::control`], but the answer is text. It is empty when the gateway ends without one.
+    pub async fn control_line(&self, request: &Value) -> String {
         soon(async {
             // No `await` before the line is sent: the gateway waits only two seconds for it, and the other parts
             // of a test can hold this thread.
@@ -352,7 +357,7 @@ impl Gateway {
             let mut socket = UnixStream::from_std(socket).unwrap();
             let mut reply = String::new();
             socket.read_to_string(&mut reply).await.unwrap();
-            serde_json::from_str(&reply).unwrap()
+            reply
         })
         .await
     }

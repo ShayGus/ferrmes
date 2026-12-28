@@ -1015,7 +1015,7 @@ fn texts(list: &Value) -> Vec<String> {
 }
 
 /// Writes an error of the system as Python does.
-struct PythonError<'a>(&'a io::Error, &'a Path);
+pub(super) struct PythonError<'a>(pub(super) &'a io::Error, pub(super) &'a Path);
 
 impl fmt::Display for PythonError<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

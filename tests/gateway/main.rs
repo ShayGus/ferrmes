@@ -1235,7 +1235,13 @@ async fn the_control_socket_answers_and_is_private() {
     assert_eq!(unknown["ok"], false);
     assert_eq!(
         unknown["supported_verbs"],
-        json!(["active-work", "identify", "rescan-profiles", "status"])
+        json!([
+            "active-work",
+            "identify",
+            "reload-plugins",
+            "rescan-profiles",
+            "status"
+        ])
     );
 
     let found = std::fs::metadata(gateway.socket_path()).unwrap();

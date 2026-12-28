@@ -220,7 +220,7 @@ At the first difference, Proptest tries to simplify the failing case and prints 
 | `records` | `records.json` | Records of the first gateway of a user: does it still run? |
 | `limits` | `limits.json` | What a model server says about the end of a limit and about the size of a request. `largest_request` is in bytes. `pause` is a duration in seconds. `ends_in` and `usage_ends_in` are seconds relative to the time of the check |
 | `numbers` | `numbers.json` | What each form of a number is as a time in seconds, and as the size of the log |
-| `plugins` | `plugins.json` | The start of a gateway with plugins in its home: the lines of the plugins and of their loader in each log and on stderr, at which moment of the start they come, and what the plugins see. `files` has the files of the home, `waits_for` the files for which the script waits before the stop, and `looks_for` those that it looks for after the stop. With `signals`, the plugin writes the file `loading`, the script sends these signals and then writes the file `go`. The script hides the plugins that come with Hermes, because ferrmes does not have them. The Rust test takes all lines of these loggers, so a line too many fails too |
+| `plugins` | `plugins.json` | A gateway with plugins in its home: the lines of the plugins and of their loader in each log and on stderr, at which moment of the start they come, and what the plugins see. Two gateways have the settings of an administrator, and there a plugin also writes what it reads from `config.yaml`. `files` has the files of the home, `waits_for` the files for which the script waits before the stop, and `looks_for` those that it looks for after the stop. With `signals`, the plugin writes the file `loading`, the script sends these signals and then writes the file `go`. `asks` has the requests for the control socket, and `answers` what comes back. Before each request, the script removes the files in `remove` and writes those in `files`. `HOME/` in a value of `env` is the folder of the home. With `ends_after_it`, the last request ends the gateway. The script hides the plugins that come with Hermes, because ferrmes does not have them. The Rust test takes all lines of these loggers, so a line too many fails too |
 | `hooks` | `hooks.json` | The start of a gateway with hooks in its home, in the form of `plugins`. stdout has the lines about the hooks. With `state`, the answer also has the state and the reason in the state file after the end, and whether `gateway.pid` is still there |
 
 Run a part from the repository root after changing its cases. Use the [test environment](#make-the-test-environment-one-time). Set `part` to a name from the table. Redirect to a temporary file so a failed run leaves the saved answers intact.
@@ -256,11 +256,12 @@ test-kit/venv/bin/python test-kit/json_oracle.py crates/types/tests/json_test_su
 
 ## Answers for YAML in Rust
 
-`yaml_oracle.py` writes what the YAML reader of Hermes makes of each text in `crates/yaml/tests/hermes/cases.json`: the value as Python prints it, or the class of the error. With `conversions` it writes what `str`, `float` and `int` of Python make of the value, and its text as a key. With `ports` it writes the address of the webhook server with each text as its port, and what the check of `config.yaml` says. `cargo test` compares the readers in Rust with them.
+`yaml_oracle.py` writes what the YAML reader of Hermes makes of each text in `crates/yaml/tests/hermes/cases.json`: the value as Python prints it, or the class of the error. With `mistakes` it writes the line that Hermes names for the mistake in each text. With `conversions` it writes what `str`, `float` and `int` of Python make of the value, and its text as a key. With `ports` it writes the address of the webhook server with each text as its port, and what the check of `config.yaml` says. `cargo test` compares the readers in Rust with them.
 
 ```sh
 oracle() { test-kit/venv/bin/python test-kit/yaml_oracle.py test-kit/hermes "$@"; }
 oracle texts crates/yaml/tests/hermes/cases.json > crates/yaml/tests/hermes/answers.json
+oracle mistakes crates/yaml/tests/hermes/mistake_cases.json > crates/yaml/tests/hermes/mistakes.json
 oracle conversions crates/yaml/tests/hermes/conversion_cases.json > crates/yaml/tests/hermes/conversions.json
 oracle ports crates/channels/hermes/config_port_cases.json > crates/channels/hermes/config_port_answers.json
 ```
@@ -377,9 +378,13 @@ mkdir calls
 
 ## Answers for the loader for plugins
 
-`plugin_loader_oracle.py` makes the homes in `crates/plugins/tests/hermes/cases.json` and lets the loader of Hermes find their plugins. It saves the list of plugins, the number of functions for each hook, the lines in a log file of Hermes and what the plugins wrote in their home. It also saves the names that `ctx` has, and what happens when the name of a profile leads to another folder than before. For the homes and events in `profile_hooks.json`, it saves what the hooks of each profile wrote. Each case gets a new Python process and a temporary home without an account. A value that is no text is a map with its `class` and its `text`, and a text with half of a surrogate pair is a map with its `escaped` form. `%FF` in the name of a file is a byte that is no text. The script hides the plugins that come with Hermes, because the Rust loader does not have them.
+`plugin_loader_oracle.py` makes the homes in `crates/plugins/tests/hermes/cases.json` and lets the loader of Hermes find their plugins. It saves the list of plugins, the number of functions for each hook, the lines in a log file of Hermes and what the plugins wrote in their home. It also saves the names that `ctx` has, what happens when the name of a profile leads to another folder than before, which values of `HERMES_ENABLE_PROJECT_PLUGINS` turn the plugins of a project on, and what the gateway says about them. For the homes and events in `profile_hooks.json`, it saves what the hooks of each profile wrote. Each case gets a new Python process and a temporary home without an account. A value that is no text is a map with its `class` and its `text`, and a text with half of a surrogate pair is a map with its `escaped` form. `%FF` in the name of a file is a byte that is no text. The script hides the plugins that come with Hermes, because ferrmes does not have them. A case can have built-in plugins of its own, a project, Python packages and links: the start of the script names all fields. A line in the log of another logger than `hermes_cli.plugins` has the name of that logger too.
 
-The Rust test needs no Hermes. Recording takes about 10 seconds. From the root of the repository, as a user who is not root:
+`lives.json` has homes whose plugins change while one process runs. Each step changes files, and then searches the plugins, does it again by force, or unloads them. The answer has the plugins and hooks after each step, the lines of the log, what the plugins wrote, their modules in Python, and what the listeners of the manager got. `life.py` stands before the code of each plugin.
+
+`calls.json` has what the rest of Hermes asks of its plugins: it calls hooks and middleware, in one turn or in several, and lets a plugin use its `ctx` to read and write settings. The answer has the result or the error of each step, the lines of the log, and the text and the permissions of the files that the step names. The log also has the warnings about `config.yaml`. `calls.py` stands after `life.py`, and has the functions that a step can call.
+
+The Rust tests need no Hermes. Recording takes about 20 seconds. From the root of the repository, as a user who is not root:
 
 ```sh
 answers=crates/plugins/tests/hermes/answers.json

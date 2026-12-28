@@ -72,6 +72,22 @@ def bridged_env_marker(name: str) -> str:
     return f"{BRIDGED_ENV_MARKER_PREFIX}{name}"
 
 
+def gate_config_version(home: Any = None) -> tuple:
+    """Change signature of *home*'s config.yaml (default: the active home) plus the managed overlay's."""
+    from pathlib import Path
+
+    from hermes_cli.config_backend import config_cache_version_or_none, config_version_or_none, get_config_backend
+    from hermes_cli.managed_scope import get_managed_dir
+    from hermes_constants import get_hermes_home
+
+    home = get_hermes_home() if home is None else Path(home)
+    managed = get_managed_dir()
+    managed_sig = None
+    if managed is not None and get_config_backend().honors_managed_config():
+        managed_sig = config_version_or_none(managed / "config.yaml")
+    return str(home), config_cache_version_or_none(home / "config.yaml"), managed_sig
+
+
 def mark_live_gate_baseline(adapter: Any) -> None:
     """Record, on the adapter's first connect, which config the connect-time gate copy came from.
     A reconnect keeps the first baseline so an edit made before it is still picked up. The

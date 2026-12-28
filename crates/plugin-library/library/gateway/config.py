@@ -7,6 +7,7 @@ policies and delivery preferences, loaded from config.yaml / gateway.json / env.
 
 import contextlib
 import logging
+import os
 import re
 from dataclasses import asdict, dataclass, field, fields
 from typing import Optional, Any
@@ -19,9 +20,33 @@ from gateway.shutdown_watchdog import (
 )
 from utils import fast_safe_load
 from utils.booleans import FALSY_STRINGS, parse_bool
+from utils.booleans import parse_bool_token as _bool_token
 from utils.env import TRUTHY_STRINGS
 
 logger = logging.getLogger(__name__)
+
+
+def _env_multiplex_profiles_override() -> bool | None:
+    """GATEWAY_MULTIPLEX_PROFILES operator override: True/False for a recognized token.
+
+    ``None`` when unset, blank, or unrecognized so the caller keeps the config.yaml
+    value (env > config > default). Blank is deliberately ``None``, not ``False``:
+    a provisioned-but-unpopulated Fly secret arrives as ``""`` and must NOT shadow
+    a config.yaml opt-in.
+    """
+    raw = os.getenv("GATEWAY_MULTIPLEX_PROFILES")
+    if raw is None or not raw.strip():
+        return None
+    parsed = _bool_token(raw)
+    if parsed is None:
+        logger.warning(
+            "Ignoring unrecognized GATEWAY_MULTIPLEX_PROFILES=%r "
+            "(expected one of %s or %s); falling back to config.yaml.",
+            raw, sorted(TRUTHY_STRINGS), sorted(FALSY_STRINGS),
+        )
+    return parsed
+
+
 # What the runner does when the last messaging adapter goes down (GatewayConfig.on_all_adapters_down).
 ON_ALL_ADAPTERS_DOWN_POLICIES = ("exit", "stay_alive")
 

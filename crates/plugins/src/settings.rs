@@ -2,32 +2,48 @@ use std::collections::HashSet;
 
 use ferrmes_yaml::Yaml;
 
+use crate::places::Places;
+
+/// What decides which plugins of a home load.
+#[derive(Clone, Debug)]
+pub struct Rules {
+    pub places: Places,
+    pub settings: Settings,
+}
+
 /// The settings of `config.yaml` that the loader reads, and the safe mode.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Settings {
     /// Nothing when the list is missing or is no list. Then no plugin is turned on.
     pub(crate) enabled: Option<HashSet<String>>,
     pub(crate) disabled: HashSet<String>,
-    /// `plugins.load_timeout_seconds`. Hermes judges it again for each plugin, and warns each time.
-    pub(crate) load_timeout: Option<Yaml>,
+    /// The whole part `plugins`. Python gets single values of it.
+    plugins: Yaml,
     pub(crate) own_process: bool,
     pub(crate) safe_mode: bool,
 }
 
 impl Settings {
-    /// `config` is the whole `config.yaml`, and `safe_mode` the variable `HERMES_SAFE_MODE`.
+    /// `plugins` is that part of `config.yaml`, with the values of its variables and with the settings of the
+    /// administrator. `safe_mode` is the variable `HERMES_SAFE_MODE`.
     #[must_use]
-    pub fn new(config: &Yaml, safe_mode: Option<&str>) -> Self {
-        let setting = |name| config.get("plugins")?.get(name);
+    pub fn new(plugins: Yaml, safe_mode: Option<&str>) -> Self {
+        let setting = |name| plugins.get(name);
         Self {
             enabled: setting("enabled").and_then(names),
             disabled: setting("disabled").and_then(names).unwrap_or_default(),
-            load_timeout: setting("load_timeout_seconds")
-                .filter(|value| **value != Yaml::Null)
-                .cloned(),
             own_process: setting("isolation").is_some_and(is_own_process),
             safe_mode: safe_mode.is_some_and(is_on),
+            plugins,
         }
+    }
+
+    /// The value below `plugins` that these names lead to. Nothing if it is missing or empty.
+    pub(crate) fn value(&self, names: &[impl AsRef<str>]) -> Option<&Yaml> {
+        let value = names
+            .iter()
+            .try_fold(&self.plugins, |value, name| value.get(name.as_ref()))?;
+        (*value != Yaml::Null).then_some(value)
     }
 }
 
@@ -57,6 +73,7 @@ fn is_own_process(value: &Yaml) -> bool {
     value.to_text().trim().eq_ignore_ascii_case("host")
 }
 
-fn is_on(value: &str) -> bool {
+/// A variable that turns something on.
+pub(crate) fn is_on(value: &str) -> bool {
     ["1", "true", "yes", "on"].contains(&value.trim().to_lowercase().as_str())
 }

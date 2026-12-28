@@ -24,12 +24,116 @@ whatever user layer the backend returns.
 from __future__ import annotations
 
 import contextlib
+import importlib
 import os
+import re
 import threading
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping, Optional
+from typing import Any, Mapping, Optional, Protocol, Union, runtime_checkable
+from hermes_cli import config_backend_selection
 
 CONFIG_FILENAME = "config.yaml"
+BACKEND_ENV = "HERMES_CONFIG_BACKEND"
+PathLike = Union[str, "os.PathLike[str]"]
+
+
+@dataclass(frozen=True)
+class Changes:
+    """A write to one profile's user layer.
+
+    ``document`` replaces the whole user-layer document (``atomic_config_write``: the file backend
+    merges it onto the on-disk document, comment-preserving); ``set`` / ``unset`` are dotted keys
+    applied atomically (``atomic_roundtrip_yaml_patch`` on the file backend: ``None`` in ``set``
+    writes an explicit YAML ``null``; keys in ``unset`` are deleted). A backend applies ``document`` first.
+    """
+    document: Optional[dict] = None
+    set: Mapping[str, Any] = field(default_factory=dict)
+    unset: tuple[str, ...] = ()
+    extra_content_on_create: Optional[str] = None
+
+
+@runtime_checkable
+class ConfigBackend(Protocol):
+    name: str
+
+    def read_user_doc(self, home: Path) -> Any:
+        """The parsed user layer as written (None for an empty document); version checks are separate."""
+        ...
+
+    def read_user_doc_readonly(self, home: Path) -> Any:
+        """``read_user_doc(home)`` re-read only when ``version`` changes; never mutate it."""
+        ...
+
+    def version(self, home: Path) -> tuple[Any, ...]:
+        """Cheap change signature; changes whenever the user layer does."""
+        ...
+
+    def cache_version(self, home: Path, version: tuple[Any, ...]) -> tuple[Any, ...]:
+        """``version`` (just taken) plus whatever a cache needs to tell apart writes it cannot see."""
+        ...
+
+    def exists(self, home: Path) -> bool: ...
+
+    def probe_readable(self, home: Path) -> None:
+        """Raise ``OSError`` while the user layer cannot be read; no parse."""
+        ...
+
+    def write_changes(self, home: Path, changes: Changes) -> None: ...
+
+    def locked(self, home: Path, dotted: str) -> Optional[str]:
+        """The level that locks ``dotted`` (prefix-aware), or None."""
+        ...
+
+    def supports_file_tooling(self) -> bool:
+        """Whether tools that copy/edit/back up the config FILE (profile clone, backup/restore,
+        ``config edit``, last-known-good backups, ``migrate_config`` write-back) may run."""
+        ...
+
+    def honors_managed_config(self) -> bool:
+        """Whether the managed ``/etc/hermes/config.yaml`` overlay applies (D18: not in remote mode)."""
+        ...
+
+    def boot(self, home: Path) -> None:
+        """Called once per ``load_hermes_dotenv`` after the ``.env`` loads and before the first
+        config read (design §4.4): a backend that fetches config does it here, failing closed."""
+        ...
+
+    def protected_env_names(self) -> frozenset:
+        """Env names no external secret source may supply (the plane credential, D32)."""
+        ...
+
+    def deployment_env_names(self) -> frozenset:
+        """Non-secret env names that select and address this backend (see :func:`deployment_env_names`)."""
+        ...
+
+    def bootstrap_env_names(self) -> frozenset:
+        """Env names published from the launch home's and the managed ``.env`` before the first
+        config read (design §4.4 steps 1-2): what this backend needs to select, address and
+        authenticate itself before any config exists."""
+        ...
+
+    def preserve_read_base(self) -> contextlib.AbstractContextManager:
+        """A context in which a read does not become the base a later document save is diffed
+        against (see :func:`keeping_read_base`)."""
+        ...
+
+    def doctor_warnings(self, home: Path) -> tuple:
+        """``(warning, hint, issue)`` triples ``hermes doctor`` reports after a successful read."""
+        ...
+
+    def apply_in_memory(self, home: Path, doc: dict) -> None:
+        """Replace the user layer in memory only (in-memory migration, D12). Only called for a
+        backend without file tooling; nothing is sent or written."""
+        ...
+
+    def describe(self, home: Path) -> str:
+        """One line naming where the user layer comes from and its state (status line, doctor)."""
+        ...
+
+    def destination(self, home: Path) -> str:
+        """Where a write lands, for a user-facing "saved in ..." line (no state, no network)."""
+        ...
 
 
 class ConfigBackendUnavailable(SystemExit):
@@ -45,6 +149,13 @@ class ConfigWriteError(RuntimeError):
     def __init__(self, message: str, *, code: str = "config_write_failed") -> None:
         super().__init__(message)
         self.code = code
+
+
+class ConfigValueError(ConfigWriteError):
+    """A value the backend cannot store (a YAML-only type, a secret literal); nothing was sent."""
+
+    def __init__(self, message: str, *, code: str = "config_value_invalid") -> None:
+        super().__init__(message, code=code)
 
 
 def user_config_ignored() -> bool:
@@ -72,6 +183,26 @@ def file_mode_manager(path: Path) -> str | None:
     # A backup or staging directory is not itself a profile home.
     home = path.parent if path.name == CONFIG_FILENAME else get_hermes_home()
     return get_managed_system(home, use_process_env=is_process_home(home))
+
+
+def drop_other_access(path: Path) -> None:
+    """Strip world bits from a just-written config file (#59726).
+
+    The round-trip writers carry the file's existing mode across the atomic replace, so a
+    config.yaml that was ever world-readable/writable stayed that way through every writer except
+    ``save_config``. Writers that bypass ``FileBackend.write_path`` (migrations, restores,
+    clones) call this after their own write. Only the "other" bits go: group bits and setgid stay for shared-group homes.
+    Managed installs and containers keep their deliberate modes, as in ``config._secure_file``.
+    """
+    from hermes_constants import _container_or_chmod_skipped
+    if file_mode_manager(path) is not None or _container_or_chmod_skipped():
+        return
+    try:
+        mode = path.stat().st_mode & 0o7777
+        if mode & 0o007:
+            os.chmod(path, mode & ~0o007)
+    except (OSError, NotImplementedError):
+        pass
 
 
 _WRITE_LOCK_HOLDERS: dict[str, threading.local] = {}
@@ -104,6 +235,290 @@ def path_write_lock(target_path: Path, label: str = "environment"):
     raise OSError(f"The {label} lock path kept changing ({target_path})")
 
 
+class FileBackend:
+    """The user layer is ``<home>/config.yaml`` on local disk."""
+
+    name = "file"
+
+    # Path-level primitives: the file backend's whole behaviour, also used for explicit files
+    # that are not a home's config.yaml (see ``_route``).
+    @staticmethod
+    def version_path(path: Path) -> tuple[int, int, int, int]:
+        st = path.stat()  # before the import: a missing file must not need the utils stack (PM runtime)
+        from utils import file_signature
+        return file_signature(st)
+
+    @staticmethod
+    def read_path(path: Path) -> Any:
+        from utils import fast_safe_load
+        with open(path, encoding="utf-8-sig") as f:
+            return fast_safe_load(f)
+
+    @staticmethod
+    def read_path_readonly(path: Path) -> Any:
+        from utils import load_yaml_file_readonly
+        return load_yaml_file_readonly(path)
+
+    @staticmethod
+    def write_path(path: Path, changes: Changes) -> None:
+        import utils
+        from utils.files import atomic_roundtrip_yaml_patch
+        if changes.document is not None:
+            utils.atomic_roundtrip_yaml_save(
+                path, changes.document, extra_content_on_create=changes.extra_content_on_create
+            )
+        if changes.set or changes.unset:
+            # Single non-null set or single unset routes through atomic_roundtrip_yaml_update so
+            # existing hooks/mocks on that symbol stay effective; multi-key batches and explicit
+            # YAML-null sets apply in ONE atomic round-trip load + replace.
+            if len(changes.set) == 1 and not changes.unset:
+                ((key, value),) = changes.set.items()
+                if value is not None:
+                    utils.atomic_roundtrip_yaml_update(path, key, value)
+                else:
+                    atomic_roundtrip_yaml_patch(path, set_keys=changes.set)
+            elif len(changes.unset) == 1 and not changes.set:
+                utils.atomic_roundtrip_yaml_update(path, changes.unset[0], None)
+            else:
+                atomic_roundtrip_yaml_patch(
+                    path, set_keys=changes.set, unset_keys=changes.unset
+                )
+        drop_other_access(path)
+
+    def config_path(self, home: Path) -> Path:
+        return Path(home) / CONFIG_FILENAME
+
+    def read_user_doc(self, home: Path) -> Any:
+        return self.read_path(self.config_path(home))
+
+    def read_user_doc_readonly(self, home: Path) -> Any:
+        return self.read_path_readonly(self.config_path(home))
+
+    def version(self, home: Path) -> tuple[int, int, int, int]:
+        return self.version_path(self.config_path(home))
+
+    def cache_version(self, home: Path, version: tuple[Any, ...]) -> tuple[Any, ...]:
+        # utils.file_cache_version's rule. ``version`` is config_version's opaque token, so the
+        # racy test takes the file's own signature. A worker whose config is a frozen snapshot
+        # never opens its profile's config.yaml, so its key stays stat-only.
+        from agent.safe_worker_policy import worker_config_snapshot
+        from utils import racy_content_digest
+        if worker_config_snapshot() is not None:
+            return (*version, "")
+        return (*version, racy_content_digest(self.config_path(home), self.version(home)))
+
+    def exists(self, home: Path) -> bool:
+        return self.config_path(home).exists()
+
+    def probe_readable(self, home: Path) -> None:
+        path = self.config_path(home)
+        with open(path, "rb") as f:
+            f.read(1)
+
+    def write_changes(self, home: Path, changes: Changes) -> None:
+        path = self.config_path(home)
+        if changes.document is None and not changes.set and not path.exists():
+            return  # deleting an absent key must not create a home or lock file
+        with path_write_lock(path, "config") if path.name == CONFIG_FILENAME else contextlib.nullcontext():
+            self.write_path(path, changes)
+
+    def locked(self, home: Path, dotted: str) -> Optional[str]:
+        return None  # a local file has no levels; the managed scope is a separate overlay
+
+    def supports_file_tooling(self) -> bool:
+        return True
+
+    def honors_managed_config(self) -> bool:
+        return True
+
+    def boot(self, home: Path) -> None:
+        return None
+
+    def protected_env_names(self) -> frozenset:
+        return frozenset()
+
+    def deployment_env_names(self) -> frozenset:
+        return frozenset()
+
+    def bootstrap_env_names(self) -> frozenset:
+        return frozenset()
+
+    def preserve_read_base(self) -> contextlib.AbstractContextManager:
+        return contextlib.nullcontext()
+
+    def doctor_warnings(self, home: Path) -> tuple:
+        return ()
+
+    def apply_in_memory(self, home: Path, doc: dict) -> None:
+        raise NotImplementedError("the file backend persists migrations to config.yaml")
+
+    def describe(self, home: Path) -> str:
+        return str(self.config_path(home))
+
+    def destination(self, home: Path) -> str:
+        return str(self.config_path(home))
+
+
+_FILE_BACKEND = FileBackend()
+# Reentrant: publishing the deployment can import modules whose import-time config read selects
+# the backend again on the SAME thread (``_BOOTSTRAP_OWNER``); every other thread waits for it.
+_BOOTSTRAP_LOCK = threading.RLock()
+_BOOTSTRAPPED = False
+_BOOTSTRAP_OWNER: Optional[int] = None
+
+
+def _bootstrap_names(kind: str) -> frozenset:
+    """The env names backend *kind* (as the ``.env`` layers select it) needs before the first read;
+    none for a kind this build lacks (selection refuses it afterwards)."""
+    try:
+        return _backend_for(kind).bootstrap_env_names()
+    except ConfigBackendUnavailable:
+        return frozenset()
+
+
+def _ensure_bootstrap_env() -> None:
+    """Once per process, before the first selection: the deployment that selects, addresses and
+    authenticates the backend comes from the process env, the launch home's ``.env`` and the
+    managed ``.env`` (design §4.4 steps 1-2, D26/D32) — also when the first config read comes before
+    ``load_hermes_dotenv`` (``hermes_cli.config`` reads config at import time)."""
+    if not _BOOTSTRAPPED:
+        _bootstrap(None, None, once=True)
+
+
+def _bootstrap(home: Optional[Path], project_env: Optional[Path], *, once: bool,
+               home_elsewhere: Optional[bool] = None) -> None:
+    global _BOOTSTRAPPED, _BOOTSTRAP_OWNER
+    with _BOOTSTRAP_LOCK:  # another thread's bootstrap in progress: wait for it to publish
+        if (once and _BOOTSTRAPPED) or _BOOTSTRAP_OWNER == threading.get_ident():
+            return  # done, or this thread's own bootstrap re-entering (import-time config read)
+        _BOOTSTRAP_OWNER = threading.get_ident()
+        try:
+            from hermes_cli.env_loader import apply_config_bootstrap_env
+            # names resolved only for the kind the .env layers select
+            apply_config_bootstrap_env(_bootstrap_names, home, project_env, home_elsewhere=home_elsewhere)
+        except ImportError:  # no usable python-dotenv (a bare installer interpreter): no .env loads either
+            pass
+        finally:
+            # Complete only once the deployment is published: a concurrent first reader that saw
+            # the flag earlier would select (and read) the file backend of a remote deployment.
+            _BOOTSTRAP_OWNER = None
+            _BOOTSTRAPPED = True
+
+
+def get_config_backend() -> ConfigBackend:
+    """The backend selected by ``HERMES_CONFIG_BACKEND`` (default ``file``).
+
+    Read from the environment on every call, before any config read, so no config value can
+    select it (D11). Raises :class:`ConfigBackendUnavailable` for a backend this build lacks.
+    """
+    return _backend_for(config_backend_selection.selected_backend_name())
+
+
+# A kind is one package name under plugins/config_backends/: never a dotted or relative path.
+_KIND_RE = re.compile(r"[a-z][a-z0-9_]{0,63}")
+_BACKENDS_PACKAGE = "plugins.config_backends"
+
+
+def _backend_for(kind: str) -> ConfigBackend:
+    """``file``, or the instance ``plugins.config_backends.<kind>.get_backend()`` returns. The
+    package is imported directly, never through the general plugin loader (which reads config, D11)."""
+    if kind == "file":
+        return _FILE_BACKEND
+    unknown = f"{BACKEND_ENV}={kind!r} is not a config backend this build provides (expected 'file' or 'remote')."
+    if not _KIND_RE.fullmatch(kind):
+        raise ConfigBackendUnavailable(unknown)
+    name = f"{_BACKENDS_PACKAGE}.{kind}"
+    try:
+        # Not a sys.modules lookup: another thread's first config read may still be running the
+        # backend's body, which defines get_backend; import_module waits for that import.
+        module = importlib.import_module(name)
+    except ImportError as exc:
+        if exc.name != name and not name.startswith(f"{exc.name}."):
+            raise  # the backend exists but is broken: show that, not "unknown"
+        raise ConfigBackendUnavailable(unknown) from exc
+    get_backend = getattr(module, "get_backend", None)
+    if not callable(get_backend):
+        raise ConfigBackendUnavailable(unknown)
+    return get_backend()
+
+
+class _ExplicitFile(FileBackend):
+    """A config file that is not a home's user layer (a test fixture, an import source): the file
+    backend's behaviour on that exact path, whichever backend is selected."""
+
+    def __init__(self, path: Path):
+        self._path = path
+
+    def config_path(self, home: Path) -> Path:
+        return self._path
+
+
+def _route(config_path: PathLike) -> tuple[ConfigBackend, Path]:
+    """``(backend, home)`` serving a config path through the one ``ConfigBackend`` surface.
+
+    ``<home>/config.yaml`` is that home's user layer and goes to the selected backend. Any other
+    file name is an explicit file, served by the file backend on that path.
+    """
+    path = Path(config_path)
+    if path.name == CONFIG_FILENAME:
+        return get_config_backend(), path.parent
+    return _ExplicitFile(path), path.parent
+
+
+def local_file_layer(config_path: PathLike) -> tuple[ConfigBackend, Path]:
+    """``(backend, home)`` for the LOCAL file at *config_path*, whichever backend is selected.
+
+    Only for callers that must see the bytes on disk: PM's dependency runtime publishes plugin
+    selections to the local file and compare-and-swaps those bytes, uninstall's ownership
+    check asks whether this directory holds a Hermes config, and a root service command reads
+    another account's home without that account's credentials. None of them carries the remote
+    backend's client nor the plane credential. Everything else goes through :func:`_route`."""
+    path = Path(config_path)
+    return _ExplicitFile(path), path.parent
+
+
+def read_config_doc(config_path: PathLike) -> Any:
+    """Parsed root of a config file (None when empty); raises like ``open`` + ``fast_safe_load``."""
+    backend, home = _route(config_path)
+    return backend.read_user_doc(home)
+
+
+def read_config_doc_readonly(config_path: PathLike) -> Any:
+    """Signature-cached :func:`read_config_doc`; the result is shared — never mutate it."""
+    backend, home = _route(config_path)
+    return backend.read_user_doc_readonly(home)
+
+
+def config_version(config_path: PathLike) -> tuple[Any, ...]:
+    """Cache signature of a config file; raises ``FileNotFoundError`` / ``OSError`` like ``stat``."""
+    backend, home = _route(config_path)
+    return backend.version(home)
+
+
+def config_cache_version(config_path: PathLike) -> tuple[Any, ...]:
+    """Signature for a cache of a config file's parse: :func:`config_version` can stay equal across a
+    same-tick same-size rewrite, which would pin the older parse for the process lifetime."""
+    version = config_version(config_path)  # the one stat; its errors (and test seams) stay config_version's
+    backend, home = _route(config_path)
+    return backend.cache_version(home, version)
+
+
+def config_cache_version_or_none(config_path: PathLike) -> Optional[tuple[Any, ...]]:
+    """:func:`config_cache_version`, or None when the config is absent or cannot be read."""
+    try:
+        return config_cache_version(config_path)
+    except OSError:
+        return None
+
+
+def config_version_or_none(config_path: PathLike) -> Optional[tuple[Any, ...]]:
+    """:func:`config_version`, or None when the config is absent or cannot be stat'ed."""
+    try:
+        return config_version(config_path)
+    except OSError:
+        return None
+
+
 def versioned_cache_entry(
     cache: Mapping[str, tuple[Any, ...]],
     path_key: str,
@@ -127,5 +542,109 @@ def versioned_cache_value(
     """First payload item after ``cache_key`` when ``cache[path_key]`` starts with ``cache_key``, else ``None``."""
     payload = versioned_cache_entry(cache, path_key, cache_key)
     return payload[0] if payload is not None else None
+
+
+def probe_config_readable(config_path: PathLike) -> None:
+    """Raise ``OSError`` while a config file cannot be read; no parse."""
+    backend, home = _route(config_path)
+    backend.probe_readable(home)
+
+
+def config_exists(config_path: PathLike) -> bool:
+    backend, home = _route(config_path)
+    return backend.exists(home)
+
+
+# Bumped by every write through this module: state prepared from a config before a write is stale
+# after it (``agent.prepared_scopes``). Bumped even when the write raises: it may have half-landed.
+_WRITE_GENERATION = 0
+_WRITE_GENERATION_LOCK = threading.Lock()
+
+
+def _write(config_path: PathLike, changes: Changes) -> None:
+    global _WRITE_GENERATION
+    refuse_ignored_write()
+    backend, home = _route(config_path)
+    try:
+        backend.write_changes(home, changes)
+    finally:
+        with _WRITE_GENERATION_LOCK:
+            _WRITE_GENERATION += 1
+
+
+def write_config_document(config_path: PathLike, document: dict, *, extra_content_on_create: Optional[str] = None) -> None:
+    """Replace a config file's document (comment-preserving merge for the file backend)."""
+    _write(config_path, Changes(document=document, extra_content_on_create=extra_content_on_create))
+
+
+def create_config_if_absent(config_path: PathLike, document: dict) -> bool:
+    """Create a local *config_path* with *document* only if absent; return whether created."""
+    global _WRITE_GENERATION
+    refuse_ignored_write()
+    backend, _home = _route(config_path)
+    if not backend.supports_file_tooling():
+        raise ConfigWriteError(
+            f"exclusive config creation is not supported by the {backend.name!r} backend",
+            code="config_exclusive_create_unsupported",
+        )
+    from utils.files import atomic_roundtrip_yaml_create_exclusive
+
+    target = Path(config_path)
+    created = atomic_roundtrip_yaml_create_exclusive(target, document)
+    if created:
+        drop_other_access(target)
+        with _WRITE_GENERATION_LOCK:
+            _WRITE_GENERATION += 1
+    return created
+
+
+def config_destination(config_path: PathLike) -> str:
+    """Where a write to *config_path* lands, for "✓ Set ... in <here>" lines: the file path for
+    the file backend and explicit files, the backend's own name for the user layer otherwise."""
+    backend, home = _route(config_path)
+    return backend.destination(home)
+
+
+def write_config_key(config_path: PathLike, key_path: str, value: Any) -> None:
+    """Set one dotted key (``None`` removes it) — ``atomic_roundtrip_yaml_update`` semantics."""
+    write_config_keys(config_path, {key_path: value})
+
+
+def write_config_keys(config_path: PathLike, updates: Mapping[str, Any]) -> None:
+    """Set several related dotted keys (``None`` removes one) as ONE write.
+
+    A remote backend sends them as one CAS PATCH, so a refusal of any of them (a lock, a value
+    check) changes none of them: a grouped edit such as a model switch (default + provider + ...)
+    never lands half-applied. The file backend applies them key by key, as before."""
+    _refuse_redacted_sets(config_path, {k: v for k, v in updates.items() if v is not None})
+    _write(config_path, Changes(set={k: v for k, v in updates.items() if v is not None},
+                                unset=tuple(k for k, v in updates.items() if v is None)))
+
+
+def _refuse_redacted_sets(config_path: PathLike, sets: Mapping[str, Any]) -> None:
+    """A keyed write never stores a redacted display mask as a credential (#42727): the same
+    check the document writer (``hermes_cli.config._write_config_state``) runs."""
+    from hermes_cli.config_credential_values import refuse_redacted_config_sets
+
+    def read_old() -> Any:  # a guard read: never the read base a Remote Config edit diffs against
+        try:
+            return keeping_read_base(lambda: read_config_doc(config_path)) or {}
+        except FileNotFoundError:
+            return {}
+
+    refuse_redacted_config_sets(sets, read_old)
+
+
+def keeping_read_base(read):
+    """Run ``read()`` (a pre-write guard read) without making it the read a later document save
+    is diffed against: the caller's document came from ITS earlier read (Remote Config). A
+    context that never read keeps the guard read. No-op for the file backend."""
+    with get_config_backend().preserve_read_base():
+        return read()
+
+
+def supports_file_tooling() -> bool:
+    """Gate for tools that copy, edit or back up the config FILE itself (§4.3, §4.7)."""
+    return get_config_backend().supports_file_tooling()
 
 __import__("ferrmes_library").watch(__name__)  # a name that is not here gives an error with its full name

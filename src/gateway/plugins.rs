@@ -7,10 +7,10 @@ use std::{
     env,
     ffi::OsString,
     io::{self, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
     pin::pin,
     sync::{
-        Arc, Mutex, OnceLock, PoisonError,
+        Arc, OnceLock,
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
@@ -19,8 +19,8 @@ use std::{
 };
 
 use ferrmes_plugin_library::ProgramFolder;
-use ferrmes_plugins::{HookExit, Loader, PluginError, Settings, Surroundings};
-use serde_json::{Map, json};
+use ferrmes_plugins::{HookExit, Loader, Places, PluginError, Rules, Settings, Surroundings};
+use serde_json::{Map, json, value::RawValue};
 use tokio::{
     signal::unix::Signal,
     sync::{
@@ -31,6 +31,7 @@ use tokio::{
 };
 use tokio_util::task::TaskTracker;
 
+use super::live_settings::LiveSettings;
 use crate::logging;
 
 /// A process can start Python once.
@@ -63,26 +64,32 @@ pub(crate) enum PythonError {
 pub(super) struct Plugins {
     loader: &'static Loader,
     home: PathBuf,
-    settings: Settings,
-    /// Nothing after a search that failed. The gateway then searches again, at the moments when Hermes does.
-    found: Mutex<Option<ferrmes_plugins::Plugins>>,
+    loaded: ferrmes_plugins::Plugins,
     are_hooks_loaded: AtomicBool,
-    hook_ends: UnboundedSender<HookEnd>,
+    ends: UnboundedSender<PythonEnd>,
 }
 
-/// How a hook ended the gateway.
+/// How code in Python ended the gateway: a hook, or a plugin at a reload.
 #[derive(Debug)]
-pub(super) enum HookEnd {
+pub(super) enum PythonEnd {
     Exit(HookExit),
     /// An error that is not one of a single hook, as in Hermes.
     Failure(PluginError),
 }
 
-/// What comes from the hooks to the gateway.
-pub(super) struct FromHooks {
+/// What comes from Python to the gateway.
+pub(super) struct FromPython {
     /// The numbers of the signals that a hook took for itself.
     pub(super) signals: UnboundedReceiver<i32>,
-    pub(super) ends: UnboundedReceiver<HookEnd>,
+    pub(super) ends: UnboundedReceiver<PythonEnd>,
+}
+
+/// The variables of the start that decide which plugins load.
+pub(super) struct Variables {
+    /// `HERMES_BUNDLED_PLUGINS`
+    pub(super) built_in: Option<OsString>,
+    /// `HERMES_SAFE_MODE`
+    pub(super) safe_mode: Option<String>,
 }
 
 /// The start of Python and the first search for plugins. They run beside the other work of the start.
@@ -94,20 +101,23 @@ impl Search {
     pub(super) fn begin(
         home: PathBuf,
         new_home: Option<PathBuf>,
-        settings: Settings,
+        variables: Variables,
         log_level: u8,
-    ) -> Result<(Self, FromHooks), PythonError> {
+    ) -> Result<(Self, FromPython), PythonError> {
         let (sender, receiver) = oneshot::channel();
         let (signal_sender, signals) = unbounded_channel();
-        let (hook_ends, ends) = unbounded_channel();
+        let (end_sender, ends) = unbounded_channel();
         let work = move || {
-            let plugins = start_python(new_home, log_level).map(|loader| Plugins {
-                loader,
-                found: Mutex::new(loader.discover_in_background(&home, &settings)),
-                home,
-                settings,
-                are_hooks_loaded: AtomicBool::new(false),
-                hook_ends: hook_ends.clone(),
+            let plugins = start_python(new_home, variables, log_level).and_then(|loader| {
+                let loaded = loader.plugins(&home)?;
+                loader.discover_in_background(&loaded);
+                Ok(Plugins {
+                    loader,
+                    home,
+                    loaded,
+                    are_hooks_loaded: AtomicBool::new(false),
+                    ends: end_sender.clone(),
+                })
             });
             let loader = plugins.as_ref().ok().map(|plugins| plugins.loader);
             // A gateway that gives way to another one does not wait for it.
@@ -115,11 +125,11 @@ impl Search {
             if let Some(loader) = loader {
                 let on_signal = move |number| _ = signal_sender.send(number);
                 let end = match loader.run_hooks(on_signal) {
-                    Ok(exit) => exit.map(HookEnd::Exit),
-                    Err(error) => Some(HookEnd::Failure(error)),
+                    Ok(exit) => exit.map(PythonEnd::Exit),
+                    Err(error) => Some(PythonEnd::Failure(error)),
                 };
                 if let Some(end) = end {
-                    drop(hook_ends.send(end));
+                    drop(end_sender.send(end));
                 }
             }
             // Python takes the thread that starts it for its main thread, as long as the process lives.
@@ -131,7 +141,7 @@ impl Search {
             .name("python".to_owned())
             .spawn(work)
             .map_err(PythonError::Thread)?;
-        Ok((Self(receiver), FromHooks { signals, ends }))
+        Ok((Self(receiver), FromPython { signals, ends }))
     }
 
     /// Waits for the plugins. Nothing means that the gateway ends: a plugin raised `KeyboardInterrupt`, or the person
@@ -165,7 +175,11 @@ impl Search {
     }
 }
 
-fn start_python(home: Option<PathBuf>, log_level: u8) -> Result<&'static Loader, PythonError> {
+fn start_python(
+    home: Option<PathBuf>,
+    variables: Variables,
+    log_level: u8,
+) -> Result<&'static Loader, PythonError> {
     let folder = ProgramFolder::of_this_program()
         .map_err(PythonError::Folder)?
         .ok_or(PythonError::NoFolder)?;
@@ -176,7 +190,15 @@ fn start_python(home: Option<PathBuf>, log_level: u8) -> Result<&'static Loader,
         home,
         log_level,
     };
-    let loader = Loader::start(&folder, surroundings, |line| logging::write_python(&line))?;
+    let root = folder.root().to_owned();
+    let live_settings = LiveSettings::default();
+    let read_rules = move |home: &Path| Rules {
+        // A gateway of Hermes never loads the plugins of a project.
+        places: Places::new(&root, variables.built_in.as_deref(), None, &root),
+        settings: Settings::new(live_settings.plugins(home), variables.safe_mode.as_deref()),
+    };
+    let write = |line| logging::write_python(&line);
+    let loader = Loader::start(&folder, surroundings, read_rules, write)?;
     Ok(LOADER.get_or_init(|| loader))
 }
 
@@ -221,13 +243,16 @@ impl Plugins {
     ///
     /// Hermes: `_start_recover_previous_run` and `_start_post_connect_services` in `gateway/run_startup.py`.
     pub(super) fn start(&self, events: &TaskTracker, end_the_start: impl FnOnce() -> bool) {
-        self.search_at_the_start();
+        if !self.search_at_the_start() {
+            self.loader.interrupt();
+            return;
+        }
         let sent = self.start_hooks(events, end_the_start);
         // The thread of the loop reports a `SystemExit` and a `KeyboardInterrupt`.
         if let Err(error) = sent
             && error.is_exception()
         {
-            drop(self.hook_ends.send(HookEnd::Failure(error)));
+            drop(self.ends.send(PythonEnd::Failure(error)));
         }
     }
 
@@ -261,22 +286,44 @@ impl Plugins {
         self.loader.print_error(error);
     }
 
+    /// Returns whether the gateway goes on.
+    ///
     /// Hermes: `_start_register_plugins_relay_hooks` in `gateway/run_startup.py`.
-    fn search_at_the_start(&self) {
+    fn search_at_the_start(&self) -> bool {
         let swept = self.loader.sweep_pending_deletes(&self.home);
-        if let Err(error) = swept.and_then(|()| self.search()) {
-            let text = "plugin discovery failed at gateway startup";
-            self.loader.log_failure("gateway.run", 30, text, &error);
+        let Err(error) = swept.and_then(|()| self.search()) else {
+            return true;
+        };
+        if !error.is_exception() {
+            return false;
         }
+        let text = "plugin discovery failed at gateway startup";
+        self.loader.log_failure("gateway.run", 30, text, &error);
+        true
     }
 
     /// Searches, unless an earlier search had a result.
     fn search(&self) -> Result<(), PluginError> {
-        let mut found = self.found.lock().unwrap_or_else(PoisonError::into_inner);
-        if found.is_none() {
-            *found = Some(self.loader.discover(&self.home, &self.settings)?);
+        self.loaded.discover(false)
+    }
+
+    /// Loads the plugins again, and returns what the control socket answers, or the text of the error. `parameters` is
+    /// the JSON of a map. Nothing means that the gateway ends: a plugin raised `KeyboardInterrupt`.
+    pub(super) fn reload(&self, parameters: &str) -> Option<Result<Box<RawValue>, String>> {
+        match self.loader.reload(&self.home, parameters) {
+            Ok(answer) => {
+                Some(answer.and_then(|text| {
+                    RawValue::from_string(text).map_err(|error| error.to_string())
+                }))
+            }
+            Err(error) => {
+                // As `asyncio` writes it when a task of a server fails.
+                let text = "Unhandled exception in client_connected_cb";
+                self.loader.log_failure("asyncio", 40, text, &error);
+                self.loader.interrupt();
+                None
+            }
         }
-        Ok(())
     }
 }
 

@@ -8,7 +8,9 @@ use ferrmes_types::str_repr;
 
 use crate::{
     log::{self, path_text},
-    python::{Loader, Manifest, PluginError},
+    manifest::{File, Manifest},
+    places::{Places, Source},
+    python::{Loader, PluginError},
 };
 
 /// The folders where plugins hold the manifests of other programs.
@@ -20,11 +22,46 @@ const FOREIGN: [&str; 5] = [
     ".kimi-plugin",
 ];
 
+/// The built-in plugins that another part of Hermes looks for.
+const OWN_DISCOVERY: [&str; 7] = [
+    "computer_use",
+    "config_backends",
+    "context_engine",
+    "cron_providers",
+    "memory",
+    "model-providers",
+    "secret_store",
+];
+
+/// `collect_directory_manifests`: the plugins in all folders. A later one with the same key can replace an earlier one.
+pub(crate) fn folders(
+    loader: &Loader,
+    home: &OsStr,
+    user: &Path,
+    places: &Places,
+) -> Result<Vec<Manifest>, PluginError> {
+    let mut found = built_in(loader, home, places)?;
+    found.extend(scan(loader, home, user, Source::User, None)?);
+    if let Some(project) = &places.project {
+        found.extend(scan(loader, home, project, Source::Project, None)?);
+    }
+    Ok(found)
+}
+
+pub(crate) fn built_in(
+    loader: &Loader,
+    home: &OsStr,
+    places: &Places,
+) -> Result<Vec<Manifest>, PluginError> {
+    scan(loader, home, &places.bundled, Source::Bundled, None)
+}
+
 /// `scan_directory`: the plugins in `<folder>/<name>`, and one level deeper in `<folder>/<category>/<name>`.
-pub(crate) fn scan(
+fn scan(
     loader: &Loader,
     home: &OsStr,
     folder: &Path,
+    source: Source,
     category: Option<&OsStr>,
 ) -> Result<Vec<Manifest>, PluginError> {
     let mut found = Vec::new();
@@ -45,24 +82,29 @@ pub(crate) fn scan(
     };
     for child in children {
         let name = child.file_name().unwrap_or_default();
-        if is_skipped(&name.to_string_lossy()) || !child.is_dir() {
+        let text = name.to_string_lossy();
+        let has_own_discovery = source == Source::Bundled
+            && category.is_none()
+            && OWN_DISCOVERY.contains(&text.as_ref());
+        if is_skipped(&text) || !child.is_dir() || has_own_discovery {
             continue;
         }
-        let file = ["plugin.yaml", "plugin.yml"]
+        let native = ["plugin.yaml", "plugin.yml"]
             .map(|file| child.join(file))
             .into_iter()
             .find(|file| file.exists());
-        let portable = child.join("plugin.json");
-        if let Some(file) = file {
-            found.extend(loader.manifest(home, &file, &child, category.unwrap_or_default())?);
-        } else if portable.exists() || portable.is_symlink() {
-            log::warn(&[
-                "ferrmes does not load plugins with plugin.json of Hermes v1.0.8 yet: ".as_ref(),
-                &path_text(&child),
-            ]);
-        } else if category.is_none() {
-            found.extend(scan(loader, home, &child, Some(name))?);
-        }
+        let package = child.join("plugin.json");
+        let file = match native {
+            Some(file) => File::Native(file),
+            None if package.exists() || package.is_symlink() => File::Package(package),
+            None => {
+                if category.is_none() {
+                    found.extend(scan(loader, home, &child, source, Some(name))?);
+                }
+                continue;
+            }
+        };
+        found.extend(loader.manifest(home, &file, &child, source, category.unwrap_or_default())?);
     }
     Ok(found)
 }

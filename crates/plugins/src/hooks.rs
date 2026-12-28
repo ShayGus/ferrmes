@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 
 use crate::python::{Loader, PluginError};
 
-/// How a handler, or a task that it left behind, ended the program.
+/// How a handler, a task that it left behind, or [`Loader::interrupt`] ended the program.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HookExit {
     pub code: u8,
@@ -82,6 +82,14 @@ impl Loader {
             let sent = self.hooks.call_method1(python, "emit", arguments)?;
             Ok(sent.extract(python)?)
         })
+    }
+
+    /// Makes [`Self::run_hooks`] end as after a `KeyboardInterrupt`. In Hermes, one from a plugin ends the loop of the
+    /// gateway, on which the hooks run too.
+    pub fn interrupt(&self) {
+        Python::attach(|python| {
+            crate::python::report(python, self.hooks.call_method0(python, "interrupt"));
+        });
     }
 
     /// Ends the loop. As in Hermes, it waits for the handlers of an event that runs now, and then cancels the tasks that

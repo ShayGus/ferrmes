@@ -190,6 +190,16 @@ async def _wait_for_the_end(on_signal: Callable[[int], None]) -> None:
             signal.set_wakeup_fd(-1)
 
 
+def interrupt() -> None:
+    """Ends the program as a KeyboardInterrupt in a task of the loop does."""
+    with suppress(RuntimeError):  # a handler has ended the loop already
+        _LOOP.call_soon_threadsafe(_raise_interrupt)
+
+
+def _raise_interrupt() -> None:
+    raise KeyboardInterrupt
+
+
 def end() -> None:
     """Waits for the calls that run now, and stops the other tasks of the handlers. No call begins after this one."""
     if not _BEGAN.is_set():

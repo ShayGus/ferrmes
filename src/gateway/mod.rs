@@ -13,6 +13,7 @@ mod home;
 mod host;
 mod ids;
 mod limits;
+mod live_settings;
 mod llm;
 mod network;
 #[cfg(test)]
@@ -78,7 +79,7 @@ use host::{Declined, Host, HostRole};
 use ids::{InstanceId, ProfileId, SessionId, random_hex};
 use llm::LlmClient;
 use ownership::{Ownership, OwnershipError, RuntimeStatus, SessionStore};
-use plugins::{HookEnd, Plugins, PythonError, Search};
+use plugins::{Plugins, PythonEnd, PythonError, Search, Variables};
 use rpc::Refusal;
 use session::{About, Halt, Part, Request, Session};
 use stopping::{Asked, Signals, StopRequests};
@@ -221,15 +222,16 @@ enum Ending {
     Restart,
     /// Nobody used the gateway for this time.
     Idle(Duration),
-    /// A hook ended the program. The code of the exit is not in the state file, as in Hermes.
-    Hook,
+    /// Code in Python ended the program: a hook, or a plugin that raised `KeyboardInterrupt` at a reload. The code of the
+    /// exit is not in the state file, as in Hermes.
+    Python,
 }
 
 impl Ending {
     /// The `hermes` command starts a new gateway when it sees `idle_exit`.
     fn drain_reason(&self) -> Option<&'static str> {
         match self {
-            Self::Signal | Self::Restart | Self::Hook => None,
+            Self::Signal | Self::Restart | Self::Python => None,
             Self::Idle(_) => Some("idle_exit"),
         }
     }
@@ -237,7 +239,7 @@ impl Ending {
     /// The text for `gateway_state.json`, as in Hermes.
     fn exit_reason(&self) -> Option<String> {
         match self {
-            Self::Signal | Self::Restart | Self::Hook => None,
+            Self::Signal | Self::Restart | Self::Python => None,
             Self::Idle(window) => Some(format!(
                 "auto-started gateway idle for {:.0}s (gateway.unmanaged_idle_exit_seconds)",
                 window.as_secs_f64()
@@ -325,10 +327,13 @@ async fn serve(
     let mut interrupts = signal(SignalKind::interrupt()).map_err(Problem::Signals)?;
     // Beside the other work, because Python needs some time. As in Hermes, the lines of the plugins come before the ones
     // of the gateway.
-    let (search, from_hooks) = Search::begin(
+    let (search, from_python) = Search::begin(
         shown_home.unwrap_or_else(|| home.path().to_owned()),
         named_home,
-        config.plugins(&env),
+        Variables {
+            built_in: env.get("HERMES_BUNDLED_PLUGINS").map(Into::into),
+            safe_mode: env.get("HERMES_SAFE_MODE"),
+        },
         log.level_for_python(),
     )?;
     let host = Host::new(&home, config.is_standalone(), |name| env.get(name));
@@ -337,11 +342,11 @@ async fn serve(
     }
     home.close(|name| env.get(name));
     let Some(plugins) = search.end(&mut interrupts).await? else {
-        return Ok(end_of_a_start());
+        return Ok(end_as_after_an_interrupt());
     };
     // Not before the plugins: one of them can take all the time that it wants, and until then SIGTERM has to end the
     // process.
-    let signals = Signals::listen(interrupts, from_hooks.signals).map_err(Problem::Signals)?;
+    let signals = Signals::listen(interrupts, from_python.signals).map_err(Problem::Signals)?;
     let supervisor = control::supervisor(|name| env.get(name));
     // Whoever watches this gateway starts it again when it ends, so it must stay.
     let window = config
@@ -405,7 +410,7 @@ async fn serve(
     });
     let requests = StopRequests::new(signals, &gateway.home, gateway.ownership.process());
     gateway
-        .run(listener, role, requests, window, plugins, from_hooks.ends)
+        .run(listener, role, requests, window, plugins, from_python.ends)
         .await
 }
 
@@ -492,19 +497,19 @@ async fn make_room(
     interrupts: &mut Signal,
 ) -> Result<Option<u8>, Problem> {
     let room = tokio::select! {
-        _ = interrupts.recv() => return Ok(Some(end_of_a_start())),
+        _ = interrupts.recv() => return Ok(Some(end_as_after_an_interrupt())),
         room = with_other_gateways(home, move |home| host.make_room(home, manner)) => room?,
     };
     Ok(room.err().map(|declined| decline(&declined)))
 }
 
-/// Tells the person that the start ended, as after Ctrl-C. Returns the exit code.
-fn end_of_a_start() -> u8 {
+/// Tells the person that the gateway ended, as Hermes does after a `KeyboardInterrupt`. Returns the exit code.
+fn end_as_after_an_interrupt() -> u8 {
     host::say("\nGateway stopped.");
     0
 }
 
-/// The exit code of a gateway that no hook ended. A service manager starts it again after each code but 0.
+/// The exit code of a gateway that no code in Python ended. A service manager starts it again after each code but 0.
 fn exit_code(wants_restart: bool, was_unexpected: bool) -> u8 {
     if wants_restart {
         return RESTART_ME;
@@ -520,12 +525,12 @@ fn exit_code(wants_restart: bool, was_unexpected: bool) -> u8 {
     1
 }
 
-/// Tells the person how a hook ended the gateway, as Python does. Returns the exit code.
-async fn end_by_hook(end: HookEnd, plugins: Arc<Plugins>) -> u8 {
+/// Tells the person how code in Python ended the gateway, as Python does. Returns the exit code.
+async fn end_by_python(end: PythonEnd, plugins: Arc<Plugins>) -> u8 {
     match end {
-        HookEnd::Exit(exit) if exit.is_interrupt => end_of_a_start(),
-        HookEnd::Exit(exit) => exit.code,
-        HookEnd::Failure(error) => {
+        PythonEnd::Exit(exit) if exit.is_interrupt => end_as_after_an_interrupt(),
+        PythonEnd::Exit(exit) => exit.code,
+        PythonEnd::Failure(error) => {
             let print = move || plugins.print_error(&error);
             if let Err(error) = tokio::task::spawn_blocking(print).await {
                 tracing::error!(target: "gateway.run", "Printing the error of a hook failed: {error}");
@@ -552,7 +557,7 @@ impl Gateway {
         mut requests: StopRequests,
         window: Option<Duration>,
         plugins: Arc<Plugins>,
-        mut hook_ends: UnboundedReceiver<HookEnd>,
+        mut python_ends: UnboundedReceiver<PythonEnd>,
     ) -> Result<u8, Problem> {
         let control = match ControlSocket::open(&self.home).await {
             Ok(control) => control,
@@ -590,14 +595,14 @@ impl Gateway {
             start.start(&events, || gateway.end_the_start(is_ready));
         });
 
-        let mut hook_end = None;
+        let mut python_end = None;
         let end = async {
             let ending = tokio::select! {
                 ending = self.asked_to_end(&mut requests) => ending,
                 window = self.idle(window) => Ending::Idle(window),
-                Some(end) = hook_ends.recv() => {
-                    hook_end = Some(end);
-                    Ending::Hook
+                Some(end) = python_ends.recv() => {
+                    python_end = Some(end);
+                    Ending::Python
                 }
             };
             let mut stopped = pin!(self.stop(ending));
@@ -614,7 +619,7 @@ impl Gateway {
             }
         };
         tokio::select! {
-            never = control.serve(&self) => never,
+            never = control.serve(&self, &plugins) => never,
             () = end => {}
         }
         drop(control);
@@ -622,7 +627,7 @@ impl Gateway {
         let was_unexpected = requests.was_unexpected() && !wants_restart;
         let last_state = if was_unexpected {
             "running"
-        } else if hook_end.is_some() && !plugins.are_hooks_loaded() {
+        } else if python_end.is_some() && !plugins.are_hooks_loaded() {
             // In Hermes, the start is not over before the hooks are there.
             "starting"
         } else {
@@ -638,8 +643,8 @@ impl Gateway {
         // As in Hermes, a handler of an event that runs now holds up the end of the process, and can change the exit code.
         hook_events.close();
         hook_events.wait().await;
-        if let Some(end) = hook_end.or_else(|| hook_ends.try_recv().ok()) {
-            return Ok(end_by_hook(end, plugins).await);
+        if let Some(end) = python_end.or_else(|| python_ends.try_recv().ok()) {
+            return Ok(end_by_python(end, plugins).await);
         }
         Ok(exit_code(wants_restart, was_unexpected))
     }

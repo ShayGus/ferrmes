@@ -29,6 +29,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import sqlite3
@@ -49,6 +50,7 @@ COMMAND = [str(Path(sys.executable).with_name("hermes")), "--profile", "default"
 # The first start of Hermes in a new home takes long. More of them at the same time do not end sooner.
 AT_THE_SAME_TIME = 4
 PATIENCE = 120
+HALF_OF_A_PAIR = "<half of a pair>"
 # Each home gets thousands of files. A small /tmp in memory cannot hold them.
 WORK = Path.home() / ".cache" / "ferrmes-gateway-oracle"
 CONFIG = """\
@@ -186,19 +188,24 @@ class Run:
                "TMPDIR": str(self.user), "XDG_CONFIG_HOME": str(self.user / "config"),
                "HERMES_HOME": str(self.shown), "LANG": "C.UTF-8", "HERMES_DISABLE_LAZY_INSTALLS": "1",
                **self.case.get("env", {}), **env}
+        env = {name: value.replace("HOME/", f"{self.home}/") for name, value in env.items()}
         command = [COMMAND[0], *COMMAND[3:]] if "profile" in self.case else COMMAND
         return subprocess.Popen([*command, *options], env=env, stdin=subprocess.DEVNULL, stdout=output,
                                 stderr=errors, umask=int(self.case.get("umask", "022"), 8))
 
     def control(self, verb, **params):
         """Sends one request to the control socket. Returns nothing if the gateway does not listen yet."""
+        return self.request({"protocol": 1, "verb": verb, "params": params}, 10)
+
+    def request(self, request, patience=PATIENCE):
+        """Sends any request to the control socket. Returns nothing if no answer comes."""
         pointer = self.home / "gateway.sock.path"
         try:
             path = pointer.read_text() if pointer.exists() else str(self.home / "gateway.sock")
             with socket.socket(socket.AF_UNIX) as client:
-                client.settimeout(10)
+                client.settimeout(patience)
                 client.connect(path)
-                client.sendall(json.dumps({"protocol": 1, "verb": verb, "params": params}).encode() + b"\n")
+                client.sendall(json.dumps(request).encode() + b"\n")
                 return json.loads(client.makefile().readline())
         except OSError, ValueError:
             return None
@@ -1273,7 +1280,7 @@ def lines_of_plugins(text, loggers, counts=False):
 
 
 def in_plugins(cases):
-    """Starts a gateway with plugins, waits for the files that they write, and stops it."""
+    """Starts a gateway with plugins, waits for the files that they write, asks it on its control socket, and stops it."""
     WORK.mkdir(parents=True, exist_ok=True)
 
     def answer(case):
@@ -1282,6 +1289,8 @@ def in_plugins(cases):
             empty.mkdir()
             # The plugins that come with Hermes need parts that ferrmes does not have yet.
             run = Run(Path(folder), {**case, "env": {"HERMES_BUNDLED_PLUGINS": str(empty), **case.get("env", {})}})
+            read_text = lambda path: run.without_names(path.read_text()) if path.exists() else ""
+            answers = []
             begin = time.monotonic()
             try:
                 if signals := case.get("signals"):
@@ -1301,28 +1310,45 @@ def in_plugins(cases):
                         if time.monotonic() - begin > PATIENCE:
                             raise NotReady(run.process.poll(), run.errors.read_text())
                         time.sleep(0.1)
-                    run.process.send_signal(signal.SIGTERM)
+                    if asks := case.get("asks"):
+                        # The gateway answers before it writes all lines of its start.
+                        while "Starting Hermes Gateway" not in read_text(run.home / "logs" / "gateway.log"):
+                            time.sleep(0.1)
+                    for ask in asks or []:
+                        for name in ask.get("remove", []):
+                            path = run.home / name
+                            shutil.rmtree(path) if path.is_dir() else path.unlink()
+                        for name, text in ask.get("files", {}).items():
+                            (run.home / name).parent.mkdir(parents=True, exist_ok=True)
+                            (run.home / name).write_text(text)
+                        request = json.loads(json.dumps(ask["request"]).replace("HOME", str(run.home)))
+                        reply = run.without_names(json.dumps(run.request(request)))
+                        # The JSON library of Rust cannot read half of a surrogate pair.
+                        answers.append(json.loads(reply.replace("\\ud83d", HALF_OF_A_PAIR)))
+                    if not case.get("ends_after_it"):
+                        run.process.send_signal(signal.SIGTERM)
                 exit_code = run.process.wait(PATIENCE)
             finally:
                 end_all(folder)
             for name in case.get("read_only", []):
                 if (run.home / name).exists():
                     (run.home / name).chmod(0o755)
-            read_text = lambda path: run.without_names(path.read_text()) if path.exists() else ""
             loggers = {"hermes_cli.plugins", "hermes_cli.plugin_capabilities", *case.get("loggers", [])}
             logs = {name: lines_of_plugins(read_text(run.home / "logs" / name), loggers)
                     for name in ("agent.log", "errors.log", "gateway.log")}
             said = {"stderr": lines_of_plugins(read_text(run.errors), loggers, True),
                     "stdout": [line for line in read_text(run.output).splitlines() if line and line[0] not in "┌│├└"]}
             ran = run.home / "ran.json"
-            state = {}
-            if case.get("state"):
+            found = {"name": case["name"], "exit_code": exit_code, "logs": logs, "said": said,
+                     "ran": json.loads(ran.read_text()) if ran.exists() else None,
+                     "left": [name for name in case.get("looks_for", []) if (run.home / name).exists()]}
+            if "asks" in case:
+                found["answers"] = answers
+            if "state" in case:
                 last = json.loads((run.home / "gateway_state.json").read_text())
-                state["state"] = {name: last[name] for name in ("gateway_state", "exit_reason")}
-                state["state"]["has_pid_file"] = (run.home / "gateway.pid").exists()
-            return {"name": case["name"], "exit_code": exit_code, "logs": logs, "said": said,
-                    "ran": json.loads(ran.read_text()) if ran.exists() else None,
-                    "left": [name for name in case.get("looks_for", []) if (run.home / name).exists()], **state}
+                found["state"] = {name: last[name] for name in ("gateway_state", "exit_reason")}
+                found["state"]["has_pid_file"] = (run.home / "gateway.pid").exists()
+            return found
 
     return at_the_same_time(answer, cases)
 

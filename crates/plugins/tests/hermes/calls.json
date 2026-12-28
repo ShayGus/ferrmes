@@ -1,0 +1,652 @@
+{
+ "a function gets the values that it asks for": [
+  {
+   "do": ["invoke_hook", "subagent_start"],
+   "values": {"tool_name": "read_file", "task_id": "t1"},
+   "plugins": {
+     "home/one": "class Object:\n    def __call__(self, tool_name):\n        return [\"object\", tool_name]\n\n    def method(self, task_id):\n        return [\"method\", task_id]\n\n\ndef everything(**values):\n    return [\"everything\", values]\n\n\ndef narrow(tool_name):\n    return [\"narrow\", tool_name]\n\n\ndef only_by_name(*, task_id):\n    return [\"only by name\", task_id]\n\n\ndef with_a_default(tool_name=\"none\", reason=\"no reason\"):\n    return [\"with a default\", tool_name, reason]\n\n\ndef nothing():\n    return [\"nothing\"]\n\n\ndef the_rest(*rest):\n    return [\"the rest\", rest]\n\n\ndef both(first, tool_name):\n    return [\"both\", first, tool_name]\n\n\ndef by_place(tool_name, /):\n    return [\"by place\", tool_name]\n\n\ndef another_name(tool_data):\n    return [\"another name\", tool_data]\n\n\nasync def later(task_id):\n    return [\"later\", task_id]\n\n\ndef register(ctx):\n    for function in (everything, narrow, only_by_name, with_a_default, nothing, the_rest, Object(), Object().method,\n                     functools.partial(both, \"given\"), dict, by_place, another_name, later):\n        for hook in (\"subagent_start\", \"gateway_platform_event\"):\n            ctx.register_hook(hook, function)\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"}
+  },
+  {"do": ["ainvoke_hook", "subagent_start"], "values": {"tool_name": "read_file", "task_id": "t1"}},
+  {"do": ["invoke_hook", "gateway_platform_event"], "values": {"tool_name": "read_file", "task_id": "t1"}},
+  {"do": ["invoke_hook", "subagent_start"], "values": {"tool_name": "read_file", "task_id": "t1", "telemetry_schema_version": "another one"}}
+ ],
+ "the order of the functions, and which answers come": [
+  {
+   "do": ["invoke_hook", "on_session_finalize"],
+   "plugins": {
+     "home/b": "def register(ctx):\n    ctx.register_hook(\"on_session_finalize\", lambda: \"b\")\n    ctx.register_hook(\"on_session_finalize\", lambda: 0)\n    ctx.register_middleware(\"tool_request\", lambda: \"b\")\n",
+     "home/a": "def twice():\n    say(\"twice\")\n    return \"twice\"\n\n\ndef register(ctx):\n    ctx.register_hook(\"on_session_finalize\", lambda: {\"a\": [1, None]})\n    ctx.register_hook(\"on_session_finalize\", lambda: None)\n    for value in (\"\", False, [], {}):\n        ctx.register_hook(\"on_session_finalize\", lambda value=value: value)\n    ctx.register_hook(\"on_session_finalize\", twice)\n    first = ctx.register_hook(\"on_session_finalize\", twice)\n    ctx.register_hook(\"on_session_finalize\", lambda: \"gone\").dispose()\n    first.dispose()\n    first.dispose()\n    ctx.register_middleware(\"tool_request\", lambda: \"a\")\n    ctx.register_middleware(\"tool_request\", lambda: None)\n    ctx.register_middleware(\"tool_request\", lambda: \"gone\").dispose()\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"b\", \"a\"]}}"}
+  },
+  {"do": ["ainvoke_hook", "on_session_finalize"]},
+  {"do": ["call_middleware", "tool_request"]},
+  {"do": ["functions_of", "on_session_finalize"]},
+  {"do": ["functions_of", "on_session_reset"]},
+  {"do": ["invoke_hook", "on_session_reset"]}
+ ],
+ "names that Hermes does not know, and no function": [
+  {
+   "do": ["invoke_hook", "on_something"],
+   "values": {"a": 1},
+   "plugins": {
+     "home/one": "def register(ctx):\n    ctx.register_hook(\"on_something\", lambda a: [\"on_something\", a])\n    ctx.register_middleware(\"something\", lambda a: [\"something\", a])\n    ctx.register_hook(\"subagent_start\", \"no function\")\n    ctx.register_middleware(\"tool_request\", None)\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"}
+  },
+  {"do": ["call_middleware", "something"], "values": {"a": 1}},
+  {"do": ["has_hook", "on_something"]},
+  {"do": ["has_middleware", "something"]},
+  {"do": ["invoke_hook", "subagent_start"], "values": {"a": 1}},
+  {"do": ["call_middleware", "tool_request"]}
+ ],
+ "a function changes the functions of its hook": [
+  {
+   "do": ["invoke_hook", "on_session_reset"],
+   "plugins": {
+     "home/one": "def register(ctx):\n    def once():\n        handle.dispose()\n        return \"once\"\n\n    def adds():\n        ctx.register_hook(\"on_session_finalize\", lambda: \"added\")\n        return \"adds\"\n\n    handle = ctx.register_hook(\"on_session_reset\", once)\n    ctx.register_hook(\"on_session_reset\", lambda: \"second\")\n    ctx.register_hook(\"on_session_reset\", lambda: \"third\")\n    ctx.register_hook(\"on_session_finalize\", adds)\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"}
+  },
+  {"do": ["invoke_hook", "on_session_reset"]},
+  {"do": ["invoke_hook", "on_session_finalize"]},
+  {"do": ["invoke_hook", "on_session_finalize"]}
+ ],
+ "a function fails": [
+  {
+   "do": ["invoke_hook", "subagent_start"],
+   "values": {"tool_name": "read_file", "task_id": "t1"},
+   "plugins": {
+     "home/one": "def fails(tool_name):\n    say(\"fails\")\n    raise ValueError(f\"no {tool_name}\")\n\n\ndef exits():\n    raise SystemExit(\"no more\")\n\n\nasync def fails_later():\n    raise KeyError(\"later\")\n\n\ndef register(ctx):\n    for hook in (\"subagent_start\", \"post_tool_call\"):\n        for function in (fails, functools.partial(fails, tool_name=\"part\"), exits, fails_later, lambda: \"good\"):\n            ctx.register_hook(hook, function)\n    for function in (fails, exits, lambda: \"good\"):\n        ctx.register_middleware(\"tool_request\", function)\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"}
+  },
+  {"do": ["invoke_hook", "subagent_start"], "values": {"tool_name": "read_file", "task_id": "t1"}},
+  {"do": ["ainvoke_hook", "subagent_start"], "values": {"tool_name": "read_file", "task_id": "t1"}},
+  {"do": ["invoke_hook", "subagent_start"], "values": {"tool_name": "write_file", "task_id": "t1"}},
+  {"do": ["invoke_hook", "post_tool_call"], "values": {"tool_name": "read_file", "task_id": "t1"}},
+  {"do": ["ainvoke_hook", "post_tool_call"], "values": {"tool_name": "write_file", "task_id": "t1"}},
+  {"do": ["call_middleware", "tool_request"], "values": {"tool_name": "read_file", "task_id": "t1"}},
+  {"do": ["call_middleware", "tool_request"], "values": {"tool_name": "read_file", "task_id": "t1"}},
+  {"do": ["load_again"]},
+  {"do": ["ainvoke_hook", "subagent_start"], "values": {"tool_name": "read_file", "task_id": "t1"}},
+  {"do": ["call_middleware", "tool_request"]}
+ ],
+ "the user interrupts": [
+  {
+   "do": ["invoke_hook", "subagent_stop"],
+   "plugins": {
+     "home/one": "def interrupts():\n    raise KeyboardInterrupt(\"stop\")\n\n\ndef register(ctx):\n    for hook in (\"subagent_stop\", \"post_tool_call\", \"pre_tool_call\"):\n        ctx.register_hook(hook, interrupts)\n        ctx.register_hook(hook, lambda: say(\"the next one\"))\n    ctx.register_middleware(\"tool_request\", interrupts)\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"}
+  },
+  {"do": ["invoke_hook", "post_tool_call"]},
+  {"do": ["invoke_hook", "pre_tool_call"]},
+  {"do": ["call_middleware", "tool_request"]}
+ ],
+ "a guard fails": [
+  {
+   "do": ["invoke_hook", "pre_tool_call"],
+   "values": {"tool_name": "read_file", "task_id": "t1"},
+   "plugins": {
+     "home/one": "def fails(tool_name):\n    raise RuntimeError(\"no \" + \"é\" * 300)\n\n\ndef exits():\n    raise SystemExit(3)\n\n\nasync def fails_later(tool_data):\n    pass\n\n\ndef register(ctx):\n    for function in (fails, lambda: {\"action\": \"approve\"}, exits, fails_later, functools.partial(fails, \"a\")):\n        ctx.register_hook(\"pre_tool_call\", function)\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"}
+  },
+  {"do": ["ainvoke_hook", "pre_tool_call"], "values": {"tool_name": "read_file", "task_id": "t1"}},
+  {"do": ["invoke_hook", "pre_tool_call"], "values": {"tool_name": "read_file", "task_id": "t1"}, "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"], \"hook_callback_timeout\": 0}}"}}
+ ],
+ "a function takes too long": [
+  {
+   "do": ["invoke_hook", "post_tool_call"],
+   "values": {"tool_call_id": "slow 1"},
+   "plugins": {
+     "home/one": "def waits(tool_call_id=\"slow\"):\n    say(\"begins\")\n    if tool_call_id.startswith(\"slow\"):\n        wait_for_go()\n    return tool_call_id\n\n\ndef register(ctx):\n    for hook in (\"post_tool_call\", \"pre_tool_call\"):\n        ctx.register_hook(hook, waits)\n        ctx.register_hook(hook, lambda: \"good\")\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"], \"hook_callback_timeout\": 0.5}}"}
+  },
+  {"do": ["invoke_hook", "post_tool_call"], "values": {"tool_call_id": "quick 1"}},
+  {"do": ["let_all_go_on"]},
+  {"do": ["invoke_hook", "post_tool_call"], "values": {"tool_call_id": "quick 2"}},
+  {"do": ["pause_after_a_timeout", 0]},
+  {"do": ["invoke_hook", "pre_tool_call"]},
+  {"do": ["invoke_hook", "pre_tool_call"]},
+  {"do": ["invoke_hook", "pre_tool_call"], "values": {"tool_call_id": "slow 2"}},
+  {"do": ["invoke_hook", "pre_tool_call"], "values": {"tool_call_id": "quick 3"}},
+  {"do": ["invoke_hook", "pre_tool_call"], "values": {"turn_id": "slow 3"}},
+  {"do": ["invoke_hook", "pre_tool_call"], "values": {"tool_call_id": "quick 4"}},
+  {"do": ["let_all_go_on"]},
+  {"do": ["invoke_hook", "pre_tool_call"], "values": {"tool_call_id": "quick 5"}},
+  {"do": ["invoke_hook", "pre_tool_call"], "values": {"tool_call_id": "slow 4"}},
+  {"do": ["load_again"]},
+  {"do": ["invoke_hook", "pre_tool_call"], "values": {"tool_call_id": "quick 6"}},
+  {"do": ["let_all_go_on"], "files": {"home/done": ""}}
+ ],
+ "calls at the same time": [
+  {
+   "do": ["calls_at_the_same_time", "pre_tool_call", {"tool_call_id": "a"}, {"tool_call_id": "b"}],
+   "plugins": {
+     "home/one": "def waits(**values):\n    wait_for_go()\n    return [values.get(\"tool_call_id\"), values.get(\"session_id\")]\n\n\ndef register(ctx):\n    for hook in (\"pre_tool_call\", \"post_tool_call\", \"pre_background_review\", \"on_session_start\"):\n        ctx.register_hook(hook, waits)\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"}
+  },
+  {"do": ["calls_at_the_same_time", "pre_tool_call", {"tool_call_id": "a"}, {"tool_call_id": "a"}]},
+  {"do": ["calls_at_the_same_time", "post_tool_call", {"tool_call_id": "a"}, {"tool_call_id": "a"}, {"tool_call_id": "b"}]},
+  {"do": ["calls_at_the_same_time", "post_tool_call", {"turn_id": "a"}, {"turn_id": "b"}, {"turn_id": "b"}]},
+  {"do": ["calls_at_the_same_time", "pre_background_review", {"session_id": "a", "turn_id": "c"}, {"session_id": "b", "turn_id": "c"}]},
+  {"do": ["calls_at_the_same_time", "on_session_start", {"session_id": "a"}, {"session_id": "b"}]}
+ ],
+ "threads for the functions": [
+  {
+   "do": ["load_again"],
+   "plugins": {
+     "home/one": "def is_the_same_thread(caller=None):\n    return caller == threading.get_ident()\n\n\ndef register(ctx):\n    for hook in (\"pre_tool_call\", \"post_tool_call\", \"subagent_stop\", \"on_session_finalize\"):\n        ctx.register_hook(hook, is_the_same_thread)\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"}
+  },
+  {"do": ["call_without_threads", "pre_tool_call"]},
+  {"do": ["call_without_threads", "post_tool_call"]},
+  {"do": ["call_from_here", "pre_tool_call"]},
+  {"do": ["call_from_here", "post_tool_call"]},
+  {"do": ["call_from_here", "subagent_stop"]},
+  {"do": ["call_from_here", "on_session_finalize"]},
+  {"do": ["pause_after_a_timeout", 0]},
+  {"do": ["call_that_ends_with_the_time", "pre_tool_call"]},
+  {"do": ["call_from_here", "pre_tool_call"]},
+  {"do": ["call_from_here", "pre_tool_call"], "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"], \"hook_callback_timeout\": 0}}"}},
+  {"do": ["call_from_here", "post_tool_call"]}
+ ],
+ "the setting for the time": [
+  {"do": ["limit"], "files": {"home/config.yaml": "plugins: {hook_callback_timeout: 0.12}\n"}},
+  {"do": ["limit"], "files": {"home/config.yaml": "plugins: {hook_callback_timeout: 7}\n"}},
+  {"do": ["limit"], "files": {"home/config.yaml": "plugins: {hook_callback_timeout: '2.5'}\n"}},
+  {"do": ["limit"], "files": {"home/config.yaml": "plugins: {hook_callback_timeout: 0}\n"}},
+  {"do": ["limit"], "files": {"home/config.yaml": "plugins: {hook_callback_timeout: -1}\n"}},
+  {"do": ["limit"], "files": {"home/config.yaml": "plugins: {hook_callback_timeout: 600}\n"}},
+  {"do": ["limit"], "files": {"home/config.yaml": "plugins: {hook_callback_timeout: 10000}\n"}},
+  {"do": ["limit"], "files": {"home/config.yaml": "plugins: {hook_callback_timeout: .inf}\n"}},
+  {"do": ["limit"], "files": {"home/config.yaml": "plugins: {hook_callback_timeout: .nan}\n"}},
+  {"do": ["limit"], "files": {"home/config.yaml": "plugins: {hook_callback_timeout: abc}\n"}},
+  {"do": ["limit"], "files": {"home/config.yaml": "plugins: {hook_callback_timeout: true}\n"}},
+  {"do": ["limit"], "files": {"home/config.yaml": "plugins: {hook_callback_timeout: null}\n"}},
+  {"do": ["limit"], "files": {"home/config.yaml": "plugins: {hook_callback_timeout: [1]}\n"}},
+  {"do": ["limit"], "files": {"home/config.yaml": "plugins: {hook_callback_timeout: {a: 1}}\n"}},
+  {"do": ["limit"], "files": {"home/config.yaml": "plugins: [a]\n"}},
+  {"do": ["limit"], "files": {"home/config.yaml": ""}}
+ ],
+ "functions with async def": [
+  {
+   "do": ["invoke_hook", "subagent_start"],
+   "plugins": {
+     "home/one": "WORD = contextvars.ContextVar(\"word\", default=\"none\")\n\n\nasync def answers():\n    await asyncio.sleep(0)\n    return [\"answers\", WORD.get()]\n\n\ndef gives_a_future():\n    return answers()\n\n\ndef register(ctx):\n    for hook in (\"subagent_start\", \"post_tool_call\"):\n        ctx.register_hook(hook, lambda: WORD.set(\"a word\") and None)\n        ctx.register_hook(hook, answers)\n        ctx.register_hook(hook, gives_a_future)\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"}
+  },
+  {"do": ["invoke_hook", "post_tool_call"]},
+  {"do": ["ainvoke_hook", "subagent_start"]},
+  {"do": ["ainvoke_hook", "post_tool_call"]},
+  {"do": ["call_inside_a_loop", "subagent_start"]},
+  {"do": ["call_inside_a_loop", "post_tool_call"]}
+ ],
+ "a function with async def takes too long": [
+  {
+   "do": ["ainvoke_hook", "post_tool_call"],
+   "plugins": {
+     "home/one": "async def waits():\n    try:\n        await asyncio.sleep(10)\n    except asyncio.CancelledError:\n        say(\"cancelled\")\n        raise\n\n\nasync def takes_a_moment():\n    await asyncio.sleep(0.7)\n    return \"a moment\"\n\n\ndef its_own_error():\n    raise TimeoutError(\"its own\")\n\n\ndef register(ctx):\n    for hook in (\"post_tool_call\", \"pre_tool_call\"):\n        ctx.register_hook(hook, waits)\n        ctx.register_hook(hook, its_own_error)\n        ctx.register_hook(hook, lambda: \"good\")\n    ctx.register_hook(\"subagent_start\", takes_a_moment)\n    ctx.register_hook(\"subagent_stop\", waits)\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"], \"hook_callback_timeout\": 0.5}}"}
+  },
+  {"do": ["ainvoke_hook", "pre_tool_call"]},
+  {"do": ["ainvoke_hook", "subagent_start"]},
+  {"do": ["invoke_hook", "subagent_start"]},
+  {"do": ["call_inside_a_loop", "subagent_stop", 0.3]}
+ ],
+ "one turn": [
+  {
+   "do": ["invoke_hook", "pre_gateway_dispatch"],
+   "turn": "first",
+   "event": "first",
+   "values": {"word": "one"},
+   "plugins": {
+     "home/a": "WORD = contextvars.ContextVar(\"word\", default=\"none\")\n\n\ndef begins(event, word):\n    event.words.append(word)\n    event.later = lambda: WORD.get()\n    WORD.set(word)\n\n\nasync def begins_later(event, word):\n    begins(event, word)\n\n\ndef register(ctx):\n    ctx.register_hook(\"pre_gateway_dispatch\", begins)\n    ctx.register_hook(\"on_session_reset\", begins_later)\n    ctx.register_hook(\"on_session_start\", begins)\n    ctx.register_hook(\"post_gateway_admission\", begins_later)\n    for hook in (\"pre_gateway_dispatch\", \"on_session_reset\", \"on_session_start\", \"post_gateway_admission\"):\n        ctx.register_hook(hook, lambda: [\"a\", WORD.get()])\n",
+     "home/b": "def shows(event):\n    return [\"b\", event.words, event.later()]\n\n\nasync def shows_later(event):\n    return shows(event)\n\n\ndef register(ctx):\n    for hook in (\"pre_gateway_dispatch\", \"on_session_finalize\", \"post_tool_call\"):\n        ctx.register_hook(hook, shows)\n        ctx.register_hook(hook, shows_later)\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"a\", \"b\"]}}"}
+  },
+  {"do": ["invoke_hook", "on_session_finalize"], "turn": "first", "event": "first", "values": {}},
+  {"do": ["invoke_hook", "post_tool_call"], "turn": "first", "event": "first", "values": {}},
+  {"do": ["ainvoke_hook", "post_tool_call"], "turn": "first", "event": "first", "values": {}},
+  {"do": ["ainvoke_hook", "pre_gateway_dispatch"], "turn": "second", "event": "second", "values": {"word": "another one"}},
+  {"do": ["ainvoke_hook", "on_session_finalize"], "turn": "second", "event": "second", "values": {}},
+  {"do": ["invoke_hook", "on_session_finalize"], "turn": "first", "event": "first", "values": {}},
+  {"do": ["invoke_hook", "on_session_start"], "turn": "first", "event": "first", "values": {"word": "two"}},
+  {"do": ["invoke_hook", "on_session_reset"], "turn": "first", "event": "first", "values": {"word": "three"}},
+  {"do": ["invoke_hook", "on_session_finalize"], "turn": "first", "event": "first", "values": {}},
+  {"do": ["ainvoke_hook", "on_session_reset"], "turn": "first", "event": "first", "values": {"word": "four"}},
+  {"do": ["invoke_hook", "on_session_finalize"], "turn": "first", "event": "first", "values": {}},
+  {"do": ["ainvoke_hook", "post_gateway_admission"], "turn": "first", "event": "first", "values": {"word": "five"}},
+  {"do": ["invoke_hook", "on_session_finalize"], "turn": "first", "event": "first", "values": {}},
+  {"do": ["invoke_hook", "on_session_finalize"], "turn": "copy", "event": "first", "values": {}, "copy_of": "first"},
+  {"do": ["invoke_hook", "pre_gateway_dispatch"], "turn": "copy", "event": "first", "values": {"word": "six"}},
+  {"do": ["invoke_hook", "on_session_finalize"], "turn": "first", "event": "first", "values": {}},
+  {"do": ["call_inside_a_call", "pre_gateway_dispatch"], "turn": "first", "event": "first", "values": {"word": "seven"}},
+  {"do": ["invoke_hook", "on_session_finalize"], "turn": "first", "event": "first", "values": {}}
+ ],
+ "each profile has its own plugins": [
+  {
+   "do": ["invoke_hook", "subagent_start"],
+   "plugins": {
+     "home/same": "def register(ctx):\n    ctx.register_hook(\"subagent_start\", lambda: [\"home\", get_hermes_home().name])\n    ctx.register_middleware(\"tool_request\", lambda: \"home\")\n",
+     "other/same": "def register(ctx):\n    ctx.register_hook(\"subagent_start\", lambda: [\"other\", get_hermes_home().name])\n    ctx.register_hook(\"post_tool_call\", lambda: [\"other\", get_hermes_home().name])\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"same\"], \"hook_callback_timeout\": 3}}", "other/config.yaml": "{\"plugins\": {\"enabled\": [\"same\"], \"hook_callback_timeout\": 4}}"}
+  },
+  {"do": ["invoke_hook", "subagent_start"], "in": "other"},
+  {"do": ["ainvoke_hook", "post_tool_call"], "in": "other"},
+  {"do": ["invoke_hook", "post_tool_call"], "in": "other"},
+  {"do": ["has_hook", "post_tool_call"], "in": "other"},
+  {"do": ["has_middleware", "tool_request"], "in": "other"},
+  {"do": ["limit"], "in": "other"},
+  {"do": ["invoke_hook", "post_tool_call"]},
+  {"do": ["has_hook", "post_tool_call"]},
+  {"do": ["has_middleware", "tool_request"]},
+  {"do": ["limit"]}
+ ],
+ "what a turn asks before it calls": [
+  {
+   "do": ["hook_unused_nowait", "post_llm_call"],
+   "plugins": {
+     "home/one": "def register(ctx):\n    ctx.register_hook(\"post_llm_call\", print)\n    ctx.register_hook(\"subagent_stop\", print).dispose()\n    ctx.register_middleware(\"tool_request\", print)\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"}
+  },
+  {"do": ["has_hook", "post_llm_call"]},
+  {"do": ["has_hook", "subagent_stop"]},
+  {"do": ["has_hook", "no such hook"]},
+  {"do": ["has_middleware", "tool_request"]},
+  {"do": ["has_middleware", "llm_request"]},
+  {"do": ["hook_unused_nowait", "post_llm_call"]},
+  {"do": ["hook_unused_nowait", "subagent_stop"]},
+  {
+   "do": ["has_middleware", "tool_request"],
+   "in": "second",
+   "plugins": {
+     "second/one": "def register(ctx):\n    ctx.register_middleware(\"tool_request\", print)\n"
+   },
+   "files": {"second/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"}
+  }
+ ],
+ "middleware changes a request": [
+  {
+   "do": ["change_a_request", {"input": ["hi"]}],
+   "values": {"model": "m"},
+   "plugins": {
+     "home/one": "def register(ctx):\n    for kind, key in ((\"llm_request\", \"request\"), (\"tool_request\", \"args\")):\n        def first(_key=key, **values):\n            return {_key: values[_key] | {\"steps\": [\"first\"]}, \"source\": \"first\", \"reason\": \"\", \"name\": 3}\n\n        def changes_in_place(_key=key, **values):\n            values[_key][\"steps\"].append(\"in place\")\n            values[\"original_\" + _key][\"input\"].append(\"in place\")\n\n        def second(_key=key, **values):\n            say(sorted(values))\n            return {_key: values[_key] | {\"seen\": [values[_key], values[\"original_\" + _key]]}, \"name\": \"second\",\n                    \"reason\": \"a reason\", \"more\": 1}\n\n        for function in (first, changes_in_place, lambda: \"no map\", lambda: {\"another\": {}}, second,\n                         lambda key=key: {key: [\"no map\"]}, lambda key=key: {key: {\"last\": True}}):\n            ctx.register_middleware(kind, function)\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"}
+  },
+  {"do": ["change_arguments", {"input": ["hi"]}], "values": {"task_id": "t1"}},
+  {"do": ["change_a_request", {"input": ["hi"]}], "in": "empty"},
+  {
+   "do": ["change_a_request", {"input": ["hi"]}],
+   "in": "watch",
+   "plugins": {
+     "watch/one": "def register(ctx):\n    ctx.register_middleware(\"llm_request\", lambda request, original_request: say(request, original_request))\n"
+   },
+   "files": {"watch/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"}
+  }
+ ],
+ "middleware around a call": [
+  {
+   "do": ["run_a_tool", {"path": "x"}],
+   "plugins": {
+     "home/a": "def around(args, next_call, tool_name, original_args):\n    say(\"a\", tool_name, args, original_args)\n    result = next_call(args | {\"a\": True})\n    say(\"a ends\")\n    return [result, \"a\"]\n\n\ndef register(ctx):\n    ctx.register_middleware(\"tool_execution\", around)\n",
+     "home/b": "def around(args, next_call, tool_name, original_args):\n    say(\"b\", tool_name, args, original_args)\n    result = next_call(args | {\"b\": True})\n    say(\"b ends\")\n    return [result, \"b\"]\n\n\ndef register(ctx):\n    ctx.register_middleware(\"tool_execution\", around)\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"a\", \"b\"]}}"}
+  },
+  {"do": ["run_a_tool", {"path": "x"}], "values": {"error": "no file", "original_args": {"path": "y"}, "task_id": "t1"}},
+  {"do": ["run_a_tool", {"path": "x"}], "in": "empty"},
+  {
+   "do": ["run_a_tool", {"path": "x"}],
+   "in": "denies",
+   "plugins": {
+     "denies/one": "def register(ctx):\n    ctx.register_middleware(\"tool_execution\", lambda **values: {\"denied\": sorted(values)})\n"
+   },
+   "files": {"denies/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"},
+   "values": {"task_id": "t1"}
+  },
+  {
+   "do": ["run_a_tool", {"path": "x"}],
+   "in": "fails",
+   "plugins": {
+     "fails/one": "def fails(args):\n    raise ValueError(\"before the tool\")\n\n\ndef register(ctx):\n    ctx.register_middleware(\"tool_execution\", fails)\n    ctx.register_middleware(\"tool_execution\", lambda next_call: [next_call(), \"next\"])\n"
+   },
+   "files": {"fails/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"}
+  },
+  {"do": ["run_a_tool", {"path": "x"}], "in": "fails"},
+  {
+   "do": ["run_a_tool", {"path": "x"}],
+   "in": "fails_after",
+   "plugins": {
+     "fails_after/one": "def fails(next_call):\n    next_call()\n    raise ValueError(\"after the tool\")\n\n\ndef register(ctx):\n    ctx.register_middleware(\"tool_execution\", fails)\n"
+   },
+   "files": {"fails_after/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"}
+  },
+  {
+   "do": ["run_a_tool", {"path": "x"}],
+   "in": "twice",
+   "plugins": {
+     "twice/one": "def twice(next_call):\n    return [next_call({\"path\": \"first\"}), next_call({\"path\": \"second\"})]\n\n\ndef register(ctx):\n    ctx.register_middleware(\"tool_execution\", twice)\n"
+   },
+   "files": {"twice/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"}
+  },
+  {
+   "do": ["run_a_tool", {"path": "x"}],
+   "in": "catches",
+   "plugins": {
+     "catches/one": "def catches(next_call):\n    try:\n        return next_call(None)\n    except Exception as error:\n        say(type(error).__name__, error)\n        raise RuntimeError(\"another error\")\n\n\ndef register(ctx):\n    ctx.register_middleware(\"tool_execution\", catches)\n"
+   },
+   "files": {"catches/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"},
+   "values": {"error": "no file"}
+  },
+  {
+   "do": ["run_a_tool", {"path": "x"}],
+   "in": "exits",
+   "plugins": {
+     "exits/one": "def exits():\n    raise SystemExit(\"no more\")\n\n\ndef register(ctx):\n    ctx.register_middleware(\"tool_execution\", exits)\n"
+   },
+   "files": {"exits/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"}
+  }
+ ],
+ "who a plugin is": [
+  {
+   "do": ["invoke_hook", "pre_gateway_dispatch"],
+   "event": "kept",
+   "in": "root",
+   "plugins": {
+     "root/group/one": "def register(ctx):\n    give_ctx(ctx)\n",
+     "root/two": "def register(ctx):\n    give_ctx(ctx)\n"
+   },
+   "files": {"root/config.yaml": "{\"plugins\": {\"enabled\": [\"group/one\", \"two\", \"broken\"]}}", "root/plugins/group/one/plugin.yaml": "name: first\nversion: 1.2\n", "root/plugins/broken/plugin.yaml": "name: broken\n", "root/plugins/broken/__init__.py": "def register(ctx):\n    raise ValueError('broken')\n", "root/plugins/unused/plugin.yaml": "name: unused\nversion: 3\nkind: backend\n", "root/plugins/unused/__init__.py": ""}
+  },
+  {"do": ["use", "first", "plugin_id"], "event": "kept", "in": "root"},
+  {"do": ["use", "two", "plugin_id"], "event": "kept", "in": "root"},
+  {"do": ["use", "two", "profile_name"], "event": "kept", "in": "root"},
+  {"do": ["use", "two", "profile_name"], "event": "kept", "in": "root/profiles/work"},
+  {"do": ["use", "two", "profile_name"], "event": "kept", "in": "root/profiles/Work"},
+  {"do": ["use", "two", "profile_name"], "event": "kept", "in": "elsewhere"},
+  {"do": ["use", "two", "has_plugin", "group/one"], "event": "kept", "in": "root"},
+  {"do": ["use", "two", "has_plugin", "first"], "event": "kept", "in": "root"},
+  {"do": ["use", "two", "has_plugin", "one"], "event": "kept", "in": "root"},
+  {"do": ["use", "two", "has_plugin", "two"], "event": "kept", "in": "root"},
+  {"do": ["use", "two", "has_plugin", "broken"], "event": "kept", "in": "root"},
+  {"do": ["use", "two", "has_plugin", "unused"], "event": "kept", "in": "root"},
+  {"do": ["use", "two", "has_plugin", "none"], "event": "kept", "in": "root"},
+  {"do": ["use", "two", "has_plugin", ""], "event": "kept", "in": "root"},
+  {"do": ["use", "two", "has_plugin", null], "event": "kept", "in": "root"},
+  {"do": ["inventory", "two"], "event": "kept", "in": "root"}
+ ],
+ "a plugin reads its settings": [
+  {
+   "do": ["invoke_hook", "pre_gateway_dispatch"],
+   "event": "kept",
+   "plugins": {
+     "home/one": "def register(ctx):\n    give_ctx(ctx)\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"}
+  },
+  {"do": ["use", "one", "get_config", "endpoint", "unset"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "endpoint"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "endpoint", "unset"], "event": "kept", "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"], \"entries\": {\"one\": {\"config\": {\"endpoint\": \"legacy\", \"legacy_only\": 7, \"deep\": {\"old\": 1}}, \"settings\": {\"endpoint\": \"canonical\", \"deep\": {\"new\": null}, \"list\": [1, {\"a\": [2]}]}}, \"other\": {\"settings\": {\"token\": \"of another plugin\"}}}}}"}},
+  {"do": ["use", "one", "get_config", "legacy_only"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "deep"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "deep.new", "unset"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "deep.old", "unset"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "list"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "list.0", "unset"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "endpoint.more", "unset"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "token", "unset"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "a", "unset"], "event": "kept", "files": {"home/config.yaml": "plugins:\n"}},
+  {"do": ["use", "one", "get_config", "a", "unset"], "event": "kept", "files": {"home/config.yaml": "plugins: [a]\n"}},
+  {"do": ["use", "one", "get_config", "a", "unset"], "event": "kept", "files": {"home/config.yaml": "plugins: {entries: [a]}\n"}},
+  {"do": ["use", "one", "get_config", "a", "unset"], "event": "kept", "files": {"home/config.yaml": "plugins: {entries: {one: a}}\n"}},
+  {"do": ["use", "one", "get_config", "a", "unset"], "event": "kept", "files": {"home/config.yaml": "plugins: {entries: {one: {settings: a, config: {a: 1}}}}\n"}},
+  {"do": ["use", "one", "get_config", "a", "unset"], "event": "kept", "files": {"home/config.yaml": "plugins: {entries: {one: {settings: {a: null}, config: {a: 1}}}}\n"}},
+  {"do": ["use", "one", "get_config", "a", "unset"], "event": "kept", "files": {"home/config.yaml": ""}},
+  {"do": ["use", "one", "get_config", "a", "unset"], "event": "kept", "files": {"home/config.yaml": "plugins: {entries: {one: {settings: {a: 2026-01-02}}}}\n"}},
+  {"do": ["use", "one", "get_config", "a", "unset"], "event": "kept", "files": {"home/config.yaml": "plugins: {entries: {one: {settings: {a: {1: b, null: c}}}}}\n"}}
+ ],
+ "a plugin with a folder in its name": [
+  {
+   "do": ["invoke_hook", "pre_gateway_dispatch"],
+   "event": "kept",
+   "plugins": {
+     "home/group/one": "def register(ctx):\n    give_ctx(ctx)\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"group/one\"]}}"}
+  },
+  {"do": ["use", "one", "get_config", "api_url", "unset"], "event": "kept"},
+  {"do": ["use", "one", "set_config", "api_url", "C:\\Users\\Owner\\Hermes 🚀"], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["use", "one", "set_config", "retry.policy", {"attempts": 3, "enabled": true}], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["use", "one", "get_config", "api_url"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "retry.policy"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "retry"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "a"], "event": "kept", "files": {"home/config.yaml": "plugins: {entries: {one: {settings: {a: of the short name}}, group/one: {settings: {a: of the key}}}}\n"}}
+ ],
+ "the names that a setting can have": [
+  {
+   "do": ["invoke_hook", "pre_gateway_dispatch"],
+   "event": "kept",
+   "plugins": {
+     "home/one": "def register(ctx):\n    give_ctx(ctx)\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"}
+  },
+  {"do": ["use", "one", "get_config", "../../security.approval_mode", "unset"], "event": "kept"},
+  {"do": ["use", "one", "set_config", "../../security.approval_mode", "a value"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "..\\..\\model.provider", "unset"], "event": "kept"},
+  {"do": ["use", "one", "set_config", "..\\..\\model.provider", "a value"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "security.approval_mode", "unset"], "event": "kept"},
+  {"do": ["use", "one", "set_config", "security.approval_mode", "a value"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "model.provider", "unset"], "event": "kept"},
+  {"do": ["use", "one", "set_config", "model.provider", "a value"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "plugins.entries.other.settings.token", "unset"], "event": "kept"},
+  {"do": ["use", "one", "set_config", "plugins.entries.other.settings.token", "a value"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "settings.endpoint", "unset"], "event": "kept"},
+  {"do": ["use", "one", "set_config", "settings.endpoint", "a value"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "", "unset"], "event": "kept"},
+  {"do": ["use", "one", "set_config", "", "a value"], "event": "kept"},
+  {"do": ["use", "one", "get_config", ".", "unset"], "event": "kept"},
+  {"do": ["use", "one", "set_config", ".", "a value"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "a.", "unset"], "event": "kept"},
+  {"do": ["use", "one", "set_config", "a.", "a value"], "event": "kept"},
+  {"do": ["use", "one", "get_config", ".a", "unset"], "event": "kept"},
+  {"do": ["use", "one", "set_config", ".a", "a value"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "a..b", "unset"], "event": "kept"},
+  {"do": ["use", "one", "set_config", "a..b", "a value"], "event": "kept"},
+  {"do": ["use", "one", "get_config", " a", "unset"], "event": "kept"},
+  {"do": ["use", "one", "set_config", " a", "a value"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "a b", "unset"], "event": "kept"},
+  {"do": ["use", "one", "set_config", "a b", "a value"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "Model", "unset"], "event": "kept"},
+  {"do": ["use", "one", "set_config", "Model", "a value"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "a/b", "unset"], "event": "kept"},
+  {"do": ["use", "one", "set_config", "a/b", "a value"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "a.model", "unset"], "event": "kept"},
+  {"do": ["use", "one", "set_config", "a.model", "a value"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "a-b", "unset"], "event": "kept"},
+  {"do": ["use", "one", "set_config", "a-b", "a value"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "a_b.C-9", "unset"], "event": "kept"},
+  {"do": ["use", "one", "set_config", "a_b.C-9", "a value"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "9", "unset"], "event": "kept"},
+  {"do": ["use", "one", "set_config", "9", "a value"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "é", "unset"], "event": "kept"},
+  {"do": ["use", "one", "set_config", "é", "a value"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "a\n", "unset"], "event": "kept"},
+  {"do": ["use", "one", "set_config", "a\n", "a value"], "event": "kept"},
+  {"do": ["use", "one", "get_config", 3, "unset"], "event": "kept"},
+  {"do": ["use", "one", "set_config", 3, "a value"], "event": "kept"},
+  {"do": ["use", "one", "get_config", null, "unset"], "event": "kept"},
+  {"do": ["use", "one", "set_config", null, "a value"], "event": "kept"},
+  {"do": ["use", "one", "get_config", ["a"], "unset"], "event": "kept"},
+  {"do": ["use", "one", "set_config", ["a"], "a value"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "a_b.C-9"], "event": "kept", "show": ["home/config.yaml"]}
+ ],
+ "a plugin changes its settings": [
+  {
+   "do": ["invoke_hook", "pre_gateway_dispatch"],
+   "event": "kept",
+   "plugins": {
+     "home/one": "def register(ctx):\n    give_ctx(ctx)\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"}
+  },
+  {"do": ["use", "one", "get_config", "endpoint"], "event": "kept", "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"], \"entries\": {\"one\": {\"config\": {\"endpoint\": \"legacy\", \"legacy_only\": 7, \"deep\": {\"old\": 1}}, \"settings\": {\"endpoint\": \"canonical\", \"deep\": {\"new\": null}, \"list\": [1, {\"a\": [2]}]}}, \"other\": {\"settings\": {\"token\": \"of another plugin\"}}}}}"}},
+  {"do": ["use", "one", "set_config", "legacy_only", 8], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["use", "one", "get_config", "legacy_only"], "event": "kept"},
+  {"do": ["use", "one", "set_config", "endpoint", null], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["use", "one", "set_config", "endpoint", "canonical"], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["use", "one", "set_config", "endpoint", "canonical"], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["use", "one", "set_config", "deep.new.more", [1, {"b": 2, "a": 1}]], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["use", "one", "set_config", "deep", "text"], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["use", "one", "set_config", "deep", {}], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["use", "one", "set_config", "empty", ""], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["use", "one", "set_config", "long", "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["use", "one", "set_config", "yes", "yes"], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["use", "one", "set_config", "number", 1.5], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["use", "one", "set_config", "two_lines", "one\ntwo\n"], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["use", "one", "set_config", "variable", "${TOKEN}"], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["use", "one", "set_config", "list", []], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["use", "one", "set_config", "deep", {"x": {"y": null}}], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["use", "one", "set_config", "deep.x.z", 1], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["use", "one", "get_config", "deep"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "two_lines"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "yes"], "event": "kept"},
+  {"do": ["change_what_it_got", "one", "list"], "event": "kept", "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"], \"entries\": {\"one\": {\"config\": {\"endpoint\": \"legacy\", \"legacy_only\": 7, \"deep\": {\"old\": 1}}, \"settings\": {\"endpoint\": \"canonical\", \"deep\": {\"new\": null}, \"list\": [1, {\"a\": [2]}]}}, \"other\": {\"settings\": {\"token\": \"of another plugin\"}}}}}"}},
+  {"do": ["set_a_value_of_python", "one", "tuple"], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["set_a_value_of_python", "one", "path"], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["set_a_value_of_python", "one", "class"], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["set_a_value_of_python", "one", "same"], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["set_a_value_of_python", "one", "nan"], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["set_a_value_of_python", "one", "date"], "event": "kept", "show": ["home/config.yaml"]}
+ ],
+ "each profile has its own settings": [
+  {
+   "do": ["invoke_hook", "pre_gateway_dispatch"],
+   "event": "kept",
+   "plugins": {
+     "home/one": "def register(ctx):\n    give_ctx(ctx)\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"}
+  },
+  {"do": ["use", "one", "set_config", "value", 1], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["use", "one", "set_config", "value", 2], "event": "kept", "in": "other", "show": ["other/config.yaml"]},
+  {"do": ["use", "one", "get_config", "value"], "event": "kept"},
+  {"do": ["use", "one", "get_config", "value"], "event": "kept", "in": "other"},
+  {"do": ["use", "one", "get_config", "value"], "event": "kept", "in": "none"},
+  {
+   "do": ["invoke_hook", "subagent_start"],
+   "values": {"value": 3},
+   "plugins": {
+     "other/two": "def register(ctx):\n    old = ctx.get_config(\"loads\", 0)\n    ctx.set_config(\"loads\", old + 1)\n    ctx.register_hook(\"subagent_start\", lambda value: ctx.set_config(\"value\", value))\n"
+   },
+   "files": {"other/config.yaml": "{\"plugins\": {\"enabled\": [\"two\"]}}"},
+   "in": "other",
+   "show": ["other/config.yaml"]
+  },
+  {"do": ["load_again"], "in": "other", "show": ["other/config.yaml", "home/config.yaml"]}
+ ],
+ "the new file in a new home": [
+  {
+   "do": ["invoke_hook", "pre_gateway_dispatch"],
+   "event": "kept",
+   "plugins": {
+     "home/one": "def register(ctx):\n    give_ctx(ctx)\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"}
+  },
+  {"do": ["use", "one", "set_config", "new", 1], "event": "kept", "in": "new", "show": ["new"]},
+  {"do": ["use", "one", "set_config", "new", 2], "event": "kept", "in": "new", "show": ["new"]}
+ ],
+ "settings that change at the same time": [
+  {
+   "do": ["invoke_hook", "pre_gateway_dispatch"],
+   "event": "kept",
+   "plugins": {
+     "home/one": "def register(ctx):\n    give_ctx(ctx)\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"}
+  },
+  {"do": ["save_from_eight_threads", "one", "threads"], "event": "kept"},
+  {"do": ["save_from_two_processes", "one", "processes"], "event": "kept"}
+ ],
+ "the texts that config.yaml can have": [
+  {
+   "do": ["invoke_hook", "pre_gateway_dispatch"],
+   "event": "kept",
+   "plugins": {
+     "home/one": "def register(ctx):\n    give_ctx(ctx)\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"}
+  },
+  {"do": ["use", "one", "set_config", "new", {"b": [1], "a": "ü"}], "event": "kept", "files": {"home 0/config.yaml": ""}, "show": ["home 0/config.yaml"], "in": "home 0"},
+  {"do": ["use", "one", "set_config", "new", {"b": [1], "a": "ü"}], "event": "kept", "files": {"home 1/config.yaml": "# only a comment\n"}, "show": ["home 1/config.yaml"], "in": "home 1"},
+  {"do": ["use", "one", "set_config", "new", {"b": [1], "a": "ü"}], "event": "kept", "files": {"home 2/config.yaml": "null\n"}, "show": ["home 2/config.yaml"], "in": "home 2"},
+  {"do": ["use", "one", "set_config", "new", {"b": [1], "a": "ü"}], "event": "kept", "files": {"home 3/config.yaml": "{}\n"}, "show": ["home 3/config.yaml"], "in": "home 3"},
+  {"do": ["use", "one", "set_config", "new", {"b": [1], "a": "ü"}], "event": "kept", "files": {"home 4/config.yaml": "- a\n"}, "show": ["home 4/config.yaml"], "in": "home 4"},
+  {"do": ["use", "one", "set_config", "new", {"b": [1], "a": "ü"}], "event": "kept", "files": {"home 5/config.yaml": "text\n"}, "show": ["home 5/config.yaml"], "in": "home 5"},
+  {"do": ["use", "one", "set_config", "new", {"b": [1], "a": "ü"}], "event": "kept", "files": {"home 6/config.yaml": "plugins:\n  entries: [unterminated\n"}, "show": ["home 6/config.yaml"], "in": "home 6"},
+  {"do": ["use", "one", "set_config", "new", {"b": [1], "a": "ü"}], "event": "kept", "files": {"home 7/config.yaml": "a:\n\tb: 1\n"}, "show": ["home 7/config.yaml"], "in": "home 7"},
+  {"do": ["use", "one", "set_config", "new", {"b": [1], "a": "ü"}], "event": "kept", "files": {"home 8/config.yaml": "# The first line\nmodel:\n  # A comment\n  default: \"anthropic/claude\"   # behind a value\n  api_key: '${TOKEN}'\n\ndisplay: &look {skin: \"ünïcode 🚀\", compact: true}\nother: *look\ntext: |\n  two\n  lines\nfolded: >-\n  one\n  line\nnumber: 1_000\noctal: 0o17\nyes_no: yes\ndate: 2026-01-02\nempty:\nunknown_part: {b: 1, a: 2}\nplugins:\n  enabled: [one]\n  entries:\n    one: {settings: {token: \"${TOKEN}\", z: 1}}\n"}, "show": ["home 8/config.yaml"], "in": "home 8"},
+  {"do": ["use", "one", "set_config", "new", {"b": [1], "a": "ü"}], "event": "kept", "files": {"home 9/config.yaml": "model: a/b\nmax_turns: 7\nprovider: openrouter\nbase_url: http://x\n_config_version: 5\n"}, "show": ["home 9/config.yaml"], "in": "home 9"},
+  {"do": ["use", "one", "set_config", "new", {"b": [1], "a": "ü"}], "event": "kept", "files": {"home 10/config.yaml": "_config_version: 9999\nagent: {max_turns: 90}\n"}, "show": ["home 10/config.yaml"], "in": "home 10"},
+  {"do": ["use", "one", "set_config", "new", {"b": [1], "a": "ü"}], "event": "kept", "files": {"home 11/config.yaml": "agent: {max_turns: 500}\nterminal: {backend: local, timeout: 180}\n"}, "show": ["home 11/config.yaml"], "in": "home 11"},
+  {"do": ["use", "one", "set_config", "new", {"b": [1], "a": "ü"}], "event": "kept", "files": {"home 12/config.yaml": "plugins:\n"}, "show": ["home 12/config.yaml"], "in": "home 12"},
+  {"do": ["use", "one", "set_config", "new", {"b": [1], "a": "ü"}], "event": "kept", "files": {"home 13/config.yaml": "plugins: [a]\n"}, "show": ["home 13/config.yaml"], "in": "home 13"},
+  {"do": ["use", "one", "set_config", "new", {"b": [1], "a": "ü"}], "event": "kept", "files": {"home 14/config.yaml": "plugins: {entries: [a]}\n"}, "show": ["home 14/config.yaml"], "in": "home 14"},
+  {"do": ["use", "one", "set_config", "new", {"b": [1], "a": "ü"}], "event": "kept", "files": {"home 15/config.yaml": "plugins: {entries: {one: text, two: {settings: {a: 1}}}}\n"}, "show": ["home 15/config.yaml"], "in": "home 15"},
+  {"do": ["use", "one", "set_config", "new", {"b": [1], "a": "ü"}], "event": "kept", "files": {"home 16/config.yaml": "plugins: {entries: {one: {settings: text, granted_capabilities: []}}}\n"}, "show": ["home 16/config.yaml"], "in": "home 16"},
+  {"do": ["use", "one", "set_config", "new", {"b": [1], "a": "ü"}], "event": "kept", "files": {"home 17/config.yaml": "plugins: {entries: {one: {settings: {new: text}}}}\n"}, "show": ["home 17/config.yaml"], "in": "home 17"},
+  {"do": ["use", "one", "set_config", "new", {"b": [1], "a": "ü"}], "event": "kept", "files": {"home 18/config.yaml": "display: {skin: a}\r\nplugins:\r\n  enabled: [one]\r\n"}, "show": ["home 18/config.yaml"], "in": "home 18"},
+  {"do": ["use", "one", "set_config", "new", {"b": [1], "a": "ü"}], "event": "kept", "files": {"home 19/config.yaml": "﻿display: {skin: a}\n"}, "show": ["home 19/config.yaml"], "in": "home 19"},
+  {"do": ["use", "one", "set_config", "new", 2], "event": "kept", "show": ["home 1/config.yaml"], "in": "home 1"},
+  {"do": ["use", "one", "set_config", "new", 2], "event": "kept", "show": ["home 8/config.yaml"], "in": "home 8"},
+  {"do": ["use", "one", "set_config", "new", 2], "event": "kept", "show": ["home 9/config.yaml"], "in": "home 9"},
+  {"do": ["use", "one", "set_config", "new", 2], "event": "kept", "show": ["home 18/config.yaml"], "in": "home 18"}
+ ],
+ "the file is a link, or nobody can write it": [
+  {
+   "do": ["invoke_hook", "pre_gateway_dispatch"],
+   "event": "kept",
+   "plugins": {
+     "home/one": "def register(ctx):\n    give_ctx(ctx)\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"}
+  },
+  {"do": ["use", "one", "set_config", "new", 1], "event": "kept", "files": {"home/elsewhere/real.yaml": "display: {skin: a}\n"}, "links": {"linked/config.yaml": "home/elsewhere/real.yaml"}, "in": "linked", "show": ["linked", "home/elsewhere"]},
+  {"do": ["use", "one", "set_config", "new", 1], "event": "kept", "files": {"closed/config.yaml": "display: {skin: a}\n"}, "closed": ["closed"], "in": "closed", "show": ["closed"]},
+  {"do": ["use", "one", "set_config", "new", 1], "event": "kept", "files": {"folder/config.yaml/a": ""}, "in": "folder"}
+ ],
+ "the settings of an administrator": [
+  {
+   "do": ["invoke_hook", "pre_gateway_dispatch"],
+   "event": "kept",
+   "plugins": {
+     "home/one": "def register(ctx):\n    give_ctx(ctx)\n"
+   },
+   "files": {"home/config.yaml": "{\"plugins\": {\"enabled\": [\"one\"]}}"},
+   "variables": {"HERMES_MANAGED_DIR": "<place>/managed"}
+  },
+  {"do": ["use", "one", "set_config", "locked", 1], "event": "kept", "files": {"managed/config.yaml": "display: {skin: b}\nplugins: {entries: {one: {settings: {locked: 0, deep: {locked: 0}}}}}\n", "home/config.yaml": "display: {skin: a, compact: true}\nplugins: {enabled: [one]}\n"}, "show": ["home/config.yaml"]},
+  {"do": ["use", "one", "set_config", "deep.locked", 1], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["use", "one", "set_config", "deep", {"locked": 1, "free": 2}], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["use", "one", "set_config", "deep.free", 3], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["use", "one", "set_config", "locked.more", 3], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["use", "one", "set_config", "free", 4], "event": "kept", "show": ["home/config.yaml"]},
+  {"do": ["use", "one", "set_config", "free", 5], "event": "kept", "variables": {"HERMES_MANAGED": "true"}, "show": ["home/config.yaml"]},
+  {"do": ["use", "one", "set_config", "free", 5], "event": "kept", "variables": {"HERMES_MANAGED": ""}, "files": {"home/.managed": ""}, "show": ["home/config.yaml"]}
+ ]
+}

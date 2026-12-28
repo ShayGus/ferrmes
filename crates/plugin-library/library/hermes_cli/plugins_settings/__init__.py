@@ -10,6 +10,6 @@ Modules:
 - ``cli`` — ``hermes plugins config <name>``: the interactive terminal editor over those fields.
 """
 
-from hermes_cli.plugins_settings.fields import secret_env_name
+from hermes_cli.plugins_settings.fields import save_plugin_settings, secret_env_name
 
 __import__("ferrmes_library").watch(__name__)  # a name that is not here gives an error with its full name

@@ -18,7 +18,7 @@ import os
 import threading
 from pathlib import Path
 from typing import Optional
-from utils import file_cache_version
+from utils import fast_safe_load, file_cache_version
 from hermes_cli.profile_env import load_env_file
 from hermes_platform.host.facts import os_family
 
@@ -34,6 +34,8 @@ def default_managed_dir(platform: str) -> Optional[Path]:
 
 _DEFAULT_MANAGED_DIR = default_managed_dir(os_family())
 _CACHE_LOCK = threading.Lock()
+# path_key -> (*file_cache_version, parsed)
+_CONFIG_CACHE: dict[str, tuple] = {}
 _ENV_CACHE: dict[str, tuple] = {}
 
 
@@ -127,6 +129,22 @@ def _load_managed_file(name: str, cache: dict[str, tuple], parse, *, strict: boo
     return {}
 
 
+def load_managed_config(*, strict: bool = False) -> dict:
+    """Parsed managed config.yaml, or {} when absent/malformed (fail-open). Always {} under a config
+    backend that takes config and locks from elsewhere (remote mode, D18; boot warns about the file).
+    *strict* raises on an unreadable or malformed file instead of returning {}."""
+    from hermes_cli.config_backend import get_config_backend
+
+    if not get_config_backend().honors_managed_config():
+        return {}
+    return _load_managed_file("config.yaml", _CONFIG_CACHE, _parse_managed_config, strict=strict)
+
+
+def _parse_managed_config(path: Path):
+    doc = fast_safe_load(path.read_text(encoding="utf-8-sig"))
+    return {} if doc is None else doc  # an empty file is an empty layer; `[]` or `false` is malformed
+
+
 def load_managed_env() -> dict[str, str]:
     """Parsed managed .env (KEY=VALUE), or {} when absent (fail-open)."""
     return _load_managed_file(".env", _ENV_CACHE, _parse_managed_env)
@@ -137,8 +155,75 @@ def _parse_managed_env(path: Path) -> dict[str, str]:
     return load_env_file(path)
 
 
+def promote_bare_models(config: dict, managed: dict) -> tuple[dict, dict]:
+    """Promote bare root ``model: x`` strings to ``{"default": x}`` before the deep merge: always on
+    the managed side, and on the user side when the managed model is a mapping, so a managed
+    ``model.provider`` keeps the user's model. A promoted side is a shallow copy; the other is
+    returned as passed."""
+    if isinstance(managed.get("model"), str):
+        managed = {**managed, "model": {"default": managed["model"]}}
+    if isinstance(config.get("model"), str) and isinstance(managed.get("model"), dict):
+        config = {**config, "model": {"default": config["model"]}}
+    return config, managed
+
+
+def apply_managed_overlay(config: dict, *, strict: bool = False, expand: bool = True) -> dict:
+    """Overlay administrator-pinned config values on top of an already-built dict.
+
+    ``${VAR}`` refs in the managed config expand against the PROCESS env only, so a user cannot
+    shadow a managed literal via a ref they control; a bare root ``model: x/y`` string is promoted
+    to ``model.default`` so it can't clobber the dict shape callers expect; managed values
+    deep-merge ON TOP per leaf while sibling keys stay user-controlled. Returns ``config`` unchanged
+    when no scope is present; an error also returns it unchanged, or raises under *strict*.
+    Otherwise returns a merged copy. Use ``expand=False`` only for provenance reads
+    that must retain the original templates in both layers.
+    """
+    try:
+        managed = load_managed_config(strict=strict)
+        if not managed:
+            return config
+        # Imported lazily to avoid an import cycle (config imports managed_scope).
+        from hermes_cli.config import _deep_merge, _expand_env_vars, _normalize_root_model_keys
+        normalized = _normalize_root_model_keys(_expand_env_vars(managed) if expand else managed)
+        return _deep_merge(*promote_bare_models(config, normalized))
+    except Exception:
+        if strict:
+            raise
+        logger.warning("managed scope: failed to apply config overlay", exc_info=True)
+        return config
+
+
+def _flatten_keys(d: dict, prefix: str = "") -> set:
+    keys: set = set()
+    for k, v in d.items():
+        dotted = f"{prefix}.{k}" if prefix else str(k)
+        if isinstance(v, dict) and v:
+            keys |= _flatten_keys(v, dotted)
+        else:
+            keys.add(dotted)
+    return keys
+
+
+def managed_config_keys() -> set:
+    """Dotted leaf keys pinned by the managed config (e.g. {'model.default'})."""
+    return _flatten_keys(load_managed_config())
+
+
+def is_key_managed(dotted_key: str) -> bool:
+    """True if the exact dotted config key is pinned by the managed layer."""
+    return dotted_key in managed_config_keys()
+
+
 def is_env_managed(name: str) -> bool:
     """True if the env var name is pinned by the managed .env layer."""
     return name in load_managed_env()
+
+
+def pinned_terminal_backend() -> Optional[str]:
+    """The non-empty ``terminal.backend`` the managed config pins, or None. An empty or null value
+    names no backend to run, so it pins nothing."""
+    terminal = apply_managed_overlay({}).get("terminal")
+    backend = terminal.get("backend") if isinstance(terminal, dict) else None
+    return (backend.strip() or None) if isinstance(backend, str) else None
 
 __import__("ferrmes_library").watch(__name__)  # a name that is not here gives an error with its full name
