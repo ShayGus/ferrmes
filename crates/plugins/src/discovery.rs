@@ -7,7 +7,7 @@ use std::{
 use ferrmes_types::str_repr;
 
 use crate::{
-    LOG,
+    log::{self, path_text},
     python::{Loader, Manifest, PluginError},
 };
 
@@ -34,12 +34,12 @@ pub(crate) fn scan(
     let children = match sorted_children(folder) {
         Ok(children) => children,
         Err(error) => {
-            tracing::warn!(
-                target: LOG,
-                "Skipping unreadable plugin directory {}: {}",
-                folder.display(),
-                os_error(&error, folder)
-            );
+            log::warn(&[
+                "Skipping unreadable plugin directory ".as_ref(),
+                &path_text(folder),
+                ": ".as_ref(),
+                os_error(&error, folder).as_str().as_ref(),
+            ]);
             return Ok(found);
         }
     };
@@ -56,11 +56,10 @@ pub(crate) fn scan(
         if let Some(file) = file {
             found.extend(loader.manifest(home, &file, &child, category.unwrap_or_default())?);
         } else if portable.exists() || portable.is_symlink() {
-            tracing::warn!(
-                target: LOG,
-                "ferrmes does not load plugins with plugin.json of Hermes v1.0.8 yet: {}",
-                child.display()
-            );
+            log::warn(&[
+                "ferrmes does not load plugins with plugin.json of Hermes v1.0.8 yet: ".as_ref(),
+                &path_text(&child),
+            ]);
         } else if category.is_none() {
             found.extend(scan(loader, home, &child, Some(name))?);
         }
@@ -93,6 +92,6 @@ fn os_error(error: &io::Error, path: &Path) -> String {
     let text = text
         .strip_suffix(&format!(" (os error {number})"))
         .unwrap_or(&text);
-    let path = str_repr(OsStr::to_string_lossy(path.as_os_str()).as_ref());
+    let path = str_repr(&path_text(path));
     format!("[Errno {number}] {text}: {path}")
 }

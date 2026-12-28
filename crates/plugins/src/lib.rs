@@ -8,6 +8,7 @@
 
 mod discovery;
 mod gate;
+mod log;
 mod plugins;
 mod python;
 mod settings;

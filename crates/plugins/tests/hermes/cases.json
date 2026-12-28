@@ -291,6 +291,13 @@
    "plugins/twice/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(\"import twice\")\n\n\ndef register(ctx):\n    say(\"twice\")\n    first = ctx.register_hook(\"post_tool_call\", print)\n    ctx.register_hook(\"post_tool_call\", print)\n    first.dispose()\n    first.dispose()\n"
   }
  },
+ "the order of hooks": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"order\"]}\n",
+   "plugins/order/plugin.yaml": "name: \"order\"\nversion: \"0.1.0\"\ndescription: \"Test plugin order\"\n",
+   "plugins/order/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(\"import order\")\n\n\ndef register(ctx):\n    say(\"order\")\n    first = ctx.register_hook(\"pre_llm_call\", print)\n    only = ctx.register_hook(\"on_session_end\", print)\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.register_hook(\"pre_llm_call\", len)\n    first.dispose()\n    only.dispose()\n    ctx.register_hook(\"on_session_end\", print)\n"
+  }
+ },
  "names of hooks that fail": {
   "files": {
    "config.yaml": "plugins: {\"enabled\": [\"a_good\", \"equality\", \"no_text\", \"z_good\"]}\n",
@@ -328,13 +335,19 @@
  },
  "folders with a name that is no text": {
   "files": {
-   "config.yaml": "plugins: {\"enabled\": [\"good\", \"inside\"]}\n",
+   "config.yaml": "plugins: {\"enabled\": [\"good\", \"inside\", \"both\", \"no_register\"], \"disabled\": [\"both\"]}\n",
    "plugins/good/plugin.yaml": "name: \"good\"\nversion: \"0.1.0\"\ndescription: \"Test plugin good\"\n",
    "plugins/good/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(\"import good\")\n\n\ndef register(ctx):\n    say(\"good\")\n    ctx.register_hook(\"post_tool_call\", lambda **values: None)\n",
    "plugins/name%FF/plugin.yaml": "version: 1\n",
    "plugins/name%FF/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(\"import name%FF\")\n\n\ndef register(ctx):\n    say(\"name%FF\")\n    ctx.register_hook(\"post_tool_call\", lambda **values: None)\n",
    "plugins/group%FF/inside/plugin.yaml": "name: \"inside\"\nversion: \"0.1.0\"\ndescription: \"Test plugin inside\"\n",
-   "plugins/group%FF/inside/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(\"import inside\")\n\n\ndef register(ctx):\n    say(\"inside\")\n    ctx.register_hook(\"post_tool_call\", lambda **values: None)\n    say(ascii(ctx.plugin_id))\n"
+   "plugins/group%FF/inside/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(\"import inside\")\n\n\ndef register(ctx):\n    say(\"inside\")\n    ctx.register_hook(\"post_tool_call\", lambda **values: None)\n    say(ascii(ctx.plugin_id))\n",
+   "plugins/group%FF/both/plugin.yaml": "name: \"both\"\nversion: \"0.1.0\"\ndescription: \"Test plugin both\"\n",
+   "plugins/group%FF/both/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(\"import both\")\n\n\ndef register(ctx):\n    say(\"both\")\n    pass\n",
+   "plugins/group%FF/nemo_relay/plugin.yaml": "name: \"nemo_relay\"\nversion: \"0.1.0\"\ndescription: \"Test plugin nemo_relay\"\n",
+   "plugins/group%FF/nemo_relay/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(\"import nemo_relay\")\n\n\ndef register(ctx):\n    say(\"nemo_relay\")\n    pass\n",
+   "plugins/group%FF/no_register/plugin.yaml": "name: \"no_register\"\nversion: \"0.1.0\"\ndescription: \"Test plugin no_register\"\n",
+   "plugins/group%FF/no_register/__init__.py": "\n"
   }
  },
  "version of hermes": {

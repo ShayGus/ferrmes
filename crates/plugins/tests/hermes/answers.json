@@ -1590,12 +1590,6 @@
     ],
     [
      "WARNING",
-     {
-      "escaped": "Plugin 'keys' registered unknown hook 'half \\ud800' (valid: agent_loop_stopped, api_request_error, gateway_platform_event, kanban_task_blocked, kanban_task_claimed, kanban_task_completed, on_human_input_request, on_human_input_resolved, on_interim_message, on_kanban_dispatch_tick, on_kanban_task_updated, on_kanban_worker_exited, on_kanban_worker_spawned, on_kanban_worker_stale_claim, on_room_member_activity, on_session_delete, on_session_end, on_session_finalize, on_session_open, on_session_prompt, on_session_prompt_settled, on_session_reset, on_session_start, on_skill_lifecycle, on_stream_delta, on_stream_end, on_stream_start, on_tool_start, post_api_request, post_approval_response, post_auxiliary_call, post_compaction, post_curator_run, post_gateway_admission, post_llm_call, post_tool_call, pre_api_request, pre_approval_request, pre_auxiliary_call, pre_background_review, pre_command, pre_gateway_dispatch, pre_llm_call, pre_tool_call, pre_transcription, pre_verify, subagent_start, subagent_stop, transform_api_error_classification, transform_llm_output, transform_terminal_output, transform_tool_result)"
-     }
-    ],
-    [
-     "WARNING",
      "Plugin 'keys' registered unknown hook 'half ?' (valid: agent_loop_stopped, api_request_error, gateway_platform_event, kanban_task_blocked, kanban_task_claimed, kanban_task_completed, on_human_input_request, on_human_input_resolved, on_interim_message, on_kanban_dispatch_tick, on_kanban_task_updated, on_kanban_worker_exited, on_kanban_worker_spawned, on_kanban_worker_stale_claim, on_room_member_activity, on_session_delete, on_session_end, on_session_finalize, on_session_open, on_session_prompt, on_session_prompt_settled, on_session_reset, on_session_start, on_skill_lifecycle, on_stream_delta, on_stream_end, on_stream_start, on_tool_start, post_api_request, post_approval_response, post_auxiliary_call, post_compaction, post_curator_run, post_gateway_admission, post_llm_call, post_tool_call, pre_api_request, pre_approval_request, pre_auxiliary_call, pre_background_review, pre_command, pre_gateway_dispatch, pre_llm_call, pre_tool_call, pre_transcription, pre_verify, subagent_start, subagent_stop, transform_api_error_classification, transform_llm_output, transform_terminal_output, transform_tool_result)"
     ],
     [
@@ -1651,6 +1645,49 @@
    "ran": [
     "import twice",
     "twice"
+   ]
+  },
+  "the order of hooks": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "order",
+     "key": "order",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin order",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 3,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": [
+    [
+     "pre_llm_call",
+     1
+    ],
+    [
+     "post_tool_call",
+     1
+    ],
+    [
+     "on_session_end",
+     1
+    ]
+   ],
+   "log": [
+    [
+     "INFO",
+     "Plugin discovery complete: 1 found, 1 enabled"
+    ]
+   ],
+   "ran": [
+    "import order",
+    "order"
    ]
   },
   "names of hooks that fail": {
@@ -1816,19 +1853,7 @@
    "log": [
     [
      "WARNING",
-     {
-      "escaped": "Failed to load plugin 'a_bad': bad \\ud800 text"
-     }
-    ],
-    [
-     "WARNING",
      "Failed to load plugin 'b_half_exit': SystemExit('\\udfff') raised during import/register()"
-    ],
-    [
-     "WARNING",
-     {
-      "escaped": "Plugin 'needs' skipped: requires hermes >=99,\\ud800, running 1.0.8"
-     }
     ],
     [
      "INFO",
@@ -1894,6 +1919,22 @@
      "error": null
     },
     {
+     "name": "both",
+     "key": {
+      "escaped": "group\\udcff/both"
+     },
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin both",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "listed in both plugins.enabled and plugins.disabled — disabled wins"
+    },
+    {
      "name": "inside",
      "key": {
       "escaped": "group\\udcff/inside"
@@ -1908,6 +1949,38 @@
      "middleware": 0,
      "commands": 0,
      "error": null
+    },
+    {
+     "name": "nemo_relay",
+     "key": {
+      "escaped": "group\\udcff/nemo_relay"
+     },
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin nemo_relay",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "removed — Relay lifecycle is owned by Hermes core; configure a standard user or system Relay plugins.toml, or use HERMES_NEMO_RELAY_PLUGINS_TOML for an explicit user-file override"
+    },
+    {
+     "name": "no_register",
+     "key": {
+      "escaped": "group\\udcff/no_register"
+     },
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin no_register",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "no register() function"
     },
     {
      "name": {
@@ -1938,8 +2011,12 @@
    ],
    "log": [
     [
+     "WARNING",
+     "Plugin 'no_register' has no register() function"
+    ],
+    [
      "INFO",
-     "Plugin discovery complete: 3 found, 2 enabled"
+     "Plugin discovery complete: 6 found, 2 enabled"
     ]
    ],
    "ran": [

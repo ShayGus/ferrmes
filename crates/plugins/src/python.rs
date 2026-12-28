@@ -20,7 +20,7 @@ use pyo3::{
 };
 
 use crate::{
-    LOG,
+    LOG, log,
     settings::Settings,
     value::{PythonText, Value},
 };
@@ -232,7 +232,12 @@ impl Loader {
                 .extract(python)
         })?;
         if let Some(PythonText(reason)) = refused {
-            tracing::warn!(target: LOG, "Plugin '{}' skipped: {reason}", manifest.key);
+            log::warn(&[
+                "Plugin '".as_ref(),
+                manifest.key.text(),
+                "' skipped: ".as_ref(),
+                &reason,
+            ]);
             return Ok(Err(reason));
         }
         let context = Python::attach(|python| {
@@ -255,7 +260,11 @@ impl Loader {
                 return Ok(Ok(hooks));
             }
             Outcome::Returned(Ok(false)) => {
-                tracing::warn!(target: LOG, "Plugin '{}' has no register() function", manifest.name);
+                log::warn(&[
+                    "Plugin '".as_ref(),
+                    manifest.name.text(),
+                    "' has no register() function".as_ref(),
+                ]);
                 return Ok(Err("no register() function".into()));
             }
             Outcome::Returned(Err(error)) => {
@@ -280,7 +289,12 @@ impl Loader {
                 error.into()
             }
         };
-        tracing::warn!(target: LOG, "Failed to load plugin '{}': {error}", manifest.name);
+        log::warn(&[
+            "Failed to load plugin '".as_ref(),
+            manifest.name.text(),
+            "': ".as_ref(),
+            &error,
+        ]);
         Ok(Err(error))
     }
 
@@ -383,9 +397,10 @@ impl Loader {
     }
 }
 
-/// Takes a line that the copied code of Hermes writes with `logging`, with the number of its level.
+/// Takes a line that the copied code of Hermes writes with `logging`, with the number of its level. A line with half of a
+/// surrogate pair is an error, and `LogHandler` prints it.
 fn write_log(arguments: &Bound<'_, PyTuple>, _: Option<&Bound<'_, PyDict>>) -> PyResult<()> {
-    let (level, PythonText(line)): (u8, PythonText) = arguments.extract()?;
+    let (level, line): (u8, String) = arguments.extract()?;
     match level {
         40.. => tracing::error!(target: LOG, "{line}"),
         30.. => tracing::warn!(target: LOG, "{line}"),

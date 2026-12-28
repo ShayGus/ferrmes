@@ -67,7 +67,7 @@ class LogHandler(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
         try:
             self.write(record.levelno, record.getMessage())
-        except Exception:  # The value of a plugin in the line can fail. Hermes prints that error, and the plugin goes on.
+        except Exception:  # A value can fail or have no UTF-8 form. Hermes prints that error, and its log has no such line.
             self.handleError(record)
 
 
@@ -102,9 +102,8 @@ class Registry:
         home = home.absolute()
         self.scope_key = hermes_home_key(home)
         _NAMED_HOMES.setdefault(self.scope_key, home)
-        # Each function with its key. Functions of the same hook share the object that is the key.
-        self.hooks: list[tuple[HookKey, Callable]] = []
-        self.registered = 0  # how many functions came until now
+        self.hooks: list[HookKey] = []  # A hook keeps its place until its last function goes.
+        self.changes = 0  # how often a hook came or went
         self.names: dict[str, str] = {}  # the key and the name of each plugin that is on
         # The thread of a plugin that took too long can change the hooks while another plugin loads. The loader waits for
         # this lock at the end of the time, so no code of a plugin may run under it, also no hash of a name.
@@ -140,11 +139,7 @@ class Registry:
 
     def hook_counts(self) -> list[tuple[Shown, int]]:
         with self.lock:
-            keys = [key for key, _ in self.hooks]
-        counts: dict[int, tuple[Shown, int]] = {}
-        for key in keys:
-            counts[id(key)] = (key.shown, counts.get(id(key), (None, 0))[1] + 1)
-        return list(counts.values())
+            return [(key.shown, len(key.entries)) for key in self.hooks]
 
 
 def shown(value: object) -> Shown:
@@ -158,13 +153,14 @@ def shown(value: object) -> Shown:
 
 
 class HookKey:
-    """The name of a hook as the key of a dict has it. A plugin can write the hash, the equality and the text of a name,
+    """A hook with its functions. Its name is the key of a dict in Hermes. A plugin can write the hash, the equality and the text of a name,
     so all of them run before the lock."""
 
     def __init__(self, name: object):
         self.name = name
         self.hash = hash(name)
         self.shown = shown(name)
+        self.entries: list[tuple[Callable]] = []
 
     def is_same(self, new: HookKey) -> bool:
         return self.hash == new.hash and bool(self.name is new.name or self.name == new.name)
@@ -231,25 +227,29 @@ class PluginContext:
                            hook_name, ", ".join(sorted(VALID_HOOKS)))
         registry = self._registry
         plugin_id = self.plugin_id
-        key = HookKey(hook_name)
+        new = HookKey(hook_name)
         entry = None
+        # They live until the lock is free: one of them can be the last owner of a name, and its end is code of the plugin.
+        snapshots: list[list[HookKey]] = []
         while entry is None:
             with registry.lock:
-                registered = registry.registered
-                known = [one for one, _ in registry.hooks]
-            key = next((one for one in known if one.is_same(key)), key)
+                changes = registry.changes
+                snapshots.append(list(registry.hooks))
+            key = next((one for one in snapshots[-1] if one.is_same(new)), new)
             with registry.lock:
                 # Again: the time can end after the first look, and then `dispose` would not see this hook.
                 if self._load_abandoned:
                     break
-                if registry.registered != registered:
+                if registry.changes != changes:
                     continue  # Another thread was faster, maybe with the same name.
-                registry.registered += 1
-                entry = (key, callback)
+                if key is new:
+                    registry.hooks.append(key)
+                    registry.changes += 1
+                entry = (callback,)
+                key.entries.append(entry)
                 registration = PluginRegistration(
-                    kind="hook", key=hook_name, release=lambda: self._remove(entry), plugin_key=plugin_id)
+                    kind="hook", key=hook_name, release=lambda: self._remove(key, entry), plugin_key=plugin_id)
                 registration._on_dispose = self._forget
-                registry.hooks.append(entry)
                 self._registrations.append((key, registration))
         if entry is None:
             self._is_abandoned("register_hook")
@@ -266,12 +266,13 @@ class PluginContext:
             logger.warning("Plugin '%s' called %s() after its load timed out; ignored", self.manifest.name, function)
         return self._load_abandoned
 
-    def _remove(self, entry: tuple[HookKey, Callable]) -> None:
-        with self._registry.lock:
-            hooks = self._registry.hooks
-            index = next((index for index, one in enumerate(hooks) if one is entry), None)
-            if index is not None:
-                del hooks[index]
+    def _remove(self, key: HookKey, entry: tuple[Callable]) -> None:
+        registry = self._registry
+        with registry.lock:
+            key.entries[:] = [one for one in key.entries if one is not entry]
+            if not key.entries:
+                registry.hooks[:] = [one for one in registry.hooks if one is not key]
+                registry.changes += 1
 
     def _forget(self, registration: PluginRegistration) -> None:
         with self._registry.lock:

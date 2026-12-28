@@ -41,18 +41,16 @@ def real_path(path: str) -> str:
 
 
 def record(home: Path, case: dict) -> dict:
-    lines = []
+    # The handler of the log files of Hermes. A line that has no UTF-8 form is not in the file.
+    from hermes_logging import _ManagedRotatingFileHandler
 
-    class Handler(logging.Handler):
-        def emit(self, line: logging.LogRecord) -> None:
-            try:
-                lines.append([line.levelname, line.getMessage()])
-            except Exception:  # as each handler of `logging` does
-                self.handleError(line)
-
+    log = home.parent / "log"
+    handler = _ManagedRotatingFileHandler(str(log), encoding="utf-8")
+    handler.setFormatter(logging.Formatter("%(levelname)s\x1f%(message)s"))
+    handler.terminator = "\x1e"
     logger = logging.getLogger("hermes_cli.plugins")
     logger.setLevel(logging.INFO)
-    logger.addHandler(Handler())
+    logger.addHandler(handler)
     from hermes_cli.plugins import PluginManager
 
     manager = PluginManager()
@@ -77,7 +75,7 @@ def record(home: Path, case: dict) -> dict:
         "error": error,
         "plugins": plugins,
         "hooks": [[typed(name), len(callbacks)] for name, callbacks in manager._hooks.items()],
-        "log": lines,
+        "log": [line.split("\x1f") for line in log.read_text(encoding="utf-8").split("\x1e")[:-1]],
         "ran": ran.read_text().splitlines() if ran.exists() else [],
     }
 

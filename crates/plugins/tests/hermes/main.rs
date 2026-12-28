@@ -242,17 +242,6 @@ fn of_hermes(answer: &Value) -> Value {
         }
         assert_eq!(plugin.remove("source"), Some(json!("user")));
     }
-    for line in answer["log"].as_array_mut().unwrap() {
-        // The log of ferrmes is UTF-8, and shows U+FFFD for half of a surrogate pair.
-        if let Some(escaped) = line[1]["escaped"].as_str() {
-            line[1] = ["\\ud800", "\\udcff", "\\udfff"]
-                .iter()
-                .fold(escaped.to_owned(), |text, half| {
-                    text.replace(half, "\u{fffd}")
-                })
-                .into();
-        }
-    }
     if answer["error"] != Value::Null {
         // The caller of ferrmes gets the error in place of the plugins.
         let answer = answer.as_object_mut().unwrap();
@@ -343,7 +332,7 @@ fn a_profile_that_moved_loads_as_in_hermes() {
 }
 
 /// Intent: the plan for this part, "a failing plugin beside a good one". The name of a hook can have code of the plugin,
-/// which Python runs while it registers or removes the hook. Such code cannot stop the loader, and a hook that comes when
+/// which Python runs while it registers, compares, removes or forgets the hook. Such code cannot stop the loader, and a hook that comes when
 /// the time is over is not kept.
 #[test]
 fn the_name_of_a_hook_cannot_stop_the_loader() {
@@ -363,9 +352,20 @@ fn the_name_of_a_hook_cannot_stop_the_loader() {
     files.extend(plugin("c_fails", &code(2, "raise ValueError('broken')")));
     let good = "def register(ctx):\n    ctx.register_hook('post_tool_call', print)\n";
     files.extend(plugin("d_good", good));
+    // The comparison of `Last` removes it and adds another hook, so the loader looks at the hooks again. The end of `Last`
+    // waits, and it comes when the loader drops its first list of the hooks.
+    let ends = "import time\nfrom hermes_constants import get_hermes_home\n\n\nclass Last:\n    def \
+                __hash__(self):\n        return hash('a_hook')\n\n    def __eq__(self, other):\n        \
+                self.handles.pop().dispose()\n        self.ctx.register_hook('post_tool_call', print)\n        \
+                return False\n\n    def __del__(self):\n        end = time.monotonic() + 30\n        while not \
+                self.go.exists() and time.monotonic() < end:\n            time.sleep(0.01)\n\n\ndef \
+                register(ctx):\n    last = Last()\n    last.ctx, last.go, last.handles = ctx, \
+                get_hermes_home() / 'go', []\n    last.handles.append(ctx.register_hook(last, print))\n    del \
+                last\n    ctx.register_hook('a_hook', print)\n";
+    files.extend(plugin("e_ends", ends));
     files.insert(
         "config.yaml".into(),
-        "plugins: {enabled: [a_late, b_registers, c_fails, d_good], load_timeout_seconds: 2}"
+        "plugins: {enabled: [a_late, b_registers, c_fails, d_good, e_ends], load_timeout_seconds: 2}"
             .into(),
     );
     let (_place, home, settings) = home(&files, None);
@@ -381,7 +381,7 @@ fn the_name_of_a_hook_cannot_stop_the_loader() {
         .collect();
     let late = "load timed out after 2s (import + register() never returned)";
     let errors: Vec<_> = errors.iter().map(Option::as_deref).collect();
-    assert_eq!(errors, [Some(late), None, Some("broken"), None]);
+    assert_eq!(errors, [Some(late), None, Some("broken"), None, Some(late)]);
     let_go_on(&home);
     let hooks = [(Given::Text("post_tool_call".into()), 2)];
     assert_eq!(plugins.hooks().unwrap(), hooks);

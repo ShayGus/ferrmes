@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use ferrmes_types::Wtf8Buf;
 
-use crate::{LOG, python::Manifest, settings::Settings, value::Value};
+use crate::{LOG, log, python::Manifest, settings::Settings, value::Value};
 
 /// Hermes took these plugins into its own code.
 const RELAY: [&str; 2] = ["nemo_relay", "observability/nemo_relay"];
@@ -34,16 +34,23 @@ pub(crate) fn decide(manifest: &Manifest, keys: &HashSet<String>, settings: &Set
             "removed — Relay lifecycle is owned by Hermes core; configure a standard user or system Relay \
              plugins.toml, or use {RELAY_SETTING} for an explicit user-file override"
         );
-        tracing::warn!(target: LOG, "Refusing to load removed Hermes Relay plugin '{key}'; {error}");
+        log::warn(&[
+            "Refusing to load removed Hermes Relay plugin '".as_ref(),
+            key.text(),
+            "'; ".as_ref(),
+            error.as_str().as_ref(),
+        ]);
         return skip(&error);
     }
     if is_in(&settings.disabled) {
         if is_enabled {
-            tracing::warn!(
-                target: LOG,
-                "Plugin '{key}' is listed in both plugins.enabled and plugins.disabled; the disable wins and it will \
-                 not load — remove it from one of the two lists"
-            );
+            log::warn(&[
+                "Plugin '".as_ref(),
+                key.text(),
+                "' is listed in both plugins.enabled and plugins.disabled; the disable wins and it will not load — \
+                 remove it from one of the two lists"
+                    .as_ref(),
+            ]);
             return skip("listed in both plugins.enabled and plugins.disabled — disabled wins");
         }
         return skip("disabled via config");
