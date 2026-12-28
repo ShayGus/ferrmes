@@ -4,6 +4,8 @@ mod chats;
 mod disk_watchdog;
 mod hermes;
 mod kit;
+mod plugins;
+mod program_folder;
 mod repair;
 mod saved;
 
@@ -111,7 +113,7 @@ async fn gives_a_ticket(
         .spawn()
         .unwrap();
     let gateway = Gateway::of(root, home, process);
-    gateway.wait_for_the_socket().await;
+    gateway.wait_for_the_start().await;
     let answer = gateway.control(&gateway.ticket_request().await).await;
     if answer["ok"] == false {
         let error = "PermissionError: authenticated runtime bootstrap unavailable";
@@ -1390,7 +1392,7 @@ async fn a_gateway_of_a_supervisor_does_not_end_when_nobody_uses_it() {
         .env("INVOCATION_ID", "0")
         .spawn()
         .unwrap();
-    gateway.wait_for_the_socket().await;
+    gateway.wait_for_the_start().await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     let identity = gateway.identity().await;
     assert_eq!(identity["state"], "ready");

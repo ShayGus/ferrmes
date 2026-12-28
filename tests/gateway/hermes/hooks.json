@@ -1,0 +1,575 @@
+[
+  {
+    "name": "handlers in their order",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 9 hook(s) loaded"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 9 hook(s) loaded"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": [
+        "[hooks] Loaded hook 'wildcard' for events: ['gateway:*']",
+        "[hooks] Loaded hook 'b-async' for events: ['gateway:startup']",
+        "[hooks] Loaded hook 'fails' for events: ['gateway:startup']",
+        "[hooks] Loaded hook 'async-fails' for events: ['gateway:startup']",
+        "[hooks] Loaded hook 'many' for events: ['agent:start', 'gateway:startup', 'gateway:startup', 'gateway:*', 'agent:*']",
+        "[hooks] Loaded hook 'others' for events: ['gateway', '*', 'gateway:start', 'startup', 'Gateway:startup']",
+        "[hooks] Loaded hook 'text' for events: gateway:startup",
+        "[hooks] Loaded hook 'object' for events: ['gateway:startup']",
+        "[hooks] Loaded hook 'last' for events: ['gateway:*']",
+        "async gateway:startup {'platforms': []}",
+        "[hooks] Error in handler for 'gateway:startup': it failed",
+        "[hooks] Error in handler for 'gateway:startup': division by zero",
+        "many gateway:startup {'platforms': ['changed']}",
+        "many gateway:startup {'platforms': ['changed']}",
+        "object gateway:startup {'platforms': ['changed']} {'next': hermes_hook_object.Handler | None} hermes_hook_object HOME/hooks/h-object/handler.py",
+        "wildcard gateway:startup {'platforms': ['changed']}",
+        "many gateway:startup {'platforms': ['changed']}"
+      ]
+    },
+    "ran": null,
+    "left": [
+      "done"
+    ]
+  },
+  {
+    "name": "folders that are no hooks",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 8 hook(s) loaded"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 8 hook(s) loaded"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": [
+        "[hooks] Loaded hook 'arguments' for events: ['gateway:startup']",
+        "[hooks] Error loading hook bad-yaml: while parsing a flow node",
+        "expected the node content, but found '<stream end>'",
+        "  in \"<unicode string>\", line 2, column 1:",
+        "    ",
+        "    ^ (line: 2)",
+        "[hooks] Skipping empty: invalid HOOK.yaml",
+        "[hooks] Loaded hook 'gone' for events: ['gateway:startup']",
+        "[hooks] Error loading hook import: No module named 'nothing_here'",
+        "[hooks] Skipping list: invalid HOOK.yaml",
+        "[hooks] Loaded hook 'None' for events: {'gateway:startup': 1, 'agent:end': 2}",
+        "[hooks] Loaded hook 'no-call' for events: ['gateway:startup']",
+        "[hooks] Skipping without: no events declared",
+        "it runs",
+        "[hooks] Skipping no-handle: no 'handle' function found",
+        "[hooks] Skipping empty-list: no events declared",
+        "[hooks] Skipping no-list-2: no events declared",
+        "[hooks] Skipping none-handle: no 'handle' function found",
+        "[hooks] Loaded hook '7' for events: [5, 'gateway:startup']",
+        "[hooks] Error loading hook raises: ",
+        "[hooks] Loaded hook 'same' for events: ['gateway:startup']",
+        "[hooks] Loaded hook 'same' for events: ['gateway:startup']",
+        "[hooks] Error loading hook syntax: invalid syntax (handler.py, line 1)",
+        "[hooks] Skipping word: invalid HOOK.yaml",
+        "[hooks] Loaded hook 'last' for events: ['gateway:*']",
+        "[hooks] Error in handler for 'gateway:startup': handle() takes 1 positional argument but 2 were given",
+        "False True",
+        "hermes_hook_None",
+        "[hooks] Error in handler for 'gateway:startup': 'int' object is not callable",
+        "hermes_hook_7",
+        "1 HOME/hooks/same-2/handler.py",
+        "2 HOME/hooks/same-2/handler.py"
+      ]
+    },
+    "ran": null,
+    "left": [
+      "done"
+    ]
+  },
+  {
+    "name": "what a hook sees",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "WARNING my.hook: a warning at the import",
+        "INFO gateway.run: 1 hook(s) loaded",
+        "WARNING my.hook: a warning of the handler"
+      ],
+      "errors.log": [
+        "WARNING my.hook: a warning at the import",
+        "WARNING my.hook: a warning of the handler"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded"
+      ]
+    },
+    "said": {
+      "stderr": [
+        "WARNING my.hook: a warning at the import",
+        "WARNING my.hook: a warning of the handler"
+      ],
+      "stdout": [
+        "[hooks] Loaded hook 'sees' for events: ['gateway:startup']",
+        "a task that goes on",
+        "a task that the end stops"
+      ]
+    },
+    "ran": [
+      {
+        "thread": true,
+        "loop": "_UnixSelectorEventLoop",
+        "socket": true,
+        "home": true,
+        "argv": [
+          "gateway",
+          "run"
+        ],
+        "state": "starting",
+        "path": false
+      },
+      {
+        "thread": true,
+        "loop": "_UnixSelectorEventLoop",
+        "socket": true,
+        "home": true,
+        "argv": [
+          "gateway",
+          "run"
+        ],
+        "state": "running",
+        "path": false
+      },
+      true
+    ],
+    "left": [
+      "done"
+    ]
+  },
+  {
+    "name": "safe mode, and plugins in a process of their own",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO hermes_cli.plugins: HERMES_SAFE_MODE=1 — plugin discovery skipped",
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 2 hook(s) loaded"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 2 hook(s) loaded"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": [
+        "[hooks] Loaded hook 'one' for events: ['gateway:startup']",
+        "[hooks] Loaded hook 'last' for events: ['gateway:*']",
+        "one gateway:startup {'platforms': []}"
+      ]
+    },
+    "ran": null,
+    "left": [
+      "done"
+    ]
+  },
+  {
+    "name": "no hook",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": [
+        "[hooks] Skipping one: no events declared"
+      ]
+    },
+    "ran": null,
+    "left": []
+  },
+  {
+    "name": "events that are a number",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ]
+    },
+    "said": {
+      "stderr": [
+        "Traceback (most recent call last):",
+        "TypeError: 'int' object is not iterable"
+      ],
+      "stdout": []
+    },
+    "ran": null,
+    "left": [],
+    "state": {
+      "gateway_state": "starting",
+      "exit_reason": null,
+      "has_pid_file": false
+    }
+  },
+  {
+    "name": "an event that is a list",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ]
+    },
+    "said": {
+      "stderr": [
+        "Traceback (most recent call last):",
+        "TypeError: cannot use 'list' as a dict key (unhashable type: 'list')"
+      ],
+      "stdout": []
+    },
+    "ran": null,
+    "left": [],
+    "state": {
+      "gateway_state": "starting",
+      "exit_reason": null,
+      "has_pid_file": false
+    }
+  },
+  {
+    "name": "a handler that ends the program",
+    "exit_code": 3,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": [
+        "[hooks] Loaded hook 'a' for events: ['gateway:startup']"
+      ]
+    },
+    "ran": null,
+    "left": [],
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "has_pid_file": false
+    }
+  },
+  {
+    "name": "a handler.py that ends the program",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": []
+    },
+    "ran": null,
+    "left": [],
+    "state": {
+      "gateway_state": "starting",
+      "exit_reason": null,
+      "has_pid_file": false
+    }
+  },
+  {
+    "name": "a handler that raises KeyboardInterrupt",
+    "exit_code": 0,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": [
+        "[hooks] Loaded hook 'a' for events: ['gateway:startup']",
+        "Gateway stopped."
+      ]
+    },
+    "ran": null,
+    "left": [],
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "has_pid_file": false
+    }
+  },
+  {
+    "name": "a handler.py that raises KeyboardInterrupt",
+    "exit_code": 0,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": [
+        "Gateway stopped."
+      ]
+    },
+    "ran": null,
+    "left": [],
+    "state": {
+      "gateway_state": "starting",
+      "exit_reason": null,
+      "has_pid_file": false
+    }
+  },
+  {
+    "name": "a name that has no UTF-8 form",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 2 hook(s) loaded"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 2 hook(s) loaded"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": [
+        "[hooks] Loaded hook '?' for events: ['gateway:startup']",
+        "[hooks] Loaded hook 'last' for events: ['gateway:*']",
+        "a gateway:startup {'platforms': []}"
+      ]
+    },
+    "ran": null,
+    "left": [
+      "done"
+    ]
+  },
+  {
+    "name": "a task that ends the program",
+    "exit_code": 3,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": [
+        "[hooks] Loaded hook 'a' for events: ['gateway:startup']"
+      ]
+    },
+    "ran": null,
+    "left": [],
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "has_pid_file": false
+    }
+  },
+  {
+    "name": "a handler that waits for a cancelled task",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": [
+        "[hooks] Loaded hook 'a' for events: ['gateway:startup']"
+      ]
+    },
+    "ran": null,
+    "left": [],
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "has_pid_file": false
+    }
+  },
+  {
+    "name": "Ctrl-C while a handler waits",
+    "exit_code": 0,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 2 hook(s) loaded"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 2 hook(s) loaded"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": [
+        "[hooks] Loaded hook 'a' for events: ['gateway:startup']",
+        "[hooks] Loaded hook 'b' for events: ['gateway:startup']",
+        "b gateway:startup {'platforms': []}"
+      ]
+    },
+    "ran": null,
+    "left": [
+      "loaded"
+    ],
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "has_pid_file": false
+    }
+  },
+  {
+    "name": "SIGTERM while a handler waits",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 2 hook(s) loaded"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 2 hook(s) loaded"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": [
+        "[hooks] Loaded hook 'a' for events: ['gateway:startup']",
+        "[hooks] Loaded hook 'b' for events: ['gateway:startup']",
+        "b gateway:startup {'platforms': []}"
+      ]
+    },
+    "ran": null,
+    "left": [
+      "loaded"
+    ],
+    "state": {
+      "gateway_state": "running",
+      "exit_reason": null,
+      "has_pid_file": false
+    }
+  },
+  {
+    "name": "a handler for a signal",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": [
+        "[hooks] Loaded hook 'a' for events: ['gateway:startup']",
+        "the hook got SIGTERM"
+      ]
+    },
+    "ran": null,
+    "left": []
+  }
+]

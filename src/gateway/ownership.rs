@@ -124,6 +124,8 @@ pub(super) struct Ownership {
     state_mode: u32,
     /// The state file could not be written the last time.
     has_failed: AtomicBool,
+    /// The start is over.
+    is_ready: AtomicBool,
     /// The gateway waits for its turns, and then it stops.
     is_draining: AtomicBool,
     /// Somebody asked for a restart. The program that watches the gateway starts it again.
@@ -152,6 +154,7 @@ impl Ownership {
             state_path: home.path().join("gateway_state.json"),
             state_mode: FOR_A_STATE_FILE & !umask(),
             has_failed: AtomicBool::new(false),
+            is_ready: AtomicBool::new(false),
             is_draining: AtomicBool::new(false),
             wants_restart: AtomicBool::new(false),
             session_store: OnceLock::new(),
@@ -163,6 +166,15 @@ impl Ownership {
         let process = ProcessRecord::of_this_process(home);
         Self::without_lock(home, process)
             .announce_the_end("startup_failed", Some(exit_reason.to_owned()));
+    }
+
+    /// The next states say that the start is over.
+    pub(super) fn end_the_start(&self) {
+        self.is_ready.store(true, Relaxed);
+    }
+
+    pub(super) fn is_ready(&self) -> bool {
+        self.is_ready.load(Relaxed)
     }
 
     /// The next states say that the gateway waits for its turns.
@@ -191,8 +203,10 @@ impl Ownership {
             process: self.process.clone(),
             gateway_state: if self.is_draining() {
                 "draining"
-            } else {
+            } else if self.is_ready() {
                 "running"
+            } else {
+                "starting"
             },
             exit_reason: None,
             restart_requested: self.wants_restart(),
@@ -215,10 +229,7 @@ impl Ownership {
 
     /// Writes that the gateway is not ready yet.
     pub(super) fn announce_the_start(&self) {
-        self.publish(&RuntimeStatus {
-            gateway_state: "starting",
-            ..self.status(0)
-        });
+        self.publish(&self.status(0));
     }
 
     /// Writes the state file. As in Hermes, the gateway goes on when that does not work. Returns whether it worked.

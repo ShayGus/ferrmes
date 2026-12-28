@@ -130,6 +130,42 @@
    null
   ]
  ],
+ "hooks": [
+  [
+   "ops loads steps"
+  ],
+  [
+   "ops ops agent:step {\"iteration\": 1, \"tool_names\": [\"terminal\"], \"user_id\": null, \"text\": \"gr\\u00f6\\u00dfer \\ud83d\\ude00\"}"
+  ],
+  [
+   "main loads all",
+   "main loads answers",
+   "main loads base",
+   "main loads fails",
+   "main loads steps",
+   "main steps agent:step {\"iteration\": 2, \"cost\": 0.5, \"is_last\": false}",
+   "main all agent:step {\"iteration\": 2, \"cost\": 0.5, \"is_last\": false, \"seen\": true}"
+  ],
+  [
+   "again steps session:end {\"platform\": \"local\"}"
+  ],
+  [],
+  [
+   "main base agent {}"
+  ],
+  [
+   "main all agent: {}"
+  ],
+  [
+   "main all agent:step:more {}"
+  ],
+  [
+   "main answers command:new {\"args\": \"\"}"
+  ],
+  [
+   "ops ops agent:step {}"
+  ]
+ ],
  "cases": {
   "turned on": {
    "error": null,

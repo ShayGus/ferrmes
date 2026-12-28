@@ -13,8 +13,13 @@ use std::{
 };
 
 use chrono::Local;
+use ferrmes_plugins::LogLine;
 use ferrmes_redact::Redactor;
-use tracing::{Event, Level, Subscriber, level_filters::LevelFilter};
+use tracing::{
+    Event, Level, Subscriber,
+    field::{Field, Visit},
+    level_filters::LevelFilter,
+};
 use tracing_appender::non_blocking::{NonBlocking, NonBlockingBuilder, WorkerGuard};
 use tracing_subscriber::{
     filter::FilterFn,
@@ -84,6 +89,8 @@ pub(crate) struct Log {
     limit: Option<Limit>,
     files: Arc<Files>,
     writers: Vec<WorkerGuard>,
+    /// The most that some file or stderr takes.
+    level: LevelFilter,
 }
 
 /// The files that are open. Each has its own thread, so that a slow disk does not stop a chat.
@@ -106,13 +113,17 @@ impl Log {
         stderr: LevelFilter,
     ) -> Self {
         let files = Arc::new(Files::default());
-        subscribe(&files, settings.level, stderr);
+        // As in Hermes, a higher level of `agent.log` also keeps the usual lines out of `gateway.log`, if stderr does
+        // not get them.
+        let level = LevelFilter::WARN.max(settings.level).max(stderr);
+        subscribe(&files, settings.level, stderr, level);
         let mut log = Self {
             folder: home.join("logs"),
             mode: is_managed.then_some(FOR_THE_GROUP),
             limit: settings.limit,
             files,
             writers: Vec::new(),
+            level,
         };
         log.open_first_files().ok();
         log
@@ -124,6 +135,17 @@ impl Log {
         self.open("gateway.log", Some(Limit::default()), |files| {
             &files.gateway
         })
+    }
+
+    /// [`Self::level`] as a number of `logging` in Python.
+    pub(crate) fn level_for_python(&self) -> u8 {
+        if self.level >= LevelFilter::DEBUG {
+            10
+        } else if self.level >= LevelFilter::INFO {
+            20
+        } else {
+            30
+        }
     }
 
     fn open_first_files(&mut self) -> io::Result<()> {
@@ -152,13 +174,11 @@ impl Log {
 }
 
 /// Sends the events of this process to the files and to stderr.
-fn subscribe(files: &Arc<Files>, agent: LevelFilter, stderr: LevelFilter) {
+fn subscribe(files: &Arc<Files>, agent: LevelFilter, stderr: LevelFilter, most: LevelFilter) {
     let writer = |place: Place| {
         let files = Arc::clone(files);
         move || OptionalWriter::from(place(&files).get().cloned())
     };
-    let is_of_the_gateway =
-        |target: &str| OF_THE_GATEWAY.iter().any(|name| target.starts_with(name));
     let to_files = writer(|files| &files.agent)
         .with_filter(move |event| *event.level() <= agent)
         .and(writer(|files| &files.errors).with_max_level(Level::WARN))
@@ -171,9 +191,6 @@ fn subscribe(files: &Arc<Files>, agent: LevelFilter, stderr: LevelFilter) {
         let files = Arc::clone(files);
         move || OptionalWriter::from(files.gateway.get().map(|_| io::stderr()))
     };
-    // As in Hermes, a higher level of `agent.log` also keeps the usual lines out of `gateway.log`, if stderr does
-    // not get them.
-    let most = LevelFilter::WARN.max(agent).max(stderr);
     let redactor = Arc::new(Redactor::new(true));
     let layer = |names_chat| {
         let redactor = Arc::clone(&redactor);
@@ -201,12 +218,75 @@ fn subscribe(files: &Arc<Files>, agent: LevelFilter, stderr: LevelFilter) {
         .init();
 }
 
-/// The fields of an event and of a span. An event of ferrmes has only its text, and the span only the chat.
+fn is_of_the_gateway(logger: &str) -> bool {
+    OF_THE_GATEWAY.iter().any(|name| logger.starts_with(name))
+}
+
+/// Writes a line of Python. The target of an event is a part of the program, and a plugin can have any name for its
+/// logger, so the event has the name in a field.
+pub(crate) fn write_python(line: &LogLine) {
+    macro_rules! write {
+        ($target:literal, $level:ident) => {
+            tracing::event!(
+                target: $target,
+                Level::$level,
+                python.logger = line.logger,
+                python.level = line.level_name,
+                python.details = line.details,
+                "{}",
+                line.text
+            )
+        };
+    }
+    match (is_of_the_gateway(&line.logger), line.level) {
+        (true, 40..) => write!("gateway", ERROR),
+        (true, 30..) => write!("gateway", WARN),
+        (true, 20..) => write!("gateway", INFO),
+        (true, 10..) => write!("gateway", DEBUG),
+        (true, _) => write!("gateway", TRACE),
+        (false, 40..) => write!("python", ERROR),
+        (false, 30..) => write!("python", WARN),
+        (false, 20..) => write!("python", INFO),
+        (false, 10..) => write!("python", DEBUG),
+        (false, _) => write!("python", TRACE),
+    }
+}
+
+/// The fields of a span. A span of ferrmes has only the chat.
 fn fields() -> impl for<'writer> FormatFields<'writer> + 'static {
     format::debug_fn(|writer, field, value| match field.name() {
-        "message" | "chat" => write!(writer, "{value:?}"),
+        "chat" => write!(writer, "{value:?}"),
         name => write!(writer, " {name}={value:?}"),
     })
+}
+
+/// The fields of an event. An event of ferrmes has only its text, and one of [`write_python`] also the others.
+#[derive(Default)]
+struct Fields {
+    text: String,
+    logger: Option<String>,
+    level: Option<String>,
+    details: String,
+}
+
+impl Visit for Fields {
+    fn record_str(&mut self, field: &Field, value: &str) {
+        match field.name() {
+            "python.logger" => self.logger = Some(value.to_owned()),
+            "python.level" => self.level = Some(value.to_owned()),
+            "python.details" => value.clone_into(&mut self.details),
+            _ => self.record_debug(field, &value),
+        }
+    }
+
+    fn record_debug(&mut self, field: &Field, value: &dyn fmt::Debug) {
+        let written = match field.name() {
+            "message" => write!(self.text, "{value:?}"),
+            name => write!(self.text, " {name}={value:?}"),
+        };
+        // The value itself failed. The text up to it stays.
+        written.ok();
+    }
 }
 
 /// The form of a line: `2026-12-25 10:10:24,667 INFO [chat] gateway.run: text`.
@@ -233,7 +313,11 @@ where
             Level::INFO => "INFO",
             Level::DEBUG | Level::TRACE => "DEBUG",
         };
-        let logger = event.metadata().target();
+        let mut fields = Fields::default();
+        event.record(&mut fields);
+        let level = fields.level.as_deref().unwrap_or(level);
+        let target = event.metadata().target();
+        let logger = fields.logger.as_deref().unwrap_or(target);
         let mut head = format!("{} {level} ", Local::now().format("%Y-%m-%d %H:%M:%S,%3f"));
         if self.names_chat
             && let Some(span) = context.parent_span()
@@ -242,11 +326,12 @@ where
             write!(head, "[{chat}] ")?;
         }
         write!(head, "{logger}: ")?;
-        let mut text = String::new();
-        context
-            .field_format()
-            .format_fields(Writer::new(&mut text), event)?;
-        writeln!(writer, "{}", self.redactor.log_line(logger, &head, &text))
+        let (text, details) = (&fields.text, &fields.details);
+        writeln!(
+            writer,
+            "{}",
+            self.redactor.log_entry(logger, &head, text, details)
+        )
     }
 }
 

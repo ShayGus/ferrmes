@@ -16,6 +16,7 @@ publish = false
 
 [workspace.dependencies]
 ferrmes-open-file-lock = { path = "crates/open-file-lock" }
+ferrmes-plugin-library = { path = "crates/plugin-library" }
 ferrmes-redact = { path = "crates/redact" }
 ferrmes-storage = { path = "crates/storage" }
 ferrmes-types = { path = "crates/types" }
@@ -65,6 +66,7 @@ edition.workspace = true
 description = "Rust port of Hermes Agent. Early work: the gateway answers plain questions and saves the chats, without tools."
 repository.workspace = true
 publish.workspace = true
+default-run = "ferrmes"
 
 [profile.dev]
 debug = "line-tables-only"
@@ -109,11 +111,16 @@ ferrmes-types.workspace = true
 ferrmes-yaml.workspace = true
 fastrand = "2.5.0"
 ferrmes-channels = { path = "crates/channels" }
+ferrmes-plugin-library.workspace = true
+ferrmes-plugins = { path = "crates/plugins" }
+ferrmes-python-sys = { path = "crates/python-sys" }
 ferrmes-watchdog-sys = { path = "crates/watchdog-sys" }
 ferrmes-redact.workspace = true
 futures-util.workspace = true
 hyper-util = { workspace = true, features = ["client-proxy"] }
 indexmap = { workspace = true, features = ["serde"] }
+# Only for `build.rs`: Cargo tells the place of libpython to the packages that depend on this one directly.
+pyo3-ffi.workspace = true
 regex.workspace = true
 reqwest = { workspace = true, features = ["json", "stream"] }
 rustix = { workspace = true, features = ["fs", "param", "process", "time"] }
@@ -134,6 +141,7 @@ uuid.workspace = true
 [dev-dependencies]
 assert-json-diff.workspace = true
 ferrmes-channels = { path = "crates/channels", features = ["test-kit"] }
+ferrmes-program-folder = { path = "crates/program-folder" }
 hmac.workspace = true
 openssl.workspace = true
 rusqlite.workspace = true
@@ -143,3 +151,6 @@ socket2 = { version = "0.6.7", features = ["all"] }
 tokio = { workspace = true, features = ["test-util"] }
 tokio-native-tls.workspace = true
 tokio-tungstenite = { workspace = true, features = ["handshake"] }
+
+[build-dependencies]
+pyo3-build-config.workspace = true

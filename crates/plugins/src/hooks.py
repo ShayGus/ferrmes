@@ -1,0 +1,240 @@
+# The functions with "Hermes:" in their text are from Hermes Agent v1.0.8, with small changes.
+# Copyright (c) 2025 Nous Research. MIT License: see test-kit/HERMES-LICENSE.
+"""The hooks of the gateway: a folder in `<home>/hooks` with HOOK.yaml and handler.py. `hooks.rs` calls these functions.
+
+As in Hermes, they run in the main thread of Python, on one asyncio loop that lives as long as the gateway. A handler can
+leave a task there that goes on after it.
+"""
+
+import asyncio
+import concurrent.futures
+import importlib.util
+import json
+import signal
+import socket
+import sys
+import threading
+from collections.abc import Callable, Coroutine
+from contextlib import suppress
+from pathlib import Path
+from types import ModuleType
+
+from ferrmes_library import HOME
+from hermes_constants import get_hermes_home, hermes_home_key
+from hermes_yaml import safe_load
+
+
+def _skip(name: object, reason: str) -> None:
+    """Hermes: gateway/hooks.py."""
+    print(f"[hooks] Skipping {name}: {reason}", flush=True)
+
+
+def _import_user_code(path: Path, module_name: str) -> ModuleType | None:
+    """Hermes: hermes_cli/plugin_isolation.py."""
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    if spec is None or spec.loader is None:
+        return None
+    module = importlib.util.module_from_spec(spec)
+    # A dataclass and a type note of the handler look for their module here while it still loads.
+    sys.modules[module_name] = module
+    try:
+        spec.loader.exec_module(module)
+    except Exception:
+        sys.modules.pop(module_name, None)
+        raise
+    return module
+
+
+def _load_hook_dir(hook_dir: Path) -> tuple[object, object, Callable] | None:
+    """The name, the events and the function of a hook. Without a result, the output has the reason.
+
+    Hermes: gateway/hooks.py.
+    """
+    manifest_path, handler_path = hook_dir / "HOOK.yaml", hook_dir / "handler.py"
+    if not manifest_path.exists() or not handler_path.exists():
+        return None
+    manifest = safe_load(manifest_path.read_text(encoding="utf-8-sig"))
+    if not manifest or not isinstance(manifest, dict):
+        return _skip(hook_dir.name, "invalid HOOK.yaml")
+    hook_name = manifest.get("name", hook_dir.name)
+    events = manifest.get("events", [])
+    if not events:
+        return _skip(hook_name, "no events declared")
+    module = _import_user_code(handler_path, f"hermes_hook_{hook_name}")
+    if module is None:
+        return _skip(hook_name, "could not load handler.py")
+    handle_fn = getattr(module, "handle", None)
+    if handle_fn is None:
+        return _skip(hook_name, "no 'handle' function found")
+    return hook_name, events, handle_fn
+
+
+class HookRegistry:
+    """The hooks of one home. Hermes: gateway/hooks.py."""
+
+    def __init__(self):
+        self.handlers: dict[object, list[Callable]] = {}
+        self.count = 0
+        hooks_dir = get_hermes_home() / "hooks"
+        if not hooks_dir.exists():
+            return
+        for hook_dir in sorted(hooks_dir.iterdir()):
+            if not hook_dir.is_dir():
+                continue
+            try:
+                loaded = _load_hook_dir(hook_dir)
+            except Exception as e:
+                print(f"[hooks] Error loading hook {hook_dir.name}: {e}", flush=True)
+                continue
+            if loaded is None:
+                continue
+            hook_name, events, handle_fn = loaded
+            # Not in the `try`: in Hermes, events that are no list end the gateway.
+            for event in events:
+                self.handlers.setdefault(event, []).append(handle_fn)
+            self.count += 1
+            print(f"[hooks] Loaded hook '{hook_name}' for events: {events}", flush=True)
+
+    def _resolve_handlers(self, event_type: str) -> list[Callable]:
+        """First the exact name, then `<base>:*`. The base alone, such as `agent`, does not get `agent:start`."""
+        handlers = list(self.handlers.get(event_type, []))
+        if ":" in event_type:
+            handlers.extend(self.handlers.get(f"{event_type.split(':')[0]}:*", []))
+        return handlers
+
+    async def emit(self, event_type: str, context: dict) -> None:
+        for fn in self._resolve_handlers(event_type):
+            try:
+                result = fn(event_type, context)
+                if asyncio.iscoroutine(result):
+                    await result
+            except Exception as e:
+                print(f"[hooks] Error in handler for '{event_type}': {e}", flush=True)
+
+
+# The hooks of each home. A home gets its entry with its first event. Only the thread of the loop uses it.
+_BY_HOME: dict[str, HookRegistry] = {}
+
+
+def _active() -> HookRegistry:
+    """The hooks of the profile that the call is for. Hermes: ProfileHookRegistries in gateway/hooks.py."""
+    key = hermes_home_key(get_hermes_home())
+    registry = _BY_HOME.get(key)
+    if registry is None:
+        registry = _BY_HOME[key] = HookRegistry()
+    return registry
+
+
+async def _load() -> int:
+    return _active().count
+
+
+async def _emit(event_type: str, context: dict) -> bool:
+    await _active().emit(event_type, context)
+    return True
+
+
+# Made before the loop runs, because a call can come from another thread at any time.
+_RUNNER = asyncio.Runner()
+_LOOP = _RUNNER.get_loop()
+_ASKED_TO_END = asyncio.Event()
+_BEGAN, _ENDED = threading.Event(), threading.Event()
+_CLOSING = threading.Event()
+_CALLS: set[asyncio.Task] = set()
+
+
+def run(on_signal: Callable[[int], None]) -> tuple[int, bool] | None:
+    """Runs the loop until `end`, or until a handler or one of its tasks ends the program. Then it gives the exit code,
+    and whether it was a KeyboardInterrupt. Only the main thread of Python can call it.
+
+    Hermes: run_gateway in hermes_cli/gateway.py, for the exit codes.
+    """
+    _BEGAN.set()
+    try:
+        with _RUNNER:
+            try:
+                _RUNNER.run(_wait_for_the_end(on_signal))
+            finally:
+                _CLOSING.set()
+    except KeyboardInterrupt:
+        return 0, True
+    except SystemExit as e:
+        code = 0 if e.code is None else e.code if isinstance(e.code, int) else 1
+        return code & 0xFF, False
+    finally:
+        _ENDED.set()
+    return None
+
+
+async def _wait_for_the_end(on_signal: Callable[[int], None]) -> None:
+    # `signal.signal` in a handler takes the signal away from Rust. Python then writes its number here, the loop wakes up
+    # and runs the function of the handler, and Rust hears of the signal too.
+    ours, of_python = socket.socketpair()
+    with ours, of_python:
+        ours.setblocking(False)
+        of_python.setblocking(False)
+        signal.set_wakeup_fd(of_python.fileno(), warn_on_full_buffer=False)
+
+        def tell() -> None:
+            with suppress(BlockingIOError):
+                for number in ours.recv(4096):
+                    on_signal(number)
+
+        _LOOP.add_reader(ours, tell)
+        try:
+            await _ASKED_TO_END.wait()
+            while _CALLS:
+                await asyncio.wait(_CALLS)
+        finally:
+            _LOOP.remove_reader(ours)
+            signal.set_wakeup_fd(-1)
+
+
+def end() -> None:
+    """Waits for the calls that run now, and stops the other tasks of the handlers. No call begins after this one."""
+    if not _BEGAN.is_set():
+        return
+    with suppress(RuntimeError):  # a handler has ended the loop already
+        _LOOP.call_soon_threadsafe(_ASKED_TO_END.set)
+    _ENDED.wait()
+
+
+def _call(home: str, function: Callable[..., Coroutine], *arguments: object) -> object:
+    """Runs the function on the loop for this home, from another thread. Gives None when the loop ends."""
+
+    async def work() -> object:
+        if _ASKED_TO_END.is_set() or _CLOSING.is_set():
+            return None
+        HOME.set(home)
+        task = asyncio.current_task()
+        _CALLS.add(task)
+        try:
+            return await function(*arguments)
+        except asyncio.CancelledError:
+            # A handler waited for a task of its own that somebody cancelled. In Hermes, this ends the gateway.
+            if not _CLOSING.is_set():
+                raise SystemExit(1) from None
+            raise
+        finally:
+            _CALLS.discard(task)
+
+    call = work()
+    try:
+        return asyncio.run_coroutine_threadsafe(call, _LOOP).result()
+    except concurrent.futures.CancelledError:
+        return None
+    except RuntimeError:
+        if not _LOOP.is_closed():
+            raise
+        call.close()
+        return None
+
+
+def load(home: str) -> int | None:
+    """Loads the hooks of the home, unless they are there. Gives their number."""
+    return _call(home, _load)
+
+
+def emit(home: str, event_type: str, context: str) -> bool:
+    """`context` is JSON. All handlers of an event get the same object, as in Hermes."""
+    return bool(_call(home, _emit, event_type, json.loads(context)))

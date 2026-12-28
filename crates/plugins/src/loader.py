@@ -11,18 +11,23 @@ import hashlib
 import importlib.util
 import logging
 import os
+import shutil
+import stat
 import sys
 import threading
 import types
 from collections.abc import Callable, Mapping
+from contextlib import suppress
 from pathlib import Path
 
 from ferrmes_library import HOME, MissingName
 from hermes_cli import __version__
+from hermes_cli import plugin_capabilities as capabilities
 from hermes_cli.plugins import VALID_HOOKS
 from hermes_cli.plugins_ledger import PluginRegistration
 from hermes_cli.plugins_manifest import PluginManifest, parse_manifest_file, version_satisfies
-from hermes_constants import PROFILE_ID_RE, hermes_home_key, named_profile_is_deleted
+from hermes_constants import PROFILE_ID_RE, get_hermes_home, hermes_home_key, named_profile_is_deleted
+from hermes_yaml import safe_load
 
 logger = logging.getLogger("hermes_cli.plugins")
 
@@ -40,7 +45,7 @@ _NAMED_HOMES: dict[str, Path] = {}
 MISSING = frozenset("""
     active_clients apost_card apost_message ask_choice call_mcp cron_agent_scheduling_allowed cron_delivery_platforms
     current_cron_execution delegation_backends dispatch_tool emit emit_to_session fork_origin fork_session get_config
-    has_capability in_delegated_child inject_message inventory llm media on_unload platform_actions post_card
+    in_delegated_child inject_message inventory llm media on_unload platform_actions post_card
     post_message profile_name redact_text register_approval_transport register_automation_blueprint
     register_auxiliary_task register_browser_page_backend register_browser_provider register_cli_command
     register_command register_context_engine register_context_reference register_dashboard_auth_provider
@@ -59,21 +64,75 @@ MISSING = frozenset("""
 Shown = tuple[str | None, str]
 
 
+# These libraries write too much, so Hermes takes only their warnings: `_NOISY_LOGGERS` in hermes_logging.py.
+NOISY_LOGGERS = """
+    openai openai._base_client httpx httpx2 httpcore asyncio hpack hpack.hpack grpc modal urllib3 urllib3.connectionpool
+    websockets charset_normalizer markdown_it
+""".split()
+# The number and the name of the level, the name of the logger, the text, and the lines below it.
+Write = Callable[[int, str, str, str, str], None]
+
+
 class LogHandler(logging.Handler):
-    def __init__(self, write: Callable[[int, str], None]):
+    def __init__(self, write: Write):
         super().__init__()
         self.write = write
 
     def emit(self, record: logging.LogRecord) -> None:
         try:
-            self.write(record.levelno, record.getMessage())
+            self.write(record.levelno, record.levelname, record.name.removeprefix("hermes_agent."),
+                       record.getMessage(), details(record))
         except Exception:  # A value can fail or have no UTF-8 form. Hermes prints that error, and its log has no such line.
             self.handleError(record)
 
 
-def send_log_to(write: Callable[[int, str], None]) -> None:
-    logger.addHandler(LogHandler(write))
-    logger.setLevel(logging.INFO)
+def details(record: logging.LogRecord) -> str:
+    """The error and the place in the code that belong to a line of the log, as `logging.Formatter` writes them."""
+    lines = logging.Formatter()
+    error = record.exc_text or (lines.formatException(record.exc_info) if record.exc_info else "")
+    place = lines.formatStack(record.stack_info) if record.stack_info else ""
+    return "\n".join(filter(None, (error, place)))
+
+
+def connect(command: list[str], home: str | None, level: int, write: Write) -> None:
+    """Gives this Python what a program of Hermes has at its start: the command line, the home and the log."""
+    sys.argv = command
+    if home is not None:
+        os.environ["HERMES_HOME"] = home
+    root = logging.getLogger()
+    root.addHandler(LogHandler(write))
+    root.setLevel(level)
+    for name in NOISY_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
+    # Hermes: _line_buffer_piped_stdout in hermes_logging.py. A program without a stdout has None here.
+    if sys.stdout is not None and not sys.stdout.line_buffering:
+        with suppress(OSError, ValueError):
+            sys.stdout.reconfigure(line_buffering=True)
+    # Hermes: tools/skills_sync.py, which the gateway imports at its start. A character without a UTF-8 form becomes `?`.
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None:
+            with suppress(OSError, ValueError):
+                stream.reconfigure(encoding="utf-8", errors="replace")
+
+
+def flush() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        with suppress(Exception):  # A plugin can put its own object there.
+            stream.flush()
+
+
+def name_thread(name: str) -> None:
+    """The threads of the loader begin in Rust, and Python does not know their names."""
+    threading.current_thread().name = name
+
+
+def log_failure(name: str, level: int, text: str, error: BaseException) -> None:
+    logging.getLogger(name).log(level, text, exc_info=error)
+
+
+def print_failure(error: BaseException) -> None:
+    """What Python prints for an error that ends its thread."""
+    threading.excepthook(threading.ExceptHookArgs((type(error), error, error.__traceback__, threading.current_thread())))
 
 
 def short_number(number: float) -> str:
@@ -174,6 +233,7 @@ def description(manifest: PluginManifest) -> tuple[Shown, Shown, Shown, str, str
 
 def winners(manifests: list[PluginManifest]) -> list[int]:
     """The last manifest for each key, in the order of Hermes. YAML can give a key that is no text."""
+    {manifest.key or manifest.name for manifest in manifests}  # Hermes makes this set first, so a list as a key fails here.
     return list({manifest.key or manifest.name: index for index, manifest in enumerate(manifests)}.values())
 
 
@@ -212,6 +272,16 @@ class PluginContext:
     @property
     def plugin_id(self) -> str:
         return self.manifest.key or self.manifest.name
+
+    def has_capability(self, capability: str) -> bool:
+        if capability not in capabilities.CAPABILITY_REGISTRY:
+            capabilities.logger.debug("capability check for unknown id %r (plugin %s) — denied", capability, self.plugin_id)
+            return False
+        if has_grant(self.plugin_id):
+            raise MissingName("hermes_cli.plugins_context.PluginContext.has_capability",
+                              "config.yaml gives this plugin a right, and ferrmes has no rights of plugins.")
+        log_refusal(self.plugin_id, capability)
+        return False
 
     def has_plugin(self, plugin_id: str) -> bool:
         # A copy: another plugin can load in another thread.
@@ -293,8 +363,51 @@ class PluginContext:
             registration.dispose()
 
 
-def import_and_register(home: str, context: PluginContext) -> bool:
-    """Runs the code of the plugin. False: it has no `register`."""
+def has_grant(plugin_id: str) -> bool:
+    """Whether config.yaml gives the plugin a right. As in Hermes, a file that nobody can read gives none.
+
+    Hermes: _plugin_entry, granted_capabilities and _legacy_gate_set in hermes_cli/plugin_capabilities.py.
+    """
+    try:
+        config = safe_load((get_hermes_home() / "config.yaml").read_bytes())
+        entry = ((config.get("plugins") or {}).get("entries") or {}).get(plugin_id)
+    except Exception:
+        return False
+    if not isinstance(entry, dict):
+        return False
+    granted = entry.get("granted_capabilities")
+    if isinstance(granted, list) and any(
+            isinstance(one, str) and one.strip() in capabilities.CAPABILITY_REGISTRY for one in granted):
+        return True
+    return any(_legacy_key(entry, spec.legacy_path) for spec in capabilities.CAPABILITY_REGISTRY.values())
+
+
+def _legacy_key(entry: object, path: tuple[str, ...]) -> bool:
+    for name in path:
+        if not isinstance(entry, dict):
+            return False
+        entry = entry.get(name)
+    return bool(path and entry)
+
+
+def log_refusal(plugin_id: str, capability: str) -> None:
+    capabilities.logger.info("capability_check plugin=%s capability=%s decision=deny checked_by=plugin_capability_granted "
+                             "evidence=not granted", plugin_id, capability)
+
+
+def new_context(home: str, manifest: PluginManifest, registry: Registry) -> PluginContext:
+    """The `ctx` for one load. Before each load, Hermes asks if the plugin can replace a tool of Hermes, and logs the answer.
+    With a right in config.yaml the answer would not be true here, so the log has no line."""
+    context = PluginContext(manifest, registry)
+    if not with_home(home, has_grant, context.plugin_id):
+        log_refusal(context.plugin_id, "tools.override")
+    return context
+
+
+def import_and_register(home: str, context: PluginContext, thread: str | None) -> bool:
+    """Runs the code of the plugin. False: it has no `register`. `thread` is the name of a thread that is only for it."""
+    if thread is not None:
+        name_thread(thread)
     return with_home(home, _import_and_register, context)
 
 
@@ -418,3 +531,40 @@ def resolve_plugin_load_order(manifests: Mapping[str, PluginManifest]) -> list[s
         ordered.extend(ready)
         sorter.done(*ready)
     return ordered
+
+
+def sweep_pending_deletes(home: str) -> None:
+    """Deletes the plugins that an earlier gateway still used when the person removed them. A file `<name>.path` names a
+    folder that could not move to here.
+
+    Hermes: sweep_pending_plugin_deletes in hermes_cli/plugins_cmd_remove.py.
+    """
+    root = Path(home) / "cache/plugin-pending-delete"
+    if not root.is_dir():
+        return
+    for entry in root.iterdir():
+        if entry.suffix == ".path" and entry.is_file():
+            held = Path(entry.read_text(encoding="utf-8-sig").strip())
+            _remove_tree(held)
+            if not held.exists():
+                entry.unlink(missing_ok=True)
+        else:
+            _remove_tree(entry)
+
+
+def _remove_tree(path: Path) -> None:
+    """Also deletes files in a folder that is read-only. What is left is for the next start.
+
+    Hermes: rmtree_readonly in utils/files.py.
+    """
+    def on_error(function: Callable, name: str, error: BaseException) -> None:
+        if not isinstance(error, PermissionError):
+            raise error
+        for one in (os.path.dirname(name), name):
+            if one:
+                with suppress(OSError):
+                    os.chmod(one, os.stat(one).st_mode | stat.S_IWUSR | stat.S_IXUSR)
+        function(name)
+
+    with suppress(OSError):
+        shutil.rmtree(path, onexc=on_error)

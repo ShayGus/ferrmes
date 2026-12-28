@@ -1136,6 +1136,10 @@ dependencies = [
  "dotenvy",
  "fastrand",
  "ferrmes-channels",
+ "ferrmes-plugin-library",
+ "ferrmes-plugins",
+ "ferrmes-program-folder",
+ "ferrmes-python-sys",
  "ferrmes-redact",
  "ferrmes-storage",
  "ferrmes-types",
@@ -1146,6 +1150,8 @@ dependencies = [
  "hyper-util",
  "indexmap",
  "openssl",
+ "pyo3-build-config",
+ "pyo3-ffi",
  "regex",
  "reqwest",
  "rusqlite",
@@ -1267,6 +1273,7 @@ name = "ferrmes-plugins"
 version = "0.1.0"
 dependencies = [
  "ferrmes-plugin-library",
+ "ferrmes-program-folder",
  "ferrmes-python-sys",
  "ferrmes-types",
  "ferrmes-yaml",
@@ -1281,15 +1288,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrmes-program-folder"
+version = "0.1.0"
+dependencies = [
+ "base16ct",
+ "ferrmes-plugin-library",
+ "sha2",
+ "thiserror",
+]
+
+[[package]]
 name = "ferrmes-python-sys"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "libc",
  "libsqlite3-sys",
  "pyo3",
  "pyo3-build-config",
  "pyo3-ffi",
  "rusqlite",
+ "serde_json",
  "tempfile",
  "thiserror",
 ]

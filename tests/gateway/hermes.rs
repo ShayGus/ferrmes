@@ -137,6 +137,15 @@ impl<'a> Case<'a> {
         if let Some(text) = case.get("dotenv") {
             write_settings(&home.join(".env"), as_str(text), &case["dotenv_is"]);
         }
+        for (name, text) in case["files"].as_object().into_iter().flatten() {
+            let path = home.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let folder = format!("{}/", home.display());
+            std::fs::write(path, as_str(text).replace("HOME/", &folder)).unwrap();
+        }
+        for name in case["read_only"].as_array().into_iter().flatten() {
+            set_mode(&home.join(as_str(name)), &json!("555"));
+        }
         if case.get("log_is_a_file").is_some() {
             std::fs::write(home.join("logs"), "").unwrap();
         }
@@ -166,8 +175,8 @@ impl<'a> Case<'a> {
             command_with_umask(&self.shown, umask, self.facts.get("profile").is_none());
         let options = options.and_then(Value::as_array);
         command.args(options.into_iter().flatten().map(as_str));
-        // Only the cases of the log compare stderr.
-        if self.facts.get("replies").is_none() {
+        // Only the cases of the log and of the plugins compare stderr.
+        if self.facts.get("replies").is_none() && self.facts.get("quiet") != Some(&json!(false)) {
             command.arg("--quiet");
         }
         if self.facts.get("service").is_some() {
@@ -303,7 +312,7 @@ impl<'a> Case<'a> {
         // Both find the same folder with the record of the first gateway.
         command.env("HOME", self.home.parent().unwrap());
         let mut second = Gateway::of(folder, other.home.clone(), command.spawn().unwrap());
-        second.wait_for_the_socket().await;
+        second.wait_for_the_start().await;
         second.send_signal(Signal::INT);
         let exit_code = second.wait().await.code();
         let first_runs = first.process.try_wait().unwrap().is_none();
@@ -317,7 +326,7 @@ impl<'a> Case<'a> {
         let end = end_of(&mut first).await;
         // As in Python, the end by a signal is a negative number.
         let exit_code = end.code().or_else(|| end.signal().map(|signal| -signal));
-        gateway.wait_for_the_socket().await;
+        gateway.wait_for_the_start().await;
         json!({"first_exit_code": exit_code})
     }
 
@@ -461,7 +470,7 @@ async fn run(case: &Value) -> Value {
     let case = Case::prepare(case, folder.path());
     let process = case.command(case.facts.get("options"), None).spawn();
     let mut gateway = Gateway::of(folder, case.home.clone(), process.unwrap());
-    gateway.wait_for_the_socket().await;
+    gateway.wait_for_the_start().await;
     let modes: Map<String, Value> = [".", FILES[0], FILES[1], FILES[2]]
         .into_iter()
         .map(|name| (name.to_owned(), case.mode(name).into()))
@@ -673,6 +682,18 @@ async fn start_beside_a_first(case: &Value) -> Value {
         .env("HERMES_GATEWAY_LOCK_DIR", &first.locks)
         .stdout(Stdio::piped());
     let mut second = Gateway::of(folder, prepared.home.clone(), command.spawn().unwrap());
+    if case.get("signal").is_some() {
+        let log = prepared.home.join("logs/agent.log");
+        soon(async {
+            while !std::fs::read_to_string(&log)
+                .is_ok_and(|log| log.contains("Replacing existing gateway"))
+            {
+                tokio::time::sleep(A_MOMENT).await;
+            }
+        })
+        .await;
+        second.send_signal(Signal::INT);
+    }
     let stays = second.opens_its_socket().await;
     let first_runs = first.runs();
     if stays {
@@ -807,7 +828,7 @@ async fn stop_during_a_turn(case: &Value) -> (Value, Duration) {
         .command(Some(&json!(["--sessions-only"])), None)
         .spawn();
     let mut gateway = Gateway::of(folder, prepared.home.clone(), process.unwrap());
-    gateway.wait_for_the_socket().await;
+    gateway.wait_for_the_start().await;
     let (mut client, mut other) = (gateway.connect().await, gateway.connect().await);
     let chat = client.new_chat().await;
     let message = |id: &str, text: &str| json!({"session_id": chat, "input_id": id, "text": text});
@@ -1149,7 +1170,7 @@ async fn write_a_log(case: &Value) -> (Value, bool) {
         .stderr(File::create(&errors).unwrap())
         .spawn();
     let mut gateway = Gateway::of(folder, prepared.home.clone(), process.unwrap());
-    gateway.wait_for_the_socket().await;
+    gateway.wait_for_the_start().await;
     ask_for_the_log(case, &gateway, &model).await;
     if case.get("starts_a_second").is_some() {
         gateway.send_signal(Signal::STOP);

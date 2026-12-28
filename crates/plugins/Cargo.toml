@@ -2,7 +2,7 @@
 name = "ferrmes-plugins"
 version.workspace = true
 edition.workspace = true
-description = "Finds and loads the folder plugins of a Hermes home in the Python inside ferrmes. No program uses it yet."
+description = "Finds and loads the folder plugins of a Hermes home in the Python inside ferrmes."
 repository.workspace = true
 publish.workspace = true
 
@@ -10,17 +10,18 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-ferrmes-plugin-library = { path = "../plugin-library" }
+ferrmes-plugin-library.workspace = true
 ferrmes-python-sys = { path = "../python-sys" }
 ferrmes-types.workspace = true
 ferrmes-yaml.workspace = true
 pyo3.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+ferrmes-program-folder = { path = "../program-folder" }
 pretty_assertions.workspace = true
-serde_json.workspace = true
 tempfile.workspace = true
 tracing-subscriber.workspace = true
 

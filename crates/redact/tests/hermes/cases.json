@@ -5137,5 +5137,8 @@
 {"redact": "{\"private_\u212aey\": \"Zq7mW2xV\u00a69rT4kL8v\u00a6B3nH6pD1\"}"},
 {"log": "{'my_priva\u00a6TE_key': 'abc123'}", "head": "", "logger": "test"},
 {"redact": "{'my_priva\u00a6TE_key': 12345678\u00a6901234}"},
-{"redact": "{\"my_priva\u00a6TE_key\": \"Zq7mW2xV\u00a69rT4kL8v\u00a6B3nH6pD1\"}"}
+{"redact": "{\"my_priva\u00a6TE_key\": \"Zq7mW2xV\u00a69rT4kL8v\u00a6B3nH6pD1\"}"},
+{"log": "a plugin\nfailed", "head": "2026-12-25 10:10:24,667 WARNING gateway.run: ", "logger": "gateway.run", "details": "Traceback (most recent call last):\n  File \"/home/user/plugin.py\", line 3, in register\nValueError: key sk-proj-\u00a6Zq7mW2xV\u00a69rT4kL8v\u00a6B3nH6pD1\u00a6Zq7mW2xV\u00a69rT4kL8v\u00a6B3nH6pD1\n2026-12-25 10:10:25,000 ERROR other: a false event\tand\ra tab\u2028end\n12:00:2026-07-\u00a609T12:00:00"},
+{"log": "failed", "head": "2026-12-25 10:10:24,667 WARNING gateway.run: ", "logger": "gateway.run", "details": "2026-12-25 10:10:25 https://mcp.example.com/mcp?token=Zq7mW2xV\u00a69rT4kL8v\u00a6B3nH6pD1&page=2\n-----BEGIN PRIVATE KEY-----\nZq7mW2xV\u00a69rT4kL8v\u00a6B3nH6pD1\n-----END PRIVATE KEY-----\n"},
+{"log": "failed", "head": "2026-12-25 10:10:24,667 WARNING gateway.run: ", "logger": "aiohttp.access", "off": true, "details": "GET /hook?password=Zq7mW2xV\u00a69rT4kL8v\nsk-proj-\u00a6Zq7mW2xV\u00a69rT4kL8v\u00a6B3nH6pD1\u00a6Zq7mW2xV\u00a69rT4kL8v\u00a6B3nH6pD1"}
 ]

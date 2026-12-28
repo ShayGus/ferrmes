@@ -15,6 +15,8 @@
     gateway_oracle.py HERMES CASES records                      judges the records of a first gateway in the JSON file
     gateway_oracle.py HERMES CASES limits                       reads what model servers say about their limits
     gateway_oracle.py HERMES CASES numbers [PART OF A NAME]     reads each value as a time and as the size of the log
+    gateway_oracle.py HERMES CASES plugins [PART OF A NAME]     starts gateways with plugins in their homes
+    gateway_oracle.py HERMES CASES hooks [PART OF A NAME]       starts gateways with hooks in their homes
 
 HERMES is the Hermes source directory. See test-kit/README.md, "Answers for the gateway in Rust",
 for the test environment and how to save a complete set of answers.
@@ -105,6 +107,10 @@ EVENTS = {
     ("tui_gateway.ws", "ws parse error peer"),
 }
 
+# The lines of the gateway that `plugins` looks for. The first two show at which moment of the start the plugins write.
+START_LINES = ("INFO gateway.control_socket: Gateway control socket listening", "INFO gateway.run: Starting Hermes Gateway",
+               "WARNING gateway.run: plugin discovery failed at gateway startup")
+
 
 def start_time(pid):
     return int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19])
@@ -130,6 +136,11 @@ class Run:
             (self.home / "gateway_state.json").chmod(int(mode, 8))
         if text := case.get("dotenv"):
             self.write_settings(".env", text, case.get("dotenv_is"))
+        for name, text in case.get("files", {}).items():
+            (self.home / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.home / name).write_text(text.replace("HOME/", f"{self.home}/"))
+        for name in case.get("read_only", []):
+            (self.home / name).chmod(0o555)
         if case.get("log_is_a_file"):
             (self.home / "logs").touch()
         if case.get("managed"):
@@ -449,6 +460,13 @@ def in_firsts(cases):
             env = case.get("env", {}) | {"HERMES_GATEWAY_LOCK_DIR": str(first.locks)}
             run = Run(Path(folder), case | {"env": env})
             try:
+                if name := case.get("signal"):
+                    begin = time.monotonic()
+                    while b"Replacing existing gateway" not in read(run.home / "logs" / "agent.log"):
+                        if time.monotonic() - begin > PATIENCE:
+                            raise RuntimeError("it does not replace the first one")
+                        time.sleep(0.1)
+                    run.process.send_signal(getattr(signal, name))
                 run.wait_until_ready()
                 found = {"stays": True} | first.left()
                 run.process.send_signal(signal.SIGINT)
@@ -1235,6 +1253,80 @@ def in_logs(cases):
     return at_the_same_time(answer, cases)
 
 
+def lines_of_plugins(text, loggers, counts=False):
+    """The lines of these loggers without their time, and the lines that say how far the start of the gateway is."""
+    line = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} ([A-Z][A-Za-z0-9 ]*? ([^ :]+): .*)")
+    found, is_known = [], True
+    for one in text.splitlines():
+        if match := line.fullmatch(one):
+            start = next((start for start in START_LINES if match[1].startswith(start)), None)
+            if match[1].endswith("hook(s) loaded"):
+                start = match[1]
+            counts, is_known, one = match[2] in loggers or start is not None, True, start or match[1]
+        # In a traceback, only the places in the home are the same in ferrmes.
+        if one.startswith('  File "'):
+            is_known = one.startswith('  File "HOME')
+        # A line without a time belongs to the line before it.
+        if counts and (is_known or not one.startswith("  ")):
+            found.append(one)
+    return found
+
+
+def in_plugins(cases):
+    """Starts a gateway with plugins, waits for the files that they write, and stops it."""
+    WORK.mkdir(parents=True, exist_ok=True)
+
+    def answer(case):
+        with tempfile.TemporaryDirectory(dir=WORK) as folder:
+            empty = Path(folder) / "no-plugins"
+            empty.mkdir()
+            # The plugins that come with Hermes need parts that ferrmes does not have yet.
+            run = Run(Path(folder), {**case, "env": {"HERMES_BUNDLED_PLUGINS": str(empty), **case.get("env", {})}})
+            begin = time.monotonic()
+            try:
+                if signals := case.get("signals"):
+                    # The plugin loads, and the command waits for it when the banner is there for some time.
+                    while not (run.home / "loading").exists() or "Press Ctrl+C" not in run.output.read_text():
+                        if time.monotonic() - begin > PATIENCE:
+                            raise NotReady(run.process.poll(), run.errors.read_text())
+                        time.sleep(0.1)
+                    time.sleep(4)
+                    for name in signals:
+                        run.process.send_signal(getattr(signal, name))
+                        time.sleep(0.5)
+                    (run.home / "go").touch()
+                elif not case.get("ends"):
+                    run.wait_until_ready()
+                    while not all((run.home / name).exists() for name in case.get("waits_for", [])):
+                        if time.monotonic() - begin > PATIENCE:
+                            raise NotReady(run.process.poll(), run.errors.read_text())
+                        time.sleep(0.1)
+                    run.process.send_signal(signal.SIGTERM)
+                exit_code = run.process.wait(PATIENCE)
+            finally:
+                end_all(folder)
+            for name in case.get("read_only", []):
+                if (run.home / name).exists():
+                    (run.home / name).chmod(0o755)
+            read_text = lambda path: run.without_names(path.read_text()) if path.exists() else ""
+            loggers = {"hermes_cli.plugins", "hermes_cli.plugin_capabilities", *case.get("loggers", [])}
+            logs = {name: lines_of_plugins(read_text(run.home / "logs" / name), loggers)
+                    for name in ("agent.log", "errors.log", "gateway.log")}
+            said = {"stderr": lines_of_plugins(read_text(run.errors), loggers, True),
+                    "stdout": [line for line in read_text(run.output).splitlines() if line and line[0] not in "┌│├└"]}
+            ran = run.home / "ran.json"
+            state = {}
+            if case.get("state"):
+                last = json.loads((run.home / "gateway_state.json").read_text())
+                state["state"] = {name: last[name] for name in ("gateway_state", "exit_reason")}
+                state["state"]["has_pid_file"] = (run.home / "gateway.pid").exists()
+            return {"name": case["name"], "exit_code": exit_code, "logs": logs, "said": said,
+                    "ran": json.loads(ran.read_text()) if ran.exists() else None,
+                    "left": [name for name in case.get("looks_for", []) if (run.home / name).exists()], **state}
+
+    return at_the_same_time(answer, cases)
+
+
 def in_rotations(cases):
     """Writes to a log file with the code of Hermes, and returns all files and their rights."""
     sys.path.insert(0, HERMES)
@@ -1579,6 +1671,10 @@ PARTS = {
     "records": in_records,
     "limits": in_limits,
     "numbers": in_numbers,
+    "plugins": in_plugins,
+    "hooks": in_plugins,
 }
+# A shell that starts this script in the background lets it ignore Ctrl-C, and Hermes would inherit that.
+signal.signal(signal.SIGINT, signal.default_int_handler)
 cases = json.loads(Path(CASES).read_text())[PART]
 print(json.dumps(PARTS[PART](cases), indent=2, ensure_ascii=False))

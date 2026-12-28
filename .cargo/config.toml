@@ -1,3 +1,9 @@
 # PyO3 asks this program which Python it builds for. Another Python on the computer has another version, or no headers.
 [env]
 PYO3_PYTHON = { value = "crates/python-sys/python.sh", relative = true }
+# The functions and tables that the SQLite of Hermes has and the one of rusqlite does not: a plugin sees the SQLite of
+# ferrmes. SQLITE_ENABLE_DBPAGE_VTAB and the number of values come from the container image of Hermes, the others are in each
+# Python that Hermes installs.
+LIBSQLITE3_FLAGS = """
+-DSQLITE_ENABLE_DBPAGE_VTAB -DSQLITE_ENABLE_FTS4 -DSQLITE_ENABLE_GEOPOLY -DSQLITE_ENABLE_MATH_FUNCTIONS \
+-DSQLITE_ENABLE_PERCENTILE -DSQLITE_MAX_VARIABLE_NUMBER=250000"""

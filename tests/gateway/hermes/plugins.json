@@ -1,0 +1,384 @@
+[
+  {
+    "name": "no plugin",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": []
+    },
+    "ran": null,
+    "left": []
+  },
+  {
+    "name": "a plugin and one that fails",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=bad capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "WARNING hermes_cli.plugins: Failed to load plugin 'bad': No module named 'nothing_here'",
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "INFO my.plugin: an info line",
+        "Level 25 my.plugin: a level of its own",
+        "WARNING my.plugin: part of 2",
+        "CRITICAL my.plugin: token=***",
+        "WARNING my.plugin: two lines",
+        "WARNING httpx: a warning of a library",
+        "INFO root: a line without a name",
+        "ERROR my.plugin: it failed",
+        "Traceback (most recent call last):",
+        "  File \"HOME/plugins/one/__init__.py\", line 37, in register",
+        "    1 / 0",
+        "    ~~^~~",
+        "ZeroDivisionError: division by zero",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 1 enabled",
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "WARNING my.plugin: a warning after the start",
+        "INFO hermes_plugins.one: a line of the module",
+        "INFO gateway.mine: a line for the gateway"
+      ],
+      "errors.log": [
+        "WARNING hermes_cli.plugins: Failed to load plugin 'bad': No module named 'nothing_here'",
+        "WARNING my.plugin: part of 2",
+        "CRITICAL my.plugin: token=***",
+        "WARNING my.plugin: two lines",
+        "WARNING httpx: a warning of a library",
+        "ERROR my.plugin: it failed",
+        "Traceback (most recent call last):",
+        "  File \"HOME/plugins/one/__init__.py\", line 37, in register",
+        "    1 / 0",
+        "    ~~^~~",
+        "ZeroDivisionError: division by zero",
+        "WARNING my.plugin: a warning after the start"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO hermes_plugins.one: a line of the module",
+        "INFO gateway.mine: a line for the gateway"
+      ]
+    },
+    "said": {
+      "stderr": [
+        "on stderr",
+        "WARNING my.plugin: a warning after the start"
+      ],
+      "stdout": [
+        "on stdout",
+        "without an end of its line"
+      ]
+    },
+    "ran": {
+      "thread": "plugin-load:one",
+      "is_main_thread": false,
+      "signal": "ValueError('signal only works in main thread of the main interpreter')",
+      "command": [
+        "hermes",
+        "gateway",
+        "run"
+      ],
+      "stdout": [
+        "utf-8",
+        true
+      ],
+      "executable": [
+        0,
+        true,
+        ""
+      ]
+    },
+    "left": [
+      "later"
+    ]
+  },
+  {
+    "name": "safe mode",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO hermes_cli.plugins: HERMES_SAFE_MODE=1 — plugin discovery skipped",
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": []
+    },
+    "ran": null,
+    "left": []
+  },
+  {
+    "name": "a plugin that does not return, and one that uses all of its time",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=busy capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=slow capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "WARNING hermes_cli.plugins: Failed to load plugin 'slow': load timed out after 1s (import + register() never returned)",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 1 enabled",
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ],
+      "errors.log": [
+        "WARNING hermes_cli.plugins: Failed to load plugin 'slow': load timed out after 1s (import + register() never returned)"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": []
+    },
+    "ran": null,
+    "left": []
+  },
+  {
+    "name": "a plugin without a limit of time",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 1 found, 1 enabled",
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": []
+    },
+    "ran": [
+      "plugin-discovery",
+      "signal only works in main thread of the main interpreter"
+    ],
+    "left": []
+  },
+  {
+    "name": "a plugin that wants to stop the program",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "WARNING hermes_cli.plugins: Failed to load plugin 'one': SystemExit(3) raised during import/register()",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 1 found, 0 enabled",
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ],
+      "errors.log": [
+        "WARNING hermes_cli.plugins: Failed to load plugin 'one': SystemExit(3) raised during import/register()"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": []
+    },
+    "ran": null,
+    "left": []
+  },
+  {
+    "name": "a plugin that raises KeyboardInterrupt",
+    "exit_code": 0,
+    "logs": {
+      "agent.log": [
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted"
+      ],
+      "errors.log": [],
+      "gateway.log": []
+    },
+    "said": {
+      "stderr": [
+        "Exception in thread plugin-discovery:",
+        "Traceback (most recent call last):",
+        "  File \"HOME/plugins/one/__init__.py\", line 2, in register",
+        "    raise KeyboardInterrupt",
+        "KeyboardInterrupt"
+      ],
+      "stdout": [
+        "Gateway stopped."
+      ]
+    },
+    "ran": null,
+    "left": []
+  },
+  {
+    "name": "a name that is a list",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "WARNING hermes_cli.plugins: background plugin discovery failed",
+        "Traceback (most recent call last):",
+        "TypeError: cannot use 'list' as a set element (unhashable type: 'list')",
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "WARNING gateway.run: plugin discovery failed at gateway startup",
+        "Traceback (most recent call last):",
+        "TypeError: cannot use 'list' as a set element (unhashable type: 'list')"
+      ],
+      "errors.log": [
+        "WARNING hermes_cli.plugins: background plugin discovery failed",
+        "Traceback (most recent call last):",
+        "TypeError: cannot use 'list' as a set element (unhashable type: 'list')",
+        "WARNING gateway.run: plugin discovery failed at gateway startup",
+        "Traceback (most recent call last):",
+        "TypeError: cannot use 'list' as a set element (unhashable type: 'list')"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "WARNING gateway.run: plugin discovery failed at gateway startup",
+        "Traceback (most recent call last):",
+        "TypeError: cannot use 'list' as a set element (unhashable type: 'list')"
+      ]
+    },
+    "said": {
+      "stderr": [
+        "WARNING gateway.run: plugin discovery failed at gateway startup",
+        "Traceback (most recent call last):",
+        "TypeError: cannot use 'list' as a set element (unhashable type: 'list')"
+      ],
+      "stdout": []
+    },
+    "ran": null,
+    "left": []
+  },
+  {
+    "name": "a plugin that asks for its rights",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=llm.side_question decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 1 found, 1 enabled",
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": []
+    },
+    "ran": [
+      false,
+      false,
+      false
+    ],
+    "left": []
+  },
+  {
+    "name": "plugins that an earlier gateway could not delete",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": []
+    },
+    "ran": null,
+    "left": [
+      "cache/plugin-pending-delete",
+      "plugins/other"
+    ]
+  },
+  {
+    "name": "Ctrl-C while a plugin loads",
+    "exit_code": 0,
+    "logs": {
+      "agent.log": [
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 1 found, 1 enabled"
+      ],
+      "errors.log": [],
+      "gateway.log": []
+    },
+    "said": {
+      "stderr": [],
+      "stdout": [
+        "Gateway stopped."
+      ]
+    },
+    "ran": null,
+    "left": [
+      "loaded"
+    ]
+  },
+  {
+    "name": "Ctrl-C two times while a plugin loads",
+    "exit_code": 0,
+    "logs": {
+      "agent.log": [
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted"
+      ],
+      "errors.log": [],
+      "gateway.log": []
+    },
+    "said": {
+      "stderr": [],
+      "stdout": [
+        "Gateway stopped."
+      ]
+    },
+    "ran": null,
+    "left": []
+  },
+  {
+    "name": "SIGTERM while a plugin loads",
+    "exit_code": -15,
+    "logs": {
+      "agent.log": [
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted"
+      ],
+      "errors.log": [],
+      "gateway.log": []
+    },
+    "said": {
+      "stderr": [],
+      "stdout": []
+    },
+    "ran": null,
+    "left": []
+  }
+]

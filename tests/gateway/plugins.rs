@@ -1,0 +1,274 @@
+//! Compares gateways that have plugins or hooks in their homes with the answers of Hermes in `hermes/plugins.json` and
+//! `hermes/hooks.json`, which come from `in_plugins` in `test-kit/gateway_oracle.py`.
+
+use std::{
+    fs,
+    os::unix::process::ExitStatusExt,
+    path::Path,
+    process::Command,
+    time::{Duration, Instant},
+};
+
+use futures_util::future::join_all;
+use rustix::process::Signal;
+use serde_json::{Value, json};
+
+use crate::{
+    hermes::{CONFIG, Case, as_str, cases},
+    kit::{A_MOMENT, Gateway, end_of, program, soon},
+};
+
+/// The lines of the gateway that the oracle looks for too. The first two show at which moment of the start the plugins
+/// write.
+const START_LINES: [&str; 3] = [
+    "INFO gateway.control_socket: Gateway control socket listening",
+    "INFO gateway.run: Starting Hermes Gateway",
+    "WARNING gateway.run: plugin discovery failed at gateway startup",
+];
+/// How long the last search of the start can take after the gateway answers.
+const REST_OF_THE_START: Duration = Duration::from_secs(20);
+
+/// Ticket ferrmes-1ca.2: the gateway loads plugins at the moment when Hermes does, with the same lines in each log.
+#[tokio::test]
+async fn the_gateway_starts_plugins_as_in_hermes() {
+    let cases = cases("plugins", include_str!("hermes/plugins.json"));
+    join_all(cases.iter().map(async |(case, expected)| {
+        assert_eq!(run(case, expected).await, *expected);
+    }))
+    .await;
+}
+
+/// Ticket ferrmes-1ca.10: each folder in `hooks` with a HOOK.yaml and a handler.py loads at the start of the gateway, and
+/// gets `gateway:startup`. The lines, the moments and the ways in which a hook can end the gateway are those of Hermes.
+#[tokio::test]
+async fn the_gateway_loads_hooks_and_tells_them_of_its_start() {
+    let cases = cases("hooks", include_str!("hermes/hooks.json"));
+    join_all(cases.iter().map(async |(case, expected)| {
+        assert_eq!(run(case, expected).await, *expected);
+    }))
+    .await;
+}
+
+async fn run(case: &Value, expected: &Value) -> Value {
+    let folder = tempfile::tempdir().unwrap();
+    let mut settings = case.clone();
+    settings["quiet"] = false.into();
+    let prepared = Case::prepare(&settings, folder.path());
+    let (output, errors) = (folder.path().join("output"), folder.path().join("errors"));
+    let process = prepared
+        .command(None, None)
+        .stdout(fs::File::create(&output).unwrap())
+        .stderr(fs::File::create(&errors).unwrap())
+        .spawn()
+        .unwrap();
+    let number = process.id().to_string();
+    let names = |name: &str| -> Vec<String> {
+        let names = case[name].as_array().into_iter().flatten();
+        names.map(|name| as_str(name).to_owned()).collect()
+    };
+    let read = |path: &Path| {
+        let text = fs::read_to_string(path).unwrap_or_default();
+        text.replace(prepared.home.to_str().unwrap(), "HOME")
+            .replace(&number, "PID")
+    };
+    let loggers = [
+        names("loggers"),
+        vec![
+            "hermes_cli.plugins".to_owned(),
+            "hermes_cli.plugin_capabilities".to_owned(),
+        ],
+    ]
+    .concat();
+    let found = || {
+        let lines = |path: &Path, counts| lines_of_plugins(&read(path), &loggers, counts);
+        let logs = ["agent.log", "errors.log", "gateway.log"];
+        let logs = logs.map(|name| {
+            let lines = lines(&prepared.home.join("logs").join(name), false);
+            (name.to_owned(), json!(lines))
+        });
+        let output = read(&output);
+        let said = output.lines();
+        let said = said.filter(|line| !line.is_empty() && !line.starts_with(['┌', '│', '├', '└']));
+        let ran = fs::read_to_string(prepared.home.join("ran.json"));
+        let mut left = names("looks_for");
+        left.retain(|name| prepared.home.join(name).exists());
+        json!({
+            "name": case["name"],
+            "exit_code": expected["exit_code"],
+            "logs": serde_json::Map::from_iter(logs),
+            "said": {"stderr": lines(&errors, true), "stdout": said.collect::<Vec<_>>()},
+            "ran": ran.map_or(Value::Null, |text| serde_json::from_str(&text).unwrap()),
+            "left": left,
+        })
+    };
+    let mut gateway = Gateway::of(folder, prepared.home.clone(), process);
+    let signals = names("signals");
+    if !signals.is_empty() {
+        wait_for_the_file(&prepared.home.join("loading")).await;
+        // The log has a thread of its own, and SIGTERM can end the process before that thread wrote the line of the loader.
+        soon(async {
+            while found()["logs"]["agent.log"] == json!([]) {
+                tokio::time::sleep(A_MOMENT).await;
+            }
+        })
+        .await;
+        for name in signals {
+            gateway.send_signal(match &*name {
+                "SIGINT" => Signal::INT,
+                "SIGTERM" => Signal::TERM,
+                _ => unreachable!("{name}"),
+            });
+            // The system can make one signal of two that come at the same time. The script waits too.
+            tokio::time::sleep(A_MOMENT * 25).await;
+        }
+        fs::write(prepared.home.join("go"), "").unwrap();
+    } else if case.get("ends").is_none() {
+        gateway.wait_for_the_start().await;
+        // The gateway serves its clients while the last search for plugins still runs. When something is missing after
+        // the time for it, the comparison shows what.
+        let end = Instant::now() + REST_OF_THE_START;
+        let is_missing = || {
+            let found = found();
+            ["logs", "left"]
+                .iter()
+                .any(|part| found[part] != expected[part])
+        };
+        while is_missing() && Instant::now() < end {
+            tokio::time::sleep(A_MOMENT * 10).await;
+        }
+        gateway.send_signal(Signal::TERM);
+    }
+    let ended = gateway.wait().await;
+    // As Python gives it: a process that a signal ended has the negative number of the signal.
+    let exit_code = ended.code().or(ended.signal().map(|signal| -signal));
+    let mut found = found();
+    found["exit_code"] = json!(exit_code);
+    if case.get("state").is_some() {
+        found["state"] = state_at_the_end(&gateway);
+    }
+    found
+}
+
+fn state_at_the_end(gateway: &Gateway) -> Value {
+    let state = gateway.state();
+    json!({
+        "gateway_state": state["gateway_state"],
+        "exit_reason": state["exit_reason"],
+        "has_pid_file": gateway.home().join("gateway.pid").exists(),
+    })
+}
+
+async fn wait_for_the_file(path: &Path) {
+    soon(async {
+        while !path.exists() {
+            tokio::time::sleep(A_MOMENT).await;
+        }
+    })
+    .await;
+}
+
+/// The lines of these loggers without their time, and the lines that say how far the start of the gateway is. The oracle
+/// has the same function.
+fn lines_of_plugins(text: &str, loggers: &[String], counts: bool) -> Vec<String> {
+    let mut found = Vec::new();
+    let (mut counts, mut is_known) = (counts, true);
+    for line in text.lines() {
+        let mut line = line;
+        if let Some((event, logger)) = event_of(line) {
+            let start = START_LINES.iter().find(|start| event.starts_with(**start));
+            counts = start.is_some()
+                || event.ends_with(" hook(s) loaded")
+                || loggers.iter().any(|one| one == logger);
+            is_known = true;
+            line = start.map_or(event, |start| start);
+        }
+        // In a traceback, only the places in the home are the same as in Hermes.
+        if line.starts_with("  File \"") {
+            is_known = line.starts_with("  File \"HOME");
+        }
+        // A line without a time belongs to the line before it.
+        if counts && (is_known || !line.starts_with("  ")) {
+            found.push(line.to_owned());
+        }
+    }
+    found
+}
+
+/// Takes the time from a line such as `2026-01-02 03:04:05,678 WARNING name: text`. Returns the rest and the name.
+fn event_of(line: &str) -> Option<(&str, &str)> {
+    let (time, event) = line.split_at_checked("2026-01-02 03:04:05,678 ".len())?;
+    chrono::NaiveDateTime::parse_from_str(time.trim_end(), "%Y-%m-%d %H:%M:%S,%3f").ok()?;
+    let (head, _) = event.split_once(": ")?;
+    Some((event, head.rsplit_once(' ')?.1))
+}
+
+/// Ticket ferrmes-1ca.2: a plugin that works for a long time does not stop the other work of the gateway, and not its end.
+/// This one never gives Python to another thread, because the search of a pattern in C does not.
+#[tokio::test]
+async fn a_plugin_that_holds_python_does_not_stop_the_gateway() {
+    let plugin = r#"
+import os, re, threading, time
+from pathlib import Path
+
+home = Path(os.environ["HERMES_HOME"])
+
+
+def work():
+    while not (home / "gateway.sock").exists():
+        time.sleep(0.05)
+    (home / "holds").touch()
+    re.match("(a+)+$", "a" * 60 + "b")
+    (home / "ended").touch()
+
+
+def register(ctx):
+    threading.Thread(target=work).start()
+"#;
+    let case = json!({
+        "config": format!("{CONFIG}plugins: {{enabled: [busy]}}\n"),
+        "files": {"plugins/busy/plugin.yaml": "name: busy\n", "plugins/busy/__init__.py": plugin},
+    });
+    let folder = tempfile::tempdir().unwrap();
+    let prepared = Case::prepare(&case, folder.path());
+    let process = prepared.command(None, None).spawn().unwrap();
+    let mut gateway = Gateway::of(folder, prepared.home.clone(), process);
+    wait_for_the_file(&gateway.home().join("holds")).await;
+    let mut client = gateway.connect().await;
+    client.new_chat().await;
+    client.close().await;
+    gateway.send_signal(Signal::TERM);
+    assert_eq!(gateway.wait().await.code(), Some(1));
+    assert!(!gateway.home().join("ended").exists());
+}
+
+/// Decision ferrmes-mma.20: a gateway without its Python does not start, and says what is missing. The other commands
+/// need no Python.
+#[tokio::test]
+async fn a_program_without_its_folder_starts_no_gateway() {
+    // On the disk of the program, for a hard link. A copy is open for writing, and a child that another test starts at that
+    // moment keeps it open. The system does not start such a file.
+    let folder = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let home = folder.path().join("home");
+    fs::create_dir(&home).unwrap();
+    // Not a symbolic link: the program finds its folder at the end of one.
+    let alone = folder.path().join("ferrmes");
+    fs::hard_link(program(), &alone).unwrap();
+    let start = |arguments: &[&str]| {
+        let mut command = Command::new(&alone);
+        command
+            .args(arguments)
+            .env_clear()
+            .env("HOME", folder.path())
+            .env("HERMES_HOME", &home);
+        command
+    };
+    let output = soon(tokio::process::Command::from(start(&["gateway", "run"])).output())
+        .await
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let said = String::from_utf8(output.stderr).unwrap();
+    let expected = "ferrmes: this program is not in a folder with the Python of ferrmes.";
+    assert!(said.starts_with(expected), "{said}");
+    let mut other = start(&["sessions", "optimize"]).spawn().unwrap();
+    assert_eq!(end_of(&mut other).await.code(), Some(0));
+}

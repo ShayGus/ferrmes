@@ -6,6 +6,7 @@
 Each case is a temporary home without an account. It gets a new Python process, no plugin of Hermes and no network. The
 answer has the list of plugins, the number of functions for each hook, the lines in the log, and what the plugins wrote
 in the file `ran` of their home. `moves` has the answers for a profile whose folder moves. `context` has the public names of the `ctx` that a plugin gets.
+`hooks` has what the handlers in the homes of `profile_hooks.json` wrote for each event of a gateway with many profiles.
 """
 
 import json
@@ -132,6 +133,37 @@ def record_moves(place: Path) -> list:
     return answers
 
 
+def record_hooks(place: Path, case: dict) -> list:
+    import asyncio
+
+    from gateway.hooks import ProfileHookRegistries
+    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+
+    for home, files in case["homes"].items():
+        (place / home).mkdir()
+        for path, text in files.items():
+            file = place / home / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(text, encoding="utf-8")
+    for name, home in case["names"].items():
+        (place / name).symlink_to(place / home)
+    registries, ran = ProfileHookRegistries(), place / "ran"
+
+    async def send() -> list:
+        answers = []
+        for home, event, context in case["events"]:
+            ran.write_text("")
+            token = set_hermes_home_override(place / home)
+            try:
+                await registries.emit(event, context)
+            finally:
+                reset_hermes_home_override(token)
+            answers.append(ran.read_text().splitlines())
+        return answers
+
+    return asyncio.run(send())
+
+
 def main() -> None:
     hermes, cases = Path(sys.argv[1]).resolve(), json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
     answers = {}
@@ -168,11 +200,18 @@ def main() -> None:
         moves = subprocess.run(
             [sys.executable, __file__, "moves", folder], env=moves_environment, cwd=folder, text=True,
             stdout=subprocess.PIPE, check=True).stdout.replace(str(place), "<place>")
+    with tempfile.TemporaryDirectory() as folder:
+        place = Path(folder).resolve()
+        hooks = subprocess.run(
+            [sys.executable, __file__, "hooks", folder, str(Path(sys.argv[2]).resolve().with_name("profile_hooks.json"))],
+            env=environment | {"HOME": folder, "HERMES_HOME": str(place / "main")}, cwd=folder, text=True,
+            stdout=subprocess.PIPE, check=True).stdout.splitlines()[-1]
     context = subprocess.run(
         [sys.executable, "-c", "import json; from hermes_cli.plugins import PluginContext as c;"
          "print(json.dumps([name for name in dir(c) if not name.startswith('_')]))"],
         env=environment, text=True, stdout=subprocess.PIPE, check=True)
-    print(json.dumps({"context": json.loads(context.stdout), "moves": json.loads(moves), "cases": answers}, indent=1, ensure_ascii=False))
+    print(json.dumps({"context": json.loads(context.stdout), "moves": json.loads(moves),
+                      "hooks": json.loads(hooks), "cases": answers}, indent=1, ensure_ascii=False))
 
 
 if sys.argv[1] == "case":
@@ -182,4 +221,7 @@ if sys.argv[1] == "case":
 if sys.argv[1] == "moves":
     print(json.dumps(record_moves(Path(sys.argv[2]).resolve())), flush=True)
     os._exit(0)
+if sys.argv[1] == "hooks":
+    print(json.dumps(record_hooks(Path(sys.argv[2]).resolve(), json.loads(Path(sys.argv[3]).read_text(encoding="utf-8")))))
+    sys.exit()
 main()

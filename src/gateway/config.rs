@@ -318,6 +318,12 @@ impl Config {
         Ok(Self { database, ..config })
     }
 
+    /// What the loader for plugins reads.
+    pub(super) fn plugins(&self, env: &Environment) -> ferrmes_plugins::Settings {
+        let safe_mode = env.get("HERMES_SAFE_MODE");
+        ferrmes_plugins::Settings::new(&self.file, safe_mode.as_deref())
+    }
+
     /// The settings of a gateway that starts with a mistake in `config.yaml`, as Hermes does.
     pub(super) fn without_files() -> Self {
         Self {

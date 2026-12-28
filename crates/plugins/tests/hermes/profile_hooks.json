@@ -1,0 +1,91 @@
+{
+ "homes": {
+  "main": {
+   "hooks/all/HOOK.yaml": "name: all\nevents: [\"agent:*\"]\n",
+   "hooks/all/handler.py": "import json\nfrom pathlib import Path\n\nfrom hermes_constants import get_hermes_home\n\n\ndef say(*parts):\n    with Path(__file__).parents[3].joinpath(\"ran\").open(\"a\") as file:\n        print(get_hermes_home().name, *parts, file=file)\n\n\nsay(\"loads all\")\n\n\ndef handle(event_type, context):\n    say(\"all\", event_type, json.dumps(context))\n",
+   "hooks/steps/HOOK.yaml": "name: steps\nevents: [\"agent:step\", \"session:end\"]\n",
+   "hooks/steps/handler.py": "import json\nfrom pathlib import Path\n\nfrom hermes_constants import get_hermes_home\n\n\ndef say(*parts):\n    with Path(__file__).parents[3].joinpath(\"ran\").open(\"a\") as file:\n        print(get_hermes_home().name, *parts, file=file)\n\n\nsay(\"loads steps\")\n\n\nasync def handle(event_type, context):\n    say(\"steps\", event_type, json.dumps(context))\n    context[\"seen\"] = True\n",
+   "hooks/fails/HOOK.yaml": "name: fails\nevents: [\"agent:step\"]\n",
+   "hooks/fails/handler.py": "import json\nfrom pathlib import Path\n\nfrom hermes_constants import get_hermes_home\n\n\ndef say(*parts):\n    with Path(__file__).parents[3].joinpath(\"ran\").open(\"a\") as file:\n        print(get_hermes_home().name, *parts, file=file)\n\n\nsay(\"loads fails\")\n\n\ndef handle(event_type, context):\n    raise RuntimeError(event_type)\n",
+   "hooks/base/HOOK.yaml": "name: base\nevents: [\"agent\"]\n",
+   "hooks/base/handler.py": "import json\nfrom pathlib import Path\n\nfrom hermes_constants import get_hermes_home\n\n\ndef say(*parts):\n    with Path(__file__).parents[3].joinpath(\"ran\").open(\"a\") as file:\n        print(get_hermes_home().name, *parts, file=file)\n\n\nsay(\"loads base\")\n\n\ndef handle(event_type, context):\n    say(\"base\", event_type, json.dumps(context))\n",
+   "hooks/answers/HOOK.yaml": "name: answers\nevents: [\"command:*\"]\n",
+   "hooks/answers/handler.py": "import json\nfrom pathlib import Path\n\nfrom hermes_constants import get_hermes_home\n\n\ndef say(*parts):\n    with Path(__file__).parents[3].joinpath(\"ran\").open(\"a\") as file:\n        print(get_hermes_home().name, *parts, file=file)\n\n\nsay(\"loads answers\")\n\n\ndef handle(event_type, context):\n    say(\"answers\", event_type, json.dumps(context))\n    return {\"decision\": \"deny\"}\n"
+  },
+  "ops": {
+   "hooks/steps/HOOK.yaml": "name: steps\nevents: [\"agent:step\"]\n",
+   "hooks/steps/handler.py": "import json\nfrom pathlib import Path\n\nfrom hermes_constants import get_hermes_home\n\n\ndef say(*parts):\n    with Path(__file__).parents[3].joinpath(\"ran\").open(\"a\") as file:\n        print(get_hermes_home().name, *parts, file=file)\n\n\nsay(\"loads steps\")\n\n\ndef handle(event_type, context):\n    say(\"ops\", event_type, json.dumps(context))\n"
+  },
+  "empty": {}
+ },
+ "names": {
+  "again": "main"
+ },
+ "events": [
+  [
+   "ops",
+   "agent:end",
+   {}
+  ],
+  [
+   "ops",
+   "agent:step",
+   {
+    "iteration": 1,
+    "tool_names": [
+     "terminal"
+    ],
+    "user_id": null,
+    "text": "größer 😀"
+   }
+  ],
+  [
+   "main",
+   "agent:step",
+   {
+    "iteration": 2,
+    "cost": 0.5,
+    "is_last": false
+   }
+  ],
+  [
+   "again",
+   "session:end",
+   {
+    "platform": "local"
+   }
+  ],
+  [
+   "empty",
+   "agent:step",
+   {}
+  ],
+  [
+   "main",
+   "agent",
+   {}
+  ],
+  [
+   "main",
+   "agent:",
+   {}
+  ],
+  [
+   "main",
+   "agent:step:more",
+   {}
+  ],
+  [
+   "main",
+   "command:new",
+   {
+    "args": ""
+   }
+  ],
+  [
+   "ops",
+   "agent:step",
+   {}
+  ]
+ ]
+}

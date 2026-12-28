@@ -1075,7 +1075,8 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let gateway = gateway(folder.path()).await;
         let state = folder.path().join("gateway_state.json");
-        let keeper = tokio::spawn(Arc::clone(&gateway).keep_the_state());
+        let (ready, _) = tokio::sync::oneshot::channel();
+        let keeper = tokio::spawn(Arc::clone(&gateway).keep_the_state(ready));
         for _ in 0..2 {
             tokio::time::sleep(Duration::from_secs(59)).await;
             assert!(!state.exists());

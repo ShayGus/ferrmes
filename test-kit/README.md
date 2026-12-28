@@ -40,6 +40,7 @@ One file: `python3 run_files.py hermes venv-rust/bin/python out.json tests/gatew
 
 ## What a gateway program must do
 
+- For ferrmes, GATEWAY_PROGRAM is `.venv/bin/hermes` in [the folder of the program](../README.md#the-folder-of-the-program). `target/release/ferrmes` has no Python beside it, so it starts no gateway.
 - The switch starts it with the arguments `hermes gateway run ...`, and with the same process id, folder, environment and output files as the Python gateway.
 - It gets `HKIT_CHECKOUT` (the Hermes checkout; the client compares `code_sha` with its commit) and `HKIT_PYTHON` (the Python of the environment, for the parts that Python still does).
 - `gateways/rust-test-server/` is the smallest example. It is in Rust 1.100.1, edition 2024. It answers one question, and has no tools and no storage.
@@ -200,12 +201,12 @@ At the first difference, Proptest tries to simplify the failing case and prints 
 
 ## Answers for the gateway in Rust
 
-`gateway_oracle.py` runs the cases in `tests/gateway/hermes/cases.json` against Hermes v1.0.8. The answers of Hermes are in fifteen files beside it, and `cargo test` compares ferrmes with them. The Rust tests need no Python.
+`gateway_oracle.py` runs the cases in `tests/gateway/hermes/cases.json` against Hermes v1.0.8. The answers of Hermes are in sixteen files beside it, and `cargo test` compares ferrmes with them. The Rust tests need no Hermes.
 
 | Part | Answers | What it asks |
 |---|---|---|
 | `gateways` | `gateways.json` | Stop signals, a second gateway, and the rights of the home and its files |
-| `firsts` | `firsts.json` | What a gateway does when the user has another one already, also with `--replace`, `--force`, `gateway.standalone` and a service. The script plays the other one |
+| `firsts` | `firsts.json` | What a gateway does when the user has another one already, also with `--replace`, `--force`, `gateway.standalone` and a service. The script plays the other one. With `signal`, the script sends it to the gateway that waits for the end of the other one |
 | `readers` | `readers.json` | Clients that ask a question and do not read the answer, and what else they can ask then |
 | `stops` | `stops.json` | A stop and a restart while a turn runs |
 | `frames` | `frames.json` | Requests with mistakes, and frames that are no requests |
@@ -219,6 +220,8 @@ At the first difference, Proptest tries to simplify the failing case and prints 
 | `records` | `records.json` | Records of the first gateway of a user: does it still run? |
 | `limits` | `limits.json` | What a model server says about the end of a limit and about the size of a request. `largest_request` is in bytes. `pause` is a duration in seconds. `ends_in` and `usage_ends_in` are seconds relative to the time of the check |
 | `numbers` | `numbers.json` | What each form of a number is as a time in seconds, and as the size of the log |
+| `plugins` | `plugins.json` | The start of a gateway with plugins in its home: the lines of the plugins and of their loader in each log and on stderr, at which moment of the start they come, and what the plugins see. `files` has the files of the home, `waits_for` the files for which the script waits before the stop, and `looks_for` those that it looks for after the stop. With `signals`, the plugin writes the file `loading`, the script sends these signals and then writes the file `go`. The script hides the plugins that come with Hermes, because ferrmes does not have them. The Rust test takes all lines of these loggers, so a line too many fails too |
+| `hooks` | `hooks.json` | The start of a gateway with hooks in its home, in the form of `plugins`. stdout has the lines about the hooks. With `state`, the answer also has the state and the reason in the state file after the end, and whether `gateway.pid` is still there |
 
 Run a part from the repository root after changing its cases. Use the [test environment](#make-the-test-environment-one-time). Set `part` to a name from the table. Redirect to a temporary file so a failed run leaves the saved answers intact.
 
@@ -231,7 +234,7 @@ test-kit/venv/bin/python test-kit/gateway_oracle.py test-kit/hermes "$dir/cases.
 
 For each part that starts a gateway, you can pass a substring of a case name after the part name. Inspect filtered output on stdout and keep the full saved answers unchanged.
 
-The first ten parts start gateways in temporary homes under `~/.cache/ferrmes-gateway-oracle`. The `frames` cases share one gateway, and the `answers` cases too. The other eight parts start a gateway per case. A first start takes about 20 seconds. The `rotations`, `notes`, `records`, `limits` and `numbers` parts call Hermes directly without starting a gateway.
+The first ten parts and `plugins` start gateways in temporary homes under `~/.cache/ferrmes-gateway-oracle`. The `frames` cases share one gateway, and the `answers` cases too. The other nine parts start a gateway per case. A first start takes about 20 seconds. The `rotations`, `notes`, `records`, `limits` and `numbers` parts call Hermes directly without starting a gateway.
 
 The `outages` part takes about 8 minutes, because Hermes waits up to one minute between its tries. The Rust test in `src/gateway/outages.rs` jumps over these pauses. It omits notices about shortening the chat because ferrmes cannot shorten it yet. It plays each case with the shortest and with the longest pauses, and the times and numbers of Hermes must be between them.
 
@@ -374,13 +377,21 @@ mkdir calls
 
 ## Answers for the loader for plugins
 
-`plugin_loader_oracle.py` makes the homes in `crates/plugins/tests/hermes/cases.json` and lets the loader of Hermes find their plugins. It saves the list of plugins, the number of functions for each hook, the lines in a log file of Hermes and what the plugins wrote in their home. It also saves the names that `ctx` has, and what happens when the name of a profile leads to another folder than before. Each case gets a new Python process and a temporary home without an account. A value that is no text is a map with its `class` and its `text`, and a text with half of a surrogate pair is a map with its `escaped` form. `%FF` in the name of a file is a byte that is no text. The script hides the plugins that come with Hermes, because the Rust loader does not have them.
+`plugin_loader_oracle.py` makes the homes in `crates/plugins/tests/hermes/cases.json` and lets the loader of Hermes find their plugins. It saves the list of plugins, the number of functions for each hook, the lines in a log file of Hermes and what the plugins wrote in their home. It also saves the names that `ctx` has, and what happens when the name of a profile leads to another folder than before. For the homes and events in `profile_hooks.json`, it saves what the hooks of each profile wrote. Each case gets a new Python process and a temporary home without an account. A value that is no text is a map with its `class` and its `text`, and a text with half of a surrogate pair is a map with its `escaped` form. `%FF` in the name of a file is a byte that is no text. The script hides the plugins that come with Hermes, because the Rust loader does not have them.
 
 The Rust test needs no Hermes. Recording takes about 10 seconds. From the root of the repository, as a user who is not root:
 
 ```sh
 answers=crates/plugins/tests/hermes/answers.json
 test-kit/venv/bin/python -B test-kit/plugin_loader_oracle.py test-kit/hermes crates/plugins/tests/hermes/cases.json > "$answers.new" &&
+  mv "$answers.new" "$answers"
+```
+
+`sqlite_oracle.py` writes the names of the functions and of the table modules that `sqlite3` has in the Python of Hermes. A test of `crates/python-sys` looks for each of them in the SQLite of ferrmes. The script needs only the Python of the [test environment](#make-the-test-environment-one-time):
+
+```sh
+answers=crates/python-sys/tests/sqlite-of-hermes.json
+test-kit/venv/bin/python -I test-kit/sqlite_oracle.py > "$answers.new" &&
   mv "$answers.new" "$answers"
 ```
 

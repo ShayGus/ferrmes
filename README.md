@@ -18,7 +18,8 @@ The goal is a program that does what the Hermes command line program does, with 
 | `crates/channels/` | The `ferrmes-channels` library and its recorded comparisons with Hermes |
 | `crates/plugin-library/` | The `ferrmes-plugin-library` library: the Python modules that plugins of Hermes import |
 | `crates/python-sys/` | The `ferrmes-python-sys` library: starts the Python inside ferrmes, with the SQLite of ferrmes |
-| `crates/plugins/` | The `ferrmes-plugins` library: finds and loads plugins. No program uses it yet |
+| `crates/plugins/` | The `ferrmes-plugins` library: finds and loads the plugins and the hooks of the gateway |
+| `crates/program-folder/` | The program `ferrmes-program-folder`, which makes [the folder in which ferrmes runs](#the-folder-of-the-program) |
 | `crates/yaml/` | The `ferrmes-yaml` library: reads `config.yaml` with the values of Hermes |
 | `crates/redact/` | The `ferrmes-redact` library: hides keys and passwords in the log and in texts for people |
 | [`test-kit/`](test-kit/README.md) | Runs the original Hermes tests and recorded sessions against another gateway or store |
@@ -36,13 +37,14 @@ These things work with the `hermes` command of Hermes v1.0.8:
 - When the model reaches its output limit, the gateway can ask it to continue up to three times. It discards repetitive cut answers. It also stops an answer, or the thoughts of the model, when they only repeat themselves, and discards a complete answer of that kind from 16,000 characters on. If the connection breaks mid-answer, the gateway asks the model to continue from the text a client could show. With no visible text it retries the request instead. `hermes -z` and `hermes chat -q` show only the final answer, so they also discard the unfinished part on interruption.
 - When the model refuses to answer, the person sees the reason. The gateway hides the refused question from the model on later turns. If it cannot save that change, it logs a warning and the model may see the question again.
 - The numbers of tokens after each step of an answer, which the command reads for its status bar. Individual counts and totals are capped at 18,446,744,073,709,551,615.
-- `hermes gateway status` and `hermes gateway stop`, if ferrmes was started under the name `hermes-gateway`. Hermes knows a gateway by the name of its program.
+- `hermes gateway status` and `hermes gateway stop`. Hermes knows a gateway by the name of its program, and in [its folder](#the-folder-of-the-program) ferrmes has the name `hermes`.
 - `hermes logs`, with the lines about the parts that ferrmes has.
 - The same exit codes as Hermes for an answer, an error and a stop.
 
 These things are not ported:
 
-- Tools, skills, plugins, MCP, memory, the system prompt, `SOUL.md`, images, [chat app integration](#the-channels-today) and timed jobs. The model gets only the text of the chat.
+- Tools, skills, MCP, memory, the system prompt, `SOUL.md`, images, [chat app integration](#the-channels-today) and timed jobs. The model gets only the text of the chat.
+- Most of what a plugin can add. The gateway [loads plugins](#the-loader-for-plugins), but nothing calls their hooks yet, and they cannot add tools or commands.
 - Chats from before the gateway of Hermes, and going back to Hermes with a chat that ferrmes made. Migration is one-way: ferrmes opens compatible local chats from Hermes v1.0.8, and does not save Hermes settings for Hermes to continue chats that ferrmes created. The messages are in `state.db`.
 - Some parts of a saved chat: its title, the thoughts of the model, the settings that the chat began with, the numbers for each model, and the mark that a client closed it. A message that waits while the gateway stops is lost. ferrmes cannot make a chat shorter. A chat that Hermes made shorter goes on, but not if Hermes went on in a new chat.
 - Model providers other than custom endpoints that speak the "chat completions" format. See the [supported settings](#contract-of-the-program-today) below.
@@ -54,7 +56,7 @@ These things are not ported:
 - The [log filter](#keys-in-the-log) does not yet apply to client messages or stored chats. The gateway separately hides its own API key in model server errors.
 - The start of a question, and of a message that is not JSON, in the log.
 - Options such as `--toolsets` and `--reasoning`. The gateway refuses them with a clear message.
-- Windows. ferrmes is tested on Linux. On macOS only the storage is tested.
+- Windows, where ferrmes does not compile. ferrmes is tested on Linux. On macOS only the storage is tested, and the gateway does not start there, because nobody made [its folder](#the-folder-of-the-program).
 
 The short check of the test kit passes 0 of 101 gateway tests and 0 of 4 recorded sessions. Almost all of them need tools or the system prompt.
 
@@ -150,7 +152,7 @@ Three differences remain:
 
 ## The library for plugins today
 
-A plugin of Hermes is a Python program that imports modules of Hermes, such as `hermes_constants`. `crates/plugin-library` has a Python library with the same module names, so the package of Hermes does not have to be on the disk. **The gateway does not use the library yet, so no plugin runs in ferrmes.** Only tests use it, and [the loader](#the-loader-for-plugins).
+A plugin of Hermes is a Python program that imports modules of Hermes, such as `hermes_constants`. `crates/plugin-library` has a Python library with the same module names, so the package of Hermes does not have to be on the disk. [The loader](#the-loader-for-plugins) in the gateway uses it, and so does [the separate Python](#the-folder-of-the-program) in the folder of ferrmes.
 
 - The crate embeds the library. `unpack` puts it in a folder, and Python finds it when that folder is in `sys.path`. The module `ferrmes_library` has to be the first import. It works in any Python 3.14, also in a process without ferrmes: a `.pth` file with the folder and the line `import ferrmes_library` does both steps at each start of Python. `REQUIREMENTS` names the Python packages that Hermes v1.0.8 always installs and those that the copied code needs, with the versions of Hermes.
 - [`copy_library.py`](crates/plugin-library/copy_library.py) copies the code from Hermes v1.0.8. Nobody changes a file in `library/` by hand. A test compares each file with its checksum.
@@ -160,7 +162,7 @@ A plugin of Hermes is a Python program that imports modules of Hermes, such as `
 - `from module import *` gives the error when one of the names that it imports in Hermes is missing.
 - A plugin extends some classes of Hermes, such as `BasePlatformAdapter`, and writes its own version of inner functions. Such a class is here as soon as Python can make it. Each of its functions that needs a missing part gives the error `MissingName`, and so does each function that calls it. A plugin can already write its own version of these functions. `[[split]]` in [`decisions.toml`](crates/plugin-library/decisions.toml) names these classes. All other classes are complete or missing.
 - One Python serves all profiles. `ferrmes_library.HOME` holds the home of the profile that a call is for, and the caller sets it before the call. An unset or empty override leaves the process home in effect. Hermes reads it from `HERMES_HOME` when set. A module gets no profile while Python imports it, because Hermes imports its modules when the gateway starts.
-- Copied code starts Python again with `sys.executable`. A program that has Python inside must set it.
+- Copied code starts Python again with `sys.executable`. In the gateway this is the separate Python. The library works in both: in a separate process it reads the files of the profile, and asks the running gateway over its control socket.
 - The library never writes `auth.json`, `gateway.pid` and `gateway_state.json`. The code of Hermes that writes them is missing.
 - The plugins that we know and the public API of Hermes use 3,430 names of Hermes v1.0.8. The library has 1,883 of them. The others wait for the parts of ferrmes that hold their data.
 
@@ -191,13 +193,16 @@ python3.14 crates/plugin-library/copy_library.py test-kit/hermes --check  # chan
 
 ### The loader for plugins
 
-`crates/plugins` is the first part of the loader. It finds the plugins in `<home>/plugins`, reads each `plugin.yaml` and calls `register(ctx)` of the plugins that are turned on. **Only its tests use it: no command and no gateway starts it.** The test compares 46 homes, and a profile whose folder moves, with [saved answers of Hermes](test-kit/README.md#answers-for-the-loader-for-plugins): the plugins, their hooks, their errors and the lines in the log.
+`crates/plugins` finds the plugins in `<home>/plugins`, reads each `plugin.yaml` and calls `register(ctx)` of the plugins that are turned on. The gateway does this at each start, at the moment when Hermes does and with the same lines in its log. Two tests compare it with saved answers of Hermes: [46 homes and a profile whose folder moves](test-kit/README.md#answers-for-the-loader-for-plugins), and [thirteen starts of a gateway](test-kit/README.md#answers-for-the-gateway-in-rust).
 
-- `Loader::start` starts one Python in the process, and `discover` loads the plugins of one home. Each plugin runs with that home as its profile. Two homes can have a plugin of the same name. When the name of a profile leads to another folder than before, `discover` gives the error of Hermes and no plugin runs.
+- One Python starts with the gateway and ends with it. A plugin that works or waits for a long time stops neither the clients nor the end of the gateway. At the end, the gateway waits up to two seconds for the last words of the plugins. `atexit` functions of a plugin do not run, as in Hermes.
+- Signals go to the gateway, and not to Python. As in Hermes, Ctrl-C ends a start only after the plugins are loaded, a second Ctrl-C ends it at once, and so does SIGTERM. A plugin that sets a handler for a signal gets the same error as in Hermes. [A hook](#the-hooks-of-the-gateway) can set one.
+- A plugin that logs with `logging` writes into the logs of the gateway, under the name of its logger. [Keys](#keys-in-the-log) are hidden there too.
+- Values of `<home>/.env` are not in `os.environ` yet. A plugin finds only the variables with which the gateway started.
+- Each plugin runs with its home as its profile. Two homes can have a plugin of the same name. When the name of a profile leads to another folder than before, `discover` gives the error of Hermes and no plugin runs.
 - A plugin can give a text with half of a surrogate pair. The list of plugins, their errors and their hooks keep it. The log does not have such a line, as in Hermes: an error on stderr takes its place.
 - Python has a SQLite of its own. Two copies in one process are not safe: when a plugin closes `state.db`, the system drops the locks of Rust on that file, and another process can write in the middle of a write. So `crates/python-sys` builds the module `_sqlite3` of Python 3.14.6 again, with the SQLite of ferrmes. A test repeats the fault with two copies, and shows that one copy keeps the lock in both journal modes.
-- `sqlite3` in a plugin is therefore SQLite 3.55.0, and Hermes has 3.53.1. Some optional functions of SQLite, such as the mathematical ones, are not in it.
-- Building these two crates needs [uv](https://docs.astral.sh/uv/), which gets Python 3.14.6. The program `ferrmes` does not contain them and needs no Python.
+- `sqlite3` in a plugin is therefore SQLite 3.55.0, and Hermes has 3.53.1. It has each function and each table module of the one in Hermes, such as the mathematical functions, and `soundex` and `sqlite_dbpage` in addition.
 
 The loader has a part of what Hermes has:
 
@@ -206,15 +211,43 @@ The loader has a part of what Hermes has:
 | Plugins that come with Hermes, plugins of a project, and plugins that are Python packages | The loader does not look for them |
 | A folder with only a `plugin.json` | A line in the log says that it is skipped |
 | `register_hook`, `has_plugin`, `plugin_id` and `manifest` of `ctx` | They work. Nothing calls the hooks yet |
+| `ctx.has_capability` | It says no, as in Hermes for a plugin without a right, and the log has the same line. When `config.yaml` gives this plugin a right, the plugin gets the error `MissingName` |
 | All other names of `ctx`, and `provides_locales` in `plugin.yaml` | The plugin gets the error `MissingName` |
 | `plugins.isolation: host` | No plugin loads, and the error says why |
 | The list of plugins that Hermes removed, the old names of plugins that were a part of Hermes, and the check of a `hermes-agent` requirement | The loader does not have these checks |
 | The warnings about missing Python packages and wrong settings of a plugin | The log does not have them |
 | Loading again, and unloading | Missing |
 
+### The hooks of the gateway
+
+A hook is a folder in `<home>/hooks` with a `HOOK.yaml`, which has its `name` and `events`, and a `handler.py` with a function `handle(event_type, context)`. It can be an `async def`. A hook is no plugin: no setting turns it on or off, and safe mode loads it too. Two tests compare the hooks with saved answers of Hermes: [seventeen starts of a gateway](test-kit/README.md#answers-for-the-gateway-in-rust), and [events for the profiles of one gateway](test-kit/README.md#answers-for-the-loader-for-plugins).
+
+- The gateway loads the hooks at its start, after the plugins. Then the state file says `running` in place of `starting`, and the hooks get `gateway:startup` with the context `{"platforms": []}`. No chat app runs in the gateway yet, so the list is empty.
+- First the handlers for the name of an event run, then those for `gateway:*`. The gateway prints the lines of Hermes, such as `[hooks] Loaded hook 'log' for events: ['gateway:startup']`. An error in a handler is one more line.
+- **The gateway sends no other event yet.** `Loader::send_to_hooks` in `crates/plugins` can send each event to the hooks of each profile. A profile loads its hooks with its first event. It does not give the answers of the handlers to its caller, which `command:*` needs.
+- All hooks run on one asyncio loop in the main thread of Python. A task that a handler starts goes on after it. At the end, the gateway cancels the tasks and waits up to ten seconds for them.
+- As in Hermes, a hook can end the gateway: with `sys.exit(3)`, with `KeyboardInterrupt`, or with `events` that are not a list. A handler that runs when the gateway stops can finish first. One that never returns keeps the process until something kills it.
+- A hook can handle a signal with `signal.signal`. The gateway follows SIGTERM, Ctrl-C and SIGUSR1 then too, as in Hermes.
+- The gateway takes clients while the hooks load and while they handle `gateway:startup`. Hermes says `starting` on its control socket until they are done.
+
+### The folder of the program
+
+`gateway run` needs a folder with Python and its packages. Without it, the gateway ends with an error that says so. The other commands of ferrmes need no Python. `ferrmes-program-folder FOLDER` makes the folder from the programs of the last `cargo build`, or brings an older one up to date. It needs [uv](https://docs.astral.sh/uv/) and works only on Linux so far.
+
+| Place | What it is |
+| --- | --- |
+| `.venv/bin/hermes` | The program ferrmes. A link to it can be anywhere |
+| `.venv/bin/python` | A Python 3.14.6 with the SQLite of ferrmes, the library and the packages of Hermes. `sys.executable` names it, also in a plugin |
+| `plugins/` | The place for the plugins that come with the program. It is empty: those of Hermes need parts that ferrmes does not have yet |
+| `library/` | The library for plugins, in a folder with its checksum as the name. The library of an older ferrmes is removed |
+
+- `.venv` and `plugins` are at the places that the container image of Hermes has below `/opt/hermes`. The folder needs about 420 MB. It can move, and ferrmes writes nothing into it.
+- The installation program of Hermes takes Python 3.14.9. ferrmes has 3.14.6, for which its `_sqlite3` is built.
+- On macOS, libpython and each program that uses it have a full path inside. The step that changes this path is missing, and so is a test.
+
 ## Contract of the program today
 
-`ferrmes --version` prints the name and the version. `ferrmes [--profile default] gateway run [--quiet] [--verbose] [--replace] [--force]` starts the gateway. Ctrl-C and SIGTERM stop it. The startup banner goes to stdout even with `--quiet`. It names messaging platforms and the cron scheduler, which ferrmes does not run. The options `--idle-exit` and `--sessions-only` are those that the `hermes` command adds when it starts a gateway. The test kit starts ferrmes in this way.
+`ferrmes --version` prints the name and the version. `ferrmes [--profile default] gateway run [--quiet] [--verbose] [--replace] [--force]` starts the gateway. The program has to be in [its folder](#the-folder-of-the-program). Ctrl-C and SIGTERM stop it. The startup banner goes to stdout even with `--quiet`. It names messaging platforms and the cron scheduler, which ferrmes does not run. The options `--idle-exit` and `--sessions-only` are those that the `hermes` command adds when it starts a gateway. The test kit starts ferrmes in this way.
 
 These commands check, repair and shrink `state.db`. Their output, questions, exit codes and files are those of Hermes v1.0.8. The texts name the command `hermes`, as in Hermes; the same words work after `ferrmes`.
 
@@ -239,7 +272,7 @@ The exit codes of the gateway:
 
 | Exit code | Meaning |
 | --- | --- |
-| 0 | A planned stop (Ctrl-C, `hermes gateway stop`, takeover or idle exit) writes `stopped` to `gateway_state.json`. An unsupervised launch also exits successfully if the existing gateway confirms it serves the profile |
+| 0 | Ctrl-C while the gateway starts writes only `Gateway stopped.` to stdout. A planned stop (Ctrl-C, `hermes gateway stop`, takeover or idle exit) writes `stopped` to `gateway_state.json`. An unsupervised launch also exits successfully if the existing gateway confirms it serves the profile |
 | 1 | Startup failed, or the gateway received an unplanned SIGTERM (such as a plain `kill`). In the latter case it writes `running` so a supervisor can restart it |
 | 2 | The arguments are wrong, or the command is not ported |
 | 75 | The startup watchdog found a hung start, somebody asked for a restart with SIGUSR1, or another gateway holds the lock or could not confirm whether it serves the profile. A supervised launch also returns 75 when the existing gateway already serves the profile. A supervisor can start it again |
@@ -379,21 +412,22 @@ When the chat exceeds the size or context limit, the gateway explains the failur
 
 ## Try it
 
-Use a new home, not your real one. You need Hermes v1.0.8 and a model server.
+Use a new home, not your real one. You need Linux, uv, Hermes v1.0.8 and a model server.
 
 ```sh
-cargo build --release --locked
-ln -s ferrmes target/release/hermes-gateway
+cargo build --release --locked --workspace
+folder=$(mktemp -d)
+target/release/ferrmes-program-folder "$folder"
 export HERMES_HOME=$(mktemp -d)
 printf 'model:\n  provider: custom\n  base_url: http://127.0.0.1:8080/v1\n  default: my-model\n' > "$HERMES_HOME/config.yaml"
-target/release/hermes-gateway --profile default gateway run &
+"$folder/.venv/bin/hermes" --profile default gateway run &
 hermes -z "What is the capital of France?"
 hermes gateway stop
 ```
 
 ## Development commands
 
-`rust-toolchain.toml` pins the Rust version. Install it with `rustup toolchain install`. The build also needs a C compiler for the TLS library and the bundled copy of SQLite.
+`rust-toolchain.toml` pins the Rust version. Install it with `rustup toolchain install`. The build also needs a C compiler for the TLS library and the bundled copy of SQLite, and [uv](https://docs.astral.sh/uv/), which gets Python 3.14.6. The tests of the gateway and of the plugin crates run Python with its packages. uv downloads them once.
 
 | Goal | Command |
 | --- | --- |
@@ -402,8 +436,8 @@ hermes gateway stop
 | Run one program test | `cargo test --locked --test gateway half_a_surrogate_pair` |
 | Test the database and its types | `cargo test --locked -p ferrmes-storage -p ferrmes-types` |
 | Test the channels | `cargo test --locked -p ferrmes-channels` |
-| Test the library for plugins (needs [uv](https://docs.astral.sh/uv/) and Linux, where the saved answers come from) | `cargo test --locked -p ferrmes-plugin-library` |
-| Test Python inside ferrmes and the loader for plugins (needs uv and Linux) | `cargo test --locked -p ferrmes-python-sys -p ferrmes-plugins` |
+| Test the library for plugins (needs Linux, where the saved answers come from) | `cargo test --locked -p ferrmes-plugin-library` |
+| Test Python inside ferrmes, the loader for plugins and the hooks of profiles (needs Linux) | `cargo test --locked -p ferrmes-python-sys -p ferrmes-plugins` |
 | Test the search for keys | `cargo test --locked -p ferrmes-redact` |
 | Build with full debug symbols | `cargo build --profile debug --locked` |
 
@@ -411,6 +445,6 @@ Follow the [verification requirements](AGENTS.md#verification) and [pull request
 
 ## License
 
-The recorded sessions in the test kit, some messages in `src/`, the notices and log texts in `crates/channels/`, the log lines, errors and [notices](crates/storage/src/notices.rs) of `crates/storage`, the patterns and log texts in `crates/redact/src/`, the texts in `crates/redact/tests/hermes/`, the [internal message texts](crates/storage/src/messages/internal_texts.json), the scripts in `crates/storage/src/schema/` and `crates/storage/src/search_index/`, the statements, query rules and log texts in `crates/storage/src/search/`, `create.sql`, `create_local.sql` and `usage.sql` in `crates/storage/src/sessions/`, the answers in `crates/storage/tests/hermes/`, `crates/yaml/tests/hermes/`, `crates/plugins/tests/hermes/` and `crates/plugin-library/tests/hermes/`, the errors and log texts in `crates/plugins/src/` and parts of its `loader.py`, and the Python code in `crates/plugin-library/library/` are from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
+The recorded sessions in the test kit, some messages in `src/`, the notices and log texts in `crates/channels/`, the log lines, errors and [notices](crates/storage/src/notices.rs) of `crates/storage`, the patterns and log texts in `crates/redact/src/`, the texts in `crates/redact/tests/hermes/`, the [internal message texts](crates/storage/src/messages/internal_texts.json), the scripts in `crates/storage/src/schema/` and `crates/storage/src/search_index/`, the statements, query rules and log texts in `crates/storage/src/search/`, `create.sql`, `create_local.sql` and `usage.sql` in `crates/storage/src/sessions/`, the answers in `crates/storage/tests/hermes/`, `crates/yaml/tests/hermes/`, `crates/plugins/tests/hermes/` and `crates/plugin-library/tests/hermes/`, the errors and log texts in `crates/plugins/src/` and parts of its `loader.py` and `hooks.py`, and the Python code in `crates/plugin-library/library/` are from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
 
 The C code in `crates/python-sys/cpython/` is from CPython 3.14.6, copyright 2001 Python Software Foundation. See [its license](crates/python-sys/cpython/LICENSE).

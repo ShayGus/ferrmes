@@ -70,6 +70,9 @@ enum Call {
         log: String,
         head: String,
         logger: String,
+        /// The lines below the entry, such as a traceback.
+        #[serde(default)]
+        details: String,
     },
     Growing {
         growing: String,
@@ -133,7 +136,12 @@ fn answer(case: &Value) -> Value {
         Call::Question { question } => redactor
             .redact_shown(&question, Shown::Question, case.always)
             .into(),
-        Call::Log { log, head, logger } => redactor.log_line(&logger, &head, &log).into(),
+        Call::Log {
+            log,
+            head,
+            logger,
+            details,
+        } => redactor.log_entry(&logger, &head, &log, &details).into(),
         Call::Growing {
             growing,
             steps,
@@ -196,7 +204,7 @@ fn with_log<T>(redactor: &Arc<Redactor>, work: impl FnOnce() -> T) -> (T, Vec<St
             let text = str::from_utf8(line).unwrap().trim();
             let (level, message) = text.split_once(' ').unwrap();
             let head = level.replace("WARN", "WARNING") + " ";
-            let line_without_keys = self.0.log_line("agent.redact", &head, message);
+            let line_without_keys = self.0.log_entry("agent.redact", &head, message, "");
             self.1.lock().unwrap().push(line_without_keys);
             Ok(line.len())
         }

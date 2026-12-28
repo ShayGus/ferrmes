@@ -19,13 +19,13 @@ use std::{
     },
     path::{Path, PathBuf},
     process::Command,
-    sync::{LazyLock, Mutex},
+    sync::{LazyLock, Mutex, mpsc},
     thread,
     time::{Duration, Instant},
 };
 
-use ferrmes_plugin_library::REQUIREMENTS;
-use ferrmes_plugins::{Loader, PluginError, Settings, Value as Given};
+use ferrmes_plugins::{Loader, LogLine, PluginError, Settings, Surroundings, Value as Given};
+use ferrmes_program_folder::{Programs, make};
 use ferrmes_types::Wtf8;
 use ferrmes_yaml::{Yaml, safe_load};
 use pretty_assertions::assert_eq;
@@ -33,53 +33,44 @@ use pyo3::prelude::*;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-/// Set in the second process of `a_stderr_that_fails_does_not_stop_the_loader`.
-const WITHOUT_STDERR: &str = "PLUGIN_LOADER_WITHOUT_STDERR";
-
 /// The Python of this process, with the packages for plugins. Each home of the tests uses it, as the profiles will do.
 /// One test at a time has it, because they share the log.
-static LOADER: LazyLock<Mutex<Loader>> = LazyLock::new(|| {
+static LOADER: LazyLock<Mutex<&'static Loader>> = LazyLock::new(|| {
     tracing_subscriber::fmt()
         .without_time()
         .with_ansi(false)
         .with_max_level(tracing::Level::INFO)
         .with_writer(|| Log)
         .init();
-    // Rust never drops a static, so a temporary folder would stay after each run. The next run replaces this one.
-    // The variable is never a path: this folder is deleted.
-    let name = if env::var_os(WITHOUT_STDERR).is_some() {
-        "plugin-loader-without-stderr"
-    } else {
-        "plugin-loader"
+    // Rust never drops a static, so a temporary folder would stay after each run.
+    let place = Path::new(env!("CARGO_TARGET_TMPDIR")).join("plugin-loader");
+    let python = Path::new(env!("CARGO_MANIFEST_DIR")).join("../python-sys/python.sh");
+    let output = Command::new(python)
+        .args(["-I", "-c", "import sys; print(sys.executable)"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    // Python runs in this process, so its command and ferrmes are only files here.
+    let python = PathBuf::from(str::from_utf8(&output.stdout).unwrap().trim_end());
+    let programs = Programs {
+        ferrmes: &python,
+        python: &python,
     };
-    let place = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
-    fs::create_dir_all(&place).unwrap();
-    fs::remove_dir_all(&place).unwrap();
-    fs::create_dir(&place).unwrap();
-    let environment = place.join("environment");
-    let requirements = place.join("requirements.txt");
-    fs::write(&requirements, REQUIREMENTS).unwrap();
-    let uv = |arguments: &[&str]| {
-        let output = Command::new("uv")
-            .args(["--no-config", "--quiet"])
-            .args(arguments)
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "{output:?}");
+    let folder = make(&place, programs).unwrap();
+    let surroundings = Surroundings {
+        command: vec!["hermes".into()],
+        home: None,
+        log_level: 20,
     };
-    let environment = environment.to_str().unwrap();
-    let python = format!("{environment}/bin/python");
-    uv(&["venv", "--no-project", "--python", "3.14.6", environment]);
-    uv(&[
-        "pip",
-        "install",
-        "--python",
-        &python,
-        "--requirements",
-        requirements.to_str().unwrap(),
-    ]);
-    let loader = Loader::start(Path::new(&python), &place.join("library")).unwrap();
-    Mutex::new(loader)
+    let (sender, receiver) = mpsc::channel();
+    // Hooks run in the thread that starts Python.
+    thread::spawn(move || {
+        let loader = Loader::start(&folder, surroundings, |line| write_log(&line)).unwrap();
+        let loader: &'static Loader = Box::leak(Box::new(loader));
+        sender.send(loader).unwrap();
+        loader.run_hooks(|_| {}).unwrap();
+    });
+    Mutex::new(receiver.recv().unwrap())
 });
 
 /// The log of the process. A plugin writes to it from a thread of its own, so the log cannot belong to one thread.
@@ -94,6 +85,18 @@ impl Write for Log {
 
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
+    }
+}
+
+/// The lines of the rights of plugins have a logger of their own. The script does not record it.
+fn write_log(line: &LogLine) {
+    assert_eq!(line.details, "");
+    match (&*line.logger, line.level) {
+        ("hermes_cli.plugin_capabilities", 20) => {}
+        ("hermes_cli.plugins", 30) => {
+            tracing::warn!(target: "hermes_cli.plugins", "{}", line.text);
+        }
+        _ => unreachable!("{line:?}"),
     }
 }
 
@@ -280,8 +283,6 @@ fn a_stderr_that_fails_does_not_stop_the_loader() {
     drop(reader);
     let output = Command::new(env::current_exe().unwrap())
         .args(["--exact", "plugins_load_as_in_hermes", "--nocapture"])
-        // The other tests of this process use the usual folder now.
-        .env(WITHOUT_STDERR, "1")
         .stderr(stderr)
         .output()
         .unwrap();
@@ -359,6 +360,45 @@ fn a_profile_that_moved_loads_as_in_hermes() {
         .replace("ferrmes_plugin_loader.PluginHomeMoved", "PluginHomeMoved");
     let answers: Value = serde_json::from_str(&answers).unwrap();
     assert_eq!(answers, read("answers.json")["moves"]);
+}
+
+/// Ticket ferrmes-1ca.10.1: each profile loads only its own hooks, with its first event. The events of later tickets go
+/// the same way, so this test sends some of them.
+#[test]
+fn each_profile_has_its_own_hooks() {
+    let case = read("profile_hooks.json");
+    let place = TempDir::new().unwrap();
+    let place = place.path().canonicalize().unwrap();
+    for (home, files) in case["homes"].as_object().unwrap() {
+        let home = place.join(home);
+        fs::create_dir(&home).unwrap();
+        for (path, text) in files.as_object().unwrap() {
+            let file = home.join(path);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, text.as_str().unwrap()).unwrap();
+        }
+    }
+    for (name, home) in case["names"].as_object().unwrap() {
+        symlink(place.join(home.as_str().unwrap()), place.join(name)).unwrap();
+    }
+    let loader = LOADER.lock().unwrap();
+    let mut answers = Vec::new();
+    for step in case["events"].as_array().unwrap() {
+        let ran = place.join("ran");
+        fs::write(&ran, "").unwrap();
+        let home = place.join(step[0].as_str().unwrap());
+        let context = step[2].as_object().unwrap();
+        let sent = loader.send_to_hooks(&home, step[1].as_str().unwrap(), context);
+        assert!(sent.unwrap());
+        answers.push(
+            fs::read_to_string(ran)
+                .unwrap()
+                .lines()
+                .map(str::to_owned)
+                .collect::<Vec<_>>(),
+        );
+    }
+    assert_eq!(json!(answers), read("answers.json")["hooks"]);
 }
 
 /// Intent: the plan for this part, "a failing plugin beside a good one". The name of a hook can have code of the plugin,
@@ -491,8 +531,8 @@ fn a_missing_part_of_hermes_stops_the_plugin_with_its_name() {
          {names:?}:\n        try:\n            getattr(ctx, name)\n        except MissingName as error:\n            \
          assert f'PluginContext.{{name}} of Hermes v1.0.8' in str(error)\n            missing.append(name)\n    \
          assert len(missing) == {}, missing\n    ctx.register_tool\n",
-        // Here are `plugin_id`, `has_plugin` and `register_hook`.
-        names.len() - 3
+        // Here are `plugin_id`, `has_plugin`, `has_capability` and `register_hook`.
+        names.len() - 4
     );
     let mut files: BTreeMap<_, _> = plugin("tools", &code).into();
     // Without a kind, Hermes takes a plugin with the word `register_memory_provider` for one of memory.
@@ -533,6 +573,35 @@ fn a_missing_part_of_hermes_stops_the_plugin_with_its_name() {
         errors(&files),
         ["ferrmes does not have plugins.isolation: host of Hermes v1.0.8 yet"; 2]
     );
+}
+
+/// Intent: the plan for the plugin base: the rights of a plugin wait for another yes of the owner. A right in the settings
+/// gives an error, and not the answer "no". `tests/gateway/plugins.rs` has the answers without one.
+#[test]
+fn a_right_in_the_settings_stops_the_question_for_it() {
+    let code = "def register(ctx):\n    ctx.has_capability('tools.override')\n";
+    let error = "ferrmes does not have hermes_cli.plugins_context.PluginContext.has_capability of Hermes v1.0.8 yet. \
+                 config.yaml gives this plugin a right, and ferrmes has no rights of plugins.";
+    let mut files: BTreeMap<_, _> = plugin("one", code).into();
+    for (entry, is_a_right) in [
+        ("{granted_capabilities: [tools.override]}", true),
+        ("{granted_capabilities: [' tools.override ']}", true),
+        ("{granted_capabilities: [another]}", false),
+        ("{granted_capabilities: tools.override}", false),
+        // The older form of the same right.
+        ("{allow_tool_override: true}", true),
+        ("{allow_tool_override: false}", false),
+    ] {
+        let config = format!("plugins: {{enabled: [one], entries: {{one: {entry}}}}}");
+        files.insert("config.yaml".into(), config);
+        let (_place, home, settings) = home(&files, None);
+        let plugins = LOADER.lock().unwrap().discover(&home, &settings).unwrap();
+        let found = plugins.list().unwrap()[0]
+            .error
+            .as_ref()
+            .map(ToString::to_string);
+        assert_eq!(found, is_a_right.then(|| error.to_owned()), "{entry}");
+    }
 }
 
 /// Intent: `test_force_reload_of_one_profile_does_not_orphan_another` of Hermes, and `_directory_module_name`: two homes
