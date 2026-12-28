@@ -215,7 +215,7 @@ def record_life(place: Path, steps: list, start_of_plugins: str) -> list:
             "plugins": [[plugin["key"], plugin["enabled"], plugin["error"]] for plugin in of(home, "list_plugins")],
             "hooks": [[name, len(functions)] for name, functions in of(home, "__getattribute__", "_hooks").items()],
             "log": lines_in(log.read_text(encoding="utf-8")), "ran": ran.read_text().splitlines() if ran.exists() else [],
-            "modules": sorted(name.partition("__home_")[0] for name in modules), "events": list(heard),
+            "modules": sorted(re.sub("__home_.{12}", "", name) for name in modules), "events": list(heard),
         })
         heard.clear()
         log.write_text("")

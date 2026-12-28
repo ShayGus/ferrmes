@@ -329,11 +329,7 @@ fn answer(case: &Value) -> Value {
             .to_string()
             .replace(home.to_str().unwrap(), "<home>")
             .replace(place.to_str().unwrap(), "<place>");
-        // Hermes had a new process for each case. Here a home before this one can have the short name of a module.
-        let mut parts = text.split("__home_");
-        let first = parts.next().unwrap().to_owned();
-        let text = parts.fold(first, |text, part| text + &part[12..]);
-        serde_json::from_str(&text).unwrap()
+        serde_json::from_str(&without_homes(&text)).unwrap()
     };
     let plugins = match result {
         Ok(plugins) => plugins,
@@ -563,8 +559,15 @@ fn what_was_heard(heard: &Py<PyList>) -> Value {
     })
 }
 
-/// The modules of plugins in this folder, without the part of a name that comes from the path of the home. Here a home
-/// before this one can have the short name.
+/// Without the part of the names of modules that comes from the path of the home. Hermes had a new process for each case.
+/// Here another home can have the short name of a module already.
+fn without_homes(text: &str) -> String {
+    let mut parts = text.split("__home_");
+    let first = parts.next().unwrap().to_owned();
+    parts.fold(first, |text, part| text + &part[12..])
+}
+
+/// The modules of plugins in this folder.
 fn modules_in(place: &Path) -> Vec<String> {
     let modules = Python::attach(|python| {
         let modules = python.import("sys").unwrap().getattr("modules").unwrap();
@@ -573,7 +576,7 @@ fn modules_in(place: &Path) -> Vec<String> {
             let file: PathBuf = module.getattr("__file__").ok()?.extract().ok()?;
             let name: String = name.extract().unwrap();
             let is_mine = name.starts_with("hermes_plugins.") && file.starts_with(place);
-            is_mine.then(|| name.split("__home_").next().unwrap().to_owned())
+            is_mine.then(|| without_homes(&name))
         });
         modules.collect::<Vec<_>>()
     });
@@ -1138,13 +1141,18 @@ fn a_right_in_the_settings_stops_the_question_for_it() {
 /// with a plugin of the same name keep their own code and data in one Python.
 #[test]
 fn two_homes_have_their_own_plugin_of_the_same_name() {
+    // The first home of a process gets the short name, so no other test can have this plugin.
+    const NAME: &str = "in_two_homes";
     let load = |word: &str| {
         let code = format!(
             "from hermes_constants import get_hermes_home\n\nWORD = {word:?}\n\n\ndef register(ctx):\n    \
              (get_hermes_home() / 'word').write_text(f'{{WORD}} {{__name__}}')\n"
         );
-        let mut files: BTreeMap<_, _> = plugin("same", &code).into();
-        files.insert("config.yaml".into(), "plugins: {enabled: [same]}".into());
+        let mut files: BTreeMap<_, _> = plugin(NAME, &code).into();
+        files.insert(
+            "config.yaml".into(),
+            format!("plugins: {{enabled: [{NAME}]}}"),
+        );
         let (place, home, settings) = home(&files, None);
         discover(&LOADER.lock().unwrap(), &home, &nowhere(), &settings).unwrap();
         let word = fs::read_to_string(home.join("word")).unwrap();
@@ -1152,13 +1160,14 @@ fn two_homes_have_their_own_plugin_of_the_same_name() {
     };
     let (_one, one) = load("one");
     let (_other, other) = load("other");
-    assert_eq!(one, "one hermes_plugins.same");
+    let short = format!("hermes_plugins.{NAME}");
+    assert_eq!(one, format!("one {short}"));
     let (word, name) = other.split_once(' ').unwrap();
     assert_eq!(word, "other");
-    assert!(name.starts_with("hermes_plugins.same__home_"), "{name}");
+    assert!(name.starts_with(&format!("{short}__home_")), "{name}");
     let words = Python::attach(|python| {
         let modules = python.import("sys").unwrap().getattr("modules").unwrap();
-        ["hermes_plugins.same", name].map(|name| {
+        [&short, name].map(|name| {
             let module = modules.get_item(name).unwrap();
             module.getattr("WORD").unwrap().extract::<String>().unwrap()
         })
