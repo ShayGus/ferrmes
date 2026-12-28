@@ -122,11 +122,13 @@ fn new_log() -> Value {
     lines.collect()
 }
 
-/// Lets a plugin go on that took too long, and waits for its end.
-fn let_go_on(home: &Path) {
+/// Lets the plugins go on that took too long, and waits for their ends, which write the files `ends`. A home that goes away
+/// before a plugin saw `go` leaves its thread here. That thread is one of the eight that the process can have, so another
+/// test would miss it.
+fn let_go_on(home: &Path, ends: &[&str]) {
     fs::write(home.join("go"), "").unwrap();
     let start = Instant::now();
-    while !home.join("done").exists() {
+    while !ends.iter().all(|end| home.join(end).exists()) {
         assert!(
             start.elapsed() < Duration::from_secs(30),
             "the late plugin did not go on"
@@ -271,7 +273,7 @@ fn answer(case: &Value) -> Value {
     close(0o700);
     drop(packages);
     if case["late"] == true {
-        let_go_on(&home);
+        let_go_on(&home, &["done"]);
     }
     let log = new_log();
     drop(loader);
@@ -446,7 +448,7 @@ fn after_the_step(loader: &Loader, place: &Path, step: &Value) -> Value {
         _ => plugins.discover(action == "reload").map(|()| Value::Null),
     };
     if let Some(home) = step["goes_on"].as_str() {
-        let_go_on(&place.join(home));
+        let_go_on(&place.join(home), &["done"]);
     }
     let (result, error) = match result {
         Ok(result) => (result, None),
@@ -834,7 +836,7 @@ fn the_name_of_a_hook_cannot_stop_the_loader() {
                 self.go.exists() and time.monotonic() < end:\n            time.sleep(0.01)\n\n\ndef \
                 register(ctx):\n    last = Last()\n    last.ctx, last.go, last.handles = ctx, \
                 get_hermes_home() / 'go', []\n    last.handles.append(ctx.register_hook(last, print))\n    del \
-                last\n    ctx.register_hook('a_hook', print)\n";
+                last\n    ctx.register_hook('a_hook', print)\n    (get_hermes_home() / 'e_done').touch()\n";
     files.extend(plugin("e_ends", ends));
     // `Watch` sees each look at the hooks. At the second one, nothing may keep `Gone` any more.
     let watches = "import weakref\n\n\nclass Gone:\n    def __hash__(self):\n        return hash('a_hook')\n\n    def \
@@ -868,7 +870,7 @@ fn the_name_of_a_hook_cannot_stop_the_loader() {
         errors,
         [Some(late), None, Some("broken"), None, Some(late), None]
     );
-    let_go_on(&home);
+    let_go_on(&home, &["done", "e_done"]);
     let hooks = [(Given::Text("post_tool_call".into()), 2)];
     assert_eq!(plugins.hooks().unwrap(), hooks);
 }
