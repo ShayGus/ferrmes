@@ -29,6 +29,9 @@ step with this name. Nobody can write in the folders of `closed`. The answer has
 
 `stops` has what the watchdog of a stop does, for one that ends in time and for one that takes too long: the exit code, the
 steps before the end, the lines in the log, the lines on stderr that name the process, and the first line of its record.
+
+`no_threads` has what the loader does when the system gives it no new thread: `search` for the search at the start of a
+program, and `plugins` for the plugins after `first`, which sets that limit. Root has no such limit.
 """
 
 import asyncio
@@ -450,6 +453,32 @@ def record_stop(place: Path, in_time: bool) -> None:
     time.sleep(STOP_SECONDS + 1)
 
 
+def record_no_threads(place: Path) -> dict:
+    import resource
+
+    from hermes_cli.main import _prepare_agent_startup
+    from hermes_cli.plugins import get_plugin_manager
+
+    log = place / "log"
+    begin_log(log, (*LOGGERS, "hermes_cli.main"))
+    limit = ("import resource\n_, most = resource.getrlimit(resource.RLIMIT_NPROC)\n"
+             "resource.setrlimit(resource.RLIMIT_NPROC, (0, most))\n")
+    for name, start in {"first": limit, "second": "", "third": ""}.items():
+        write(place / "home" / "plugins" / name, {"plugin.yaml": f"name: {name}\n",
+                                                  "__init__.py": f"{start}def register(ctx):\n    pass\n"})
+    write(place / "home", {"config.yaml": "plugins: {enabled: [first, second, third]}\n"})
+    limits = resource.getrlimit(resource.RLIMIT_NPROC)
+    resource.setrlimit(resource.RLIMIT_NPROC, (0, limits[1]))
+    _prepare_agent_startup(SimpleNamespace(command="gateway", gateway_command="run"))
+    resource.setrlimit(resource.RLIMIT_NPROC, limits)
+    search = lines_in(log.read_text(encoding="utf-8"))
+    log.write_text("")
+    manager = get_plugin_manager()
+    manager.discover_and_load()
+    return {"search": search, "plugins": [[plugin["key"], plugin["enabled"], plugin["error"]] for plugin in manager.list_plugins()],
+            "log": lines_in(log.read_text(encoding="utf-8"))}
+
+
 def run_stop(hermes: Path, name: str) -> dict:
     with tempfile.TemporaryDirectory() as folder:
         place = Path(folder).resolve()
@@ -550,9 +579,12 @@ def main() -> None:
         place = Path(folder).resolve()
         hooks = answer([__file__, "hooks", str(place), str(Path(sys.argv[2]).resolve().with_name("profile_hooks.json"))],
                        environment_of(hermes, place) | {"HERMES_HOME": str(place / "main")}, place)
+    with tempfile.TemporaryDirectory() as folder:
+        place = Path(folder).resolve()
+        no_threads = answer([__file__, "no_threads", str(place)], environment_of(hermes, place), place, "<place>/home")
     stops = {name: run_stop(hermes, name) for name in ("in time", "too late")}
-    recorded = {"stops": stops, "context": context, "moves": moves, "words": words, "notices": notices, "lives": lives, "calls": calls,
-                "hooks": hooks, "cases": answers}
+    recorded = {"stops": stops, "no_threads": no_threads, "context": context, "moves": moves, "words": words, "notices": notices,
+                "lives": lives, "calls": calls, "hooks": hooks, "cases": answers}
     print(json.dumps(recorded, indent=1, ensure_ascii=False))
 
 
@@ -572,6 +604,9 @@ if sys.argv[1] == "moves":
 if sys.argv[1] == "stop":
     record_stop(Path(sys.argv[2]), sys.argv[3] == "in time")
     sys.exit()
+if sys.argv[1] == "no_threads":
+    print(json.dumps(record_no_threads(Path(sys.argv[2]))), flush=True)
+    os._exit(0)
 if sys.argv[1] == "words":
     print(json.dumps(record_words(Path(os.environ["HERMES_HOME"]))), flush=True)
     os._exit(0)

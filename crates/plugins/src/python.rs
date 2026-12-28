@@ -15,7 +15,10 @@ use std::{
 use ferrmes_plugin_library::ProgramFolder;
 use ferrmes_python_sys::StartError;
 use pyo3::{
-    exceptions::{PyException, PyNotImplementedError, PyRuntimeError},
+    exceptions::{
+        PyException, PyKeyboardInterrupt, PyNotImplementedError, PyRuntimeError, PySystemExit,
+        PyValueError,
+    },
     prelude::*,
     types::{PyCFunction, PyDict, PyTuple},
 };
@@ -44,8 +47,6 @@ pub enum PluginError {
     Start(#[from] StartError),
     #[error("the library for plugins of this ferrmes is missing: {path}", path = .0.display())]
     NoLibrary(PathBuf),
-    #[error("cannot start a thread for a plugin: {0}")]
-    Thread(#[source] std::io::Error),
     #[error("the context of an event has no JSON form")]
     Context(#[source] serde_json::Error),
     #[error("Python: {0}")]
@@ -67,6 +68,16 @@ impl PluginError {
         Python::attach(|python| {
             self.for_python(python)
                 .is_instance_of::<PyException>(python)
+        })
+    }
+
+    /// Whether it is a `SystemExit` or a `KeyboardInterrupt`. [`Loader::exit_of`] says how such a program ends.
+    #[must_use]
+    pub fn is_exit(&self) -> bool {
+        Python::attach(|python| {
+            let error = self.for_python(python);
+            error.is_instance_of::<PySystemExit>(python)
+                || error.is_instance_of::<PyKeyboardInterrupt>(python)
         })
     }
 }
@@ -308,27 +319,50 @@ impl Loader {
             }
             result
         };
-        let result = thread::scope(|scope| {
+        let (result, logger, text) = thread::scope(|scope| {
             // Python forgets the name of a thread that did not begin in Python as soon as its outermost `attach` ends.
             let thread = thread::Builder::new()
                 .name(NAME.to_owned())
                 .spawn_scoped(scope, || Python::attach(discover));
             match thread.map(ScopedJoinHandle::join) {
-                Ok(Ok(result)) => result,
+                Ok(Ok(result)) => (result, log::LOADER, "background plugin discovery failed"),
                 Ok(Err(panic)) => panic::resume_unwind(panic),
-                Err(error) => Err(PluginError::Thread(error)),
+                Err(_) => (
+                    Err(no_new_thread().into()),
+                    log::PROGRAM,
+                    "plugin discovery failed at CLI startup",
+                ),
             }
         });
         if let Err(error) = result
             && error.is_exception()
         {
-            self.log_failure(
-                log::LOADER,
-                log::WARNING,
-                "background plugin discovery failed",
-                &error,
-            );
+            self.log_failure(logger, log::WARNING, text, &error);
         }
+    }
+
+    /// From now on, the log says after each new load of these plugins how many channels of the gateway have their functions.
+    /// `count_channels` gives the number of channels at that moment. Each call adds one more line.
+    ///
+    /// Hermes: `_subscribe_plugin_rewire` in `gateway/run_plugin_rewire.py`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the own code in Python fails.
+    pub fn tell_of_channels(
+        &self,
+        plugins: &Plugins,
+        count_channels: impl Fn() -> usize + Send + Sync + 'static,
+    ) -> Result<(), PluginError> {
+        Python::attach(|python| {
+            let count = move |arguments: &Bound<'_, PyTuple>, _: Option<&Bound<'_, PyDict>>| {
+                arguments.py().detach(&count_channels)
+            };
+            let count = PyCFunction::new_closure(python, None, None, count)?;
+            self.module
+                .call_method1(python, "tell_of_channels", (&plugins.manager, count))?;
+            Ok(())
+        })
     }
 
     /// Answers the verb `reload-plugins` of the control socket: unloads the plugins of the home, and finds and loads them
@@ -490,11 +524,13 @@ impl Loader {
             plugins.record(manifest, State::Off(reason))?;
             return Ok(false);
         }
-        let load = Python::attach(|python| {
+        let (load, needs_own_process) = Python::attach(|python| {
             let arguments = (home, &manifest.object, &plugins.manager);
-            self.module.call_method1(python, "Load", arguments)
+            let load = self.module.call_method1(python, "Load", arguments)?;
+            let needs_own_process = load.getattr(python, "needs_own_process")?.extract(python)?;
+            Ok::<_, PyErr>((load, needs_own_process))
         })?;
-        let result = if settings.own_process && manifest.source != Source::Bundled {
+        let result = if needs_own_process {
             Err(PyNotImplementedError::new_err(
                 "ferrmes does not have plugins.isolation: host of Hermes v1.0.8 yet",
             ))
@@ -526,8 +562,8 @@ impl Loader {
         if Python::attach(|python| load.getattr(python, "is_inside")?.extract(python))? {
             return Ok(run_here("run_inside"));
         }
-        let timeout = self.load_timeout(settings)?;
-        if timeout.is_zero() {
+        let seconds = self.load_timeout(settings)?;
+        if seconds <= 0.0 {
             return Ok(run_here("run_here"));
         }
         let mut abandoned = ABANDONED.lock().unwrap_or_else(PoisonError::into_inner);
@@ -544,18 +580,24 @@ impl Loader {
         let name = format!("plugin-load:{}", manifest.key);
         let (sender, receiver) = mpsc::channel();
         let its_load = Python::attach(|python| load.clone_ref(python));
-        let thread = thread::Builder::new()
-            .name(name.clone())
-            .spawn(move || {
-                let result = Python::attach(|python| {
-                    its_load
-                        .call_method1(python, "run_in_thread", (name,))?
-                        .extract::<bool>(python)
-                });
-                // The receiver is gone when the plugin returns too late.
-                drop(sender.send(result));
-            })
-            .map_err(PluginError::Thread)?;
+        // Rust takes no name with a NUL, so only Python gets it.
+        let thread = thread::Builder::new().spawn(move || {
+            let result = Python::attach(|python| {
+                its_load
+                    .call_method1(python, "run_in_thread", (name,))?
+                    .extract::<bool>(python)
+            });
+            // The receiver is gone when the plugin returns too late.
+            drop(sender.send(result));
+        });
+        let Ok(thread) = thread else {
+            return Ok(Err(no_new_thread()));
+        };
+        // Only `.nan` in the settings has no duration. As in Hermes, the plugin fails and its thread goes on.
+        let Ok(timeout) = Duration::try_from_secs_f64(seconds) else {
+            let text = "Invalid value NaN (not a number)";
+            return Ok(Err(PyValueError::new_err(text)));
+        };
         // A caller that holds Python would stop the plugin that it waits for.
         let answer = Python::attach(|python| python.detach(move || receiver.recv_timeout(timeout)));
         match answer {
@@ -571,7 +613,7 @@ impl Loader {
                     .push(thread);
                 self.too_late(&format!(
                     "load timed out after {}s (import + register() never returned)",
-                    self.short_number(timeout.as_secs_f64())?
+                    self.short_number(seconds)?
                 ))
             }
         }
@@ -585,8 +627,8 @@ impl Loader {
         })
     }
 
-    /// `_resolve_plugin_load_timeout`. Zero means that the plugin has all the time that it wants.
-    fn load_timeout(&self, settings: &Settings) -> Result<Duration, PluginError> {
+    /// `_resolve_plugin_load_timeout`, in seconds. Zero means that the plugin has all the time that it wants.
+    fn load_timeout(&self, settings: &Settings) -> Result<f64, PluginError> {
         const NAME: &str = "plugins.load_timeout_seconds";
         let mut seconds = DEFAULT_TIMEOUT;
         // Hermes judges it again for each plugin, and warns each time.
@@ -611,11 +653,7 @@ impl Loader {
                 log::warn(&[line.as_str().as_ref()])?;
             }
         }
-        // Only `.nan` in the settings has no duration.
-        Ok(
-            Duration::try_from_secs_f64(seconds)
-                .unwrap_or(Duration::from_secs_f64(DEFAULT_TIMEOUT)),
-        )
+        Ok(seconds)
     }
 
     /// The text of `%g` in Python.
@@ -627,6 +665,11 @@ impl Loader {
                 .extract(python)?)
         })
     }
+}
+
+/// The error of `threading.Thread.start` when the system gives no thread.
+fn no_new_thread() -> PyErr {
+    PyRuntimeError::new_err("can't start new thread")
 }
 
 /// Python prints an error of the log itself, so only a failure of `loader.py` gets here.

@@ -19,7 +19,6 @@ pub struct Settings {
     pub(crate) disabled: HashSet<String>,
     /// The whole part `plugins`. Python gets single values of it.
     plugins: Yaml,
-    pub(crate) own_process: bool,
     pub(crate) safe_mode: bool,
 }
 
@@ -32,7 +31,6 @@ impl Settings {
         Self {
             enabled: setting("enabled").and_then(names),
             disabled: setting("disabled").and_then(names).unwrap_or_default(),
-            own_process: setting("isolation").is_some_and(is_own_process),
             safe_mode: safe_mode.is_some_and(is_on),
             plugins,
         }
@@ -66,11 +64,6 @@ fn names(value: &Yaml) -> Option<HashSet<String>> {
         _ => None,
     });
     Some(texts.collect())
-}
-
-/// The other values mean the process of Hermes, also one that Hermes does not know.
-fn is_own_process(value: &Yaml) -> bool {
-    value.to_text().trim().eq_ignore_ascii_case("host")
 }
 
 /// A variable that turns something on.

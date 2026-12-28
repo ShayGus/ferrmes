@@ -166,12 +166,16 @@ def run(on_signal: Callable[[int], None]) -> tuple[int, bool] | None:
 
 def exit_of(error: BaseException) -> tuple[int, bool] | None:
     """The exit code of a program that this error ends, and whether it is a KeyboardInterrupt. None: it is an error like
-    all others, and Python prints it."""
+    all others, and Python prints it. A number that `os._exit` of Hermes cannot take is such an error too."""
     if isinstance(error, KeyboardInterrupt):
         return 0, True
     if not isinstance(error, SystemExit):
         return None
     code = 0 if error.code is None else error.code if isinstance(error.code, int) else 1
+    if not -2**31 <= code < 2**31:
+        failure = OverflowError("Python int too large to convert to C int")
+        failure.__context__ = error
+        raise failure
     return code & 0xFF, False
 
 
@@ -216,7 +220,7 @@ def fail_connection(error: BaseException, number: int) -> None:
     logging.getLogger("asyncio").error(
         "Unhandled exception in client_connected_cb\ntransport: <_SelectorSocketTransport closed fd=%d>", number,
         exc_info=error)
-    if exit_of(error) is not None:
+    if isinstance(error, KeyboardInterrupt | SystemExit):
         end_with(error)
 
 

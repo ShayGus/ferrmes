@@ -33,6 +33,113 @@
    }
   }
  },
+ "no_threads": {
+  "search": [
+   [
+    "WARNING",
+    "plugin discovery failed at CLI startup\nRuntimeError: can't start new thread",
+    "hermes_cli.main"
+   ]
+  ],
+  "plugins": [
+   [
+    "first",
+    true,
+    null
+   ],
+   [
+    "second",
+    false,
+    "can't start new thread"
+   ],
+   [
+    "third",
+    false,
+    "can't start new thread"
+   ]
+  ],
+  "log": [
+   [
+    "DEBUG",
+    "Scanning bundled plugins: <place>/none"
+   ],
+   [
+    "DEBUG",
+    "  bundled (top-level): 0 manifest(s)"
+   ],
+   [
+    "DEBUG",
+    "Scanning user plugins: <place>/home/plugins"
+   ],
+   [
+    "DEBUG",
+    "Parsed manifest: key=first name=first kind=standalone source=user path=<place>/home/plugins/first"
+   ],
+   [
+    "DEBUG",
+    "Parsed manifest: key=second name=second kind=standalone source=user path=<place>/home/plugins/second"
+   ],
+   [
+    "DEBUG",
+    "Parsed manifest: key=third name=third kind=standalone source=user path=<place>/home/plugins/third"
+   ],
+   [
+    "DEBUG",
+    "  user: 3 manifest(s)"
+   ],
+   [
+    "DEBUG",
+    "Project plugins disabled (set HERMES_ENABLE_PROJECT_PLUGINS=1 to enable)"
+   ],
+   [
+    "DEBUG",
+    "  entrypoints: 0 manifest(s)"
+   ],
+   [
+    "DEBUG",
+    "Loading plugin 'first' (source=user, kind=standalone, path=<place>/home/plugins/first)"
+   ],
+   [
+    "INFO",
+    "capability_check plugin=first capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+    "hermes_cli.plugin_capabilities"
+   ],
+   [
+    "DEBUG",
+    "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+   ],
+   [
+    "DEBUG",
+    "Loading plugin 'second' (source=user, kind=standalone, path=<place>/home/plugins/second)"
+   ],
+   [
+    "INFO",
+    "capability_check plugin=second capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+    "hermes_cli.plugin_capabilities"
+   ],
+   [
+    "WARNING",
+    "Failed to load plugin 'second': can't start new thread"
+   ],
+   [
+    "DEBUG",
+    "Loading plugin 'third' (source=user, kind=standalone, path=<place>/home/plugins/third)"
+   ],
+   [
+    "INFO",
+    "capability_check plugin=third capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+    "hermes_cli.plugin_capabilities"
+   ],
+   [
+    "WARNING",
+    "Failed to load plugin 'third': can't start new thread"
+   ],
+   [
+    "INFO",
+    "Plugin discovery complete: 3 found, 1 enabled"
+   ]
+  ]
+ },
  "context": [
   "_MCP_RESULT_CHAR_CAP",
   "_abandon_load",
@@ -29606,6 +29713,1383 @@
     [
      "INFO",
      "Plugin discovery complete: 10 found, 0 enabled"
+    ]
+   ],
+   "ran": []
+  },
+  "a NUL in the name of a plugin": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "a\u0000b",
+     "key": "a\u0000b",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "first",
+     "key": "first",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "last",
+     "key": "last",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": [],
+   "log": [
+    [
+     "DEBUG",
+     "Scanning bundled plugins: <place>/none"
+    ],
+    [
+     "DEBUG",
+     "  bundled (top-level): 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Scanning user plugins: <home>/plugins"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=first name=first kind=standalone source=user path=<home>/plugins/first"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=last name=last kind=standalone source=user path=<home>/plugins/last"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=a\u0000b name=a\u0000b kind=standalone source=user path=<home>/plugins/nul"
+    ],
+    [
+     "DEBUG",
+     "  user: 3 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Project plugins disabled (set HERMES_ENABLE_PROJECT_PLUGINS=1 to enable)"
+    ],
+    [
+     "DEBUG",
+     "  entrypoints: 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'a\u0000b' (source=user, kind=standalone, path=<home>/plugins/nul)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=a\u0000b capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "DEBUG",
+     "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'first' (source=user, kind=standalone, path=<home>/plugins/first)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=first capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "DEBUG",
+     "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'last' (source=user, kind=standalone, path=<home>/plugins/last)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=last capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "DEBUG",
+     "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 3 found, 3 enabled"
+    ]
+   ],
+   "ran": [
+    "['a\\x00b', 'plugin-load:a\\x00b']",
+    "'first'",
+    "'last'"
+   ]
+  },
+  "load time is no number": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "waits",
+     "key": "waits",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "Invalid value NaN (not a number)"
+    }
+   ],
+   "hooks": [
+    [
+     "post_tool_call",
+     1
+    ]
+   ],
+   "log": [
+    [
+     "DEBUG",
+     "Scanning bundled plugins: <place>/none"
+    ],
+    [
+     "DEBUG",
+     "  bundled (top-level): 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Scanning user plugins: <home>/plugins"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=waits name=waits kind=standalone source=user path=<home>/plugins/waits"
+    ],
+    [
+     "DEBUG",
+     "  user: 1 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Project plugins disabled (set HERMES_ENABLE_PROJECT_PLUGINS=1 to enable)"
+    ],
+    [
+     "DEBUG",
+     "  entrypoints: 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'waits' (source=user, kind=standalone, path=<home>/plugins/waits)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=waits capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "WARNING",
+     "Failed to load plugin 'waits': Invalid value NaN (not a number)"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 1 found, 0 enabled"
+    ],
+    [
+     "DEBUG",
+     "Plugin waits registered hook: post_tool_call"
+    ]
+   ],
+   "ran": []
+  },
+  "isolation is an unknown word": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "one",
+     "key": "one",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "two",
+     "key": "two",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": [],
+   "log": [
+    [
+     "DEBUG",
+     "Scanning bundled plugins: <place>/none"
+    ],
+    [
+     "DEBUG",
+     "  bundled (top-level): 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Scanning user plugins: <home>/plugins"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=one name=one kind=standalone source=user path=<home>/plugins/one"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=two name=two kind=standalone source=user path=<home>/plugins/two"
+    ],
+    [
+     "DEBUG",
+     "  user: 2 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Project plugins disabled (set HERMES_ENABLE_PROJECT_PLUGINS=1 to enable)"
+    ],
+    [
+     "DEBUG",
+     "  entrypoints: 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'one' (source=user, kind=standalone, path=<home>/plugins/one)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "WARNING",
+     "plugins.isolation='sandbox' is not one of host, in_process; loading plugins in-process"
+    ],
+    [
+     "DEBUG",
+     "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'two' (source=user, kind=standalone, path=<home>/plugins/two)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=two capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "WARNING",
+     "plugins.isolation='sandbox' is not one of host, in_process; loading plugins in-process"
+    ],
+    [
+     "DEBUG",
+     "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 2 found, 2 enabled"
+    ]
+   ],
+   "ran": []
+  },
+  "isolation is an unknown word with other signs": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "one",
+     "key": "one",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "two",
+     "key": "two",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": [],
+   "log": [
+    [
+     "DEBUG",
+     "Scanning bundled plugins: <place>/none"
+    ],
+    [
+     "DEBUG",
+     "  bundled (top-level): 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Scanning user plugins: <home>/plugins"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=one name=one kind=standalone source=user path=<home>/plugins/one"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=two name=two kind=standalone source=user path=<home>/plugins/two"
+    ],
+    [
+     "DEBUG",
+     "  user: 2 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Project plugins disabled (set HERMES_ENABLE_PROJECT_PLUGINS=1 to enable)"
+    ],
+    [
+     "DEBUG",
+     "  entrypoints: 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'one' (source=user, kind=standalone, path=<home>/plugins/one)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "WARNING",
+     "plugins.isolation=' Hōst-Process ' is not one of host, in_process; loading plugins in-process"
+    ],
+    [
+     "DEBUG",
+     "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'two' (source=user, kind=standalone, path=<home>/plugins/two)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=two capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "WARNING",
+     "plugins.isolation=' Hōst-Process ' is not one of host, in_process; loading plugins in-process"
+    ],
+    [
+     "DEBUG",
+     "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 2 found, 2 enabled"
+    ]
+   ],
+   "ran": []
+  },
+  "isolation is a list": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "one",
+     "key": "one",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "two",
+     "key": "two",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": [],
+   "log": [
+    [
+     "DEBUG",
+     "Scanning bundled plugins: <place>/none"
+    ],
+    [
+     "DEBUG",
+     "  bundled (top-level): 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Scanning user plugins: <home>/plugins"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=one name=one kind=standalone source=user path=<home>/plugins/one"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=two name=two kind=standalone source=user path=<home>/plugins/two"
+    ],
+    [
+     "DEBUG",
+     "  user: 2 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Project plugins disabled (set HERMES_ENABLE_PROJECT_PLUGINS=1 to enable)"
+    ],
+    [
+     "DEBUG",
+     "  entrypoints: 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'one' (source=user, kind=standalone, path=<home>/plugins/one)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "WARNING",
+     "plugins.isolation=['host'] is not one of host, in_process; loading plugins in-process"
+    ],
+    [
+     "DEBUG",
+     "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'two' (source=user, kind=standalone, path=<home>/plugins/two)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=two capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "WARNING",
+     "plugins.isolation=['host'] is not one of host, in_process; loading plugins in-process"
+    ],
+    [
+     "DEBUG",
+     "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 2 found, 2 enabled"
+    ]
+   ],
+   "ran": []
+  },
+  "isolation is a number": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "one",
+     "key": "one",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "two",
+     "key": "two",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": [],
+   "log": [
+    [
+     "DEBUG",
+     "Scanning bundled plugins: <place>/none"
+    ],
+    [
+     "DEBUG",
+     "  bundled (top-level): 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Scanning user plugins: <home>/plugins"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=one name=one kind=standalone source=user path=<home>/plugins/one"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=two name=two kind=standalone source=user path=<home>/plugins/two"
+    ],
+    [
+     "DEBUG",
+     "  user: 2 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Project plugins disabled (set HERMES_ENABLE_PROJECT_PLUGINS=1 to enable)"
+    ],
+    [
+     "DEBUG",
+     "  entrypoints: 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'one' (source=user, kind=standalone, path=<home>/plugins/one)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "WARNING",
+     "plugins.isolation=1.5 is not one of host, in_process; loading plugins in-process"
+    ],
+    [
+     "DEBUG",
+     "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'two' (source=user, kind=standalone, path=<home>/plugins/two)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=two capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "WARNING",
+     "plugins.isolation=1.5 is not one of host, in_process; loading plugins in-process"
+    ],
+    [
+     "DEBUG",
+     "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 2 found, 2 enabled"
+    ]
+   ],
+   "ran": []
+  },
+  "isolation is a day": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "one",
+     "key": "one",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "two",
+     "key": "two",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": [],
+   "log": [
+    [
+     "DEBUG",
+     "Scanning bundled plugins: <place>/none"
+    ],
+    [
+     "DEBUG",
+     "  bundled (top-level): 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Scanning user plugins: <home>/plugins"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=one name=one kind=standalone source=user path=<home>/plugins/one"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=two name=two kind=standalone source=user path=<home>/plugins/two"
+    ],
+    [
+     "DEBUG",
+     "  user: 2 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Project plugins disabled (set HERMES_ENABLE_PROJECT_PLUGINS=1 to enable)"
+    ],
+    [
+     "DEBUG",
+     "  entrypoints: 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'one' (source=user, kind=standalone, path=<home>/plugins/one)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "WARNING",
+     "plugins.isolation=datetime.date(2026, 1, 2) is not one of host, in_process; loading plugins in-process"
+    ],
+    [
+     "DEBUG",
+     "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'two' (source=user, kind=standalone, path=<home>/plugins/two)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=two capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "WARNING",
+     "plugins.isolation=datetime.date(2026, 1, 2) is not one of host, in_process; loading plugins in-process"
+    ],
+    [
+     "DEBUG",
+     "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 2 found, 2 enabled"
+    ]
+   ],
+   "ran": []
+  },
+  "isolation is true": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "one",
+     "key": "one",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "two",
+     "key": "two",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": [],
+   "log": [
+    [
+     "DEBUG",
+     "Scanning bundled plugins: <place>/none"
+    ],
+    [
+     "DEBUG",
+     "  bundled (top-level): 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Scanning user plugins: <home>/plugins"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=one name=one kind=standalone source=user path=<home>/plugins/one"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=two name=two kind=standalone source=user path=<home>/plugins/two"
+    ],
+    [
+     "DEBUG",
+     "  user: 2 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Project plugins disabled (set HERMES_ENABLE_PROJECT_PLUGINS=1 to enable)"
+    ],
+    [
+     "DEBUG",
+     "  entrypoints: 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'one' (source=user, kind=standalone, path=<home>/plugins/one)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "WARNING",
+     "plugins.isolation=True is not one of host, in_process; loading plugins in-process"
+    ],
+    [
+     "DEBUG",
+     "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'two' (source=user, kind=standalone, path=<home>/plugins/two)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=two capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "WARNING",
+     "plugins.isolation=True is not one of host, in_process; loading plugins in-process"
+    ],
+    [
+     "DEBUG",
+     "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 2 found, 2 enabled"
+    ]
+   ],
+   "ran": []
+  },
+  "isolation is false": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "one",
+     "key": "one",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "two",
+     "key": "two",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": [],
+   "log": [
+    [
+     "DEBUG",
+     "Scanning bundled plugins: <place>/none"
+    ],
+    [
+     "DEBUG",
+     "  bundled (top-level): 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Scanning user plugins: <home>/plugins"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=one name=one kind=standalone source=user path=<home>/plugins/one"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=two name=two kind=standalone source=user path=<home>/plugins/two"
+    ],
+    [
+     "DEBUG",
+     "  user: 2 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Project plugins disabled (set HERMES_ENABLE_PROJECT_PLUGINS=1 to enable)"
+    ],
+    [
+     "DEBUG",
+     "  entrypoints: 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'one' (source=user, kind=standalone, path=<home>/plugins/one)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "DEBUG",
+     "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'two' (source=user, kind=standalone, path=<home>/plugins/two)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=two capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "DEBUG",
+     "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 2 found, 2 enabled"
+    ]
+   ],
+   "ran": []
+  },
+  "isolation is empty": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "one",
+     "key": "one",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "two",
+     "key": "two",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": [],
+   "log": [
+    [
+     "DEBUG",
+     "Scanning bundled plugins: <place>/none"
+    ],
+    [
+     "DEBUG",
+     "  bundled (top-level): 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Scanning user plugins: <home>/plugins"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=one name=one kind=standalone source=user path=<home>/plugins/one"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=two name=two kind=standalone source=user path=<home>/plugins/two"
+    ],
+    [
+     "DEBUG",
+     "  user: 2 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Project plugins disabled (set HERMES_ENABLE_PROJECT_PLUGINS=1 to enable)"
+    ],
+    [
+     "DEBUG",
+     "  entrypoints: 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'one' (source=user, kind=standalone, path=<home>/plugins/one)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "DEBUG",
+     "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'two' (source=user, kind=standalone, path=<home>/plugins/two)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=two capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "DEBUG",
+     "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 2 found, 2 enabled"
+    ]
+   ],
+   "ran": []
+  },
+  "isolation is null": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "one",
+     "key": "one",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "two",
+     "key": "two",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": [],
+   "log": [
+    [
+     "DEBUG",
+     "Scanning bundled plugins: <place>/none"
+    ],
+    [
+     "DEBUG",
+     "  bundled (top-level): 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Scanning user plugins: <home>/plugins"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=one name=one kind=standalone source=user path=<home>/plugins/one"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=two name=two kind=standalone source=user path=<home>/plugins/two"
+    ],
+    [
+     "DEBUG",
+     "  user: 2 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Project plugins disabled (set HERMES_ENABLE_PROJECT_PLUGINS=1 to enable)"
+    ],
+    [
+     "DEBUG",
+     "  entrypoints: 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'one' (source=user, kind=standalone, path=<home>/plugins/one)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "DEBUG",
+     "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'two' (source=user, kind=standalone, path=<home>/plugins/two)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=two capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "DEBUG",
+     "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 2 found, 2 enabled"
+    ]
+   ],
+   "ran": []
+  },
+  "isolation is the known word in another form": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "one",
+     "key": "one",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "two",
+     "key": "two",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": [],
+   "log": [
+    [
+     "DEBUG",
+     "Scanning bundled plugins: <place>/none"
+    ],
+    [
+     "DEBUG",
+     "  bundled (top-level): 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Scanning user plugins: <home>/plugins"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=one name=one kind=standalone source=user path=<home>/plugins/one"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=two name=two kind=standalone source=user path=<home>/plugins/two"
+    ],
+    [
+     "DEBUG",
+     "  user: 2 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Project plugins disabled (set HERMES_ENABLE_PROJECT_PLUGINS=1 to enable)"
+    ],
+    [
+     "DEBUG",
+     "  entrypoints: 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'one' (source=user, kind=standalone, path=<home>/plugins/one)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "DEBUG",
+     "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'two' (source=user, kind=standalone, path=<home>/plugins/two)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=two capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "DEBUG",
+     "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 2 found, 2 enabled"
+    ]
+   ],
+   "ran": []
+  },
+  "an unknown isolation and built-in plugins": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "built",
+     "key": "built",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "bundled",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "one",
+     "key": "one",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "two",
+     "key": "two",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "requires hermes >=99, running 1.0.8"
+    }
+   ],
+   "hooks": [],
+   "log": [
+    [
+     "DEBUG",
+     "Scanning bundled plugins: <place>/bundled"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=built name=built kind=standalone source=bundled path=<place>/bundled/built"
+    ],
+    [
+     "DEBUG",
+     "  bundled (top-level): 1 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Scanning user plugins: <home>/plugins"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=one name=one kind=standalone source=user path=<home>/plugins/one"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=two name=two kind=standalone source=user path=<home>/plugins/two"
+    ],
+    [
+     "DEBUG",
+     "  user: 2 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Project plugins disabled (set HERMES_ENABLE_PROJECT_PLUGINS=1 to enable)"
+    ],
+    [
+     "DEBUG",
+     "  entrypoints: 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'built' (source=bundled, kind=standalone, path=<place>/bundled/built)"
+    ],
+    [
+     "DEBUG",
+     "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'one' (source=user, kind=standalone, path=<home>/plugins/one)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "WARNING",
+     "plugins.isolation='sandbox' is not one of host, in_process; loading plugins in-process"
+    ],
+    [
+     "DEBUG",
+     "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'two' (source=user, kind=standalone, path=<home>/plugins/two)"
+    ],
+    [
+     "WARNING",
+     "Plugin 'two' skipped: requires hermes >=99, running 1.0.8"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=built name=built kind=standalone source=bundled path=<place>/bundled/built"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 3 found, 2 enabled"
     ]
    ],
    "ran": []

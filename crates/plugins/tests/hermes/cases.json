@@ -1433,5 +1433,127 @@
    "plugins/waits_9/plugin.yaml": "name: waits_9\n",
    "plugins/waits_9/__init__.py": "import time\n\nfrom hermes_constants import get_hermes_home\n\nHOME = get_hermes_home()\n\n\ndef register(ctx):\n    end = time.monotonic() + 30\n    while not (HOME / \"go\").exists() and time.monotonic() < end:\n        time.sleep(0.01)\n    with open(HOME / \"ends\", \"a\") as file:\n        print(ctx.plugin_id, file=file)\n    if len((HOME / \"ends\").read_text().splitlines()) == 8:\n        (HOME / \"done\").touch()\n"
   }
+ },
+ "a NUL in the name of a plugin": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"first\", \"a\\0b\", \"last\"]}\n",
+   "plugins/first/plugin.yaml": "name: first\n",
+   "plugins/first/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\ndef register(ctx):\n    say(repr(ctx.plugin_id))\n",
+   "plugins/nul/plugin.yaml": "name: \"a\\0b\"\n",
+   "plugins/nul/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\ndef register(ctx):\n    import threading\n    say(repr([ctx.plugin_id, threading.current_thread().name]))\n",
+   "plugins/last/plugin.yaml": "name: last\n",
+   "plugins/last/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\ndef register(ctx):\n    say(repr(ctx.plugin_id))\n"
+  }
+ },
+ "load time is no number": {
+  "late": true,
+  "files": {
+   "config.yaml": "plugins: {load_timeout_seconds: .nan, enabled: [waits]}\n",
+   "plugins/waits/plugin.yaml": "name: waits\n",
+   "plugins/waits/__init__.py": "import time\n\nfrom hermes_constants import get_hermes_home\n\nHOME = get_hermes_home()\n\n\ndef register(ctx):\n    end = time.monotonic() + 30\n    while not (HOME / \"go\").exists() and time.monotonic() < end:\n        time.sleep(0.01)\n    ctx.register_hook(\"post_tool_call\", print)\n    (HOME / \"done\").touch()\n"
+  }
+ },
+ "isolation is an unknown word": {
+  "files": {
+   "config.yaml": "plugins: {isolation: sandbox, enabled: [one, two]}\n",
+   "plugins/one/plugin.yaml": "name: one\n",
+   "plugins/one/__init__.py": "def register(ctx):\n    pass\n",
+   "plugins/two/plugin.yaml": "name: two\n",
+   "plugins/two/__init__.py": "def register(ctx):\n    pass\n"
+  }
+ },
+ "isolation is an unknown word with other signs": {
+  "files": {
+   "config.yaml": "plugins: {isolation: ' Hōst-Process ', enabled: [one, two]}\n",
+   "plugins/one/plugin.yaml": "name: one\n",
+   "plugins/one/__init__.py": "def register(ctx):\n    pass\n",
+   "plugins/two/plugin.yaml": "name: two\n",
+   "plugins/two/__init__.py": "def register(ctx):\n    pass\n"
+  }
+ },
+ "isolation is a list": {
+  "files": {
+   "config.yaml": "plugins: {isolation: [host], enabled: [one, two]}\n",
+   "plugins/one/plugin.yaml": "name: one\n",
+   "plugins/one/__init__.py": "def register(ctx):\n    pass\n",
+   "plugins/two/plugin.yaml": "name: two\n",
+   "plugins/two/__init__.py": "def register(ctx):\n    pass\n"
+  }
+ },
+ "isolation is a number": {
+  "files": {
+   "config.yaml": "plugins: {isolation: 1.50, enabled: [one, two]}\n",
+   "plugins/one/plugin.yaml": "name: one\n",
+   "plugins/one/__init__.py": "def register(ctx):\n    pass\n",
+   "plugins/two/plugin.yaml": "name: two\n",
+   "plugins/two/__init__.py": "def register(ctx):\n    pass\n"
+  }
+ },
+ "isolation is a day": {
+  "files": {
+   "config.yaml": "plugins: {isolation: 2026-01-02, enabled: [one, two]}\n",
+   "plugins/one/plugin.yaml": "name: one\n",
+   "plugins/one/__init__.py": "def register(ctx):\n    pass\n",
+   "plugins/two/plugin.yaml": "name: two\n",
+   "plugins/two/__init__.py": "def register(ctx):\n    pass\n"
+  }
+ },
+ "isolation is true": {
+  "files": {
+   "config.yaml": "plugins: {isolation: yes, enabled: [one, two]}\n",
+   "plugins/one/plugin.yaml": "name: one\n",
+   "plugins/one/__init__.py": "def register(ctx):\n    pass\n",
+   "plugins/two/plugin.yaml": "name: two\n",
+   "plugins/two/__init__.py": "def register(ctx):\n    pass\n"
+  }
+ },
+ "isolation is false": {
+  "files": {
+   "config.yaml": "plugins: {isolation: no, enabled: [one, two]}\n",
+   "plugins/one/plugin.yaml": "name: one\n",
+   "plugins/one/__init__.py": "def register(ctx):\n    pass\n",
+   "plugins/two/plugin.yaml": "name: two\n",
+   "plugins/two/__init__.py": "def register(ctx):\n    pass\n"
+  }
+ },
+ "isolation is empty": {
+  "files": {
+   "config.yaml": "plugins: {isolation: '', enabled: [one, two]}\n",
+   "plugins/one/plugin.yaml": "name: one\n",
+   "plugins/one/__init__.py": "def register(ctx):\n    pass\n",
+   "plugins/two/plugin.yaml": "name: two\n",
+   "plugins/two/__init__.py": "def register(ctx):\n    pass\n"
+  }
+ },
+ "isolation is null": {
+  "files": {
+   "config.yaml": "plugins: {isolation: null, enabled: [one, two]}\n",
+   "plugins/one/plugin.yaml": "name: one\n",
+   "plugins/one/__init__.py": "def register(ctx):\n    pass\n",
+   "plugins/two/plugin.yaml": "name: two\n",
+   "plugins/two/__init__.py": "def register(ctx):\n    pass\n"
+  }
+ },
+ "isolation is the known word in another form": {
+  "files": {
+   "config.yaml": "plugins: {isolation: ' In-Process ', enabled: [one, two]}\n",
+   "plugins/one/plugin.yaml": "name: one\n",
+   "plugins/one/__init__.py": "def register(ctx):\n    pass\n",
+   "plugins/two/plugin.yaml": "name: two\n",
+   "plugins/two/__init__.py": "def register(ctx):\n    pass\n"
+  }
+ },
+ "an unknown isolation and built-in plugins": {
+  "files": {
+   "config.yaml": "plugins: {isolation: sandbox, enabled: [one, two, built]}\n",
+   "plugins/one/plugin.yaml": "name: one\n",
+   "plugins/one/__init__.py": "def register(ctx):\n    pass\n",
+   "plugins/two/plugin.yaml": "name: two\nrequires_hermes: '>=99'\n",
+   "plugins/two/__init__.py": "def register(ctx):\n    pass\n"
+  },
+  "bundled": {
+   "built/plugin.yaml": "name: built\n",
+   "built/__init__.py": "def register(ctx):\n    pass\n"
+  }
  }
 }

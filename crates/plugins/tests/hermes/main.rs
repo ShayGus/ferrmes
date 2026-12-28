@@ -18,7 +18,7 @@ use std::{
     mem,
     os::unix::{
         ffi::OsStrExt,
-        fs::{PermissionsExt, symlink},
+        fs::{MetadataExt, PermissionsExt, symlink},
     },
     path::{Path, PathBuf},
     process::Command,
@@ -658,6 +658,83 @@ fn a_stderr_that_fails_does_not_stop_the_loader() {
     );
 }
 
+/// Intent: the review of the plugin base, a system that gives no new thread. The plugin that needs one fails, and the search
+/// goes on with the next one. The search at the start of the program has a thread too, and a later one finds the plugins.
+#[test]
+fn plugins_without_a_new_thread_fail_as_in_hermes() {
+    // The limit is for the whole process, so the test has one of its own.
+    const ALONE: &str = "FERRMES_TEST_NO_THREADS";
+    if env::var_os(ALONE).is_some() {
+        return compare_without_threads();
+    }
+    let output = Command::new(env::current_exe().unwrap())
+        .args(["--exact", "plugins_without_a_new_thread_fail_as_in_hermes"])
+        .env(ALONE, "1")
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && text.contains("1 passed"),
+        "{output:?}"
+    );
+}
+
+fn compare_without_threads() {
+    let limit = |count| {
+        format!(
+            "import resource\n_, most = resource.getrlimit(resource.RLIMIT_NPROC)\n\
+             resource.setrlimit(resource.RLIMIT_NPROC, ({count}, most))\n"
+        )
+    };
+    let config = "plugins: {enabled: [first, second, third]}\n";
+    let mut files = Files::from([("config.yaml".to_owned(), config.to_owned())]);
+    for (name, start) in [
+        ("first", limit("0")),
+        ("second", String::new()),
+        ("third", String::new()),
+    ] {
+        let code = format!("{start}def register(ctx):\n    pass\n");
+        files.insert(
+            format!("plugins/{name}/plugin.yaml"),
+            format!("name: {name}\n"),
+        );
+        files.insert(format!("plugins/{name}/__init__.py"), code);
+    }
+    let (folder, home, settings) = home(&files, None);
+    if folder.path().metadata().unwrap().uid() == 0 {
+        // Root has no limit.
+        return;
+    }
+    let place = folder.path().canonicalize().unwrap();
+    let none = place.join("none");
+    fs::create_dir(&none).unwrap();
+    let places = Places::new(&place, Some(none.as_os_str()), None, &place);
+    let loader = LOADER.lock().unwrap();
+    *RULES.lock().unwrap() = Some(Box::new(move |_| Rules {
+        places: places.clone(),
+        settings: settings.clone(),
+    }));
+    let plugins = loader.plugins(&home).unwrap();
+    let run = |code| {
+        let code = CString::new(code).unwrap();
+        Python::attach(|python| python.run(&code, None, None)).unwrap();
+    };
+    new_log();
+    run(limit("0"));
+    loader.discover_in_background(&plugins);
+    run(limit("most"));
+    let search = new_log();
+    plugins.discover(false).unwrap();
+    let list = plugins.list().unwrap();
+    let list = list.iter().map(|plugin| {
+        let error = plugin.error.as_deref().map(plain);
+        json!([typed(&plugin.key), plugin.enabled, error])
+    });
+    let found = json!({"search": search, "plugins": list.collect::<Vec<_>>(), "log": new_log()});
+    let expected = &read("answers.json")["no_threads"];
+    assert_eq!(with_places(&found, &place), *expected);
+}
+
 /// Intent: `test_plugin_home_moved.py` of Hermes. No plugin runs for a profile whose name leads to another folder now.
 #[test]
 fn a_profile_that_moved_loads_as_in_hermes() {
@@ -1079,13 +1156,14 @@ fn what_hermes_registers_for_a_plugin_is_missing_with_its_name() {
 }
 
 /// Intent: the plan for the plugin base: the rights of a plugin wait for another yes of the owner. A right in the settings
-/// gives an error, and not the answer "no". `tests/gateway/plugins.rs` has the answers without one.
+/// gives an error, and not the answer "no". Here the home has no `config.yaml`, because the right can come from the
+/// administrator or from a good copy. `tests/gateway/plugins.rs` has the right in each of these places.
 #[test]
 fn a_right_in_the_settings_stops_the_question_for_it() {
     let code = "def register(ctx):\n    ctx.has_capability('tools.override')\n";
     let error = "ferrmes does not have hermes_cli.plugins_context.PluginContext.has_capability of Hermes v1.0.8 yet. \
-                 config.yaml gives this plugin a right, and ferrmes has no rights of plugins.";
-    let mut files: BTreeMap<_, _> = plugin("one", code).into();
+                 The settings give this plugin a right, and ferrmes has no rights of plugins.";
+    let (_place, home, _) = home(&plugin("one", code).into(), None);
     for (entry, is_a_right) in [
         ("{granted_capabilities: [tools.override]}", true),
         ("{granted_capabilities: [' tools.override ']}", true),
@@ -1096,8 +1174,7 @@ fn a_right_in_the_settings_stops_the_question_for_it() {
         ("{allow_tool_override: false}", false),
     ] {
         let config = format!("plugins: {{enabled: [one], entries: {{one: {entry}}}}}");
-        files.insert("config.yaml".into(), config);
-        let (_place, home, settings) = home(&files, None);
+        let settings = Settings::new(plugins_of(&safe_load(&config).unwrap()), None);
         let plugins = discover(&LOADER.lock().unwrap(), &home, &nowhere(), &settings).unwrap();
         let found = plugins.list().unwrap()[0]
             .error

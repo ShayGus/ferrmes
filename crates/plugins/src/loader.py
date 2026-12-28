@@ -39,6 +39,7 @@ from hermes_cli.config import _LAST_EXPANDED_CONFIG_BY_PATH, get_config_path
 from hermes_cli.config_backups import backup_config  # noqa: F401 - Rust calls it
 from hermes_cli.middleware import VALID_MIDDLEWARE
 from hermes_cli.plugin_events import PluginInventory, RegisteredPlugin
+from hermes_cli.plugin_isolation import HOST_PROCESS_ENV
 from hermes_cli.plugins import _PLUGINS_DEBUG, VALID_HOOKS
 from hermes_cli.plugins_dispatch import STREAM_HOLDING_HOOK
 from hermes_cli.plugins_ledger import PluginRegistration
@@ -47,7 +48,6 @@ from hermes_cli.plugins_state import (
     _nested_plugin_value, _plugin_relative_segments, _plugin_settings_entry, save_plugin_setting)
 from hermes_cli.profiles import get_active_profile_name
 from hermes_constants import get_hermes_home, hermes_home_key
-from hermes_yaml import safe_load
 
 logger = logging.getLogger("hermes_cli.plugins")
 
@@ -238,7 +238,7 @@ class PluginContext:
             return False
         if has_grant(self.plugin_id):
             raise MissingName("hermes_cli.plugins_context.PluginContext.has_capability",
-                              "config.yaml gives this plugin a right, and ferrmes has no rights of plugins.")
+                              "The settings give this plugin a right, and ferrmes has no rights of plugins.")
         log_refusal(self.plugin_id, capability)
         return False
 
@@ -270,11 +270,9 @@ class PluginContext:
 
     def get_config(self, key: str, default: object = None) -> object:
         """Reads `plugins.entries.<plugin_id>.settings.<key>`, or the older `config` in place of `settings`."""
-        from ferrmes_plugin_manager import read_settings  # Rust puts it there after this module is ready.
-
         segments = self._segments(key)
         home = str(get_hermes_home())
-        read = read_settings(home, "entries")
+        read = read_setting("entries")
         known = _ENTRIES.get(home)
         if known is None or known[0] != repr(read):
             known = _ENTRIES[home] = repr(read), read, copy.deepcopy(read)
@@ -382,14 +380,34 @@ class PluginContext:
             self._load_abandoned = True
 
 
+def read_setting(name: str) -> object:
+    """This setting below `plugins`, as it counts for the home of the caller. None when it is missing or empty."""
+    from ferrmes_plugin_manager import read_settings  # Rust puts it there after this module is ready.
+
+    return read_settings(str(get_hermes_home()), name)
+
+
+def runs_in_own_process() -> bool:
+    """Whether the code of a plugin that is not built-in runs outside of this process.
+
+    Hermes: isolation_mode in hermes_cli/plugin_isolation.py.
+    """
+    if os.environ.get(HOST_PROCESS_ENV) == "1":
+        return False
+    raw = read_setting("isolation")
+    mode = str(raw or "in_process").strip().lower().replace("-", "_")
+    if mode not in {"host", "in_process"}:
+        logger.warning("plugins.isolation=%r is not one of host, in_process; loading plugins in-process", raw)
+    return mode == "host"
+
+
 def has_grant(plugin_id: str) -> bool:
-    """Whether config.yaml gives the plugin a right. As in Hermes, a file that nobody can read gives none.
+    """Whether the settings give the plugin a right. As in Hermes, settings that nobody can read give none.
 
     Hermes: _plugin_entry, granted_capabilities and _legacy_gate_set in hermes_cli/plugin_capabilities.py.
     """
     try:
-        config = safe_load((get_hermes_home() / "config.yaml").read_bytes())
-        entry = ((config.get("plugins") or {}).get("entries") or {}).get(plugin_id)
+        entry = (read_setting("entries") or {}).get(plugin_id)
     except Exception:
         return False
     if not isinstance(entry, dict):
@@ -437,10 +455,12 @@ class Load:
         # A plugin sees the variables of the thread that asked for the search, and changes only its own.
         self.surroundings = contextvars.copy_context()
         # Before each load, Hermes asks if the plugin can replace a tool of Hermes, and logs the answer. A built-in plugin can
-        # always do that. With a right in config.yaml the answer would not be true here, so the log has no line.
+        # always do that. With a right in the settings the answer would not be true here, so the log has no line.
         with home_scope(home):
-            if manifest.source != "bundled" and not has_grant(self.context.plugin_id):
+            is_built_in = manifest.source == "bundled"
+            if not is_built_in and not has_grant(self.context.plugin_id):
                 log_refusal(self.context.plugin_id, "tools.override")
+            self.needs_own_process = not is_built_in and runs_in_own_process()
 
     def run_in_thread(self, name: str) -> bool:
         """Runs the code of the plugin in a thread that is only for it. False: it has no `register`."""
@@ -726,6 +746,19 @@ def _remove_tree(path: Path) -> None:
 
     with suppress(OSError):
         shutil.rmtree(path, onexc=on_error)
+
+
+def tell_of_channels(manager: PluginManager, count_channels: Callable[[], int]) -> None:
+    """From now on, the log says after each new load how many channels of the gateway have the functions of the plugins.
+
+    Hermes: _subscribe_plugin_rewire and _rewire_plugin_handlers in gateway/run_plugin_rewire.py.
+    """
+    def tell(_plugins: list) -> None:
+        if count := count_channels():
+            logging.getLogger("gateway.run_plugin_rewire").info("Re-wired plugin handlers on %d adapter(s)", count)
+
+    manager.on_plugin_loaded(tell)
+    manager.on_plugins_reloaded(tell)
 
 
 def answer_reload(home: str, parameters: str, adapters: int) -> tuple[bool, str]:

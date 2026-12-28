@@ -9,6 +9,8 @@ use crate::{python::PluginError, value::PythonText};
 pub(crate) const LOADER: &str = "hermes_cli.plugins";
 /// The one for the plugins that take the place of a built-in plugin.
 pub(crate) const OVERRIDES: &str = "hermes_cli.plugins_overrides";
+/// The one of the program `hermes`.
+pub(crate) const PROGRAM: &str = "hermes_cli.main";
 
 pub(crate) const DEBUG: u8 = 10;
 const INFO: u8 = 20;
