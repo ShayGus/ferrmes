@@ -280,7 +280,7 @@ These differences from Hermes remain:
 
 ### The hooks of the gateway
 
-A hook is a folder in `<home>/hooks` with a `HOOK.yaml`, which has its `name` and `events`, and a `handler.py` with a function `handle(event_type, context)`. It can be an `async def`. A hook is no plugin: no setting turns it on or off, and safe mode loads it too. Two tests compare the hooks with saved answers of Hermes: [23 starts of a gateway](test-kit/README.md#answers-for-the-gateway-in-rust), and [events for the profiles of one gateway](test-kit/README.md#answers-for-the-loader-for-plugins).
+A hook is a folder in `<home>/hooks` with a `HOOK.yaml`, which has its `name` and `events`, and a `handler.py` with a function `handle(event_type, context)`. It can be an `async def`. A hook is no plugin: no setting turns it on or off, and safe mode loads it too. Two tests compare the hooks with saved answers of Hermes: [32 starts of a gateway](test-kit/README.md#answers-for-the-gateway-in-rust), and [events for the profiles of one gateway](test-kit/README.md#answers-for-the-loader-for-plugins).
 
 - The gateway loads the hooks at its start, after the plugins. Then the state file says `running` in place of `starting`, and the hooks get `gateway:startup` with the context `{"platforms": []}`. No chat app runs in the gateway yet, so the list is empty.
 - First the handlers for the name of an event run, then those for `gateway:*`. The gateway prints the lines of Hermes, such as `[hooks] Loaded hook 'log' for events: ['gateway:startup']`. An error in a handler is one more line.

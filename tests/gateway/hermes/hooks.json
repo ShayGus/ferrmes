@@ -860,6 +860,547 @@
     }
   },
   {
+    "name": "a handler that never returns, and nobody reads stderr",
+    "exit_code": 75,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded",
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it."
+      ],
+      "errors.log": [
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it."
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded",
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it."
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": [
+        "[hooks] Loaded hook 'a' for events: ['gateway:startup']"
+      ]
+    },
+    "ran": null,
+    "left": [],
+    "state": {
+      "gateway_state": "running",
+      "exit_reason": null,
+      "has_pid_file": true
+    }
+  },
+  {
+    "name": "a handler that never returns, and a log that stands still",
+    "exit_code": 75,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": [
+        "[hooks] Loaded hook 'a' for events: ['gateway:startup']"
+      ]
+    },
+    "ran": null,
+    "left": [],
+    "state": {
+      "gateway_state": "running",
+      "exit_reason": null,
+      "has_pid_file": true
+    }
+  },
+  {
+    "name": "a handler that never returns, and more than a hundred threads",
+    "exit_code": 75,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded",
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it."
+      ],
+      "errors.log": [
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it."
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded",
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it."
+      ]
+    },
+    "said": {
+      "stderr": [
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it.",
+        "Gateway loop liveness watchdog fired after 2s (pid=PID); dumping all thread stacks.",
+        "--- monitored gateway loop thread stack ---",
+        "  File \"HOME/hooks/a/handler.py\", line 13, in handle",
+        "--- Python thread stacks (innermost frame last) ---",
+        "",
+        "(N more threads not shown)"
+      ],
+      "stdout": [
+        "[hooks] Loaded hook 'a' for events: ['gateway:startup']"
+      ]
+    },
+    "ran": null,
+    "left": [],
+    "state": {
+      "gateway_state": "degraded",
+      "exit_reason": "loop_liveness_watchdog",
+      "has_pid_file": true
+    },
+    "watchdog": {
+      "header": {
+        "event": "loop_liveness_watchdog_fired",
+        "delay_s": 2.0,
+        "monitored_loop_thread_name": "MainThread"
+      },
+      "names": [
+        "delay_s",
+        "event",
+        "fired_at",
+        "monitored_loop_thread_id",
+        "monitored_loop_thread_name",
+        "pid"
+      ],
+      "snapshot": [
+        "host_memory_pressure",
+        "mem",
+        "probe_interval_s",
+        "psi",
+        "strikes"
+      ],
+      "strikes": [
+        2,
+        1.0
+      ],
+      "lines": [
+        "--- monitored gateway loop thread stack ---",
+        "  File \"HOME/hooks/a/handler.py\", line 13, in handle",
+        "--- faulthandler dump (all threads) ---",
+        "--- end dump ---"
+      ],
+      "ledger": {
+        "phase": "exited",
+        "exit_code": 75,
+        "exit_reason": "loop_liveness_watchdog"
+      },
+      "knows_the_memory": true,
+      "restart_requested": true
+    }
+  },
+  {
+    "name": "a handler that never returns, on a computer without memory",
+    "exit_code": 75,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded",
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it.",
+        "ERROR gateway.shutdown_watchdog: Host memory pressure is critical at the liveness-watchdog kill (MemAvailable 40 MiB of 2048 MiB, gateway RSS 300 MiB, PSI memory full avg10=41.0): a restart frees only the gateway's own memory; if other processes hold the rest, the next gateway will be starved the same way."
+      ],
+      "errors.log": [
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it.",
+        "ERROR gateway.shutdown_watchdog: Host memory pressure is critical at the liveness-watchdog kill (MemAvailable 40 MiB of 2048 MiB, gateway RSS 300 MiB, PSI memory full avg10=41.0): a restart frees only the gateway's own memory; if other processes hold the rest, the next gateway will be starved the same way."
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded",
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it.",
+        "ERROR gateway.shutdown_watchdog: Host memory pressure is critical at the liveness-watchdog kill (MemAvailable 40 MiB of 2048 MiB, gateway RSS 300 MiB, PSI memory full avg10=41.0): a restart frees only the gateway's own memory; if other processes hold the rest, the next gateway will be starved the same way."
+      ]
+    },
+    "said": {
+      "stderr": [
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it.",
+        "ERROR gateway.shutdown_watchdog: Host memory pressure is critical at the liveness-watchdog kill (MemAvailable 40 MiB of 2048 MiB, gateway RSS 300 MiB, PSI memory full avg10=41.0): a restart frees only the gateway's own memory; if other processes hold the rest, the next gateway will be starved the same way.",
+        "Gateway loop liveness watchdog fired after 2s (pid=PID); dumping all thread stacks.",
+        "--- monitored gateway loop thread stack ---",
+        "  File \"HOME/hooks/a/handler.py\", line 27, in handle",
+        "--- Python thread stacks (innermost frame last) ---",
+        "  File \"HOME/hooks/a/handler.py\", line 27, in handle"
+      ],
+      "stdout": [
+        "[hooks] Loaded hook 'a' for events: ['gateway:startup']"
+      ]
+    },
+    "ran": null,
+    "left": [],
+    "state": {
+      "gateway_state": "degraded",
+      "exit_reason": "loop_liveness_watchdog",
+      "has_pid_file": true
+    },
+    "watchdog": {
+      "header": {
+        "event": "loop_liveness_watchdog_fired",
+        "delay_s": 2.0,
+        "monitored_loop_thread_name": "MainThread"
+      },
+      "names": [
+        "delay_s",
+        "event",
+        "fired_at",
+        "monitored_loop_thread_id",
+        "monitored_loop_thread_name",
+        "pid"
+      ],
+      "snapshot": [
+        "host_memory_pressure",
+        "mem",
+        "probe_interval_s",
+        "psi",
+        "strikes"
+      ],
+      "strikes": [
+        2,
+        1.0
+      ],
+      "lines": [
+        "--- monitored gateway loop thread stack ---",
+        "  File \"HOME/hooks/a/handler.py\", line 27, in handle",
+        "--- faulthandler dump (all threads) ---",
+        "  File \"HOME/hooks/a/handler.py\", line 27 in handle",
+        "--- end dump ---"
+      ],
+      "ledger": {
+        "phase": "exited",
+        "exit_code": 75,
+        "exit_reason": "loop_liveness_watchdog"
+      },
+      "knows_the_memory": true,
+      "restart_requested": true
+    }
+  },
+  {
+    "name": "a handler that never returns, and nobody can read the memory",
+    "exit_code": 75,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded",
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it."
+      ],
+      "errors.log": [
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it."
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded",
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it."
+      ]
+    },
+    "said": {
+      "stderr": [
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it.",
+        "Gateway loop liveness watchdog fired after 2s (pid=PID); dumping all thread stacks.",
+        "--- monitored gateway loop thread stack ---",
+        "  File \"HOME/hooks/a/handler.py\", line 21, in handle",
+        "--- Python thread stacks (innermost frame last) ---",
+        "  File \"HOME/hooks/a/handler.py\", line 21, in handle"
+      ],
+      "stdout": [
+        "[hooks] Loaded hook 'a' for events: ['gateway:startup']"
+      ]
+    },
+    "ran": null,
+    "left": [],
+    "state": {
+      "gateway_state": "degraded",
+      "exit_reason": "loop_liveness_watchdog",
+      "has_pid_file": true
+    },
+    "watchdog": {
+      "header": {
+        "event": "loop_liveness_watchdog_fired",
+        "delay_s": 2.0,
+        "monitored_loop_thread_name": "MainThread"
+      },
+      "names": [
+        "delay_s",
+        "event",
+        "fired_at",
+        "monitored_loop_thread_id",
+        "monitored_loop_thread_name",
+        "pid"
+      ],
+      "snapshot": [
+        "probe_interval_s",
+        "strikes"
+      ],
+      "strikes": [
+        2,
+        1.0
+      ],
+      "lines": [
+        "--- monitored gateway loop thread stack ---",
+        "  File \"HOME/hooks/a/handler.py\", line 21, in handle",
+        "--- faulthandler dump (all threads) ---",
+        "  File \"HOME/hooks/a/handler.py\", line 21 in handle",
+        "--- end dump ---"
+      ],
+      "ledger": {
+        "phase": "exited",
+        "exit_code": 75,
+        "exit_reason": "loop_liveness_watchdog"
+      },
+      "knows_the_memory": false,
+      "restart_requested": true
+    }
+  },
+  {
+    "name": "a handler that never returns, and a slow question for the memory",
+    "exit_code": 75,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded",
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it."
+      ],
+      "errors.log": [
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it."
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded",
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it."
+      ]
+    },
+    "said": {
+      "stderr": [
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it.",
+        "Gateway loop liveness watchdog fired after 2s (pid=PID); dumping all thread stacks.",
+        "--- monitored gateway loop thread stack ---",
+        "  File \"HOME/hooks/a/handler.py\", line 21, in handle",
+        "--- Python thread stacks (innermost frame last) ---",
+        "  File \"HOME/hooks/a/handler.py\", line 12, in open_a_file",
+        "  File \"HOME/hooks/a/handler.py\", line 21, in handle"
+      ],
+      "stdout": [
+        "[hooks] Loaded hook 'a' for events: ['gateway:startup']"
+      ]
+    },
+    "ran": null,
+    "left": [],
+    "state": {
+      "gateway_state": "degraded",
+      "exit_reason": "loop_liveness_watchdog",
+      "has_pid_file": true
+    },
+    "watchdog": {
+      "header": {
+        "event": "loop_liveness_watchdog_fired",
+        "delay_s": 2.0,
+        "monitored_loop_thread_name": "MainThread"
+      },
+      "names": [
+        "delay_s",
+        "event",
+        "fired_at",
+        "monitored_loop_thread_id",
+        "monitored_loop_thread_name",
+        "pid"
+      ],
+      "snapshot": [
+        "probe_interval_s",
+        "strikes"
+      ],
+      "strikes": [
+        2,
+        1.0
+      ],
+      "lines": [
+        "--- monitored gateway loop thread stack ---",
+        "  File \"HOME/hooks/a/handler.py\", line 21, in handle",
+        "--- faulthandler dump (all threads) ---",
+        "  File \"HOME/hooks/a/handler.py\", line 12 in open_a_file",
+        "  File \"HOME/hooks/a/handler.py\", line 21 in handle",
+        "--- end dump ---"
+      ],
+      "ledger": {
+        "phase": "exited",
+        "exit_code": 75,
+        "exit_reason": "loop_liveness_watchdog"
+      },
+      "knows_the_memory": false,
+      "restart_requested": true
+    }
+  },
+  {
+    "name": "a handler that never returns, and no thread for the memory",
+    "exit_code": 75,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded",
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it."
+      ],
+      "errors.log": [
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it."
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded",
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it."
+      ]
+    },
+    "said": {
+      "stderr": [
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it.",
+        "Gateway loop liveness watchdog fired after 2s (pid=PID); dumping all thread stacks.",
+        "--- monitored gateway loop thread stack ---",
+        "  File \"HOME/hooks/a/handler.py\", line 21, in handle",
+        "--- Python thread stacks (innermost frame last) ---",
+        "  File \"HOME/hooks/a/handler.py\", line 21, in handle"
+      ],
+      "stdout": [
+        "[hooks] Loaded hook 'a' for events: ['gateway:startup']"
+      ]
+    },
+    "ran": null,
+    "left": [],
+    "state": {
+      "gateway_state": "degraded",
+      "exit_reason": "loop_liveness_watchdog",
+      "has_pid_file": true
+    },
+    "watchdog": {
+      "header": {
+        "event": "loop_liveness_watchdog_fired",
+        "delay_s": 2.0,
+        "monitored_loop_thread_name": "MainThread"
+      },
+      "names": [
+        "delay_s",
+        "event",
+        "fired_at",
+        "monitored_loop_thread_id",
+        "monitored_loop_thread_name",
+        "pid"
+      ],
+      "snapshot": [
+        "probe_interval_s",
+        "strikes"
+      ],
+      "strikes": [
+        2,
+        1.0
+      ],
+      "lines": [
+        "--- monitored gateway loop thread stack ---",
+        "  File \"HOME/hooks/a/handler.py\", line 21, in handle",
+        "--- faulthandler dump (all threads) ---",
+        "  File \"HOME/hooks/a/handler.py\", line 21 in handle",
+        "--- end dump ---"
+      ],
+      "ledger": {
+        "phase": "exited",
+        "exit_code": 75,
+        "exit_reason": "loop_liveness_watchdog"
+      },
+      "knows_the_memory": false,
+      "restart_requested": true
+    }
+  },
+  {
+    "name": "a handler that never returns, and no thread for the watchdog",
+    "exit_code": 75,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": [
+        "[hooks] Loaded hook 'a' for events: ['gateway:startup']"
+      ]
+    },
+    "ran": null,
+    "left": [],
+    "state": {
+      "gateway_state": "running",
+      "exit_reason": null,
+      "has_pid_file": true
+    }
+  },
+  {
+    "name": "a handler that returns while the watchdog writes, and SIGTERM",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it."
+      ],
+      "errors.log": [
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it."
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it."
+      ]
+    },
+    "said": {
+      "stderr": [
+        "CRITICAL gateway.shutdown_watchdog: Gateway event loop missed 2 consecutive liveness probes; dumping all thread stacks and exiting with code 75 so the service supervisor can restart it.",
+        "Gateway loop liveness watchdog fired after 2s (pid=PID); dumping all thread stacks.",
+        "--- monitored gateway loop thread stack ---",
+        "  File \"HOME/hooks/a/handler.py\", line 25, in works",
+        "--- Python thread stacks (innermost frame last) ---",
+        "  File \"HOME/hooks/a/handler.py\", line 25, in works"
+      ],
+      "stdout": [
+        "[hooks] Loaded hook 'a' for events: ['gateway:startup']"
+      ]
+    },
+    "ran": null,
+    "left": [
+      "done"
+    ],
+    "state": {
+      "gateway_state": "running",
+      "exit_reason": null,
+      "has_pid_file": false
+    }
+  },
+  {
     "name": "a task that logs when the gateway ends",
     "exit_code": 1,
     "logs": {

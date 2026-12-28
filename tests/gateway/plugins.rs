@@ -323,7 +323,9 @@ fn of_the_watchdog(gateway: &Gateway) -> Value {
             "exit_code": ledger["exit_code"],
             "exit_reason": ledger["exit_reason"],
         },
-        "knows_the_memory": ledger.get("host_memory_pressure").is_some(),
+        "knows_the_memory": ledger
+            .get("host_memory_pressure")
+            .is_some_and(|pressure| *pressure == snapshot["host_memory_pressure"]),
         "restart_requested": gateway.state()["restart_requested"],
     })
 }
@@ -444,13 +446,16 @@ fn lines_of_plugins(text: &str, loggers: &[String], counts: bool) -> Vec<String>
     found
 }
 
-/// The number of an open file is another one in each program.
+/// The number of an open file is another one in each program, and so is that of the threads.
 fn without_numbers(line: &str) -> String {
-    let Some((before, after)) = line.split_once("fd=") else {
-        return line.to_owned();
+    let number = match line.find("fd=") {
+        Some(start) => start + "fd=".len(),
+        None if line.ends_with(" more threads not shown)") => "(".len(),
+        None => return line.to_owned(),
     };
+    let (before, after) = line.split_at(number);
     let after = after.trim_start_matches(|one: char| one.is_ascii_digit());
-    format!("{before}fd=N{after}")
+    format!("{before}N{after}")
 }
 
 /// Takes the time from a line such as `2026-01-02 03:04:05,678 WARNING name: text`. Returns the rest and the name.

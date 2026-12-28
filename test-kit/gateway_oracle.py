@@ -1293,7 +1293,7 @@ def lines_of_plugins(text, loggers, counts=False):
             is_known = one.startswith('  File "HOME')
         # A line without a time belongs to the line before it.
         if counts and (is_known or not one.startswith("  ")):
-            found.append(re.sub(r"fd=\d+", "fd=N", one))
+            found.append(re.sub(r"(fd=|^\((?=\d+ more threads))\d+", r"\1N", one))
     return found
 
 
@@ -1310,7 +1310,8 @@ def of_the_watchdog(home):
         "strikes": [snapshot["strikes"], snapshot["probe_interval_s"]],
         "lines": [line for line in lines if line.startswith(("---", '  File "HOME'))],
         "ledger": {name: ledger[name] for name in ("phase", "exit_code", "exit_reason")},
-        "knows_the_memory": "host_memory_pressure" in ledger,
+        "knows_the_memory": ("host_memory_pressure" in ledger
+                             and ledger["host_memory_pressure"] == snapshot["host_memory_pressure"]),
         "restart_requested": json.loads((home / "gateway_state.json").read_text())["restart_requested"],
     }
 

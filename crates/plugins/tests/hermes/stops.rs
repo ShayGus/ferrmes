@@ -1,7 +1,7 @@
 //! Intent: a check of ferrmes-qbh found that a hook which never returns kept ferrmes alive after the end of its gateway. In
 //! Hermes, a watchdog ends the process. `tests/gateway/plugins.rs` has the one for a gateway that still serves.
 
-use std::{fs::OpenOptions, process, sync::Arc};
+use std::{ffi::CString, fs::OpenOptions, process, sync::Arc};
 
 use ferrmes_plugins::Watched;
 use pretty_assertions::assert_eq;
@@ -115,5 +115,28 @@ fn a_stop_has_its_time_as_in_hermes() {
     }
     for (name, expected) in read("answers.json")["stops"].as_object().unwrap() {
         assert_eq!(answer(name), *expected, "{name}");
+    }
+}
+
+/// Intent: the same finding. When the gateway stops while its watchdog works, the watchdog ends the process only after it
+/// wrote that down, or when nobody can say if it did. The codes are those of the tests of Hermes for these moments.
+#[test]
+fn a_stop_in_the_last_moment_ends_as_in_hermes() {
+    let _loader = LOADER.lock().unwrap();
+    let code = CString::new(include_str!("last_moment.py")).unwrap();
+    new_log();
+    for (moment, codes, lines) in [
+        ("during the last question", vec![], 0),
+        ("while the worker writes the end down", vec![75], 1),
+        ("while the worker decides", vec![75], 1),
+    ] {
+        let found: (Vec<u8>, bool) = Python::attach(|python| {
+            let module =
+                PyModule::from_code(python, &code, c"last_moment.py", c"last_moment").unwrap();
+            let found = module.call_method1("exits", (moment,)).unwrap();
+            found.extract().unwrap()
+        });
+        assert_eq!(found, (codes, true), "{moment}");
+        assert_eq!(new_log().as_array().unwrap().len(), lines, "{moment}");
     }
 }
