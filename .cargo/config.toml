@@ -1,0 +1,3 @@
+# PyO3 asks this program which Python it builds for. Another Python on the computer has another version, or no headers.
+[env]
+PYO3_PYTHON = { value = "crates/python-sys/python.sh", relative = true }

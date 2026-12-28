@@ -1,0 +1,1816 @@
+{
+ "context": [
+  "active_clients",
+  "apost_card",
+  "apost_message",
+  "ask_choice",
+  "call_mcp",
+  "cron_agent_scheduling_allowed",
+  "cron_delivery_platforms",
+  "current_cron_execution",
+  "delegation_backends",
+  "dispatch_tool",
+  "emit",
+  "emit_to_session",
+  "fork_origin",
+  "fork_session",
+  "get_config",
+  "has_capability",
+  "has_plugin",
+  "in_delegated_child",
+  "inject_message",
+  "inventory",
+  "llm",
+  "media",
+  "on_unload",
+  "platform_actions",
+  "plugin_id",
+  "post_card",
+  "post_message",
+  "profile_name",
+  "redact_text",
+  "register_approval_transport",
+  "register_automation_blueprint",
+  "register_auxiliary_task",
+  "register_browser_page_backend",
+  "register_browser_provider",
+  "register_cli_command",
+  "register_command",
+  "register_context_engine",
+  "register_context_reference",
+  "register_dashboard_auth_provider",
+  "register_delegation_provider",
+  "register_hook",
+  "register_idle_task",
+  "register_image_gen_provider",
+  "register_locale",
+  "register_locale_dir",
+  "register_login_backend",
+  "register_memory_provider",
+  "register_middleware",
+  "register_platform",
+  "register_platform_handler",
+  "register_redaction_patterns",
+  "register_rpc",
+  "register_secret_source",
+  "register_session_env",
+  "register_skill",
+  "register_slack_action_handler",
+  "register_subagent_observer",
+  "register_system_prompt_section",
+  "register_telegram_handler",
+  "register_terminal_environment_provider",
+  "register_tool",
+  "register_transcription_provider",
+  "register_tts_provider",
+  "register_video_gen_provider",
+  "register_web_search_provider",
+  "request_client",
+  "session_cwd",
+  "session_source",
+  "session_surface",
+  "session_viewers",
+  "set_config",
+  "side_question",
+  "spawn_task",
+  "state",
+  "subagent_lifecycle",
+  "subscribe",
+  "turn_client",
+  "turn_origin",
+  "webhook_delivery_platforms"
+ ],
+ "cases": {
+  "turned on": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "first",
+     "key": "first",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin first",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 2,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "second",
+     "key": "second",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin second",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 1,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "third",
+     "key": "third",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin third",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "not enabled in config (run `hermes plugins enable third` to activate)"
+    }
+   ],
+   "hooks": {
+    "post_tool_call": 2,
+    "pre_llm_call": 1
+   },
+   "log": [
+    [
+     "INFO",
+     "Plugin discovery complete: 3 found, 2 enabled"
+    ]
+   ],
+   "ran": [
+    "first",
+    "first",
+    "first",
+    "second"
+   ]
+  },
+  "turned off": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "both",
+     "key": "both",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin both",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "listed in both plugins.enabled and plugins.disabled — disabled wins"
+    },
+    {
+     "name": "good",
+     "key": "good",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 1,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "new",
+     "key": "new",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin new",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "not enabled in config (run `hermes plugins enable new` to activate)"
+    },
+    {
+     "name": "off",
+     "key": "off",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin off",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "disabled via config"
+    }
+   ],
+   "hooks": {
+    "post_tool_call": 1
+   },
+   "log": [
+    [
+     "WARNING",
+     "Plugin 'both' is listed in both plugins.enabled and plugins.disabled; the disable wins and it will not load — remove it from one of the two lists"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 4 found, 1 enabled"
+    ]
+   ],
+   "ran": [
+    "good"
+   ]
+  },
+  "no settings": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "good",
+     "key": "good",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "not enabled in config (run `hermes plugins enable good` to activate)"
+    }
+   ],
+   "hooks": {},
+   "log": [
+    [
+     "INFO",
+     "Plugin discovery complete: 1 found, 0 enabled"
+    ]
+   ],
+   "ran": []
+  },
+  "the lists are no lists": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "good",
+     "key": "good",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "not enabled in config (run `hermes plugins enable good` to activate)"
+    }
+   ],
+   "hooks": {},
+   "log": [
+    [
+     "INFO",
+     "Plugin discovery complete: 1 found, 0 enabled"
+    ]
+   ],
+   "ran": []
+  },
+  "a list with a map turns nothing on": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "good",
+     "key": "good",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "not enabled in config (run `hermes plugins enable good` to activate)"
+    }
+   ],
+   "hooks": {},
+   "log": [
+    [
+     "INFO",
+     "Plugin discovery complete: 1 found, 0 enabled"
+    ]
+   ],
+   "ran": []
+  },
+  "settings with other values": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "good",
+     "key": "good",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 1,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": {
+    "post_tool_call": 1
+   },
+   "log": [
+    [
+     "INFO",
+     "Plugin discovery complete: 1 found, 1 enabled"
+    ]
+   ],
+   "ran": [
+    "good"
+   ]
+  },
+  "plugins is no map": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "good",
+     "key": "good",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "not enabled in config (run `hermes plugins enable good` to activate)"
+    }
+   ],
+   "hooks": {},
+   "log": [
+    [
+     "INFO",
+     "Plugin discovery complete: 1 found, 0 enabled"
+    ]
+   ],
+   "ran": []
+  },
+  "failures beside a good plugin": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "at_import",
+     "key": "at_import",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin at_import",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "broken at import"
+    },
+    {
+     "name": "at_register",
+     "key": "at_register",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin at_register",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "'broken'"
+    },
+    {
+     "name": "empty_error",
+     "key": "empty_error",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin empty_error",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "RuntimeError"
+    },
+    {
+     "name": "exits",
+     "key": "exits",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin exits",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "SystemExit(3) raised during import/register()"
+    },
+    {
+     "name": "exits_empty",
+     "key": "exits_empty",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin exits_empty",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "SystemExit(None) raised during import/register()"
+    },
+    {
+     "name": "good",
+     "key": "good",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 1,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "no_init",
+     "key": "no_init",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin no_init",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "No __init__.py in <home>/plugins/no_init"
+    },
+    {
+     "name": "no_module",
+     "key": "no_module",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin no_module",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "No module named 'a_module_that_is_not_there'"
+    },
+    {
+     "name": "no_register",
+     "key": "no_register",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin no_register",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "no register() function"
+    },
+    {
+     "name": "wrong_syntax",
+     "key": "wrong_syntax",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin wrong_syntax",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "'(' was never closed (__init__.py, line 1)"
+    },
+    {
+     "name": "zulu",
+     "key": "zulu",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin zulu",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 1,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": {
+    "post_tool_call": 2
+   },
+   "log": [
+    [
+     "WARNING",
+     "Failed to load plugin 'at_import': broken at import"
+    ],
+    [
+     "WARNING",
+     "Failed to load plugin 'at_register': 'broken'"
+    ],
+    [
+     "WARNING",
+     "Failed to load plugin 'empty_error': RuntimeError"
+    ],
+    [
+     "WARNING",
+     "Failed to load plugin 'exits': SystemExit(3) raised during import/register()"
+    ],
+    [
+     "WARNING",
+     "Failed to load plugin 'exits_empty': SystemExit(None) raised during import/register()"
+    ],
+    [
+     "WARNING",
+     "Failed to load plugin 'no_init': No __init__.py in <home>/plugins/no_init"
+    ],
+    [
+     "WARNING",
+     "Failed to load plugin 'no_module': No module named 'a_module_that_is_not_there'"
+    ],
+    [
+     "WARNING",
+     "Plugin 'no_register' has no register() function"
+    ],
+    [
+     "WARNING",
+     "Failed to load plugin 'wrong_syntax': '(' was never closed (__init__.py, line 1)"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 11 found, 2 enabled"
+    ]
+   ],
+   "ran": [
+    "at_register",
+    "empty_error",
+    "exits_empty",
+    "good",
+    "no_register",
+    "zulu"
+   ]
+  },
+  "ctrl-c in a plugin stops the search": {
+   "error": "KeyboardInterrupt",
+   "plugins": [
+    {
+     "name": "good",
+     "key": "good",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 1,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": {
+    "post_tool_call": 1
+   },
+   "log": [],
+   "ran": [
+    "good"
+   ]
+  },
+  "a plugin never returns": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "good",
+     "key": "good",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 1,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "hangs",
+     "key": "hangs",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin hangs",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "load timed out after 1s (import + register() never returned)"
+    }
+   ],
+   "hooks": {
+    "post_tool_call": 1
+   },
+   "log": [
+    [
+     "WARNING",
+     "Failed to load plugin 'hangs': load timed out after 1s (import + register() never returned)"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 2 found, 1 enabled"
+    ],
+    [
+     "WARNING",
+     "Plugin 'hangs' called register_hook() after its load timed out; ignored"
+    ]
+   ],
+   "ran": [
+    "good",
+    "hangs",
+    "None"
+   ]
+  },
+  "safe mode": {
+   "error": null,
+   "plugins": [],
+   "hooks": {},
+   "log": [
+    [
+     "INFO",
+     "HERMES_SAFE_MODE=1 — plugin discovery skipped"
+    ]
+   ],
+   "ran": []
+  },
+  "safe mode with another word": {
+   "error": null,
+   "plugins": [],
+   "hooks": {},
+   "log": [
+    [
+     "INFO",
+     "HERMES_SAFE_MODE=1 — plugin discovery skipped"
+    ]
+   ],
+   "ran": []
+  },
+  "safe mode is off": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "good",
+     "key": "good",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 1,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": {
+    "post_tool_call": 1
+   },
+   "log": [
+    [
+     "INFO",
+     "Plugin discovery complete: 1 found, 1 enabled"
+    ]
+   ],
+   "ran": [
+    "good"
+   ]
+  },
+  "wrong manifests": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "both_files",
+     "key": "both_files",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin both_files",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "not enabled in config (run `hermes plugins enable both_files` to activate)"
+    },
+    {
+     "name": "empty",
+     "key": "empty",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "good",
+     "key": "good",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 1,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "marked",
+     "key": "marked",
+     "kind": "standalone",
+     "version": "1.10",
+     "description": "",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "not enabled in config (run `hermes plugins enable marked` to activate)"
+    }
+   ],
+   "hooks": {
+    "post_tool_call": 1
+   },
+   "log": [
+    [
+     "WARNING",
+     "Failed to parse <home>/plugins/broken/plugin.yaml: while parsing a flow node\nexpected the node content, but found '<stream end>'\n  in \"<unicode string>\", line 2, column 1:\n    \n    ^ (line: 2)"
+    ],
+    [
+     "WARNING",
+     "Failed to parse <home>/plugins/list/plugin.yaml: top level must be a mapping, got list (#14066)"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 4 found, 2 enabled"
+    ]
+   ],
+   "ran": [
+    "empty",
+    "good"
+   ]
+  },
+  "categories and folders to skip": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "flat",
+     "key": "flat",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin flat",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "deep",
+     "key": "web/deep",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin deep",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 1,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "short",
+     "key": "web/short-name",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin short-name",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": {
+    "post_tool_call": 1
+   },
+   "log": [
+    [
+     "INFO",
+     "Plugin discovery complete: 3 found, 3 enabled"
+    ]
+   ],
+   "ran": [
+    "flat",
+    "deep",
+    "web/deep",
+    "hermes_plugins.web__deep",
+    "short-name"
+   ]
+  },
+  "names of other plugins": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "flat",
+     "key": "flat",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin flat",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 1,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "flat",
+     "key": "group/other",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin other",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "not enabled in config (run `hermes plugins enable group/other` to activate)"
+    },
+    {
+     "name": "one",
+     "key": "one",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin b_second",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": {
+    "post_tool_call": 1
+   },
+   "log": [
+    [
+     "INFO",
+     "Plugin discovery complete: 3 found, 2 enabled"
+    ]
+   ],
+   "ran": [
+    "flat",
+    "b_second",
+    "b"
+   ]
+  },
+  "kinds with their own loader": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "backend",
+     "key": "backend",
+     "kind": "backend",
+     "version": "0.1.0",
+     "description": "Test plugin backend",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "not enabled in config (run `hermes plugins enable backend` to activate)"
+    },
+    {
+     "name": "memory",
+     "key": "memory",
+     "kind": "exclusive",
+     "version": "0.1.0",
+     "description": "Test plugin memory",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "exclusive plugin — activate via <category>.provider config"
+    },
+    {
+     "name": "model",
+     "key": "model",
+     "kind": "model-provider",
+     "version": "0.1.0",
+     "description": "Test plugin model",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "store",
+     "key": "store",
+     "kind": "exclusive",
+     "version": "0.1.0",
+     "description": "Test plugin store",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "exclusive plugin — activate via <category>.provider config"
+    },
+    {
+     "name": "unknown",
+     "key": "unknown",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin unknown",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": {},
+   "log": [
+    [
+     "WARNING",
+     "Plugin unknown: unknown kind 'what' (valid: backend, exclusive, model-provider, platform, standalone); treating as 'standalone'"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 5 found, 2 enabled"
+    ]
+   ],
+   "ran": [
+    "unknown"
+   ]
+  },
+  "version of hermes": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "fits",
+     "key": "fits",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin fits",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "new",
+     "key": "new",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin new",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "requires hermes 99, running 1.0.8"
+    },
+    {
+     "name": "odd",
+     "key": "odd",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin odd",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "old",
+     "key": "old",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin old",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "requires hermes <1.0, running 1.0.8"
+    }
+   ],
+   "hooks": {},
+   "log": [
+    [
+     "WARNING",
+     "Plugin 'new' skipped: requires hermes 99, running 1.0.8"
+    ],
+    [
+     "WARNING",
+     "Plugin 'old' skipped: requires hermes <1.0, running 1.0.8"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 4 found, 2 enabled"
+    ]
+   ],
+   "ran": [
+    "fits",
+    "odd"
+   ]
+  },
+  "order": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "a",
+     "key": "a",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin a",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "b",
+     "key": "b",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin b",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "c",
+     "key": "c",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin c",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "d-name",
+     "key": "d-name",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin d",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": {},
+   "log": [
+    [
+     "WARNING",
+     "Plugin a requires plugin 'missing' which is not enabled/installed; loading anyway (probe availability at runtime via ctx.has_plugin). Run `hermes plugins enable missing` if it is installed."
+    ],
+    [
+     "WARNING",
+     "Plugin b declares a dependency on itself; ignoring"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 4 found, 4 enabled"
+    ]
+   ],
+   "ran": [
+    "b",
+    "d",
+    "c",
+    "a",
+    "True",
+    "False"
+   ]
+  },
+  "order in a circle": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "a",
+     "key": "a",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin a",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "b",
+     "key": "b",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin b",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "c",
+     "key": "c",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin c",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": {},
+   "log": [
+    [
+     "WARNING",
+     "Plugin dependency cycle detected (a -> b -> a); falling back to alphabetical load order for all plugins"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 3 found, 3 enabled"
+    ]
+   ],
+   "ran": [
+    "a",
+    "b",
+    "c"
+   ]
+  },
+  "hooks": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "gone",
+     "key": "gone",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin gone",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "one",
+     "key": "one",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin one",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 1,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "three",
+     "key": "three",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin three",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 3,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "two",
+     "key": "two",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin two",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 2,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": {
+    "no_such_hook": 1,
+    "post_tool_call": 3,
+    "pre_llm_call": 1,
+    "transform_llm_output": 1
+   },
+   "log": [
+    [
+     "WARNING",
+     "Plugin 'three' registered unknown hook 'no_such_hook' (valid: agent_loop_stopped, api_request_error, gateway_platform_event, kanban_task_blocked, kanban_task_claimed, kanban_task_completed, on_human_input_request, on_human_input_resolved, on_interim_message, on_kanban_dispatch_tick, on_kanban_task_updated, on_kanban_worker_exited, on_kanban_worker_spawned, on_kanban_worker_stale_claim, on_room_member_activity, on_session_delete, on_session_end, on_session_finalize, on_session_open, on_session_prompt, on_session_prompt_settled, on_session_reset, on_session_start, on_skill_lifecycle, on_stream_delta, on_stream_end, on_stream_start, on_tool_start, post_api_request, post_approval_response, post_auxiliary_call, post_compaction, post_curator_run, post_gateway_admission, post_llm_call, post_tool_call, pre_api_request, pre_approval_request, pre_auxiliary_call, pre_background_review, pre_command, pre_gateway_dispatch, pre_llm_call, pre_tool_call, pre_transcription, pre_verify, subagent_start, subagent_stop, transform_api_error_classification, transform_llm_output, transform_terminal_output, transform_tool_result)"
+    ],
+    [
+     "WARNING",
+     "Plugin 'three' set hold_stream on 'pre_llm_call'; only transform_llm_output rewrites the reply, ignored"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 4 found, 4 enabled"
+    ]
+   ],
+   "ran": [
+    "gone",
+    "True",
+    "False",
+    "one",
+    "three",
+    "True",
+    "two"
+   ]
+  },
+  "relay": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "good",
+     "key": "good",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 1,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "nemo_relay",
+     "key": "nemo_relay",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin nemo_relay",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "removed — Relay lifecycle is owned by Hermes core; configure a standard user or system Relay plugins.toml, or use HERMES_NEMO_RELAY_PLUGINS_TOML for an explicit user-file override"
+    },
+    {
+     "name": "nemo_relay",
+     "key": "observability/nemo_relay",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin nemo_relay",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "removed — Relay lifecycle is owned by Hermes core; configure a standard user or system Relay plugins.toml, or use HERMES_NEMO_RELAY_PLUGINS_TOML for an explicit user-file override"
+    }
+   ],
+   "hooks": {
+    "post_tool_call": 1
+   },
+   "log": [
+    [
+     "WARNING",
+     "Removed Hermes plugin nemo_relay, observability/nemo_relay is still listed in plugins.enabled; remove it and configure a standard user or system Relay plugins.toml, or use HERMES_NEMO_RELAY_PLUGINS_TOML for an explicit user-file override"
+    ],
+    [
+     "WARNING",
+     "Refusing to load removed Hermes Relay plugin 'nemo_relay'; removed — Relay lifecycle is owned by Hermes core; configure a standard user or system Relay plugins.toml, or use HERMES_NEMO_RELAY_PLUGINS_TOML for an explicit user-file override"
+    ],
+    [
+     "WARNING",
+     "Refusing to load removed Hermes Relay plugin 'observability/nemo_relay'; removed — Relay lifecycle is owned by Hermes core; configure a standard user or system Relay plugins.toml, or use HERMES_NEMO_RELAY_PLUGINS_TOML for an explicit user-file override"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 3 found, 1 enabled"
+    ]
+   ],
+   "ran": [
+    "good"
+   ]
+  },
+  "modules of a plugin": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "parts-of-it",
+     "key": "parts-of-it",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin parts-of-it",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": {},
+   "log": [
+    [
+     "INFO",
+     "Plugin discovery complete: 1 found, 1 enabled"
+    ]
+   ],
+   "ran": [
+    "parts-of-it",
+    "from inner",
+    "hermes_plugins.parts_of_it",
+    "hermes_plugins.parts_of_it"
+   ]
+  },
+  "load time is a word": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "good",
+     "key": "good",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 1,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "good2",
+     "key": "good2",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good2",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": {
+    "post_tool_call": 1
+   },
+   "log": [
+    [
+     "WARNING",
+     "plugins.load_timeout_seconds is not a number; using default 10s"
+    ],
+    [
+     "WARNING",
+     "plugins.load_timeout_seconds is not a number; using default 10s"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 2 found, 2 enabled"
+    ]
+   ],
+   "ran": [
+    "good",
+    "good2"
+   ]
+  },
+  "load time is negative": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "good",
+     "key": "good",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 1,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "good2",
+     "key": "good2",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good2",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": {
+    "post_tool_call": 1
+   },
+   "log": [
+    [
+     "WARNING",
+     "plugins.load_timeout_seconds=-2.5 is negative; using default 10s"
+    ],
+    [
+     "WARNING",
+     "plugins.load_timeout_seconds=-2.5 is negative; using default 10s"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 2 found, 2 enabled"
+    ]
+   ],
+   "ran": [
+    "good",
+    "good2"
+   ]
+  },
+  "load time is too long": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "good",
+     "key": "good",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 1,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "good2",
+     "key": "good2",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good2",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": {
+    "post_tool_call": 1
+   },
+   "log": [
+    [
+     "WARNING",
+     "plugins.load_timeout_seconds=1.23457e+06 exceeds max 600s; clamping"
+    ],
+    [
+     "WARNING",
+     "plugins.load_timeout_seconds=1.23457e+06 exceeds max 600s; clamping"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 2 found, 2 enabled"
+    ]
+   ],
+   "ran": [
+    "good",
+    "good2"
+   ]
+  },
+  "load time is a list": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "good",
+     "key": "good",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 1,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "good2",
+     "key": "good2",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good2",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": {
+    "post_tool_call": 1
+   },
+   "log": [
+    [
+     "WARNING",
+     "plugins.load_timeout_seconds is not a number; using default 10s"
+    ],
+    [
+     "WARNING",
+     "plugins.load_timeout_seconds is not a number; using default 10s"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 2 found, 2 enabled"
+    ]
+   ],
+   "ran": [
+    "good",
+    "good2"
+   ]
+  },
+  "load time is zero": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "good",
+     "key": "good",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 1,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "good2",
+     "key": "good2",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good2",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": {
+    "post_tool_call": 1
+   },
+   "log": [
+    [
+     "INFO",
+     "Plugin discovery complete: 2 found, 2 enabled"
+    ]
+   ],
+   "ran": [
+    "good",
+    "good2"
+   ]
+  },
+  "load time is a number as text": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "good",
+     "key": "good",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 1,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "good2",
+     "key": "good2",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good2",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": {
+    "post_tool_call": 1
+   },
+   "log": [
+    [
+     "INFO",
+     "Plugin discovery complete: 2 found, 2 enabled"
+    ]
+   ],
+   "ran": [
+    "good",
+    "good2"
+   ]
+  },
+  "load time is null": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "good",
+     "key": "good",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 1,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "good2",
+     "key": "good2",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good2",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": {
+    "post_tool_call": 1
+   },
+   "log": [
+    [
+     "INFO",
+     "Plugin discovery complete: 2 found, 2 enabled"
+    ]
+   ],
+   "ran": [
+    "good",
+    "good2"
+   ]
+  },
+  "a folder that nobody can read": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "good",
+     "key": "good",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin good",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 1,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": {
+    "post_tool_call": 1
+   },
+   "log": [
+    [
+     "WARNING",
+     "Skipping unreadable plugin directory <home>/plugins/closed: [Errno 13] Permission denied: '<home>/plugins/closed'"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 1 found, 1 enabled"
+    ]
+   ],
+   "ran": [
+    "good"
+   ]
+  }
+ }
+}
